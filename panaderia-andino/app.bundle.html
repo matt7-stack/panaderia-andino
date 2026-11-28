@@ -4186,15 +4186,15 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
     const value=(id,v)=>{const el=document.getElementById(id);if(el)el.textContent=v===null||v===undefined||v===''?'—':String(v);};
     const date=v=>v?new Date(v).toLocaleString('es-PY'):'No registrado';
     try{
-      const results=await Promise.allSettled([
-        window.PanaderiaAuth.api('/api/admin/health'),
+      let health;
+      try { health=await window.PanaderiaAuth.api('/api/admin/health'); }
+      catch(firstError) { await new Promise(resolve=>setTimeout(resolve,650)); health=await window.PanaderiaAuth.api('/api/admin/health'); }
+      const optionalResults=await Promise.allSettled([
         window.PanaderiaAuth.api('/api/admin/security'),
         window.PanaderiaAuth.api('/api/admin/overview')
       ]);
-      const health=results[0].status==='fulfilled'?results[0].value:null;
-      const security=results[1].status==='fulfilled'?results[1].value:null;
-      const overview=results[2].status==='fulfilled'?results[2].value:null;
-      if(!health)throw new Error('No se pudo consultar el diagnóstico central.');
+      const security=optionalResults[0].status==='fulfilled'?optionalResults[0].value:null;
+      const overview=optionalResults[1].status==='fulfilled'?optionalResults[1].value:null;
       const m=health.metrics||{},c=m.checks||{},tot=m.totals||{},b=c.backups||{},a=c.application||{},l=c.licenses||{},p=c.platform||{};
       status('healthDatabase',c.database?.status,c.database?'Base '+c.database.name+' · '+(Number(c.database.sizeBytes||0)/1048576).toFixed(1)+' MB · ping '+Number(c.database.pingMs||0)+' ms · '+(c.database.healthMigrationApplied?'migración 053 aplicada':'migración 053 pendiente'):'Sin respuesta');
       status('healthApplication',a.status||'unknown',Number(a.errors24h||0)+' errores · '+Number(a.slowApi24h||0)+' solicitudes lentas · p95 '+Number(a.p95ApiMs||0)+' ms');
@@ -4339,7 +4339,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
     catch(error){button.disabled=false;notify('No se pudieron revocar las sesiones: '+error.message);}
   });
   $('#refreshAdminSecurity')?.addEventListener('click',()=>refreshAdminSecurity(false));
-  $('#refreshAdminHealth')?.addEventListener('click',()=>refreshAdminHealth(false));
+  document.addEventListener('click',event=>{const button=event.target.closest('#refreshAdminHealth');if(!button||button.disabled)return;event.preventDefault();button.disabled=true;const original=button.innerHTML;button.innerHTML='<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Ejecutando diagnóstico…';Promise.resolve(refreshAdminHealth(false)).finally(()=>{button.disabled=false;button.innerHTML=original;});});
   $('#refreshAdminActivity')?.addEventListener('click',()=>refreshAdminActivity(false));
   $('#refreshGlobalReports')?.addEventListener('click',refreshGlobalReports);
     window.refreshNotifications = async function refreshNotifications(){
