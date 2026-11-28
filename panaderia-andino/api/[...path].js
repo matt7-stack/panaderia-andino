@@ -1498,6 +1498,7 @@ module.exports = async function handler(req, res) {
     }
     if (path === '/api/health/events') {
       const user=await authenticated(req,res,false); if(!user)return;
+      const sql=db();
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
       const input=body(req),category=String(input.category||'');
       if(!['js_error','promise_rejection','api_error','api_slow','api_request'].includes(category))return send(res,400,{error:'Tipo de evento no válido.'});
