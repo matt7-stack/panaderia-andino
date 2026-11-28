@@ -1959,8 +1959,12 @@ module.exports = async function handler(req, res) {
         const planModules=[...new Set((Array.isArray(planRows[0].modules)?planRows[0].modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const validModules=await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(planModules)}::jsonb))`;
         if(!planModules.length||validModules.length!==planModules.length)return send(res,409,{error:'El plan contiene módulos no disponibles. Revisá las condiciones comerciales antes de crear el negocio.'});
+        const requestedCoreModules=[...new Set((Array.isArray(input.additionalCoreModules)?input.additionalCoreModules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const requestedAddons=[...new Set((Array.isArray(input.additionalModules)?input.additionalModules:[]).map(x=>String(x).trim()).filter(Boolean))];
-        if(activateTrial&&requestedAddons.length)return send(res,400,{error:'Las pruebas gratuitas incluyen los módulos del nivel elegido; los complementos se contratan al emitir una licencia comercial.'});
+        if(activateTrial&&(requestedAddons.length||requestedCoreModules.length))return send(res,400,{error:'Las pruebas gratuitas incluyen exclusivamente los módulos del plan elegido; los módulos adicionales y complementos se contratan al emitir una licencia comercial.'});
+        if(requestedCoreModules.some(key=>planModules.includes(key)))return send(res,400,{error:'Los módulos adicionales no incluidos no pueden repetirse entre los módulos del plan.'});
+        const coreRows=requestedCoreModules.length?await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedCoreModules)}::jsonb))`:[];
+        if(coreRows.length!==requestedCoreModules.length)return send(res,400,{error:'Uno o más módulos adicionales del plan no están disponibles o implementados.'});
         const addonRows=requestedAddons.length?await sql`SELECT module_key,monthly_price,setup_price FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='addon' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedAddons)}::jsonb))`:[];
         if(addonRows.length!==requestedAddons.length)return send(res,400,{error:'Uno o más complementos seleccionados no están disponibles para contratación.'});
         const selectedModules=planModules;
@@ -2039,11 +2043,11 @@ module.exports = async function handler(req, res) {
           FROM created CROSS JOIN trial_settings
           WHERE ${activateTrial}::boolean=TRUE
           RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,trial_days,device_limit,modules
-        ), addons_pending AS (
+        ), modules_pending AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
-          SELECT created.id,addon.module_key,FALSE,FALSE,'pending',NULL,NULL,NULL,${admin.id},NOW()
+          SELECT created.id,requested.module_key,FALSE,FALSE,'pending',NULL,NULL,NULL,${admin.id},NOW()
           FROM created
-          CROSS JOIN jsonb_to_recordset(${JSON.stringify(requestedAddons.map(module_key=>({module_key})))}::jsonb) AS addon(module_key text)
+          CROSS JOIN jsonb_to_recordset(${JSON.stringify([...requestedCoreModules,...requestedAddons].map(module_key=>({module_key})))}::jsonb) AS requested(module_key text)
           WHERE ${activateTrial}::boolean=FALSE
           ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=FALSE,enabled=FALSE,status='pending',contracted_at=NULL,activated_at=NULL,deactivated_at=NULL,updated_by=EXCLUDED.updated_by,updated_at=NOW()
           RETURNING module_key
@@ -2052,15 +2056,15 @@ module.exports = async function handler(req, res) {
           WHERE id=NULLIF(${quotationId},'')::uuid AND (business_id IS NULL OR business_id=(SELECT id FROM created)) RETURNING id
         ), audit_created AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-          SELECT id,${admin.id},'business.created','business',id,${JSON.stringify({name,slug,industry,configMode,modules:selectedModules,licensePlanKey,additionalModules:requestedAddons,includeConfiguration,configurationPlan,configurationAmount,quotationId:quotationId||null,trialLicense:activateTrial,trialDays:activateTrial?requestedTrialDays:null})}::jsonb FROM created RETURNING id
+          SELECT id,${admin.id},'business.created','business',id,${JSON.stringify({name,slug,industry,configMode,modules:selectedModules,licensePlanKey,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,includeConfiguration,configurationPlan,configurationAmount,quotationId:quotationId||null,trialLicense:activateTrial,trialDays:activateTrial?requestedTrialDays:null})}::jsonb FROM created RETURNING id
         )
         SELECT created.*,
           (SELECT json_build_object('id',l.id,'licenseCode',l.license_code,'plan',l.plan,'status',l.status,'expiresAt',l.expires_at,'isTrial',l.is_trial,'trialDays',l.trial_days,'modules',l.modules) FROM trial_created l LIMIT 1) AS trial_license,
           NULL::json AS paid_license,
-          (SELECT COUNT(*)::int FROM addons_pending) AS addons_pending_count
+          (SELECT COUNT(*)::int FROM modules_pending) AS addons_pending_count
         FROM created`;
         const trialLicense=rows[0]?.trial_license||null;
-        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!trialLicense,trialLicense,license:null,additionalModules:requestedAddons,pendingAddons:Number(rows[0]?.addons_pending_count||0)});
+        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!trialLicense,trialLicense,license:null,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0)});
       }
       if(req.method==='PATCH'){
         const input=body(req); const id=String(input.id||''); if(!id) return send(res,400,{error:'Falta el identificador del negocio.'});
