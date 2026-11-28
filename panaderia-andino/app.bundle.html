@@ -1451,9 +1451,9 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
 }
 </style>
 <style id="health-panel-platform-admin-only">
-body:not(.platform-admin) #adminHealthNav,body:not(.platform-admin) #page-salud-sistema{display:none!important}
-body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;order:-1!important}
-body.platform-admin #adminHealthNav[hidden]{display:flex!important}
+body:not(.platform-admin) #adminHealthNav,body:not(.platform-admin) #page-salud-sistema{display:none!important;visibility:hidden!important}
+body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;order:-1!important;min-height:52px!important}
+body.platform-admin #adminHealthNav[aria-hidden="false"]{display:flex!important;visibility:visible!important}
 body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:contain}
 </style>
 </head>
@@ -1475,7 +1475,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
         <a class="nav-link" href="#productos" data-page-link="productos"><i class="bi bi-box-seam"></i><span>Disponibilidad</span></a>
         <a class="nav-link" href="#empleados" data-page-link="empleados"><i class="bi bi-people-fill"></i><span>Empleados</span></a>
         <a class="nav-link admin-menu-primary" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock-fill"></i><span>Administrador</span></a>
-        <a class="nav-link admin-only-menu health-nav-visible" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav" hidden><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
+        <a class="nav-link health-nav-visible" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
         <a class="nav-link admin-only-menu" href="#admin-licencias" data-page-link="admin-licencias" id="adminLicensesNav" hidden><i class="bi bi-file-earmark-lock"></i><span>Licencias y ventas</span></a>
         <a class="nav-link admin-only-menu" href="#admin-cotizador" data-page-link="admin-cotizador" id="adminQuoteNav" hidden><i class="bi bi-calculator"></i><span>Cotizador comercial</span></a>
         <a class="nav-link admin-only-menu" href="#admin-precios" data-page-link="admin-precios" id="adminPricesNav" hidden><i class="bi bi-tags"></i><span>Catálogo de precios</span></a>
@@ -2208,7 +2208,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
     ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminBusinessesNav','adminUsersNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminHealthNav','adminReportsNav','adminCenterNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
-    const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = !platformAdmin; healthNav.style.display = platformAdmin ? 'flex' : 'none'; }
+    const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = false; healthNav.style.setProperty('display', platformAdmin ? 'flex' : 'none', 'important'); healthNav.style.setProperty('visibility', platformAdmin ? 'visible' : 'hidden', 'important'); healthNav.setAttribute('aria-hidden', platformAdmin ? 'false' : 'true'); healthNav.tabIndex = platformAdmin ? 0 : -1; }
     const supportLink=document.getElementById('supportContactNav');if(supportLink)supportLink.hidden=platformAdmin;
     const sidebarLabel = document.querySelector('.sidebar-label');
     if (sidebarLabel) sidebarLabel.textContent = platformAdmin ? 'GESTIÓN DE PLATAFORMA' : 'MENÚ PRINCIPAL';
