@@ -3095,6 +3095,8 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
         }
         return {setup,configuration,configurationPlan:configurationPlanKey,includeConfiguration,initial,monthly,annual,firstYear,addons,coreExtras};
       };
+      // El submit del modal vive fuera de este closure; exponemos el cálculo vigente.
+      window.__mattsystemUpdateBusinessPricingSummary=updateBusinessPricingSummary;
       const renderBusinessCoreExtras=()=>{
         if(!coreExtraHost||!businessPriceCatalog)return;
         const plan=trialPlanCatalog.find(item=>item.plan_key===licensePlanSelect.value);
@@ -4498,7 +4500,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
         const licensePlanKey=$('#businessLicensePlan').value,additionalCoreModules=[...$('#businessCoreExtraPicker').querySelectorAll('[data-business-core-extra]:checked')].map(item=>item.dataset.businessCoreExtra),additionalModules=[...$('#businessAddonPicker').querySelectorAll('[data-business-addon]:checked')].map(item=>item.dataset.businessAddon);
         if(!modules.length||!['basic','professional','enterprise'].includes(licensePlanKey)){notify('Seleccioná un tipo de licencia válido.');return;}
         if($('#businessActivateTrial').checked&&(additionalModules.length||additionalCoreModules.length)){notify('Los módulos no incluidos y los complementos se contratan fuera de la prueba gratuita. Desactivá la prueba para seleccionarlos.');return;}
-        const pricing=updateBusinessPricingSummary();
+        const pricing=window.__mattsystemUpdateBusinessPricingSummary?.();if(!pricing)throw new Error('No se pudo calcular el resumen comercial. Cerrá y volvé a abrir Crear negocio.');
         const created=await window.PanaderiaAuth.api('/api/admin/businesses', { method: 'POST', body: JSON.stringify({ name, address: $('#simpleAddress').value.trim(), phone: $('#simplePhone').value.trim(), email: $('#simpleEmail').value.trim(), ruc: $('#simpleRuc').value.trim(), ownerName: $('#simpleOwner').value.trim(), industry: $('#businessIndustry').value, configMode: 'template', modules, licensePlanKey, additionalCoreModules, additionalModules, activateTrial: $('#businessActivateTrial').checked, trialPlanKey: licensePlanKey, includeConfiguration: $('#businessIncludeConfiguration')?.checked===true, configurationPlan: $('#businessConfigurationPlan')?.value || licensePlanKey, trialDays: Number($('#businessTrialDays').value||7), releaseId: $('#businessInitialVersion')?.value || '', quotationId: $('#simpleModalFields').dataset.quotationId || '' }) });
         simpleModal.hide();
         await refreshCloudBusinesses();
