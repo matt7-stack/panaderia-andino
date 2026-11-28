@@ -2038,24 +2038,13 @@ module.exports = async function handler(req, res) {
           FROM created CROSS JOIN trial_settings
           WHERE ${activateTrial}::boolean=TRUE
           RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,trial_days,device_limit,modules
-        ), paid_license_created AS (
-          INSERT INTO app_licenses(
-            business_id,license_code,system_name,plan,status,sold_at,expires_at,
-            setup_amount,configuration_plan,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,created_by,is_trial,modules
-          )
-          SELECT created.id,${newLicenseCode},${licenseSystem},${licensePlanKey},'pending',CURRENT_DATE,
-            (CURRENT_DATE + INTERVAL '12 months')::date,${planSetup},${configurationPlan},${configurationAmount},${planMonthly},1,${planUserLimit},${licenseDeviceLimit},${admin.id},FALSE,
-            ${JSON.stringify(licensedModules)}::jsonb
-          FROM created
-          WHERE ${activateTrial}::boolean=FALSE
-          RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,setup_amount,configuration_plan,configuration_amount,monthly_amount,user_limit,device_limit,modules
-        ), addons_created AS (
+        ), addons_pending AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
-          SELECT created.id,addon.module_key,TRUE,TRUE,'active',NOW(),NOW(),NULL,${admin.id},NOW()
+          SELECT created.id,addon.module_key,FALSE,FALSE,'pending',NULL,NULL,NULL,${admin.id},NOW()
           FROM created
           CROSS JOIN jsonb_to_recordset(${JSON.stringify(requestedAddons.map(module_key=>({module_key})))}::jsonb) AS addon(module_key text)
           WHERE ${activateTrial}::boolean=FALSE
-          ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=TRUE,enabled=TRUE,status='active',contracted_at=COALESCE(app_business_addons.contracted_at,NOW()),activated_at=NOW(),deactivated_at=NULL,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+          ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=FALSE,enabled=FALSE,status='pending',contracted_at=NULL,activated_at=NULL,deactivated_at=NULL,updated_by=EXCLUDED.updated_by,updated_at=NOW()
           RETURNING module_key
         ), quote_linked AS (
           UPDATE app_quotations SET business_id=(SELECT id FROM created),status=CASE WHEN status='accepted' THEN 'converted' ELSE status END,updated_at=NOW()
@@ -2066,12 +2055,11 @@ module.exports = async function handler(req, res) {
         )
         SELECT created.*,
           (SELECT json_build_object('id',l.id,'licenseCode',l.license_code,'plan',l.plan,'status',l.status,'expiresAt',l.expires_at,'isTrial',l.is_trial,'trialDays',l.trial_days,'modules',l.modules) FROM trial_created l LIMIT 1) AS trial_license,
-          (SELECT json_build_object('id',l.id,'licenseCode',l.license_code,'plan',l.plan,'status',l.status,'expiresAt',l.expires_at,'setupAmount',l.setup_amount,'configurationPlan',l.configuration_plan,'configurationAmount',l.configuration_amount,'monthlyAmount',l.monthly_amount,'modules',l.modules) FROM paid_license_created l LIMIT 1) AS paid_license,
-          (SELECT COUNT(*)::int FROM addons_created) AS addons_created_count
+          NULL::json AS paid_license,
+          (SELECT COUNT(*)::int FROM addons_pending) AS addons_pending_count
         FROM created`;
         const trialLicense=rows[0]?.trial_license||null;
-        const paidLicense=rows[0]?.paid_license||null;
-        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!(trialLicense||paidLicense),trialLicense,license:paidLicense,additionalModules:requestedAddons,addonsCreated:Number(rows[0]?.addons_created_count||0)});
+        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!trialLicense,trialLicense,license:null,additionalModules:requestedAddons,pendingAddons:Number(rows[0]?.addons_pending_count||0)});
       }
       if(req.method==='PATCH'){
         const input=body(req); const id=String(input.id||''); if(!id) return send(res,400,{error:'Falta el identificador del negocio.'});
