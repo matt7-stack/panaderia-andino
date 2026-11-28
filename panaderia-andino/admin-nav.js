@@ -5,7 +5,7 @@
   if (!nav || nav.dataset.adminGrouped === 'true') return;
   const groups = [
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','erp'], open: true },
-    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-panaderias','admin-usuarios','admin-centro','admin-maintenance'], open: false },
+    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','salud-sistema','admin-panaderias','admin-usuarios','admin-centro','admin-maintenance'], open: false },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador'], open: false },
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
