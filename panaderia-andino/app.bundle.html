@@ -1450,7 +1450,12 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
  #adminSupportTickets .support-ticket .ticket-reply-send{width:auto}
 }
 </style>
-<style id="health-panel-platform-admin-only">body:not(.platform-admin) #adminHealthNav,body:not(.platform-admin) #page-salud-sistema{display:none!important}body.platform-admin #adminHealthNav{display:flex!important}</style>
+<style id="health-panel-platform-admin-only">
+body:not(.platform-admin) #adminHealthNav,body:not(.platform-admin) #page-salud-sistema{display:none!important}
+body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;order:-1!important}
+body.platform-admin #adminHealthNav[hidden]{display:flex!important}
+body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:contain}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -1461,6 +1466,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
 
       <div class="sidebar-label">MENÚ PRINCIPAL</div>
       <nav class="nav-menu" aria-label="Menú principal">
+        <a class="nav-link admin-only-menu health-nav-visible" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav" hidden><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
         <a class="nav-link active" href="#dashboard" data-page-link="dashboard" aria-current="page"><i class="bi bi-house-door-fill"></i><span>Dashboard</span></a>
         <a class="nav-link" href="#movimientos" data-page-link="movimientos"><i class="bi bi-arrow-left-right"></i><span>Movimientos</span><span class="nav-count" id="movementNavCount">0</span></a>
         <a class="nav-link" href="#notas" data-page-link="notas"><i class="bi bi-receipt-cutoff"></i><span>Notas</span><span class="nav-count" id="invoiceNavCount">0</span></a>
@@ -1469,7 +1475,6 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
         <a class="nav-link" href="#productos" data-page-link="productos"><i class="bi bi-box-seam"></i><span>Disponibilidad</span></a>
         <a class="nav-link" href="#empleados" data-page-link="empleados"><i class="bi bi-people-fill"></i><span>Empleados</span></a>
         <a class="nav-link admin-menu-primary" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock-fill"></i><span>Administrador</span></a>
-        <a class="nav-link admin-only-menu" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
         <a class="nav-link admin-only-menu" href="#admin-licencias" data-page-link="admin-licencias" id="adminLicensesNav" hidden><i class="bi bi-file-earmark-lock"></i><span>Licencias y ventas</span></a>
         <a class="nav-link admin-only-menu" href="#admin-cotizador" data-page-link="admin-cotizador" id="adminQuoteNav" hidden><i class="bi bi-calculator"></i><span>Cotizador comercial</span></a>
         <a class="nav-link admin-only-menu" href="#admin-precios" data-page-link="admin-precios" id="adminPricesNav" hidden><i class="bi bi-tags"></i><span>Catálogo de precios</span></a>
