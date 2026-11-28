@@ -1502,7 +1502,7 @@ module.exports = async function handler(req, res) {
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
       const input=body(req),category=String(input.category||'');
       if(!['js_error','promise_rejection','api_error','api_slow','api_request'].includes(category))return send(res,400,{error:'Tipo de evento no válido.'});
-      const message=String(input.message||'').replace(/[\\r\\n\\t]+/g,' ').slice(0,500);
+      const message=String(input.message||'').replace(/[\r\n\t]+/g,' ').slice(0,500);
       const route=String(input.route||'').split('?')[0].slice(0,240);
       const duration=Number.isFinite(Number(input.durationMs))?Math.max(0,Math.min(120000,Math.round(Number(input.durationMs)))):null;
       const saved=await sql`INSERT INTO app_health_events(business_id,actor_user_id,category,message,route,duration_ms)
