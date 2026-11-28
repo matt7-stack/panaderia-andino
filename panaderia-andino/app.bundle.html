@@ -2509,7 +2509,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
     if (page === 'notificaciones') window.refreshNotifications();
     if (page === 'actividad') refreshAdminActivity(true);
     if (page === 'seguridad') refreshAdminSecurity(true);
-    if (page === 'salud-sistema') refreshAdminHealth(false);
+    if (page === 'salud-sistema') refreshAdminHealth(true);
     if (page === 'reportes-globales') refreshGlobalReports();
     if (page === 'configuracion') renderSettings();
     window.history.replaceState(null, '', `#${page}`);
