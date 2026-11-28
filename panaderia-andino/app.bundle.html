@@ -59,7 +59,7 @@ button{cursor:pointer}
 .brand-name{font-family:'Playfair Display',serif;font-size:27px;font-weight:700;line-height:.98;letter-spacing:-.6px}
 .brand-caption{margin-top:9px;color:#b9d5e7;font-size:8px;font-weight:700;letter-spacing:1.8px}
 .sidebar-label{padding:0 12px 11px;color:#9fc2d8;font-size:9px;font-weight:700;letter-spacing:1.5px}
-.nav-menu{display:grid;gap:7px}
+.nav-menu{display:grid;gap:7px;flex:1;min-height:0;max-height:calc(100vh - 220px);overflow-y:auto;align-content:start;padding-right:4px;scrollbar-width:thin}
 .nav-menu .nav-link{min-height:46px;display:flex;align-items:center;gap:12px;padding:0 13px;border-radius:10px;color:#dce8f2;font-size:12px;font-weight:600;transition:background .2s,color .2s,transform .2s}
 .nav-menu .nav-link i{width:18px;color:#75cfc4;font-size:17px}
 .nav-menu .nav-link:hover,.nav-menu .nav-link.active{color:#fff;background:linear-gradient(90deg,#285274,#1d3b5b);box-shadow:0 5px 14px rgba(22,11,5,.14)}
@@ -1632,12 +1632,6 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
             <button class="quick-action quick-expense" type="button" data-open-movement="expense"><span class="quick-action-icon"><i class="bi bi-dash-lg"></i></span><span><strong>Registrar gasto</strong><small>Agregar un pago realizado</small></span><i class="bi bi-arrow-up-right ms-auto"></i></button>
             <button class="quick-action quick-invoice" type="button" data-open-quick-note><span class="quick-action-icon"><i class="bi bi-receipt"></i></span><span><strong>Nueva nota</strong><small>Registrar venta o compra</small></span><i class="bi bi-arrow-up-right ms-auto"></i></button>
           </div></section></div>
-          <section class="panel settings-card mb-3" aria-label="Panel de salud de MATTSYSTEM">
-            <div class="panel-heading">
-              <div><h3><i class="bi bi-heart-pulse me-2"></i>Panel de salud</h3><p>Revisá la conexión, base de datos, seguridad, respaldos, licencias, errores y estado de los despliegues.</p></div>
-              <a class="btn btn-bakery btn-sm" href="#salud-sistema" data-page-link="salud-sistema"><i class="bi bi-activity me-1"></i>Abrir panel de salud</a>
-            </div>
-          </section>
           <section class="admin-welcome">
             <div class="admin-welcome-copy"><span class="admin-welcome-kicker"><i class="bi bi-shield-check"></i> CENTRO DE CONTROL</span><h1>Administrador</h1><p>Gestioná todas los negocios, usuarios, comunicaciones y actividad desde el menú lateral.</p></div>
             <div class="admin-welcome-art"><i class="bi bi-buildings"></i><span>ADMINISTRADOR PRINCIPAL</span></div>
@@ -2480,7 +2474,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
         (page === 'erp' && Object.values(p).some(value => value === true));
       if (!allowed) return;
     }
-    const platformPages=['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
     const businessPages=['dashboard','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso','contacto-soporte'];
     if (currentUser?.isPlatformAdmin === true && !platformPages.includes(page) && !(window.PanaderiaAuth.selectedBusinessId && businessPages.includes(page))) page = 'administracion';
     if (currentUser?.isPlatformAdmin === true) document.body.classList.add('platform-admin');
@@ -2495,7 +2489,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    const titles = { dashboard: 'Dashboard', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
+    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
     setText('#breadcrumbCurrent', titles[page]);
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
@@ -2515,7 +2509,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
     if (page === 'notificaciones') window.refreshNotifications();
     if (page === 'actividad') refreshAdminActivity(true);
     if (page === 'seguridad') refreshAdminSecurity(true);
-    if (page === 'salud-sistema') refreshAdminHealth(true);
+    if (page === 'salud-sistema') refreshAdminHealth(false);
     if (page === 'reportes-globales') refreshGlobalReports();
     if (page === 'configuracion') renderSettings();
     window.history.replaceState(null, '', `#${page}`);
