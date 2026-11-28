@@ -774,6 +774,7 @@ module.exports = async function handler(req, res) {
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();
       if(req.method==='GET'){
+        await sql`INSERT INTO app_commercial_other_prices(concept_key,title,price,billing_mode,active) VALUES ('support','Soporte técnico',0,'monthly',TRUE),('updates','Actualizaciones y mejoras',0,'monthly',TRUE) ON CONFLICT(concept_key) DO NOTHING`;
         const [plans,modules,otherConcepts]=await Promise.all([
           sql`SELECT plan_key,display_name,setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,annual_discount_percent,permanent_price,full_sale_price,module_prices,updated_at FROM app_license_plan_settings ORDER BY CASE plan_key WHEN 'basic' THEN 1 WHEN 'professional' THEN 2 ELSE 3 END`,
           sql`SELECT module_key,title,category,description,implemented,active,commercial_mode,monthly_price,setup_price,sort_order FROM app_module_catalog ORDER BY sort_order,title`,
@@ -790,9 +791,9 @@ module.exports = async function handler(req, res) {
         if(ps.some(p=>[p.setup_amount,p.configuration_amount,p.monthly_amount,p.annual_discount_percent,p.permanent_price,p.full_sale_price].some(v=>!Number.isFinite(v)||v<0||v>1000000000)||p.annual_discount_percent>100))return send(res,400,{error:'Los importes no son válidos.'});
         const ms=modules.map(m=>({module_key:String(m.moduleKey||'').trim(),monthly_price:Number(m.monthlyPrice),setup_price:Number(m.setupPrice)}));
         if(ms.some(m=>!m.module_key||![m.monthly_price,m.setup_price].every(v=>Number.isFinite(v)&&v>=0&&v<=1000000000)))return send(res,400,{error:'Revisá los precios de cada módulo.'});
-        const allowedConcepts=['exclusive_development','hosting','maintenance','special_installation'];
+        const allowedConcepts=['exclusive_development','hosting','maintenance','special_installation','support','updates'];
         const oc=otherConcepts.map(x=>({concept_key:String(x.conceptKey||''),title:String(x.title||'').trim().slice(0,100),price:Number(x.price),billing_mode:String(x.billingMode||'one_time'),active:x.active===true}));
-        if(oc.length!==4||new Set(oc.map(x=>x.concept_key)).size!==4||!allowedConcepts.every(k=>oc.some(x=>x.concept_key===k))||oc.some(x=>!x.title||!Number.isFinite(x.price)||x.price<0||x.price>1000000000||!['one_time','monthly','quote'].includes(x.billing_mode)))return send(res,400,{error:'Revisá los otros conceptos comerciales.'});
+        if(oc.length!==allowedConcepts.length||new Set(oc.map(x=>x.concept_key)).size!==allowedConcepts.length||!allowedConcepts.every(k=>oc.some(x=>x.concept_key===k))||oc.some(x=>!x.title||!Number.isFinite(x.price)||x.price<0||x.price>1000000000||!['one_time','monthly','quote'].includes(x.billing_mode)))return send(res,400,{error:'Revisá los otros conceptos comerciales.'});
         const [ep,em]=await Promise.all([
           sql`SELECT plan_key FROM app_license_plan_settings WHERE plan_key IN ('basic','professional','enterprise')`,
           sql`SELECT module_key,implemented FROM app_module_catalog WHERE module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(ms.map(x=>x.module_key))}::jsonb))`
