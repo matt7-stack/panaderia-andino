@@ -967,7 +967,7 @@ module.exports = async function handler(req, res) {
             SELECT license_created.business_id,addon.module_key,TRUE,${status==='active'}::boolean,CASE WHEN ${status==='active'}::boolean THEN 'active' ELSE 'pending' END,NOW(),CASE WHEN ${status==='active'}::boolean THEN NOW() ELSE NULL END,NULL,${admin.id},NOW()
             FROM license_created
             CROSS JOIN jsonb_to_recordset(${JSON.stringify(requestedExtraModules.map(module_key=>({module_key})))}::jsonb) AS addon(module_key text)
-            JOIN app_module_catalog catalog ON catalog.module_key=addon.module_key AND catalog.commercial_mode='addon'
+            JOIN app_module_catalog catalog ON catalog.module_key=addon.module_key AND catalog.commercial_mode IN ('core','addon')
             ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=TRUE,enabled=EXCLUDED.enabled,status=EXCLUDED.status,contracted_at=COALESCE(app_business_addons.contracted_at,NOW()),activated_at=CASE WHEN EXCLUDED.enabled THEN NOW() ELSE app_business_addons.activated_at END,deactivated_at=CASE WHEN EXCLUDED.enabled THEN NULL ELSE app_business_addons.deactivated_at END,updated_by=EXCLUDED.updated_by,updated_at=NOW()
             RETURNING module_key
           )
