@@ -1240,6 +1240,54 @@ module.exports = async function handler(req, res) {
       const rows = await sql`INSERT INTO app_users (id,name,email,password_hash,role,active,business_id,is_platform_admin) VALUES (${id},${name},${email},${passwordHash},'admin',TRUE,NULL,TRUE) RETURNING id,name,email,role,active,business_id,is_platform_admin`;
       return send(res,201,{user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(id,0)});
     }
+    if (path === '/api/auth/admin-recovery' && req.method === 'POST') {
+      if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
+      const input=body(req);
+      const token=String(input.token||'');
+      const password=input.password;
+      if(token.length<32 || token.length>256 || !validPassword(password))
+        return send(res,400,{error:'El enlace o la contraseña no son válidos. Usá al menos 12 caracteres.'});
+      setRequestContext({bootstrapMode:true});
+      const sql=await ensureSchema();
+      const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
+      const matches=await sql`SELECT user_id FROM app_password_resets
+        WHERE token_hash=${tokenHash} AND used_at IS NULL AND expires_at>NOW() LIMIT 1`;
+      if(!matches.length)return send(res,403,{error:'El enlace de recuperación venció o ya fue utilizado.'});
+      const userId=String(matches[0].user_id);
+      setRequestContext({userId,isPlatformAdmin:true,bootstrapMode:true});
+      const passwordHash=await hashPassword(password);
+      const claimed=await sql`UPDATE app_password_resets SET used_at=NOW()
+        WHERE token_hash=${tokenHash} AND user_id=${userId} AND used_at IS NULL AND expires_at>NOW()
+        RETURNING user_id`;
+      if(!claimed.length)return send(res,403,{error:'El enlace de recuperación ya fue utilizado.'});
+      const rows=await sql`UPDATE app_users SET password_hash=${passwordHash},
+        session_version=COALESCE(session_version,0)+1
+        WHERE id=${userId} AND active=TRUE AND role='admin' AND is_platform_admin=TRUE
+        RETURNING id,name,email,role,active,business_id,is_platform_admin,session_version`;
+      if(!rows.length)return send(res,403,{error:'No se pudo recuperar esta cuenta administradora.'});
+      setRequestContext({loginEmail:String(rows[0].email).toLowerCase()});
+      try { await sql`DELETE FROM app_login_attempts WHERE lower(email)=lower(${rows[0].email})`; } catch (e) { console.error('No se pudieron limpiar intentos tras recuperación:',e.message); }
+      return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
+    }
+    if (path === '/api/auth/change-password' && req.method === 'POST') {
+      const user=await authenticated(req,res,false,true);
+      if(!user)return;
+      const input=body(req);
+      const currentPassword=typeof input.currentPassword==='string'?input.currentPassword:'';
+      const newPassword=input.newPassword;
+      if(!validPassword(newPassword))return send(res,400,{error:'La nueva contraseña debe tener entre 12 y 200 caracteres.'});
+      const sql=await ensureSchema();
+      const current=await sql`SELECT password_hash FROM app_users WHERE id=${user.id} AND active=TRUE LIMIT 1`;
+      if(!current.length || !(await verifyPassword(currentPassword,current[0].password_hash)))
+        return send(res,401,{error:'La contraseña actual no coincide.'});
+      const passwordHash=await hashPassword(newPassword);
+      const rows=await sql`UPDATE app_users SET password_hash=${passwordHash},
+        session_version=COALESCE(session_version,0)+1
+        WHERE id=${user.id} AND active=TRUE
+        RETURNING id,name,email,role,active,business_id,is_platform_admin,session_version`;
+      if(!rows.length)return send(res,500,{error:'No se pudo actualizar la contraseña.'});
+      return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
+    }
     if (path === '/api/auth/login' && req.method === 'POST') {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
       const sql = await ensureSchema(); const input = body(req);
