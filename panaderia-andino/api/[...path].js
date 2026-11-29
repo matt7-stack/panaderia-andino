@@ -1207,8 +1207,8 @@ module.exports = async function handler(req, res) {
     if (path === '/api/auth/status' && req.method === 'GET') {
       setRequestContext({ bootstrapMode: true });
       const sql = await ensureSchema();
-      const rows = await sql`SELECT COUNT(*)::int AS count FROM app_users WHERE is_platform_admin=TRUE`;
-      return send(res, 200, { adminExists:Number(rows[0].count)>0 });
+      const rows = await sql`SELECT public.app_auth_admin_exists() AS admin_exists`;
+      return send(res, 200, { adminExists: rows[0]?.admin_exists === true });
     }
     if (path === '/api/auth/me' && req.method === 'GET') {
       await ensureSchema(); const user = await currentUser(req);
@@ -1227,8 +1227,8 @@ module.exports = async function handler(req, res) {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
       setRequestContext({ bootstrapMode: true });
       const sql = await ensureSchema();
-      const existing = await sql`SELECT id FROM app_users WHERE is_platform_admin=TRUE LIMIT 1`;
-      if (existing.length) return send(res,409,{error:'La cuenta administradora ya fue activada. Iniciá sesión.'});
+      const existing = await sql`SELECT public.app_auth_admin_exists() AS admin_exists`;
+      if (existing[0]?.admin_exists === true) return send(res,409,{error:'La cuenta administradora ya fue activada. Iniciá sesión.'});
       const input = body(req); const token = String(input.token || '');
       if (token.length < 32) return send(res,403,{error:'El enlace de activación no es válido.'});
       const email = String(input.email || '').trim().toLowerCase(); const name = String(input.name || '').trim().slice(0,70); const password = input.password;
