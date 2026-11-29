@@ -12,7 +12,12 @@
   const content = document.getElementById('authContent');
   const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let activationToken = '';
+  let recoveryToken = '';
   const hash = window.location.hash || '';
+  if (hash.startsWith('#recuperar=')) {
+    recoveryToken = decodeURIComponent(hash.slice('#recuperar='.length));
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  }
   if (hash.startsWith('#activar=')) {
     activationToken = decodeURIComponent(hash.slice('#activar='.length));
     history.replaceState(null, '', window.location.pathname + window.location.search);
@@ -86,10 +91,63 @@
     document.getElementById('authName').focus();
   }
 
+  function showRecovery() {
+    document.body.classList.add('auth-locked');
+    content.innerHTML = `<div class="auth-heading"><span>RECUPERACIÓN SEGURA</span><h1 id="authTitle">Crear contraseña nueva</h1><p>El enlace es de un solo uso y tiene vencimiento.</p></div><form id="recoveryForm" class="auth-form"><label for="recoveryPassword">Nueva contraseña</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required placeholder="Mínimo 12 caracteres"><label for="recoveryConfirm">Confirmar contraseña</label><input id="recoveryConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="200" required><div id="authError" class="auth-error" role="alert" hidden></div><button class="auth-submit" type="submit">Guardar contraseña <span>→</span></button></form>`;
+    document.getElementById('recoveryForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const button=event.currentTarget.querySelector('button');
+      const password=document.getElementById('recoveryPassword').value;
+      if(password!==document.getElementById('recoveryConfirm').value)return showMessage('Las contraseñas no coinciden.');
+      if(password.length<12)return showMessage('Usá al menos 12 caracteres.');
+      button.disabled=true;showMessage('');
+      try {
+        const result=await api('/api/auth/admin-recovery',{method:'POST',body:JSON.stringify({token:recoveryToken,password})});
+        recoveryToken='';
+        establish(result.user);
+        alert('Contraseña actualizada. Ya podés entrar a MATTSYSTEM.');
+      } catch(error) { showMessage(error.message); button.disabled=false; }
+    });
+    document.getElementById('recoveryPassword').focus();
+  }
+
+  function installPasswordChange(user) {
+    const actions=document.querySelector('.topbar-actions');
+    if(!actions)return;
+    let button=document.getElementById('mattsystemChangePassword');
+    if(!button) {
+      button=document.createElement('button');
+      button.id='mattsystemChangePassword';
+      button.type='button';
+      button.textContent='Cambiar contraseña';
+      button.style.cssText='border:1px solid #64748b;background:transparent;color:inherit;border-radius:9px;padding:8px 12px;font:inherit;font-size:13px;cursor:pointer;margin-left:8px';
+      actions.appendChild(button);
+    }
+    button.hidden=false;
+    button.onclick=async()=>{
+      const currentPassword=prompt('Ingresá tu contraseña actual:');
+      if(currentPassword===null)return;
+      const newPassword=prompt('Ingresá tu nueva contraseña (mínimo 12 caracteres):');
+      if(newPassword===null)return;
+      const confirmation=prompt('Repetí la nueva contraseña:');
+      if(confirmation===null)return;
+      if(newPassword!==confirmation){alert('Las contraseñas no coinciden.');return;}
+      if(newPassword.length<12){alert('La contraseña debe tener al menos 12 caracteres.');return;}
+      button.disabled=true;
+      try {
+        const result=await api('/api/auth/change-password',{method:'POST',body:JSON.stringify({currentPassword,newPassword})});
+        establish(result.user);
+        alert('Tu contraseña fue cambiada correctamente.');
+      } catch(error) { alert(error.message); }
+      finally { button.disabled=false; }
+    };
+  }
+
   function establish(user) {
     window.PanaderiaAuth.user = user;
     document.body.classList.remove('auth-locked');
     gate.classList.add('auth-gate-hidden');
+    installPasswordChange(user);
     const name = document.getElementById('topUserName');
     if (name) name.textContent = user.name;
     const meta = document.querySelector('.user-meta small');
@@ -115,6 +173,7 @@
   };
 
   window.PanaderiaAuthReady = (async () => {
+    if (recoveryToken) { showRecovery(); return null; }
     try {
       const current = await api('/api/auth/me');
       if (current.authenticated && current.user) { establish(current.user); return current.user; }
