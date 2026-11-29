@@ -4237,7 +4237,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
       const trends=health.trends||{};
       const renderTrend=(id,rows)=>{const target=document.getElementById(id);if(!target)return;target.innerHTML=(Array.isArray(rows)&&rows.length)?rows.map(x=>'<div class="d-flex justify-content-between border-bottom py-1"><span>'+escapeHTML(new Date(x.period).toLocaleDateString('es-PY'))+'</span><span>'+Number(x.checks||0)+' controles · '+Number(x.critical||0)+' críticos · '+Number(x.warnings||0)+' avisos</span></div>').join(''):'Sin registros en el período';};
       renderTrend('healthDailyTrend',trends.daily);renderTrend('healthWeeklyTrend',trends.weekly);renderTrend('healthMonthlyTrend',trends.monthly);
-      if(!quiet&&results.some(x=>x.status==='rejected'))notify('El diagnóstico terminó con comprobaciones que no respondieron.');
+      if(!quiet&&optionalResults.some(x=>x.status==='rejected'))notify('El diagnóstico terminó con comprobaciones que no respondieron.');
     }catch(error){status('healthOverall','critical',error.message||'No se pudo completar el diagnóstico');if(!quiet)notify('No se pudo actualizar el panel de salud: '+error.message);console.error('Error en panel de salud:',error);}
   }
   async function refreshAdminSecurity(quiet=false){
