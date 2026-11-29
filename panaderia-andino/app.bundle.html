@@ -2053,7 +2053,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
         document.documentElement.classList.add('auth-locked');
         showLogin(result.error || 'La licencia de este negocio no está habilitada.');
       }
-      if (response.status === 401 && window.PanaderiaAuth?.user) {
+      if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/me' && window.PanaderiaAuth?.user) {
         window.PanaderiaAuth.user = null;
         document.body.classList.add('auth-locked');
         showLogin('Tu sesión venció. Iniciá sesión nuevamente.');
