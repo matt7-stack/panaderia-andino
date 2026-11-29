@@ -2011,16 +2011,27 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
     if (selectedBusinessId && !headers['x-business-id']) headers['x-business-id'] = selectedBusinessId;
     if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
     const apiStartedAt=performance.now();
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 15000);
-    let response;
-    try {
-      response = await fetch(path, { credentials: 'same-origin', cache: 'no-store', ...options, headers, signal: controller.signal });
-    } catch (error) {
-      reportHealthEvent('api_error',String(path)+': '+(error?.message||'fallo de red'));
-      if (error.name === 'AbortError') throw new Error('El servidor tardó demasiado en responder. Reintentá en unos segundos.');
+    const requestMethod=String(options.method||'GET').toUpperCase();
+    let response,fetchError=null;
+    const maxNetworkAttempts=requestMethod==='GET'?2:1;
+    for(let attempt=1;attempt<=maxNetworkAttempts;attempt++){
+      const controller=new AbortController();
+      const timeout=setTimeout(()=>controller.abort(),15000);
+      try{
+        response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options,headers,signal:controller.signal});
+        fetchError=null;
+        break;
+      }catch(error){
+        fetchError=error;
+        if(error?.name==='AbortError'||attempt===maxNetworkAttempts)break;
+        await new Promise(resolve=>setTimeout(resolve,350*attempt));
+      }finally{clearTimeout(timeout);}
+    }
+    if(fetchError){
+      reportHealthEvent('api_error',String(path)+': '+(fetchError?.message||'fallo de red'));
+      if(fetchError.name==='AbortError')throw new Error('El servidor tardó demasiado en responder. Reintentá en unos segundos.');
       throw new Error('No se pudo conectar con el servidor. Revisá tu conexión e intentá nuevamente.');
-    } finally { clearTimeout(timeout); }
+    }
     const apiDuration=Math.round(performance.now()-apiStartedAt);
     if(path!=='/api/health/events'){
       healthRequestSample=(healthRequestSample+1)%5;
