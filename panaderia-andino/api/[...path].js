@@ -1261,7 +1261,7 @@ module.exports = async function handler(req, res) {
       setRequestContext({userId,isPlatformAdmin:true,bootstrapMode:true,loginEmail:email});
       const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
       const used=await sql`INSERT INTO app_password_resets(user_id,token_hash,expires_at,used_at)
-        VALUES(${userId},${tokenHash},to_timestamp(${expiresAt}/1000),NOW())
+        VALUES(${userId},${tokenHash},to_timestamp(${expiresAt}::double precision / 1000.0),NOW())
         ON CONFLICT(token_hash) DO NOTHING RETURNING id`;
       if(!used.length)return send(res,403,{error:'Este enlace de recuperación ya fue utilizado.'});
       const passwordHash=await hashPassword(password);
