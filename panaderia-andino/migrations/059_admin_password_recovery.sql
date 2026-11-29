@@ -35,7 +35,7 @@ CREATE POLICY app_users_auth_recovery_update ON public.app_users
     AND id = NULLIF(current_setting('app.user_id', true), '')::uuid
     AND is_platform_admin = true AND role = 'admin' AND active = true
   );
-GRANT SELECT, UPDATE ON public.app_password_resets TO mattsystem_app;
+GRANT SELECT, INSERT, UPDATE ON public.app_password_resets TO mattsystem_app;
 GRANT UPDATE ON public.app_users TO mattsystem_app;
 GRANT USAGE ON SCHEMA app_private TO mattsystem_app;
 GRANT EXECUTE ON FUNCTION app_private.tenant_context_is_valid() TO mattsystem_app;
