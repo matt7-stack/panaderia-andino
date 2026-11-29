@@ -93,7 +93,7 @@
 
   function showRecovery() {
     document.body.classList.add('auth-locked');
-    content.innerHTML = `<div class="auth-heading"><span>RECUPERACIÓN SEGURA</span><h1 id="authTitle">Crear contraseña nueva</h1><p>El enlace es de un solo uso y tiene vencimiento.</p></div><form id="recoveryForm" class="auth-form"><label for="recoveryPassword">Nueva contraseña</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required placeholder="Mínimo 12 caracteres"><label for="recoveryConfirm">Confirmar contraseña</label><input id="recoveryConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="200" required><div id="authError" class="auth-error" role="alert" hidden></div><button class="auth-submit" type="submit">Guardar contraseña <span>→</span></button></form>`;
+    content.innerHTML = `<div class="auth-heading"><span>RECUPERACIÓN SEGURA</span><h1 id="authTitle">Crear contraseña nueva</h1><p>El enlace es de un solo uso y tiene vencimiento.</p></div><form id="recoveryForm" class="auth-form"><label for="recoveryEmail">Correo de administrador</label><input id="recoveryEmail" type="email" autocomplete="username" required value="matt7atx@gmail.com"><label for="recoveryPassword">Nueva contraseña</label><input id="recoveryPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required placeholder="Mínimo 12 caracteres"><label for="recoveryConfirm">Confirmar contraseña</label><input id="recoveryConfirm" type="password" autocomplete="new-password" minlength="12" maxlength="200" required><div id="authError" class="auth-error" role="alert" hidden></div><button class="auth-submit" type="submit">Guardar contraseña <span>→</span></button></form>`;
     document.getElementById('recoveryForm').addEventListener('submit', async event => {
       event.preventDefault();
       const button=event.currentTarget.querySelector('button');
@@ -102,7 +102,7 @@
       if(password.length<12)return showMessage('Usá al menos 12 caracteres.');
       button.disabled=true;showMessage('');
       try {
-        const result=await api('/api/auth/admin-recovery',{method:'POST',body:JSON.stringify({token:recoveryToken,password})});
+        const result=await api('/api/auth/admin-recovery',{method:'POST',body:JSON.stringify({token:recoveryToken,email:document.getElementById('recoveryEmail').value,password})});
         recoveryToken='';
         establish(result.user);
         alert('Contraseña actualizada. Ya podés entrar a MATTSYSTEM.');
