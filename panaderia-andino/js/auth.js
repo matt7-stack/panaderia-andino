@@ -30,7 +30,7 @@
     let result = {};
     try { result = await response.json(); } catch (_) { /* response without JSON */ }
     if (!response.ok) {
-      if (response.status === 401 && window.PanaderiaAuth?.user) {
+      if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/me' && window.PanaderiaAuth?.user) {
         window.PanaderiaAuth.user = null;
         document.body.classList.add('auth-locked');
         showLogin('Tu sesión venció. Iniciá sesión nuevamente.');
