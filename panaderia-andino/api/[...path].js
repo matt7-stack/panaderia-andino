@@ -1244,29 +1244,33 @@ module.exports = async function handler(req, res) {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
       const input=body(req);
       const token=String(input.token||'');
+      const email=String(input.email||'').trim().toLowerCase();
       const password=input.password;
-      if(token.length<32 || token.length>256 || !validPassword(password))
-        return send(res,400,{error:'El enlace o la contraseña no son válidos. Usá al menos 12 caracteres.'});
-      setRequestContext({bootstrapMode:true});
+      const configuredToken=String(process.env.ADMIN_RECOVERY_TOKEN||'');
+      const expiresAt=Date.parse(String(process.env.ADMIN_RECOVERY_EXPIRES_AT||''));
+      if(!configuredToken || !Number.isFinite(expiresAt) || Date.now()>expiresAt)
+        return send(res,503,{error:'La recuperación administrativa no está configurada o el enlace venció.'});
+      if(token.length<32 || token.length>256 || !safeEqual(token,configuredToken) || !validEmail(email) || !validPassword(password))
+        return send(res,403,{error:'El enlace o los datos de recuperación no son válidos.'});
+      setRequestContext({bootstrapMode:true,loginEmail:email});
       const sql=await ensureSchema();
+      const matches=await sql`SELECT id,email FROM app_users
+        WHERE lower(email)=${email} AND active=TRUE AND role='admin' AND is_platform_admin=TRUE LIMIT 1`;
+      if(!matches.length)return send(res,403,{error:'No se encontró la cuenta administradora habilitada.'});
+      const userId=String(matches[0].id);
+      setRequestContext({userId,isPlatformAdmin:true,bootstrapMode:true,loginEmail:email});
       const tokenHash=crypto.createHash('sha256').update(token).digest('hex');
-      const matches=await sql`SELECT user_id FROM app_password_resets
-        WHERE token_hash=${tokenHash} AND used_at IS NULL AND expires_at>NOW() LIMIT 1`;
-      if(!matches.length)return send(res,403,{error:'El enlace de recuperación venció o ya fue utilizado.'});
-      const userId=String(matches[0].user_id);
-      setRequestContext({userId,isPlatformAdmin:true,bootstrapMode:true});
+      const used=await sql`INSERT INTO app_password_resets(user_id,token_hash,expires_at,used_at)
+        VALUES(${userId},${tokenHash},to_timestamp(${expiresAt}/1000),NOW())
+        ON CONFLICT(token_hash) DO NOTHING RETURNING id`;
+      if(!used.length)return send(res,403,{error:'Este enlace de recuperación ya fue utilizado.'});
       const passwordHash=await hashPassword(password);
-      const claimed=await sql`UPDATE app_password_resets SET used_at=NOW()
-        WHERE token_hash=${tokenHash} AND user_id=${userId} AND used_at IS NULL AND expires_at>NOW()
-        RETURNING user_id`;
-      if(!claimed.length)return send(res,403,{error:'El enlace de recuperación ya fue utilizado.'});
       const rows=await sql`UPDATE app_users SET password_hash=${passwordHash},
         session_version=COALESCE(session_version,0)+1
         WHERE id=${userId} AND active=TRUE AND role='admin' AND is_platform_admin=TRUE
         RETURNING id,name,email,role,active,business_id,is_platform_admin,session_version`;
       if(!rows.length)return send(res,403,{error:'No se pudo recuperar esta cuenta administradora.'});
-      setRequestContext({loginEmail:String(rows[0].email).toLowerCase()});
-      try { await sql`DELETE FROM app_login_attempts WHERE lower(email)=lower(${rows[0].email})`; } catch (e) { console.error('No se pudieron limpiar intentos tras recuperación:',e.message); }
+      try { await sql`DELETE FROM app_login_attempts WHERE lower(email)=lower(${email})`; } catch (e) { console.error('No se pudieron limpiar intentos tras recuperación:',e.message); }
       return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
     }
     if (path === '/api/auth/change-password' && req.method === 'POST') {
