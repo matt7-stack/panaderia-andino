@@ -3385,7 +3385,72 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
               '<h3 class="section">Condiciones comerciales</h3><ul class="conditions">'+clauses.map(c=>'<li>'+esc(c)+'</li>').join('')+
               '<li>La forma, fechas y medios de pago se confirmarán en el acuerdo comercial aceptado por ambas partes.</li><li>Los importes se expresan en guaraníes paraguayos (Gs.).</li></ul>'+
               '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' +
-              '</body></html>';
+              '<script id="mattsystem-business-additional-charges-20261130">
+(()=> {
+ const api=()=>window.PanaderiaAuth?.api;
+ const money=v=>'Gs. '+Math.round(Number(v||0)).toLocaleString('es-PY');
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let currentBusiness=null,concepts=[];
+ function close(){document.getElementById('businessChargesDialog')?.close();}
+ async function open(business){
+  if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+  currentBusiness=business;
+  document.getElementById('businessChargesDialog')?.remove();
+  const dialog=document.createElement('dialog');dialog.id='businessChargesDialog';
+  dialog.style.cssText='width:min(760px,calc(100vw - 24px));max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:0;box-shadow:0 20px 70px rgba(0,0,0,.28)';
+  dialog.innerHTML='<div class="p-3 p-md-4"><div class="d-flex justify-content-between align-items-start gap-2 mb-3"><div><h3 class="mb-1">Cargos adicionales</h3><p class="text-muted small mb-0">'+esc(business.name)+' · No modifica el precio de la licencia.</p></div><button type="button" class="btn-close" data-close></button></div><form id="businessChargeForm" class="border rounded-3 p-3 mb-3"><div class="row g-2"><div class="col-md-6"><label class="form-label">Concepto del catálogo</label><select class="form-select" id="businessChargeConcept"><option value="">Servicio personalizado…</option></select></div><div class="col-md-6"><label class="form-label">Descripción</label><input class="form-control" id="businessChargeTitle" maxlength="120" required placeholder="Ej.: Instalación y capacitación"></div><div class="col-md-4"><label class="form-label">Importe (Gs.)</label><input class="form-control" id="businessChargeAmount" type="number" min="1" max="1000000000" step="1" required></div><div class="col-md-4"><label class="form-label">Cobro</label><select class="form-select" id="businessChargeMode"><option value="one_time">Pago único</option><option value="monthly">Mensual (registrar cada período)</option></select></div><div class="col-md-4 d-flex align-items-end"><button class="btn btn-bakery w-100" id="businessChargeSave" type="submit">Agregar cargo</button></div></div><p class="small text-muted mt-2 mb-0">Los cargos mensuales se registran por período; el sistema no debita automáticamente al cliente.</p><div id="businessChargeFeedback" class="small mt-2" role="status"></div></form><div class="d-flex justify-content-between align-items-center mb-2"><strong>Historial de cargos</strong><span class="small text-muted" id="businessChargeTotals"></span></div><div id="businessChargeList" class="table-responsive"><p class="small text-muted">Cargando…</p></div></div>';
+  document.body.appendChild(dialog);
+  dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
+  dialog.querySelector('[data-close]').addEventListener('click',close);
+  dialog.querySelector('#businessChargeForm').addEventListener('submit',save);
+  dialog.querySelector('#businessChargeConcept').addEventListener('change',e=>{
+   const item=concepts.find(x=>x.concept_key===e.target.value);if(!item)return;
+   dialog.querySelector('#businessChargeTitle').value=item.title||'';
+   dialog.querySelector('#businessChargeMode').value=item.billing_mode==='monthly'?'monthly':'one_time';
+   if(Number(item.price)>0)dialog.querySelector('#businessChargeAmount').value=Number(item.price);
+  });
+  dialog.showModal();await load();
+ }
+ async function load(){
+  const list=document.getElementById('businessChargeList');if(!list||!currentBusiness)return;
+  list.innerHTML='<p class="small text-muted">Cargando cargos…</p>';
+  try{
+   const data=await api()('/api/admin/business-charges?businessId='+encodeURIComponent(currentBusiness.id));
+   concepts=Array.isArray(data.concepts)?data.concepts:[];
+   const select=document.getElementById('businessChargeConcept');
+   if(select)select.innerHTML='<option value="">Servicio personalizado…</option>'+concepts.map(c=>'<option value="'+esc(c.concept_key)+'">'+esc(c.title)+' · '+esc(c.billing_mode==='quote'?'A cotizar':money(c.price))+'</option>').join('');
+   const items=Array.isArray(data.items)?data.items:[];
+   const pending=items.filter(x=>x.status==='pending').reduce((s,x)=>s+Number(x.amount||0),0);
+   const paid=items.filter(x=>x.status==='paid').reduce((s,x)=>s+Number(x.amount||0),0);
+   document.getElementById('businessChargeTotals').textContent='Pendiente: '+money(pending)+' · Pagado: '+money(paid);
+   list.innerHTML=items.length?'<table class="table table-sm align-middle"><thead><tr><th>Concepto</th><th>Modalidad</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>'+items.map(x=>'<tr><td><strong>'+esc(x.title)+'</strong><small class="d-block text-muted">'+new Date(x.created_at).toLocaleDateString('es-PY')+'</small></td><td>'+ (x.billing_mode==='monthly'?'Mensual':'Único')+'</td><td>'+money(x.amount)+'</td><td><span class="status-pill '+(x.status==='paid'?'status-paid':'status-pending')+'">'+(x.status==='paid'?'Pagado':'Pendiente')+'</span></td><td><button class="btn btn-sm '+(x.status==='paid'?'btn-outline-secondary':'btn-outline-success')+'" type="button" data-charge-status="'+esc(x.id)+'" data-next-status="'+(x.status==='paid'?'pending':'paid')+'">'+(x.status==='paid'?'Reabrir':'Marcar pagado')+'</button></td></tr>').join('')+'</tbody></table>':'<p class="small text-muted">Este negocio todavía no tiene cargos adicionales.</p>';
+   list.querySelectorAll('[data-charge-status]').forEach(btn=>btn.addEventListener('click',()=>updateStatus(btn)));
+  }catch(e){list.innerHTML='<p class="text-danger small">'+esc(e.message||'No se pudieron cargar los cargos.')+'</p>';}
+ }
+ async function save(e){
+  e.preventDefault();const btn=document.getElementById('businessChargeSave'),feedback=document.getElementById('businessChargeFeedback');btn.disabled=true;
+  try{
+   const conceptKey=document.getElementById('businessChargeConcept').value;
+   const payload={businessId:currentBusiness.id,conceptKey,title:document.getElementById('businessChargeTitle').value.trim(),amount:document.getElementById('businessChargeAmount').value,billingMode:document.getElementById('businessChargeMode').value};
+   await api()('/api/admin/business-charges',{method:'POST',body:JSON.stringify(payload)});
+   feedback.textContent='Cargo agregado correctamente.';feedback.className='small mt-2 text-success';e.target.reset();await load();
+  }catch(err){feedback.textContent=err.message||'No se pudo agregar el cargo.';feedback.className='small mt-2 text-danger';}
+  finally{btn.disabled=false;}
+ }
+ async function updateStatus(btn){
+  btn.disabled=true;
+  try{await api()('/api/admin/business-charges',{method:'PATCH',body:JSON.stringify({id:btn.dataset.chargeStatus,status:btn.dataset.nextStatus})});await load();}
+  catch(e){window.alert(e.message||'No se pudo actualizar el estado del cargo.');btn.disabled=false;}
+ }
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-business-charges]');if(!button)return;
+  const business=(window.__mattsystemCloudBusinesses||[]).find(x=>x.id===button.dataset.businessCharges);
+  const row=button.closest('tr'),name=row?.querySelector('td strong')?.textContent||'Negocio';
+  if(business)open(business);else open({id:button.dataset.businessCharges,name});
+ });
+})();
+</script>
+</body></html>';
             const win=window.open('','_blank');if(!win){notify('Permití las ventanas emergentes para generar el PDF.');return;}win.document.open();win.document.write(html);win.document.close();setTimeout(()=>win.print(),500);
           });
           actions.querySelector('#sendBusinessQuote').addEventListener('click',()=>{
@@ -4681,7 +4746,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
       const actions=b.active
         ? '<button class="btn btn-outline-bakery btn-sm" type="button" data-open-business="'+escapeHTML(b.id)+'">Abrir</button><button class="btn btn-outline-warning btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Desactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>'
         : '<button class="btn btn-outline-success btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Reactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>';
-      return '<tr><td><strong>'+escapeHTML(b.name)+'</strong><small class="table-sub-text">'+escapeHTML(b.slug||'')+'</small><small class="table-sub-text">'+escapeHTML(({panaderias:'Panaderías',minimercados:'Minimercados',tiendas:'Tiendas',restaurantes:'Restaurantes',comercios_generales:'Comercios generales',distribuidoras:'Distribuidoras'})[b.industry_key]||'Comercios generales')+'</small></td><td><strong>'+escapeHTML(b.installed_version||'Sin asignar')+'</strong>'+(b.target_version&&b.target_version!==b.installed_version?'<small class="d-block text-warning">Pendiente: '+escapeHTML(b.target_version)+'</small>':'')+'</td><td>'+Number(b.active_user_count||0)+' / '+Number(b.user_count||0)+'</td><td class="amount-income">'+money(b.recorded_income)+'</td><td class="amount-expense">'+money(b.recorded_expenses)+'</td><td>'+money(b.sales_total)+'</td><td><span class="status-pill '+(b.active?'status-paid':'status-cancelled')+'">'+(b.active?'Activa':'Desactivada')+'</span>'+(b.active&&Number.isFinite(new Date(b.last_seen_at||b.created_at).getTime())&&Date.now()-new Date(b.last_seen_at||b.created_at).getTime()>30*86400000?'<small class="d-block text-warning fw-semibold mt-1">Sin actividad en los últimos 30 días</small>':'')+'</td><td><div class="table-actions flex-wrap">'+actions+'<button class="btn btn-outline-bakery btn-sm" type="button" data-configure-business="'+escapeHTML(b.id)+'">Módulos</button><button class="btn btn-outline-primary btn-sm" type="button" data-update-business-license="'+escapeHTML(b.id)+'" title="Actualizar licencia"><i class="bi bi-arrow-repeat"></i> Actualizar licencia</button><button class="icon-action" type="button" data-edit-business="'+escapeHTML(b.id)+'" title="Editar negocio"><i class="bi bi-pencil"></i></button></div></td></tr>';
+      return '<tr><td><strong>'+escapeHTML(b.name)+'</strong><small class="table-sub-text">'+escapeHTML(b.slug||'')+'</small><small class="table-sub-text">'+escapeHTML(({panaderias:'Panaderías',minimercados:'Minimercados',tiendas:'Tiendas',restaurantes:'Restaurantes',comercios_generales:'Comercios generales',distribuidoras:'Distribuidoras'})[b.industry_key]||'Comercios generales')+'</small></td><td><strong>'+escapeHTML(b.installed_version||'Sin asignar')+'</strong>'+(b.target_version&&b.target_version!==b.installed_version?'<small class="d-block text-warning">Pendiente: '+escapeHTML(b.target_version)+'</small>':'')+'</td><td>'+Number(b.active_user_count||0)+' / '+Number(b.user_count||0)+'</td><td class="amount-income">'+money(b.recorded_income)+'</td><td class="amount-expense">'+money(b.recorded_expenses)+'</td><td>'+money(b.sales_total)+'</td><td><span class="status-pill '+(b.active?'status-paid':'status-cancelled')+'">'+(b.active?'Activa':'Desactivada')+'</span>'+(b.active&&Number.isFinite(new Date(b.last_seen_at||b.created_at).getTime())&&Date.now()-new Date(b.last_seen_at||b.created_at).getTime()>30*86400000?'<small class="d-block text-warning fw-semibold mt-1">Sin actividad en los últimos 30 días</small>':'')+'</td><td><div class="table-actions flex-wrap">'+actions+'<button class="btn btn-outline-bakery btn-sm" type="button" data-configure-business="'+escapeHTML(b.id)+'">Módulos</button><button class="btn btn-outline-success btn-sm" type="button" data-business-charges="'+escapeHTML(b.id)+'">Cargos adicionales</button><button class="btn btn-outline-primary btn-sm" type="button" data-update-business-license="'+escapeHTML(b.id)+'" title="Actualizar licencia"><i class="bi bi-arrow-repeat"></i> Actualizar licencia</button><button class="icon-action" type="button" data-edit-business="'+escapeHTML(b.id)+'" title="Editar negocio"><i class="bi bi-pencil"></i></button></div></td></tr>';
     }).join('') || '<tr><td colspan="8" class="text-center text-muted py-4">'+(cloudBusinesses.length?'No hay negocios que coincidan con el filtro.':'Todavía no hay negocios registrados.')+'</td></tr>';
   }
   async function refreshCloudBusinesses() {
