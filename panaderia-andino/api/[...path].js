@@ -1094,6 +1094,47 @@ module.exports = async function handler(req, res) {
       const rows=await sql`INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *`;
       return send(res,201,{payment:rows[0]});
     }
+    if(path==='/api/admin/business-charges'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db();
+      if(req.method==='GET'){
+        const businessId=String(req.query?.businessId||'');
+        if(!/^[0-9a-f-]{36}$/i.test(businessId))return send(res,400,{error:'Seleccioná un negocio válido.'});
+        const [items,concepts]=await Promise.all([
+          sql`SELECT id,business_id,title,amount,billing_mode,status,due_date,paid_at,created_at FROM app_business_additional_charges WHERE business_id=${businessId} ORDER BY created_at DESC LIMIT 200`,
+          sql`SELECT concept_key,title,price,billing_mode FROM app_commercial_other_prices WHERE active=TRUE ORDER BY title`
+        ]);
+        return send(res,200,{items,concepts});
+      }
+      if(req.method==='POST'){
+        const input=body(req),businessId=String(input.businessId||''),conceptKey=String(input.conceptKey||'').trim();
+        let title=String(input.title||'').trim().slice(0,120),amount=parseMoney(input.amount),billingMode=String(input.billingMode||'one_time');
+        if(!/^[0-9a-f-]{36}$/i.test(businessId))return send(res,400,{error:'Seleccioná un negocio válido.'});
+        if(conceptKey){
+          const catalog=await sql`SELECT title,price,billing_mode FROM app_commercial_other_prices WHERE concept_key=${conceptKey} AND active=TRUE LIMIT 1`;
+          if(!catalog.length)return send(res,400,{error:'El concepto no está disponible en el catálogo.'});
+          title=String(catalog[0].title||title).slice(0,120);
+          if(input.amount===undefined||input.amount===null||input.amount==='')amount=Number(catalog[0].price||0);
+          billingMode=String(input.billingMode||catalog[0].billing_mode||'one_time');
+          if(billingMode==='quote'&&(!Number.isFinite(amount)||amount<=0))return send(res,400,{error:'Ingresá el importe acordado para este concepto.'});
+        }
+        if(!title||!Number.isFinite(amount)||amount<=0||amount>1000000000||!['one_time','monthly'].includes(billingMode))return send(res,400,{error:'Ingresá un concepto, un importe válido y una modalidad de cobro.'});
+        const exists=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE LIMIT 1`;
+        if(!exists.length)return send(res,404,{error:'El negocio no existe o está desactivado.'});
+        const rows=await sql`INSERT INTO app_business_additional_charges(business_id,concept_key,title,amount,billing_mode,status,created_by) VALUES(${businessId},${conceptKey||null},${title},${amount},${billingMode},'pending',${admin.id}) RETURNING id,business_id,title,amount,billing_mode,status,due_date,paid_at,created_at`;
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'business.additional_charge_created','additional_charge',${rows[0].id},${JSON.stringify({title,amount,billingMode})}::jsonb)`;
+        return send(res,201,{item:rows[0]});
+      }
+      if(req.method==='PATCH'){
+        const input=body(req),id=String(input.id||''),status=String(input.status||'');
+        if(!/^[0-9a-f-]{36}$/i.test(id)||!['pending','paid'].includes(status))return send(res,400,{error:'Cargo o estado no válido.'});
+        const rows=await sql`UPDATE app_business_additional_charges SET status=${status},paid_at=CASE WHEN ${status}='paid' THEN NOW() ELSE NULL END,paid_by=CASE WHEN ${status}='paid' THEN ${admin.id} ELSE NULL END,updated_at=NOW() WHERE id=${id} RETURNING id,business_id,title,amount,billing_mode,status,due_date,paid_at,created_at`;
+        if(!rows.length)return send(res,404,{error:'No se encontró el cargo.'});
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${rows[0].business_id},${admin.id},${status==='paid'?'business.additional_charge_paid':'business.additional_charge_reopened'},'additional_charge',${id},${JSON.stringify({status})}::jsonb)`;
+        return send(res,200,{item:rows[0]});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
     if(path==='/api/admin/overview'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});

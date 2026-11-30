@@ -43,6 +43,7 @@ const requiredFiles = [
   'migrations/052_versioned_releases.sql',
   'migrations/055_version_acknowledgement_guards.sql',
   'migrations/056_device_registration_and_limits.sql',
+  'migrations/060_business_additional_charges.sql',
   'manifest.webmanifest',
   'vercel.json',
   'sw.js'
@@ -70,7 +71,7 @@ const operationsToolsSource = fs.readFileSync(path.join(root, 'operations-tools.
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!html.includes('<script src="/operations-tools.js?v=2" defer></script>') ||
     !serviceWorkerSource.includes("'/operations-tools.js?v=2'") ||
-    !serviceWorkerSource.includes("mattsystem-pwa-v28")) {
+    !serviceWorkerSource.includes("mattsystem-pwa-v29")) {
   throw new Error('Las herramientas del negocio deben cargarse y quedar disponibles en la caché PWA sin conexión.');
 }
 for (const marker of ["task_create","task_status","attachment_add","import_rows","mattsystem_tools_cache_v2:","mattsystem-offline-tools","addEventListener('online',syncQueue)","nav.hidden=!currentUser","scopeKey:scope","idb.all(scope)","xlsx-0.20.3","file.size>5*1024*1024","window.PanaderiaAuth?window.PanaderiaAuth.user:currentUser","cache=emptyCache();throw error","canViewAttachments()","canAddAttachment()","importTargets()"]) {
@@ -449,7 +450,7 @@ for (const marker of [
 }
 if (!pushServiceWorkerSource.includes('const APP_SHELL_PATHS = new Set(') ||
     !pushServiceWorkerSource.includes('if (APP_SHELL_PATHS.has(url.pathname))') ||
-    !pushServiceWorkerSource.includes("mattsystem-pwa-v28")) {
+    !pushServiceWorkerSource.includes("mattsystem-pwa-v29")) {
   throw new Error('La caché PWA debe reconocer recursos con parámetros de consulta y renovar su versión.');
 }
 
@@ -683,6 +684,17 @@ if (!commercialPipelineMigration.includes('app_commercial_price_history') ||
     !appBundleSource.includes('id="adminCommercialNav"') ||
     !appBundleSource.includes('data-save-pipeline')) {
   throw new Error('El historial de precios y el pipeline comercial deben tener migración, API protegida, auditoría e interfaz administrativa.');
+}
+
+const businessChargesMigration = fs.readFileSync(path.join(root, 'migrations/060_business_additional_charges.sql'), 'utf8');
+if (!businessChargesMigration.includes('app_business_additional_charges') ||
+    !businessChargesMigration.includes('FORCE ROW LEVEL SECURITY') ||
+    !businessChargesMigration.includes('public.app_is_platform_admin()') ||
+    !apiSource.includes("path==='/api/admin/business-charges'") ||
+    !apiSource.includes("'business.additional_charge_paid'") ||
+    !appBundleSource.includes('data-business-charges') ||
+    !appBundleSource.includes('mattsystem-business-additional-charges-20261130')) {
+  throw new Error('Los cargos adicionales deben tener migración protegida, API administrativa, auditoría e interfaz por negocio.');
 }
 
 process.stdout.write('Release 2.0.1 SHA-256: ' + releaseArtifactSha256 + ' (' + releaseArtifactBytes + ' bytes).\\n');

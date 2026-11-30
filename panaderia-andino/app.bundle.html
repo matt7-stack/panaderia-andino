@@ -1456,6 +1456,22 @@ body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!im
 body.platform-admin #adminHealthNav[aria-hidden="false"]{display:flex!important;visibility:visible!important}
 body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:contain}
 </style>
+<style id="mattsystem-roadmap-21">
+#page-novedades .release-roadmap-card{position:relative;overflow:hidden;padding:clamp(18px,3vw,28px);border:1px solid #dce5f1;border-radius:20px;background:linear-gradient(135deg,#f8fbff 0%,#f2f4ff 54%,#fbf8ff 100%);box-shadow:0 12px 32px rgba(25,49,83,.07)}
+#page-novedades .release-roadmap-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#page-novedades .release-roadmap-kicker{font-size:10px;font-weight:850;letter-spacing:.13em;color:#526b91}
+#page-novedades .release-roadmap-version{padding:6px 10px;border:1px solid #d5def1;border-radius:999px;background:#fff;color:#344b79;font-size:11px;font-weight:800}
+#page-novedades .release-roadmap-card h2{margin:15px 0 8px;color:#182f50;font-size:clamp(21px,3vw,28px);font-weight:850;letter-spacing:-.035em}
+#page-novedades .release-roadmap-intro{max-width:850px;color:#52647d;line-height:1.65;font-size:13px}
+#page-novedades .release-roadmap-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+#page-novedades .release-roadmap-grid section{padding:15px;border:1px solid rgba(207,219,237,.9);border-radius:14px;background:rgba(255,255,255,.82)}
+#page-novedades .release-roadmap-number{display:inline-flex;margin-bottom:8px;color:#647db3;font-size:10px;font-weight:900;letter-spacing:.12em}
+#page-novedades .release-roadmap-grid h3{margin:0 0 6px;color:#243d63;font-size:14px;font-weight:800}
+#page-novedades .release-roadmap-grid p{margin:0;color:#5e6f85;font-size:12px;line-height:1.6}
+#page-novedades .release-roadmap-footer{display:flex;align-items:flex-start;gap:9px;margin-top:15px;padding-top:14px;border-top:1px solid #dce4f0;color:#50647f;font-size:12px;line-height:1.55}
+#page-novedades .release-roadmap-footer i{color:#4c6f9e;font-size:16px}
+@media(max-width:640px){#page-novedades .release-roadmap-grid{grid-template-columns:1fr}#page-novedades .release-roadmap-card{border-radius:15px}}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -1703,6 +1719,18 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
         <section class="page-view" id="page-novedades" data-page="novedades">
           <div class="page-heading"><div><p class="eyebrow">ACTUALIZACIONES DEL SISTEMA</p><h1><i class="bi bi-megaphone heading-page-icon"></i> Novedades y versiones</h1><p class="page-subtitle">Conocé las mejoras, correcciones y actualizaciones de MATTSYSTEM.</p></div><div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-bakery" id="releaseRefresh" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button><button class="btn btn-outline-bakery" id="releasePushToggle" type="button">Activar notificaciones</button></div></div><p class="small text-muted mt-2" id="releasePushStatus">Activá las notificaciones de este dispositivo para recibir alertas de MATTSYSTEM.</p>
           <div id="releaseAdminComposer" class="panel settings-card mb-3" hidden><div class="panel-heading"><div><h3>Publicar una novedad</h3><p>Solo el administrador puede crear y publicar actualizaciones.</p></div></div><form id="releaseNoteForm" class="row g-3"><div class="col-md-5"><label class="form-label" for="releaseTitle">Título de la actualización</label><input class="form-control" id="releaseTitle" maxlength="140" required placeholder="Ej.: Mejoras en licencias y administración"></div><div class="col-md-2"><label class="form-label" for="releaseVersion">Versión</label><input class="form-control" id="releaseVersion" maxlength="40" placeholder="2.1.0"></div><div class="col-md-2"><label class="form-label" for="releaseCategory">Categoría</label><select class="form-select" id="releaseCategory"><option value="mejora">Mejora</option><option value="funcion">Nueva función</option><option value="seguridad">Seguridad</option><option value="mantenimiento">Mantenimiento</option><option value="correccion">Corrección</option></select></div><div class="col-md-3"><label class="form-label" for="releaseSummary">Resumen general</label><input class="form-control" id="releaseSummary" maxlength="500" placeholder="Descripción breve de la versión"></div><div class="col-12"><label class="form-label" for="releaseChanges">Cambios y funciones incorporadas</label><textarea class="form-control" id="releaseChanges" rows="4" maxlength="3000" placeholder="Detallá cada función nueva o mejora, qué permite hacer y dónde se encuentra…"></textarea></div><div class="col-md-6"><label class="form-label" for="releaseUsage">Cómo utilizar las novedades</label><textarea class="form-control" id="releaseUsage" rows="3" maxlength="2000" placeholder="Indicá los pasos o el menú donde el usuario encontrará la función…"></textarea></div><div class="col-md-6"><label class="form-label" for="releaseImpact">Correcciones, seguridad e impacto</label><textarea class="form-control" id="releaseImpact" rows="3" maxlength="2000" placeholder="Explicá errores corregidos, mejoras de seguridad o cambios importantes…"></textarea></div><div class="col-12"><label class="form-label" for="releaseContent">Notas adicionales y detalles para el cliente</label><textarea class="form-control" id="releaseContent" rows="3" maxlength="5000" required placeholder="Agregá requisitos, recomendaciones, limitaciones o información adicional de esta versión…"></textarea></div><div class="col-12 d-flex flex-wrap align-items-center gap-2"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="releasePublish" checked><span class="form-check-label">Publicar inmediatamente</span></label><button class="btn btn-bakery ms-auto" type="submit">Guardar novedad</button></div></form></div>
+          <article class="release-roadmap-card" aria-labelledby="roadmap21Title">
+            <div class="release-roadmap-top"><span class="release-roadmap-kicker">HOJA DE RUTA · EN PREPARACIÓN</span><span class="release-roadmap-version">MATTSYSTEM 2.1</span></div>
+            <h2 id="roadmap21Title">Primero confianza. Después, crecimiento.</h2>
+            <p class="release-roadmap-intro">Estamos organizando la próxima etapa de MATTSYSTEM. Estas mejoras son objetivos de desarrollo; todavía no están habilitadas por el solo hecho de aparecer aquí. Se anunciarán como disponibles únicamente cuando estén implementadas y verificadas.</p>
+            <div class="release-roadmap-grid">
+              <section><span class="release-roadmap-number">01</span><h3>Seguridad y control</h3><p>Auditoría de acciones, permisos por rol, control de sesiones y protección reforzada de operaciones sensibles.</p></section>
+              <section><span class="release-roadmap-number">02</span><h3>Datos protegidos</h3><p>Copias de seguridad verificables, alertas de ejecución y pruebas documentadas de restauración.</p></section>
+              <section><span class="release-roadmap-number">03</span><h3>Más agilidad</h3><p>Mejoras de rendimiento, formularios más claros, prevención de registros duplicados y experiencia móvil.</p></section>
+              <section><span class="release-roadmap-number">04</span><h3>Operación multi-sucursal</h3><p>Planificación de sucursales, transferencias controladas, pedidos y seguimiento de entregas.</p></section>
+            </div>
+            <div class="release-roadmap-footer"><i class="bi bi-shield-check" aria-hidden="true"></i><span>La versión estable seguirá separada de las pruebas. Cada mejora se publicará después de superar sus verificaciones.</span></div>
+          </article>
           <div id="releaseNotesList" class="d-grid gap-3"><div class="panel p-3">Cargando novedades…</div></div>
         </section>
         <section class="page-view" id="page-admin-panaderias" data-page="admin-panaderias">
@@ -4653,7 +4681,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
       const actions=b.active
         ? '<button class="btn btn-outline-bakery btn-sm" type="button" data-open-business="'+escapeHTML(b.id)+'">Abrir</button><button class="btn btn-outline-warning btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Desactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>'
         : '<button class="btn btn-outline-success btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Reactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>';
-      return '<tr><td><strong>'+escapeHTML(b.name)+'</strong><small class="table-sub-text">'+escapeHTML(b.slug||'')+'</small><small class="table-sub-text">'+escapeHTML(({panaderias:'Panaderías',minimercados:'Minimercados',tiendas:'Tiendas',restaurantes:'Restaurantes',comercios_generales:'Comercios generales',distribuidoras:'Distribuidoras'})[b.industry_key]||'Comercios generales')+'</small></td><td><strong>'+escapeHTML(b.installed_version||'Sin asignar')+'</strong>'+(b.target_version&&b.target_version!==b.installed_version?'<small class="d-block text-warning">Pendiente: '+escapeHTML(b.target_version)+'</small>':'')+'</td><td>'+Number(b.active_user_count||0)+' / '+Number(b.user_count||0)+'</td><td class="amount-income">'+money(b.recorded_income)+'</td><td class="amount-expense">'+money(b.recorded_expenses)+'</td><td>'+money(b.sales_total)+'</td><td><span class="status-pill '+(b.active?'status-paid':'status-cancelled')+'">'+(b.active?'Activa':'Desactivada')+'</span>'+(b.active&&Number.isFinite(new Date(b.last_seen_at||b.created_at).getTime())&&Date.now()-new Date(b.last_seen_at||b.created_at).getTime()>30*86400000?'<small class="d-block text-warning fw-semibold mt-1">Sin actividad en los últimos 30 días</small>':'')+'</td><td><div class="table-actions flex-wrap">'+actions+'<button class="btn btn-outline-bakery btn-sm" type="button" data-configure-business="'+escapeHTML(b.id)+'">Módulos</button><button class="btn btn-outline-primary btn-sm" type="button" data-update-business-license="'+escapeHTML(b.id)+'" title="Actualizar licencia"><i class="bi bi-arrow-repeat"></i> Actualizar licencia</button><button class="icon-action" type="button" data-edit-business="'+escapeHTML(b.id)+'" title="Editar negocio"><i class="bi bi-pencil"></i></button></div></td></tr>';
+      return '<tr><td><strong>'+escapeHTML(b.name)+'</strong><small class="table-sub-text">'+escapeHTML(b.slug||'')+'</small><small class="table-sub-text">'+escapeHTML(({panaderias:'Panaderías',minimercados:'Minimercados',tiendas:'Tiendas',restaurantes:'Restaurantes',comercios_generales:'Comercios generales',distribuidoras:'Distribuidoras'})[b.industry_key]||'Comercios generales')+'</small></td><td><strong>'+escapeHTML(b.installed_version||'Sin asignar')+'</strong>'+(b.target_version&&b.target_version!==b.installed_version?'<small class="d-block text-warning">Pendiente: '+escapeHTML(b.target_version)+'</small>':'')+'</td><td>'+Number(b.active_user_count||0)+' / '+Number(b.user_count||0)+'</td><td class="amount-income">'+money(b.recorded_income)+'</td><td class="amount-expense">'+money(b.recorded_expenses)+'</td><td>'+money(b.sales_total)+'</td><td><span class="status-pill '+(b.active?'status-paid':'status-cancelled')+'">'+(b.active?'Activa':'Desactivada')+'</span>'+(b.active&&Number.isFinite(new Date(b.last_seen_at||b.created_at).getTime())&&Date.now()-new Date(b.last_seen_at||b.created_at).getTime()>30*86400000?'<small class="d-block text-warning fw-semibold mt-1">Sin actividad en los últimos 30 días</small>':'')+'</td><td><div class="table-actions flex-wrap">'+actions+'<button class="btn btn-outline-bakery btn-sm" type="button" data-configure-business="'+escapeHTML(b.id)+'">Módulos</button><button class="btn btn-outline-success btn-sm" type="button" data-business-charges="'+escapeHTML(b.id)+'">Cargos adicionales</button><button class="btn btn-outline-primary btn-sm" type="button" data-update-business-license="'+escapeHTML(b.id)+'" title="Actualizar licencia"><i class="bi bi-arrow-repeat"></i> Actualizar licencia</button><button class="icon-action" type="button" data-edit-business="'+escapeHTML(b.id)+'" title="Editar negocio"><i class="bi bi-pencil"></i></button></div></td></tr>';
     }).join('') || '<tr><td colspan="8" class="text-center text-muted py-4">'+(cloudBusinesses.length?'No hay negocios que coincidan con el filtro.':'Todavía no hay negocios registrados.')+'</td></tr>';
   }
   async function refreshCloudBusinesses() {
@@ -5805,6 +5833,72 @@ html.auth-locked body::-webkit-scrollbar-track {
   Promise.resolve(window.PanaderiaAuthReady).then(user=>{if(user?.isPlatformAdmin){if(location.hash==='#admin-commercial')loadPipeline();if(location.hash==='#admin-precios')loadPriceHistory();}}).catch(()=>{});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
+
+<script id="mattsystem-business-additional-charges-20261130">
+(()=> {
+ const api=()=>window.PanaderiaAuth?.api;
+ const money=v=>'Gs. '+Math.round(Number(v||0)).toLocaleString('es-PY');
+ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ let currentBusiness=null,concepts=[];
+ function close(){document.getElementById('businessChargesDialog')?.close();}
+ async function open(business){
+  if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+  currentBusiness=business;
+  document.getElementById('businessChargesDialog')?.remove();
+  const dialog=document.createElement('dialog');dialog.id='businessChargesDialog';
+  dialog.style.cssText='width:min(760px,calc(100vw - 24px));max-height:90vh;overflow:auto;border:0;border-radius:16px;padding:0;box-shadow:0 20px 70px rgba(0,0,0,.28)';
+  dialog.innerHTML='<div class="p-3 p-md-4"><div class="d-flex justify-content-between align-items-start gap-2 mb-3"><div><h3 class="mb-1">Cargos adicionales</h3><p class="text-muted small mb-0">'+esc(business.name)+' · No modifica el precio de la licencia.</p></div><button type="button" class="btn-close" data-close></button></div><form id="businessChargeForm" class="border rounded-3 p-3 mb-3"><div class="row g-2"><div class="col-md-6"><label class="form-label">Concepto del catálogo</label><select class="form-select" id="businessChargeConcept"><option value="">Servicio personalizado…</option></select></div><div class="col-md-6"><label class="form-label">Descripción</label><input class="form-control" id="businessChargeTitle" maxlength="120" required placeholder="Ej.: Instalación y capacitación"></div><div class="col-md-4"><label class="form-label">Importe (Gs.)</label><input class="form-control" id="businessChargeAmount" type="number" min="1" max="1000000000" step="1" required></div><div class="col-md-4"><label class="form-label">Cobro</label><select class="form-select" id="businessChargeMode"><option value="one_time">Pago único</option><option value="monthly">Mensual (registrar cada período)</option></select></div><div class="col-md-4 d-flex align-items-end"><button class="btn btn-bakery w-100" id="businessChargeSave" type="submit">Agregar cargo</button></div></div><p class="small text-muted mt-2 mb-0">Los cargos mensuales se registran por período; el sistema no debita automáticamente al cliente.</p><div id="businessChargeFeedback" class="small mt-2" role="status"></div></form><div class="d-flex justify-content-between align-items-center mb-2"><strong>Historial de cargos</strong><span class="small text-muted" id="businessChargeTotals"></span></div><div id="businessChargeList" class="table-responsive"><p class="small text-muted">Cargando…</p></div></div>';
+  document.body.appendChild(dialog);
+  dialog.addEventListener('click',e=>{if(e.target===dialog)close();});
+  dialog.querySelector('[data-close]').addEventListener('click',close);
+  dialog.querySelector('#businessChargeForm').addEventListener('submit',save);
+  dialog.querySelector('#businessChargeConcept').addEventListener('change',e=>{
+   const item=concepts.find(x=>x.concept_key===e.target.value);if(!item)return;
+   dialog.querySelector('#businessChargeTitle').value=item.title||'';
+   dialog.querySelector('#businessChargeMode').value=item.billing_mode==='monthly'?'monthly':'one_time';
+   if(Number(item.price)>0)dialog.querySelector('#businessChargeAmount').value=Number(item.price);
+  });
+  dialog.showModal();await load();
+ }
+ async function load(){
+  const list=document.getElementById('businessChargeList');if(!list||!currentBusiness)return;
+  list.innerHTML='<p class="small text-muted">Cargando cargos…</p>';
+  try{
+   const data=await api()('/api/admin/business-charges?businessId='+encodeURIComponent(currentBusiness.id));
+   concepts=Array.isArray(data.concepts)?data.concepts:[];
+   const select=document.getElementById('businessChargeConcept');
+   if(select)select.innerHTML='<option value="">Servicio personalizado…</option>'+concepts.map(c=>'<option value="'+esc(c.concept_key)+'">'+esc(c.title)+' · '+esc(c.billing_mode==='quote'?'A cotizar':money(c.price))+'</option>').join('');
+   const items=Array.isArray(data.items)?data.items:[];
+   const pending=items.filter(x=>x.status==='pending').reduce((s,x)=>s+Number(x.amount||0),0);
+   const paid=items.filter(x=>x.status==='paid').reduce((s,x)=>s+Number(x.amount||0),0);
+   document.getElementById('businessChargeTotals').textContent='Pendiente: '+money(pending)+' · Pagado: '+money(paid);
+   list.innerHTML=items.length?'<table class="table table-sm align-middle"><thead><tr><th>Concepto</th><th>Modalidad</th><th>Importe</th><th>Estado</th><th></th></tr></thead><tbody>'+items.map(x=>'<tr><td><strong>'+esc(x.title)+'</strong><small class="d-block text-muted">'+new Date(x.created_at).toLocaleDateString('es-PY')+'</small></td><td>'+ (x.billing_mode==='monthly'?'Mensual':'Único')+'</td><td>'+money(x.amount)+'</td><td><span class="status-pill '+(x.status==='paid'?'status-paid':'status-pending')+'">'+(x.status==='paid'?'Pagado':'Pendiente')+'</span></td><td><button class="btn btn-sm '+(x.status==='paid'?'btn-outline-secondary':'btn-outline-success')+'" type="button" data-charge-status="'+esc(x.id)+'" data-next-status="'+(x.status==='paid'?'pending':'paid')+'">'+(x.status==='paid'?'Reabrir':'Marcar pagado')+'</button></td></tr>').join('')+'</tbody></table>':'<p class="small text-muted">Este negocio todavía no tiene cargos adicionales.</p>';
+   list.querySelectorAll('[data-charge-status]').forEach(btn=>btn.addEventListener('click',()=>updateStatus(btn)));
+  }catch(e){list.innerHTML='<p class="text-danger small">'+esc(e.message||'No se pudieron cargar los cargos.')+'</p>';}
+ }
+ async function save(e){
+  e.preventDefault();const btn=document.getElementById('businessChargeSave'),feedback=document.getElementById('businessChargeFeedback');btn.disabled=true;
+  try{
+   const conceptKey=document.getElementById('businessChargeConcept').value;
+   const payload={businessId:currentBusiness.id,conceptKey,title:document.getElementById('businessChargeTitle').value.trim(),amount:document.getElementById('businessChargeAmount').value,billingMode:document.getElementById('businessChargeMode').value};
+   await api()('/api/admin/business-charges',{method:'POST',body:JSON.stringify(payload)});
+   feedback.textContent='Cargo agregado correctamente.';feedback.className='small mt-2 text-success';e.target.reset();await load();
+  }catch(err){feedback.textContent=err.message||'No se pudo agregar el cargo.';feedback.className='small mt-2 text-danger';}
+  finally{btn.disabled=false;}
+ }
+ async function updateStatus(btn){
+  btn.disabled=true;
+  try{await api()('/api/admin/business-charges',{method:'PATCH',body:JSON.stringify({id:btn.dataset.chargeStatus,status:btn.dataset.nextStatus})});await load();}
+  catch(e){window.alert(e.message||'No se pudo actualizar el estado del cargo.');btn.disabled=false;}
+ }
+ document.addEventListener('click',e=>{
+  const button=e.target.closest('[data-business-charges]');if(!button)return;
+  const business=(window.__mattsystemCloudBusinesses||[]).find(x=>x.id===button.dataset.businessCharges);
+  const row=button.closest('tr'),name=row?.querySelector('td strong')?.textContent||'Negocio';
+  if(business)open(business);else open({id:button.dataset.businessCharges,name});
+ });
 })();
 </script>
 </body>
