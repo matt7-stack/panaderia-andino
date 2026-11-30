@@ -43,6 +43,7 @@ const requiredFiles = [
   'migrations/052_versioned_releases.sql',
   'migrations/055_version_acknowledgement_guards.sql',
   'migrations/056_device_registration_and_limits.sql',
+  'migrations/060_business_additional_charges.sql',
   'manifest.webmanifest',
   'vercel.json',
   'sw.js'
@@ -683,6 +684,17 @@ if (!commercialPipelineMigration.includes('app_commercial_price_history') ||
     !appBundleSource.includes('id="adminCommercialNav"') ||
     !appBundleSource.includes('data-save-pipeline')) {
   throw new Error('El historial de precios y el pipeline comercial deben tener migración, API protegida, auditoría e interfaz administrativa.');
+}
+
+const businessChargesMigration = fs.readFileSync(path.join(root, 'migrations/060_business_additional_charges.sql'), 'utf8');
+if (!businessChargesMigration.includes('app_business_additional_charges') ||
+    !businessChargesMigration.includes('FORCE ROW LEVEL SECURITY') ||
+    !businessChargesMigration.includes('public.app_is_platform_admin()') ||
+    !apiSource.includes("path==='/api/admin/business-charges'") ||
+    !apiSource.includes("'business.additional_charge_paid'") ||
+    !appBundleSource.includes('data-business-charges') ||
+    !appBundleSource.includes('mattsystem-business-additional-charges-20261130')) {
+  throw new Error('Los cargos adicionales deben tener migración protegida, API administrativa, auditoría e interfaz por negocio.');
 }
 
 process.stdout.write('Release 2.0.1 SHA-256: ' + releaseArtifactSha256 + ' (' + releaseArtifactBytes + ' bytes).\\n');
