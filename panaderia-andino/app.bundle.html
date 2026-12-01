@@ -2150,7 +2150,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
           document.documentElement.classList.remove('auth-locked');
           document.body.classList.toggle('platform-admin', isPlatformAdmin);
           gate.classList.add('auth-gate-hidden');
-          window.location.hash = isPlatformAdmin ? '#administracion' : '#dashboard';
+          window.location.hash = isPlatformAdmin ? '#salud-sistema' : '#dashboard';
           window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: authenticatedUser }));
         }
       } catch (error) {
@@ -2261,7 +2261,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
     if (usersPanel) usersPanel.hidden = user.isPlatformAdmin === true;
     window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: user }));
     // La navegación se ejecuta desde el segundo módulo cuando ya está inicializado.
-    if (platformAdmin) window.location.hash = '#administracion';
+    if (platformAdmin) window.location.hash = '#salud-sistema';
     else if (user.role !== 'admin' && window.location.hash === '#configuracion') window.location.hash = '#dashboard';
   }
 
@@ -2332,7 +2332,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
           const healthNav = document.getElementById('adminHealthNav');
           if (healthNav) healthNav.hidden = !(current.user.isPlatformAdmin === true || current.user.is_platform_admin === true);
           gate.classList.add('auth-gate-hidden');
-          window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#administracion' : '#dashboard';
+          window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#salud-sistema' : '#dashboard';
         }
         return current.user;
       }
