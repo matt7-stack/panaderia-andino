@@ -43,6 +43,7 @@ const requiredFiles = [
   'migrations/052_versioned_releases.sql',
   'migrations/055_version_acknowledgement_guards.sql',
   'migrations/056_device_registration_and_limits.sql',
+  'migrations/058_business_additional_charges.sql',
   'manifest.webmanifest',
   'vercel.json',
   'sw.js'
@@ -683,6 +684,32 @@ if (!commercialPipelineMigration.includes('app_commercial_price_history') ||
     !appBundleSource.includes('id="adminCommercialNav"') ||
     !appBundleSource.includes('data-save-pipeline')) {
   throw new Error('El historial de precios y el pipeline comercial deben tener migración, API protegida, auditoría e interfaz administrativa.');
+}
+
+
+const businessChargesMigration = fs.readFileSync(path.join(root, 'migrations/058_business_additional_charges.sql'), 'utf8');
+if (!businessChargesMigration.includes('app_business_charges') ||
+    !businessChargesMigration.includes('REFERENCES public.businesses(id) ON DELETE CASCADE') ||
+    !businessChargesMigration.includes('ENABLE ROW LEVEL SECURITY') ||
+    !businessChargesMigration.includes('FORCE ROW LEVEL SECURITY') ||
+    !businessChargesMigration.includes('app_is_platform_admin()') ||
+    !businessChargesMigration.includes("VALUES ('058_business_additional_charges')") ||
+    !apiSource.includes("path==='/api/admin/business-charges'") ||
+    !apiSource.includes('business.charge_created') ||
+    !apiSource.includes('business.charge_status_updated') ||
+    !appBundleSource.includes('data-manage-business-charges') ||
+    !appBundleSource.includes('mattsystem-business-additional-charges-20261201') ||
+    !appBundleSource.includes('/api/admin/business-charges') ||
+    !appBundleSource.includes('Los cargos mensuales se registran por período') ||
+    !appBundleSource.includes('No modifican la licencia ni habilitan complementos')) {
+  throw new Error('Los cargos adicionales deben tener migración RLS, API exclusiva del administrador, auditoría e interfaz por negocio.');
+}
+if (!apiSource.includes("!['one_time','monthly','quote'].includes(billingMode)") ||
+    !apiSource.includes("!['pending','paid','cancelled'].includes(status)") ||
+    !apiSource.includes('WHERE id=${id} AND business_id=${businessId}') ||
+    !businessChargesMigration.includes("CHECK (billing_mode IN ('one_time','monthly','quote'))") ||
+    !businessChargesMigration.includes("CHECK (status IN ('pending','paid','cancelled'))")) {
+  throw new Error('Los cargos deben validar modalidad, estado e impedir actualizar registros de otro negocio.');
 }
 
 process.stdout.write('Release 2.0.1 SHA-256: ' + releaseArtifactSha256 + ' (' + releaseArtifactBytes + ' bytes).\\n');
