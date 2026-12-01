@@ -2094,12 +2094,32 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
     document.getElementById('recoveryPassword').focus();
   }
 
+  async function loadLoginSupportLinks() {
+    const activate=document.getElementById('loginActivateLicense');
+    const contact=document.getElementById('loginContactSupport');
+    if(!activate||!contact)return;
+    const fallbackPhone='595987426497';
+    const setLinks=(settings)=>{
+      const raw=String(settings?.phone||settings?.whatsappPhone||'0987426497').replace(/\\D/g,'');
+      const digits=raw.startsWith('595')?raw:(raw.startsWith('0')?'595'+raw.slice(1):'595'+raw);
+      const phone=/^595[0-9]{9,10}$/.test(digits)?digits:fallbackPhone;
+      const supportName=String(settings?.displayName||'Soporte MATTSYSTEM');
+      const base=String(settings?.message||'Hola, necesito ayuda con mi cuenta de MATTSYSTEM.');
+      activate.href='https://wa.me/'+phone+'?text='+encodeURIComponent('Hola, necesito activar mi licencia de MATTSYSTEM. Mi negocio no tiene una prueba gratuita ni una licencia activa. '+base);
+      contact.href='https://wa.me/'+phone+'?text='+encodeURIComponent('Hola, necesito contactar a '+supportName+'. '+base);
+    };
+    setLinks(null);
+    try{const response=await fetch('/api/support',{credentials:'same-origin',cache:'no-store'});if(response.ok){const result=await response.json();setLinks(result.settings||result);}}catch(error){console.warn('No se pudo cargar el contacto de soporte desde el login:',error.message);}
+  }
+
   function showLogin(message = '') {
     gate.classList.remove('auth-gate-hidden');
     document.body.classList.add('auth-locked');
     document.documentElement.classList.add('auth-locked');
-    content.innerHTML = `<div class="auth-heading"><span>BIENVENIDO</span><h1 id="authTitle">Iniciar sesión</h1><p>Ingresá con tu cuenta para acceder al panel.</p></div><form id="loginForm" class="auth-form" novalidate><label for="authEmail">Correo electrónico</label><input id="authEmail" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="tu@correo.com"><label for="authPassword">Contraseña</label><div class="auth-password-field"><input id="authPassword" name="password" type="password" autocomplete="current-password" required placeholder="Ingresá tu contraseña"><button class="auth-password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div><div id="authError" class="auth-error" role="alert" hidden></div><button class="auth-submit" type="submit" id="authLoginButton"><span class="auth-submit-label">Ingresar al sistema</span><span aria-hidden="true">→</span></button></form>`;
+    content.innerHTML = `<div class="auth-heading"><span>BIENVENIDO</span><h1 id="authTitle">Iniciar sesión</h1><p>Ingresá con tu cuenta para acceder al panel.</p></div><form id="loginForm" class="auth-form" novalidate><label for="authEmail">Correo electrónico</label><input id="authEmail" name="email" type="email" autocomplete="username" required maxlength="254" placeholder="tu@correo.com"><label for="authPassword">Contraseña</label><div class="auth-password-field"><input id="authPassword" name="password" type="password" autocomplete="current-password" required placeholder="Ingresá tu contraseña"><button class="auth-password-toggle" type="button" aria-label="Mostrar contraseña" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div><div id="authError" class="auth-error" role="alert" hidden></div><button class="auth-submit" type="submit" id="authLoginButton"><span class="auth-submit-label">Ingresar al sistema</span><span aria-hidden="true">→</span></button></form><div class="auth-support-actions" style="display:grid;gap:10px;margin-top:16px;text-align:center"><a id="loginActivateLicense" href="https://wa.me/595987426497?text=Hola%2C%20necesito%20activar%20mi%20licencia%20de%20MATTSYSTEM.%20Mi%20negocio%20no%20tiene%20una%20prueba%20gratuita%20ni%20una%20licencia%20activa." target="_blank" rel="noopener noreferrer" class="btn btn-outline-bakery">Activar licencia</a><a id="loginContactSupport" href="https://wa.me/595987426497?text=Hola%2C%20necesito%20contactar%20al%20soporte%20de%20MATTSYSTEM." target="_blank" rel="noopener noreferrer" class="small">Contactar a soporte por WhatsApp</a></div>`;
     showMessage(message);
+    // El acceso a soporte y activación permanece disponible incluso sin licencia ni prueba gratuita.
+    loadLoginSupportLinks();
     const passwordInput = document.getElementById('authPassword');
     const passwordToggle = content.querySelector('.auth-password-toggle');
     passwordToggle.addEventListener('click', () => {
