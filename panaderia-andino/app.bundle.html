@@ -3358,111 +3358,6 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
               '<li>La forma, fechas y medios de pago se confirmarán en el acuerdo comercial aceptado por ambas partes.</li><li>Los importes se expresan en guaraníes paraguayos (Gs.).</li></ul>'+
               '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' +
               '
-<script id="mattsystem-business-additional-charges-20261201">
-(()=> {
- 'use strict';
- const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
- const money=value=>'Gs. '+Math.round(Number(value||0)).toLocaleString('es-PY');
- const api=()=>window.PanaderiaAuth?.api;
- const dateDefault=()=>{const d=new Date();d.setDate(d.getDate()+7);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
- const dateLabel=value=>{if(!value)return '—';const d=new Date(String(value).slice(0,10)+'T12:00:00');return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('es-PY').format(d);};
- const statusLabel={pending:'Pendiente',overdue:'Vencido',paid:'Pagado',cancelled:'Cancelado'};
- const modeLabel={one_time:'Pago único',monthly:'Mensual',quote:'A cotizar'};
- function showDialog(business){
-  if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
-  document.getElementById('businessChargesDialog')?.remove();
-  const dialog=document.createElement('dialog');dialog.id='businessChargesDialog';
-  dialog.style.cssText='width:min(900px,calc(100vw - 24px));max-height:92vh;overflow:auto;border:0;border-radius:16px;padding:0;box-shadow:0 20px 70px rgba(0,0,0,.28);';
-  dialog.innerHTML=`
-   <div style="padding:22px">
-    <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
-     <div><p class="eyebrow mb-1">ADMINISTRACIÓN COMERCIAL</p><h3 class="mb-1">Cargos adicionales</h3><p class="text-muted mb-0">${esc(business.name)} · No modifican la licencia ni habilitan complementos.</p></div>
-     <button type="button" class="btn-close" data-charge-close aria-label="Cerrar"></button>
-    </div>
-    <div class="row g-2 mb-3" id="businessChargesSummary">
-     <div class="col-4"><div class="summary-card pending-card"><p class="summary-label">Pendientes</p><h2>—</h2></div></div>
-     <div class="col-4"><div class="summary-card expense-card"><p class="summary-label">Vencidos</p><h2>—</h2></div></div>
-     <div class="col-4"><div class="summary-card income-card"><p class="summary-label">Pagados</p><h2>—</h2></div></div>
-    </div>
-    <form id="businessChargeForm" class="border rounded-3 p-3 mb-3">
-     <strong class="d-block mb-2">Asignar nuevo cargo</strong>
-     <div class="row g-2">
-      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeConcept">Concepto del catálogo</label><select class="form-select" id="businessChargeConcept"><option value="">Elegir concepto…</option><option value="__manual">Concepto personalizado</option></select></div>
-      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeTitle">Nombre del cargo</label><input class="form-control" id="businessChargeTitle" maxlength="120" required placeholder="Ej.: Capacitación adicional"></div>
-      <div class="col-12 col-md-4"><label class="form-label" for="businessChargeMode">Modalidad</label><select class="form-select" id="businessChargeMode"><option value="one_time">Pago único</option><option value="monthly">Mensual</option><option value="quote">A cotizar</option></select></div>
-      <div class="col-12 col-md-4"><label class="form-label" for="businessChargeAmount">Importe (Gs.)</label><input class="form-control" id="businessChargeAmount" type="number" min="0" max="1000000000" step="1" value="0" required></div>
-      <div class="col-12 col-md-4"><label class="form-label" for="businessChargeDue">Vencimiento</label><input class="form-control" id="businessChargeDue" type="date" required></div>
-      <div class="col-12"><label class="form-label" for="businessChargeDescription">Descripción</label><input class="form-control" id="businessChargeDescription" maxlength="300" placeholder="Detalle del servicio o trabajo"></div>
-      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeReference">Referencia</label><input class="form-control" id="businessChargeReference" maxlength="120" placeholder="N.º de contrato, comprobante o referencia"></div>
-      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeNotes">Observaciones</label><input class="form-control" id="businessChargeNotes" maxlength="2000" placeholder="Notas internas"></div>
-      <div class="col-12 d-flex justify-content-end"><button class="btn btn-bakery" id="businessChargeSave" type="submit">Asignar cargo</button></div>
-     </div>
-     <small class="text-muted d-block mt-2">Los cargos mensuales se registran por período; este registro no genera cobros automáticos. Para el siguiente período, creá un nuevo cargo.</small>
-    </form>
-    <div class="d-flex align-items-center justify-content-between gap-2 mb-2"><strong>Historial de cargos</strong><button class="btn btn-outline-bakery btn-sm" id="businessChargesReload" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
-    <div id="businessChargesList" class="table-responsive"><p class="small text-muted">Cargando cargos…</p></div>
-    <p class="small text-muted mt-3 mb-0">Solo el administrador de MATTSYSTEM puede asignar o cambiar el estado de estos cargos. Los clientes no pueden modificar importes ni estados desde su cuenta.</p>
-   </div>`;
-  document.body.appendChild(dialog);
-  const close=()=>dialog.close();
-  dialog.querySelector('[data-charge-close]').addEventListener('click',close);
-  dialog.addEventListener('click',ev=>{if(ev.target===dialog)close();});
-  const form=dialog.querySelector('#businessChargeForm'),conceptSelect=dialog.querySelector('#businessChargeConcept'),title=dialog.querySelector('#businessChargeTitle'),mode=dialog.querySelector('#businessChargeMode'),amount=dialog.querySelector('#businessChargeAmount');
-  dialog.querySelector('#businessChargeDue').value=dateDefault();
-  let catalog=[];
-  const updateAmount=()=>{const quote=mode.value==='quote';amount.disabled=quote;amount.required=!quote;if(quote)amount.value='0';};
-  mode.addEventListener('change',updateAmount);
-  conceptSelect.addEventListener('change',()=>{
-   const c=catalog.find(x=>x.concept_key===conceptSelect.value);
-   if(c){title.value=c.title;mode.value=c.billing_mode;amount.value=Number(c.price||0);updateAmount();}
-   else if(conceptSelect.value==='__manual'){title.value='';title.focus();}
-  });
-  const load=async()=>{
-   const data=await api()('/api/admin/business-charges?businessId='+encodeURIComponent(business.id));
-   const summary=data.summary||{};
-   dialog.querySelector('#businessChargesSummary').innerHTML=[
-    ['Pendientes',summary.pending||0,'pending-card'],['Vencidos',summary.overdue||0,'expense-card'],['Pagados',summary.paid||0,'income-card']
-   ].map(([label,count,cls])=>'<div class="col-4"><div class="summary-card '+cls+'"><p class="summary-label">'+label+'</p><h2>'+Number(count).toLocaleString('es-PY')+'</h2></div></div>').join('');
-   const rows=Array.isArray(data.charges)?data.charges:[];
-   dialog.querySelector('#businessChargesList').innerHTML=rows.length?'<table class="table table-sm align-middle"><thead><tr><th>Concepto</th><th>Modalidad</th><th>Importe</th><th>Vencimiento</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>'+rows.map(c=>{
-    const status=c.effective_status||c.status,actions=status==='pending'||status==='overdue'?'<button type="button" class="btn btn-success btn-sm" data-charge-id="'+esc(c.id)+'" data-charge-status="paid">Marcar pagado</button><button type="button" class="btn btn-outline-danger btn-sm" data-charge-id="'+esc(c.id)+'" data-charge-status="cancelled">Cancelar</button>':status==='paid'?'<button type="button" class="btn btn-outline-secondary btn-sm" data-charge-id="'+esc(c.id)+'" data-charge-status="pending">Reabrir</button>':'—';
-    return '<tr><td><strong>'+esc(c.title)+'</strong><small class="d-block text-muted">'+esc(c.description||c.reference||'')+'</small></td><td>'+esc(modeLabel[c.billing_mode]||c.billing_mode)+'</td><td>'+money(c.amount)+'</td><td>'+dateLabel(c.due_date)+'</td><td><span class="status-pill '+(status==='paid'?'status-paid':status==='overdue'?'status-expense':status==='cancelled'?'status-cancelled':'status-pending')+'">'+esc(statusLabel[status]||status)+'</span></td><td><div class="d-flex flex-wrap gap-1">'+actions+'</div></td></tr>';
-   }).join('')+'</tbody></table>':'<div class="empty-state compact"><i class="bi bi-receipt"></i><strong>Sin cargos adicionales</strong><span>Asigná el primer cargo para este negocio.</span></div>';
-  };
-  const loadCatalog=async()=>{
-   const result=await api()('/api/admin/price-catalog');catalog=(result.otherConcepts||[]).filter(c=>c.active===true);
-   conceptSelect.innerHTML='<option value="">Elegir concepto…</option>'+catalog.map(c=>'<option value="'+esc(c.concept_key)+'">'+esc(c.title)+' · '+(c.billing_mode==='quote'?'A cotizar':money(c.price))+'</option>').join('')+'<option value="__manual">Concepto personalizado</option>';
-  };
-  form.addEventListener('submit',async ev=>{
-   ev.preventDefault();const button=dialog.querySelector('#businessChargeSave');button.disabled=true;
-   try{
-    const conceptKey=conceptSelect.value&&conceptSelect.value!=='__manual'?conceptSelect.value:null;
-    await api()('/api/admin/business-charges',{method:'POST',body:JSON.stringify({businessId:business.id,conceptKey,title:title.value,description:dialog.querySelector('#businessChargeDescription').value,billingMode:mode.value,amount:mode.value==='quote'?0:amount.value,status:'pending',dueDate:dialog.querySelector('#businessChargeDue').value,reference:dialog.querySelector('#businessChargeReference').value,notes:dialog.querySelector('#businessChargeNotes').value})});
-    form.reset();dialog.querySelector('#businessChargeDue').value=dateDefault();mode.value='one_time';amount.value='0';updateAmount();await load();
-   }catch(error){window.alert(error.message||'No se pudo asignar el cargo.');}
-   finally{button.disabled=false;}
-  });
-  dialog.querySelector('#businessChargesReload').addEventListener('click',()=>load().catch(e=>window.alert(e.message||'No se pudieron cargar los cargos.')));
-  dialog.querySelector('#businessChargesList').addEventListener('click',async ev=>{
-   const button=ev.target.closest('[data-charge-id][data-charge-status]');if(!button)return;
-   button.disabled=true;
-   try{await api()('/api/admin/business-charges?businessId='+encodeURIComponent(business.id),{method:'PATCH',body:JSON.stringify({id:button.dataset.chargeId,status:button.dataset.chargeStatus})});await load();}
-   catch(error){window.alert(error.message||'No se pudo actualizar el cargo.');}
-   finally{button.disabled=false;}
-  });
-  dialog.showModal();
-  Promise.all([loadCatalog(),load()]).catch(error=>{dialog.querySelector('#businessChargesList').innerHTML='<p class="text-danger small">'+esc(error.message||'No se pudieron cargar los datos.')+'</p>';});
- }
- document.getElementById('businessesTableBody')?.addEventListener('click',event=>{
-  const button=event.target.closest('[data-manage-business-charges]');if(!button)return;
-  const business=(window.cloudBusinesses||[]).find(item=>item.id===button.dataset.manageBusinessCharges);
-  // cloudBusinesses is scoped inside the main app closure; use the visible row to identify the business.
-  const row=button.closest('tr'),name=row?.querySelector('td strong')?.textContent||'Negocio';
-  showDialog(business||{id:button.dataset.manageBusinessCharges,name});
- });
-})();
-</script>
-
 </body></html>';
             const win=window.open('','_blank');if(!win){notify('Permití las ventanas emergentes para generar el PDF.');return;}win.document.open();win.document.write(html);win.document.close();setTimeout(()=>win.print(),500);
           });
@@ -5911,6 +5806,110 @@ html.auth-locked body::-webkit-scrollbar-track {
   Promise.resolve(window.PanaderiaAuthReady).then(user=>{if(user?.isPlatformAdmin){if(location.hash==='#admin-commercial')loadPipeline();if(location.hash==='#admin-precios')loadPriceHistory();}}).catch(()=>{});
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
+<script id="mattsystem-business-additional-charges-20261201">
+(()=> {
+ 'use strict';
+ const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const money=value=>'Gs. '+Math.round(Number(value||0)).toLocaleString('es-PY');
+ const api=()=>window.PanaderiaAuth?.api;
+ const dateDefault=()=>{const d=new Date();d.setDate(d.getDate()+7);return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');};
+ const dateLabel=value=>{if(!value)return '—';const d=new Date(String(value).slice(0,10)+'T12:00:00');return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('es-PY').format(d);};
+ const statusLabel={pending:'Pendiente',overdue:'Vencido',paid:'Pagado',cancelled:'Cancelado'};
+ const modeLabel={one_time:'Pago único',monthly:'Mensual',quote:'A cotizar'};
+ function showDialog(business){
+  if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+  document.getElementById('businessChargesDialog')?.remove();
+  const dialog=document.createElement('dialog');dialog.id='businessChargesDialog';
+  dialog.style.cssText='width:min(900px,calc(100vw - 24px));max-height:92vh;overflow:auto;border:0;border-radius:16px;padding:0;box-shadow:0 20px 70px rgba(0,0,0,.28);';
+  dialog.innerHTML=`
+   <div style="padding:22px">
+    <div class="d-flex align-items-start justify-content-between gap-3 mb-3">
+     <div><p class="eyebrow mb-1">ADMINISTRACIÓN COMERCIAL</p><h3 class="mb-1">Cargos adicionales</h3><p class="text-muted mb-0">${esc(business.name)} · No modifican la licencia ni habilitan complementos.</p></div>
+     <button type="button" class="btn-close" data-charge-close aria-label="Cerrar"></button>
+    </div>
+    <div class="row g-2 mb-3" id="businessChargesSummary">
+     <div class="col-4"><div class="summary-card pending-card"><p class="summary-label">Pendientes</p><h2>—</h2></div></div>
+     <div class="col-4"><div class="summary-card expense-card"><p class="summary-label">Vencidos</p><h2>—</h2></div></div>
+     <div class="col-4"><div class="summary-card income-card"><p class="summary-label">Pagados</p><h2>—</h2></div></div>
+    </div>
+    <form id="businessChargeForm" class="border rounded-3 p-3 mb-3">
+     <strong class="d-block mb-2">Asignar nuevo cargo</strong>
+     <div class="row g-2">
+      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeConcept">Concepto del catálogo</label><select class="form-select" id="businessChargeConcept"><option value="">Elegir concepto…</option><option value="__manual">Concepto personalizado</option></select></div>
+      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeTitle">Nombre del cargo</label><input class="form-control" id="businessChargeTitle" maxlength="120" required placeholder="Ej.: Capacitación adicional"></div>
+      <div class="col-12 col-md-4"><label class="form-label" for="businessChargeMode">Modalidad</label><select class="form-select" id="businessChargeMode"><option value="one_time">Pago único</option><option value="monthly">Mensual</option><option value="quote">A cotizar</option></select></div>
+      <div class="col-12 col-md-4"><label class="form-label" for="businessChargeAmount">Importe (Gs.)</label><input class="form-control" id="businessChargeAmount" type="number" min="0" max="1000000000" step="1" value="0" required></div>
+      <div class="col-12 col-md-4"><label class="form-label" for="businessChargeDue">Vencimiento</label><input class="form-control" id="businessChargeDue" type="date" required></div>
+      <div class="col-12"><label class="form-label" for="businessChargeDescription">Descripción</label><input class="form-control" id="businessChargeDescription" maxlength="300" placeholder="Detalle del servicio o trabajo"></div>
+      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeReference">Referencia</label><input class="form-control" id="businessChargeReference" maxlength="120" placeholder="N.º de contrato, comprobante o referencia"></div>
+      <div class="col-12 col-md-6"><label class="form-label" for="businessChargeNotes">Observaciones</label><input class="form-control" id="businessChargeNotes" maxlength="2000" placeholder="Notas internas"></div>
+      <div class="col-12 d-flex justify-content-end"><button class="btn btn-bakery" id="businessChargeSave" type="submit">Asignar cargo</button></div>
+     </div>
+     <small class="text-muted d-block mt-2">Los cargos mensuales se registran por período; este registro no genera cobros automáticos. Para el siguiente período, creá un nuevo cargo.</small>
+    </form>
+    <div class="d-flex align-items-center justify-content-between gap-2 mb-2"><strong>Historial de cargos</strong><button class="btn btn-outline-bakery btn-sm" id="businessChargesReload" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
+    <div id="businessChargesList" class="table-responsive"><p class="small text-muted">Cargando cargos…</p></div>
+    <p class="small text-muted mt-3 mb-0">Solo el administrador de MATTSYSTEM puede asignar o cambiar el estado de estos cargos. Los clientes no pueden modificar importes ni estados desde su cuenta.</p>
+   </div>`;
+  document.body.appendChild(dialog);
+  const close=()=>dialog.close();
+  dialog.querySelector('[data-charge-close]').addEventListener('click',close);
+  dialog.addEventListener('click',ev=>{if(ev.target===dialog)close();});
+  const form=dialog.querySelector('#businessChargeForm'),conceptSelect=dialog.querySelector('#businessChargeConcept'),title=dialog.querySelector('#businessChargeTitle'),mode=dialog.querySelector('#businessChargeMode'),amount=dialog.querySelector('#businessChargeAmount');
+  dialog.querySelector('#businessChargeDue').value=dateDefault();
+  let catalog=[];
+  const updateAmount=()=>{const quote=mode.value==='quote';amount.disabled=quote;amount.required=!quote;if(quote)amount.value='0';};
+  mode.addEventListener('change',updateAmount);
+  conceptSelect.addEventListener('change',()=>{
+   const c=catalog.find(x=>x.concept_key===conceptSelect.value);
+   if(c){title.value=c.title;mode.value=c.billing_mode;amount.value=Number(c.price||0);updateAmount();}
+   else if(conceptSelect.value==='__manual'){title.value='';title.focus();}
+  });
+  const load=async()=>{
+   const data=await api()('/api/admin/business-charges?businessId='+encodeURIComponent(business.id));
+   const summary=data.summary||{};
+   dialog.querySelector('#businessChargesSummary').innerHTML=[
+    ['Pendientes',summary.pending||0,'pending-card'],['Vencidos',summary.overdue||0,'expense-card'],['Pagados',summary.paid||0,'income-card']
+   ].map(([label,count,cls])=>'<div class="col-4"><div class="summary-card '+cls+'"><p class="summary-label">'+label+'</p><h2>'+Number(count).toLocaleString('es-PY')+'</h2></div></div>').join('');
+   const rows=Array.isArray(data.charges)?data.charges:[];
+   dialog.querySelector('#businessChargesList').innerHTML=rows.length?'<table class="table table-sm align-middle"><thead><tr><th>Concepto</th><th>Modalidad</th><th>Importe</th><th>Vencimiento</th><th>Estado</th><th>Acciones</th></tr></thead><tbody>'+rows.map(c=>{
+    const status=c.effective_status||c.status,actions=status==='pending'||status==='overdue'?'<button type="button" class="btn btn-success btn-sm" data-charge-id="'+esc(c.id)+'" data-charge-status="paid">Marcar pagado</button><button type="button" class="btn btn-outline-danger btn-sm" data-charge-id="'+esc(c.id)+'" data-charge-status="cancelled">Cancelar</button>':status==='paid'?'<button type="button" class="btn btn-outline-secondary btn-sm" data-charge-id="'+esc(c.id)+'" data-charge-status="pending">Reabrir</button>':'—';
+    return '<tr><td><strong>'+esc(c.title)+'</strong><small class="d-block text-muted">'+esc(c.description||c.reference||'')+'</small></td><td>'+esc(modeLabel[c.billing_mode]||c.billing_mode)+'</td><td>'+money(c.amount)+'</td><td>'+dateLabel(c.due_date)+'</td><td><span class="status-pill '+(status==='paid'?'status-paid':status==='overdue'?'status-expense':status==='cancelled'?'status-cancelled':'status-pending')+'">'+esc(statusLabel[status]||status)+'</span></td><td><div class="d-flex flex-wrap gap-1">'+actions+'</div></td></tr>';
+   }).join('')+'</tbody></table>':'<div class="empty-state compact"><i class="bi bi-receipt"></i><strong>Sin cargos adicionales</strong><span>Asigná el primer cargo para este negocio.</span></div>';
+  };
+  const loadCatalog=async()=>{
+   const result=await api()('/api/admin/price-catalog');catalog=(result.otherConcepts||[]).filter(c=>c.active===true);
+   conceptSelect.innerHTML='<option value="">Elegir concepto…</option>'+catalog.map(c=>'<option value="'+esc(c.concept_key)+'">'+esc(c.title)+' · '+(c.billing_mode==='quote'?'A cotizar':money(c.price))+'</option>').join('')+'<option value="__manual">Concepto personalizado</option>';
+  };
+  form.addEventListener('submit',async ev=>{
+   ev.preventDefault();const button=dialog.querySelector('#businessChargeSave');button.disabled=true;
+   try{
+    const conceptKey=conceptSelect.value&&conceptSelect.value!=='__manual'?conceptSelect.value:null;
+    await api()('/api/admin/business-charges',{method:'POST',body:JSON.stringify({businessId:business.id,conceptKey,title:title.value,description:dialog.querySelector('#businessChargeDescription').value,billingMode:mode.value,amount:mode.value==='quote'?0:amount.value,status:'pending',dueDate:dialog.querySelector('#businessChargeDue').value,reference:dialog.querySelector('#businessChargeReference').value,notes:dialog.querySelector('#businessChargeNotes').value})});
+    form.reset();dialog.querySelector('#businessChargeDue').value=dateDefault();mode.value='one_time';amount.value='0';updateAmount();await load();
+   }catch(error){window.alert(error.message||'No se pudo asignar el cargo.');}
+   finally{button.disabled=false;}
+  });
+  dialog.querySelector('#businessChargesReload').addEventListener('click',()=>load().catch(e=>window.alert(e.message||'No se pudieron cargar los cargos.')));
+  dialog.querySelector('#businessChargesList').addEventListener('click',async ev=>{
+   const button=ev.target.closest('[data-charge-id][data-charge-status]');if(!button)return;
+   button.disabled=true;
+   try{await api()('/api/admin/business-charges?businessId='+encodeURIComponent(business.id),{method:'PATCH',body:JSON.stringify({id:button.dataset.chargeId,status:button.dataset.chargeStatus})});await load();}
+   catch(error){window.alert(error.message||'No se pudo actualizar el cargo.');}
+   finally{button.disabled=false;}
+  });
+  dialog.showModal();
+  Promise.all([loadCatalog(),load()]).catch(error=>{dialog.querySelector('#businessChargesList').innerHTML='<p class="text-danger small">'+esc(error.message||'No se pudieron cargar los datos.')+'</p>';});
+ }
+ document.getElementById('businessesTableBody')?.addEventListener('click',event=>{
+  const button=event.target.closest('[data-manage-business-charges]');if(!button)return;
+  const business=(window.cloudBusinesses||[]).find(item=>item.id===button.dataset.manageBusinessCharges);
+  // cloudBusinesses is scoped inside the main app closure; use the visible row to identify the business.
+  const row=button.closest('tr'),name=row?.querySelector('td strong')?.textContent||'Negocio';
+  showDialog(business||{id:button.dataset.manageBusinessCharges,name});
+ });
 })();
 </script>
 </body>
