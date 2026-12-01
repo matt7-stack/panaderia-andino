@@ -214,7 +214,7 @@ if (!securityMigration.includes('ENABLE ROW LEVEL SECURITY') ||
 if (!apiSource.includes("path === '/api/business/backups'") ||
     !apiSource.includes("path === '/api/internal/backup'") ||
     !apiSource.includes('app_login_ip_attempts') ||
-    !apiSource.includes("encode(digest(convert_to(payload::text,'UTF8'),'sha256'),'hex')")) {
+    !apiSource.includes("encode(digest(convert_to(payload::text,'UTF8'),'sha256'),'hex')") && !apiSource.includes("encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex')")) {
   throw new Error('Faltan los endpoints de copia/restauración, respaldo automático o control de intentos por IP.');
 }
 for (const relative of ['api/business/receivables.js','api/admin/business-addons.js']) {
