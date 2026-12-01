@@ -1972,6 +1972,63 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+
+    if(path==='/api/admin/business-charges'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db(),url=new URL(req.url,`https://${req.headers.host||'localhost'}`);
+      const businessId=String(url.searchParams.get('businessId')||body(req).businessId||'').trim();
+      const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+      if(!uuidPattern.test(businessId))return send(res,400,{error:'Seleccioná un negocio válido.'});
+      const business=await sql`SELECT id,name FROM businesses WHERE id=${businessId} LIMIT 1`;
+      if(!business.length)return send(res,404,{error:'No se encontró el negocio.'});
+      if(req.method==='GET'){
+        const rows=await sql`SELECT id,business_id,concept_key,title,description,billing_mode,amount,status,due_date,paid_at,reference,notes,created_at,updated_at,
+          CASE WHEN status='pending' AND due_date<CURRENT_DATE THEN 'overdue' ELSE status END AS effective_status
+          FROM app_business_charges WHERE business_id=${businessId}
+          ORDER BY CASE WHEN status='pending' AND due_date<CURRENT_DATE THEN 0 WHEN status='pending' THEN 1 ELSE 2 END,due_date NULLS LAST,created_at DESC LIMIT 500`;
+        const summary=await sql`SELECT COUNT(*)::int AS total,
+          COUNT(*) FILTER(WHERE status='pending' AND (due_date IS NULL OR due_date>=CURRENT_DATE))::int AS pending,
+          COUNT(*) FILTER(WHERE status='pending' AND due_date<CURRENT_DATE)::int AS overdue,
+          COUNT(*) FILTER(WHERE status='paid')::int AS paid,
+          COALESCE(SUM(amount) FILTER(WHERE status IN ('pending','paid') AND billing_mode<>'quote'),0)::numeric(14,0) AS total_amount,
+          COALESCE(SUM(amount) FILTER(WHERE status='pending' AND due_date<CURRENT_DATE AND billing_mode<>'quote'),0)::numeric(14,0) AS overdue_amount
+          FROM app_business_charges WHERE business_id=${businessId}`;
+        return send(res,200,{business:business[0],charges:rows,summary:summary[0]||{}});
+      }
+      if(req.method==='POST'){
+        const input=body(req),conceptKey=String(input.conceptKey||'').trim().slice(0,80);
+        const title=String(input.title||'').trim().slice(0,120),description=String(input.description||'').trim().slice(0,300);
+        const billingMode=String(input.billingMode||'one_time'),status=String(input.status||'pending');
+        const amount=parseMoney(input.amount),dueDate=input.dueDate?String(input.dueDate):null;
+        const reference=String(input.reference||'').trim().slice(0,120),notes=String(input.notes||'').trim().slice(0,2000);
+        if(!title||!['one_time','monthly','quote'].includes(billingMode)||!['pending','paid'].includes(status)||
+          !Number.isFinite(amount)||amount<0||amount>1000000000||(!dueDate&&status==='pending')||(dueDate&&!validISODate(dueDate))||
+          (billingMode==='quote'&&amount!==0))return send(res,400,{error:'Revisá el concepto, importe, modalidad, estado y vencimiento.'});
+        const concept=conceptKey?await sql`SELECT concept_key,title,price,billing_mode,active FROM app_commercial_other_prices WHERE concept_key=${conceptKey} AND active=TRUE LIMIT 1`:[];
+        if(conceptKey&&!concept.length)return send(res,400,{error:'El concepto elegido no está activo en el catálogo.'});
+        const rows=await sql`INSERT INTO app_business_charges(business_id,concept_key,title,description,billing_mode,amount,status,due_date,paid_at,reference,notes,created_by,updated_by)
+          VALUES(${businessId},${conceptKey||null},${title},${description},${billingMode},${Math.round(amount)},${status},${dueDate},CASE WHEN ${status}='paid' THEN NOW() ELSE NULL END,${reference},${notes},${admin.id},${admin.id})
+          RETURNING id,business_id,concept_key,title,description,billing_mode,amount,status,due_date,paid_at,reference,notes,created_at,updated_at`;
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          VALUES(${businessId},${admin.id},'business.charge_created','business_charge',${rows[0].id},${JSON.stringify({title,billingMode,amount:Math.round(amount),status,dueDate})}::jsonb)`;
+        return send(res,201,{charge:rows[0]});
+      }
+      if(req.method==='PATCH'){
+        const input=body(req),id=String(input.id||'').trim(),status=String(input.status||'');
+        if(!uuidPattern.test(id)||!['pending','paid','cancelled'].includes(status))return send(res,400,{error:'El cargo o el estado no son válidos.'});
+        const rows=await sql`UPDATE app_business_charges SET status=${status},paid_at=CASE WHEN ${status}='paid' THEN COALESCE(paid_at,NOW()) ELSE NULL END,
+          notes=CASE WHEN ${input.notes===undefined}::boolean THEN notes ELSE ${String(input.notes||'').trim().slice(0,2000)} END,
+          updated_by=${admin.id},updated_at=NOW()
+          WHERE id=${id} AND business_id=${businessId}
+          RETURNING id,business_id,concept_key,title,description,billing_mode,amount,status,due_date,paid_at,reference,notes,created_at,updated_at`;
+        if(!rows.length)return send(res,404,{error:'No se encontró el cargo.'});
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          VALUES(${businessId},${admin.id},'business.charge_status_updated','business_charge',${id},${JSON.stringify({status})}::jsonb)`;
+        return send(res,200,{charge:rows[0]});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
+
     if (path === '/api/admin/businesses') {
       const admin=await authenticated(req,res,true); if(!admin) return;
       const sql=db();
