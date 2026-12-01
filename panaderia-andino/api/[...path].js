@@ -433,7 +433,7 @@ module.exports = async function handler(req, res) {
         WITH saved AS (
           INSERT INTO app_business_backups(business_id,payload,checksum,payload_bytes,label)
           SELECT st.business_id,st.data,
-            encode(digest(convert_to(st.data::text,'UTF8'),'sha256'),'hex'),
+            encode(digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
             octet_length(st.data::text),'Respaldo automático diario'
           FROM app_state st
           JOIN businesses b ON b.id=st.business_id
@@ -498,7 +498,7 @@ module.exports = async function handler(req, res) {
         }
       }
       const [healthBackups,healthEvents,healthLicenses]=await Promise.all([
-        sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
+        sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
         sql`SELECT COUNT(*) FILTER(WHERE category IN ('js_error','promise_rejection','api_error') AND created_at>NOW()-INTERVAL '24 hours')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours')::int AS slow_api_24h FROM app_health_events`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`
       ]);
@@ -1457,7 +1457,7 @@ module.exports = async function handler(req, res) {
           (SELECT COUNT(*)::int FROM businesses WHERE active=TRUE) AS active_businesses,
           (SELECT COUNT(*)::int FROM app_users WHERE active=TRUE) AS active_users`,
         sql`SELECT COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'),'hex'))::int AS valid,
+          COUNT(*) FILTER (WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,
           MAX(created_at) AS latest_at,MAX(restored_at) AS latest_restore_at,
           (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS businesses_missing_backup
           FROM app_business_backups`,
@@ -3365,7 +3365,7 @@ module.exports = async function handler(req, res) {
           return send(res,400,{error:'La copia seleccionada no es válida.'});
         }
         const rows = await sql`SELECT id,payload,checksum,
-          encode(digest(convert_to(payload::text,'UTF8'),'sha256'),'hex') AS actual_checksum
+          encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS actual_checksum
           FROM app_business_backups WHERE id=${backupId} AND business_id=${businessId} LIMIT 1`;
         if (!rows.length) return send(res,404,{error:'No se encontró la copia de seguridad.'});
         if (!safeEqual(rows[0].checksum, rows[0].actual_checksum)) {
@@ -3393,7 +3393,7 @@ module.exports = async function handler(req, res) {
         sql`WITH saved AS (
           INSERT INTO app_business_backups(business_id,created_by,payload,checksum,payload_bytes,label)
           SELECT st.business_id,${user.id},st.data,
-            encode(digest(convert_to(st.data::text,'UTF8'),'sha256'),'hex'),
+            encode(digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
             octet_length(st.data::text),'Respaldo manual'
           FROM app_state st WHERE st.business_id=${businessId}
           RETURNING id,business_id,label,checksum,payload_bytes,created_at,payload
@@ -4013,7 +4013,7 @@ module.exports = async function handler(req, res) {
         setRequestContext({isPlatformAdmin:true});
         const failureDb=db();
         await failureDb`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
-          VALUES(NULL,'failed',NULL,${JSON.stringify({source:'daily_cron',code:String(err?.code||'BACKUP_FAILED').slice(0,80)})}::jsonb)`;
+          VALUES(NULL,'failed',NULL,${JSON.stringify({source:'daily_cron',code:String(err?.code||'BACKUP_FAILED').slice(0,80),message:String(err?.message||'').slice(0,500),detail:String(err?.detail||'').slice(0,300),hint:String(err?.hint||'').slice(0,300),where:String(err?.where||'').slice(0,500)})}::jsonb)`;
       }catch(logFailure){console.error('No se pudo registrar el fallo del respaldo:',logFailure?.message||logFailure);}
     }
     if (err && err.code==='23505') {
