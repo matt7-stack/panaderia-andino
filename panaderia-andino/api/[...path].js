@@ -467,11 +467,11 @@ module.exports = async function handler(req, res) {
         const maxDays=Math.max(0,...alertDays);
         const candidates=await sql`
           SELECT 'service'::text AS entity_type,id,NULL::uuid AS business_id,renewal_date AS due_date,description AS item_name,category AS item_group
-          FROM app_platform_expenses WHERE ${settings.enabled===true} AND renewal_date BETWEEN CURRENT_DATE AND CURRENT_DATE+${maxDays}
+          FROM app_platform_expenses WHERE ${settings.enabled===true} AND renewal_date BETWEEN CURRENT_DATE AND CURRENT_DATE+(${maxDays}::integer)
           UNION ALL
           SELECT 'license'::text AS entity_type,l.id,l.business_id,l.expires_at AS due_date,b.name AS item_name,l.plan AS item_group
           FROM app_licenses l JOIN businesses b ON b.id=l.business_id
-          WHERE l.status='active' AND l.expires_at IS NOT NULL AND l.expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+${maxDays}`;
+          WHERE l.status='active' AND l.expires_at IS NOT NULL AND l.expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+(${maxDays}::integer)`;
         for(const item of candidates){
           const due=String(item.due_date).slice(0,10);
           const today=new Date().toISOString().slice(0,10);
