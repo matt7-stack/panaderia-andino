@@ -4,7 +4,7 @@
   const nav = document.querySelector('.nav-menu');
   if (!nav || nav.dataset.adminGrouped === 'true') return;
   const groups = [
-    { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','erp'], open: true },
+    { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
     { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','salud-sistema','admin-panaderias','admin-usuarios','admin-centro','admin-maintenance'], open: false },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador'], open: false },
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
