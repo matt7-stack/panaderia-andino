@@ -64,8 +64,10 @@
   nav.replaceChildren(...fragments);
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
+    const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
+    const platformGroups=new Set(['Administración','Comercial','Precios','Operaciones','Control y seguridad','Soporte y comunicación']);
     for (const group of groupNodes) {
-      const visible = group.items.some(link => !link.hidden);
+      const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
     }
   }
