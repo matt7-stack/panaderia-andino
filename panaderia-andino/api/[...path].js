@@ -1472,8 +1472,8 @@ module.exports = async function handler(req, res) {
           COUNT(*) FILTER(WHERE expires_at IS NOT NULL AND expires_at<CURRENT_DATE)::int AS expired,
           COUNT(*) FILTER(WHERE is_trial=TRUE AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active_trials,
           COUNT(*) FILTER(WHERE is_trial=TRUE AND (status<>'active' OR (expires_at IS NOT NULL AND expires_at<CURRENT_DATE)))::int AS expired_trials,
-          COUNT(*) FILTER(WHERE l.device_limit IS NOT NULL AND l.device_limit>0)::int AS device_limits_configured,
-          COUNT(*) FILTER(WHERE l.device_limit IS NOT NULL AND l.device_limit>0 AND NOT EXISTS(SELECT 1 FROM app_device_registrations d WHERE d.business_id=l.business_id AND d.revoked_at IS NULL))::int AS device_limits_without_devices,
+          COUNT(*) FILTER(WHERE device_limit IS NOT NULL AND device_limit>0)::int AS device_limits_configured,
+          COUNT(*) FILTER(WHERE device_limit IS NOT NULL AND device_limit>0 AND NOT EXISTS(SELECT 1 FROM app_device_registrations d WHERE d.business_id=app_licenses.business_id AND d.revoked_at IS NULL))::int AS device_limits_without_devices,
           (SELECT COUNT(*)::int FROM app_licenses l WHERE l.user_limit IS NOT NULL AND l.user_limit>0 AND
             (SELECT COUNT(*) FROM app_users u WHERE u.business_id=l.business_id AND u.active=TRUE)>l.user_limit) AS user_limit_exceeded
           FROM app_licenses`,
