@@ -1455,6 +1455,31 @@ body:not(.platform-admin) #adminHealthNav,body:not(.platform-admin) #page-salud-
 body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;order:-1!important;min-height:52px!important}
 body.platform-admin #adminHealthNav[aria-hidden="false"]{display:flex!important;visibility:visible!important}
 body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:contain}
+body:not(.platform-admin) #adminNavLink,
+body:not(.platform-admin) #adminHealthNav,
+body:not(.platform-admin) .admin-only-menu,
+body:not(.platform-admin) #page-administracion,
+body:not(.platform-admin) #page-admin-centro,
+body:not(.platform-admin) #page-admin-maintenance,
+body:not(.platform-admin) #page-admin-panaderias,
+body:not(.platform-admin) #page-admin-cotizador,
+body:not(.platform-admin) #page-admin-precios,
+body:not(.platform-admin) #page-admin-commercial,
+body:not(.platform-admin) #page-admin-licencias,
+body:not(.platform-admin) #page-admin-notificaciones,
+body:not(.platform-admin) #page-admin-support,
+body:not(.platform-admin) #page-admin-usuarios,
+body:not(.platform-admin) #page-salud-sistema,
+body:not(.platform-admin) #page-actividad,
+body:not(.platform-admin) #page-seguridad,
+body:not(.platform-admin) #page-reportes-globales{display:none!important;visibility:hidden!important}
+.business-tools-toggle{width:100%;border:0;text-align:left;cursor:pointer}
+.business-tools-menu{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:4px 0 10px 12px;padding:8px;border-left:2px solid rgba(117,207,196,.35);border-radius:0 10px 10px 0;background:rgba(255,255,255,.045)}
+.business-tools-menu[hidden]{display:none!important}
+.business-tools-menu button{min-width:0;padding:8px 9px;border:1px solid rgba(255,255,255,.1);border-radius:8px;color:#dce8f2;background:rgba(255,255,255,.045);font-size:10px;text-align:left;overflow-wrap:anywhere}
+.business-tools-menu button:disabled{opacity:.55;cursor:not-allowed}
+.business-tools-menu button.is-current{border-color:#75cfc4;background:rgba(41,182,164,.16);color:#fff}
+@media(max-width:380px){.business-tools-menu{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -1493,7 +1518,7 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
         <a class="nav-link admin-only-menu" href="#admin-maintenance" data-page-link="admin-maintenance" id="adminMaintenanceNav" hidden><i class="bi bi-cone-striped"></i><span>Modo de mantenimiento</span></a>
         <a class="nav-link" href="#novedades" data-page-link="novedades" id="releaseNotesNav"><i class="bi bi-megaphone"></i><span>Novedades y versiones</span></a>
         <a class="nav-link admin-only-menu" href="#admin-support" data-page-link="admin-support" id="adminSupportSettingsNav" hidden><i class="bi bi-headset"></i><span>Configuración de soporte</span></a>
-        <a class="nav-link" href="#herramientas-negocio" id="businessToolsNav"><i class="bi bi-tools"></i><span>Herramientas del negocio</span></a>
+        <button class="nav-link business-tools-toggle" type="button" id="businessToolsNav" aria-expanded="false" aria-controls="businessToolsMenu"><i class="bi bi-grid-3x3-gap"></i><span>Gestión operativa</span><i class="bi bi-chevron-down ms-auto" aria-hidden="true"></i></button><div id="businessToolsMenu" class="business-tools-menu" hidden aria-label="Módulos habilitados"></div>
       </nav>
 
       <div class="sidebar-bottom">
@@ -2503,6 +2528,32 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
   function sumType(items, type) {
     return items.filter((item) => item.type === type).reduce((sum, item) => sum + Number(item.amount || 0), 0);
   }
+  const BUSINESS_MODULE_META={
+    dashboard:['Panel principal','house-door'],movements:['Ingresos y gastos','arrow-left-right'],invoices:['Notas y cobros','receipt'],
+    products:['Productos y costos','box-seam'],sales:['Ventas','cart'],inventory:['Inventario','boxes'],customers:['Clientes','people'],
+    suppliers:['Proveedores','truck'],purchases:['Compras','bag'],recipes:['Recetas','book'],production:['Producción','gear'],
+    cash:['Caja','cash-coin'],reports:['Informes avanzados','bar-chart'],employees:['Empleados y pagos','person-badge'],
+    users:['Usuarios y permisos','people-gear'],branches:['Sucursales','diagram-3'],delivery:['Pedidos y entregas','bicycle']
+  };
+  function renderLicensedBusinessModules() {
+    const user=window.PanaderiaAuth?.user,host=$('#businessToolsMenu'),toggle=$('#businessToolsNav');
+    if(!host||!toggle)return;
+    const modules=user?.businessConfig?.modules;
+    const licensed=Array.isArray(modules)?modules:[];
+    const pageFor={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',users:'empleados'};
+    host.innerHTML='';
+    licensed.forEach(key=>{
+      const meta=BUSINESS_MODULE_META[key];if(!meta)return;
+      const button=document.createElement('button');button.type='button';button.dataset.moduleKey=key;
+      button.innerHTML='<i class="bi bi-'+meta[1]+' me-1"></i>'+meta[0];
+      const page=pageFor[key];
+      if(page&&$('[data-page="'+page+'"]'))button.addEventListener('click',()=>{pageNavigate(page);host.hidden=true;toggle.setAttribute('aria-expanded','false');});
+      else button.addEventListener('click',()=>notify('El módulo '+meta[0]+' está incluido en tu licencia. Su pantalla operativa se habilitará en una próxima actualización.'));
+      host.appendChild(button);
+    });
+    toggle.hidden=user?.isPlatformAdmin===true||licensed.length===0;
+    if(licensed.length===0)host.hidden=true;
+  }
   function syncBusinessModuleNavigation() {
     const user=window.PanaderiaAuth?.user;
     const modules=user?.businessConfig?.modules;
@@ -2517,7 +2568,15 @@ body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:cont
       if(usersTab)usersTab.hidden=!showUsers;
       if(usersPanel)usersPanel.hidden=!showUsers;
     }
+    renderLicensedBusinessModules();
   }
+  document.addEventListener('click',event=>{
+    if(event.target.closest('#businessToolsNav')){
+      const button=$('#businessToolsNav'),menu=$('#businessToolsMenu');
+      if(!button||!menu)return;
+      const open=menu.hidden;menu.hidden=!open;button.setAttribute('aria-expanded',String(open));
+    }
+  });
   function pageNavigate(page) {
     if (!['dashboard', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
