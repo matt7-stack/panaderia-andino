@@ -358,8 +358,8 @@ const publicUser = u => ({
   businessId:u.business_id || null, businessName:u.business_name || null,
   permissions:u.permissions && typeof u.permissions==='object' ? u.permissions : {},
   isPlatformAdmin:u.is_platform_admin === true,
-  businessConfig:u.is_platform_admin === true || !u.business_industry ? null : {
-    industry:u.business_industry,
+  businessConfig:u.is_platform_admin === true || (!u.business_industry && !(u.license_is_valid === true && Array.isArray(u.license_modules))) ? null : {
+    industry:u.business_industry || 'general',
     mode:u.business_config_mode || 'legacy',
     configuredModules:Array.isArray(u.business_modules)?u.business_modules:[],
     licensedModules:Array.isArray(u.license_modules)
