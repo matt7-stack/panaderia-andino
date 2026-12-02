@@ -2573,6 +2573,10 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
     delivery:['Pedidos y entregas','bicycle','Consultá las herramientas de pedidos y entregas.']
   };
   const enabledBusinessAddons=new Set();
+  function licensedModuleKeys(user){
+    const config=user?.businessConfig||{};
+    return [...new Set(['modules','licensedModules','configuredModules'].flatMap(key=>Array.isArray(config[key])?config[key]:[]).filter(key=>Object.prototype.hasOwnProperty.call(BUSINESS_MODULE_META,key)))];
+  }
   let activeLicensedModule=null;
   function closeLicensedModule(){
     if(!activeLicensedModule)return;
@@ -2589,8 +2593,8 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
     setText('#breadcrumbCurrent','Gestión operativa');
   }
   function openLicensedModule(key){
-    const user=window.PanaderiaAuth?.user,modules=user?.businessConfig?.modules;
-    if(user?.isPlatformAdmin===true||((!Array.isArray(modules)||!modules.includes(key))&&!enabledBusinessAddons.has(key))){
+    const user=window.PanaderiaAuth?.user,modules=licensedModuleKeys(user);
+    if(user?.isPlatformAdmin===true||(!modules.includes(key)&&!enabledBusinessAddons.has(key))){
       notify('Este módulo no está habilitado en la licencia de este negocio.');return;
     }
     if(user?.role==='employee'){
@@ -2645,7 +2649,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
   function renderLicensedBusinessModules(){
     const user=window.PanaderiaAuth?.user,host=$('#licensedModulesGrid'),toggle=$('#businessToolsNav'),empty=$('#licensedModulesEmpty');
     if(!host||!toggle)return;
-    const licensed=Array.isArray(user?.businessConfig?.modules)?user.businessConfig.modules:[];
+    const licensed=licensedModuleKeys(user);
     const available=[...new Set([...licensed,...enabledBusinessAddons])];
     if(activeLicensedModule&&!licensed.includes(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
