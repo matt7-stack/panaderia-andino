@@ -1,4 +1,4 @@
--- 060: only the business owner (role=admin) can create or modify employee accounts.
+-- 060: only the business owner (role=admin) can create or modify employee and supervisor accounts.
 BEGIN;
 
 CREATE OR REPLACE FUNCTION public.app_can_manage_employees()
@@ -29,7 +29,7 @@ WITH CHECK (
   OR (
     public.app_can_manage_employees()
     AND business_id = public.app_current_business_id()
-    AND role = 'employee'
+    AND role IN ('employee','supervisor')
     AND is_platform_admin = FALSE
   )
 );
@@ -42,7 +42,7 @@ USING (
   OR (
     public.app_can_manage_employees()
     AND business_id = public.app_current_business_id()
-    AND role = 'employee'
+    AND role IN ('employee','supervisor')
     AND is_platform_admin = FALSE
   )
 )
@@ -51,7 +51,7 @@ WITH CHECK (
   OR (
     public.app_can_manage_employees()
     AND business_id = public.app_current_business_id()
-    AND role = 'employee'
+    AND role IN ('employee','supervisor')
     AND is_platform_admin = FALSE
   )
 );
