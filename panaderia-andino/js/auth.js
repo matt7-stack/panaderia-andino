@@ -152,8 +152,13 @@
     if (name) name.textContent = user.name;
     const meta = document.querySelector('.user-meta small');
     if (meta) meta.textContent = user.role === 'admin' ? 'Administrador' : (user.role === 'supervisor' ? 'Supervisor' : 'Empleado');
+    const isPlatformAdmin = user.isPlatformAdmin === true || user.is_platform_admin === true;
+    user.isPlatformAdmin = isPlatformAdmin;
     const adminNav = document.getElementById('adminNavLink');
-    if (adminNav) adminNav.hidden = user.role !== 'admin';
+    if (adminNav) adminNav.hidden = !isPlatformAdmin;
+    document.querySelectorAll('.admin-only-menu').forEach(link => { link.hidden = !isPlatformAdmin; });
+    const healthNav = document.getElementById('adminHealthNav');
+    if (healthNav) healthNav.hidden = !isPlatformAdmin;
     const usersTab = document.querySelector('[data-settings-tab="users"]');
     const usersPanel = document.querySelector('[data-settings-panel="users"]');
     if (usersTab) usersTab.hidden = user.role !== 'admin';
