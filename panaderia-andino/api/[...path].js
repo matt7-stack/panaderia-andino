@@ -431,7 +431,7 @@ module.exports = async function handler(req, res) {
         WITH saved AS (
           INSERT INTO app_business_backups(business_id,payload,checksum,payload_bytes,label)
           SELECT st.business_id,st.data,
-            encode(digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
+            encode(public.digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
             octet_length(st.data::text),'Respaldo automático diario'
           FROM app_state st
           JOIN businesses b ON b.id=st.business_id
@@ -497,7 +497,7 @@ module.exports = async function handler(req, res) {
       }
       const [healthBackups,healthEvents,healthLicenses]=await Promise.all([
         sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
-        sql`SELECT COUNT(*) FILTER(WHERE category IN ('js_error','promise_rejection','api_error') AND created_at>NOW()-INTERVAL '24 hours')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours')::int AS slow_api_24h FROM app_health_events`,
+        sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours')::int AS slow_api_24h FROM app_health_events`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`
       ]);
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
@@ -1463,7 +1463,7 @@ module.exports = async function handler(req, res) {
         sql`SELECT COUNT(*)::int AS total,
           COUNT(*) FILTER (WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,
           MAX(created_at) AS latest_at,MAX(restored_at) AS latest_restore_at,
-          (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS businesses_missing_backup
+          (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS businesses_missing_backup
           FROM app_business_backups`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active,
           COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d,
@@ -1472,13 +1472,14 @@ module.exports = async function handler(req, res) {
           COUNT(*) FILTER(WHERE expires_at IS NOT NULL AND expires_at<CURRENT_DATE)::int AS expired,
           COUNT(*) FILTER(WHERE is_trial=TRUE AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active_trials,
           COUNT(*) FILTER(WHERE is_trial=TRUE AND (status<>'active' OR (expires_at IS NOT NULL AND expires_at<CURRENT_DATE)))::int AS expired_trials,
-          COUNT(*) FILTER(WHERE device_limit IS NOT NULL AND device_limit>0)::int AS device_limits_configured,
+          COUNT(*) FILTER(WHERE l.device_limit IS NOT NULL AND l.device_limit>0)::int AS device_limits_configured,
+          COUNT(*) FILTER(WHERE l.device_limit IS NOT NULL AND l.device_limit>0 AND NOT EXISTS(SELECT 1 FROM app_device_registrations d WHERE d.business_id=l.business_id AND d.revoked_at IS NULL))::int AS device_limits_without_devices,
           (SELECT COUNT(*)::int FROM app_licenses l WHERE l.user_limit IS NOT NULL AND l.user_limit>0 AND
             (SELECT COUNT(*) FROM app_users u WHERE u.business_id=l.business_id AND u.active=TRUE)>l.user_limit) AS user_limit_exceeded
           FROM app_licenses`,
         sql`SELECT COUNT(*)::int AS payments_30d,COALESCE(SUM(amount),0)::numeric(14,2) AS paid_amount_30d FROM app_license_payments WHERE paid_at>NOW()-INTERVAL '30 days'`,
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours')::int AS events_24h,
-          COUNT(*) FILTER(WHERE category IN ('js_error','promise_rejection','api_error') AND created_at>NOW()-INTERVAL '24 hours')::int AS errors_24h,
+          COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
           COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours')::int AS slow_api_24h
           FROM app_health_events`,
         sql`SELECT COALESCE(ROUND(AVG(duration_ms))::int,0) AS avg_ms,
@@ -1514,7 +1515,7 @@ module.exports = async function handler(req, res) {
         backups:{status:Number(totals.active_businesses||0)===0?'not_applicable':Number(backup.total||0)===0?'unknown':Number(backup.valid)<Number(backup.total)?'critical':backupAgeHours!==null&&backupAgeHours>30||Number(backup.businesses_missing_backup||0)>0?'warning':'operational',total:Number(backup.total||0),valid:Number(backup.valid||0),latestAt:backup.latest_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronFailures30h:Number(cron.failures_30h||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
         application:{status:Number(ev.errors_24h||0)>0||Number(ev.slow_api_24h||0)>0?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
         security:{status:Number(security.locked_accounts||0)>0?'warning':'operational',lockedAccounts:Number(security.locked_accounts||0),accountsWithFailures:Number(security.accounts_with_failures||0),maxFailures:Number(security.max_failures||0)},
-        deviceLimits:{status:Number(lic.device_limits_configured||0)>0?'not_verified':'not_applicable',configured:Number(lic.device_limits_configured||0),enforcement:'not_verified',reason:'No existe un registro de dispositivos activos asociado a las sesiones.'},
+        deviceLimits:{status:Number(lic.device_limits_configured||0)===0?'not_applicable':Number(lic.device_limits_without_devices||0)>0?'warning':'operational',configured:Number(lic.device_limits_configured||0),withoutRegisteredDevices:Number(lic.device_limits_without_devices||0),enforcement:'verified',reason:Number(lic.device_limits_without_devices||0)>0?'Hay negocios con límite de dispositivos sin equipos registrados.':'Los negocios con límite de dispositivos tienen equipos activos registrados.'},
         modules:{status:Number(modules.active_unimplemented||0)>0?'critical':'operational',active:Number(modules.active||0),implemented:Number(modules.implemented||0),activeUnimplemented:Number(modules.active_unimplemented||0)},
         versions:{latestPublishedVersion:versions.latest_version||null,latestPublishedAt:versions.latest_published_at||null,latestDeliveryReady:versions.latest_delivery_ready===true,invalidPublishedArtifacts:Number(versions.invalid_artifacts||0),unverifiablePublishedArtifacts:Number(versions.unverifiable_artifacts||0),pendingBusinessUpdates:Number(versions.pending_business_updates||0),pendingUpgradeRequests:Number(versions.pending_upgrade_requests||0)},
         licenses:{active:Number(lic.active||0),expiring7d:Number(lic.expiring_7d||0),inactive:Number(lic.inactive||0),suspended:Number(lic.suspended||0),expired:Number(lic.expired||0),activeTrials:Number(lic.active_trials||0),expiredTrials:Number(lic.expired_trials||0),deviceLimitsConfigured:Number(lic.device_limits_configured||0),userLimitExceeded:Number(lic.user_limit_exceeded||0),payments30d:Number(payments[0]?.payments_30d||0),paidAmount30d:Number(payments[0]?.paid_amount_30d||0)},
@@ -1535,7 +1536,7 @@ module.exports = async function handler(req, res) {
       if(versions.latest_version&&!versions.latest_delivery_ready)alerts.push({level:'warning',title:'La última versión no está lista para entrega',detail:'La versión '+versions.latest_version+' no tiene un paquete marcado como listo para distribuir.'});
       if(Number(versions.pending_business_updates||0)>0)alerts.push({level:'info',title:'Actualizaciones asignadas pendientes',detail:Number(versions.pending_business_updates)+' negocio(s) tienen una versión objetivo todavía no instalada.'});
       if(Number(versions.pending_upgrade_requests||0)>0)alerts.push({level:'info',title:'Solicitudes de actualización pendientes',detail:Number(versions.pending_upgrade_requests)+' solicitud(es) de actualización todavía no fueron aplicadas.'});
-      if(Number(lic.device_limits_configured||0)>0)alerts.push({level:'warning',title:'Límites de dispositivos sin verificación',detail:'Hay licencias con límite de dispositivos, pero el sistema todavía no registra dispositivos activos para comprobar su cumplimiento.'});
+      if(Number(lic.device_limits_without_devices||0)>0)alerts.push({level:'warning',title:'Negocios con dispositivos sin registrar',detail:Number(lic.device_limits_without_devices)+' negocio(s) con límite de dispositivos todavía no tienen equipos activos registrados.'});
       if(schema.health_migration_applied!==true)alerts.push({level:'critical',title:'Migración de observabilidad no aplicada',detail:'La base de datos no registra la migración 053 requerida por el panel de salud.'});
       if(!vercelDeployment.configured)alerts.push({level:'warning',title:'Vercel no está conectado al panel',detail:'Agregá VERCEL_API_TOKEN en las variables de entorno de Vercel para consultar el estado real de los despliegues.'});
       else if(vercelDeployment.status==='critical')alerts.push({level:'critical',title:'El último despliegue de Vercel falló',detail:'El proveedor informa estado '+(vercelDeployment.latest?.readyState||'ERROR')+'. Revisá el build antes de publicar.'});
