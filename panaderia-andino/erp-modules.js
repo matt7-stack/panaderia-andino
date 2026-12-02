@@ -472,6 +472,11 @@
   document.addEventListener('submit',submitForm);
   document.addEventListener('click',clickAction);
   window.addEventListener('panaderia:authenticated',event=>activate(event.detail||user()));
+  window.addEventListener('panaderia:open-erp-module',event=>{
+    const module=String(event.detail?.module||'');
+    if(!labels[module]||!canModule(module))return;
+    currentModule=module;syncNavigation();renderTabs();loadModule(module);
+  });
   window.addEventListener('panaderia:pagenavigate',event=>{
     syncNavigation();
     if(event.detail?.page==='erp')loadModule(currentModule);
