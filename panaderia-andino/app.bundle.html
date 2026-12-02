@@ -1621,6 +1621,52 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
  #page-modulos .licensed-module-card{min-height:106px!important;padding:15px!important}
 }
 </style>
+
+<style id="mattsystem-operational-layout-final-20261202">
+/* Gestión operativa: mantener visible para cuentas cliente y adaptar las tarjetas a cada pantalla. */
+#businessToolsNav[hidden]{display:none!important}
+#businessToolsNav:not([hidden]){display:flex!important}
+#page-modulos{min-width:0;width:100%;max-width:100%;overflow-x:clip}
+#page-modulos .page-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;flex-wrap:wrap}
+#page-modulos #licensedModulesGrid{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:24px!important;width:100%;min-width:0}
+#page-modulos .module-category{width:100%;min-width:0}
+#page-modulos .module-category-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;width:100%;min-width:0}
+#page-modulos .licensed-module-card{box-sizing:border-box!important;width:100%!important;min-width:0!important;min-height:160px!important;padding:22px!important;display:flex!important;align-items:center!important;gap:16px!important;overflow:hidden!important}
+#page-modulos .licensed-module-card-copy{min-width:0!important;flex:1 1 auto!important;overflow-wrap:anywhere!important}
+#page-modulos .licensed-module-card-copy strong{display:block!important;font-size:16px!important;line-height:1.3!important}
+#page-modulos .licensed-module-card-copy small{font-size:12px!important;line-height:1.45!important}
+#page-modulos .licensed-module-card-arrow{flex:0 0 auto!important}
+#page-modulos .licensed-module-panel{max-width:100%;min-width:0}
+#page-modulos .licensed-module-content{min-width:0;overflow-x:auto}
+@media(max-width:1100px){
+ #page-modulos .module-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:13px!important}
+}
+@media(max-width:680px){
+ .main-content,.page-content{min-width:0!important;max-width:100%!important}
+ #page-modulos{padding-left:0!important;padding-right:0!important}
+ #page-modulos .page-heading{gap:10px!important;margin-bottom:18px!important}
+ #page-modulos .page-heading h1{font-size:clamp(21px,6vw,28px)!important;line-height:1.2!important}
+ #page-modulos .page-subtitle{font-size:13px!important;line-height:1.45!important}
+ #page-modulos #licensedModulesGrid{gap:19px!important}
+ #page-modulos .module-category-heading{align-items:center!important;gap:10px!important}
+ #page-modulos .module-category-heading h2{font-size:15px!important}
+ #page-modulos .module-category-heading p{font-size:11px!important}
+ #page-modulos .module-category-grid{grid-template-columns:minmax(0,1fr)!important;gap:11px!important}
+ #page-modulos .licensed-module-card{min-height:116px!important;padding:16px!important;border-radius:16px!important;gap:13px!important}
+ #page-modulos .licensed-module-card-icon{width:52px!important;height:52px!important;flex:0 0 52px!important;font-size:23px!important}
+ #page-modulos .licensed-module-card-copy strong{font-size:15px!important}
+ #page-modulos .licensed-module-card-copy small{font-size:11px!important}
+ #page-modulos .licensed-module-card-status{font-size:10px!important}
+ #licensedModulePanel.licensed-module-modal-open{inset:env(safe-area-inset-top,8px) 8px env(safe-area-inset-bottom,8px)!important;max-height:calc(100dvh - 16px)!important;padding:14px!important;overflow:auto!important}
+ #licensedModulePanel .licensed-module-panel-heading{display:flex!important;align-items:flex-start!important;gap:10px!important;flex-wrap:wrap!important}
+ #licensedModulePanel .licensed-module-panel-heading>div{min-width:0;flex:1 1 180px}
+ #licensedModulePanel .licensed-module-panel-heading button{min-height:40px!important}
+}
+@media(min-width:681px) and (max-width:900px){
+ #page-modulos .module-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+</style>
+
 </head>
 <body>
   <div class="app-shell">
@@ -2787,9 +2833,11 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
   function renderLicensedBusinessModules(){
     const user=window.PanaderiaAuth?.user,host=$('#licensedModulesGrid'),toggle=$('#businessToolsNav'),empty=$('#licensedModulesEmpty');
     if(!host||!toggle)return;
+    const isPlatformAdmin=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
+    const hasClientContext=!!user&&!isPlatformAdmin;
     const licensed=licensedModuleKeys(user);
-    const available=Object.keys(BUSINESS_MODULE_META);
-    if(activeLicensedModule&&!licensed.includes(activeLicensedModule.key)&&!enabledBusinessAddons.has(activeLicensedModule.key))closeLicensedModule();
+    const entitled=key=>licensed.includes(key)||enabledBusinessAddons.has(key);
+    if(activeLicensedModule&&!entitled(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
     const moduleGroups=[
       {title:'Ventas y abastecimiento',description:'Clientes, proveedores, compras y ventas.',icon:'shop',keys:['sales','customers','suppliers','purchases']},
@@ -2800,7 +2848,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
       {title:'Sucursales y entregas',description:'Organización de locales, pedidos y entregas.',icon:'diagram-3',keys:['branches','delivery']}
     ];
     moduleGroups.forEach(group=>{
-      const keys=group.keys.filter(key=>available.includes(key)&&BUSINESS_MODULE_META[key]);
+      const keys=group.keys.filter(key=>BUSINESS_MODULE_META[key]&&entitled(key));
       if(!keys.length)return;
       const section=document.createElement('section');section.className='module-category';
       const heading=document.createElement('div');heading.className='module-category-heading';
@@ -2809,20 +2857,18 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
       keys.forEach(key=>{
         const meta=BUSINESS_MODULE_META[key];if(!meta)return;
         const button=document.createElement('button');button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
-        const isEnabled=licensed.includes(key)||enabledBusinessAddons.has(key);
-        button.classList.toggle('is-locked',!isEnabled);
-        button.setAttribute('aria-label',meta[0]+(isEnabled?' · Abrir módulo':' · Módulo adicional no incluido'));
-        button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small><span class="licensed-module-card-status">'+(isEnabled?'<i class="bi bi-check-circle-fill"></i> Incluido en tu licencia':'<i class="bi bi-lock-fill"></i> Módulo adicional · Consultar')+'</span></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
+        button.setAttribute('aria-label',meta[0]+' · Abrir módulo');
+        button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small><span class="licensed-module-card-status"><i class="bi bi-check-circle-fill"></i> Incluido en tu licencia</span></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
         button.addEventListener('click',()=>openLicensedModule(key));grid.appendChild(button);
       });
       section.append(heading,grid);host.appendChild(section);
     });
-    const visible=host.children.length>0&&user?.isPlatformAdmin!==true;
+    const visible=hasClientContext;
     toggle.hidden=!visible;
-    if(empty)empty.hidden=true;
+    toggle.setAttribute('aria-hidden',String(!visible));
+    if(empty)empty.hidden=!(visible&&host.children.length===0);
     if(!visible)closeLicensedModule();
     const legacyGroup=document.getElementById('licensedModuleNavGroup');if(legacyGroup)legacyGroup.remove();
-    
   }
   function syncBusinessModuleNavigation() {
     const user=window.PanaderiaAuth?.user;
