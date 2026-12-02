@@ -44,6 +44,7 @@ const requiredFiles = [
   'migrations/055_version_acknowledgement_guards.sql',
   'migrations/056_device_registration_and_limits.sql',
   'migrations/058_business_additional_charges.sql',
+  'migrations/060_owner_only_employee_management.sql',
   'manifest.webmanifest',
   'vercel.json',
   'sw.js'
@@ -429,9 +430,10 @@ const erpUiSource = fs.readFileSync(path.join(root, 'erp-modules.js'), 'utf8');
 const receivablesSource = fs.readFileSync(path.join(root, 'api/business/receivables.js'), 'utf8');
 const pushServiceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!erpUiSource.includes("u.role==='admin'") ||
-    !erpUiSource.includes("u.role==='supervisor'&&supervisorDefaults.has(key)") ||
+    !erpUiSource.includes("return u.permissions?.[key]===true;") ||
+    erpUiSource.includes("supervisorDefaults") ||
     erpUiSource.includes("u.role==='admin'||u.role==='supervisor'")) {
-  throw new Error('La interfaz ERP no debe elevar al Supervisor a permisos de Dueño.');
+  throw new Error('La interfaz ERP debe respetar exclusivamente los permisos asignados al Supervisor.');
 }
 if (!receivablesSource.includes("const owner = user.role === 'admin';") ||
     receivablesSource.includes("user.role === 'admin' || user.role === 'supervisor'")) {
