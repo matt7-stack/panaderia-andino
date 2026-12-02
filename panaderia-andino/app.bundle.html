@@ -2570,8 +2570,9 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     }else if(content){content.innerHTML='';}
     activeLicensedModule=null;
     const panel=$('#licensedModulePanel');
-    if(panel)panel.hidden=true;
-    $$('.licensed-module-card').forEach(card=>card.classList.remove('is-current'));
+    if(panel){panel.hidden=true;panel.classList.remove('licensed-module-modal-open');panel.removeAttribute('role');panel.removeAttribute('aria-modal');}
+    document.body.classList.remove('licensed-module-modal-active');
+    $('.licensed-module-card').forEach(card=>card.classList.remove('is-current'));
     setText('#breadcrumbCurrent','Gestión operativa');
   }
   function openLicensedModule(key){
@@ -2621,8 +2622,12 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
       activeLicensedModule={source:null,marker:null,content,key};
     }
     panel.hidden=false;
+    panel.classList.add('licensed-module-modal-open');
+    panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
     $('.licensed-module-card').forEach(card=>card.classList.toggle('is-current',card.dataset.moduleKey===key));
-    setText('#breadcrumbCurrent',meta[0]);panel.scrollIntoView({behavior:'smooth',block:'start'});
+    document.body.classList.add('licensed-module-modal-active');
+    setText('#breadcrumbCurrent',meta[0]);
+    $('#closeLicensedModule')?.focus();
   }
   function renderLicensedBusinessModules(){
     const user=window.PanaderiaAuth?.user,host=$('#licensedModulesGrid'),toggle=$('#businessToolsNav'),empty=$('#licensedModulesEmpty');
@@ -2637,30 +2642,10 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
       button.addEventListener('click',()=>openLicensedModule(key));host.appendChild(button);
     });
     const visible=host.children.length>0;
-    toggle.hidden=true;
+    toggle.hidden=!visible||user?.isPlatformAdmin===true;
     if(empty)empty.hidden=visible;
     if(!visible)closeLicensedModule();
-    // Menú desplegable con un acceso directo por módulo incluido en la licencia.
-    const nav=document.querySelector('.nav-menu');
-    let group=document.getElementById('licensedModuleNavGroup');
-    if(nav&&visible&&user?.isPlatformAdmin!==true){
-      if(!group){
-        group=document.createElement('section');group.id='licensedModuleNavGroup';group.className='licensed-module-nav-group';
-        group.innerHTML='<button type="button" class="licensed-module-nav-toggle" aria-expanded="true"><i class="bi bi-grid-3x3-gap"></i><span>Módulos habilitados</span><i class="bi bi-chevron-down"></i></button><div class="licensed-module-nav-items"></div>';
-        const style=document.createElement('style');style.id='licensed-module-nav-style';style.textContent='.licensed-module-nav-group{display:grid;gap:5px;margin-top:4px}.licensed-module-nav-toggle{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;border:0;border-radius:9px;background:rgba(255,255,255,.07);color:#fff;text-align:left;font-family:inherit;font-size:11px;font-weight:700}.licensed-module-nav-toggle i:last-child{margin-left:auto}.licensed-module-nav-items{display:grid;gap:4px;padding-left:9px}.licensed-module-nav-items[hidden]{display:none!important}.licensed-module-nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:37px;padding:8px 11px;border:0;border-radius:8px;background:transparent;color:#d9e2f5;text-align:left;font-family:inherit;font-size:11px;font-weight:600}.licensed-module-nav-item:hover,.licensed-module-nav-item:focus-visible{background:rgba(255,255,255,.1);color:#fff;outline:none}.licensed-module-nav-item.active{background:rgba(255,255,255,.14);color:#fff}';document.head.appendChild(style);
-        group.querySelector('.licensed-module-nav-toggle').addEventListener('click',()=>{const items=group.querySelector('.licensed-module-nav-items');items.hidden=!items.hidden;group.querySelector('.licensed-module-nav-toggle').setAttribute('aria-expanded',String(!items.hidden));});
-        nav.appendChild(group);
-      }
-      const items=group.querySelector('.licensed-module-nav-items');items.innerHTML='';
-      [...host.children].forEach(card=>{
-        const key=card.dataset.moduleKey,meta=BUSINESS_MODULE_META[key];if(!meta)return;
-        const item=document.createElement('button');item.type='button';item.className='licensed-module-nav-item';item.dataset.moduleKey=key;
-        item.innerHTML='<i class="bi bi-'+meta[1]+'"></i><span>'+meta[0]+'</span>';
-        item.addEventListener('click',()=>{pageNavigate('modulos');setTimeout(()=>openLicensedModule(key),0);});
-        items.appendChild(item);
-      });
-      group.hidden=items.children.length===0;
-    }else if(group){group.hidden=true;}
+    const legacyGroup=document.getElementById('licensedModuleNavGroup');if(legacyGroup)legacyGroup.remove();
     
   }
   function syncBusinessModuleNavigation() {
@@ -2680,6 +2665,8 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     renderLicensedBusinessModules();
   }
   window.addEventListener('panaderia:authenticated',()=>syncBusinessModuleNavigation());
+  Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)syncBusinessModuleNavigation();}).catch(()=>{});
+  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeLicensedModule)closeLicensedModule();});
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
   function pageNavigate(page) {
     if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
@@ -3539,7 +3526,18 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
               '<h3 class="section">Condiciones comerciales</h3><ul class="conditions">'+clauses.map(c=>'<li>'+esc(c)+'</li>').join('')+
               '<li>La forma, fechas y medios de pago se confirmarán en el acuerdo comercial aceptado por ambas partes.</li><li>Los importes se expresan en guaraníes paraguayos (Gs.).</li></ul>'+
               '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' +
-              '</body></html>';
+              '
+<style id="mattsystem-licensed-module-card-modal-20261202">
+#businessToolsNav[hidden]{display:none!important}
+#page-modulos .licensed-modules-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+#page-modulos .licensed-module-card{cursor:pointer;min-height:112px}
+#licensedModulePanel.licensed-module-modal-open{display:block!important;position:fixed!important;z-index:12000!important;inset:5vh 4vw!important;max-height:90vh!important;overflow:auto!important;margin:0!important;padding:22px!important;border:1px solid var(--line)!important;border-radius:18px!important;background:#fff!important;box-shadow:0 24px 90px rgba(8,20,38,.32)!important}
+body.licensed-module-modal-active{overflow:hidden!important}
+body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-index:11999;background:rgba(9,20,35,.62);backdrop-filter:blur(3px)}
+#licensedModulePanel .licensed-module-panel-heading{position:sticky;top:-22px;z-index:2;background:#fff;padding:12px 0 15px}
+@media(max-width:600px){#page-modulos .licensed-modules-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#licensedModulePanel.licensed-module-modal-open{inset:2vh 2vw!important;max-height:96vh!important;padding:13px!important;border-radius:13px!important}#licensedModulePanel .licensed-module-panel-heading{top:-13px}}
+</style>
+</body></html>';
             const win=window.open('','_blank');if(!win){notify('Permití las ventanas emergentes para generar el PDF.');return;}win.document.open();win.document.write(html);win.document.close();setTimeout(()=>win.print(),500);
           });
           actions.querySelector('#sendBusinessQuote').addEventListener('click',()=>{
