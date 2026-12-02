@@ -19,7 +19,7 @@ AS $$
         AND actor.business_id = public.app_current_business_id()
     )
 $$;
-GRANT EXECUTE ON FUNCTION public.app_can_manage_employees() TO mattsystem_runtime;
+GRANT EXECUTE ON FUNCTION public.app_can_manage_employees() TO mattsystem_app;
 
 DROP POLICY IF EXISTS mattsystem_users_insert ON public.app_users;
 CREATE POLICY mattsystem_users_insert ON public.app_users
