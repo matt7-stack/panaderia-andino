@@ -2350,6 +2350,7 @@ module.exports = async function handler(req, res) {
         return send(res,200,{employees:rows,events,limits:{plan,employeeLimit:limit,activeEmployees:Number(count[0]?.total||0),remaining:limit===null?null:Math.max(0,limit-Number(count[0]?.total||0))},canOffboard:isOwner});
       }
       if (req.method === 'POST') {
+        if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede agregar empleados.'});
         const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password;
         if(!name||!validEmail(email)||!validPassword(password))return send(res,400,{error:'Completá nombre, correo y contraseña (mínimo 12 caracteres).'});
         const lic=await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
