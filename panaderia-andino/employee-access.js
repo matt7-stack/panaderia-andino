@@ -32,7 +32,7 @@
     if (!window.PanaderiaAuth?.api) throw new Error('La sesión todavía no está lista.');
     return window.PanaderiaAuth.api(path, options || {});
   }
-  function permissionMarkup(permissions, prefix) {
+  function permissionMarkup(permissions, prefix, readOnly = false) {
     return groups.map(group => {
       const items = group.items.map(([key, label]) => {
         const id = prefix + '-' + key.replaceAll('.', '-');
@@ -60,7 +60,7 @@
     const list = $('#businessEmployeeAccountsList');
     if (!list) return;
     if (!employees.length) {
-      list.innerHTML = '<p class="text-muted mb-0">Todavía no hay cuentas de empleados. Creá la primera desde el formulario.</p>';
+      list.innerHTML = '<p class="text-muted mb-0">Todavía no hay cuentas de personal. El Dueño puede crear empleados y supervisores desde el formulario.</p>';
       return;
     }
     list.innerHTML = employees.map(employee => {
@@ -76,14 +76,14 @@
             : '<button class="btn btn-sm btn-outline-warning" type="button" data-employee-offboarding="request_termination">Solicitar baja</button>'))
         : (isOwner ? '<button class="btn btn-sm btn-outline-success" type="button" data-employee-offboarding="reactivate">Reactivar</button>' : '');
       const roleLabel = employee.role === 'supervisor' ? 'Supervisor' : 'Empleado';
-      const canEdit = isOwner();
+      const canEdit = isOwner === true;
       const canOffboard = employee.role === 'employee' || isOwner();
       return '<article class="border rounded-3 p-3 mb-3" data-business-employee="' + escapeHtml(employee.id) + '">' +
         '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><strong>' + escapeHtml(employee.name) +
         '</strong><div class="small text-muted">' + escapeHtml(employee.email) + ' · ' + roleLabel + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
         '<span class="badge ' + (active ? 'bg-success' : 'bg-secondary') + '">' + (active ? 'Activa' : 'Baja registrada') + '</span>' +
         (canOffboard ? action : '') + '</div></div><div class="row g-2 mt-2">' +
-        permissionMarkup(employee.permissions || {}, 'employee-' + employee.id) +
+        permissionMarkup(employee.permissions || {}, 'employee-' + employee.id, !canEdit) +
         '</div>' + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
     }).join('');
   }
