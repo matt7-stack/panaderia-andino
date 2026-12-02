@@ -2640,8 +2640,12 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
   };
   const enabledBusinessAddons=new Set();
   function licensedModuleKeys(user){
-    const config=user?.businessConfig||{};
-    return [...new Set(['modules','licensedModules','configuredModules'].flatMap(key=>Array.isArray(config[key])?config[key]:[]).filter(key=>Object.prototype.hasOwnProperty.call(BUSINESS_MODULE_META,key)))];
+    const config=user?.businessConfig||{},license=user?.license||{};
+    // configuredModules es una plantilla, no un permiso comercial. Solo se muestran
+    // módulos concedidos por una licencia vigente (incluida la prueba gratuita).
+    const entitled=license.valid===true&&Array.isArray(license.modules)?license.modules:[];
+    return [...new Set([...entitled,...(Array.isArray(config.modules)?config.modules:[]),...(Array.isArray(config.licensedModules)?config.licensedModules:[])])]
+      .filter(key=>Object.prototype.hasOwnProperty.call(BUSINESS_MODULE_META,key));
   }
   let activeLicensedModule=null;
   function closeLicensedModule(){
@@ -2734,7 +2738,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
   }
   function syncBusinessModuleNavigation() {
     const user=window.PanaderiaAuth?.user;
-    const modules=user?.businessConfig?.modules;
+    const modules=licensedModuleKeys(user);
     const pageModules={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
     $$('.nav-menu [data-page-link]').forEach(link=>{
       const module=pageModules[link.dataset.pageLink];
@@ -3358,6 +3362,10 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
       const trialDaysInput=fields.querySelector('#businessTrialDays');
       const trialPlanSelect=fields.querySelector('#businessTrialPlan');
       const trialModulesPreview=fields.querySelector('#businessTrialModulesPreview');
+      // Cada alta comienza sin prueba ni licencia. La prueba solo se crea por selección explícita.
+      trialToggle.checked=false;
+      trialDaysInput.disabled=true;
+      trialPlanSelect.disabled=true;
       let trialPlanCatalog=[],businessPriceCatalog=null;
       window.PanaderiaAuth.api('/api/admin/releases').then(releaseResult=>{
         const releaseSelect=fields.querySelector('#businessInitialVersion');if(!releaseSelect)return;
@@ -3375,7 +3383,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
         trialModulesPreview.textContent=modules.length?'Módulos que verá el cliente: '+modules.map(key=>(moduleDefs.find(item=>item[0]===key)||[key,key])[1]).join(', '):'Este plan no tiene módulos configurados. Revisá la configuración de licencias.';
       };
       trialToggle.addEventListener('change',async()=>{
-        const enabled=trialToggle.checked;trialDaysInput.disabled=!enabled;trialPlanSelect.disabled=false;
+        const enabled=trialToggle.checked;trialDaysInput.disabled=!enabled;trialPlanSelect.disabled=!enabled;
         if(!enabled){trialModulesPreview.textContent='La selección de módulos vuelve a depender del nivel comercial seleccionado.';addonHost.querySelectorAll('[data-business-addon]').forEach(input=>input.disabled=false);applyTemplate();return;}
         try{await loadTrialPlans();trialPlanSelect.value=licensePlanSelect.value;applyTemplate();applyTrialPlan();}
         catch(error){trialToggle.checked=false;trialDaysInput.disabled=true;trialPlanSelect.disabled=false;applyTemplate();notify('No se pudieron cargar los planes de prueba: '+error.message);}
@@ -6220,7 +6228,8 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
   if(!nav||!grid)return;
   if(!user||user.isPlatformAdmin===true){nav.hidden=true;return;}
   const cfg=user.businessConfig||{},license=user.license||{};
-  const keys=[...new Set(['modules','licensedModules','configuredModules'].flatMap(k=>Array.isArray(cfg[k])?cfg[k]:[]).concat(Array.isArray(license.modules)?license.modules:[]))].filter(k=>Object.prototype.hasOwnProperty.call(META,k));
+  const entitled=license.valid===true&&Array.isArray(license.modules)?license.modules:[];
+  const keys=[...new Set(entitled.concat(Array.isArray(cfg.modules)?cfg.modules:[],Array.isArray(cfg.licensedModules)?cfg.licensedModules:[]))].filter(k=>Object.prototype.hasOwnProperty.call(META,k));
   grid.innerHTML='';
   for(const key of keys){
    const m=META[key],button=document.createElement('button');
