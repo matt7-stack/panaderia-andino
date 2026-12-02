@@ -27,6 +27,7 @@
     const user = authUser();
     return !!user && user.isPlatformAdmin !== true && ['admin','supervisor'].includes(user.role);
   }
+  function isOwner() { return authUser()?.role === 'admin' && authUser()?.isPlatformAdmin !== true; }
   async function api(path, options) {
     if (!window.PanaderiaAuth?.api) throw new Error('La sesión todavía no está lista.');
     return window.PanaderiaAuth.api(path, options || {});
@@ -74,13 +75,16 @@
             ? '<span class="badge bg-warning text-dark">Solicitud pendiente</span>'
             : '<button class="btn btn-sm btn-outline-warning" type="button" data-employee-offboarding="request_termination">Solicitar baja</button>'))
         : (isOwner ? '<button class="btn btn-sm btn-outline-success" type="button" data-employee-offboarding="reactivate">Reactivar</button>' : '');
+      const roleLabel = employee.role === 'supervisor' ? 'Supervisor' : 'Empleado';
+      const canEdit = isOwner();
+      const canOffboard = employee.role === 'employee' || isOwner();
       return '<article class="border rounded-3 p-3 mb-3" data-business-employee="' + escapeHtml(employee.id) + '">' +
         '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><strong>' + escapeHtml(employee.name) +
-        '</strong><div class="small text-muted">' + escapeHtml(employee.email) + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
+        '</strong><div class="small text-muted">' + escapeHtml(employee.email) + ' · ' + roleLabel + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
         '<span class="badge ' + (active ? 'bg-success' : 'bg-secondary') + '">' + (active ? 'Activa' : 'Baja registrada') + '</span>' +
-        action + '</div></div><div class="row g-2 mt-2">' +
+        (canOffboard ? action : '') + '</div></div><div class="row g-2 mt-2">' +
         permissionMarkup(employee.permissions || {}, 'employee-' + employee.id) +
-        '</div><div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div></article>';
+        '</div>' + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
     }).join('');
   }
   function renderOffboardingEvents(events) {
@@ -104,6 +108,9 @@
   async function loadEmployees() {
     const panel = $('#supervisorEmployeeAccounts');
     if (!panel || !canManage() || loading) return;
+    const owner = isOwner();
+    const createForm = $('#businessEmployeeCreateForm');
+    if (createForm) createForm.hidden = !owner;
     loading = true;
     const refresh = $('#refreshBusinessEmployees');
     if (refresh) refresh.disabled = true;
@@ -116,7 +123,7 @@
       const active = Number(limits.activeEmployees || 0);
       const remaining = limits.remaining == null ? 'sin límite fijo' : String(limits.remaining);
       const summary = $('#businessEmployeeLimit');
-      if (summary) summary.textContent = 'Plan ' + (limits.plan || 'actual') + ' · ' + active + ' empleados activos · límite ' + limitText + ' · disponibles ' + remaining + '.';
+      if (summary) summary.textContent = 'Plan ' + (limits.plan || 'actual') + ' · ' + active + ' usuarios activos (supervisores y empleados) · límite ' + limitText + ' · disponibles ' + remaining + '.';
       renderAccounts(employees, authUser()?.role === 'admin', events);
       renderOffboardingEvents(events);
     } catch (error) {
@@ -138,12 +145,13 @@
   }
   async function createEmployee(event) {
     event.preventDefault();
-    if (!canManage()) return;
+    if (!isOwner()) { window.alert('Solo el Dueño puede crear cuentas.'); return; }
     const form = event.currentTarget;
     const button = $('#businessEmployeeCreateButton');
     const name = $('#businessEmployeeName')?.value.trim() || '';
     const email = $('#businessEmployeeEmail')?.value.trim() || '';
     const password = $('#businessEmployeePassword')?.value || '';
+    const role = $('#businessEmployeeRole')?.value === 'supervisor' ? 'supervisor' : 'employee';
     if (!name || !email || password.length < 12) {
       window.alert('Completá nombre, correo y una contraseña de al menos 12 caracteres.');
       return;
@@ -151,12 +159,12 @@
     if (button) button.disabled = true;
     try {
       const permissions = readPermissions($('#businessEmployeeCreatePermissions'));
-      await api('/api/business/users', { method: 'POST', body: JSON.stringify({ name, email, password, permissions }) });
+      await api('/api/business/users', { method: 'POST', body: JSON.stringify({ name, email, password, role, permissions }) });
       form.reset();
       $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
       initializeCreatePermissions();
       await loadEmployees();
-      window.alert('Cuenta de empleado creada. Puede iniciar sesión con su correo y contraseña.');
+      window.alert(role === 'supervisor' ? 'Cuenta de Supervisor creada. Solo tendrá los permisos que seleccionaste.' : 'Cuenta de empleado creada. Puede iniciar sesión con su correo y contraseña.');
     } catch (error) {
       window.alert(error.message || 'No se pudo crear la cuenta.');
     } finally {
@@ -166,6 +174,7 @@
   async function handleAccountAction(event) {
     const card = event.target.closest('[data-business-employee]');
     if (!card || !canManage()) return;
+    if (event.target.closest('[data-save-business-employee-permissions]') && !isOwner()) return;
     const id = card.dataset.businessEmployee;
     const offboard = event.target.closest('[data-employee-offboarding]');
     const save = event.target.closest('[data-save-business-employee-permissions]');
@@ -214,8 +223,10 @@
     const modules=user?.businessConfig?.modules;
     const moduleAllowed=!Array.isArray(modules)||(modules.includes('users')&&modules.includes('employees'));
     panel.hidden = !user || user.isPlatformAdmin === true || !['admin','supervisor'].includes(user.role) || !moduleAllowed;
+    const createForm = $('#businessEmployeeCreateForm');
+    if (createForm) createForm.hidden = user?.role !== 'admin' || user?.isPlatformAdmin === true;
     if (!panel.hidden) {
-      initializeCreatePermissions();
+      if (user?.role === 'admin') initializeCreatePermissions();
       loadEmployees();
     }
   }
