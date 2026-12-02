@@ -1481,6 +1481,18 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
 .business-tools-menu button.is-current{border-color:#75cfc4;background:rgba(41,182,164,.16);color:#fff}
 @media(max-width:380px){.business-tools-menu{grid-template-columns:1fr}}
 </style>
+
+<style id="mattsystem-hidden-visibility-fix">
+/* Honor hidden for navigation, admin-only links, module cards and modal panels. */
+[hidden], [hidden="hidden"] { display: none !important; }
+#businessToolsNav:not([hidden]) { display: flex !important; }
+#page-modulos.active { display: block; }
+#page-modulos .licensed-modules-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(220px,1fr)); gap: 14px; }
+#licensedModulePanel.licensed-module-modal-open { display: block !important; position: fixed !important; z-index: 12000 !important; inset: 5vh 4vw !important; max-height: 90vh !important; overflow: auto !important; margin: 0 !important; padding: 22px !important; border-radius: 18px !important; background: #fff !important; box-shadow: 0 24px 90px rgba(8,20,38,.32) !important; }
+body.licensed-module-modal-active { overflow: hidden !important; }
+body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 0; z-index: 11999; background: rgba(9,20,35,.62); backdrop-filter: blur(3px); }
+@media(max-width:600px){#page-modulos .licensed-modules-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#licensedModulePanel.licensed-module-modal-open{inset:2vh 2vw!important;max-height:96vh!important;padding:13px!important}}
+</style>
 </head>
 <body>
   <div class="app-shell">
