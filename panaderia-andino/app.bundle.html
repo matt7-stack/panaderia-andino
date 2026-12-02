@@ -1593,6 +1593,32 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
 }
 @media(prefers-reduced-motion:reduce){#page-modulos .licensed-module-card{transition:none!important}}
 </style>
+
+<style id="mattsystem-client-navigation-polish-20261202">
+/* Menú de cliente: agrupado por tareas, sin enlaces de administración */
+.nav-menu .client-nav-section{display:grid;gap:5px;margin:5px 0 9px}
+.nav-menu .client-nav-heading{padding:9px 12px 3px;color:#88a9bd;font-size:9px;font-weight:800;letter-spacing:1.25px;text-transform:uppercase}
+.nav-menu .client-nav-section .nav-link{margin:0}
+#page-modulos #licensedModulesGrid{display:grid;gap:22px}
+#page-modulos .module-category{min-width:0}
+#page-modulos .module-category-heading{display:flex;align-items:center;gap:12px;margin:3px 0 12px;padding:0 2px}
+#page-modulos .module-category-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:#e8f2f4;color:#286d75;font-size:19px}
+#page-modulos .module-category-heading h2{margin:0;color:#19334a;font-size:16px;font-weight:800}
+#page-modulos .module-category-heading p{margin:3px 0 0;color:#758696;font-size:11px}
+#page-modulos .module-category-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:13px}
+#page-modulos .licensed-module-card{min-height:126px!important;padding:18px!important;border-radius:16px!important}
+#page-modulos .licensed-module-card-copy strong{font-size:15px!important}
+#page-modulos .licensed-module-card-copy small{font-size:11px!important}
+#page-modulos .licensed-module-card-status{font-size:10px!important}
+@media(max-width:650px){
+ #page-modulos #licensedModulesGrid{gap:18px}
+ #page-modulos .module-category-heading{margin-bottom:9px}
+ #page-modulos .module-category-heading h2{font-size:14px}
+ #page-modulos .module-category-heading p{font-size:10px}
+ #page-modulos .module-category-grid{grid-template-columns:minmax(0,1fr)!important;gap:10px}
+ #page-modulos .licensed-module-card{min-height:106px!important;padding:15px!important}
+}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -2763,14 +2789,31 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
     const available=Object.keys(BUSINESS_MODULE_META);
     if(activeLicensedModule&&!licensed.includes(activeLicensedModule.key)&&!enabledBusinessAddons.has(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
-    available.forEach(key=>{
-      const meta=BUSINESS_MODULE_META[key];if(!meta)return;
-      const button=document.createElement('button');button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
-      const isEnabled=licensed.includes(key)||enabledBusinessAddons.has(key);
-      button.classList.toggle('is-locked',!isEnabled);
-      button.setAttribute('aria-label',meta[0]+(isEnabled?' · Abrir módulo':' · Módulo adicional no incluido'));
-      button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small><span class="licensed-module-card-status">'+(isEnabled?'<i class="bi bi-check-circle-fill"></i> Incluido en tu licencia':'<i class="bi bi-lock-fill"></i> Módulo adicional · Consultar')+'</span></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
-      button.addEventListener('click',()=>openLicensedModule(key));host.appendChild(button);
+    const moduleGroups=[
+      {title:'Ventas y abastecimiento',description:'Clientes, proveedores, compras y ventas.',icon:'shop',keys:['sales','customers','suppliers','purchases']},
+      {title:'Productos e inventario',description:'Disponibilidad, existencias y control de stock.',icon:'boxes',keys:['products','inventory']},
+      {title:'Finanzas y control',description:'Movimientos, caja, notas, saldos e informes.',icon:'wallet2',keys:['movements','invoices','cash','receivables','reports']},
+      {title:'Producción',description:'Recetas y procesos de producción.',icon:'gear-wide-connected',keys:['recipes','production']},
+      {title:'Equipo de trabajo',description:'Empleados, usuarios y permisos del negocio.',icon:'people',keys:['employees','users']},
+      {title:'Sucursales y entregas',description:'Organización de locales, pedidos y entregas.',icon:'diagram-3',keys:['branches','delivery']}
+    ];
+    moduleGroups.forEach(group=>{
+      const keys=group.keys.filter(key=>available.includes(key)&&BUSINESS_MODULE_META[key]);
+      if(!keys.length)return;
+      const section=document.createElement('section');section.className='module-category';
+      const heading=document.createElement('div');heading.className='module-category-heading';
+      heading.innerHTML='<span class="module-category-icon"><i class="bi bi-'+group.icon+'"></i></span><div><h2>'+group.title+'</h2><p>'+group.description+'</p></div>';
+      const grid=document.createElement('div');grid.className='module-category-grid';
+      keys.forEach(key=>{
+        const meta=BUSINESS_MODULE_META[key];if(!meta)return;
+        const button=document.createElement('button');button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
+        const isEnabled=licensed.includes(key)||enabledBusinessAddons.has(key);
+        button.classList.toggle('is-locked',!isEnabled);
+        button.setAttribute('aria-label',meta[0]+(isEnabled?' · Abrir módulo':' · Módulo adicional no incluido'));
+        button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small><span class="licensed-module-card-status">'+(isEnabled?'<i class="bi bi-check-circle-fill"></i> Incluido en tu licencia':'<i class="bi bi-lock-fill"></i> Módulo adicional · Consultar')+'</span></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
+        button.addEventListener('click',()=>openLicensedModule(key));grid.appendChild(button);
+      });
+      section.append(heading,grid);host.appendChild(section);
     });
     const visible=host.children.length>0&&user?.isPlatformAdmin!==true;
     toggle.hidden=!visible;
@@ -3668,7 +3711,42 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
               '<h3 class="section">Servicios adicionales</h3><p>'+(d.services.length?d.services.map(x=>esc(x.title||x.name||"Servicio adicional")+" — Único: "+quoteMoney(x.setup||0)+" · Mensual: "+quoteMoney(x.monthly||0)).join("<br>"):"No se seleccionaron servicios adicionales.")+'</p>'+
               '<h3 class="section">Condiciones comerciales</h3><ul class="conditions">'+clauses.map(c=>'<li>'+esc(c)+'</li>').join('')+
               '<li>La forma, fechas y medios de pago se confirmarán en el acuerdo comercial aceptado por ambas partes.</li><li>Los importes se expresan en guaraníes paraguayos (Gs.).</li></ul>'+
-              '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' + '</body></html>';;
+              '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' + '
+<script id="mattsystem-client-menu-organization-20261202">
+(()=>{
+ const nav=document.querySelector('.nav-menu');if(!nav)return;
+ const groups=[
+  {title:'Inicio',ids:['dashboard']},
+  {title:'Gestión del negocio',ids:['movimientos','notas','productos','empleados','modulos']},
+  {title:'Cuenta y ayuda',ids:['notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades']}
+ ];
+ function arrange(){
+  const user=window.PanaderiaAuth?.user;if(!user)return;
+  const isPlatformAdmin=user.isPlatformAdmin===true||user.is_platform_admin===true;
+  if(isPlatformAdmin){document.body.classList.add('platform-admin');return;}
+  document.body.classList.remove('platform-admin');
+  nav.querySelectorAll('.admin-only-menu,.admin-menu-primary,.health-nav-visible,#adminHealthNav,[data-page-link="administracion"],[data-page-link="actividad"],[data-page-link="seguridad"],[data-page-link="reportes-globales"]').forEach(el=>{el.hidden=true;el.setAttribute('aria-hidden','true');});
+  groups.forEach(group=>{
+   const key='client-nav-'+group.title.toLowerCase().replace(/[^a-z]+/g,'-');
+   let section=nav.querySelector('[data-client-nav-group="'+key+'"]');
+   if(!section){section=document.createElement('div');section.className='client-nav-section';section.dataset.clientNavGroup=key;const heading=document.createElement('div');heading.className='client-nav-heading';heading.textContent=group.title;section.appendChild(heading);nav.appendChild(section);}
+   group.ids.forEach(id=>{
+    const link=nav.querySelector(':scope > a[data-page-link="'+id+'"]');
+    if(link)section.appendChild(link);
+   });
+  });
+  const clientLinks=new Set(groups.flatMap(g=>g.ids));
+  nav.querySelectorAll(':scope > a.nav-link:not(.admin-only-menu):not(.admin-menu-primary)').forEach(link=>{
+   const id=link.dataset.pageLink;
+   if(!clientLinks.has(id)&&id!=='salud-sistema')link.hidden=true;
+  });
+ }
+ window.addEventListener('panaderia:authenticated',()=>setTimeout(arrange,0));
+ Promise.resolve(window.PanaderiaAuthReady).then(()=>setTimeout(arrange,0)).catch(()=>{});
+ setTimeout(arrange,350);
+})();
+</script>
+</body></html>';;
             const win=window.open('','_blank');if(!win){notify('Permití las ventanas emergentes para generar el PDF.');return;}win.document.open();win.document.write(html);win.document.close();setTimeout(()=>win.print(),500);
           });
           actions.querySelector('#sendBusinessQuote').addEventListener('click',()=>{
