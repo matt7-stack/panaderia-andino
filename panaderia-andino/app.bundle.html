@@ -2562,12 +2562,14 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
   function closeLicensedModule(){
     if(!activeLicensedModule)return;
     const {source,marker,content}=activeLicensedModule;
-    while(content.firstChild)source.insertBefore(content.firstChild,marker);
-    marker.remove();source.hidden=false;
+    if(source&&marker){
+      while(content.firstChild)source.insertBefore(content.firstChild,marker);
+      marker.remove();source.hidden=false;
+    }else if(content){content.innerHTML='';}
     activeLicensedModule=null;
     const panel=$('#licensedModulePanel');
     if(panel)panel.hidden=true;
-    $('.licensed-module-card').forEach(card=>card.classList.remove('is-current'));
+    $$('.licensed-module-card').forEach(card=>card.classList.remove('is-current'));
     setText('#breadcrumbCurrent','Gestión operativa');
   }
   function openLicensedModule(key){
@@ -2612,6 +2614,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
         delivery:'El acceso está incluido en la licencia, pero la pantalla específica de pedidos y entregas todavía no está implementada.'
       };
       content.innerHTML='<div class="empty-state compact"><i class="bi bi-tools"></i><strong>Apartado '+meta[0]+'</strong><span>'+(descriptions[key]||'Este apartado todavía no tiene una pantalla operativa independiente.')+'</span></div>';
+      activeLicensedModule={source:null,marker:null,content,key};
     }
     panel.hidden=false;
     $('.licensed-module-card').forEach(card=>card.classList.toggle('is-current',card.dataset.moduleKey===key));
