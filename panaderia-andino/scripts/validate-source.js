@@ -379,6 +379,12 @@ if (!html.includes('id="adminHealthNav"') || !html.includes('id="page-salud-sist
     !html.includes("'adminHealthNav'")) {
   throw new Error('El Panel de salud debe incluir telemetría autenticada, diagnósticos, historial y controles RLS exclusivos.');
 }
+const healthRouteSource = apiSource.slice(apiSource.indexOf("if (path === '/api/admin/health')"), apiSource.indexOf("if (path === '/api/health/events')"));
+if (!healthRouteSource || healthRouteSource.includes('FILTER(WHERE l.device_limit') ||
+    !healthRouteSource.includes('FILTER(WHERE device_limit IS NOT NULL AND device_limit>0)') ||
+    !healthRouteSource.includes('d.business_id=app_licenses.business_id')) {
+  throw new Error('El diagnóstico de salud contiene una referencia SQL inválida al límite de dispositivos.');
+}
 if (html.includes('id="adminCenterCards"')) throw new Error('El Centro de gestión todavía contiene accesos rápidos que fueron solicitados eliminar.');
 if (!html.includes('id="adminPrivateBalanceTotal"')) throw new Error('Falta el resumen mensual privado en la pantalla principal del administrador.');
 
