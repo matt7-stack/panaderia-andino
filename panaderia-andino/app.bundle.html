@@ -3551,50 +3551,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
               '<h3 class="section">Servicios adicionales</h3><p>'+(d.services.length?d.services.map(x=>esc(x.title||x.name||"Servicio adicional")+" — Único: "+quoteMoney(x.setup||0)+" · Mensual: "+quoteMoney(x.monthly||0)).join("<br>"):"No se seleccionaron servicios adicionales.")+'</p>'+
               '<h3 class="section">Condiciones comerciales</h3><ul class="conditions">'+clauses.map(c=>'<li>'+esc(c)+'</li>').join('')+
               '<li>La forma, fechas y medios de pago se confirmarán en el acuerdo comercial aceptado por ambas partes.</li><li>Los importes se expresan en guaraníes paraguayos (Gs.).</li></ul>'+
-              '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' +
-              '
-<script id="mattsystem-licensed-module-cards-reliable-render">
-(()=> {
- 'use strict';
- const META={
-  dashboard:['Panel principal','house-door','Resumen y actividad del negocio.'],movements:['Ingresos y gastos','arrow-left-right','Registrá y consultá los movimientos financieros.'],
-  invoices:['Notas y cobros','receipt','Administrá notas emitidas, recibidas y sus cobros.'],products:['Disponibilidad','box-seam','Consultá y actualizá la disponibilidad de productos.'],
-  sales:['Ventas','cart','Herramientas para registrar y consultar ventas.'],inventory:['Inventario','boxes','Controlá existencias y movimientos de stock.'],
-  customers:['Clientes','people','Consultá y administrá la información de clientes.'],suppliers:['Proveedores','truck','Organizá tus proveedores y sus datos.'],
-  purchases:['Compras','bag','Registrá y consultá compras del negocio.'],recipes:['Recetas','book','Organizá recetas y sus componentes.'],
-  production:['Producción','gear','Consultá las herramientas de producción.'],cash:['Caja','cash-coin','Controlá la actividad de caja.'],
-  reports:['Informes avanzados','bar-chart','Consultá indicadores y reportes del negocio.'],employees:['Empleados y pagos','person-badge','Administrá el equipo y sus datos.'],
-  users:['Usuarios y permisos','people-gear','Administrá usuarios y permisos del negocio.'],receivables:['Cuentas por cobrar','cash-stack','Registrá ventas fiadas, pagos y saldos pendientes de clientes.'],
-  branches:['Sucursales','diagram-3','Organizá la operación de tus sucursales.'],delivery:['Pedidos y entregas','bicycle','Consultá las herramientas de pedidos y entregas.']
- };
- const $=id=>document.getElementById(id);
- const render=()=>{
-  const user=window.PanaderiaAuth?.user,nav=$('businessToolsNav'),grid=$('licensedModulesGrid'),empty=$('licensedModulesEmpty');
-  if(!nav||!grid)return;
-  if(!user||user.isPlatformAdmin===true){nav.hidden=true;return;}
-  const cfg=user.businessConfig||{},license=user.license||{};
-  const keys=[...new Set(['modules','licensedModules','configuredModules'].flatMap(k=>Array.isArray(cfg[k])?cfg[k]:[]).concat(Array.isArray(license.modules)?license.modules:[]))].filter(k=>Object.prototype.hasOwnProperty.call(META,k));
-  grid.innerHTML='';
-  for(const key of keys){
-   const m=META[key],button=document.createElement('button');
-   button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
-   button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+m[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+m[0]+'</strong><small>'+m[2]+'</small></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
-   button.addEventListener('click',()=>{
-    if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(key);
-    else window.dispatchEvent(new CustomEvent('mattsystem:open-licensed-module',{detail:{key}}));
-   });
-   grid.appendChild(button);
-  }
-  const visible=keys.length>0;nav.hidden=!visible;if(empty)empty.hidden=visible;
- };
- window.addEventListener('panaderia:authenticated',()=>setTimeout(render,0));
- window.addEventListener('panaderia:pagenavigate',e=>{if(e.detail?.page==='modulos')setTimeout(render,0);});
- if(window.PanaderiaAuthReady)Promise.resolve(window.PanaderiaAuthReady).then(()=>{render();setTimeout(render,250);setTimeout(render,900);}).catch(()=>{});
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
- window.addEventListener('pageshow',render);
-})();
-</script>
-</body></html>';;
+              '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' + '</body></html>';;
             const win=window.open('','_blank');if(!win){notify('Permití las ventanas emergentes para generar el PDF.');return;}win.document.open();win.document.write(html);win.document.close();setTimeout(()=>win.print(),500);
           });
           actions.querySelector('#sendBusinessQuote').addEventListener('click',()=>{
@@ -6174,6 +6131,45 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
   const row=button.closest('tr'),name=row?.querySelector('td strong')?.textContent||'Negocio';
   showDialog(business||{id:button.dataset.manageBusinessCharges,name});
  });
+})();
+</script>
+
+<script id="mattsystem-licensed-module-cards-reliable-render">
+(()=> {
+ 'use strict';
+ const META={
+  dashboard:['Panel principal','house-door','Resumen y actividad del negocio.'],movements:['Ingresos y gastos','arrow-left-right','Registrá y consultá los movimientos financieros.'],
+  invoices:['Notas y cobros','receipt','Administrá notas emitidas, recibidas y sus cobros.'],products:['Disponibilidad','box-seam','Consultá y actualizá la disponibilidad de productos.'],
+  sales:['Ventas','cart','Herramientas para registrar y consultar ventas.'],inventory:['Inventario','boxes','Controlá existencias y movimientos de stock.'],
+  customers:['Clientes','people','Consultá y administrá la información de clientes.'],suppliers:['Proveedores','truck','Organizá tus proveedores y sus datos.'],
+  purchases:['Compras','bag','Registrá y consultá compras del negocio.'],recipes:['Recetas','book','Organizá recetas y sus componentes.'],
+  production:['Producción','gear','Consultá las herramientas de producción.'],cash:['Caja','cash-coin','Controlá la actividad de caja.'],
+  reports:['Informes avanzados','bar-chart','Consultá indicadores y reportes del negocio.'],employees:['Empleados y pagos','person-badge','Administrá el equipo y sus datos.'],
+  users:['Usuarios y permisos','people-gear','Administrá usuarios y permisos del negocio.'],receivables:['Cuentas por cobrar','cash-stack','Registrá ventas fiadas, pagos y saldos pendientes de clientes.'],
+  branches:['Sucursales','diagram-3','Organizá la operación de tus sucursales.'],delivery:['Pedidos y entregas','bicycle','Consultá las herramientas de pedidos y entregas.']
+ };
+ const $=id=>document.getElementById(id);
+ const render=()=>{
+  const user=window.PanaderiaAuth?.user,nav=$('businessToolsNav'),grid=$('licensedModulesGrid'),empty=$('licensedModulesEmpty');
+  if(!nav||!grid)return;
+  if(!user||user.isPlatformAdmin===true){nav.hidden=true;return;}
+  const cfg=user.businessConfig||{},license=user.license||{};
+  const keys=[...new Set(['modules','licensedModules','configuredModules'].flatMap(k=>Array.isArray(cfg[k])?cfg[k]:[]).concat(Array.isArray(license.modules)?license.modules:[]))].filter(k=>Object.prototype.hasOwnProperty.call(META,k));
+  grid.innerHTML='';
+  for(const key of keys){
+   const m=META[key],button=document.createElement('button');
+   button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
+   button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+m[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+m[0]+'</strong><small>'+m[2]+'</small></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
+   button.addEventListener('click',()=>{if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(key);});
+   grid.appendChild(button);
+  }
+  const visible=keys.length>0;nav.hidden=!visible;if(empty)empty.hidden=visible;
+ };
+ window.addEventListener('panaderia:authenticated',()=>setTimeout(render,0));
+ window.addEventListener('panaderia:pagenavigate',e=>{if(e.detail?.page==='modulos')setTimeout(render,0);});
+ if(window.PanaderiaAuthReady)Promise.resolve(window.PanaderiaAuthReady).then(()=>{render();setTimeout(render,250);setTimeout(render,900);}).catch(()=>{});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});
+ window.addEventListener('pageshow',render);
 })();
 </script>
 </body>
