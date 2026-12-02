@@ -37,7 +37,7 @@
       const items = group.items.map(([key, label]) => {
         const id = prefix + '-' + key.replaceAll('.', '-');
         return '<label class="form-check d-flex align-items-center gap-2 mb-0"><input class="form-check-input mt-0 employee-permission" type="checkbox" data-permission="' +
-          escapeHtml(key) + '" id="' + escapeHtml(id) + '"' + (permissions?.[key] === true ? ' checked' : '') +
+          escapeHtml(key) + '" id="' + escapeHtml(id) + '"' + (permissions?.[key] === true ? ' checked' : '') + (readOnly ? ' disabled' : '') +
           '><span class="form-check-label">' + escapeHtml(label) + '</span></label>';
       }).join('');
       return '<div class="col-12 col-lg-6"><div class="border rounded-3 p-2 h-100"><strong class="d-block mb-2">' +
@@ -77,7 +77,7 @@
         : (isOwner ? '<button class="btn btn-sm btn-outline-success" type="button" data-employee-offboarding="reactivate">Reactivar</button>' : '');
       const roleLabel = employee.role === 'supervisor' ? 'Supervisor' : 'Empleado';
       const canEdit = isOwner === true;
-      const canOffboard = employee.role === 'employee' || isOwner();
+      const canOffboard = employee.role === 'employee' || isOwner;
       return '<article class="border rounded-3 p-3 mb-3" data-business-employee="' + escapeHtml(employee.id) + '">' +
         '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><strong>' + escapeHtml(employee.name) +
         '</strong><div class="small text-muted">' + escapeHtml(employee.email) + ' · ' + roleLabel + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
