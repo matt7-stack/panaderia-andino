@@ -302,6 +302,7 @@
       catch(error){delete cache.receivables;receivablesEnabled=false;}
     }
     syncNavigation();renderTabs();syncRequestControls();
+    window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{modules:receivablesEnabled?['receivables']:[]}}));
     if(user&&canModule(currentModule))loadModule(currentModule);
   }
   async function submitForm(event){
