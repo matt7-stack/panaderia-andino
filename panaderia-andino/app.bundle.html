@@ -2181,19 +2181,23 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
       }finally{clearTimeout(timeout);}
     }
     if(fetchError){
+      const failedDuration=Math.round(performance.now()-apiStartedAt);
+      if(fetchError.name==='AbortError'){
+        if(failedDuration>=5000)reportHealthEvent('api_slow',String(path)+' fue cancelada por tiempo de espera',failedDuration);
+        throw new Error('El servidor tardó demasiado en responder. Reintentá en unos segundos.');
+      }
       reportHealthEvent('api_error',String(path)+': '+(fetchError?.message||'fallo de red'));
-      if(fetchError.name==='AbortError')throw new Error('El servidor tardó demasiado en responder. Reintentá en unos segundos.');
       throw new Error('No se pudo conectar con el servidor. Revisá tu conexión e intentá nuevamente.');
     }
     const apiDuration=Math.round(performance.now()-apiStartedAt);
     if(path!=='/api/health/events'){
       healthRequestSample=(healthRequestSample+1)%5;
       if(healthRequestSample===0)reportHealthEvent('api_request',String(path),apiDuration);
-      if(apiDuration>=1500)reportHealthEvent('api_slow',String(path)+' tardó '+apiDuration+' ms',apiDuration);
+      if(apiDuration>=5000)reportHealthEvent('api_slow',String(path)+' tardó '+apiDuration+' ms',apiDuration);
     }
     let result = {};
     try { result = await response.json(); } catch (_) { /* response without JSON */ }
-    if(path!=='/api/health/events'&&!response.ok)reportHealthEvent('api_error',String(path)+' respondió HTTP '+response.status,apiDuration);
+    if(path!=='/api/health/events'&&response.status>=500)reportHealthEvent('api_error',String(path)+' respondió HTTP '+response.status,apiDuration);
     // Una sesión inexistente es normal durante el primer acceso; permite consultar /status y activar el administrador.
     if (!response.ok && !(path === '/api/auth/me' && response.status === 401)) {
       if (result.code === 'LICENSE_INACTIVE') {
