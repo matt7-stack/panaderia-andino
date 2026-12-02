@@ -496,8 +496,8 @@ module.exports = async function handler(req, res) {
         }
       }
       const [healthBackups,healthEvents,healthLicenses]=await Promise.all([
-        sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
-        sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours')::int AS slow_api_24h FROM app_health_events`,
+        sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
+        sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h FROM app_health_events`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`
       ]);
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
@@ -1461,7 +1461,7 @@ module.exports = async function handler(req, res) {
           (SELECT COUNT(*)::int FROM businesses WHERE active=TRUE) AS active_businesses,
           (SELECT COUNT(*)::int FROM app_users WHERE active=TRUE) AS active_users`,
         sql`SELECT COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE checksum=encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,
+          COUNT(*) FILTER (WHERE checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,
           MAX(created_at) AS latest_at,MAX(restored_at) AS latest_restore_at,
           (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS businesses_missing_backup
           FROM app_business_backups`,
@@ -1480,7 +1480,7 @@ module.exports = async function handler(req, res) {
         sql`SELECT COUNT(*)::int AS payments_30d,COALESCE(SUM(amount),0)::numeric(14,2) AS paid_amount_30d FROM app_license_payments WHERE paid_at>NOW()-INTERVAL '30 days'`,
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours')::int AS events_24h,
           COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
-          COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours')::int AS slow_api_24h
+          COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h
           FROM app_health_events`,
         sql`SELECT COALESCE(ROUND(AVG(duration_ms))::int,0) AS avg_ms,
           COALESCE((percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int,0) AS p95_ms
@@ -1500,7 +1500,7 @@ module.exports = async function handler(req, res) {
           (SELECT version FROM app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1) AS latest_version,
           (SELECT published_at FROM app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1) AS latest_published_at,
           (SELECT delivery_ready FROM app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1) AS latest_delivery_ready,
-          (SELECT COUNT(*)::int FROM app_releases WHERE status='published' AND artifact_content IS NOT NULL AND (artifact_sha256 IS NULL OR encode(digest(convert_to(artifact_content,'UTF8'),'sha256'),'hex')<>artifact_sha256)) AS invalid_artifacts,
+          (SELECT COUNT(*)::int FROM app_releases WHERE status='published' AND artifact_content IS NOT NULL AND (artifact_sha256 IS NULL OR encode(public.digest(convert_to(artifact_content,'UTF8'),'sha256'),'hex')<>artifact_sha256)) AS invalid_artifacts,
           (SELECT COUNT(*)::int FROM app_releases WHERE status='published' AND artifact_content IS NULL) AS unverifiable_artifacts,
           (SELECT COUNT(*)::int FROM app_business_versions bv JOIN businesses b ON b.id=bv.business_id WHERE b.active=TRUE AND bv.target_release_id IS NOT NULL AND bv.installed_release_id IS DISTINCT FROM bv.target_release_id) AS pending_business_updates,
           (SELECT COUNT(*)::int FROM app_version_upgrade_requests WHERE applied_at IS NULL AND status NOT IN ('applied','rejected','cancelled')) AS pending_upgrade_requests`
@@ -3369,7 +3369,7 @@ module.exports = async function handler(req, res) {
           return send(res,400,{error:'La copia seleccionada no es válida.'});
         }
         const rows = await sql`SELECT id,payload,checksum,
-          encode(digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS actual_checksum
+          encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS actual_checksum
           FROM app_business_backups WHERE id=${backupId} AND business_id=${businessId} LIMIT 1`;
         if (!rows.length) return send(res,404,{error:'No se encontró la copia de seguridad.'});
         if (!safeEqual(rows[0].checksum, rows[0].actual_checksum)) {
@@ -3397,7 +3397,7 @@ module.exports = async function handler(req, res) {
         sql`WITH saved AS (
           INSERT INTO app_business_backups(business_id,created_by,payload,checksum,payload_bytes,label)
           SELECT st.business_id,${user.id},st.data,
-            encode(digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
+            encode(public.digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
             octet_length(st.data::text),'Respaldo manual'
           FROM app_state st WHERE st.business_id=${businessId}
           RETURNING id,business_id,label,checksum,payload_bytes,created_at,payload
