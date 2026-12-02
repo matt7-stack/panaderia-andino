@@ -3526,18 +3526,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
               '<h3 class="section">Condiciones comerciales</h3><ul class="conditions">'+clauses.map(c=>'<li>'+esc(c)+'</li>').join('')+
               '<li>La forma, fechas y medios de pago se confirmarán en el acuerdo comercial aceptado por ambas partes.</li><li>Los importes se expresan en guaraníes paraguayos (Gs.).</li></ul>'+
               '<div class="foot">MATTSYSTEM · Sistema de gestión empresarial · Documento generado para revisión y aceptación del cliente.</div>' +
-              '
-<style id="mattsystem-licensed-module-card-modal-20261202">
-#businessToolsNav[hidden]{display:none!important}
-#page-modulos .licensed-modules-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
-#page-modulos .licensed-module-card{cursor:pointer;min-height:112px}
-#licensedModulePanel.licensed-module-modal-open{display:block!important;position:fixed!important;z-index:12000!important;inset:5vh 4vw!important;max-height:90vh!important;overflow:auto!important;margin:0!important;padding:22px!important;border:1px solid var(--line)!important;border-radius:18px!important;background:#fff!important;box-shadow:0 24px 90px rgba(8,20,38,.32)!important}
-body.licensed-module-modal-active{overflow:hidden!important}
-body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-index:11999;background:rgba(9,20,35,.62);backdrop-filter:blur(3px)}
-#licensedModulePanel .licensed-module-panel-heading{position:sticky;top:-22px;z-index:2;background:#fff;padding:12px 0 15px}
-@media(max-width:600px){#page-modulos .licensed-modules-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#licensedModulePanel.licensed-module-modal-open{inset:2vh 2vw!important;max-height:96vh!important;padding:13px!important;border-radius:13px!important}#licensedModulePanel .licensed-module-panel-heading{top:-13px}}
-</style>
-</body></html>';
+              '</body></html>';;
             const win=window.open('','_blank');if(!win){notify('Permití las ventanas emergentes para generar el PDF.');return;}win.document.open();win.document.write(html);win.document.close();setTimeout(()=>win.print(),500);
           });
           actions.querySelector('#sendBusinessQuote').addEventListener('click',()=>{
@@ -5936,6 +5925,15 @@ html.auth-locked body::-webkit-scrollbar-track {
 .licensed-module-panel-heading h2{color:var(--brown-950);font-size:20px;font-weight:800}
 .licensed-module-content>.page-view{display:block!important;animation:none}
 .licensed-module-content>.page-view[hidden]{display:block!important}
+#businessToolsNav[hidden]{display:none!important}
+#page-modulos .licensed-modules-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}
+#page-modulos .licensed-module-card{cursor:pointer;min-height:112px}
+#licensedModulePanel.licensed-module-modal-open{display:block!important;position:fixed!important;z-index:12000!important;inset:5vh 4vw!important;max-height:90vh!important;overflow:auto!important;margin:0!important;padding:22px!important;border:1px solid var(--line)!important;border-radius:18px!important;background:#fff!important;box-shadow:0 24px 90px rgba(8,20,38,.32)!important}
+body.licensed-module-modal-active{overflow:hidden!important}
+body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-index:11999;background:rgba(9,20,35,.62);backdrop-filter:blur(3px)}
+#licensedModulePanel .licensed-module-panel-heading{position:sticky;top:-22px;z-index:2;background:#fff;padding:12px 0 15px}
+@media(max-width:600px){#page-modulos .licensed-modules-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}#licensedModulePanel.licensed-module-modal-open{inset:2vh 2vw!important;max-height:96vh!important;padding:13px!important;border-radius:13px!important}#licensedModulePanel .licensed-module-panel-heading{top:-13px}}
+
 @media(max-width:1050px){.licensed-modules-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.licensed-modules-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.licensed-module-card{min-height:104px;padding:12px;gap:9px}.licensed-module-card-icon{width:36px;height:36px;flex-basis:36px;font-size:17px}.licensed-module-card-copy strong{font-size:11px}.licensed-module-card-copy small{font-size:9px}.licensed-module-panel{padding:13px}.licensed-module-panel-heading{align-items:flex-start;flex-direction:column}.licensed-module-panel-heading .btn{width:100%}}
 </style>
