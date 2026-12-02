@@ -2352,7 +2352,7 @@ module.exports = async function handler(req, res) {
         return send(res,200,{employees:rows,events,limits:{plan,employeeLimit:limit,activeEmployees:Number(count[0]?.total||0),remaining:limit===null?null:Math.max(0,limit-Number(count[0]?.total||0))},canOffboard:isOwner});
       }
       if (req.method === 'POST') {
-        if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede agregar empleados.'});
+        if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede crear empleados o supervisores.'});
         const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password,requestedRole=input.role==='supervisor'?'supervisor':'employee';
         if(!name||!validEmail(email)||!validPassword(password))return send(res,400,{error:'Completá nombre, correo y contraseña (mínimo 12 caracteres).'});
         const lic=await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
@@ -2451,8 +2451,8 @@ module.exports = async function handler(req, res) {
           if(target.active)return send(res,409,{error:'La cuenta ya está activa.'});
           const lic=await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
           const plan=lic[0]?.plan||'basic',limit=lic[0]?.user_limit ?? (plan==='basic'?1:(plan==='professional'?4:null));
-          const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role='employee' AND active=TRUE`;
-          if(limit!==null&&Number(count[0]?.total||0)>=limit)return send(res,409,{error:'No se puede reactivar: el negocio alcanzó el límite de empleados de su licencia.'});
+          const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
+          if(limit!==null&&Number(count[0]?.total||0)>=limit)return send(res,409,{error:'No se puede reactivar: el negocio alcanzó el límite de usuarios de su licencia.'});
           const notes=String(input.notes||'').trim().slice(0,1000);
           const changed=await sql`WITH changed AS (
             UPDATE app_users SET active=TRUE,session_version=session_version+1
