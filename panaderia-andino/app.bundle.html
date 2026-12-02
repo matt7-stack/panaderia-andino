@@ -2288,9 +2288,9 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     document.querySelectorAll('.nav-menu [data-page-link]').forEach(link => {
       const page = link.dataset.pageLink;
       const adminPages = ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales'];
-      const businessPages = ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso'];
+      const businessPages = ['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso'];
       const employeePermissions = user.permissions && typeof user.permissions === 'object' ? user.permissions : {};
-      const employeePageAllowed = page === 'dashboard' || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
+      const employeePageAllowed = page === 'dashboard' || (page === 'modulos' && Array.isArray(user.businessConfig?.modules) && user.businessConfig.modules.length > 0) || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
         (page === 'movimientos' && (employeePermissions['cash.view'] === true || employeePermissions['cash.manage'] === true)) ||
         (page === 'notas' && ['sales.view','sales.create','sales.cancel'].some(key => employeePermissions[key] === true)) ||
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => employeePermissions[key] === true)) ||
@@ -2621,6 +2621,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     const user=window.PanaderiaAuth?.user,host=$('#licensedModulesGrid'),toggle=$('#businessToolsNav'),empty=$('#licensedModulesEmpty');
     if(!host||!toggle)return;
     const licensed=Array.isArray(user?.businessConfig?.modules)?user.businessConfig.modules:[];
+    if(activeLicensedModule&&!licensed.includes(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
     licensed.forEach(key=>{
       const meta=BUSINESS_MODULE_META[key];if(!meta)return;
@@ -2670,7 +2671,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     if (page === 'admin-centro' && currentUser?.isPlatformAdmin !== true) return;
     if (currentUser?.role === 'employee') {
       const p = currentUser.permissions && typeof currentUser.permissions === 'object' ? currentUser.permissions : {};
-      const allowed = page === 'dashboard' || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
+      const allowed = page === 'dashboard' || (page === 'modulos' && Array.isArray(currentUser?.businessConfig?.modules) && currentUser.businessConfig.modules.length > 0) || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
         (page === 'movimientos' && (p['cash.view'] === true || p['cash.manage'] === true)) ||
         (page === 'notas' && ['sales.view','sales.create','sales.cancel'].some(key => p[key] === true)) ||
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => p[key] === true)) ||
