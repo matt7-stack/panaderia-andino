@@ -960,7 +960,7 @@ module.exports = async function handler(req, res) {
         const rows=await sql`
           WITH license_created AS (
             INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,contract_reference,notes,created_by,modules)
-            VALUES(${businessId},${code},${systemName},${plan},${status},CURRENT_DATE,CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + ${durationDays})::date ELSE (CURRENT_DATE + (${durationMonths} * INTERVAL '1 month'))::date END,${setup},${configurationPlan},${configurationAmount},${monthly},${billingDay},${userLimit},${deviceLimit},${String(input.contractReference||'').slice(0,120)},${String(input.notes||'').slice(0,1000)},${admin.id},${JSON.stringify(licensedModules)}::jsonb)
+            VALUES(${businessId},${code},${systemName},${plan},${status},CURRENT_DATE,CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,${setup},${configurationPlan},${configurationAmount},${monthly},${billingDay},${userLimit},${deviceLimit},${String(input.contractReference||'').slice(0,120)},${String(input.notes||'').slice(0,1000)},${admin.id},${JSON.stringify(licensedModules)}::jsonb)
             RETURNING *
           ), addons_created AS (
             INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
@@ -1043,7 +1043,7 @@ module.exports = async function handler(req, res) {
               UPDATE app_licenses
               SET status='active',
                   sold_at=CASE WHEN ${input.action==='activate'}::boolean THEN COALESCE(sold_at,CURRENT_DATE) ELSE sold_at END,
-                  expires_at=CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + ${durationDays})::date ELSE (CURRENT_DATE + (${durationMonths} * INTERVAL '1 month'))::date END,
+                  expires_at=CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,
                   updated_at=NOW()
               WHERE id=${id} RETURNING *
             ),
