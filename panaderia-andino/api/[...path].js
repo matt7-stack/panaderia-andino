@@ -365,11 +365,9 @@ const publicUser = u => ({
     licensedModules:Array.isArray(u.license_modules)
       ? (u.license_is_valid === true ? u.license_modules : [])
       : null,
-    modules:Array.isArray(u.business_modules)
-      ? (Array.isArray(u.license_modules)
-        ? (u.license_is_valid === true ? u.business_modules.filter(key=>u.license_modules.includes(key)) : [])
-        : u.business_modules.filter(key=>key==='dashboard'))
-      : null
+    modules:Array.isArray(u.license_modules)
+      ? (u.license_is_valid === true ? u.license_modules : [])
+      : (Array.isArray(u.business_modules) ? u.business_modules.filter(key=>key==='dashboard') : null)
   },
   license:u.is_platform_admin === true ? null : {
     code:u.license_code || null,
