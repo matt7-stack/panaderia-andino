@@ -202,7 +202,7 @@ module.exports = async function receivablesHandler(req, res) {
             WHERE id=${id} AND business_id=${businessId} AND status='open' RETURNING *
           ), logged AS (
             INSERT INTO app_receivable_audit(business_id,debt_id,actor_user_id,event_type,details)
-            SELECT business_id,id,${user.id},'debt_cancelled',jsonb_build_object('reason',${reason})
+            SELECT business_id,id,${user.id},'debt_cancelled',jsonb_build_object('reason',${reason}::text)
             FROM changed RETURNING id
           ) SELECT * FROM changed`;
         if (!rows.length) return send(res,409,{error:'No se puede anular: la deuda no existe, ya fue procesada o tiene pagos activos.'});
