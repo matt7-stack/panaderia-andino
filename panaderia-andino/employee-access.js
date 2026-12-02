@@ -220,6 +220,9 @@
   function activate(user) {
     const panel = $('#supervisorEmployeeAccounts');
     if (!panel) return;
+    const employeePage=document.querySelector('[data-page="empleados"]');
+    const employeeHeading=employeePage?.querySelector('.page-heading');
+    if(employeeHeading&&panel.parentElement===employeePage)employeeHeading.after(panel);
     const modules=user?.businessConfig?.modules;
     const moduleAllowed=!Array.isArray(modules)||(modules.includes('users')&&modules.includes('employees'));
     panel.hidden = !user || user.isPlatformAdmin === true || !['admin','supervisor'].includes(user.role) || !moduleAllowed;
