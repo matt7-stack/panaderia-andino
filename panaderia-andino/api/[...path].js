@@ -2336,32 +2336,34 @@ module.exports = async function handler(req, res) {
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
         const rows=await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users
-          WHERE id=${id} AND business_id=${user.business_id} AND role='employee' AND is_platform_admin=FALSE LIMIT 1`;
+          WHERE id=${id} AND business_id=${user.business_id} AND role IN ('employee','supervisor') AND is_platform_admin=FALSE LIMIT 1`;
         return rows[0]||null;
       };
       if (req.method === 'GET') {
-        const rows = await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role='employee' ORDER BY created_at DESC`;
+        const rows = user.role === 'admin'
+          ? await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role IN ('employee','supervisor') ORDER BY CASE role WHEN 'supervisor' THEN 0 ELSE 1 END,created_at DESC`
+          : await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role='employee' ORDER BY created_at DESC`;
         const events = await sql`SELECT ev.id,ev.employee_user_id,ev.employee_name,ev.employee_email,ev.event_type,CASE WHEN ${user.role}='admin' THEN ev.reason ELSE NULL END AS reason,CASE WHEN ${user.role}='admin' THEN ev.notes ELSE NULL END AS notes,ev.created_at,actor.name AS actor_name
           FROM app_employee_offboarding_events ev LEFT JOIN app_users actor ON actor.id=ev.actor_user_id
           WHERE ev.business_id=${user.business_id} ORDER BY ev.created_at DESC LIMIT 100`;
         const lic = await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
         const plan=lic[0]?.plan||'basic',limit=lic[0]?.user_limit ?? (plan==='basic'?1:(plan==='professional'?4:null));
-        const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role='employee' AND active=TRUE`;
+        const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
         return send(res,200,{employees:rows,events,limits:{plan,employeeLimit:limit,activeEmployees:Number(count[0]?.total||0),remaining:limit===null?null:Math.max(0,limit-Number(count[0]?.total||0))},canOffboard:isOwner});
       }
       if (req.method === 'POST') {
         if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede agregar empleados.'});
-        const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password;
+        const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password,requestedRole=input.role==='supervisor'?'supervisor':'employee';
         if(!name||!validEmail(email)||!validPassword(password))return send(res,400,{error:'Completá nombre, correo y contraseña (mínimo 12 caracteres).'});
         const lic=await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
         const plan=lic[0]?.plan||'basic',limit=lic[0]?.user_limit ?? (plan==='basic'?1:(plan==='professional'?4:null));
-        const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role='employee' AND active=TRUE`;
-        if(limit!==null&&Number(count[0]?.total||0)>=limit)return send(res,409,{error:'Alcanzaste el límite de empleados de tu plan. Podés ampliar tu licencia desde el administrador.'});
+        const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
+        if(limit!==null&&Number(count[0]?.total||0)>=limit)return send(res,409,{error:'Alcanzaste el límite de usuarios de tu licencia. Podés ampliar tu plan desde el administrador.'});
         const requested=input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)?input.permissions:{};
         const permissions={}; for(const key of permissionKeys) permissions[key]=requested[key]===true;
         const id=crypto.randomUUID(),hash=await hashPassword(password);
-        const rows=await sql`INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,permissions) VALUES(${id},${name},${email},${hash},'employee',TRUE,${user.business_id},FALSE,${JSON.stringify(permissions)}::jsonb) RETURNING id,name,email,role,active,permissions,created_at`;
-        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${user.business_id},${user.id},'employee.account_created','employee',${id},jsonb_build_object('email',${email}))`;
+        const rows=await sql`INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,permissions) VALUES(${id},${name},${email},${hash},${requestedRole},TRUE,${user.business_id},FALSE,${JSON.stringify(permissions)}::jsonb) RETURNING id,name,email,role,active,permissions,created_at`;
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${user.business_id},${user.id},${requestedRole==='supervisor'?'supervisor.account_created':'employee.account_created'},${requestedRole},${id},jsonb_build_object('email',${email},'permissions',${JSON.stringify(permissions)}::jsonb))`;
         return send(res,201,{employee:rows[0]});
       }
       if (req.method === 'PATCH') {
@@ -2370,6 +2372,7 @@ module.exports = async function handler(req, res) {
         const target=await getEmployee(id);
         if(!target)return send(res,404,{error:'No se encontró el empleado de este negocio.'});
         if(action==='request_termination'){
+          if(target.role!=='employee')return send(res,403,{error:'El Supervisor solo puede solicitar la baja de empleados.'});
           if(user.role!=='supervisor')return send(res,403,{error:'Esta solicitud está reservada al Supervisor.'});
           if(!target.active)return send(res,409,{error:'El empleado ya está dado de baja.'});
           const latest=await sql`SELECT event_type FROM app_employee_offboarding_events
@@ -2474,10 +2477,11 @@ module.exports = async function handler(req, res) {
           return send(res,400,{error:'Usá la acción formal de baja o reactivación.'});
         }
         if(input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)){
+          if(!isOwner)return send(res,403,{error:'Solo el Dueño puede modificar permisos de usuarios.'});
           const permissions={}; for(const key of permissionKeys) permissions[key]=input.permissions[key]===true;
           const rows=await sql`UPDATE app_users SET permissions=${JSON.stringify(permissions)}::jsonb,session_version=session_version+1 WHERE id=${id} AND business_id=${user.business_id} RETURNING id,name,email,role,active,permissions,created_at`;
           await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-            VALUES(${user.business_id},${user.id},'employee.permissions_updated','employee',${id},jsonb_build_object('sessionsRevoked',true))`;
+            VALUES(${user.business_id},${user.id},${target.role+'.permissions_updated'},${target.role},${id},jsonb_build_object('sessionsRevoked',true))`;
           return send(res,200,{employee:rows[0]});
         }
         return send(res,400,{error:'No se recibieron permisos o una acción válida.'});
@@ -2622,15 +2626,9 @@ module.exports = async function handler(req, res) {
       const permissions = user.permissions && typeof user.permissions === 'object' && !Array.isArray(user.permissions) ? user.permissions : {};
       const owner = user.is_platform_admin === true || user.role === 'admin';
       // El supervisor recibe acceso operativo estándar, nunca privilegios exclusivos del dueño.
-      const supervisorDefaults = user.role === 'supervisor' ? new Set([
-        'sales.view','sales.create','products.view','inventory.view','inventory.manage',
-        'customers.view','customers.manage','suppliers.view','suppliers.manage',
-        'purchases.view','purchases.create','cash.view','recipes.view','recipes.manage',
-        'production.view','production.manage','reports.view','branches.view',
-        'delivery.view','delivery.manage'
-      ]) : new Set();
       const manager = owner;
-      const can = key => owner || supervisorDefaults.has(key) || permissions[key] === true;
+      // Supervisores: únicamente los permisos explícitamente asignados por el Dueño.
+      const can = key => owner || permissions[key] === true;
       const canAny = keys => keys.some(can);
       const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
       const input = req.method === 'GET' ? {} : body(req);
