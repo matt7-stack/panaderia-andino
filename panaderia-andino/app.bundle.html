@@ -2679,6 +2679,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     }
     renderLicensedBusinessModules();
   }
+  window.addEventListener('panaderia:authenticated',()=>syncBusinessModuleNavigation());
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
   function pageNavigate(page) {
     if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
