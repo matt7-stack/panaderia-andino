@@ -380,6 +380,12 @@ if (!html.includes('id="adminHealthNav"') || !html.includes('id="page-salud-sist
     !html.includes("'adminHealthNav'")) {
   throw new Error('El Panel de salud debe incluir telemetría autenticada, diagnósticos, historial y controles RLS exclusivos.');
 }
+const resetRouteSource = apiSource.slice(apiSource.indexOf("if (path === '/api/admin/reset-system')"), apiSource.indexOf("if (path === '/api/admin/reset-data')"));
+const resetDebtDelete = resetRouteSource.indexOf("['app_receivable_debts', sql");
+const resetCustomerDelete = resetRouteSource.indexOf("['app_customers', sql");
+if (!resetRouteSource || resetDebtDelete < 0 || resetCustomerDelete < 0 || resetDebtDelete > resetCustomerDelete) {
+  throw new Error('El reinicio debe eliminar las deudas por cobrar antes que los clientes.');
+}
 const healthRouteSource = apiSource.slice(apiSource.indexOf("if (path === '/api/admin/health')"), apiSource.indexOf("if (path === '/api/health/events')"));
 if (!apiSource.includes("slice(0,250)||null}::text") ||
     !apiSource.includes("slice(0,60)||null}::text") ||
