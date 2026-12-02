@@ -381,6 +381,12 @@ if (!html.includes('id="adminHealthNav"') || !html.includes('id="page-salud-sist
   throw new Error('El Panel de salud debe incluir telemetría autenticada, diagnósticos, historial y controles RLS exclusivos.');
 }
 const healthRouteSource = apiSource.slice(apiSource.indexOf("if (path === '/api/admin/health')"), apiSource.indexOf("if (path === '/api/health/events')"));
+if (!apiSource.includes("slice(0,250)||null}::text") ||
+    !apiSource.includes("slice(0,60)||null}::text") ||
+    !apiSource.includes("slice(0,250)}::text,'')") ||
+    !apiSource.includes("slice(0,60)}::text,'')")) {
+  throw new Error('Las escrituras de sucursales deben tipar explícitamente los parámetros de texto opcionales.');
+}
 if (!healthRouteSource || healthRouteSource.includes('FILTER(WHERE l.device_limit') ||
     !healthRouteSource.includes('FILTER(WHERE device_limit IS NOT NULL AND device_limit>0)') ||
     !healthRouteSource.includes('d.business_id=app_licenses.business_id')) {
@@ -456,6 +462,9 @@ if (!erpUiSource.includes("u.role==='admin'") ||
     erpUiSource.includes("supervisorDefaults") ||
     erpUiSource.includes("u.role==='admin'||u.role==='supervisor'")) {
   throw new Error('La interfaz ERP debe respetar exclusivamente los permisos asignados al Supervisor.');
+}
+if (!receivablesSource.includes("jsonb_build_object('reason',${reason}::text)")) {
+  throw new Error('El motivo de anulación de deuda debe tiparse como texto en el registro de auditoría.');
 }
 if (!receivablesSource.includes("const owner = user.role === 'admin';") ||
     receivablesSource.includes("user.role === 'admin' || user.role === 'supervisor'")) {
