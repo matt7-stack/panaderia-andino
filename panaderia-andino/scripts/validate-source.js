@@ -72,7 +72,7 @@ const operationsToolsSource = fs.readFileSync(path.join(root, 'operations-tools.
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!html.includes('<script src="/operations-tools.js?v=2" defer></script>') ||
     !serviceWorkerSource.includes("'/operations-tools.js?v=2'") ||
-    !serviceWorkerSource.includes("mattsystem-pwa-v33")) {
+    !serviceWorkerSource.includes("mattsystem-pwa-v34")) {
   throw new Error('Las herramientas del negocio deben cargarse y quedar disponibles en la caché PWA sin conexión.');
 }
 for (const marker of ["task_create","task_status","attachment_add","import_rows","mattsystem_tools_cache_v2:","mattsystem-offline-tools","addEventListener('online',syncQueue)","nav.hidden=!currentUser","scopeKey:scope","idb.all(scope)","xlsx-0.20.3","file.size>5*1024*1024","window.PanaderiaAuth?window.PanaderiaAuth.user:currentUser","cache=emptyCache();throw error","canViewAttachments()","canAddAttachment()","importTargets()"]) {
@@ -100,6 +100,16 @@ for (const relative of ['manifest.webmanifest', 'vercel.json']) {
   JSON.parse(fs.readFileSync(path.join(root, relative), 'utf8'));
 }
 const apiSource = fs.readFileSync(apiPath, 'utf8');
+if (!apiSource.includes("lic.modules AS license_modules") ||
+    !apiSource.includes("bc.modules AS business_modules") ||
+    !apiSource.includes("LEFT JOIN app_business_config bc ON bc.business_id=u.business_id")) {
+  throw new Error('El login debe devolver los módulos y la configuración del negocio para que las pruebas gratuitas se reflejen en la sesión.');
+}
+if (!html.includes("trialToggle.checked=false") ||
+    !html.includes("trialDaysInput.disabled=true") ||
+    !html.includes("const entitled=license.valid===true&&Array.isArray(license.modules)?license.modules:[]")) {
+  throw new Error('La creación debe iniciar sin prueba automática y mostrar módulos solo con derechos de licencia vigentes.');
+}
 if (!apiSource.includes("path === '/api/business/tools'") ||
     !apiSource.includes("role==='admin'}::boolean OR role='employee'") ||
     !apiSource.includes("'business.tools.import_rows'") ||
@@ -452,7 +462,7 @@ for (const marker of [
 }
 if (!pushServiceWorkerSource.includes('const APP_SHELL_PATHS = new Set(') ||
     !pushServiceWorkerSource.includes('if (APP_SHELL_PATHS.has(url.pathname))') ||
-    !pushServiceWorkerSource.includes("mattsystem-pwa-v33")) {
+    !pushServiceWorkerSource.includes("mattsystem-pwa-v34")) {
   throw new Error('La caché PWA debe reconocer recursos con parámetros de consulta y renovar su versión.');
 }
 
