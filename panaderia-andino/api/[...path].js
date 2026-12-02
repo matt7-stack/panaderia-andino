@@ -2763,8 +2763,8 @@ module.exports = async function handler(req, res) {
           const code=String(input.code||'').trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,20);
           if(!name||!code)return send(res,400,{error:'Ingresá el nombre y el código de la sucursal.'});
           const rows=await sql`INSERT INTO app_branches(business_id,code,name,address,phone,manager_name,created_by)
-            VALUES(${businessId},${code},${name},${String(input.address||'').trim().slice(0,250)||null},
-              ${String(input.phone||'').trim().slice(0,60)||null},${String(input.managerName||'').trim().slice(0,120)||null},${user.id})
+            VALUES(${businessId},${code},${name},${String(input.address||'').trim().slice(0,250)||null}::text,
+              ${String(input.phone||'').trim().slice(0,60)||null}::text,${String(input.managerName||'').trim().slice(0,120)||null}::text,${user.id})
             ON CONFLICT(business_id,code) DO NOTHING RETURNING *`;
           if(!rows.length)return send(res,409,{error:'Ya existe una sucursal con ese código.'});
           await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
@@ -3077,10 +3077,10 @@ module.exports = async function handler(req, res) {
           if(!current.length)return send(res,404,{error:'No se encontró la sucursal de este negocio.'});
           if(input.active===false&&current[0].is_main)return send(res,409,{error:'La sucursal principal no se puede desactivar.'});
           const rows=await sql`UPDATE app_branches SET
-            name=CASE WHEN ${input.name===undefined}::boolean THEN name ELSE COALESCE(NULLIF(${String(input.name||'').trim().slice(0,120)},''),name) END,
-            address=CASE WHEN ${input.address===undefined}::boolean THEN address ELSE NULLIF(${String(input.address||'').trim().slice(0,250)},'') END,
-            phone=CASE WHEN ${input.phone===undefined}::boolean THEN phone ELSE NULLIF(${String(input.phone||'').trim().slice(0,60)},'') END,
-            manager_name=CASE WHEN ${input.managerName===undefined}::boolean THEN manager_name ELSE NULLIF(${String(input.managerName||'').trim().slice(0,120)},'') END,
+            name=CASE WHEN ${input.name===undefined}::boolean THEN name ELSE COALESCE(NULLIF(${String(input.name||'').trim().slice(0,120)}::text,''),name) END,
+            address=CASE WHEN ${input.address===undefined}::boolean THEN address ELSE NULLIF(${String(input.address||'').trim().slice(0,250)}::text,'') END,
+            phone=CASE WHEN ${input.phone===undefined}::boolean THEN phone ELSE NULLIF(${String(input.phone||'').trim().slice(0,60)}::text,'') END,
+            manager_name=CASE WHEN ${input.managerName===undefined}::boolean THEN manager_name ELSE NULLIF(${String(input.managerName||'').trim().slice(0,120)}::text,'') END,
             active=CASE WHEN ${typeof input.active==='boolean'}::boolean THEN ${input.active}::boolean ELSE active END,
             updated_at=NOW()
             WHERE id=${id} AND business_id=${businessId} RETURNING *`;
