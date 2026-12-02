@@ -2301,7 +2301,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
     ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminBusinessesNav','adminUsersNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminHealthNav','adminReportsNav','adminCenterNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
-    const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = false; healthNav.style.setProperty('display', platformAdmin ? 'flex' : 'none', 'important'); healthNav.style.setProperty('visibility', platformAdmin ? 'visible' : 'hidden', 'important'); healthNav.setAttribute('aria-hidden', platformAdmin ? 'false' : 'true'); healthNav.tabIndex = platformAdmin ? 0 : -1; }
+    const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = !platformAdmin; healthNav.style.setProperty('display', platformAdmin ? 'flex' : 'none', 'important'); healthNav.style.setProperty('visibility', platformAdmin ? 'visible' : 'hidden', 'important'); healthNav.setAttribute('aria-hidden', platformAdmin ? 'false' : 'true'); healthNav.tabIndex = platformAdmin ? 0 : -1; }
     const supportLink=document.getElementById('supportContactNav');if(supportLink)supportLink.hidden=platformAdmin;
     const sidebarLabel = document.querySelector('.sidebar-label');
     if (sidebarLabel) sidebarLabel.textContent = platformAdmin ? 'GESTIÓN DE PLATAFORMA' : 'MENÚ PRINCIPAL';
@@ -2588,7 +2588,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
     closeLicensedModule();
     const panel=$('#licensedModulePanel'),content=$('#licensedModuleContent');
     if(!panel||!content)return;
-    const pageFor={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',users:'empleados'};
+    const pageFor={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',users:'empleados',sales:'erp',inventory:'erp',customers:'erp',suppliers:'erp',purchases:'erp',recipes:'erp',production:'erp',cash:'erp',reports:'erp',receivables:'erp',branches:'erp',delivery:'erp'};
     const page=pageFor[key],source=page?document.querySelector('[data-page="'+page+'"]'):null;
     setText('#licensedModuleTitle',meta[0]);setText('#licensedModuleDescription',meta[2]);
     if(source){
@@ -2600,6 +2600,7 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
       if(page==='notas')renderInvoices();
       if(page==='productos')renderProducts();
       if(page==='empleados')renderEmployees();
+      if(page==='erp')window.dispatchEvent(new CustomEvent('panaderia:open-erp-module',{detail:{module:key}}));
       window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page}}));
     }else{
       const descriptions={
@@ -2636,9 +2637,31 @@ body:not(.platform-admin) #page-reportes-globales{display:none!important;visibil
       button.addEventListener('click',()=>openLicensedModule(key));host.appendChild(button);
     });
     const visible=host.children.length>0;
-    toggle.hidden=user?.isPlatformAdmin===true||!visible;
+    toggle.hidden=true;
     if(empty)empty.hidden=visible;
     if(!visible)closeLicensedModule();
+    // Menú desplegable con un acceso directo por módulo incluido en la licencia.
+    const nav=document.querySelector('.nav-menu');
+    let group=document.getElementById('licensedModuleNavGroup');
+    if(nav&&visible&&user?.isPlatformAdmin!==true){
+      if(!group){
+        group=document.createElement('section');group.id='licensedModuleNavGroup';group.className='licensed-module-nav-group';
+        group.innerHTML='<button type="button" class="licensed-module-nav-toggle" aria-expanded="true"><i class="bi bi-grid-3x3-gap"></i><span>Módulos habilitados</span><i class="bi bi-chevron-down"></i></button><div class="licensed-module-nav-items"></div>';
+        const style=document.createElement('style');style.id='licensed-module-nav-style';style.textContent='.licensed-module-nav-group{display:grid;gap:5px;margin-top:4px}.licensed-module-nav-toggle{display:flex;align-items:center;gap:9px;width:100%;padding:10px 12px;border:0;border-radius:9px;background:rgba(255,255,255,.07);color:#fff;text-align:left;font:700 11px inherit}.licensed-module-nav-toggle i:last-child{margin-left:auto}.licensed-module-nav-items{display:grid;gap:4px;padding-left:9px}.licensed-module-nav-items[hidden]{display:none!important}.licensed-module-nav-item{display:flex;align-items:center;gap:9px;width:100%;min-height:37px;padding:8px 11px;border:0;border-radius:8px;background:transparent;color:#d9e2f5;text-align:left;font:600 11px inherit}.licensed-module-nav-item:hover,.licensed-module-nav-item:focus-visible{background:rgba(255,255,255,.1);color:#fff;outline:none}.licensed-module-nav-item.active{background:rgba(255,255,255,.14);color:#fff}';document.head.appendChild(style);
+        group.querySelector('.licensed-module-nav-toggle').addEventListener('click',()=>{const items=group.querySelector('.licensed-module-nav-items');items.hidden=!items.hidden;group.querySelector('.licensed-module-nav-toggle').setAttribute('aria-expanded',String(!items.hidden));});
+        nav.appendChild(group);
+      }
+      const items=group.querySelector('.licensed-module-nav-items');items.innerHTML='';
+      [...host.children].forEach(card=>{
+        const key=card.dataset.moduleKey,meta=BUSINESS_MODULE_META[key];if(!meta)return;
+        const item=document.createElement('button');item.type='button';item.className='licensed-module-nav-item';item.dataset.moduleKey=key;
+        item.innerHTML='<i class="bi bi-'+meta[1]+'"></i><span>'+meta[0]+'</span>';
+        item.addEventListener('click',()=>{pageNavigate('modulos');setTimeout(()=>openLicensedModule(key),0);});
+        items.appendChild(item);
+      });
+      group.hidden=items.children.length===0;
+    }else if(group){group.hidden=true;}
+    
   }
   function syncBusinessModuleNavigation() {
     const user=window.PanaderiaAuth?.user;
