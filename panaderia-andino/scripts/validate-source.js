@@ -45,6 +45,7 @@ const requiredFiles = [
   'migrations/056_device_registration_and_limits.sql',
   'migrations/058_business_additional_charges.sql',
   'migrations/060_owner_only_employee_management.sql',
+  'migrations/061_platform_admin_only_license_updates.sql',
   'manifest.webmanifest',
   'vercel.json',
   'sw.js'
@@ -394,6 +395,7 @@ const securityEmployeeAccess = fs.readFileSync(path.join(root, 'employee-access.
 const hardeningMigration = fs.readFileSync(path.join(root, 'migrations/033_security_price_stock_and_ip_rls.sql'), 'utf8');
 const signedContextMigration = fs.readFileSync(path.join(root, 'migrations/034_signed_tenant_context.sql'), 'utf8');
 const licensePolicyMigration = fs.readFileSync(path.join(root, 'migrations/037_license_write_restrictions.sql'), 'utf8');
+const licenseUpdateHardeningMigration = fs.readFileSync(path.join(root, 'migrations/061_platform_admin_only_license_updates.sql'), 'utf8');
 const entitlementPolicyMigration = fs.readFileSync(path.join(root, 'migrations/038_platform_managed_entitlements.sql'), 'utf8');
 const erpPostStart = securityApi.indexOf("if (req.method === 'POST')", securityApi.indexOf("if (path === '/api/business/erp')"));
 const salesStart = securityApi.indexOf("if (module === 'sales')", erpPostStart);
@@ -413,6 +415,10 @@ if (!inventoryBlock.includes('FOR UPDATE') || !inventoryBlock.includes('c.new_st
 if (!hardeningMigration.includes('ENABLE ROW LEVEL SECURITY') || !hardeningMigration.includes('app_login_ip_attempts_scope') || !hardeningMigration.includes('stock >= 0')) throw new Error('Falta la migración de RLS para intentos por IP y la restricción de stock no negativo.');
 if (!securityHtml.includes('logoPreview.replaceChildren()') || !securityHtml.includes('safeLogoSource') || securityHtml.includes('logoPreview.innerHTML = state.business.logo')) throw new Error('La vista previa del logo debe usar DOM seguro y validar el origen de la imagen.');
 if (!securityEmployeeAccess.includes('sales.price_override') || !securityEmployeeAccess.includes('sales.discount') || !securityEmployeeAccess.includes('delivery.price_override') || !securityApi.includes("'sales.price_override'") || !securityApi.includes("'delivery.price_override'")) throw new Error('Faltan los permisos explícitos para modificar precios y aplicar descuentos en la interfaz y en el servidor.');
+if (!licenseUpdateHardeningMigration.includes('DROP POLICY IF EXISTS mattsystem_license_update ON public.app_licenses') ||
+    !licenseUpdateHardeningMigration.includes("061_platform_admin_only_license_updates")) {
+  throw new Error('Los negocios no deben tener permisos de escritura directa sobre sus licencias.');
+}
 if (!licensePolicyMigration.includes('DROP POLICY IF EXISTS mattsystem_tenant_insert ON public.app_licenses') ||
     !licensePolicyMigration.includes('CREATE POLICY mattsystem_license_insert_admin') ||
     !licensePolicyMigration.includes('CREATE POLICY mattsystem_license_update_admin') ||
