@@ -22,15 +22,9 @@
   let loading = false;
   let receivablesEnabled = false;
   function user(){return window.PanaderiaAuth?.user||null;}
-  const supervisorDefaults = new Set([
-    'sales.view','sales.create','products.view','inventory.view','inventory.manage',
-    'customers.view','customers.manage','suppliers.view','suppliers.manage',
-    'purchases.view','purchases.create','cash.view','recipes.view','recipes.manage',
-    'production.view','production.manage','reports.view','branches.view',
-    'delivery.view','delivery.manage'
-  ]);
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
-  function allowed(key){const u=user();if(!u)return false;if(manager())return true;return (u.role==='supervisor'&&supervisorDefaults.has(key))||u.permissions?.[key]===true;}
+  // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
+  function allowed(key){const u=user();if(!u)return false;if(manager())return true;return u.permissions?.[key]===true;}
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}
   function canRead(key){const m=labels[key];return !!m&&(manager()||m.read.some(allowed));}
   function canLoadProducts(){return manager()||['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'].some(allowed);}
