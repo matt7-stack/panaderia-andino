@@ -2572,6 +2572,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
     branches:['Sucursales','diagram-3','Organizá la operación de tus sucursales.'],
     delivery:['Pedidos y entregas','bicycle','Consultá las herramientas de pedidos y entregas.']
   };
+  const enabledBusinessAddons=new Set();
   let activeLicensedModule=null;
   function closeLicensedModule(){
     if(!activeLicensedModule)return;
@@ -2589,7 +2590,7 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
   }
   function openLicensedModule(key){
     const user=window.PanaderiaAuth?.user,modules=user?.businessConfig?.modules;
-    if(user?.isPlatformAdmin===true||!Array.isArray(modules)||!modules.includes(key)){
+    if(user?.isPlatformAdmin===true||((!Array.isArray(modules)||!modules.includes(key))&&!enabledBusinessAddons.has(key))){
       notify('Este módulo no está habilitado en la licencia de este negocio.');return;
     }
     if(user?.role==='employee'){
@@ -2645,9 +2646,10 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
     const user=window.PanaderiaAuth?.user,host=$('#licensedModulesGrid'),toggle=$('#businessToolsNav'),empty=$('#licensedModulesEmpty');
     if(!host||!toggle)return;
     const licensed=Array.isArray(user?.businessConfig?.modules)?user.businessConfig.modules:[];
+    const available=[...new Set([...licensed,...enabledBusinessAddons])];
     if(activeLicensedModule&&!licensed.includes(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
-    licensed.forEach(key=>{
+    available.forEach(key=>{
       const meta=BUSINESS_MODULE_META[key];if(!meta)return;
       const button=document.createElement('button');button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
       button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
@@ -2677,6 +2679,11 @@ body.licensed-module-modal-active::after { content: ""; position: fixed; inset: 
     renderLicensedBusinessModules();
   }
   window.addEventListener('panaderia:authenticated',()=>syncBusinessModuleNavigation());
+  window.addEventListener('panaderia:business-addons-ready',event=>{
+    enabledBusinessAddons.clear();
+    (Array.isArray(event.detail?.modules)?event.detail.modules:[]).forEach(key=>enabledBusinessAddons.add(String(key)));
+    syncBusinessModuleNavigation();
+  });
   Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)syncBusinessModuleNavigation();}).catch(()=>{});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeLicensedModule)closeLicensedModule();});
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
