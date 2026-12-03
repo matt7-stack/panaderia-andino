@@ -2032,13 +2032,13 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 </style>
 
 
-<style id="mattsystem-topbar-date-v43">
-.topbar-current-date{display:inline-flex;align-items:center;white-space:nowrap;color:#64788b;font-size:10px;font-weight:600;padding:7px 9px;border:1px solid #e1e9ef;border-radius:8px;background:#f8fafc}
+<style id="mattsystem-topbar-date-v44">
+.topbar-current-date{display:inline-flex!important;align-items:center;justify-content:center;flex:0 0 auto;white-space:nowrap;min-height:30px;color:#64788b;font-size:10px;font-weight:600;padding:7px 9px;border:1px solid #e1e9ef;border-radius:8px;background:#f8fafc}
 @media(max-width:767.98px){.topbar-current-date{font-size:9px;padding:5px 6px;gap:3px}.topbar .topbar-actions{gap:5px!important}}
 @media(max-width:370px){.topbar-current-date{font-size:8px;padding:4px 5px}.topbar .topbar-actions{gap:3px!important}}
 </style>
-<script id="mattsystem-topbar-date-script-v43">
-(()=>{const el=document.getElementById('topbarCurrentDate');if(!el)return;const render=()=>{el.textContent=new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'short',year:'numeric'}).format(new Date()).replace(/\./g,'');};render();window.addEventListener('focus',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});})();
+<script id="mattsystem-topbar-date-script-v44">
+(()=>{const init=()=>{const el=document.getElementById('topbarCurrentDate');if(!el)return;const render=()=>{el.textContent=new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'short',year:'numeric'}).format(new Date()).replace(/\./g,'');};render();window.addEventListener('focus',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
 </script>
 
 </head>
@@ -3273,7 +3273,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeLicensedModule)closeLicensedModule();});
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
   function pageNavigate(page) {
-    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
+    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
     if (currentUser) currentUser.isPlatformAdmin = currentUser.isPlatformAdmin === true || currentUser.is_platform_admin === true;
     const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','accesos-rapidos','actividad','seguridad','reportes-globales'];
@@ -3327,7 +3327,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
+    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Pipeline comercial', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
     setText('#breadcrumbCurrent', titles[page]);
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
