@@ -2784,6 +2784,11 @@ module.exports = async function handler(req, res) {
               ${String(input.phone||'').trim().slice(0,60)||null}::text,${String(input.managerName||'').trim().slice(0,120)||null}::text,${user.id})
             ON CONFLICT(business_id,code) DO NOTHING RETURNING *`;
           if(!rows.length)return send(res,409,{error:'Ya existe una sucursal con ese código.'});
+          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock)
+            SELECT ${businessId},${rows[0].id},p.id,0,p.min_stock FROM app_products p WHERE p.business_id=${businessId}
+            ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
+          if(!manager)await sql`INSERT INTO app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate)
+            VALUES(${businessId},${user.id},${rows[0].id},TRUE,TRUE) ON CONFLICT(business_id,user_id,branch_id) DO NOTHING`;
           await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
             VALUES(${businessId},${user.id},'branch.created','branch',${rows[0].id}::text,jsonb_build_object('code',${code},'name',${name}))`;
           return send(res,201,{branch:rows[0]});
