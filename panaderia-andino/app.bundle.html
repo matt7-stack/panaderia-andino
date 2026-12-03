@@ -2041,7 +2041,18 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 (()=>{const init=()=>{const el=document.getElementById('topbarCurrentDate');if(!el)return;const render=()=>{el.textContent=new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'short',year:'numeric'}).format(new Date()).replace(/\./g,'');};render();window.addEventListener('focus',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
 </script>
 
-</head>
+<style id="mattsystem-business-license-actions-v46">
+.business-name-cell{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-width:180px}
+.business-license-state{display:inline-flex;align-items:center;gap:5px;width:max-content;max-width:100%;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:700;line-height:1.35;white-space:nowrap}
+.business-license-state.is-unlicensed{background:#fff4e5;color:#9a5700}
+.business-license-state.is-trial{background:#eaf8ef;color:#167044}
+.business-license-state.is-active{background:#eaf2ff;color:#2457a6}
+.business-license-state.is-expired{background:#fff0f0;color:#a83232}
+.business-license-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:5px}
+.business-license-actions .btn{font-size:10px;padding:5px 8px;border-radius:8px;line-height:1.2;white-space:nowrap}
+.business-license-detail{font-size:10px;color:#64748b}
+@media(max-width:767px){.business-name-cell{min-width:155px}.business-license-actions{gap:5px}.business-license-actions .btn{font-size:9px;padding:5px 6px}}
+</style></head>
 <body>
   <div class="app-shell">
     <aside class="sidebar" id="sidebar">
@@ -4875,6 +4886,17 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
   $('#businessSearch')?.addEventListener('input',renderCloudBusinesses);
   $('#businessStatusFilter')?.addEventListener('change',renderCloudBusinesses);
   $('#businessesTableBody')?.addEventListener('click', async (event) => {
+    const activateLicense=event.target.closest('[data-activate-business-license]');
+    const activateTrial=event.target.closest('[data-activate-business-trial]');
+    if(activateLicense||activateTrial){
+      const target=activateLicense||activateTrial;
+      const business=cloudBusinesses.find(item=>item.id===target.dataset.activateBusinessLicense||item.id===target.dataset.activateBusinessTrial);
+      if(!business){notify('No se encontró el negocio seleccionado.');return;}
+      window.__mattsystemPendingLicenseBusinessId=business.id;
+      pageNavigate('admin-licencias');
+      notify((activateTrial?'Activar prueba gratuita':'Activar licencia')+' para '+business.name+'. Seleccioná este negocio en el formulario de licencias.');
+      return;
+    }
     const updateLicense=event.target.closest('[data-update-business-license]');
     if(updateLicense){
       const business=cloudBusinesses.find(item=>item.id===updateLicense.dataset.updateBusinessLicense);
@@ -5455,7 +5477,11 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       const actions=b.active
         ? '<button class="btn btn-outline-bakery btn-sm" type="button" data-open-business="'+escapeHTML(b.id)+'">Abrir</button><button class="btn btn-outline-warning btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Desactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>'
         : '<button class="btn btn-outline-success btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Reactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>';
-      return '<tr><td><strong>'+escapeHTML(b.name)+'</strong><small class="table-sub-text">'+escapeHTML(b.slug||'')+'</small><small class="table-sub-text">'+escapeHTML(({panaderias:'Panaderías',minimercados:'Minimercados',tiendas:'Tiendas',restaurantes:'Restaurantes',comercios_generales:'Comercios generales',distribuidoras:'Distribuidoras'})[b.industry_key]||'Comercios generales')+'</small></td><td><strong>'+escapeHTML(b.installed_version||'Sin asignar')+'</strong>'+(b.target_version&&b.target_version!==b.installed_version?'<small class="d-block text-warning">Pendiente: '+escapeHTML(b.target_version)+'</small>':'')+'</td><td>'+Number(b.active_user_count||0)+' / '+Number(b.user_count||0)+'</td><td class="amount-income">'+money(b.recorded_income)+'</td><td class="amount-expense">'+money(b.recorded_expenses)+'</td><td>'+money(b.sales_total)+'</td><td><span class="status-pill '+(b.active?'status-paid':'status-cancelled')+'">'+(b.active?'Activa':'Desactivada')+'</span>'+(b.active&&Number.isFinite(new Date(b.last_seen_at||b.created_at).getTime())&&Date.now()-new Date(b.last_seen_at||b.created_at).getTime()>30*86400000?'<small class="d-block text-warning fw-semibold mt-1">Sin actividad en los últimos 30 días</small>':'')+'</td><td><div class="table-actions flex-wrap">'+actions+'<button class="btn btn-outline-bakery btn-sm" type="button" data-configure-business="'+escapeHTML(b.id)+'">Módulos</button><button class="btn btn-outline-info btn-sm" type="button" data-manage-business-charges="'+escapeHTML(b.id)+'"><i class="bi bi-receipt"></i> Cargos</button><button class="btn btn-outline-primary btn-sm" type="button" data-update-business-license="'+escapeHTML(b.id)+'" title="Actualizar licencia"><i class="bi bi-arrow-repeat"></i> Actualizar licencia</button><button class="icon-action" type="button" data-edit-business="'+escapeHTML(b.id)+'" title="Editar negocio"><i class="bi bi-pencil"></i></button></div></td></tr>';
+      const hasLicense=Boolean(b.license_status);
+      const trial=b.license_is_trial===true||b.license_mode==='trial';
+      const licenseBadge=!hasLicense?'<span class="business-license-state is-unlicensed"><i class="bi bi-exclamation-circle"></i> Sin licencia</span>':trial?'<span class="business-license-state is-trial"><i class="bi bi-hourglass-split"></i> Prueba activa</span>':b.license_status==='active'?'<span class="business-license-state is-active"><i class="bi bi-patch-check"></i> Licencia activa</span>':'<span class="business-license-state is-expired"><i class="bi bi-exclamation-triangle"></i> '+escapeHTML(b.license_status||'Inactiva')+'</span>';
+      const licenseActions=!hasLicense?'<div class="business-license-actions"><button class="btn btn-sm btn-primary" type="button" data-activate-business-license="'+escapeHTML(b.id)+'"><i class="bi bi-key"></i> Activar licencia</button><button class="btn btn-sm btn-outline-success" type="button" data-activate-business-trial="'+escapeHTML(b.id)+'"><i class="bi bi-clock-history"></i> Prueba gratuita</button></div>':(trial?'<small class="business-license-detail">Prueba · '+escapeHTML(b.license_plan_key||'Plan')+'</small>':'<small class="business-license-detail">'+escapeHTML(b.license_plan_key||b.license_mode||'Licencia')+'</small>');
+      return '<tr><td><div class="business-name-cell"><strong>'+escapeHTML(b.name)+'</strong>'+licenseBadge+'<small class="table-sub-text">'+escapeHTML(b.slug||'')+'</small><small class="table-sub-text">'+escapeHTML(({panaderias:'Panaderías',minimercados:'Minimercados',tiendas:'Tiendas',restaurantes:'Restaurantes',comercios_generales:'Comercios generales',distribuidoras:'Distribuidoras'})[b.industry_key]||'Comercios generales')+'</small>'+licenseActions+'</div></td><td><strong>'+escapeHTML(b.installed_version||'Sin asignar')+'</strong>'+(b.target_version&&b.target_version!==b.installed_version?'<small class="d-block text-warning">Pendiente: '+escapeHTML(b.target_version)+'</small>':'')+'</td><td>'+Number(b.active_user_count||0)+' / '+Number(b.user_count||0)+'</td><td class="amount-income">'+money(b.recorded_income)+'</td><td class="amount-expense">'+money(b.recorded_expenses)+'</td><td>'+money(b.sales_total)+'</td><td><span class="status-pill '+(b.active?'status-paid':'status-cancelled')+'">'+(b.active?'Activa':'Desactivada')+'</span>'+(b.active&&Number.isFinite(new Date(b.last_seen_at||b.created_at).getTime())&&Date.now()-new Date(b.last_seen_at||b.created_at).getTime()>30*86400000?'<small class="d-block text-warning fw-semibold mt-1">Sin actividad en los últimos 30 días</small>':'')+'</td><td><div class="table-actions flex-wrap">'+actions+'<button class="btn btn-outline-bakery btn-sm" type="button" data-configure-business="'+escapeHTML(b.id)+'">Módulos</button><button class="btn btn-outline-info btn-sm" type="button" data-manage-business-charges="'+escapeHTML(b.id)+'"><i class="bi bi-receipt"></i> Cargos</button><button class="btn btn-outline-primary btn-sm" type="button" data-update-business-license="'+escapeHTML(b.id)+'" title="Actualizar licencia"><i class="bi bi-arrow-repeat"></i> Actualizar licencia</button><button class="icon-action" type="button" data-edit-business="'+escapeHTML(b.id)+'" title="Editar negocio"><i class="bi bi-pencil"></i></button></div></td></tr>';
     }).join('') || '<tr><td colspan="8" class="text-center text-muted py-4">'+(cloudBusinesses.length?'No hay negocios que coincidan con el filtro.':'Todavía no hay negocios registrados.')+'</td></tr>';
   }
   async function refreshCloudBusinesses() {
