@@ -2047,7 +2047,7 @@ module.exports = async function handler(req, res) {
           (SELECT l.status FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_status,
           (SELECT l.plan_key FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_plan_key,
           (SELECT l.expires_at FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_expires_at,
-          (SELECT l.is_trial FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_is_trial
+          (SELECT l.is_trial FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_is_trial,
           (SELECT COUNT(*)::int FROM app_users u WHERE u.business_id=b.id) AS user_count,
           (SELECT COUNT(*)::int FROM app_users u WHERE u.business_id=b.id AND u.active=TRUE) AS active_user_count,
           (SELECT COUNT(DISTINCT lower(trim(item->>'party')))::int FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id AND COALESCE(trim(item->>'party'),'')<>'') AS customer_count,
