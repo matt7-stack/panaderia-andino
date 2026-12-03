@@ -2066,7 +2066,7 @@ module.exports = async function handler(req, res) {
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!name||!slug) return send(res,400,{error:'Ingresá el nombre del negocio.'});
         if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná un rubro y una modalidad de configuración válidos.'});
-        const activateTrial=input.activateTrial===true;
+        const activateTrial=input.activateTrial===true && input.trialOptInConfirmed===true;
         const licensePlanKey=String(input.licensePlanKey||input.trialPlanKey||'basic');
         const trialPlanKey=String(input.trialPlanKey||licensePlanKey);
         if(!['basic','professional','enterprise'].includes(licensePlanKey)||!['basic','professional','enterprise'].includes(trialPlanKey))return send(res,400,{error:'Seleccioná un tipo de licencia válido.'});
