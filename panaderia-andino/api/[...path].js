@@ -2657,8 +2657,8 @@ module.exports = async function handler(req, res) {
       // Resolve and authorize an operational branch on the server.
       const requestedBranchId=String(req.method==='GET'?url.searchParams.get('branchId')||'':input.branchId||'');
       const branchRows=manager
-        ? await sql`SELECT id,code,name,is_main FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`
-        : await sql`SELECT b.id,b.code,b.name,b.is_main FROM app_branches b
+        ? await sql`SELECT id,code,name,is_main,TRUE AS can_operate FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`
+        : await sql`SELECT b.id,b.code,b.name,b.is_main,a.can_operate FROM app_branches b
             JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE
             WHERE b.business_id=${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name`;
       const activeBranch=requestedBranchId?branchRows.find(row=>String(row.id)===requestedBranchId):branchRows[0];
@@ -2699,7 +2699,7 @@ module.exports = async function handler(req, res) {
               WHERE o.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY o.created_at DESC LIMIT 500`,
             sql`SELECT id,name,last_name,phone,address FROM app_customers WHERE business_id=${businessId} AND active=TRUE ORDER BY name,last_name LIMIT 1000`,
             sql`SELECT p.id,p.name,p.sku,p.sale_price,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
-            sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`,
+            sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE AND (${manager}::boolean OR id IN (SELECT branch_id FROM app_user_branch_access WHERE business_id=${businessId} AND user_id=${user.id} AND can_view=TRUE)) ORDER BY is_main DESC,name`,
             sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,o.order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
               LEFT JOIN app_users u ON u.id=e.actor_user_id
@@ -2765,7 +2765,7 @@ module.exports = async function handler(req, res) {
             (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS cost_of_goods,
             (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
             (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
-            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
+            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
               +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month)
               -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
               -(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS net_profit
@@ -2775,6 +2775,7 @@ module.exports = async function handler(req, res) {
       }
       if (req.method === 'POST') {
         if (!canAny(writePermissions[module])) return send(res,403,{error:'No tenés permiso para registrar cambios en este módulo.'});
+        if(!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
         if (module === 'branches') {
           const name=String(input.name||'').trim().slice(0,120);
           const code=String(input.code||'').trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,20);
