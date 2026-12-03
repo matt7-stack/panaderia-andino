@@ -3894,6 +3894,8 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       const trialModulesPreview=fields.querySelector('#businessTrialModulesPreview');
       // Cada alta comienza sin prueba ni licencia. La prueba solo se crea por selección explícita.
       trialToggle.checked=false;
+      trialToggle.dataset.userConfirmed='false';
+      trialToggle.setAttribute('aria-describedby','businessTrialOptInNotice');
       trialDaysInput.disabled=true;
       trialPlanSelect.disabled=true;
       let trialPlanCatalog=[],businessPriceCatalog=null;
@@ -3913,7 +3915,9 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         trialModulesPreview.textContent=modules.length?'Módulos que verá el cliente: '+modules.map(key=>(moduleDefs.find(item=>item[0]===key)||[key,key])[1]).join(', '):'Este plan no tiene módulos configurados. Revisá la configuración de licencias.';
       };
       trialToggle.addEventListener('change',async()=>{
-        const enabled=trialToggle.checked;trialDaysInput.disabled=!enabled;trialPlanSelect.disabled=!enabled;
+        const enabled=trialToggle.checked;
+        trialToggle.dataset.userConfirmed=enabled?'true':'false';
+        trialDaysInput.disabled=!enabled;trialPlanSelect.disabled=!enabled;
         if(!enabled){trialModulesPreview.textContent='La selección de módulos vuelve a depender del nivel comercial seleccionado.';addonHost.querySelectorAll('[data-business-addon]').forEach(input=>input.disabled=false);applyTemplate();return;}
         try{await loadTrialPlans();trialPlanSelect.value=licensePlanSelect.value;applyTemplate();applyTrialPlan();}
         catch(error){trialToggle.checked=false;trialDaysInput.disabled=true;trialPlanSelect.disabled=false;applyTemplate();notify('No se pudieron cargar los planes de prueba: '+error.message);}
@@ -5352,7 +5356,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         if(!modules.length||!['basic','professional','enterprise'].includes(licensePlanKey)){notify('Seleccioná un tipo de licencia válido.');return;}
         if($('#businessActivateTrial').checked&&(additionalModules.length||additionalCoreModules.length)){notify('Los módulos no incluidos y los complementos se contratan fuera de la prueba gratuita. Desactivá la prueba para seleccionarlos.');return;}
         const pricing=window.__mattsystemUpdateBusinessPricingSummary?.();if(!pricing)throw new Error('No se pudo calcular el resumen comercial. Cerrá y volvé a abrir Crear negocio.');
-        const created=await window.PanaderiaAuth.api('/api/admin/businesses', { method: 'POST', body: JSON.stringify({ name, address: $('#simpleAddress').value.trim(), phone: $('#simplePhone').value.trim(), email: $('#simpleEmail').value.trim(), ruc: $('#simpleRuc').value.trim(), ownerName: $('#simpleOwner').value.trim(), industry: $('#businessIndustry').value, configMode: 'template', modules, licensePlanKey, additionalCoreModules, additionalModules, activateTrial: $('#businessActivateTrial').checked, trialPlanKey: licensePlanKey, includeConfiguration: $('#businessIncludeConfiguration')?.checked===true, configurationPlan: $('#businessConfigurationPlan')?.value || licensePlanKey, trialDays: Number($('#businessTrialDays').value||7), releaseId: $('#businessInitialVersion')?.value || '', quotationId: $('#simpleModalFields').dataset.quotationId || '' }) });
+        const created=await window.PanaderiaAuth.api('/api/admin/businesses', { method: 'POST', body: JSON.stringify({ name, address: $('#simpleAddress').value.trim(), phone: $('#simplePhone').value.trim(), email: $('#simpleEmail').value.trim(), ruc: $('#simpleRuc').value.trim(), ownerName: $('#simpleOwner').value.trim(), industry: $('#businessIndustry').value, configMode: 'template', modules, licensePlanKey, additionalCoreModules, additionalModules, activateTrial: $('#businessActivateTrial').checked===true && $('#businessActivateTrial').dataset.userConfirmed==='true', trialOptInConfirmed: $('#businessActivateTrial').dataset.userConfirmed==='true', trialPlanKey: licensePlanKey, includeConfiguration: $('#businessIncludeConfiguration')?.checked===true, configurationPlan: $('#businessConfigurationPlan')?.value || licensePlanKey, trialDays: Number($('#businessTrialDays').value||7), releaseId: $('#businessInitialVersion')?.value || '', quotationId: $('#simpleModalFields').dataset.quotationId || '' }) });
         simpleModal.hide();
         await refreshCloudBusinesses();
         notify(created?.trialLicense?'Negocio creado con prueba gratuita de '+created.trialLicense.trialDays+' días.': 'Negocio creado sin licencia comercial. Los módulos no incluidos y complementos quedaron pendientes para contratarlos desde Licencias. Ahora podés asignarle usuarios.');
