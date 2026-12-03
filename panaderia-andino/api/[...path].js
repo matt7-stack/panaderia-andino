@@ -4,6 +4,8 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const businessBackup = require('../lib/business-backup');
+const userAccessLinks = require('../lib/user-access-links');
+const businessExpenses = require('../lib/business-expenses');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
@@ -264,7 +266,7 @@ async function currentUser(req) {
   if (!data.sub || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(data.sub)) || !Number.isFinite(data.exp) || data.exp < Date.now()) return null;
   setRequestContext({ userId: String(data.sub) });
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
-  const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions,
+  const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
       lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status,
       lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules,
       bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules
@@ -280,7 +282,7 @@ async function currentUser(req) {
     ) lic ON TRUE
     WHERE u.id = ${data.sub} AND (u.is_platform_admin=TRUE OR b.active=TRUE) LIMIT 1`;
   const user = rows[0];
-  if (!user || !user.active || Number(user.session_version || 0) !== Number(data.sv || 0)) return null;
+  if (!user || !user.active || user.password_setup_pending === true || Number(user.session_version || 0) !== Number(data.sv || 0)) return null;
   // Revalidar el dispositivo en cada petición: revocar un equipo invalida también
   // sus sesiones ya abiertas y los límites nuevos obligan a reautenticar sesiones antiguas.
   if (user.is_platform_admin !== true && user.license_is_valid === true &&
@@ -360,6 +362,8 @@ const publicUser = u => ({
   businessId:u.business_id || null, businessName:u.business_name || null,
   permissions:u.permissions && typeof u.permissions==='object' ? u.permissions : {},
   isPlatformAdmin:u.is_platform_admin === true,
+  passwordSetupPending:u.password_setup_pending === true,
+  accessLinkExpiresAt:u.access_link_expires_at || null,
   businessConfig:u.is_platform_admin === true || (!u.business_industry && !(u.license_is_valid === true && Array.isArray(u.license_modules))) ? null : {
     industry:u.business_industry || 'general',
     mode:u.business_config_mode || 'legacy',
@@ -445,7 +449,7 @@ module.exports = async function handler(req, res) {
           '029_seed_branch_product_inventory','030_branch_inventory_average_cost',
           '031_branch_membership_rls','032_operational_branch_rls',
           '033_require_branch_and_cash_per_branch','034_branch_compatibility_and_receivable_finance',
-          '063_operational_business_backups','064_app_state_bigint','065_employee_license_limit_rls'
+          '063_operational_business_backups','064_app_state_bigint','065_employee_license_limit_rls','066_user_access_links'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
@@ -471,19 +475,18 @@ module.exports = async function handler(req, res) {
       const backupBusinesses = await sql`SELECT b.id FROM businesses b WHERE b.active=TRUE
         AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business'
           AND t.entity_id=b.id::text AND t.restored_at IS NULL) ORDER BY b.id`;
-      const created = [];
-      for (const candidate of backupBusinesses) {
-        const result = await businessBackup.createBackup(sql,candidate.id,{source:'daily_cron'});
-        created.push(result.backup);
-      }
-      await sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details) VALUES(NULL,'completed',NULL,${JSON.stringify({source:'daily_cron',scope:'global'})}::jsonb)`;
+      const {created,failed,loggingFailed} = await businessBackup.createDailyBackups(sql,backupBusinesses);
+      const successfulBusinessIds = created.map(item=>item.businessId);
+      await sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
+        VALUES(NULL,${failed.length?'failed':'completed'},NULL,${JSON.stringify({source:'daily_cron',scope:'global',created:created.length,failed:failed.length,failures:failed,loggingFailed:loggingFailed.length})}::jsonb)`;
       const pruned = await sql`DELETE FROM app_business_backups b
-        WHERE b.created_at < NOW()-INTERVAL '30 days'
+        WHERE b.business_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(successfulBusinessIds)}::jsonb))
+        AND (b.created_at < NOW()-INTERVAL '30 days'
           OR b.id IN (
             SELECT old.id FROM app_business_backups old
             WHERE old.business_id=b.business_id
-            ORDER BY old.created_at DESC OFFSET 14
-          ) RETURNING id`;
+            ORDER BY old.created_at DESC,old.id DESC OFFSET 14
+          )) RETURNING id`;
       // Retener solo hashes recientes; elimina contadores abandonados diariamente.
       await sql`DELETE FROM app_api_rate_limits WHERE updated_at < NOW()-INTERVAL '1 day'`;
       const cfg=await sql`SELECT enabled,days_before,alert_days FROM app_platform_notification_settings WHERE id=1 LIMIT 1`;
@@ -533,18 +536,20 @@ module.exports = async function handler(req, res) {
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
       const healthMetrics={
         checks:{
-          backups:{total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,providerSnapshots:'not_verified'},
+          backups:{total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,createdToday:created.length,failedToday:failed.length,providerSnapshots:'not_verified'},
           application:{errors24h:Number(eventHealth.errors_24h||0),slowApi24h:Number(eventHealth.slow_api_24h||0)},
           licenses:{expiring7d:Number(licenseHealth.expiring_7d||0)}
         },
         source:'daily_backup_cron'
       };
-      const healthCritical=healthMetrics.checks.backups.total>0&&healthMetrics.checks.backups.valid<healthMetrics.checks.backups.total;
+      const invalidBackups=healthMetrics.checks.backups.total>0&&healthMetrics.checks.backups.valid<healthMetrics.checks.backups.total;
+      const healthCritical=failed.length>0||invalidBackups;
       const healthWarning=healthMetrics.checks.application.errors24h>0||healthMetrics.checks.licenses.expiring7d>0||healthMetrics.checks.backups.total===0;
       const healthStatus=healthCritical?'critical':healthWarning?'warning':'healthy';
       await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${healthStatus},${JSON.stringify(healthMetrics)}::jsonb)`;
       const healthAlerts=[];
-      if(healthCritical)healthAlerts.push({title:'Integridad de respaldos: revisar',message:'El diagnóstico diario detectó respaldos con checksum inválido.'});
+      if(invalidBackups)healthAlerts.push({title:'Integridad de respaldos: revisar',message:'El diagnóstico diario detectó respaldos con checksum inválido.'});
+      if(failed.length)healthAlerts.push({title:'Respaldos diarios incompletos',message:'No se pudo crear el respaldo de '+failed.length+' negocio(s). Se completaron '+created.length+' respaldo(s) y se conservaron las copias anteriores de los negocios afectados. Revisá el registro de respaldos.'});
       if(healthMetrics.checks.backups.total===0)healthAlerts.push({title:'No hay respaldos internos registrados',message:'El diagnóstico diario no encontró respaldos internos de negocios para verificar.'});
       if(healthMetrics.checks.application.errors24h>0)healthAlerts.push({title:'Errores de MATTSYSTEM detectados',message:'Se registraron '+healthMetrics.checks.application.errors24h+' errores de JavaScript o API en las últimas 24 horas.'});
       if(healthMetrics.checks.licenses.expiring7d>0)healthAlerts.push({title:'Licencias próximas a vencer',message:healthMetrics.checks.licenses.expiring7d+' licencia(s) vencen dentro de los próximos 7 días.'});
@@ -559,7 +564,7 @@ module.exports = async function handler(req, res) {
       // Mantener tendencias de salud durante 13 meses y telemetría operativa por 90 días.
       await sql`DELETE FROM app_health_snapshots WHERE captured_at<NOW()-INTERVAL '13 months'`;
       await sql`DELETE FROM app_health_events WHERE created_at<NOW()-INTERVAL '90 days'`;
-      return send(res,200,{ok:true,created:created.length,pruned:pruned.length,expiryAlertsCreated,healthSnapshot:healthStatus,healthAlerts:healthAlerts.length,source:'daily_cron'});
+      return send(res,failed.length?500:200,{ok:failed.length===0,created:created.length,failed:failed.length,loggingFailed:loggingFailed.length,pruned:pruned.length,expiryAlertsCreated,healthSnapshot:healthStatus,healthAlerts:healthAlerts.length,source:'daily_cron'});
     }
 
     if (path === '/api/maintenance/status' && req.method === 'GET') {
@@ -757,6 +762,61 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    if(path==='/api/admin/business-trial'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const input=body(req),businessId=String(input.businessId||''),plan=String(input.plan||'basic');
+      if(!/^[0-9a-f-]{36}$/i.test(businessId)||!['basic','professional','enterprise'].includes(plan))return send(res,400,{error:'Seleccioná un negocio y un plan válidos.'});
+      if(input.trialOptInConfirmed!==true)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente que querés iniciar la prueba gratuita.'});
+      const sql=db(),systemName=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
+      const plans=await sql`SELECT modules FROM app_license_plan_settings WHERE plan_key=${plan} LIMIT 1`;
+      const modules=[...new Set((Array.isArray(plans[0]?.modules)?plans[0].modules:[]).map(String))];
+      if(!modules.length)return send(res,409,{error:'El plan seleccionado no tiene módulos configurados.'});
+      const valid=await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
+      if(valid.length!==modules.length)return send(res,409,{error:'El plan contiene módulos que no están disponibles para la prueba.'});
+      if(modules.some(key=>['sales','inventory','purchases','recipes','production'].includes(key))&&!modules.includes('products'))return send(res,409,{error:'El plan requiere Productos y costos.'});
+      if(modules.includes('users')&&!modules.includes('employees'))return send(res,409,{error:'El plan requiere Empleados y pagos para gestionar usuarios.'});
+      const code='TRIAL-'+crypto.randomBytes(8).toString('hex').toUpperCase();
+      const [,rows]=await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-license:' || ${businessId}::text,0))`,
+        sql`WITH trial_context AS MATERIALIZED (
+          SELECT b.id,b.active,
+            NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL) AS available,
+            EXISTS(SELECT 1 FROM app_business_config bc WHERE bc.business_id=b.id) AS has_configuration,
+            COALESCE((SELECT trial_enabled FROM app_license_settings WHERE setting_key='default'),TRUE) AS trial_enabled,
+            COALESCE((SELECT trial_days FROM app_license_settings WHERE setting_key='default'),7) AS trial_days,
+            CASE WHEN EXISTS(SELECT 1 FROM app_license_settings WHERE setting_key='default') THEN (SELECT device_limit FROM app_license_settings WHERE setting_key='default') ELSE 3 END AS device_limit,
+            EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${systemName})) AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) AS active_license,
+            (EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND (l.is_trial=TRUE OR l.trial_started_at IS NOT NULL))
+              OR EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.business_id=b.id AND (a.action='license.trial_started' OR (a.action='business.created' AND a.details->>'trialLicense'='true')))) AS previous_trial,
+            (SELECT COUNT(*)::int FROM app_users u WHERE u.business_id=b.id AND u.active=TRUE AND u.is_platform_admin=FALSE AND u.role IN ('employee','supervisor')) AS active_staff
+          FROM businesses b WHERE b.id=${businessId}
+        ), trial_started AS (
+          INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,monthly_amount,billing_day,user_limit,device_limit,created_by,is_trial,trial_started_at,trial_days,modules)
+          SELECT id,${code},${systemName},${plan},'active',CURRENT_DATE,CURRENT_DATE+trial_days,0,0,1,2,device_limit,${admin.id},TRUE,NOW(),trial_days,${JSON.stringify(modules)}::jsonb
+          FROM trial_context WHERE active AND available AND has_configuration AND trial_enabled AND NOT active_license AND NOT previous_trial AND active_staff<=2
+          RETURNING *
+        ), configured AS (
+          UPDATE app_business_config bc SET modules=started.modules,updated_by=${admin.id},updated_at=NOW()
+          FROM trial_started started WHERE bc.business_id=started.business_id RETURNING bc.business_id
+        ), audited AS (
+          INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT business_id,${admin.id},'license.trial_started','license',id::text,
+            jsonb_build_object('plan',plan,'trialDays',trial_days,'deviceLimit',device_limit,'consentConfirmed',TRUE,'modules',modules)
+          FROM trial_started RETURNING id
+        ) SELECT trial_context.*,(SELECT row_to_json(trial_started) FROM trial_started) AS license FROM trial_context`
+      ]);
+      const result=rows[0];
+      if(!result||!result.available)return send(res,404,{error:'El negocio no existe o está en la papelera.'});
+      if(!result.active)return send(res,409,{code:'BUSINESS_INACTIVE',error:'Reactivá el negocio antes de iniciar una prueba.'});
+      if(!result.has_configuration)return send(res,409,{error:'Completá la configuración del negocio antes de iniciar la prueba.'});
+      if(!result.trial_enabled)return send(res,409,{code:'TRIAL_DISABLED',error:'Las pruebas gratuitas están deshabilitadas en la configuración global.'});
+      if(result.active_license)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'El negocio ya tiene una licencia vigente. No se inició otra prueba.'});
+      if(result.previous_trial)return send(res,409,{code:'TRIAL_ALREADY_USED',error:'Este negocio ya utilizó su prueba gratuita. Convertí la prueba existente o registrá una licencia comercial.'});
+      if(Number(result.active_staff)>2)return send(res,409,{code:'TRIAL_USER_LIMIT',error:'La prueba admite hasta 2 empleados o supervisores activos. Revisá los usuarios antes de iniciarla.'});
+      if(!result.license)return send(res,409,{error:'No se pudo iniciar la prueba. Actualizá la lista e intentá nuevamente.'});
+      return send(res,201,{license:result.license,trialStarted:true});
+    }
     if(path==='/api/admin/business-license'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();
@@ -775,6 +835,7 @@ module.exports = async function handler(req, res) {
         const configurationAmount=configurationPlan?Number(configRows[0].configuration_amount||0):0;
         const current=await sql`SELECT id,business_id,license_code,modules,is_trial FROM app_licenses WHERE id=${id} LIMIT 1`;
         if(!current.length)return send(res,404,{error:'Licencia no encontrada.'});
+        if(current[0].is_trial===true)return send(res,409,{code:'TRIAL_CONVERSION_REQUIRED',error:'Usá Convertir prueba para registrar las condiciones comerciales y conservar los datos del negocio.'});
         const configured=await sql`SELECT modules FROM app_business_config WHERE business_id=${current[0].business_id} LIMIT 1`;
         const requestedModules=Array.isArray(input.modules)?[...new Set(input.modules.map(value=>String(value).trim()).filter(Boolean))]:null;
         const authorizedModules=requestedModules|| (Array.isArray(current[0].modules)?current[0].modules:(Array.isArray(configured[0]?.modules)?configured[0].modules:[]));
@@ -783,18 +844,40 @@ module.exports = async function handler(req, res) {
         if(validModules.length!==authorizedModules.length)return send(res,400,{error:'Uno o más módulos no están disponibles o todavía no están implementados.'});
         if(authorizedModules.some(key=>['sales','inventory','purchases','recipes','production'].includes(key))&&!authorizedModules.includes('products'))return send(res,400,{error:'Ventas, inventario, compras y producción requieren Productos y costos.'});
         if(authorizedModules.includes('users')&&!authorizedModules.includes('employees'))return send(res,400,{error:'La gestión de usuarios requiere Empleados y pagos.'});
-        const rows=await sql`WITH config_updated AS (
-          UPDATE app_business_config SET modules=${JSON.stringify(authorizedModules)}::jsonb,updated_by=${admin.id},updated_at=NOW()
-          WHERE business_id=${current[0].business_id} RETURNING business_id
+        const [,rows]=await sql.transaction([
+          sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-license:' || ${String(current[0].business_id)}::text,0))`,
+          sql`WITH edit_context AS MATERIALIZED (
+            SELECT l.*,
+              EXISTS(SELECT 1 FROM app_business_config bc WHERE bc.business_id=l.business_id) AS has_configuration,
+              EXISTS(SELECT 1 FROM businesses b WHERE b.id=l.business_id AND b.active=TRUE AND NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)) AS business_active,
+              EXISTS(SELECT 1 FROM app_licenses other WHERE other.business_id=l.business_id AND other.id<>l.id AND LOWER(BTRIM(other.system_name))=LOWER(BTRIM(l.system_name)) AND other.status='active' AND (other.expires_at IS NULL OR other.expires_at>=CURRENT_DATE)) AS other_active,
+              COALESCE(l.expires_at<CURRENT_DATE,FALSE) AS expired
+            FROM app_licenses l WHERE l.id=${id}
+          ), editable AS (
+            SELECT * FROM edit_context WHERE NOT is_trial AND has_configuration AND (${status!=='active'}::boolean OR (business_active AND NOT other_active AND NOT expired))
+          ), config_updated AS (
+          UPDATE app_business_config bc SET modules=${JSON.stringify(authorizedModules)}::jsonb,updated_by=${admin.id},updated_at=NOW()
+          FROM editable WHERE bc.business_id=editable.business_id RETURNING bc.business_id
         ), license_updated AS (
           UPDATE app_licenses SET plan=${plan},status=${status},setup_amount=${setup},configuration_plan=${configurationPlan},configuration_amount=${configurationAmount},monthly_amount=${monthly},billing_day=${billingDay},user_limit=${userLimit},device_limit=${deviceLimit},modules=${JSON.stringify(authorizedModules)}::jsonb,updated_at=NOW()
           WHERE id=${id} AND business_id IN (SELECT business_id FROM config_updated)
           RETURNING id,business_id,license_code,system_name,plan,status,sold_at,created_at,expires_at,setup_amount,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,modules,is_trial,updated_at
-        ) SELECT * FROM license_updated`;
-        if(!rows.length)return send(res,409,{error:'No se pudieron guardar juntos los módulos y la licencia. Actualizá la lista e intentá nuevamente.'});
-        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${current[0].business_id},${admin.id},'license.updated_by_business','license',${id},${JSON.stringify({plan,status,setup_amount:setup,configuration_plan:configurationPlan,configuration_amount:configurationAmount,monthly_amount:monthly,user_limit:userLimit,device_limit:deviceLimit,modules:authorizedModules,is_trial:current[0].is_trial===true})}::jsonb)`;
-        await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT ${current[0].business_id},u.id,'license_update','Licencia actualizada','El administrador actualizó tu plan o las condiciones de tu licencia. Consultá el apartado Info para ver los nuevos datos.' FROM app_users u WHERE u.business_id=${current[0].business_id} AND u.active=TRUE AND u.role IN ('admin','supervisor')`;
-        return send(res,200,{license:rows[0],updated:true});
+        ), audited AS (
+          INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT business_id,${admin.id},'license.updated_by_business','license',id::text,${JSON.stringify({plan,status,setup_amount:setup,configuration_plan:configurationPlan,configuration_amount:configurationAmount,monthly_amount:monthly,user_limit:userLimit,device_limit:deviceLimit,modules:authorizedModules,is_trial:false})}::jsonb FROM license_updated RETURNING id
+        ), notified AS (
+          INSERT INTO app_notifications(business_id,user_id,type,title,message)
+          SELECT l.business_id,u.id,'license_update','Licencia actualizada','El administrador actualizó tu plan o las condiciones de tu licencia. Consultá el apartado Info para ver los nuevos datos.' FROM license_updated l JOIN app_users u ON u.business_id=l.business_id AND u.active=TRUE AND u.role IN ('admin','supervisor') RETURNING id
+        ) SELECT edit_context.is_trial,edit_context.has_configuration,edit_context.business_active,edit_context.other_active,edit_context.expired,(SELECT row_to_json(license_updated) FROM license_updated) AS license FROM edit_context`
+        ]);
+        const result=rows[0];
+        if(!result)return send(res,404,{error:'Licencia no encontrada.'});
+        if(result.is_trial)return send(res,409,{code:'TRIAL_CONVERSION_REQUIRED',error:'Usá Convertir prueba para contratar una licencia comercial.'});
+        if(status==='active'&&!result.business_active)return send(res,409,{code:'BUSINESS_INACTIVE',error:'Reactivá el negocio antes de activar su licencia.'});
+        if(status==='active'&&result.other_active)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'El negocio ya tiene otra licencia vigente.'});
+        if(status==='active'&&result.expired)return send(res,409,{code:'LICENSE_EXPIRED',error:'La licencia venció. Usá Renovar para establecer una nueva duración.'});
+        if(!result.license)return send(res,409,{error:'No se pudieron guardar juntos los módulos y la licencia. Revisá la configuración del negocio.'});
+        return send(res,200,{license:result.license,updated:true});
       }
       return send(res,405,{error:'Método no permitido.'});
     }
@@ -941,8 +1024,9 @@ module.exports = async function handler(req, res) {
         const rows=await sql`SELECT l.*,CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,b.name AS business_name,b.ruc AS business_ruc,COALESCE((SELECT SUM(p.amount) FROM app_license_payments p WHERE p.license_id=l.id),0)::numeric AS paid_total,COALESCE((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'payment_type',p.payment_type,'paid_at',p.paid_at,'reference',p.reference) ORDER BY p.paid_at DESC) FROM app_license_payments p WHERE p.license_id=l.id),'[]'::json) AS payments FROM app_licenses l JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 500`;
         return send(res,200,{licenses:rows,totals:{count:rows.length,active:rows.filter(x=>x.effective_status==='active').length,monthly:rows.filter(x=>x.effective_status==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0)}});
       }
-      if(req.method==='POST'){
-        const input=body(req),businessId=String(input.businessId||''),systemName=String(input.systemName||'Mattsystem').trim().slice(0,100),plan=String(input.plan||'basic'),status=String(input.status||'pending'),includeConfiguration=input.includeConfiguration===true,configurationPlan=includeConfiguration?String(input.configurationPlan||''):null;
+      if(req.method==='POST'||(req.method==='PATCH'&&body(req).action==='convert_trial')){
+        const input=body(req),convertingTrial=req.method==='PATCH',trialId=convertingTrial?String(input.id||''):'',businessId=String(input.businessId||''),systemName=String(input.systemName||'Mattsystem').trim().slice(0,100),plan=String(input.plan||'basic'),status=convertingTrial?'active':String(input.status||'pending'),includeConfiguration=input.includeConfiguration===true,configurationPlan=includeConfiguration?String(input.configurationPlan||''):null;
+        if(convertingTrial&&(!/^[0-9a-f-]{36}$/i.test(trialId)||input.conversionConfirmed!==true))return send(res,400,{code:'TRIAL_CONVERSION_CONFIRMATION_REQUIRED',error:'Confirmá la conversión de la prueba a una licencia comercial.'});
         const billingDay=Number(input.billingDay??1),termMonths={monthly:1,year_1:12,year_2:24,year_3:36,year_4:48,year_5:60,permanent:null,custom_days:null};
         const durationType=String(input.durationType||'year_1'),durationMonths=Object.prototype.hasOwnProperty.call(termMonths,durationType)?termMonths[durationType]:Number(input.durationMonths??12),durationDays=Number(input.durationDays??0);
         const validDuration=durationType==='custom_days'?Number.isInteger(durationDays)&&durationDays>=1&&durationDays<=3650:(durationMonths===null||Number.isInteger(durationMonths)&&durationMonths>=1&&durationMonths<=120);
@@ -971,7 +1055,7 @@ module.exports = async function handler(req, res) {
         const licensedModules=[...new Set([...planModules,...requestedExtraModules])];
         const business=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
         if(!business.length)return send(res,404,{error:'El negocio seleccionado no existe.'});
-        if(status==='active'){
+        if(status==='active'&&!convertingTrial){
           const activeLicense=await sql`SELECT id,is_trial FROM app_licenses
             WHERE business_id=${businessId} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${systemName}))
               AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)
@@ -985,10 +1069,26 @@ module.exports = async function handler(req, res) {
           if(!config.length||JSON.stringify(linkedQuote[0].modules||[])!==JSON.stringify(config[0].modules||[])||linkedQuote[0].industry_key!==config[0].industry_key||linkedQuote[0].config_mode!==config[0].config_mode)return send(res,409,{error:'La configuración del negocio cambió después de la cotización. Generá y obtené la aceptación de una cotización actualizada.'});
         }
         const code='MTS-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();
-        const rows=await sql`
-          WITH license_created AS (
-            INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,contract_reference,notes,created_by,modules)
-            VALUES(${businessId},${code},${systemName},${plan},${status},CURRENT_DATE,CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,${setup},${configurationPlan},${configurationAmount},${monthly},${billingDay},${userLimit},${deviceLimit},${String(input.contractReference||'').slice(0,120)},${String(input.notes||'').slice(0,1000)},${admin.id},${JSON.stringify(licensedModules)}::jsonb)
+        const licenseId=convertingTrial?trialId:crypto.randomUUID();
+        const [,rows]=await sql.transaction([
+          sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-license:' || ${businessId}::text,0))`,
+          sql`WITH commercial_context AS MATERIALIZED (
+            SELECT b.id,b.active,
+              NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL) AS available,
+              EXISTS(SELECT 1 FROM app_business_config bc WHERE bc.business_id=b.id) AS has_configuration,
+              EXISTS(SELECT 1 FROM app_licenses other WHERE other.business_id=b.id AND other.id<>${licenseId}::uuid
+                AND LOWER(BTRIM(other.system_name))=LOWER(BTRIM(${systemName})) AND other.status='active' AND (other.expires_at IS NULL OR other.expires_at>=CURRENT_DATE)) AS other_active,
+              EXISTS(SELECT 1 FROM app_licenses trial WHERE trial.id=NULLIF(${trialId},'')::uuid AND trial.business_id=b.id AND trial.is_trial=TRUE AND LOWER(BTRIM(trial.system_name))=LOWER(BTRIM(${systemName}))) AS trial_exists
+            FROM businesses b WHERE b.id=${businessId}
+          ), license_created AS (
+            INSERT INTO app_licenses(id,business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,contract_reference,notes,created_by,modules)
+            SELECT ${licenseId},id,${code},${systemName},${plan},${status},CURRENT_DATE,CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,${setup},${configurationPlan},${configurationAmount},${monthly},${billingDay},${userLimit},${deviceLimit},${String(input.contractReference||'').slice(0,120)},${String(input.notes||'').slice(0,1000)},${admin.id},${JSON.stringify(licensedModules)}::jsonb
+            FROM commercial_context WHERE active AND available AND has_configuration
+              AND (${status!=='active'}::boolean OR NOT other_active) AND (NOT ${convertingTrial}::boolean OR trial_exists)
+            ON CONFLICT(id) DO UPDATE SET license_code=EXCLUDED.license_code,plan=EXCLUDED.plan,status=EXCLUDED.status,sold_at=EXCLUDED.sold_at,expires_at=EXCLUDED.expires_at,
+              setup_amount=EXCLUDED.setup_amount,configuration_plan=EXCLUDED.configuration_plan,configuration_amount=EXCLUDED.configuration_amount,monthly_amount=EXCLUDED.monthly_amount,
+              billing_day=EXCLUDED.billing_day,user_limit=EXCLUDED.user_limit,device_limit=EXCLUDED.device_limit,contract_reference=EXCLUDED.contract_reference,notes=EXCLUDED.notes,modules=EXCLUDED.modules,is_trial=FALSE,updated_at=NOW()
+            WHERE ${convertingTrial}::boolean AND app_licenses.is_trial=TRUE AND app_licenses.business_id=EXCLUDED.business_id
             RETURNING *
           ), addons_created AS (
             INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
@@ -999,20 +1099,30 @@ module.exports = async function handler(req, res) {
             ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=EXCLUDED.contracted,enabled=EXCLUDED.enabled,status=EXCLUDED.status,contracted_at=CASE WHEN EXCLUDED.contracted THEN COALESCE(app_business_addons.contracted_at,NOW()) ELSE app_business_addons.contracted_at END,activated_at=CASE WHEN EXCLUDED.enabled THEN NOW() ELSE app_business_addons.activated_at END,deactivated_at=CASE WHEN EXCLUDED.enabled THEN NULL ELSE app_business_addons.deactivated_at END,updated_by=EXCLUDED.updated_by,updated_at=NOW()
             WHERE EXCLUDED.status='active' OR app_business_addons.status IN ('pending','not_contracted')
             RETURNING module_key
-          )
-          SELECT license_created.* FROM license_created
-        `;
-        if(status==='active'){
-          const existingConfig=await sql`SELECT modules FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
-          if(!existingConfig.length)return send(res,409,{error:'La licencia se creó, pero no se encontró la configuración inicial del negocio. Contactá soporte antes de activar módulos.'});
-          const configuredModules=Array.isArray(existingConfig[0].modules)?existingConfig[0].modules:[];
-          const mergedModules=[...new Set([...configuredModules,...licensedModules])];
-          await sql`UPDATE app_business_config SET modules=${JSON.stringify(mergedModules)}::jsonb,updated_by=${admin.id},updated_at=NOW() WHERE business_id=${businessId}`;
-  
-        }
-        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-          VALUES(${businessId},${admin.id},'license.created','license',${rows[0].id},${JSON.stringify({plan,status,durationType,expiresAt:rows[0].expires_at,setup_amount:setup,configuration_plan:configurationPlan,configuration_amount:configurationAmount,monthly_amount:monthly,modules:licensedModules,additionalModules:requestedExtraModules,isTrial:false})}::jsonb)`;
-        return send(res,201,{license:rows[0]});
+          ), config_updated AS (
+            UPDATE app_business_config bc SET modules=COALESCE((SELECT jsonb_agg(d.module_key ORDER BY d.first_seen) FROM (
+              SELECT module_key,MIN(position) AS first_seen FROM jsonb_array_elements_text(COALESCE(bc.modules,'[]'::jsonb)||license_created.modules) WITH ORDINALITY AS selected(module_key,position) GROUP BY module_key
+            ) d),'[]'::jsonb),updated_by=${admin.id},updated_at=NOW()
+            FROM license_created WHERE bc.business_id=license_created.business_id AND license_created.status='active' RETURNING bc.business_id
+          ), audited AS (
+            INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+            SELECT business_id,${admin.id},${convertingTrial?'license.trial_converted':'license.created'},'license',id::text,
+              jsonb_build_object('plan',plan,'status',status,'durationType',${durationType}::text,'expiresAt',expires_at,'setup_amount',setup_amount,'configuration_plan',configuration_plan,'configuration_amount',configuration_amount,'monthly_amount',monthly_amount,'modules',modules,'additionalModules',${JSON.stringify(requestedExtraModules)}::jsonb,'isTrial',FALSE)
+            FROM license_created RETURNING id
+          ), notified AS (
+            INSERT INTO app_notifications(business_id,user_id,type,title,message)
+            SELECT l.business_id,u.id,'license_update','Licencia comercial activada','La prueba gratuita se convirtió en una licencia contratada. Tus datos se conservaron; consultá las condiciones actualizadas en Info.'
+            FROM license_created l JOIN app_users u ON u.business_id=l.business_id AND u.active=TRUE AND u.role IN ('admin','supervisor') WHERE ${convertingTrial}::boolean RETURNING id
+          ) SELECT commercial_context.*,(SELECT row_to_json(license_created) FROM license_created) AS license FROM commercial_context`
+        ]);
+        const result=rows[0];
+        if(!result||!result.available)return send(res,404,{error:'El negocio no existe o está en la papelera.'});
+        if(!result.active)return send(res,409,{code:'BUSINESS_INACTIVE',error:'Reactivá el negocio antes de emitir o convertir una licencia.'});
+        if(!result.has_configuration)return send(res,409,{error:'No se encontró la configuración del negocio. No se guardó la licencia.'});
+        if(convertingTrial&&!result.trial_exists)return send(res,409,{code:'TRIAL_NOT_FOUND',error:'La prueba ya fue convertida o no corresponde al negocio y sistema seleccionados. Actualizá la lista.'});
+        if(status==='active'&&result.other_active)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'El negocio ya tiene otra licencia vigente. No se creó ni convirtió otra licencia.'});
+        if(!result.license)return send(res,409,{error:'No se pudo guardar la licencia. Actualizá la lista e intentá nuevamente.'});
+        return send(res,convertingTrial?200:201,{license:result.license,convertedTrial:convertingTrial});
       }
       if(req.method==='DELETE'){
         const input=body(req),id=String(input.id||'');
@@ -1076,6 +1186,7 @@ module.exports = async function handler(req, res) {
             sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-license:' || ${String(current[0].business_id)}::text,0))`,
             sql`WITH target AS MATERIALIZED (
               SELECT l.*,
+                EXISTS(SELECT 1 FROM businesses b WHERE b.id=l.business_id AND b.active=TRUE AND NOT EXISTS(SELECT 1 FROM app_trash trash WHERE trash.entity_type='business' AND trash.entity_id=b.id::text AND trash.restored_at IS NULL)) AS business_active,
                 EXISTS(SELECT 1 FROM app_business_config bc WHERE bc.business_id=l.business_id) AS has_configuration,
                 EXISTS(SELECT 1 FROM app_licenses other WHERE other.business_id=l.business_id AND other.id<>l.id
                   AND LOWER(BTRIM(other.system_name))=LOWER(BTRIM(l.system_name))
@@ -1088,7 +1199,7 @@ module.exports = async function handler(req, res) {
                   sold_at=CASE WHEN ${input.action==='activate'}::boolean THEN COALESCE(l.sold_at,CURRENT_DATE) ELSE l.sold_at END,
                   expires_at=CASE WHEN NOT ${changesDuration}::boolean THEN l.expires_at WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,
                   updated_at=NOW()
-              FROM target t WHERE l.id=t.id AND t.has_configuration AND NOT t.other_active
+              FROM target t WHERE l.id=t.id AND t.has_configuration AND t.business_active AND NOT t.is_trial AND NOT t.other_active
                 AND (${changesDuration}::boolean OR NOT t.expired)
               RETURNING l.*
             ), config_updated AS (
@@ -1124,13 +1235,15 @@ module.exports = async function handler(req, res) {
                   'expiresAt',expires_at,'modules',modules)
               FROM renewed RETURNING id
             )
-            SELECT target.id AS target_id,target.has_configuration,target.other_active,target.expired,
+            SELECT target.id AS target_id,target.has_configuration,target.other_active,target.expired,target.is_trial,target.business_active,
               (SELECT row_to_json(renewed) FROM renewed) AS license,
               (SELECT COUNT(*)::int FROM payment) AS payment_recorded
             FROM target`
           ]);
           const result=rows[0];
           if(!result)return send(res,404,{error:'Licencia no encontrada.'});
+          if(result.is_trial===true)return send(res,409,{code:'TRIAL_CONVERSION_REQUIRED',error:'La prueba gratuita no se renueva como una licencia comercial. Usá Convertir prueba para contratar el plan y su duración.'});
+          if(result.business_active===false)return send(res,409,{code:'BUSINESS_INACTIVE',error:'Reactivá el negocio antes de activar o renovar su licencia.'});
           if(!result.has_configuration)return send(res,409,{error:'No encontramos la configuración del negocio. Completala antes de activar la licencia.'});
           if(result.other_active)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'Este negocio ya tiene otra licencia activa. Actualizá la licencia vigente o suspendela antes de activar otra.'});
           if(!changesDuration&&result.expired)return send(res,409,{error:'La licencia ya venció. Usá Renovar para establecer una nueva fecha antes de reactivar el acceso.'});
@@ -1325,6 +1438,18 @@ module.exports = async function handler(req, res) {
       try { await sql`DELETE FROM app_login_attempts WHERE lower(email)=lower(${email})`; } catch (e) { console.error('No se pudieron limpiar intentos tras recuperación:',e.message); }
       return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
     }
+    if (path === '/api/auth/access-link' && req.method === 'POST') {
+      if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
+      const input=body(req),tokenHash=userAccessLinks.hashToken(input.token);
+      if(!tokenHash)return send(res,400,{code:'ACCESS_LINK_INVALID',error:'El enlace no es válido. Solicitá uno nuevo al Dueño o al administrador.'});
+      if(!validPassword(input.password))return send(res,400,{error:'La contraseña debe tener entre 12 y 200 caracteres.'});
+      setRequestContext({bootstrapMode:true});
+      const sql=await ensureSchema(),passwordHash=await hashPassword(input.password);
+      const rows=await sql`SELECT email FROM public.app_redeem_user_access_link(${tokenHash},${passwordHash})`;
+      if(!rows.length)return send(res,403,{code:'ACCESS_LINK_INVALID',error:'El enlace venció, fue revocado o ya se utilizó. Solicitá uno nuevo al Dueño o al administrador.'});
+      // Always use normal login next: it applies maintenance, license and device checks.
+      return send(res,200,{ok:true,email:rows[0].email,message:'Contraseña guardada. Iniciá sesión con tu correo y tu nueva contraseña.'},{'Set-Cookie':clearCookie});
+    }
     if (path === '/api/auth/change-password' && req.method === 'POST') {
       const user=await authenticated(req,res,false,true);
       if(!user)return;
@@ -1339,9 +1464,11 @@ module.exports = async function handler(req, res) {
       const passwordHash=await hashPassword(newPassword);
       const rows=await sql`UPDATE app_users SET password_hash=${passwordHash},
         session_version=COALESCE(session_version,0)+1
-        WHERE id=${user.id} AND active=TRUE
+        WHERE id=${user.id} AND active=TRUE AND password_setup_pending=FALSE
+          AND password_hash=${current[0].password_hash}
+          AND COALESCE(session_version,0)=${Number(user.session_version||0)}
         RETURNING id,name,email,role,active,business_id,is_platform_admin,session_version`;
-      if(!rows.length)return send(res,500,{error:'No se pudo actualizar la contraseña.'});
+      if(!rows.length)return send(res,409,{code:'ACCOUNT_ACCESS_CHANGED',error:'El acceso de esta cuenta cambió mientras actualizabas la contraseña. Iniciá sesión nuevamente para continuar.'});
       return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
     }
     if (path === '/api/auth/login' && req.method === 'POST') {
@@ -1365,7 +1492,7 @@ module.exports = async function handler(req, res) {
         return send(res,429,{error:'Demasiados intentos. Probá nuevamente dentro de unos minutos.'});
       }
       const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
-      const rows = await sql`SELECT u.id,u.name,u.email,u.password_hash,u.role,u.active,u.business_id,u.is_platform_admin,u.session_version,u.permissions,
+      const rows = await sql`SELECT u.id,u.name,u.email,u.password_hash,u.role,u.active,u.business_id,u.is_platform_admin,u.session_version,u.permissions,u.password_setup_pending,
           COALESCE(b.active,FALSE) AS business_active,
           lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status,
           lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit,
@@ -1386,7 +1513,7 @@ module.exports = async function handler(req, res) {
           LIMIT 1
         ) lic ON TRUE
         WHERE lower(u.email)=${email} LIMIT 1`; const u = rows[0];
-      if (!u || !u.active || !(await verifyPassword(password,u.password_hash))) {
+      if (!u || !u.active || u.password_setup_pending===true || !(await verifyPassword(password,u.password_hash))) {
         await sql`INSERT INTO app_login_attempts(email,failures,locked_until,updated_at) VALUES(${email},1,NULL,NOW()) ON CONFLICT(email) DO UPDATE SET failures=CASE WHEN app_login_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_attempts.failures+1 END, locked_until=CASE WHEN (CASE WHEN app_login_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_attempts.failures+1 END)>=6 THEN NOW()+INTERVAL '15 minutes' ELSE NULL END, updated_at=NOW()`;
         if (ipHash) await sql`INSERT INTO app_login_ip_attempts(ip_hash,failures,locked_until,updated_at) VALUES(${ipHash},1,NULL,NOW()) ON CONFLICT(ip_hash) DO UPDATE SET failures=CASE WHEN app_login_ip_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_ip_attempts.failures+1 END, locked_until=CASE WHEN (CASE WHEN app_login_ip_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_ip_attempts.failures+1 END)>=12 THEN NOW()+INTERVAL '15 minutes' ELSE NULL END, updated_at=NOW()`;
         try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(NULL,NULL,'auth.login_failed','authentication',NULL,${JSON.stringify({email})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`; } catch (logError) { console.error('No se pudo registrar el intento fallido:',logError); }
@@ -2139,7 +2266,11 @@ module.exports = async function handler(req, res) {
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!name||!slug) return send(res,400,{error:'Ingresá el nombre del negocio.'});
         if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná un rubro y una modalidad de configuración válidos.'});
+        if(input.activateTrial===true&&input.trialOptInConfirmed!==true)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente que querés iniciar la prueba gratuita.'});
         const activateTrial=input.activateTrial===true && input.trialOptInConfirmed===true;
+        const trialSettingsRows=activateTrial?await sql`SELECT trial_enabled,trial_days,device_limit FROM app_license_settings WHERE setting_key='default' LIMIT 1`:[];
+        const trialSettings=trialSettingsRows[0]||{trial_enabled:true,trial_days:7,device_limit:3};
+        if(activateTrial&&trialSettings.trial_enabled!==true)return send(res,409,{code:'TRIAL_DISABLED',error:'Las pruebas gratuitas están deshabilitadas en la configuración global.'});
         const licensePlanKey=String(input.licensePlanKey||input.trialPlanKey||'basic');
         const trialPlanKey=String(input.trialPlanKey||licensePlanKey);
         if(!['basic','professional','enterprise'].includes(licensePlanKey)||!['basic','professional','enterprise'].includes(trialPlanKey))return send(res,400,{error:'Seleccioná un tipo de licencia válido.'});
@@ -2186,8 +2317,7 @@ module.exports = async function handler(req, res) {
           if(!current.length)return send(res,409,{error:'No hay una versión base registrada para crear el negocio.'});
           selectedRelease=current[0];
         }
-        const requestedTrialDays=Number(input.trialDays||7);
-        if(activateTrial&&(!Number.isInteger(requestedTrialDays)||requestedTrialDays<1||requestedTrialDays>3650))return send(res,400,{error:'La prueba gratuita debe durar entre 1 y 3650 días.'});
+        const requestedTrialDays=Number(trialSettings.trial_days||7);
         if(quotationId&&!/^[0-9a-f-]{36}$/i.test(quotationId))return send(res,400,{error:'Referencia de cotización no válida.'});
         if(quotationId){
           const quote=await sql`SELECT id,prospect_name,prospect_email,industry_key,config_mode,modules,price_breakdown FROM app_quotations WHERE id=${quotationId} AND business_id IS NULL AND status IN ('draft','sent','accepted') LIMIT 1`;
@@ -2203,7 +2333,8 @@ module.exports = async function handler(req, res) {
         const licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
         const rows=await sql`WITH created AS (
           INSERT INTO businesses(id,name,slug,active,address,phone,email,ruc,owner_name)
-          VALUES(${id},${name},${slug},TRUE,${String(input.address||'').slice(0,250)},${String(input.phone||'').slice(0,60)},${String(input.email||'').slice(0,254)},${String(input.ruc||'').slice(0,40)},${String(input.ownerName||'').slice(0,120)})
+          SELECT ${id},${name},${slug},TRUE,${String(input.address||'').slice(0,250)},${String(input.phone||'').slice(0,60)},${String(input.email||'').slice(0,254)},${String(input.ruc||'').slice(0,40)},${String(input.ownerName||'').slice(0,120)}
+          WHERE NOT ${activateTrial}::boolean OR COALESCE((SELECT trial_enabled FROM app_license_settings WHERE setting_key='default'),TRUE)
           RETURNING *
         ), state_created AS (
           INSERT INTO app_state(data,business_id) SELECT '{}'::jsonb,id FROM created ON CONFLICT(business_id) DO NOTHING RETURNING business_id
@@ -2217,9 +2348,9 @@ module.exports = async function handler(req, res) {
         ), trial_settings AS (
           SELECT
             COALESCE((SELECT trial_enabled FROM app_license_settings WHERE setting_key='default'),TRUE) AS enabled,
-            ${activateTrial?requestedTrialDays:7}::int AS trial_days,
+            COALESCE((SELECT trial_days FROM app_license_settings WHERE setting_key='default'),7) AS trial_days,
             2::int AS user_limit,
-            1::int AS device_limit
+            CASE WHEN EXISTS(SELECT 1 FROM app_license_settings WHERE setting_key='default') THEN (SELECT device_limit FROM app_license_settings WHERE setting_key='default') ELSE 3 END AS device_limit
         ), trial_created AS (
           INSERT INTO app_licenses(
             business_id,license_code,system_name,plan,status,sold_at,expires_at,
@@ -2231,7 +2362,7 @@ module.exports = async function handler(req, res) {
             0,0,1,trial_settings.user_limit,trial_settings.device_limit,${admin.id},TRUE,NOW(),trial_settings.trial_days,
             ${JSON.stringify(selectedModules)}::jsonb
           FROM created CROSS JOIN trial_settings
-          WHERE ${activateTrial}::boolean=TRUE
+          WHERE ${activateTrial}::boolean=TRUE AND trial_settings.enabled=TRUE
           RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,trial_days,device_limit,modules
         ), modules_pending AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
@@ -2253,6 +2384,7 @@ module.exports = async function handler(req, res) {
           NULL::json AS paid_license,
           (SELECT COUNT(*)::int FROM modules_pending) AS addons_pending_count
         FROM created`;
+        if(!rows.length)return send(res,409,{code:'TRIAL_DISABLED',error:'La configuración de prueba cambió. Actualizá el formulario e intentá nuevamente; no se creó el negocio.'});
         const trialLicense=rows[0]?.trial_license||null;
         return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!trialLicense,trialLicense,license:null,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0)});
       }
@@ -2416,14 +2548,18 @@ module.exports = async function handler(req, res) {
       const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount'];
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
-        const rows=await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users
+        const rows=await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending FROM app_users
           WHERE id=${id} AND business_id=${user.business_id} AND role IN ('employee','supervisor') AND is_platform_admin=FALSE LIMIT 1`;
         return rows[0]||null;
       };
       if (req.method === 'GET') {
         const rows = user.role === 'admin'
-          ? await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role IN ('employee','supervisor') ORDER BY CASE role WHEN 'supervisor' THEN 0 ELSE 1 END,created_at DESC`
-          : await sql`SELECT id,name,email,role,active,permissions,created_at FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role='employee' ORDER BY created_at DESC`;
+          ? await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending,
+              (SELECT l.expires_at FROM app_user_access_links l WHERE l.user_id=app_users.id
+                AND l.used_at IS NULL AND l.revoked_at IS NULL AND l.session_version=app_users.session_version
+                ORDER BY l.created_at DESC LIMIT 1) AS access_link_expires_at
+              FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role IN ('employee','supervisor') ORDER BY CASE role WHEN 'supervisor' THEN 0 ELSE 1 END,created_at DESC`
+          : await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending FROM app_users WHERE business_id=${user.business_id} AND is_platform_admin=FALSE AND role='employee' ORDER BY created_at DESC`;
         const events = await sql`SELECT ev.id,ev.employee_user_id,ev.employee_name,ev.employee_email,ev.event_type,CASE WHEN ${user.role}='admin' THEN ev.reason ELSE NULL END AS reason,CASE WHEN ${user.role}='admin' THEN ev.notes ELSE NULL END AS notes,ev.created_at,actor.name AS actor_name
           FROM app_employee_offboarding_events ev LEFT JOIN app_users actor ON actor.id=ev.actor_user_id
           WHERE ev.business_id=${user.business_id} ORDER BY ev.created_at DESC LIMIT 100`;
@@ -2437,11 +2573,13 @@ module.exports = async function handler(req, res) {
       if (req.method === 'POST') {
         if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede crear empleados o supervisores.'});
         const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password,requestedRole=input.role==='supervisor'?'supervisor':'employee';
-        if(!name||!validEmail(email)||!validPassword(password))return send(res,400,{error:'Completá nombre, correo y contraseña (mínimo 12 caracteres).'});
+        const invitation=input.delivery==='link'||password===undefined;
+        if(!name||!validEmail(email)||(!invitation&&!validPassword(password)))return send(res,400,{error:'Completá nombre y correo válido. Si definís una contraseña, debe tener entre 12 y 200 caracteres.'});
         const requested=input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)?input.permissions:{};
         const permissions={}; for(const key of permissionKeys) permissions[key]=requested[key]===true;
-        const id=crypto.randomUUID(),hash=await hashPassword(password);
-        const [,rows]=await sql.transaction([
+        const id=crypto.randomUUID(),token=invitation?userAccessLinks.createToken():null;
+        const hash=await hashPassword(invitation?userAccessLinks.createToken():password);
+        const statements=[
           sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-users:' || ${String(user.business_id)}::text,0))`,
           sql`WITH current_license AS MATERIALIZED (
             SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id}
@@ -2455,10 +2593,10 @@ module.exports = async function handler(req, res) {
             SELECT l.user_limit,c.total,(l.user_limit IS NULL OR c.total<l.user_limit) AS available
             FROM current_license l CROSS JOIN active_count c
           ), created AS (
-            INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,permissions)
-            SELECT ${id},${name},${email},${hash},${requestedRole},TRUE,${user.business_id},FALSE,${JSON.stringify(permissions)}::jsonb
+            INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,permissions,password_setup_pending)
+            SELECT ${id},${name},${email},${hash},${requestedRole},TRUE,${user.business_id},FALSE,${JSON.stringify(permissions)}::jsonb,${invitation}
             FROM quota WHERE available
-            RETURNING id,name,email,role,active,permissions,created_at
+            RETURNING id,name,email,role,active,permissions,created_at,password_setup_pending
           ), audit AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
             SELECT ${user.business_id},${user.id},${requestedRole==='supervisor'?'supervisor.account_created':'employee.account_created'},
@@ -2468,18 +2606,28 @@ module.exports = async function handler(req, res) {
           SELECT EXISTS(SELECT 1 FROM current_license) AS license_valid,
             COALESCE((SELECT available FROM quota),FALSE) AS available,
             (SELECT row_to_json(created) FROM created) AS employee`
-        ]);
+        ];
+        if(invitation)statements.push(sql`SELECT * FROM public.app_manage_user_access_link(${id},${userAccessLinks.hashToken(token)})`);
+        const [,rows,accessRows]=await sql.transaction(statements);
         const result=rows[0];
         if(!result?.license_valid)return send(res,403,{code:'LICENSE_INACTIVE',error:'La licencia dejó de estar activa. Actualizá la sesión antes de agregar usuarios.'});
         if(!result.available)return send(res,409,{error:'Alcanzaste el límite de usuarios de tu licencia. Podés ampliar tu plan desde el administrador.'});
         if(!result.employee)return send(res,409,{error:'No se pudo crear la cuenta. Actualizá la lista e intentá nuevamente.'});
-        return send(res,201,{employee:result.employee});
+        return send(res,201,{employee:result.employee,...(invitation?{accessLink:userAccessLinks.publicLink(token,accessRows?.[0])}: {})});
       }
       if (req.method === 'PATCH') {
         const input=body(req),id=String(input.id||''),action=String(input.action||'');
         if(!id)return send(res,400,{error:'Falta identificar al empleado.'});
         const target=await getEmployee(id);
         if(!target)return send(res,404,{error:'No se encontró el empleado de este negocio.'});
+        if(action==='issue_access_link'||action==='revoke_access_links'){
+          if(!isOwner)return send(res,403,{error:'Solo el Dueño puede generar o revocar enlaces de acceso.'});
+          if(!target.active)return send(res,409,{error:'Reactivá la cuenta antes de gestionar su acceso.'});
+          const token=action==='issue_access_link'?userAccessLinks.createToken():null;
+          const rows=await sql`SELECT * FROM public.app_manage_user_access_link(${id},${token?userAccessLinks.hashToken(token):null}::text)`;
+          if(!rows.length)return send(res,404,{error:'No se encontró una cuenta habilitada de este negocio.'});
+          return send(res,200,{ok:true,...(token?{accessLink:userAccessLinks.publicLink(token,rows[0])}:{revoked:Number(rows[0].revoked_count||0)})});
+        }
         if(action==='request_termination'){
           if(target.role!=='employee')return send(res,403,{error:'El Supervisor solo puede solicitar la baja de empleados.'});
           if(user.role!=='supervisor')return send(res,403,{error:'Esta solicitud está reservada al Supervisor.'});
@@ -2620,20 +2768,37 @@ module.exports = async function handler(req, res) {
       const admin = await authenticated(req,res,true); if (!admin) return;
       const sql = db();
       if (req.method === 'GET') {
-        const rows = await sql`SELECT u.id,u.name,u.email,u.role,u.active,u.business_id,u.is_platform_admin,u.created_at,b.name AS business_name FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id WHERE NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='user' AND t.entity_id=u.id::text AND t.restored_at IS NULL) AND (u.business_id IS NULL OR NOT EXISTS (SELECT 1 FROM app_trash bt WHERE bt.entity_type='business' AND bt.entity_id=u.business_id::text AND bt.restored_at IS NULL)) ORDER BY u.is_platform_admin DESC,u.created_at ASC`;
+        const rows = await sql`SELECT u.id,u.name,u.email,u.role,u.active,u.business_id,u.is_platform_admin,u.created_at,u.password_setup_pending,b.name AS business_name,
+          (SELECT l.expires_at FROM app_user_access_links l WHERE l.user_id=u.id AND l.used_at IS NULL AND l.revoked_at IS NULL
+            AND l.session_version=u.session_version ORDER BY l.created_at DESC LIMIT 1) AS access_link_expires_at
+          FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id WHERE NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='user' AND t.entity_id=u.id::text AND t.restored_at IS NULL) AND (u.business_id IS NULL OR NOT EXISTS (SELECT 1 FROM app_trash bt WHERE bt.entity_type='business' AND bt.entity_id=u.business_id::text AND bt.restored_at IS NULL)) ORDER BY u.is_platform_admin DESC,u.created_at ASC`;
         return send(res,200,{users:rows.map(publicUser)});
       }
       if (req.method === 'POST') {
         const input=body(req); const name=String(input.name||'').trim().slice(0,70); const email=String(input.email||'').trim().toLowerCase(); const password=input.password; const role=['admin','supervisor','employee'].includes(input.role)?input.role:'employee'; let businessId=String(input.businessId||'');
-        if (!name || !validEmail(email) || !validPassword(password)) return send(res,400,{error:'Completá nombre, correo y contraseña (mínimo 12 caracteres).'});
+        const invitation=input.delivery==='link'||password===undefined;
+        if (!name || !validEmail(email) || (!invitation&&!validPassword(password))) return send(res,400,{error:'Completá nombre y correo válido. Si definís una contraseña, debe tener entre 12 y 200 caracteres.'});
         if(!businessId) return send(res,400,{error:'Seleccioná el negocio a la que pertenecerá el usuario.'});
         const business=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE LIMIT 1`; if(!business.length) return send(res,400,{error:'El negocio seleccionado no existe o está inactiva.'});
-        const id=crypto.randomUUID(); const hash=await hashPassword(password);
-        const rows=await sql`INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin) VALUES(${id},${name},${email},${hash},${role},TRUE,${businessId},FALSE) RETURNING id,name,email,role,active,business_id,is_platform_admin,created_at`;
-        return send(res,201,{user:publicUser(rows[0])});
+        const id=crypto.randomUUID(),token=invitation?userAccessLinks.createToken():null;
+        const hash=await hashPassword(invitation?userAccessLinks.createToken():password);
+        const statements=[sql`INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,password_setup_pending)
+          VALUES(${id},${name},${email},${hash},${role},TRUE,${businessId},FALSE,${invitation})
+          RETURNING id,name,email,role,active,business_id,is_platform_admin,created_at,password_setup_pending`];
+        if(invitation)statements.push(sql`SELECT * FROM public.app_manage_user_access_link(${id},${userAccessLinks.hashToken(token)})`);
+        const [rows,accessRows]=await sql.transaction(statements);
+        return send(res,201,{user:publicUser(rows[0]),...(invitation?{accessLink:userAccessLinks.publicLink(token,accessRows?.[0])}: {})});
       }
       if (req.method === 'PATCH') {
-        const input=body(req); const id=String(input.id||''); if (!id || typeof input.active!=='boolean') return send(res,400,{error:'Datos de usuario incompletos.'});
+        const input=body(req); const id=String(input.id||'');
+        if(input.action==='issue_access_link'||input.action==='revoke_access_links'){
+          if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))return send(res,400,{error:'Seleccioná una cuenta de negocio válida.'});
+          const token=input.action==='issue_access_link'?userAccessLinks.createToken():null;
+          const rows=await sql`SELECT * FROM public.app_manage_user_access_link(${id},${token?userAccessLinks.hashToken(token):null}::text)`;
+          if(!rows.length)return send(res,404,{error:'Solo se puede gestionar el acceso de una cuenta activa de un negocio habilitado.'});
+          return send(res,200,{ok:true,...(token?{accessLink:userAccessLinks.publicLink(token,rows[0])}:{revoked:Number(rows[0].revoked_count||0)})});
+        }
+        if (!id || typeof input.active!=='boolean') return send(res,400,{error:'Datos de usuario incompletos.'});
         const rows=await sql`UPDATE app_users SET active=${input.active},session_version=session_version+1 WHERE id=${id} AND is_platform_admin=FALSE RETURNING id,name,email,role,active,business_id,is_platform_admin,created_at`;
         if (!rows[0]) return send(res,404,{error:'No se encontró ese usuario o no se puede modificar.'});
         return send(res,200,{user:publicUser(rows[0])});
@@ -2883,23 +3048,31 @@ module.exports = async function handler(req, res) {
           return send(res,200,{batches:rows,recipes});
         }
         if (module === 'cash') {
-          const [sessions,movements]=await Promise.all([
+          const [sessions,movements,expenses]=await Promise.all([
             sql`SELECT * FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY opened_at DESC LIMIT 200`,
-            sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`
+            sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`,
+            sql`SELECT e.*,m.cash_session_id,
+                CASE WHEN e.reference LIKE 'ms-expense:%' THEN
+                  CASE WHEN m.id IS NOT NULL THEN 'current' WHEN lower(e.payment_method)='efectivo' THEN 'historical' ELSE 'none' END
+                  ELSE 'legacy' END AS cash_mode
+              FROM app_financial_entries e LEFT JOIN app_cash_movements m ON m.business_id=e.business_id AND m.branch_id=e.branch_id AND m.id=e.id
+              WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense'
+              ORDER BY COALESCE(e.paid_at,e.created_at) DESC,e.created_at DESC LIMIT 1000`
           ]);
-          return send(res,200,{sessions,movements});
+          return send(res,200,{sessions,movements,expenses,accountingDate:businessExpenses.localDate(),activeBranchId:branchId,
+            branches:branchRows.map(branch=>({id:branch.id,code:branch.code,name:branch.name}))});
         }
         if (module === 'reports') {
           const rows=await sql`SELECT to_char(months.month,'YYYY-MM') AS month,
-            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS sales,
-            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS cost_of_goods,
-            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
-            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
-            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
-              +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month)
-              -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
-              -(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS net_profit
-            FROM generate_series(date_trunc('month',CURRENT_DATE)-INTERVAL '11 months',date_trunc('month',CURRENT_DATE),INTERVAL '1 month') months(month) ORDER BY months.month`;
+            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month) AS sales,
+            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month) AS cost_of_goods,
+            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month) AS expenses,
+            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month) AS other_income,
+            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month)
+              +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month)
+              -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month)
+              -(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month) AS net_profit
+            FROM generate_series(date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'America/Asuncion')-INTERVAL '11 months',date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'America/Asuncion'),INTERVAL '1 month') months(month) ORDER BY months.month`;
           return send(res,200,{months:rows,calculation:'Ventas + otros ingresos - costo histórico de productos vendidos - gastos registrados.'});
         }
       }
@@ -3216,6 +3389,18 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'cash') {
           const action=String(input.action||'movement');
+          if(action==='expenses_batch'){
+            if(!can('cash.manage'))return send(res,403,{error:'No tenés permiso para registrar gastos.'});
+            if(!requestedBranchId)return send(res,400,{code:'EXPENSE_SCOPE_REQUIRED',error:'Seleccioná una sucursal antes de registrar gastos.'});
+            try{
+              const batch=businessExpenses.prepareBatch(businessId,branchId,input);
+              const result=await businessExpenses.saveBatch(sql,user.id,batch);
+              return send(res,result.replayed?200:201,result);
+            }catch(error){
+              if(error instanceof businessExpenses.ExpenseError)return send(res,error.status,{code:error.code,error:error.message});
+              throw error;
+            }
+          }
           if(action==='open'){
             if(!can('cash.open'))return send(res,403,{error:'No tenés permiso para abrir caja.'});
             const amount=Number(input.openingAmount||0);if(!Number.isFinite(amount)||amount<0)return send(res,400,{error:'Importe inicial no válido.'});
@@ -3227,6 +3412,7 @@ module.exports = async function handler(req, res) {
           }
           if(action==='movement'){
             if(!can('cash.manage'))return send(res,403,{error:'No tenés permiso para registrar movimientos de caja.'});
+            if(String(input.reference||'').startsWith('ms-expense:'))return send(res,400,{error:'La referencia indicada está reservada para cargas de gastos.'});
             const type=String(input.movementType||''),amount=parseMoney(input.amount);
             if(!['income','expense'].includes(type)||!Number.isFinite(amount)||amount<=0||!String(input.category||'').trim()||!String(input.description||'').trim())return send(res,400,{error:'Completá tipo, categoría, descripción e importe válido.'});
             // The row lock serializes this insert with cash closing. If a close
@@ -3992,7 +4178,7 @@ module.exports = async function handler(req, res) {
       // Hasta que exista un modelo de operaciones individuales con autorización por módulo,
       // se aplica denegación por defecto para evitar escalar permisos manipulando /api/data.
       if(user.is_platform_admin!==true && !['admin','supervisor'].includes(user.role))
-        return send(res,403,{error:'Tu cuenta de empleado no tiene acceso directo a los datos generales. Solicitá al Supervisor los permisos o una operación habilitada.'});
+        return send(res,403,{error:'Tu cuenta de empleado no tiene acceso directo a los datos generales. Solicitá al Dueño los permisos o una operación habilitada.'});
       const allowed=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
       if(!allowed.length) return send(res,404,{error:'El negocio seleccionado no existe o está inactiva.'});
       let enabledBusinessModules=user.is_platform_admin===true?null:['dashboard'];

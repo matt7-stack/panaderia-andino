@@ -20,7 +20,7 @@ function sessionCookie() {
   return 'pa_session=' + payload + '.' + crypto.createHmac('sha256', SESSION_SECRET).update(payload).digest('base64url');
 }
 function load(options = {}) {
-  const queries = [], transactions = [];
+  const queries = [], transactions = [], queryValues = [];
   const user = {
     id:USER_ID, business_id:BUSINESS_ID, name:'Synthetic owner', email:'owner@example.invalid', role:'admin',
     active:true, is_platform_admin:false, session_version:0, license_is_valid:true, license_status:'active',
@@ -31,6 +31,7 @@ function load(options = {}) {
   function execute(query) {
     const text = query.text;
     queries.push(text);
+    queryValues.push(query.values);
     if (options.offline) throw new Error('Synthetic database unavailable');
     if (text.includes("set_config('app.user_id'")) return [{}];
     if (text.includes('app_api_rate_limits')) return [{request_count:1,retry_after:300}];
@@ -43,6 +44,11 @@ function load(options = {}) {
       return [result];
     }
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
+    if (text.includes('SELECT password_hash FROM app_users')) return [{password_hash:passwordHash}];
+    if (text.includes('UPDATE app_users SET password_hash') && text.includes('WHERE id=')) {
+      const comparesSnapshot=text.includes('AND password_hash=')&&text.includes('AND COALESCE(session_version,0)=');
+      return options.passwordChanged&&comparesSnapshot?[]:[{...user,session_version:1}];
+    }
     if (text.includes('app_platform_maintenance')) return [{active:false}];
     if (text.includes('AS allowed') && text.includes('app_device_registrations')) {
       // Fixture reflects deployed RLS: a tenant may read, but may not lock a license FOR UPDATE.
@@ -58,16 +64,19 @@ function load(options = {}) {
       const count=options.employeeCount===undefined?2:options.employeeCount;
       const available=limit===null||count<limit;
       const reactivating=text.includes('SET active=TRUE,session_version');
-      return [{license_valid:true,available,employee:available?{...employee,active:true,...(reactivating?{event_id:'event',event_type:'reactivated'}:{})}:null}];
+      return [{license_valid:true,available,employee:available?{...employee,active:true,password_setup_pending:!reactivating&&query.values.includes(true),...(reactivating?{event_id:'event',event_type:'reactivated'}:{})}:null}];
     }
     if (text.includes('SELECT plan,user_limit FROM app_licenses')) {
       const scoped=text.includes('LOWER(BTRIM(system_name))=LOWER(BTRIM(');
       return [{plan:options.plan||'basic',user_limit:!scoped&&options.otherSystemLimit!==undefined?options.otherSystemLimit:(options.userLimit===undefined?null:options.userLimit)}];
     }
     if (text.includes('SELECT COUNT(*)::int AS total FROM app_users')) return [{total:options.employeeCount === undefined ? 2 : options.employeeCount}];
-    if (text.includes('SELECT id,name,email,role,active,permissions,created_at FROM app_users')) {
-      return text.includes('WHERE id=') ? [{...employee}] : [];
+    if (text.includes('SELECT id,name,email,role,active,permissions,created_at')) {
+      return text.includes('WHERE id=') ? (options.targetMissing?[]:[{...employee,...options.target}]) : [];
     }
+    if (text.includes('app_manage_user_access_link')) return options.linkDenied?[]:[{kind:options.linkKind||'invitation',expires_at:'2030-01-02T00:00:00.000Z',revoked_count:1}];
+    if (text.includes('app_redeem_user_access_link')) return options.linkDenied?[]:[{email:'employee@example.invalid'}];
+    if (text.includes('SELECT id FROM businesses')) return [{id:BUSINESS_ID}];
     if (text.includes('FROM app_employee_offboarding_events')) return [];
     if (text.includes('INSERT INTO app_users(id,name,email,password_hash')) return [{...employee,active:true}];
     if (text.includes('WITH changed AS') && text.includes('SET active=TRUE,session_version')) return [{...employee,active:true,event_id:'event',event_type:'reactivated'}];
@@ -95,7 +104,7 @@ function load(options = {}) {
     require:name=>name==='@neondatabase/serverless'?{neon}:require(name)
   };
   vm.runInNewContext(source + '\nmodule.exports.__audit = {currentUser};', context, {filename:sourcePath});
-  return {handler:module.exports,queries,transactions};
+  return {handler:module.exports,queries,transactions,queryValues};
 }
 async function request(instance, route, method='GET', input={}, extra={}) {
   const res={headers:{},setHeader(key,value){this.headers[key]=value;},end(text){this.body=JSON.parse(text);}};
@@ -183,6 +192,98 @@ test('employee creation and reactivation check capacity after the same business 
     const mutationAt=transaction.findIndex(q=>q.includes('WITH current_license AS MATERIALIZED'));
     assert.ok(lockAt>=0&&mutationAt===lockAt+1,'quota and mutation must read the post-lock snapshot');
   }
+});
+test('staff invitations use a secret fragment and send only its hash to the database',async()=>{
+  const app=load({deviceLimit:null,userLimit:3,employeeCount:1});
+  const response=await request(app,'/api/business/users','POST',{name:'Invited person',email:'invite@example.invalid',delivery:'link'});
+  assert.equal(response.statusCode,201);assert.equal(response.body.employee.password_setup_pending,true);
+  assert.equal(response.body.accessLink.delivery,'manual');
+  const link=new URL(response.body.accessLink.path,'https://preview.example');
+  assert.equal(link.pathname,'/app.bundle.html');assert.equal(link.search,'');
+  const token=new URLSearchParams(link.hash.slice(1)).get('acceso');
+  assert.match(token,/^[A-Za-z0-9_-]{43}$/);
+  const digest=crypto.createHash('sha256').update(token).digest('hex');
+  assert(app.queryValues.flat().includes(digest));assert(!app.queryValues.flat().includes(token));
+  const transaction=app.transactions.find(items=>items.some(q=>q.includes('app_manage_user_access_link')));
+  assert(transaction.some(q=>q.includes('INSERT INTO app_users')),'account and invitation are written in the same transaction');
+  assert.equal(response.body.employee.password_hash,undefined);
+});
+test('explicit-password creation remains compatible and does not generate a link',async()=>{
+  const app=load({deviceLimit:null});
+  const response=await request(app,'/api/business/users','POST',{name:'Existing integration',email:'integration@example.invalid',password:TEST_PASSWORD});
+  assert.equal(response.statusCode,201);assert.equal(response.body.accessLink,undefined);
+  assert(!app.queries.some(q=>q.includes('app_manage_user_access_link')));
+});
+test('only the owner can generate or revoke staff recovery links',async()=>{
+  for(const action of ['issue_access_link','revoke_access_links']){
+    const denied=load({deviceLimit:null,user:{role:'supervisor'},target:{active:true}});
+    assert.equal((await request(denied,'/api/business/users','PATCH',{id:EMPLOYEE_ID,action})).statusCode,403);
+    assert(!denied.queries.some(q=>q.includes('app_manage_user_access_link')));
+    const owner=load({deviceLimit:null,target:{active:true},linkKind:'password_reset'});
+    const response=await request(owner,'/api/business/users','PATCH',{id:EMPLOYEE_ID,action});
+    assert.equal(response.statusCode,200);
+    if(action==='issue_access_link')assert.equal(response.body.accessLink.kind,'password_reset');
+    else {assert.equal(response.body.revoked,1);assert.equal(response.body.accessLink,undefined);}
+  }
+});
+test('inactive or foreign staff accounts never reach the recovery function',async()=>{
+  for(const [options,status] of [[{target:{active:false}},409],[{targetMissing:true},404]]){
+    const app=load({deviceLimit:null,...options});
+    assert.equal((await request(app,'/api/business/users','PATCH',{id:EMPLOYEE_ID,action:'issue_access_link'})).statusCode,status);
+    assert(!app.queries.some(q=>q.includes('app_manage_user_access_link')));
+  }
+});
+test('platform recovery requires a platform session and an eligible business account',async()=>{
+  const tenant=load({deviceLimit:null});
+  assert.equal((await request(tenant,'/api/admin/users','PATCH',{id:EMPLOYEE_ID,action:'issue_access_link'})).statusCode,403);
+  const admin=load({user:{is_platform_admin:true,business_id:null},linkKind:'password_reset'});
+  assert.equal((await request(admin,'/api/admin/users','PATCH',{id:EMPLOYEE_ID,action:'issue_access_link'})).statusCode,200);
+  const refused=load({user:{is_platform_admin:true,business_id:null},linkDenied:true});
+  assert.equal((await request(refused,'/api/admin/users','PATCH',{id:USER_ID,action:'issue_access_link'})).statusCode,404);
+});
+test('access-link redemption validates origin, token and password before consuming it',async()=>{
+  for(const [input,headers,status] of [
+    [{token:'x'.repeat(43),password:TEST_PASSWORD},{origin:'https://untrusted.example'},403],
+    [{token:'short',password:TEST_PASSWORD},{},400],
+    [{token:'x'.repeat(44),password:TEST_PASSWORD},{},400],
+    [{token:'x'.repeat(43),password:'short'},{},400]
+  ]){
+    const app=load();const response=await request(app,'/api/auth/access-link','POST',input,headers);
+    assert.equal(response.statusCode,status);assert(!app.queries.some(q=>q.includes('app_redeem_user_access_link')));
+  }
+});
+test('redemption uses the narrow bootstrap function and requires normal login afterwards',async()=>{
+  const token='x'.repeat(43),app=load();
+  const response=await request(app,'/api/auth/access-link','POST',{token,password:TEST_PASSWORD});
+  assert.equal(response.statusCode,200);assert.equal(response.body.email,'employee@example.invalid');
+  assert.equal(response.body.user,undefined);assert.match(response.headers['Set-Cookie'],/Max-Age=0/);
+  const i=app.queries.findIndex(q=>q.includes('app_redeem_user_access_link'));
+  assert.equal(app.queryValues[i][0],crypto.createHash('sha256').update(token).digest('hex'));
+  assert.match(app.queryValues[i][1],/^scrypt\$32768\$[a-f0-9]{32}\$[a-f0-9]{128}$/);
+  const context=app.queryValues[i-1];
+  assert.equal(context[0],'');assert.equal(context[1],'');assert.equal(context[2],'false');assert.equal(context[5],'true');
+  assert(!app.queries.some(q=>q.includes('app_device_registrations')||q.startsWith('UPDATE app_users')));
+});
+test('expired, revoked and already-used links return the same error without a session',async()=>{
+  const response=await request(load({linkDenied:true}),'/api/auth/access-link','POST',{token:'x'.repeat(43),password:TEST_PASSWORD});
+  assert.equal(response.statusCode,403);assert.equal(response.body.code,'ACCESS_LINK_INVALID');
+  assert.equal(response.body.email,undefined);assert.equal(response.headers['Set-Cookie'],undefined);
+});
+test('pending invitations cannot log in or reuse a session even with a matching password',async()=>{
+  const app=load({deviceLimit:null,user:{password_setup_pending:true}});
+  assert.equal((await request(app,'/api/auth/login','POST',{email:'owner@example.invalid',password:TEST_PASSWORD})).statusCode,401);
+  assert.equal((await request(app,'/api/auth/me')).statusCode,401);
+  assert(!app.queries.some(q=>q.includes('AS allowed')));
+});
+test('a stale password-change request cannot overwrite a concurrent recovery',async()=>{
+  const app=load({deviceLimit:null,passwordChanged:true});
+  const response=await request(app,'/api/auth/change-password','POST',{currentPassword:TEST_PASSWORD,newPassword:'another-synthetic-password'});
+  assert.equal(response.statusCode,409);assert.equal(response.body.code,'ACCOUNT_ACCESS_CHANGED');
+  assert.equal(response.headers['Set-Cookie'],undefined);
+});
+test('an unchanged credential snapshot can still change its password normally',async()=>{
+  const response=await request(load({deviceLimit:null}),'/api/auth/change-password','POST',{currentPassword:TEST_PASSWORD,newPassword:'another-synthetic-password'});
+  assert.equal(response.statusCode,200);assert.match(response.headers['Set-Cookie'],/pa_session=/);
 });
 (async()=>{
   let failed=0;

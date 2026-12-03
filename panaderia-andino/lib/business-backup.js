@@ -100,6 +100,30 @@ async function createBackup(sql, businessId, options = {}) {
   return {ok: true, backup, download: {backupId: backup.id, chunked: true}};
 }
 
+// Each capture is atomic on its own. A failed business must not prevent the
+// remaining businesses from receiving their daily backup. Keep diagnostics
+// limited to known error codes, never SQL details or operational payloads.
+async function createDailyBackups(sql, businesses) {
+  const created = [], failed = [], loggingFailed = [];
+  for (const candidate of businesses) {
+    const businessId = requireId(candidate.id);
+    try {
+      const result = await createBackup(sql, businessId, {source: 'daily_cron'});
+      created.push({businessId, backup: result.backup});
+    } catch (error) {
+      const failure = {businessId, code: publicFailure(error)?.body.code || 'BACKUP_UNAVAILABLE'};
+      failed.push(failure);
+      try {
+        await sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
+          VALUES(${businessId}::uuid,'failed',NULL,${JSON.stringify({source: 'daily_cron', scope: 'operational', code: failure.code})}::jsonb)`;
+      } catch (_) {
+        loggingFailed.push(businessId);
+      }
+    }
+  }
+  return {created, failed, loggingFailed};
+}
+
 async function restoreBackup(sql, businessId, backupId) {
   const id = requireId(businessId);
   const selected = requireId(backupId);
@@ -136,4 +160,4 @@ async function getBackupChunk(sql, businessId, backupId, offset = 0) {
 }
 
 module.exports = {FORMAT, VERSION, MAX_PAYLOAD_BYTES, CHUNK_CHARACTERS, OPERATIONAL_TABLES,
-  BackupError, describePayload, publicFailure, listBackups, createBackup, restoreBackup, getBackupChunk};
+  BackupError, describePayload, publicFailure, listBackups, createBackup, createDailyBackups, restoreBackup, getBackupChunk};

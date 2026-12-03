@@ -10,6 +10,97 @@ const { test } = require('node:test');
 const root = path.resolve(process.env.MATTSYSTEM_UI_TEST_ROOT || path.join(__dirname, '..'));
 const html = fs.readFileSync(path.join(root, 'app.bundle.html'), 'utf8');
 
+test('un enlace de acceso se retira de la URL y evita restaurar otra sesión antes del canje', async () => {
+  const token='a'.repeat(43),url=new URL('https://qa.example.invalid/app.bundle.html?screen=login#acceso='+token);
+  const replaced=[],requests=[];
+  const context=vm.createContext({URL,URLSearchParams,
+    window:{location:{href:url.href,hash:url.hash}},
+    history:{replaceState:(state,title,value)=>replaced.push(value)},
+    api:async path=>{requests.push(path);throw new Error('No debe consultar otra sesión durante el canje.');}
+  });
+  vm.runInContext(sourceBetween(html,"  let activationToken = '';",'  let selectedBusinessId =')+'\nthis.inMemoryToken=accessToken;',context);
+  assert.equal(context.inMemoryToken,token);
+  assert.deepEqual(replaced,['/app.bundle.html?screen=login']);
+  vm.runInContext(sourceBetween(html,'  window.PanaderiaAuthReady = (async () => {','\n})();\n\n  </script>'),context);
+  assert.equal(await context.window.PanaderiaAuthReady,null);
+  assert.deepEqual(requests,[]);
+});
+
+test('el formulario de acceso valida ambas contraseñas y vuelve al login normal sin crear una sesión', async () => {
+  const handlers={},messages=[],requests=[];
+  let loginShown=0;
+  const button={disabled:false};
+  const element=()=>({value:'',focus(){this.focused=true;},addEventListener(type,handler){this[type]=handler;}});
+  const nodes=Object.fromEntries(['accessBackToLogin','accessPassword','accessPasswordConfirm','authEmail','authPassword'].map(id=>[id,element()]));
+  const form={addEventListener:(type,handler)=>{handlers[type]=handler;},querySelector:()=>button};
+  nodes.accessPasswordForm=form;
+  const context=vm.createContext({accessToken:'b'.repeat(43),gate:{classList:{remove(){}}},content:{innerHTML:''},
+    document:{body:{classList:{add(){}}},documentElement:{classList:{add(){}}},getElementById:id=>nodes[id]},
+    window:{PanaderiaAuth:{user:{id:'previous-session'}}},
+    showMessage:(...values)=>messages.push(values),showLogin:()=>{loginShown++;},
+    api:async(path,options)=>{requests.push({path,body:JSON.parse(options.body)});return {ok:true,email:'new-user@example.invalid'};}
+  });
+  vm.runInContext(sourceBetween(html,'  function showAccessPassword() {','\n  function showRecovery() {')+'\nthis.show=showAccessPassword;',context);
+  context.show();
+  nodes.accessPassword.value='valid-personal-password';nodes.accessPasswordConfirm.value='different-personal-password';
+  await handlers.submit({preventDefault(){},currentTarget:form});
+  assert.equal(requests.length,0);assert.match(messages.at(-1)[0],/no coinciden/);
+  nodes.accessPassword.value='short';nodes.accessPasswordConfirm.value='short';
+  await handlers.submit({preventDefault(){},currentTarget:form});
+  assert.equal(requests.length,0);assert.match(messages.at(-1)[0],/12 y 200/);
+  nodes.accessPassword.value='valid-personal-password';nodes.accessPasswordConfirm.value='valid-personal-password';
+  await handlers.submit({preventDefault(){},currentTarget:form});
+  assert.deepEqual(requests,[{path:'/api/auth/access-link',body:{token:'b'.repeat(43),password:'valid-personal-password'}}]);
+  assert.equal(context.accessToken,'');assert.equal(context.window.PanaderiaAuth.user,null);
+  assert.equal(loginShown,1);assert.equal(nodes.authEmail.value,'new-user@example.invalid');assert.equal(nodes.authPassword.focused,true);
+  assert.equal(messages.at(-1)[1],true,'La confirmación de contraseña guardada debe mostrarse como éxito.');
+});
+
+test('el diálogo de invitación solo copia por acción del usuario y elimina el enlace al cerrarse', async () => {
+  const source=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
+  const nodes={},events={},copies=[],alerts=[];
+  const node=selector=>nodes[selector]||(nodes[selector]={textContent:'',value:'',addEventListener(type,handler){this[type]=handler;},focus(){},select(){}});
+  const dialog={style:{},innerHTML:'',setAttribute(){},addEventListener:(type,handler)=>{events[type]=handler;},
+    showModal(){this.open=true;},close(){events.close();},remove(){this.removed=true;}};
+  let appended=0;
+  const context=vm.createContext({URL,Date,$:selector=>node(selector),
+    document:{createElement:()=>dialog,body:{appendChild:()=>{appended++;}}},
+    window:{location:{origin:'https://qa.example.invalid'},alert:value=>alerts.push(value)},
+    navigator:{clipboard:{writeText:async value=>copies.push(value)}},
+    fetch:()=>{throw new Error('Mostrar una invitación no debe enviar mensajes.');}
+  });
+  vm.runInContext(sourceBetween(source,'  function showAccessLink(','  window.MattsystemAccessLinks =')+'\nthis.show=showAccessLink;',context);
+  context.show({path:'https://untrusted.example/#acceso='+'c'.repeat(43)});
+  assert.equal(appended,0);assert.equal(alerts.length,1,'El diálogo no debe aceptar enlaces de un origen distinto.');
+  const linkPath='/app.bundle.html#acceso='+'c'.repeat(43);
+  context.show({path:linkPath,kind:'invitation',expiresAt:'2030-01-02T00:00:00Z'},{name:'<b>Nombre literal</b>',email:'invite@example.invalid'});
+  assert.equal(appended,1);assert.equal(dialog.open,true);assert.deepEqual(copies,[]);
+  assert.equal(nodes['#userAccessLinkValue'].value,'https://qa.example.invalid'+linkPath);
+  assert.equal(nodes['[data-access-account]'].textContent,'<b>Nombre literal</b> · invite@example.invalid');
+  await nodes['[data-access-copy]'].click();
+  assert.deepEqual(copies,['https://qa.example.invalid'+linkPath]);
+  nodes['[data-access-close]'].click();
+  assert.equal(nodes['#userAccessLinkValue'].value,'');assert.equal(dialog.removed,true);
+});
+
+test('una invitación creada desde Plataforma se muestra aunque falle la actualización de la lista', async () => {
+  const order=[],notices=[];
+  const submit={disabled:false},link={path:'/app.bundle.html#acceso='+'d'.repeat(43),kind:'invitation',expiresAt:'2030-01-02T00:00:00Z'};
+  const inputs={'#simpleForm':{querySelector:()=>submit},'#simpleBusiness':{value:'synthetic-business'},
+    '#simpleEmail':{value:'owner@example.invalid'},'#simpleRole':{value:'admin'}};
+  const context=vm.createContext({simpleModalMode:'user',name:'QA owner',$:selector=>inputs[selector],
+    simpleModal:{hide:()=>order.push('hide')},notify:message=>notices.push(message),
+    refreshCloudUsers:async()=>{order.push('refresh');throw new Error('Synthetic list failure');},
+    window:{PanaderiaAuth:{api:async()=>{order.push('post');return {accessLink:link};}},
+      MattsystemAccessLinks:{show:(value,account)=>{assert.equal(value,link);assert.equal(account.email,'owner@example.invalid');order.push('show');}}}
+  });
+  const branch=sourceBetween(html,"    } else if (simpleModalMode === 'user') {","    saveState(); simpleModal.hide(); renderSettings(); notify('Información agregada correctamente.');");
+  vm.runInContext('this.submit = async function(){ if(false){\n'+branch+'\n};',context);
+  await context.submit();
+  assert.deepEqual(order,['post','hide','show','refresh']);
+  assert.equal(submit.disabled,false);assert.match(notices[0],/invitación fue creada/);
+});
+
 function sourceBetween(source, start, end) {
   const first = source.indexOf(start);
   const last = source.indexOf(end, first);

@@ -15,6 +15,11 @@ const requiredFiles = [
   'admin-nav.js',
   'employee-access.js',
   'erp-modules.js',
+  'business-expenses.js',
+  'business-improvements.js',
+  'lib/business-backup.js',
+  'lib/business-expenses.js',
+  'lib/user-access-links.js',
   'migrations/009_optional_receivables_addon.sql',
   'migrations/013_receivables_idempotency.sql',
   'migrations/014_expand_industry_templates.sql',
@@ -46,6 +51,10 @@ const requiredFiles = [
   'migrations/058_business_additional_charges.sql',
   'migrations/060_owner_only_employee_management.sql',
   'migrations/061_platform_admin_only_license_updates.sql',
+  'migrations/063_operational_business_backups.sql',
+  'migrations/064_app_state_bigint.sql',
+  'migrations/065_employee_license_limit_rls.sql',
+  'migrations/066_user_access_links.sql',
   'manifest.webmanifest',
   'vercel.json',
   'sw.js'
@@ -56,7 +65,7 @@ for (const relative of requiredFiles) {
   if (!fs.existsSync(absolute)) throw new Error('Falta el archivo requerido: ' + relative);
 }
 
-for (const relative of ['api/[...path].js','api/business/receivables.js','api/admin/business-addons.js','admin-nav.js','employee-access.js','erp-modules.js','operations-tools.js','business-improvements.js']) {
+for (const relative of ['api/[...path].js','api/business/receivables.js','api/admin/business-addons.js','admin-nav.js','employee-access.js','erp-modules.js','operations-tools.js','business-improvements.js','business-expenses.js','lib/business-backup.js','lib/business-expenses.js','lib/user-access-links.js']) {
   const absolute = path.join(root, relative);
   new vm.Script(fs.readFileSync(absolute, 'utf8'), { filename: absolute });
 }
@@ -73,7 +82,7 @@ const operationsToolsSource = fs.readFileSync(path.join(root, 'operations-tools.
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!html.includes('<script src="/operations-tools.js?v=2" defer></script>') ||
     !serviceWorkerSource.includes("'/operations-tools.js?v=2'") ||
-    !serviceWorkerSource.includes("mattsystem-pwa-v50")) {
+    !serviceWorkerSource.includes("mattsystem-pwa-v51")) {
   throw new Error('Las herramientas del negocio deben cargarse y quedar disponibles en la caché PWA sin conexión.');
 }
 for (const marker of ["task_create","task_status","attachment_add","import_rows","mattsystem_tools_cache_v2:","mattsystem-offline-tools","addEventListener('online',syncQueue)","nav.hidden=!currentUser","scopeKey:scope","idb.all(scope)","xlsx-0.20.3","file.size>5*1024*1024","window.PanaderiaAuth?window.PanaderiaAuth.user:currentUser","cache=emptyCache();throw error","canViewAttachments()","canAddAttachment()","importTargets()"]) {
@@ -149,9 +158,10 @@ if (!apiSource.includes('device_limit,modules,module_prices FROM app_license_pla
     !apiSource.includes('planModulePrices[module.module_key]')) {
   throw new Error('La emisión de licencias debe calcular los módulos extra con los precios definidos para ese plan.');
 }
-if (!apiSource.includes('device_limit,modules,module_prices FROM app_license_plan_settings') ||
-    !apiSource.includes('planRows[0].device_limit') ||
-    apiSource.includes("SELECT device_limit FROM app_license_settings WHERE setting_key='default'")) {
+const commercialLicenseSource=apiSource.slice(apiSource.indexOf("if(path==='/api/admin/licenses')"),apiSource.indexOf("if(path==='/api/admin/license-payments')"));
+if (!commercialLicenseSource.includes('device_limit,modules,module_prices FROM app_license_plan_settings') ||
+    !commercialLicenseSource.includes('planRows[0].device_limit') ||
+    commercialLicenseSource.includes("SELECT device_limit FROM app_license_settings WHERE setting_key='default'")) {
   throw new Error('La emisión de licencias debe heredar el límite de dispositivos del plan seleccionado; NULL representa ilimitado.');
 }
 if (!apiSource.includes('ROW_NUMBER() OVER(ORDER BY last_seen_at DESC,first_seen_at ASC,id ASC)') ||
@@ -489,7 +499,7 @@ for (const marker of [
 }
 if (!pushServiceWorkerSource.includes('const APP_SHELL_PATHS = new Set(') ||
     !pushServiceWorkerSource.includes('if (APP_SHELL_PATHS.has(url.pathname))') ||
-    !pushServiceWorkerSource.includes("mattsystem-pwa-v50")) {
+    !pushServiceWorkerSource.includes("mattsystem-pwa-v51")) {
   throw new Error('La caché PWA debe reconocer recursos con parámetros de consulta y renovar su versión.');
 }
 

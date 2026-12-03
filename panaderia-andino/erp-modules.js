@@ -223,7 +223,9 @@
     const open=(data.sessions||[]).find(s=>s.status==='open');
     const sessions=(data.sessions||[]).map(s=>'<tr><td>'+new Date(s.opened_at).toLocaleString('es-PY')+'</td><td>'+money(s.opening_amount)+'</td><td>'+esc(s.status)+'</td><td>'+money(s.expected_amount)+'</td><td>'+(s.status==='open'&&allowed('cash.close')?'<button class="btn btn-sm btn-outline-warning" data-erp-close-cash="'+esc(s.id)+'">Cerrar caja</button>':'—')+'</td></tr>');
     const movements=(data.movements||[]).map(m=>'<tr><td>'+new Date(m.created_at).toLocaleString('es-PY')+'</td><td>'+esc(m.movement_type)+'</td><td>'+esc(m.description)+'</td><td>'+esc(m.category)+'</td><td>'+money(m.amount)+'</td></tr>');
-    return (!open&&allowed('cash.open')?'<article class="panel settings-card"><h3>Abrir caja</h3><form data-erp-form="cash-open" class="row g-3">'+formField('Importe inicial','openingAmount','number','0','min="0" step="1"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Abrir caja</button></div></form></article>':'')+(open&&allowed('cash.manage')?'<article class="panel settings-card"><h3>Registrar movimiento de caja</h3><p class="text-muted">Caja abierta · fondo inicial '+money(open.opening_amount)+'</p><form data-erp-form="cash" class="row g-3"><div class="col-md-4"><label class="form-label">Tipo</label><select class="form-select" name="movementType"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></div>'+formField('Categoría','category','text','Varios','required')+formField('Descripción','description','text','','required')+formField('Importe','amount','number','0','min="0.01" step="1" required')+formField('Método de pago','paymentMethod','text','Efectivo')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Registrar movimiento</button></div></form></article>':'')+'<article class="panel settings-card mt-3"><h3>Sesiones de caja</h3>'+table(['APERTURA','FONDO INICIAL','ESTADO','SALDO ESPERADO','ACCIÓN'],sessions)+'</article><article class="panel settings-card mt-3"><h3>Movimientos recientes</h3>'+table(['FECHA','TIPO','DESCRIPCIÓN','CATEGORÍA','IMPORTE'],movements)+'</article>';
+    const expenses=(data.expenses||[]).map(e=>'<tr><td>'+esc(String(e.paid_at||e.created_at||'').slice(0,10))+'</td><td>'+esc(e.description)+'</td><td>'+esc(e.category)+'</td><td>'+esc(e.payment_method||'—')+'</td><td>'+esc(e.cash_mode==='current'?'Caja del registro':e.cash_mode==='historical'?'Histórico sin caja':e.cash_mode==='none'?'Sin salida de efectivo':'Registro anterior')+'</td><td>'+money(e.amount)+'</td></tr>');
+    const expenseHistory='<article class="panel settings-card mt-3"><h3>Gastos de esta sucursal</h3><p class="small text-muted">Incluye todos los medios de pago. Informes usa la fecha contable; el efectivo histórico no modifica ninguna caja. Se muestran los últimos 1.000 gastos registrados.</p>'+table(['FECHA CONTABLE','CONCEPTO','CATEGORÍA','PAGO','EFECTIVO','IMPORTE'],expenses)+'</article>';
+    return (!open&&allowed('cash.open')?'<article class="panel settings-card"><h3>Abrir caja</h3><form data-erp-form="cash-open" class="row g-3">'+formField('Importe inicial','openingAmount','number','0','min="0" step="1"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Abrir caja</button></div></form></article>':'')+(open&&allowed('cash.manage')?'<article class="panel settings-card"><h3>Registrar movimiento de caja</h3><p class="text-muted">Caja abierta · fondo inicial '+money(open.opening_amount)+'</p><form data-erp-form="cash" class="row g-3"><div class="col-md-4"><label class="form-label">Tipo</label><select class="form-select" name="movementType"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></div>'+formField('Categoría','category','text','Varios','required')+formField('Descripción','description','text','','required')+formField('Importe','amount','number','0','min="0.01" step="1" required')+formField('Método de pago','paymentMethod','text','Efectivo')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Registrar movimiento</button></div></form></article>':'')+expenseHistory+'<article class="panel settings-card mt-3"><h3>Sesiones de caja</h3>'+table(['APERTURA','FONDO INICIAL','ESTADO','SALDO ESPERADO','ACCIÓN'],sessions)+'</article><article class="panel settings-card mt-3"><h3>Movimientos recientes</h3>'+table(['FECHA','TIPO','DESCRIPCIÓN','CATEGORÍA','IMPORTE'],movements)+'</article>';
   }
   function renderReports(data){
     const canExport=allowed('reports.export');
@@ -309,7 +311,15 @@
     receivablesEnabled=false;
     if(user){
       try{
-        const result=await api('branches');branchChoices=result.branches||[];
+        let result;
+        try{result=await api('branches');}
+        catch(error){
+          // Single-branch cash operation does not require contracting branch
+          // administration. Cash exposes only the already-authorized context.
+          if(!canModule('cash'))throw error;
+          result=await window.PanaderiaAuth.api('/api/business/erp?module=cash');
+        }
+        branchChoices=result.branches||[];
         if(!branchChoices.some(b=>String(b.id)===String(activeBranchId)))activeBranchId=String(result.activeBranchId||branchChoices[0]?.id||'');
         const select=$('#erpBranchSelect');
         if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('')+(manager()?'<option value="all">Todas las sucursales · Consolidado</option>':'');select.value=activeBranchId;select.hidden=branchChoices.length<2&&!manager();}
@@ -530,6 +540,12 @@
   document.addEventListener('submit',submitForm);
   document.addEventListener('click',clickAction);
   window.addEventListener('panaderia:authenticated',event=>activate(event.detail||user()));
+  window.addEventListener('panaderia:expenses-saved',event=>{
+    const scope=event.detail||{},businessId=String(window.PanaderiaAuth?.selectedBusinessId||user()?.businessId||'');
+    if(scope.userId!==String(user()?.id||'')||scope.businessId!==businessId||scope.branchId!==activeBranchId)return;
+    delete cache.cash;delete cache.reports;
+    if(['cash','reports'].includes(currentModule))loadModule(currentModule);
+  });
   window.addEventListener('panaderia:open-erp-module',event=>{
     const module=String(event.detail?.module||'');
     if(!labels[module]||!canModule(module))return;

@@ -30,6 +30,8 @@ El sobre contiene formato, versión, negocio, fecha, alcance, huella de esquema 
 
 El límite de cada respaldo almacenado es **25 MiB**. Al crear una copia se conservan las 14 más recientes del negocio; el cron también aplica su política existente de antigüedad. La copia previa creada por una restauración no se depura dentro de esa misma operación.
 
+El proceso diario trata cada negocio por separado: si una captura falla, registra un código de error y continúa con los demás negocios. Solo depura por antigüedad las copias de los negocios que recibieron un respaldo nuevo en esa ejecución; conserva las copias anteriores de los negocios que fallaron. El resumen y el diagnóstico diario indican el número de capturas correctas y fallidas. Si hubo algún fallo, la respuesta del cron es HTTP 500 con los recuentos; no declara una ejecución completa como exitosa.
+
 ## Restauración
 
 `app_restore_operational_backup` realiza lo siguiente dentro de una única llamada SQL y transacción:

@@ -87,6 +87,7 @@ function init(){if(mount())return;const observer=new MutationObserver(()=>{if(mo
 document.addEventListener('DOMContentLoaded',init);
 document.addEventListener('change',event=>{if(event.target?.id==='erpBranchSelect')load();});
 window.addEventListener('panaderia:branch-changed',load);
+window.addEventListener('panaderia:expenses-saved',event=>{const scope=event.detail||{};if([scope.userId,scope.businessId,scope.branchId].join('|')===contextKey())load();});
 window.addEventListener('panaderia:authenticated',()=>{loadVersion++;init();});
 window.addEventListener('panaderia:business-addons-ready',load);
 window.addEventListener('hashchange',()=>{if(location.hash==='#erp')load();});

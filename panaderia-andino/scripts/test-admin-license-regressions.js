@@ -91,7 +91,7 @@ function load(options = {}) {
       addonWrites.push({...addonState});
       return [{...addonState}];
     }
-    if (text.includes('WITH license_created AS')) {
+    if (text.includes('license_created AS (')) {
       const fields=query.sql.match(/SELECT license_created\.business_id,addon\.module_key,\s*(TRUE|FALSE|\$\d+(?:::boolean)?),\s*(TRUE|FALSE|\$\d+(?:::boolean)?),CASE WHEN\s*(TRUE|FALSE|\$\d+(?:::boolean)?)/i);
       assert.ok(fields,'synthetic SQL adapter must observe the actual addon values');
       const boolean=expression=>/^true$/i.test(expression)?true:/^false$/i.test(expression)?false:query.values[Number(expression.match(/\$(\d+)/)[1])-1];
@@ -113,7 +113,8 @@ function load(options = {}) {
         addonState={...addonState,...addon};
         addonWrites.push(addon);
       }
-      return [{...license,status:query.values[4],modules:['dashboard','products','branches']}];
+      const saved={...license,status:addon.status==='active'?'active':'pending',modules:['dashboard','products','branches']};
+      return text.includes('WITH commercial_context AS')?[{active:true,available:true,has_configuration:true,other_active:false,trial_exists:false,license:saved}]:[saved];
     }
     // Historical handler fixture: it changed the license before checking configuration.
     if (text.includes('WITH renewed AS')) return [{...license,payment_recorded:activation.payment_recorded}];

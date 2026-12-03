@@ -32,6 +32,44 @@
     if (!window.PanaderiaAuth?.api) throw new Error('La sesión todavía no está lista.');
     return window.PanaderiaAuth.api(path, options || {});
   }
+  function showAccessLink(link, account = {}) {
+    if (!link || !/^\/app\.bundle\.html#acceso=[A-Za-z0-9_-]{43}$/.test(link.path || '')) {
+      window.alert('La cuenta quedó registrada. Generá un nuevo enlace desde la lista de usuarios.');
+      return;
+    }
+    const dialog = document.createElement('dialog');
+    dialog.className = 'border-0 rounded-4 shadow p-4';
+    dialog.style.cssText = 'width:min(560px,calc(100vw - 32px));max-height:90vh;overflow:auto';
+    dialog.setAttribute('aria-labelledby', 'userAccessLinkTitle');
+    dialog.innerHTML = '<h2 class="h4 mb-3" id="userAccessLinkTitle"></h2><p data-access-account></p>' +
+      '<p>Copiá el enlace y compartilo directamente con esta persona. Cada usuario elige su propia contraseña; no se envía un correo automáticamente.</p>' +
+      '<p class="small text-muted" data-access-expiry></p><label class="form-label" for="userAccessLinkValue">Enlace privado de un solo uso</label>' +
+      '<textarea class="form-control mb-2" id="userAccessLinkValue" rows="3" readonly spellcheck="false" autocomplete="off"></textarea>' +
+      '<p class="small text-muted">Se muestra solo ahora. Al generar otro, el anterior queda revocado.</p>' +
+      '<div class="small mb-3" data-access-copy-status role="status"></div><div class="d-flex justify-content-end gap-2"><button type="button" class="btn btn-outline-secondary" data-access-close>Cerrar</button><button type="button" class="btn btn-bakery" data-access-copy>Copiar enlace</button></div>';
+    $('#userAccessLinkTitle', dialog).textContent = link.kind === 'invitation' ? 'Invitación creada' : 'Recuperación de acceso';
+    $('[data-access-account]', dialog).textContent = [account.name, account.email].filter(Boolean).join(' · ');
+    const expiration = new Date(link.expiresAt);
+    $('[data-access-expiry]', dialog).textContent = 'Vence: ' + expiration.toLocaleString('es-PY') +
+      (link.kind === 'invitation' ? '. La cuenta pendiente reserva un cupo hasta que el Dueño la dé de baja.' : '. Al guardar la contraseña se cerrarán las sesiones anteriores.');
+    const value = $('#userAccessLinkValue', dialog);
+    value.value = new URL(link.path, window.location.origin).href;
+    $('[data-access-copy]', dialog).addEventListener('click', async () => {
+      const status = $('[data-access-copy-status]', dialog);
+      try {
+        await navigator.clipboard.writeText(value.value);
+        status.textContent = 'Enlace copiado. Compartilo únicamente con la persona indicada.';
+      } catch (_) {
+        value.focus(); value.select();
+        status.textContent = 'El navegador no permitió copiarlo automáticamente. Usá Copiar o Ctrl+C sobre el texto seleccionado.';
+      }
+    });
+    $('[data-access-close]', dialog).addEventListener('click', () => dialog.close());
+    dialog.addEventListener('close', () => { value.value = ''; dialog.remove(); }, { once: true });
+    document.body.appendChild(dialog);
+    dialog.showModal();
+  }
+  window.MattsystemAccessLinks = { show: showAccessLink };
   function permissionMarkup(permissions, prefix, readOnly = false) {
     return groups.map(group => {
       const items = group.items.map(([key, label]) => {
@@ -78,11 +116,20 @@
       const roleLabel = employee.role === 'supervisor' ? 'Supervisor' : 'Empleado';
       const canEdit = isOwner === true;
       const canOffboard = employee.role === 'employee' || isOwner;
+      const setupPending = employee.password_setup_pending === true;
+      const linkExpiry = employee.access_link_expires_at ? new Date(employee.access_link_expires_at) : null;
+      const linkLive = linkExpiry && linkExpiry.getTime() > Date.now();
+      const linkStatus = canEdit && active ? (linkExpiry
+        ? '<div class="small text-muted mt-2">' + (linkLive ? 'Enlace vigente hasta ' : 'El enlace venció el ') + escapeHtml(linkExpiry.toLocaleString('es-PY')) + '.</div>'
+        : (setupPending ? '<div class="small text-muted mt-2">Sin enlace vigente. Generá una invitación nueva.</div>' : '')) : '';
+      const accessActions = canEdit && active
+        ? '<button class="btn btn-sm btn-outline-primary" type="button" data-employee-access="issue_access_link">' + (setupPending ? 'Nueva invitación' : 'Recuperar acceso') + '</button>' +
+          (linkLive ? '<button class="btn btn-sm btn-outline-secondary" type="button" data-employee-access="revoke_access_links">Revocar enlace</button>' : '') : '';
       return '<article class="border rounded-3 p-3 mb-3" data-business-employee="' + escapeHtml(employee.id) + '">' +
         '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><strong>' + escapeHtml(employee.name) +
         '</strong><div class="small text-muted">' + escapeHtml(employee.email) + ' · ' + roleLabel + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
-        '<span class="badge ' + (active ? 'bg-success' : 'bg-secondary') + '">' + (active ? 'Activa' : 'Baja registrada') + '</span>' +
-        (canOffboard ? action : '') + '</div></div><div class="row g-2 mt-2">' +
+        '<span class="badge ' + (active ? (setupPending ? 'bg-warning text-dark' : 'bg-success') : 'bg-secondary') + '">' + (active ? (setupPending ? 'Invitación pendiente · cupo reservado' : 'Activa') : 'Baja registrada') + '</span>' +
+        accessActions + (canOffboard ? action : '') + '</div></div>' + linkStatus + '<div class="row g-2 mt-2">' +
         permissionMarkup(employee.permissions || {}, 'employee-' + employee.id, !canEdit) +
         '</div>' + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
     }).join('');
@@ -123,7 +170,7 @@
       const active = Number(limits.activeEmployees || 0);
       const remaining = limits.remaining == null ? 'sin límite fijo' : String(limits.remaining);
       const summary = $('#businessEmployeeLimit');
-      if (summary) summary.textContent = 'Plan ' + (limits.plan || 'actual') + ' · ' + active + ' usuarios activos (supervisores y empleados) · límite ' + limitText + ' · disponibles ' + remaining + '.';
+      if (summary) summary.textContent = 'Plan ' + (limits.plan || 'actual') + ' · ' + active + ' cupos ocupados (supervisores y empleados, incluidas invitaciones pendientes) · límite ' + limitText + ' · disponibles ' + remaining + '.';
       renderAccounts(employees, authUser()?.role === 'admin', events);
       renderOffboardingEvents(events);
     } catch (error) {
@@ -150,21 +197,20 @@
     const button = $('#businessEmployeeCreateButton');
     const name = $('#businessEmployeeName')?.value.trim() || '';
     const email = $('#businessEmployeeEmail')?.value.trim() || '';
-    const password = $('#businessEmployeePassword')?.value || '';
     const role = $('#businessEmployeeRole')?.value === 'supervisor' ? 'supervisor' : 'employee';
-    if (!name || !email || password.length < 12) {
-      window.alert('Completá nombre, correo y una contraseña de al menos 12 caracteres.');
+    if (!name || !email || !$('#businessEmployeeEmail')?.checkValidity()) {
+      window.alert('Completá nombre y correo de acceso válido.');
       return;
     }
     if (button) button.disabled = true;
     try {
       const permissions = readPermissions($('#businessEmployeeCreatePermissions'));
-      await api('/api/business/users', { method: 'POST', body: JSON.stringify({ name, email, password, role, permissions }) });
+      const result = await api('/api/business/users', { method: 'POST', body: JSON.stringify({ name, email, delivery: 'link', role, permissions }) });
       form.reset();
       $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
       initializeCreatePermissions();
       await loadEmployees();
-      window.alert(role === 'supervisor' ? 'Cuenta de Supervisor creada. Solo tendrá los permisos que seleccionaste.' : 'Cuenta de empleado creada. Puede iniciar sesión con su correo y contraseña.');
+      showAccessLink(result.accessLink, { name, email });
     } catch (error) {
       window.alert(error.message || 'No se pudo crear la cuenta.');
     } finally {
@@ -178,8 +224,20 @@
     const id = card.dataset.businessEmployee;
     const offboard = event.target.closest('[data-employee-offboarding]');
     const save = event.target.closest('[data-save-business-employee-permissions]');
+    const access = event.target.closest('[data-employee-access]');
     try {
-      if (offboard) {
+      if (access) {
+        if (!isOwner()) return;
+        const action = access.dataset.employeeAccess;
+        if (!window.confirm(action === 'revoke_access_links'
+          ? '¿Revocar el enlace pendiente? La cuenta conservará su estado y su cupo.'
+          : '¿Generar un enlace privado de acceso? Cualquier enlace anterior de esta cuenta dejará de funcionar.')) return;
+        access.disabled = true;
+        const result = await api('/api/business/users', { method: 'PATCH', body: JSON.stringify({ id, action }) });
+        if (result.accessLink) showAccessLink(result.accessLink, { name: card.querySelector('strong')?.textContent || 'Usuario' });
+        else window.alert('Enlace revocado.');
+        await loadEmployees();
+      } else if (offboard) {
         offboard.disabled = true;
         const action = offboard.dataset.employeeOffboarding;
         if (action === 'reactivate') {
@@ -215,6 +273,7 @@
     } finally {
       if (offboard) offboard.disabled = false;
       if (save) save.disabled = false;
+      if (access) access.disabled = false;
     }
   }
   function activate(user) {
@@ -238,7 +297,7 @@
   });
   document.addEventListener('click', event => {
     if (event.target.closest('#refreshBusinessEmployees')) loadEmployees();
-    if (event.target.closest('[data-employee-offboarding],[data-save-business-employee-permissions]')) handleAccountAction(event);
+    if (event.target.closest('[data-employee-offboarding],[data-save-business-employee-permissions],[data-employee-access]')) handleAccountAction(event);
   });
   window.addEventListener('panaderia:authenticated', event => activate(event.detail || authUser()));
   window.addEventListener('panaderia:pagenavigate', event => {

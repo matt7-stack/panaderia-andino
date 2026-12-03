@@ -1,0 +1,73 @@
+#!/usr/bin/env node
+'use strict';
+
+// Real Chromium UI test with an intercepted synthetic page and mocked API.
+// It uses neither credentials nor a live server/database.
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const {chromium}=require('playwright');
+const BUSINESS='10000000-0000-4000-8000-000000000001',BRANCH='20000000-0000-4000-8000-000000000001',OTHER='20000000-0000-4000-8000-000000000002';
+const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+const begin=html.indexOf('  window.PanaderiaExpenseProtocol=1;'),end=html.indexOf("  $('#movementSearch')",begin);
+assert(begin>0&&end>begin);
+const bridge=html.slice(begin,end),form=fs.readFileSync(path.join(root,'business-expenses.js'),'utf8');
+
+async function main(){
+  const executable=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH;
+  const browser=await chromium.launch({headless:true,...(executable?{executablePath:executable}:{}),args:['--no-sandbox']});
+  const passed=[],page=await browser.newPage();
+  const record=label=>{passed.push(label);process.stdout.write('PASS '+label+'\n');};
+  try{
+    await page.route('**/*',route=>route.fulfill({contentType:'text/html',body:`<!doctype html><html><body><section id="page-erp"><div class="page-heading">Gastos</div><select id="erpBranchSelect"><option value="${BRANCH}">Sucursal A</option><option value="${OTHER}">Sucursal B</option><option value="all">Consolidado</option></select></section></body></html>`}));
+    await page.addInitScript(({business,bridge,form})=>{
+      window.$=selector=>document.querySelector(selector);
+      window.PanaderiaAuth={user:{id:'30000000-0000-4000-8000-000000000001',businessId:business,role:'admin',businessConfig:{modules:['cash','reports']},permissions:{}},api:async(endpoint,options)=>{
+        const payload=JSON.parse(options.body),requests=JSON.parse(sessionStorage.getItem('qa_requests')||'[]');requests.push({endpoint,headers:options.headers,payload});sessionStorage.setItem('qa_requests',JSON.stringify(requests));
+        const mode=sessionStorage.getItem('qa_mode')||'ok';
+        if(mode==='closed')throw Object.assign(new Error('Caja cerrada'),{status:409,code:'EXPENSE_CASH_CLOSED'});
+        const complete=()=>{
+          const ledger=JSON.parse(sessionStorage.getItem('qa_ledger')||'{}'),replayed=!!ledger[payload.requestId];
+          const receipt=ledger[payload.requestId]||{requestId:payload.requestId,branchId:payload.branchId,saved:payload.items.length,cashMovements:payload.items.filter(item=>item.payment==='Efectivo'&&item.cashMode==='current').length,historicalCashExpenses:payload.items.filter(item=>item.payment==='Efectivo'&&item.cashMode==='historical').length};
+          ledger[payload.requestId]=receipt;sessionStorage.setItem('qa_ledger',JSON.stringify(ledger));return {...receipt,replayed};
+        };
+        if(mode==='hold')return new Promise(resolve=>{window.qaResolve=()=>resolve(complete());});
+        const result=complete();if(mode==='uncertain')throw new Error('Respuesta perdida después del registro');return result;
+      }};
+      (0,eval)(bridge);(0,eval)(form);
+    },{business:BUSINESS,bridge,form});
+    await page.goto('https://expense-qa.invalid/');
+    await page.locator('#bulkExpenseForm').waitFor();
+    assert.equal(await page.locator('.bulk-expense-row').count(),1);assert(await page.locator('#bulkExpenseScope').textContent().then(text=>text.includes('Sucursal A')));record('missing expense panel is mounted and scoped to selected branch');
+    await page.locator('[data-expense-description]').fill('Harina prueba');await page.locator('[data-expense-amount]').fill('100');
+    await page.evaluate(()=>sessionStorage.setItem('qa_mode','uncertain'));
+    await page.locator('#saveBulkExpenses').click();await page.getByRole('button',{name:'Comprobar y reintentar la misma carga'}).waitFor();
+    assert(await page.locator('[data-expense-description]').isDisabled());record('uncertain response preserves request and locks editing');
+    const requestId=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa_requests'))[0].payload.requestId);
+    await page.reload();await page.getByRole('button',{name:'Comprobar y reintentar la misma carga'}).waitFor();
+    assert.equal(await page.locator('[data-expense-description]').inputValue(),'Harina prueba');assert(await page.locator('[data-expense-description]').isDisabled());record('pending request survives a real reload in the same tab');
+    await page.evaluate(()=>sessionStorage.setItem('qa_mode','ok'));await page.locator('#saveBulkExpenses').click();await page.getByText(/Carga ya confirmada: 1 gastos/).waitFor();
+    const replayState=await page.evaluate(()=>({requests:JSON.parse(sessionStorage.getItem('qa_requests')),ledger:JSON.parse(sessionStorage.getItem('qa_ledger')),pending:Object.keys(sessionStorage).filter(key=>key.startsWith('mattsystem-expense-pending-v1:'))}));
+    assert.equal(replayState.requests.length,2);assert(replayState.requests.every(request=>request.payload.requestId===requestId));assert.equal(Object.keys(replayState.ledger).length,1);assert.equal(replayState.pending.length,0);record('retry after reload returns one receipt with unchanged request UUID');
+    assert.equal(await page.locator('[data-expense-description]').inputValue(),'');assert(!(await page.locator('[data-expense-description]').isDisabled()));record('confirmed success clears the form only after server acknowledgement');
+    await page.locator('[data-expense-description]').fill('Gasto rechazado');await page.locator('[data-expense-amount]').fill('20');await page.evaluate(()=>sessionStorage.setItem('qa_mode','closed'));await page.locator('#saveBulkExpenses').click();await page.getByText('Caja cerrada',{exact:true}).waitFor();
+    assert(!(await page.locator('[data-expense-description]').isDisabled()));assert.equal(await page.locator('[data-expense-description]').inputValue(),'Gasto rechazado');record('definite server rejection unlocks correction without clearing rows');
+    await page.locator('[data-expense-payment]').selectOption('Transferencia');assert(await page.locator('[data-expense-cash-mode]').isDisabled());record('noncash payment disables physical cash treatment');
+    await page.locator('[data-expense-payment]').selectOption('Efectivo');await page.locator('[data-expense-cash-mode]').selectOption('historical');await page.locator('[data-expense-date]').fill('2025-01-15');
+    await page.evaluate(()=>sessionStorage.setItem('qa_mode','ok'));await page.locator('#saveBulkExpenses').click();await page.getByText(/0 salidas de la caja actual y 1 gastos históricos/).waitFor();record('explicit historical mode is sent and described without cash outflow');
+    await page.locator('[data-expense-description]').fill('Solicitud en curso A');await page.locator('[data-expense-amount]').fill('50');await page.evaluate(()=>sessionStorage.setItem('qa_mode','hold'));await page.locator('#saveBulkExpenses').click();
+    await page.waitForFunction(()=>typeof window.qaResolve==='function');
+    const beforeDouble=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa_requests')).length);
+    await page.locator('#bulkExpenseForm').evaluate(form=>form.requestSubmit());
+    assert.equal(await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa_requests')).length),beforeDouble);record('second submit while saving makes no duplicate API request');
+    await page.locator('#erpBranchSelect').selectOption(OTHER);assert.equal(await page.locator('[data-expense-description]').inputValue(),'');assert(await page.locator('#saveBulkExpenses').isDisabled());
+    await page.evaluate(()=>window.qaResolve());await page.waitForFunction(()=>!document.querySelector('#saveBulkExpenses').disabled);
+    assert.equal(await page.locator('[data-expense-description]').inputValue(),'');assert.equal(await page.locator('.bulk-expense-result').count(),0);record('late success from branch A never clears or reports success in branch B');
+    const sent=await page.evaluate(()=>JSON.parse(sessionStorage.getItem('qa_requests')).at(-1));assert.equal(sent.payload.branchId,BRANCH);assert.equal(sent.headers['x-business-id'],BUSINESS);record('in-flight request keeps its original business and branch');
+    await page.locator('[data-expense-description]').fill('Borrador B');await page.locator('[data-expense-amount]').fill('60');await page.locator('#erpBranchSelect').selectOption(BRANCH);assert.equal(await page.locator('[data-expense-description]').inputValue(),'');await page.locator('#erpBranchSelect').selectOption(OTHER);assert.equal(await page.locator('[data-expense-description]').inputValue(),'Borrador B');record('unsaved drafts stay attached to their original branch');
+    await page.locator('#erpBranchSelect').selectOption('all');assert(await page.locator('#saveBulkExpenses').isDisabled());record('consolidated view cannot submit expenses');
+    await page.evaluate(()=>{window.PanaderiaAuth.user.role='supervisor';window.PanaderiaAuth.user.permissions={'cash.view':true};window.dispatchEvent(new CustomEvent('panaderia:authenticated'));});assert(await page.locator('#bulkExpensePanel').isHidden());record('read-only supervisor does not receive an expense creation form');
+    process.stdout.write(JSON.stringify({result:'passed',checks:passed.length,network:'intercepted synthetic page only; no live HTTP or database'},null,2)+'\n');
+  }finally{await browser.close();}
+}
+main().catch(error=>{process.stderr.write(error.stack+'\n');process.exitCode=1;});

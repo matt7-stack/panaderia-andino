@@ -3,10 +3,13 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
 const backup = require('../lib/business-backup');
 const BUSINESS = '11111111-1111-4111-8111-111111111111';
 const SELECTED = '22222222-2222-4222-8222-222222222222';
 const SNAPSHOT = '33333333-3333-4333-8333-333333333333';
+const OTHER_BUSINESS = '44444444-4444-4444-8444-444444444444';
 function database(response) {
   const calls = [];
   const sql = async (parts, ...values) => {
@@ -35,6 +38,122 @@ test('create calls one atomic database function without serializing operational 
   assert.equal(result.backup.id, SNAPSHOT);
   assert.deepEqual(result.download, {backupId: SNAPSHOT, chunked: true});
   assert.equal('data' in result, false);
+});
+
+test('daily capture continues after a failed business and records a safe reason', async () => {
+  const captured = [], failures = [];
+  const sql = async (parts, ...values) => {
+    const statement = parts.join('?');
+    if (statement.includes('app_create_operational_backup')) {
+      captured.push(values[0]);
+      assert.equal(values[2], 'daily_cron');
+      if (values[0] === BUSINESS) throw new Error('private SQL payload BACKUP_TOO_LARGE');
+      return [{backup: {id: SNAPSHOT}}];
+    }
+    assert.match(statement, /INSERT INTO app_backup_log/);
+    failures.push(values);
+    return [];
+  };
+  const result = await backup.createDailyBackups(sql, [{id: BUSINESS}, {id: OTHER_BUSINESS}]);
+  assert.deepEqual(captured, [BUSINESS, OTHER_BUSINESS]);
+  assert.deepEqual(result.created, [{businessId: OTHER_BUSINESS, backup: {id: SNAPSHOT}}]);
+  assert.deepEqual(result.failed, [{businessId: BUSINESS, code: 'BACKUP_TOO_LARGE'}]);
+  assert.equal(failures[0][0], BUSINESS);
+  assert.deepEqual(JSON.parse(failures[0][1]), {source: 'daily_cron', scope: 'operational', code: 'BACKUP_TOO_LARGE'});
+  assert.equal(JSON.stringify({result, failures}).includes('private SQL'), false);
+});
+
+test('a failure to record an error cannot prevent the next business backup', async () => {
+  let captures = 0;
+  const sql = async (parts) => {
+    if (parts.join('?').includes('app_create_operational_backup')) {
+      captures++;
+      if (captures === 1) throw new Error('connection string and tenant data must not escape');
+      return [{backup: {id: SNAPSHOT}}];
+    }
+    throw new Error('logging connection unavailable');
+  };
+  const result = await backup.createDailyBackups(sql, [{id: BUSINESS}, {id: OTHER_BUSINESS}]);
+  assert.equal(captures, 2);
+  assert.deepEqual(result.failed, [{businessId: BUSINESS, code: 'BACKUP_UNAVAILABLE'}]);
+  assert.deepEqual(result.loggingFailed, [BUSINESS]);
+  assert.equal(result.created.length, 1);
+  assert.equal(JSON.stringify(result).includes('connection'), false);
+});
+
+test('daily capture with no businesses performs no database writes', async () => {
+  const sql = database([]);
+  assert.deepEqual(await backup.createDailyBackups(sql, []), {created: [], failed: [], loggingFailed: []});
+  assert.equal(sql.calls.length, 0);
+});
+
+function dailyCronHarness(failed = false) {
+  const source = fs.readFileSync(path.join(__dirname, '../api/[...path].js'), 'utf8');
+  const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
+  const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
+  assert.ok(start > 0 && end > start);
+  const calls = [];
+  const sql = async (parts, ...values) => {
+    const statement = parts.join('?').replace(/\s+/g, ' ').trim();
+    calls.push({statement, values});
+    if (statement.startsWith('SELECT b.id FROM businesses')) return [{id: BUSINESS}, {id: OTHER_BUSINESS}];
+    if (statement.includes('FROM app_platform_notification_settings')) return [{enabled: false, alert_days: [15]}];
+    if (statement.includes("SELECT 'service'::text")) return [];
+    if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: 2, valid: 2}];
+    if (statement.includes('errors_24h')) return [{errors_24h: 0, slow_api_24h: 0}];
+    if (statement.includes('expiring_7d')) return [{expiring_7d: 0}];
+    if (/^(INSERT|DELETE) /.test(statement)) return [];
+    throw new Error('Unexpected daily cron statement: ' + statement);
+  };
+  const context = vm.createContext({
+    path: '/api/internal/backup', process: {env: {CRON_SECRET: 'isolated-cron-test'}},
+    crypto, Date, safeEqual: (a, b) => a === b, setRequestContext: () => {}, db: () => sql,
+    send: (res, status, payload) => Object.assign(res, {status, payload: JSON.parse(JSON.stringify(payload))}),
+    sendWebPush: async () => { throw new Error('Tests must not send notifications'); },
+    businessBackup: {createDailyBackups: async () => ({
+      created: failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
+      failed: failed ? [{businessId: BUSINESS, code: 'BACKUP_TOO_LARGE'}] : [], loggingFailed: []
+    })}
+  });
+  const handler = new vm.Script('(async function(req,res) {' + source.slice(start, end) + '})').runInContext(context);
+  return {calls, request: async (authorization = 'Bearer isolated-cron-test') => {
+    const response = {};
+    await handler({method: 'GET', headers: {authorization}}, response);
+    return response;
+  }};
+}
+
+test('daily cron retains prior backups for failed businesses and reports partial failure', async () => {
+  const h = dailyCronHarness(true), response = await h.request();
+  assert.equal(response.status, 500);
+  assert.equal(response.payload.ok, false);
+  assert.equal(response.payload.created, 1);
+  assert.equal(response.payload.failed, 1);
+  assert.equal(response.payload.healthSnapshot, 'critical');
+  const prune = h.calls.find(call => call.statement.startsWith('DELETE FROM app_business_backups b'));
+  assert.match(prune.statement, /WHERE b\.business_id IN .* AND \(b\.created_at/);
+  assert.deepEqual(JSON.parse(prune.values[0]), [OTHER_BUSINESS]);
+  const globalLog = h.calls.find(call => call.statement.startsWith('INSERT INTO app_backup_log'));
+  assert.equal(globalLog.values[0], 'failed');
+  assert.equal(JSON.parse(globalLog.values[1]).failed, 1);
+  assert.ok(h.calls.some(call => call.statement.startsWith('DELETE FROM app_health_events')));
+});
+
+test('daily cron reports success only after all business captures succeed', async () => {
+  const h = dailyCronHarness(), response = await h.request();
+  assert.equal(response.status, 200);
+  assert.equal(response.payload.ok, true);
+  assert.equal(response.payload.created, 2);
+  assert.equal(response.payload.failed, 0);
+  assert.equal(response.payload.healthSnapshot, 'healthy');
+});
+
+test('daily cron rejects missing and incorrect authorization without database work', async () => {
+  for (const authorization of ['', 'Bearer wrong']) {
+    const h = dailyCronHarness();
+    assert.equal((await h.request(authorization)).status, 401);
+    assert.equal(h.calls.length, 0);
+  }
 });
 
 test('restore uses only selected backup and tenant and preserves the microsecond version token', async () => {
