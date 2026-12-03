@@ -21,6 +21,8 @@
   let cache = {};
   let loading = false;
   let receivablesEnabled = false;
+  let activeBranchId = '';
+  let branchChoices = [];
   function user(){return window.PanaderiaAuth?.user||null;}
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
   // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
@@ -30,8 +32,9 @@
   function canLoadProducts(){return manager()||['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'].some(allowed);}
   async function api(module,method,body){
     const options={method:method||'GET'};
-    if(body!==undefined)options.body=JSON.stringify({...body,module});
-    const endpoint=module==='receivables'?'/api/business/receivables':'/api/business/erp?module='+encodeURIComponent(module);
+    if(body!==undefined)options.body=JSON.stringify({...body,module,...(module==='branches'?{}:{branchId:activeBranchId||undefined})});
+    let endpoint=module==='receivables'?'/api/business/receivables':'/api/business/erp?module='+encodeURIComponent(module);
+    if(module!=='branches'&&activeBranchId)endpoint+='&branchId='+encodeURIComponent(activeBranchId);
     return window.PanaderiaAuth.api(endpoint,options);
   }
   function ensureUi(){
@@ -46,7 +49,7 @@
     if(!$('#page-erp')){
       const page=document.createElement('section');
       page.className='page-view';page.id='page-erp';page.dataset.page='erp';
-      page.innerHTML='<div class="page-heading"><div><p class="eyebrow">CONTROL DE GASTOS</p><h1><i class="bi bi-grid-1x2 heading-page-icon"></i> Gastos</h1><p class="page-subtitle">Registrá, clasificá y controlá los gastos de tu empresa.</p></div><div><button type="button" class="btn btn-outline-bakery btn-sm" id="erpRequestModuleButton">Solicitar módulo adicional</button></div></div><div id="erpRequestPanel" class="panel settings-card mb-3" hidden><div class="row g-2 align-items-end"><div class="col-md-7"><label class="form-label" for="erpRequestModuleSelect">Módulo que necesitás</label><select class="form-select" id="erpRequestModuleSelect"></select></div><div class="col-md-5"><button type="button" class="btn btn-bakery" id="erpSendModuleRequest">Enviar solicitud</button></div></div><small class="text-muted d-block mt-2">El administrador revisará la solicitud y podrá enviarte una cotización de ampliación.</small><div id="erpModuleRequestHistory" class="mt-3"></div></div><div class="erp-tabs" id="erpTabs" role="tablist"></div><div id="erpContent" class="mt-3"><p class="text-muted">Seleccioná un módulo.</p></div>';
+      page.innerHTML='<div class="page-heading"><div><p class="eyebrow">CONTROL DE GASTOS</p><h1><i class="bi bi-grid-1x2 heading-page-icon"></i> Gastos</h1><p class="page-subtitle">Registrá, clasificá y controlá los gastos de tu empresa.</p></div><div><button type="button" class="btn btn-outline-bakery btn-sm" id="erpRequestModuleButton">Solicitar módulo adicional</button></div></div><div id="erpRequestPanel" class="panel settings-card mb-3" hidden><div class="row g-2 align-items-end"><div class="col-md-7"><label class="form-label" for="erpRequestModuleSelect">Módulo que necesitás</label><select class="form-select" id="erpRequestModuleSelect"></select></div><div class="col-md-5"><button type="button" class="btn btn-bakery" id="erpSendModuleRequest">Enviar solicitud</button></div></div><small class="text-muted d-block mt-2">El administrador revisará la solicitud y podrá enviarte una cotización de ampliación.</small><div id="erpModuleRequestHistory" class="mt-3"></div></div><div class="d-flex flex-wrap align-items-center gap-2 mb-2" id="erpBranchBar"><label class="form-label mb-0" for="erpBranchSelect">Sucursal activa</label><select class="form-select form-select-sm" id="erpBranchSelect" style="max-width:280px"></select></div><div class="erp-tabs" id="erpTabs" role="tablist"></div><div id="erpContent" class="mt-3"><p class="text-muted">Seleccioná un módulo.</p></div>';
       const footer=pageContent.querySelector('.page-footer');
       if(footer)pageContent.insertBefore(page,footer);else pageContent.appendChild(page);
     }
@@ -296,6 +299,14 @@
   async function activate(user){
     if(!ensureUi())return;
     receivablesEnabled=false;
+    if(user){
+      try{
+        const result=await api('branches');branchChoices=result.branches||[];
+        if(!branchChoices.some(b=>String(b.id)===String(activeBranchId)))activeBranchId=String(result.activeBranchId||branchChoices[0]?.id||'');
+        const select=$('#erpBranchSelect');
+        if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('');select.value=activeBranchId;select.hidden=branchChoices.length<2;}
+      }catch(error){branchChoices=[];activeBranchId='';}
+    }
     syncNavigation();
     if(user&&user.isPlatformAdmin!==true&&user.businessId){
       try{cache.receivables=await api('receivables');receivablesEnabled=true;}
@@ -352,6 +363,11 @@
     finally{if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
+    if(event.target?.id==='erpBranchSelect'){
+      activeBranchId=String(event.target.value||'');cache={};
+      if(activeBranchId)loadModule(currentModule);
+      return;
+    }
     const select=event.target.closest('.erp-line-item select[name="productId"]');
     if(!select)return;
     const product=(cache.products?.products||[]).find(p=>String(p.id)===select.value);
