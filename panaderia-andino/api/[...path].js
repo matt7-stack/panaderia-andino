@@ -2761,10 +2761,10 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'reports') {
           const rows=await sql`SELECT to_char(months.month,'YYYY-MM') AS month,
-            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS sales,
-            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS cost_of_goods,
-            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
-            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
+            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS sales,
+            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS cost_of_goods,
+            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
+            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
             (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
               +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month)
               -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
@@ -2902,7 +2902,7 @@ module.exports = async function handler(req, res) {
           const productId=String(input.productId||''),type=String(input.movementType||''),quantity=Number(input.quantity),unitCost=Number(input.unitCost||0);
           if(!/^[0-9a-f-]{36}$/i.test(productId)||!['entry','exit','adjustment','waste'].includes(type)||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<0)return send(res,400,{error:'Datos de movimiento de inventario no válidos.'});
           const rows=await sql`WITH locked AS MATERIALIZED (
-              SELECT id,stock,cost_price FROM app_products WHERE id=${productId} AND business_id=${businessId} FOR UPDATE
+              SELECT i.product_id AS id,i.stock,p.cost_price FROM app_branch_inventory i JOIN app_products p ON p.business_id=i.business_id AND p.id=i.product_id WHERE i.product_id=${productId} AND i.business_id=${businessId} AND i.branch_id=${branchId} FOR UPDATE OF i
             ), calculated AS (
               SELECT id,stock AS old_stock,
                 CASE WHEN ${type}='entry' THEN stock+${quantity}
@@ -2911,12 +2911,9 @@ module.exports = async function handler(req, res) {
                 CASE WHEN ${type}='adjustment' THEN ABS(${quantity}-stock) ELSE ${quantity} END AS movement_quantity
               FROM locked
             ), changed AS (
-              UPDATE app_products p SET stock=c.new_stock,
-                cost_price=CASE WHEN (${type}='entry' OR (${type}='adjustment' AND c.new_stock>c.old_stock)) AND c.new_stock>0
-                  THEN ((p.stock*p.cost_price)+(c.movement_quantity*${unitCost}))/c.new_stock ELSE p.cost_price END,
-                updated_at=NOW()
+              UPDATE app_branch_inventory p SET stock=c.new_stock,updated_at=NOW()
               FROM calculated c
-              WHERE p.id=c.id AND c.new_stock>=0 AND c.movement_quantity>0
+              WHERE p.product_id=c.id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND c.new_stock>=0 AND c.movement_quantity>0
                 AND (${type} NOT IN ('exit','waste') OR c.old_stock>=${quantity})
               RETURNING p.id,p.stock
             ), movement AS (
@@ -2940,7 +2937,7 @@ module.exports = async function handler(req, res) {
           const requestedItems=raw.map(item=>({product_id:item.productId?String(item.productId):null,description:String(item.description||'').trim().slice(0,160),quantity:Number(item.quantity),unit_price:Number(item.unitPrice)}));
           if(requestedItems.some(item=>!item.description||!Number.isFinite(item.quantity)||item.quantity<=0||!Number.isFinite(item.unit_price)||item.unit_price<0||(item.product_id&&!/^[0-9a-f-]{36}$/i.test(item.product_id))))return send(res,400,{error:'Hay artículos con descripción, cantidad o precio no válidos.'});
           const productIds=[...new Set(requestedItems.filter(item=>item.product_id).map(item=>item.product_id))];
-          const products=productIds.length?await sql`SELECT id,name,stock,cost_price,sale_price,active FROM app_products WHERE business_id=${businessId} AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
+          const products=productIds.length?await sql`SELECT p.id,p.name,COALESCE(i.stock,0) AS stock,p.cost_price,p.sale_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const byId=new Map(products.map(product=>[String(product.id),product]));
           const items=requestedItems.map(item=>{
@@ -2963,7 +2960,7 @@ module.exports = async function handler(req, res) {
           const total=subtotal-discount,saleNumber='VTA-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(2).toString('hex').toUpperCase(),paymentMethod=String(input.paymentMethod||'').slice(0,40)||null;
           const payloadJson=JSON.stringify(payload);
           const rows=await sql`WITH locked_products AS MATERIALIZED (
-              SELECT id,stock FROM app_products WHERE business_id=${businessId} AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) FOR UPDATE
+              SELECT product_id AS id,stock FROM app_branch_inventory WHERE business_id=${businessId} AND branch_id=${branchId} AND product_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) FOR UPDATE
             ), stock_check AS (
               SELECT NOT EXISTS (SELECT 1 FROM (SELECT x.product_id::uuid AS product_id,SUM(x.quantity) AS quantity FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id text,quantity numeric) WHERE x.product_id IS NOT NULL GROUP BY x.product_id) requested
                 LEFT JOIN locked_products lp ON lp.id=requested.product_id WHERE lp.id IS NULL OR lp.stock<requested.quantity) AS ok
@@ -2976,16 +2973,16 @@ module.exports = async function handler(req, res) {
               FROM sale CROSS JOIN jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id text,description text,quantity numeric,unit_price numeric,unit_cost numeric)
               RETURNING product_id,quantity,unit_cost
             ), stock AS (
-              UPDATE app_products p SET stock=p.stock-i.quantity,updated_at=NOW() FROM (SELECT product_id,SUM(quantity) AS quantity FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
-              WHERE i.product_id=p.id AND p.business_id=${businessId} RETURNING p.id
+              UPDATE app_branch_inventory p SET stock=p.stock-i.quantity,updated_at=NOW() FROM (SELECT product_id,SUM(quantity) AS quantity FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
+              WHERE i.product_id=p.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id
             ), movement AS (
               INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
               SELECT ${businessId},${branchId},i.product_id,'exit',i.quantity,i.unit_cost,${saleNumber},${user.id}
               FROM item_rows i WHERE i.product_id IS NOT NULL RETURNING id
             ), cash AS (
-              INSERT INTO app_cash_movements(business_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              SELECT ${businessId},cs.id,'income','Ventas','Venta '||${saleNumber},${total},${paymentMethod},${saleNumber},${user.id}
-              FROM sale JOIN app_cash_sessions cs ON cs.business_id=${businessId} AND cs.status='open'
+              INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
+              SELECT ${businessId},${branchId},cs.id,'income','Ventas','Venta '||${saleNumber},${total},${paymentMethod},${saleNumber},${user.id}
+              FROM sale JOIN app_cash_sessions cs ON cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
               WHERE lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') RETURNING id
             )
             SELECT sale.id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE`;
@@ -3009,9 +3006,9 @@ module.exports = async function handler(req, res) {
               FROM purchase CROSS JOIN jsonb_to_recordset(${payload}::jsonb) AS x(product_id text,description text,quantity numeric,unit_cost numeric)
               RETURNING product_id,quantity,unit_cost
             ), stock AS (
-              UPDATE app_products p SET stock=p.stock+i.quantity,cost_price=CASE WHEN p.stock+i.quantity>0 THEN ((p.stock*p.cost_price)+(i.quantity*i.unit_cost))/(p.stock+i.quantity) ELSE p.cost_price END,updated_at=NOW()
-              FROM (SELECT product_id,SUM(quantity) AS quantity,SUM(quantity*unit_cost)/NULLIF(SUM(quantity),0) AS unit_cost FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
-              WHERE i.product_id=p.id AND p.business_id=${businessId} RETURNING p.id
+              UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,updated_at=NOW()
+              FROM (SELECT product_id,SUM(quantity) AS quantity FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
+              WHERE i.product_id=p.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id
             ), movement AS (
               INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
               SELECT ${businessId},i.product_id,'entry',i.quantity,i.unit_cost,${purchaseNumber},${user.id}
@@ -3042,8 +3039,8 @@ module.exports = async function handler(req, res) {
         if (module === 'production') {
           const recipeId=String(input.recipeId||'')||null,productId=String(input.productId||'')||null,planned=Number(input.plannedQuantity);
           if(!Number.isFinite(planned)||planned<=0||(!recipeId&&!productId))return send(res,400,{error:'Seleccioná una receta o producto e ingresá una cantidad válida.'});
-          const rows=await sql`INSERT INTO app_production_batches(business_id,recipe_id,product_id,planned_quantity,status,notes,actor_user_id)
-            VALUES(${businessId},${recipeId},${productId},${planned},'planned',${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING *`;
+          const rows=await sql`INSERT INTO app_production_batches(business_id,branch_id,recipe_id,product_id,planned_quantity,status,notes,actor_user_id)
+            VALUES(${businessId},${branchId},${recipeId},${productId},${planned},'planned',${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING *`;
           return send(res,201,{batch:rows[0]});
         }
         if (module === 'cash') {
