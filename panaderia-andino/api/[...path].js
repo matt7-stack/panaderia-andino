@@ -2661,10 +2661,12 @@ module.exports = async function handler(req, res) {
         : await sql`SELECT b.id,b.code,b.name,b.is_main,a.can_operate FROM app_branches b
             JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE
             WHERE b.business_id=${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name`;
-      const activeBranch=requestedBranchId?branchRows.find(row=>String(row.id)===requestedBranchId):branchRows[0];
-      if(module!=='branches'&&!activeBranch)return send(res,403,{error:'No tenés acceso a una sucursal activa.'});
-      if(requestedBranchId&&!activeBranch)return send(res,403,{error:'No tenés permiso para consultar esa sucursal.'});
-      const branchId=activeBranch?.id||null;
+      const allBranches=requestedBranchId==='all'&&manager&&module==='reports'&&req.method==='GET';
+      if(requestedBranchId==='all'&&!allBranches)return send(res,403,{error:'El consolidado de todas las sucursales está disponible solo para el dueño en Informes.'});
+      const activeBranch=allBranches?branchRows[0]:(requestedBranchId?branchRows.find(row=>String(row.id)===requestedBranchId):branchRows[0]);
+      if(module!=='branches'&&!allBranches&&!activeBranch)return send(res,403,{error:'No tenés acceso a una sucursal activa.'});
+      if(requestedBranchId&&!activeBranch&&!allBranches)return send(res,403,{error:'No tenés permiso para consultar esa sucursal.'});
+      const branchId=allBranches?null:(activeBranch?.id||null);
 
       const readPermissions = {
         products:['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'], sales:['sales.view'], inventory:['inventory.view','inventory.manage'],
@@ -2761,10 +2763,10 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'reports') {
           const rows=await sql`SELECT to_char(months.month,'YYYY-MM') AS month,
-            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS sales,
-            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS cost_of_goods,
-            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
-            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
+            (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS sales,
+            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at)=months.month) AS cost_of_goods,
+            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
+            (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
             (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
               +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month)
               -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
