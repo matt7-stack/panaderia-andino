@@ -2657,10 +2657,10 @@ module.exports = async function handler(req, res) {
       // Resolve and authorize an operational branch on the server.
       const requestedBranchId=String(req.method==='GET'?url.searchParams.get('branchId')||'':input.branchId||'');
       const branchRows=manager
-        ? await sql\`SELECT id,code,name,is_main FROM app_branches WHERE business_id=\${businessId} AND active=TRUE ORDER BY is_main DESC,name\`
+        ? await sql\`SELECT id,code,name,is_main FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name\`
         : await sql\`SELECT b.id,b.code,b.name,b.is_main FROM app_branches b
-            JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=\${user.id} AND a.can_view=TRUE
-            WHERE b.business_id=\${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name\`;
+            JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE
+            WHERE b.business_id=${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name\`;
       const activeBranch=requestedBranchId?branchRows.find(row=>String(row.id)===requestedBranchId):branchRows[0];
       if(module!=='branches'&&!activeBranch)return send(res,403,{error:'No tenés acceso a una sucursal activa.'});
       if(requestedBranchId&&!activeBranch)return send(res,403,{error:'No tenés permiso para consultar esa sucursal.'});
@@ -2682,9 +2682,10 @@ module.exports = async function handler(req, res) {
       if (req.method === 'GET') {
         if (!canAny(readPermissions[module])) return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
         if (module === 'branches') {
-          const rows=await sql`SELECT id,code,name,address,phone,manager_name,is_main,active,created_at,updated_at
-            FROM app_branches WHERE business_id=${businessId}
-            ORDER BY is_main DESC,name ASC LIMIT 200`;
+          const rows=await sql`SELECT b.id,b.code,b.name,b.address,b.phone,b.manager_name,b.is_main,b.active,b.created_at,b.updated_at
+            FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE
+              AND (${manager}::boolean OR EXISTS(SELECT 1 FROM app_user_branch_access a WHERE a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE))
+            ORDER BY b.is_main DESC,b.name ASC LIMIT 200`;
           return send(res,200,{branches:rows});
         }
         if (module === 'delivery') {
@@ -2729,15 +2730,15 @@ module.exports = async function handler(req, res) {
           return send(res,200,{suppliers:rows});
         }
         if (module === 'sales') {
-          const rows=await sql`SELECT s.*,concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} ORDER BY s.created_at DESC LIMIT 500`;
+          const rows=await sql`SELECT s.*,concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.created_at DESC LIMIT 500`;
           return send(res,200,{sales:rows});
         }
         if (module === 'purchases') {
-          const rows=await sql`SELECT p.*,s.name AS supplier_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_cost',i.unit_cost,'line_total',i.line_total) ORDER BY i.created_at) FROM app_purchase_items i WHERE i.business_id=p.business_id AND i.purchase_id=p.id),'[]'::json) AS items FROM app_purchases p LEFT JOIN app_suppliers s ON s.business_id=p.business_id AND s.id=p.supplier_id WHERE p.business_id=${businessId} ORDER BY p.created_at DESC LIMIT 500`;
+          const rows=await sql`SELECT p.*,s.name AS supplier_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_cost',i.unit_cost,'line_total',i.line_total) ORDER BY i.created_at) FROM app_purchase_items i WHERE i.business_id=p.business_id AND i.purchase_id=p.id),'[]'::json) AS items FROM app_purchases p LEFT JOIN app_suppliers s ON s.business_id=p.business_id AND s.id=p.supplier_id WHERE p.business_id=${businessId} AND p.branch_id=${branchId} ORDER BY p.created_at DESC LIMIT 500`;
           return send(res,200,{purchases:rows});
         }
         if (module === 'inventory') {
-          const rows=await sql`SELECT m.*,p.name AS product_name,p.sku FROM app_inventory_movements m JOIN app_products p ON p.business_id=m.business_id AND p.id=m.product_id WHERE m.business_id=${businessId} ORDER BY m.created_at DESC LIMIT 1000`;
+          const rows=await sql`SELECT m.*,p.name AS product_name,p.sku FROM app_inventory_movements m JOIN app_products p ON p.business_id=m.business_id AND p.id=m.product_id WHERE m.business_id=${businessId} AND m.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`;
           const products=await sql`SELECT id,name,sku,stock,min_stock,unit,cost_price FROM app_products WHERE business_id=${businessId} AND active=TRUE ORDER BY name`;
           return send(res,200,{movements:rows,products});
         }
@@ -2753,7 +2754,7 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'cash') {
           const [sessions,movements]=await Promise.all([
-            sql`SELECT * FROM app_cash_sessions WHERE business_id=${businessId} ORDER BY opened_at DESC LIMIT 200`,
+            sql`SELECT * FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY opened_at DESC LIMIT 200`,
             sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} ORDER BY m.created_at DESC LIMIT 1000`
           ]);
           return send(res,200,{sessions,movements});
