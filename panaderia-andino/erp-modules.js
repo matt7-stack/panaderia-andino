@@ -304,7 +304,7 @@
         const result=await api('branches');branchChoices=result.branches||[];
         if(!branchChoices.some(b=>String(b.id)===String(activeBranchId)))activeBranchId=String(result.activeBranchId||branchChoices[0]?.id||'');
         const select=$('#erpBranchSelect');
-        if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('');select.value=activeBranchId;select.hidden=branchChoices.length<2;}
+        if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('')+(manager()?'<option value="all">Todas las sucursales · Consolidado</option>':'');select.value=activeBranchId;select.hidden=branchChoices.length<2;}
       }catch(error){branchChoices=[];activeBranchId='';}
     }
     syncNavigation();
@@ -364,7 +364,12 @@
   }
   document.addEventListener('change',event=>{
     if(event.target?.id==='erpBranchSelect'){
-      activeBranchId=String(event.target.value||'');cache={};
+      const next=String(event.target.value||'');
+      if(next==='all'&&(currentModule!=='reports'||!manager())){
+        window.alert('El consolidado de todas las sucursales está disponible solo para el dueño en Informes.');
+        event.target.value=activeBranchId;return;
+      }
+      activeBranchId=next;cache={};
       if(activeBranchId)loadModule(currentModule);
       return;
     }
@@ -461,7 +466,14 @@
     const removeRow=event.target.closest('[data-erp-remove-row]');
     if(removeRow){const row=removeRow.closest('.erp-line-item'),parent=row?.parentElement;if(parent?.querySelectorAll('.erp-line-item').length>1)row.remove();return;}
     const tab=event.target.closest('[data-erp-tab]');
-    if(tab){currentModule=tab.dataset.erpTab;renderTabs();loadModule(currentModule);return;}
+    if(tab){
+      currentModule=tab.dataset.erpTab;
+      if(activeBranchId==='all'&&currentModule!=='reports'){
+        activeBranchId=String(branchChoices[0]?.id||'');
+        const branchSelect=$('#erpBranchSelect');if(branchSelect)branchSelect.value=activeBranchId;
+      }
+      renderTabs();loadModule(currentModule);return;
+    }
     const cancelSale=event.target.closest('[data-erp-cancel-sale]');
     const cancelPurchase=event.target.closest('[data-erp-cancel-purchase]');
     const remove=event.target.closest('[data-erp-delete]');
