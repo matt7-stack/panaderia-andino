@@ -2031,6 +2031,16 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 }
 </style>
 
+
+<style id="mattsystem-topbar-date-v43">
+.topbar-current-date{display:inline-flex;align-items:center;white-space:nowrap;color:#64788b;font-size:10px;font-weight:600;padding:7px 9px;border:1px solid #e1e9ef;border-radius:8px;background:#f8fafc}
+@media(max-width:767.98px){.topbar-current-date{font-size:9px;padding:5px 6px;gap:3px}.topbar .topbar-actions{gap:5px!important}}
+@media(max-width:370px){.topbar-current-date{font-size:8px;padding:4px 5px}.topbar .topbar-actions{gap:3px!important}}
+</style>
+<script id="mattsystem-topbar-date-script-v43">
+(()=>{const el=document.getElementById('topbarCurrentDate');if(!el)return;const render=()=>{el.textContent=new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'short',year:'numeric'}).format(new Date()).replace(/\./g,'');};render();window.addEventListener('focus',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});})();
+</script>
+
 </head>
 <body>
   <div class="app-shell">
@@ -2083,7 +2093,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         <div class="breadcrumb-label"><strong id="breadcrumbCurrent">Dashboard</strong></div>
         <div class="topbar-actions">
           <label class="month-picker" id="globalMonthPicker"><i class="bi bi-calendar3"></i><span class="visually-hidden">Mes del resumen</span><input type="month" id="monthFilter" aria-label="Seleccionar mes"></label>
-          <div class="user-menu"><span class="avatar"><i class="bi bi-person-fill"></i></span><span class="user-meta"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></span><i class="bi bi-chevron-down user-chevron"></i></div><button class="btn" type="button" id="logoutTopButton" style="display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--brown-800);font-size:11px;font-weight:700;white-space:nowrap"><i class="bi bi-box-arrow-right"></i><span>Cerrar sesión</span></button>
+          <div class="user-menu"><span class="avatar"><i class="bi bi-person-fill"></i></span><span class="user-meta"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></span><i class="bi bi-chevron-down user-chevron"></i></div><span id="topbarCurrentDate" class="topbar-current-date" aria-label="Fecha actual"></span><button class="btn" type="button" id="logoutTopButton" style="display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--brown-800);font-size:11px;font-weight:700;white-space:nowrap"><i class="bi bi-box-arrow-right"></i><span>Cerrar sesión</span></button>
         </div>
       </header>
 
@@ -3266,6 +3276,19 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
     if (currentUser) currentUser.isPlatformAdmin = currentUser.isPlatformAdmin === true || currentUser.is_platform_admin === true;
+    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
+    // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
+    if(currentUser?.isPlatformAdmin===true && platformPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
+      window.PanaderiaAuth.selectBusiness('');
+      document.body.classList.remove('admin-support-mode');
+      cloudReady=false;
+      if(cloudSyncInterval)clearInterval(cloudSyncInterval);
+      cloudSyncInterval=null;
+      state=createEmptyState();
+      saveState(false);
+      updateAdminSupportBanner();
+    }
     syncBusinessModuleNavigation();
     if(page!=='modulos')closeLicensedModule();
     if(page==='modulos'&&currentUser?.isPlatformAdmin===true)return;
@@ -3289,7 +3312,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         (page === 'erp' && Object.values(p).some(value => value === true));
       if (!allowed) return;
     }
-    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
     const businessPages=['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso','contacto-soporte'];
     if (currentUser?.isPlatformAdmin === true && !platformPages.includes(page) && !(window.PanaderiaAuth.selectedBusinessId && businessPages.includes(page))) page = 'administracion';
     if (currentUser?.isPlatformAdmin === true) document.body.classList.add('platform-admin');
