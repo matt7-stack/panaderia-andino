@@ -92,6 +92,8 @@ The first implementation is now deployed to the isolated Preview environment. Pr
 - Seeded legacy stock into the main branch only. Existing secondary branches start with zero stock; new branches receive zero stock for each catalog product.
 - Added automatic main-branch assignment for newly created non-owner users.
 - Added PostgreSQL RLS policies for branch membership and branch inventory. Inventory reads require branch visibility; inventory writes require branch operation access or owner/platform-admin authority.
+- Added restrictive branch RLS policies to sales, purchases, inventory movements, cash sessions/movements, financial entries, production batches, delivery orders, and their child rows. Branch checks are enforced in PostgreSQL as well as in the API.
+- Configured Preview requests to enter the `mattsystem_app` transaction role, so the RLS policies are actually enforced even though the Preview connection uses a privileged Neon login. This setting is Preview-branch-only; Production environment variables were not changed.
 - Updated the ERP API to resolve the active branch server-side, reject unauthorized branch IDs, scope operational reads and writes, and isolate cash sessions per branch.
 - Updated sales, purchases, manual inventory movements, production completion, and cancellation flows to use branch inventory.
 - Added a branch selector to Gestión Operativa. Owners can assign or revoke employee/supervisor access by email.
@@ -99,7 +101,7 @@ The first implementation is now deployed to the isolated Preview environment. Pr
 
 ### Verification completed
 
-- Applied migrations 026–031 to the isolated Preview Neon branch and the separate development branch.
+- Applied migrations 026–032 to the isolated Preview Neon branch and the separate development branch.
 - Confirmed branch inventory and access tables have RLS enabled and forced.
 - Ran an isolated SQL test creating temporary QA branch/product records. Updating stock and average cost in the secondary branch left the main branch unchanged; the non-negative stock constraint rejected a negative balance. Temporary QA records were removed within the test block.
 - Ran the consolidated monthly report query against the development database; it returned the expected 12 monthly rows.
