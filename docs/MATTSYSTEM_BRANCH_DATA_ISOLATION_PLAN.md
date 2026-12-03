@@ -93,6 +93,7 @@ The first implementation is now deployed to the isolated Preview environment. Pr
 - Added automatic main-branch assignment for newly created non-owner users.
 - Added PostgreSQL RLS policies for branch membership and branch inventory. Inventory reads require branch visibility; inventory writes require branch operation access or owner/platform-admin authority.
 - Added restrictive branch RLS policies to sales, purchases, inventory movements, cash sessions/movements, financial entries, production batches, delivery orders, and their child rows. Branch checks are enforced in PostgreSQL as well as in the API.
+- Made branch ownership mandatory for all core operational rows after verifying historical backfills. The open-cash uniqueness rule now applies per branch, allowing separate tills to remain open at the same time in different branches while preventing two open tills in one branch.
 - Configured Preview requests to enter the `mattsystem_app` transaction role, so the RLS policies are actually enforced even though the Preview connection uses a privileged Neon login. This setting is Preview-branch-only; Production environment variables were not changed.
 - Updated the ERP API to resolve the active branch server-side, reject unauthorized branch IDs, scope operational reads and writes, and isolate cash sessions per branch.
 - Updated sales, purchases, manual inventory movements, production completion, and cancellation flows to use branch inventory.
@@ -101,7 +102,7 @@ The first implementation is now deployed to the isolated Preview environment. Pr
 
 ### Verification completed
 
-- Applied migrations 026–032 to the isolated Preview Neon branch and the separate development branch.
+- Applied migrations 026–033 to the isolated Preview Neon branch and the separate development branch.
 - Confirmed branch inventory and access tables have RLS enabled and forced.
 - Ran an isolated SQL test creating temporary QA branch/product records. Updating stock and average cost in the secondary branch left the main branch unchanged; the non-negative stock constraint rejected a negative balance. Temporary QA records were removed within the test block.
 - Ran the consolidated monthly report query against the development database; it returned the expected 12 monthly rows.
@@ -114,4 +115,4 @@ The first implementation is now deployed to the isolated Preview environment. Pr
 - Confirm consolidated totals against real business records and verify that existing historical totals are unchanged.
 - Promote only after these tests pass and the owner explicitly approves production rollout.
 
-Preview deployment: https://mattsystem-p4147hqp5-mattaye2831-7602.vercel.app
+Latest Preview deployment is being rebuilt after the final branch-security and cash-session changes.
