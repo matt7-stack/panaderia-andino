@@ -11,7 +11,7 @@
   },
   "scripts": {
     "build": "node scripts/validate-source.js",
-    "test": "node scripts/validate-source.js",
+    "test": "node scripts/validate-source.js && node scripts/test-auth-regressions.js && node scripts/test-operations-regressions.js && node --test scripts/test-ui-regressions.js",
     "bootstrap:tenant-context-secret": "node scripts/bootstrap-tenant-context-secret.js"
   }
 }

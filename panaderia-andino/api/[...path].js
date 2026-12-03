@@ -265,7 +265,7 @@ async function currentUser(req) {
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
   const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions,
       lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status,
-      lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.modules AS license_modules,
+      lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules,
       bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules
     FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id
     LEFT JOIN app_business_config bc ON bc.business_id=u.business_id
@@ -393,6 +393,15 @@ module.exports = async function handler(req, res) {
     ? '/api/' + routeSegments.map(segment => String(segment).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')
     : new URL(req.url, `https://${req.headers.host || 'localhost'}`).pathname;
   try {
+    if (path === '/api/auth/logout' && requestMethod === 'POST') {
+      if (!sameOrigin(req)) return send(res, 403, { error: 'Solicitud no permitida.' });
+      // El cierre debe borrar la cookie inmediatamente y no depender de Neon.
+      return send(res, 200, { ok: true, authenticated: false }, {
+        'Set-Cookie': [clearCookie, 'pa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT'],
+        'Clear-Site-Data': '"cache"',
+        'Pragma': 'no-cache'
+      });
+    }
     // Límite global de API por IP (300 solicitudes cada 5 minutos).
     // La IP se HMAC-hashea antes de persistirla; nunca se guarda en texto plano.
     if (requestMethod !== 'OPTIONS') {
@@ -1213,15 +1222,6 @@ module.exports = async function handler(req, res) {
       await ensureSchema(); const user = await currentUser(req);
       return user ? send(res,200,{authenticated:true,user:publicUser(user)}) : send(res,401,{authenticated:false});
     }
-    if (path === '/api/auth/logout' && req.method === 'POST') {
-      if (!sameOrigin(req)) return send(res, 403, { error: 'Solicitud no permitida.' });
-      // El cierre debe borrar la cookie inmediatamente y no depender de Neon.
-      return send(res, 200, { ok: true, authenticated: false }, {
-        'Set-Cookie': [clearCookie, 'pa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT'],
-        'Clear-Site-Data': '"cache"',
-        'Pragma': 'no-cache'
-      });
-    }
     if (path === '/api/auth/bootstrap' && req.method === 'POST') {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
       setRequestContext({ bootstrapMode: true });
@@ -1342,7 +1342,7 @@ module.exports = async function handler(req, res) {
         if(maintenance[0]?.active===true)return send(res,503,{code:'PLATFORM_MAINTENANCE',error:maintenance[0].message||'MATTSYSTEM está temporalmente en mantenimiento.'});
       }
       // La cuota de dispositivos se aplica solo a licencias vigentes con límite configurado.
-      // Se bloquea la fila de licencia dentro de la sentencia para serializar altas concurrentes.
+      // Un lock por negocio serializa las altas sin exigir permiso de escritura sobre licencias.
       setRequestContext({ userId: String(u.id), businessId: u.business_id || '', isPlatformAdmin: u.is_platform_admin === true });
       let issuedDeviceToken = '';
       if (u.is_platform_admin !== true && u.license_is_valid === true &&
@@ -1351,13 +1351,16 @@ module.exports = async function handler(req, res) {
         const rawDeviceToken = suppliedToken && /^[A-Za-z0-9_-]{40,100}$/.test(suppliedToken)
           ? suppliedToken : crypto.randomBytes(32).toString('base64url');
         const deviceHash = crypto.createHash('sha256').update(rawDeviceToken).digest('hex');
-        const registration = await sql`
-          WITH locked_license AS MATERIALIZED (
+        // La lectura ocurre en una sentencia posterior al lock para ver las altas ya confirmadas.
+        const [,registration] = await sql.transaction([
+          sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-device:' || ${String(u.business_id)}::text, 0))`,
+          sql`
+          WITH selected_license AS MATERIALIZED (
             SELECT l.id,l.device_limit FROM app_licenses l
             WHERE l.business_id=${u.business_id}
               AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${licenseSystem}))
               AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)
-            ORDER BY l.created_at DESC LIMIT 1 FOR UPDATE
+            ORDER BY l.created_at DESC LIMIT 1
           ),
           existing AS MATERIALIZED (
             SELECT d.id,d.revoked_at FROM app_device_registrations d
@@ -1365,20 +1368,20 @@ module.exports = async function handler(req, res) {
           ),
           active_count AS MATERIALIZED (
             SELECT COUNT(*)::int AS total FROM app_device_registrations d
-            CROSS JOIN locked_license l
+            CROSS JOIN selected_license l
             WHERE d.business_id=${u.business_id} AND d.revoked_at IS NULL
           ),
           touched_existing AS (
             UPDATE app_device_registrations d
             SET last_seen_at=NOW(),user_id=${u.id}
             WHERE d.business_id=${u.business_id} AND d.device_hash=${deviceHash} AND d.revoked_at IS NULL
-              AND EXISTS(SELECT 1 FROM locked_license)
+              AND EXISTS(SELECT 1 FROM selected_license)
             RETURNING d.id
           ),
           inserted AS (
             INSERT INTO app_device_registrations(business_id,user_id,device_hash,label)
             SELECT ${u.business_id},${u.id},${deviceHash},'Dispositivo registrado'
-            FROM locked_license l CROSS JOIN active_count c
+            FROM selected_license l CROSS JOIN active_count c
             WHERE NOT EXISTS(SELECT 1 FROM existing)
               AND (l.device_limit IS NULL OR c.total < l.device_limit)
             ON CONFLICT(business_id,device_hash) DO UPDATE
@@ -1388,9 +1391,10 @@ module.exports = async function handler(req, res) {
           )
           SELECT (EXISTS(SELECT 1 FROM touched_existing) OR EXISTS(SELECT 1 FROM inserted)) AS allowed,
                  (SELECT total FROM active_count) AS active_devices,
-                 (SELECT device_limit FROM locked_license) AS device_limit,
+                 (SELECT device_limit FROM selected_license) AS device_limit,
                  EXISTS(SELECT 1 FROM existing WHERE revoked_at IS NOT NULL) AS was_revoked
-        `;
+          `
+        ]);
         if (registration[0]?.allowed !== true) {
           const limit = Number(registration[0]?.device_limit ?? u.device_limit);
           const count = Number(registration[0]?.active_devices ?? 0);
@@ -2359,7 +2363,7 @@ module.exports = async function handler(req, res) {
           FROM app_employee_offboarding_events ev LEFT JOIN app_users actor ON actor.id=ev.actor_user_id
           WHERE ev.business_id=${user.business_id} ORDER BY ev.created_at DESC LIMIT 100`;
         const lic = await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
-        const plan=lic[0]?.plan||'basic',limit=lic[0]?.user_limit ?? (plan==='basic'?1:(plan==='professional'?4:null));
+        const plan=lic[0]?.plan||'basic',limit=lic.length ? (lic[0].user_limit===null?null:Number(lic[0].user_limit)) : (plan==='basic'?1:(plan==='professional'?4:null));
         const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
         return send(res,200,{employees:rows,events,limits:{plan,employeeLimit:limit,activeEmployees:Number(count[0]?.total||0),remaining:limit===null?null:Math.max(0,limit-Number(count[0]?.total||0))},canOffboard:isOwner});
       }
@@ -2368,14 +2372,14 @@ module.exports = async function handler(req, res) {
         const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password,requestedRole=input.role==='supervisor'?'supervisor':'employee';
         if(!name||!validEmail(email)||!validPassword(password))return send(res,400,{error:'Completá nombre, correo y contraseña (mínimo 12 caracteres).'});
         const lic=await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
-        const plan=lic[0]?.plan||'basic',limit=lic[0]?.user_limit ?? (plan==='basic'?1:(plan==='professional'?4:null));
+        const plan=lic[0]?.plan||'basic',limit=lic.length ? (lic[0].user_limit===null?null:Number(lic[0].user_limit)) : (plan==='basic'?1:(plan==='professional'?4:null));
         const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
         if(limit!==null&&Number(count[0]?.total||0)>=limit)return send(res,409,{error:'Alcanzaste el límite de usuarios de tu licencia. Podés ampliar tu plan desde el administrador.'});
         const requested=input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)?input.permissions:{};
         const permissions={}; for(const key of permissionKeys) permissions[key]=requested[key]===true;
         const id=crypto.randomUUID(),hash=await hashPassword(password);
         const rows=await sql`INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,permissions) VALUES(${id},${name},${email},${hash},${requestedRole},TRUE,${user.business_id},FALSE,${JSON.stringify(permissions)}::jsonb) RETURNING id,name,email,role,active,permissions,created_at`;
-        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${user.business_id},${user.id},${requestedRole==='supervisor'?'supervisor.account_created':'employee.account_created'},${requestedRole},${id},jsonb_build_object('email',${email},'permissions',${JSON.stringify(permissions)}::jsonb))`;
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${user.business_id},${user.id},${requestedRole==='supervisor'?'supervisor.account_created':'employee.account_created'},${requestedRole},${id},jsonb_build_object('email',${email}::text,'permissions',${JSON.stringify(permissions)}::jsonb))`;
         return send(res,201,{employee:rows[0]});
       }
       if (req.method === 'PATCH') {
@@ -2399,7 +2403,7 @@ module.exports = async function handler(req, res) {
             RETURNING id,event_type,reason,notes,created_at
           ), audit AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-            SELECT ${user.business_id},${user.id},'employee.termination_requested','employee',${id},jsonb_build_object('reason',${reason}) FROM saved
+            SELECT ${user.business_id},${user.id},'employee.termination_requested','employee',${id},jsonb_build_object('reason',${reason}::text) FROM saved
             RETURNING id
           ) SELECT saved.* FROM saved`;
           await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
@@ -2423,7 +2427,7 @@ module.exports = async function handler(req, res) {
             RETURNING id,event_type,reason,created_at
           ), audit AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-            SELECT ${user.business_id},${user.id},'employee.termination_rejected','employee',${id},jsonb_build_object('reason',${reason}) FROM saved
+            SELECT ${user.business_id},${user.id},'employee.termination_rejected','employee',${id},jsonb_build_object('reason',${reason}::text) FROM saved
             RETURNING id
           ) SELECT saved.* FROM saved`;
           if(latest[0].actor_user_id){
@@ -2450,7 +2454,7 @@ module.exports = async function handler(req, res) {
             RETURNING id,event_type,reason,notes,created_at
           ), audit AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-            SELECT ${user.business_id},${user.id},'employee.terminated','employee',changed.id,jsonb_build_object('reason',${reason},'sessionsRevoked',true)
+            SELECT ${user.business_id},${user.id},'employee.terminated','employee',changed.id,jsonb_build_object('reason',${reason}::text,'sessionsRevoked',true)
             FROM changed RETURNING id
           )
           SELECT changed.*,event.id AS event_id,event.event_type,event.reason,event.notes,event.created_at AS event_created_at
@@ -2462,7 +2466,7 @@ module.exports = async function handler(req, res) {
           if(!isOwner)return send(res,403,{error:'Solo el Dueño puede reactivar a un empleado.'});
           if(target.active)return send(res,409,{error:'La cuenta ya está activa.'});
           const lic=await sql`SELECT plan,user_limit FROM app_licenses WHERE business_id=${user.business_id} AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
-          const plan=lic[0]?.plan||'basic',limit=lic[0]?.user_limit ?? (plan==='basic'?1:(plan==='professional'?4:null));
+          const plan=lic[0]?.plan||'basic',limit=lic.length ? (lic[0].user_limit===null?null:Number(lic[0].user_limit)) : (plan==='basic'?1:(plan==='professional'?4:null));
           const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
           if(limit!==null&&Number(count[0]?.total||0)>=limit)return send(res,409,{error:'No se puede reactivar: el negocio alcanzó el límite de usuarios de su licencia.'});
           const notes=String(input.notes||'').trim().slice(0,1000);
@@ -2624,7 +2628,7 @@ module.exports = async function handler(req, res) {
       const current=rows[0]?.data&&typeof rows[0].data==='object'&&!Array.isArray(rows[0].data)?rows[0].data:{};
       const data={...current,movements:[],invoices:[],employees:[],employeePayments:[]}; delete data.users;
       const serialized=JSON.stringify(data);
-      const saved=await sql`INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${serialized}::jsonb,${admin.id},${businessId},NOW()) ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING updated_at`;
+      const saved=await sql`INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${serialized}::jsonb,${admin.id},${businessId},NOW()) ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING updated_at::text AS updated_at`;
       return send(res,200,{ok:true,data,updatedAt:saved[0]?.updated_at||null});
     }
 
@@ -2795,7 +2799,7 @@ module.exports = async function handler(req, res) {
           if(!manager)await sql`INSERT INTO app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate)
             VALUES(${businessId},${user.id},${rows[0].id},TRUE,TRUE) ON CONFLICT(business_id,user_id,branch_id) DO NOTHING`;
           await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-            VALUES(${businessId},${user.id},'branch.created','branch',${rows[0].id}::text,jsonb_build_object('code',${code},'name',${name}))`;
+            VALUES(${businessId},${user.id},'branch.created','branch',${rows[0].id}::text,jsonb_build_object('code',${code}::text,'name',${name}::text))`;
           return send(res,201,{branch:rows[0]});
         }
         if (module === 'delivery') {
@@ -3000,7 +3004,7 @@ module.exports = async function handler(req, res) {
               INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
               SELECT ${businessId},${branchId},cs.id,'income','Ventas','Venta '||${saleNumber},${total},${paymentMethod},${saleNumber},${user.id}
               FROM sale JOIN app_cash_sessions cs ON cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
-              WHERE lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') RETURNING id
+              WHERE lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') AND ${total}::numeric > 0 RETURNING id
             )
             SELECT sale.id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE`;
           if(!rows[0]?.id)return send(res,409,{error:'No se pudo registrar la venta: el stock cambió o no hay existencias suficientes.'});
@@ -3125,7 +3129,7 @@ module.exports = async function handler(req, res) {
               VALUES(${businessId},${target[0].id},${targetBranch},TRUE,TRUE)
               ON CONFLICT(business_id,user_id,branch_id) DO UPDATE SET can_view=TRUE,can_operate=TRUE`;
             await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-              VALUES(${businessId},${user.id},'branch.user_assigned','branch',${targetBranch},jsonb_build_object('user_id',${target[0].id},'email',${email}))`;
+              VALUES(${businessId},${user.id},'branch.user_assigned','branch',${targetBranch},jsonb_build_object('user_id',${target[0].id}::uuid,'email',${email}::text))`;
             return send(res,200,{ok:true,message:'Usuario asignado a la sucursal.'});
           }
           const id=String(input.id||'');if(!id)return send(res,400,{error:'Falta identificar la sucursal.'});
@@ -3141,7 +3145,7 @@ module.exports = async function handler(req, res) {
             updated_at=NOW()
             WHERE id=${id} AND business_id=${businessId} RETURNING *`;
           await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-            VALUES(${businessId},${user.id},'branch.updated','branch',${id},jsonb_build_object('active',${rows[0].active},'name',${rows[0].name}))`;
+            VALUES(${businessId},${user.id},'branch.updated','branch',${id},jsonb_build_object('active',${rows[0].active}::boolean,'name',${rows[0].name}::text))`;
           return send(res,200,{branch:rows[0]});
         }
         if(module==='delivery'&&can('delivery.manage')){
@@ -3166,7 +3170,7 @@ module.exports = async function handler(req, res) {
               WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status=${current[0].status} RETURNING *
             ), logged AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
-              SELECT business_id,id,${user.id},${'status_' + nextStatus},jsonb_build_object('from',${current[0].status},'to',${nextStatus})
+              SELECT business_id,id,${user.id},${'status_' + nextStatus},jsonb_build_object('from',${current[0].status}::text,'to',${nextStatus}::text)
               FROM changed RETURNING id
             ) SELECT * FROM changed`;
           if(!rows.length)return send(res,409,{error:'El pedido cambió mientras lo actualizabas. Actualizá la lista e intentá nuevamente.'});
@@ -3307,7 +3311,7 @@ module.exports = async function handler(req, res) {
       const moduleAliases={invoices:'sales',movements:'cash'};
       const moduleEnabled=key=>enabledModules.includes(moduleAliases[key]||key);
       if (req.method === 'GET') {
-        const rows = await sql`SELECT st.data,st.updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner
+        const rows = await sql`SELECT st.data,st.updated_at::text AS updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner
           FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id
           WHERE b.id=${user.business_id} AND b.active=TRUE LIMIT 1`;
         if (!rows.length) return send(res,404,{error:'El negocio no está disponible.'});
@@ -3331,6 +3335,9 @@ module.exports = async function handler(req, res) {
       if (req.method === 'PUT') {
         const input = body(req);
         if (!input.data || typeof input.data !== 'object' || Array.isArray(input.data)) return send(res,400,{error:'No se recibieron datos válidos.'});
+        if(!Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') || (input.expectedUpdatedAt!==null && (typeof input.expectedUpdatedAt!=='string' || !Number.isFinite(Date.parse(input.expectedUpdatedAt))))) return send(res,428,{error:'La versión de los datos no fue indicada. Actualizá la pantalla antes de guardar.',code:'EXPECTED_VERSION_REQUIRED'});
+        // Conservar los microsegundos del token PostgreSQL; Date perdería precisión.
+        const expectedUpdatedAt=input.expectedUpdatedAt;
         const incoming = input.data;
         if (Buffer.byteLength(JSON.stringify(incoming),'utf8') > 900000) return send(res,413,{error:'El volumen de datos supera el límite permitido.'});
         const currentRows = await sql`SELECT data FROM app_state WHERE business_id=${user.business_id} LIMIT 1`;
@@ -3372,7 +3379,12 @@ module.exports = async function handler(req, res) {
         if (!savedFields.length) return send(res,403,{error:'Tu cuenta no tiene permisos de escritura para los cambios enviados.'});
         const serialized = JSON.stringify(next);
         const saved = await sql`INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${serialized}::jsonb,${user.id},${user.business_id},NOW())
-          ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING updated_at`;
+          ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+          WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt}::timestamptz RETURNING updated_at::text AS updated_at`;
+        if(!saved.length){
+          const latest=await sql`SELECT updated_at::text AS updated_at FROM app_state WHERE business_id=${user.business_id} LIMIT 1`;
+          return send(res,409,{error:'Otro usuario modificó los datos de este negocio. Actualizá la información antes de volver a guardar para evitar sobrescribir sus cambios.',code:'DATA_VERSION_CONFLICT',serverUpdatedAt:latest[0]?.updated_at||null},{'Cache-Control':'no-store, max-age=0'});
+        }
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
           VALUES(${user.business_id},${user.id},'employee.data_updated','business_data',${user.business_id},${JSON.stringify({savedFields})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`;
         return send(res,200,{ok:true,savedFields,updatedAt:saved[0]?.updated_at||null});
@@ -3384,7 +3396,7 @@ module.exports = async function handler(req, res) {
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(businessId)) return send(res,400,{error:'Falta identificar un negocio válido.'});
       setRequestContext({ publicCatalogBusinessId: businessId });
       const sql=db();
-      const rows=await sql`SELECT b.id,b.name,b.address,b.phone,st.data,st.updated_at FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id WHERE b.id=${businessId} AND b.active=TRUE LIMIT 1`;
+      const rows=await sql`SELECT b.id,b.name,b.address,b.phone,st.data,st.updated_at::text AS updated_at FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id WHERE b.id=${businessId} AND b.active=TRUE LIMIT 1`;
       if(!rows.length) return send(res,404,{error:'No se encontró un negocio activa.'});
       const configRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules FROM app_business_config bc
         LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
@@ -3446,10 +3458,10 @@ module.exports = async function handler(req, res) {
           sql`UPDATE app_business_backups SET restored_at=NOW(),restored_by=${user.id}
             WHERE id=${backupId} AND business_id=${businessId}`,
           sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
-            VALUES(${businessId},'restored',${backupId},jsonb_build_object('source','manual_restore','backupId',${backupId}))`,
+            VALUES(${businessId},'restored',${backupId},jsonb_build_object('source','manual_restore','backupId',${backupId}::uuid))`,
           sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
             VALUES(${businessId},${user.id},'business.backup_restored','business_backup',${backupId},
-              jsonb_build_object('backupId',${backupId}),${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`
+              jsonb_build_object('backupId',${backupId}::uuid),${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`
         ];
         await sql.transaction(statements);
         return send(res,200,{ok:true,restored:true,message:'La copia se restauró correctamente. Recargá el sistema para ver los datos recuperados.'});
@@ -3867,7 +3879,7 @@ module.exports = async function handler(req, res) {
       }
       const moduleEnabled=key=>!Array.isArray(enabledBusinessModules)||enabledBusinessModules.includes(key);
       if(req.method==='GET'){
-        const rows=await sql`SELECT st.data,st.updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner FROM app_state st JOIN businesses b ON b.id=st.business_id WHERE st.business_id=${businessId} LIMIT 1`;
+        const rows=await sql`SELECT st.data,st.updated_at::text AS updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner FROM app_state st JOIN businesses b ON b.id=st.business_id WHERE st.business_id=${businessId} LIMIT 1`;
         if(!rows.length)return send(res,200,{data:null,updatedAt:null},{'Cache-Control':'no-store, max-age=0'});
         const row=rows[0], data=row.data&&typeof row.data==='object'?row.data:{};
         // El registro businesses es la fuente principal de identidad del negocio.
@@ -3882,7 +3894,8 @@ module.exports = async function handler(req, res) {
       if(req.method==='PUT'){
         const input=body(req); if(!input.data||typeof input.data!=='object'||Array.isArray(input.data)) return send(res,400,{error:'No se recibieron datos válidos.'});
         if(!Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') || (input.expectedUpdatedAt!==null && (typeof input.expectedUpdatedAt!=='string' || !Number.isFinite(Date.parse(input.expectedUpdatedAt))))) return send(res,428,{error:'La versión de los datos no fue indicada. Actualizá la pantalla antes de guardar.',code:'EXPECTED_VERSION_REQUIRED'});
-        const expectedUpdatedAt=input.expectedUpdatedAt===null?null:new Date(input.expectedUpdatedAt);
+        // Conservar los microsegundos del token PostgreSQL; Date perdería precisión.
+        const expectedUpdatedAt=input.expectedUpdatedAt;
         const data={...input.data}; delete data.users;
         if(user.is_platform_admin!==true && user.role==='supervisor'){
           const currentRows=await sql`SELECT data FROM app_state WHERE business_id=${businessId} LIMIT 1`;
@@ -3902,9 +3915,9 @@ module.exports = async function handler(req, res) {
         }
         const serialized=JSON.stringify(data);
         if(Buffer.byteLength(serialized,'utf8')>900000) return send(res,413,{error:'El volumen de datos supera el límite permitido.'});
-        const saved=await sql`INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${serialized}::jsonb,${user.id},${businessId},NOW()) ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW() WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt} RETURNING updated_at`;
+        const saved=await sql`INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${serialized}::jsonb,${user.id},${businessId},NOW()) ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW() WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt}::timestamptz RETURNING updated_at::text AS updated_at`;
         if(!saved.length){
-          const latest=await sql`SELECT updated_at FROM app_state WHERE business_id=${businessId} LIMIT 1`;
+          const latest=await sql`SELECT updated_at::text AS updated_at FROM app_state WHERE business_id=${businessId} LIMIT 1`;
           return send(res,409,{error:'Otro usuario modificó los datos de este negocio. Actualizá la información antes de volver a guardar para evitar sobrescribir sus cambios.',code:'DATA_VERSION_CONFLICT',serverUpdatedAt:latest[0]?.updated_at||null},{'Cache-Control':'no-store, max-age=0'});
         }
         if(user.is_platform_admin!==true){
@@ -3937,7 +3950,7 @@ module.exports = async function handler(req, res) {
       const enabledModules=Array.isArray(licensed)?configured.filter(key=>licensed.includes(key)):configured.filter(key=>key==='dashboard');
       const moduleEnabled=key=>enabledModules.includes(key);
       const canViewMovements=manager||user.permissions?.['cash.view']===true||user.permissions?.['cash.manage']===true;
-      const stateRows = await sql`SELECT data,updated_at FROM app_state WHERE business_id=${user.business_id} LIMIT 1`;
+      const stateRows = await sql`SELECT data,updated_at::text AS updated_at FROM app_state WHERE business_id=${user.business_id} LIMIT 1`;
       const expectedUpdatedAt=stateRows[0]?.updated_at||null;
       const source = stateRows[0]?.data && typeof stateRows[0].data === 'object' && !Array.isArray(stateRows[0].data) ? stateRows[0].data : {};
       const toolsState = source.mattsystemTools && typeof source.mattsystemTools === 'object' ? source.mattsystemTools : {};
@@ -4046,7 +4059,7 @@ module.exports = async function handler(req, res) {
         const saved=await sql`WITH saved AS (
           INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${JSON.stringify(serializedSource)}::jsonb,${user.id},${user.business_id},NOW())
           ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW()
-          WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt} RETURNING updated_at
+          WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt}::timestamptz RETURNING updated_at::text AS updated_at
         ), audited AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
           SELECT ${user.business_id},${user.id},'business.tools.import_rows','business_tools',${operationId},${JSON.stringify({target,rowsAdded:added.length})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null} FROM saved RETURNING id
@@ -4063,7 +4076,7 @@ module.exports = async function handler(req, res) {
       const saved=await sql`WITH saved AS (
         INSERT INTO app_state(data,updated_by,business_id,updated_at) VALUES(${JSON.stringify(serialized)}::jsonb,${user.id},${user.business_id},NOW())
         ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW()
-        WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt} RETURNING updated_at
+        WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt}::timestamptz RETURNING updated_at::text AS updated_at
       ), audited AS (
         INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
         SELECT ${user.business_id},${user.id},${'business.tools.'+auditAction},'business_tools',${operationId},${JSON.stringify({action:auditAction})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null} FROM saved RETURNING id
