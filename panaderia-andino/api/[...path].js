@@ -2045,7 +2045,7 @@ module.exports = async function handler(req, res) {
           (SELECT r.version FROM app_business_versions bv JOIN app_releases r ON r.id=bv.target_release_id WHERE bv.business_id=b.id LIMIT 1) AS target_version,
           (SELECT CASE WHEN l.is_trial THEN 'trial' WHEN l.monthly_amount>0 THEN 'monthly' WHEN l.expires_at IS NULL THEN 'permanent' ELSE 'fixed_term' END FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_mode,
           (SELECT l.status FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_status,
-          (SELECT l.plan_key FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_plan_key,
+          (SELECT l.plan FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_plan_key,
           (SELECT l.expires_at FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_expires_at,
           (SELECT l.is_trial FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_is_trial,
           (SELECT COUNT(*)::int FROM app_users u WHERE u.business_id=b.id) AS user_count,
