@@ -2779,6 +2779,7 @@ module.exports = async function handler(req, res) {
         if (!canAny(writePermissions[module])) return send(res,403,{error:'No tenés permiso para registrar cambios en este módulo.'});
         if(!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
         if (module === 'branches') {
+          if(!manager)return send(res,403,{error:'Solo el dueño puede crear sucursales.'});
           const name=String(input.name||'').trim().slice(0,120);
           const code=String(input.code||'').trim().toUpperCase().replace(/[^A-Z0-9-]/g,'').slice(0,20);
           if(!name||!code)return send(res,400,{error:'Ingresá el nombre y el código de la sucursal.'});
@@ -2895,7 +2896,7 @@ module.exports = async function handler(req, res) {
           const salePrice=Number(input.salePrice??0),costPrice=Number(input.costPrice??0),minStock=Number(input.minStock??0);
           if(!name||![salePrice,costPrice,minStock].every(Number.isFinite)||salePrice<0||costPrice<0||minStock<0)return send(res,400,{error:'Datos del producto no válidos.'});
           const rows=await sql`INSERT INTO app_products(business_id,sku,name,category,unit,sale_price,cost_price,stock,min_stock) VALUES(${businessId},${sku},${name},${String(input.category||'').trim().slice(0,80)||null},${String(input.unit||'unidad').trim().slice(0,24)},${salePrice},${costPrice},0,${minStock}) RETURNING *`;
-          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},b.id,${rows[0].id},0,${minStock},${costPrice} FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
+          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},b.id,${rows[0].id},0,${minStock},${costPrice} FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE AND (${manager}::boolean OR b.id=${branchId}) ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           return send(res,201,{product:rows[0]});
         }
         if (module === 'customers') {
@@ -2911,6 +2912,7 @@ module.exports = async function handler(req, res) {
         if (module === 'inventory') {
           const productId=String(input.productId||''),type=String(input.movementType||''),quantity=Number(input.quantity),unitCost=Number(input.unitCost||0);
           if(!/^[0-9a-f-]{36}$/i.test(productId)||!['entry','exit','adjustment','waste'].includes(type)||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<0)return send(res,400,{error:'Datos de movimiento de inventario no válidos.'});
+          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} AND p.id=${productId} ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           const rows=await sql`WITH locked AS MATERIALIZED (
               SELECT i.product_id AS id,i.stock,i.average_cost AS cost_price FROM app_branch_inventory i JOIN app_products p ON p.business_id=i.business_id AND p.id=i.product_id WHERE i.product_id=${productId} AND i.business_id=${businessId} AND i.branch_id=${branchId} FOR UPDATE OF i
             ), calculated AS (
@@ -2950,6 +2952,7 @@ module.exports = async function handler(req, res) {
           const requestedItems=raw.map(item=>({product_id:item.productId?String(item.productId):null,description:String(item.description||'').trim().slice(0,160),quantity:Number(item.quantity),unit_price:Number(item.unitPrice)}));
           if(requestedItems.some(item=>!item.description||!Number.isFinite(item.quantity)||item.quantity<=0||!Number.isFinite(item.unit_price)||item.unit_price<0||(item.product_id&&!/^[0-9a-f-]{36}$/i.test(item.product_id))))return send(res,400,{error:'Hay artículos con descripción, cantidad o precio no válidos.'});
           const productIds=[...new Set(requestedItems.filter(item=>item.product_id).map(item=>item.product_id))];
+          if(productIds.length)await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           const products=productIds.length?await sql`SELECT p.id,p.name,COALESCE(i.stock,0) AS stock,COALESCE(i.average_cost,p.cost_price) AS cost_price,p.sale_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const byId=new Map(products.map(product=>[String(product.id),product]));
@@ -3100,7 +3103,7 @@ module.exports = async function handler(req, res) {
         }
       }
       if (req.method === 'PATCH') {
-        if(module==='branches'&&can('branches.manage')){
+        if(module==='branches'&&manager){
           if(input.action==='assign_user'||input.action==='unassign_user'){
             const targetBranch=String(input.branchId||''),email=String(input.email||'').trim().toLowerCase();
             if(!/^[0-9a-f-]{36}$/i.test(targetBranch)||!email)return send(res,400,{error:'Indicá la sucursal y el correo del usuario.'});
@@ -3210,6 +3213,7 @@ module.exports = async function handler(req, res) {
         }
         if(module==='production'&&can('production.manage')){
           if(input.action==='complete'){
+            await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
             const produced=Number(input.producedQuantity),waste=Number(input.wasteQuantity||0),consumed=produced+waste;
             if(!Number.isFinite(produced)||produced<=0||!Number.isFinite(waste)||waste<0)return send(res,400,{error:'Ingresá cantidades producidas y de merma válidas.'});
             const batchCheck=await sql`SELECT b.id,COALESCE(b.product_id,r.product_id) AS product_id FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id WHERE b.id=${id} AND b.business_id=${businessId} AND b.branch_id=${branchId} AND b.status IN ('planned','in_progress') LIMIT 1`;
