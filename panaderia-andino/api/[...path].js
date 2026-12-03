@@ -3097,7 +3097,7 @@ module.exports = async function handler(req, res) {
               )
               UPDATE app_cash_sessions cs SET status='closed',closed_by=${user.id},closed_at=NOW(),closing_amount=${closingAmount},
                 expected_amount=cs.opening_amount+totals.net,difference=${closingAmount}-(cs.opening_amount+totals.net)
-              FROM totals WHERE cs.id=${sessionId} AND cs.business_id=${businessId} AND cs.status='open' RETURNING cs.*`;
+              FROM totals WHERE cs.id=${sessionId} AND cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open' RETURNING cs.*`;
             if(!rows.length)return send(res,404,{error:'No se encontró una caja abierta para cerrar.'});
             return send(res,200,{session:rows[0]});
           }
@@ -3273,6 +3273,8 @@ module.exports = async function handler(req, res) {
         return send(res,403,{error:'No tenés permiso para modificar este registro.'});
       }
       if (req.method === 'DELETE') {
+        if(module==='branches'&&!manager)return send(res,403,{error:'Solo el dueño puede administrar sucursales.'});
+        if(module!=='branches'&&!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
         const id=String(input.id||'');if(!id)return send(res,400,{error:'Falta el identificador del registro.'});
         if(module==='products'&&can('products.manage')){const rows=await sql`UPDATE app_products SET active=FALSE,updated_at=NOW() WHERE id=${id} AND business_id=${businessId} RETURNING id`;return send(res,rows.length?200:404,{ok:rows.length>0});}
         if(module==='customers'&&can('customers.manage')){const rows=await sql`UPDATE app_customers SET active=FALSE,updated_at=NOW() WHERE id=${id} AND business_id=${businessId} RETURNING id`;return send(res,rows.length?200:404,{ok:rows.length>0});}
