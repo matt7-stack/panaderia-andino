@@ -2717,8 +2717,8 @@ module.exports = async function handler(req, res) {
         if (module === 'products') {
           const full=can('products.view')||can('products.manage');
           const rows=full
-            ? await sql`SELECT id,sku,name,category,unit,sale_price,cost_price,stock,min_stock,active,created_at,updated_at FROM app_products WHERE business_id=${businessId} ORDER BY name LIMIT 2000`
-            : await sql`SELECT id,name,unit,sale_price,stock,min_stock,active FROM app_products WHERE business_id=${businessId} AND active=TRUE ORDER BY name LIMIT 2000`;
+            ? await sql`SELECT p.id,p.sku,p.name,p.category,p.unit,p.sale_price,p.cost_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active,p.created_at,p.updated_at FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} ORDER BY p.name LIMIT 2000`
+            : await sql`SELECT p.id,p.name,p.unit,p.sale_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`;
           return send(res,200,{products:rows});
         }
         if (module === 'customers') {
@@ -2739,12 +2739,12 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'inventory') {
           const rows=await sql`SELECT m.*,p.name AS product_name,p.sku FROM app_inventory_movements m JOIN app_products p ON p.business_id=m.business_id AND p.id=m.product_id WHERE m.business_id=${businessId} AND m.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`;
-          const products=await sql`SELECT id,name,sku,stock,min_stock,unit,cost_price FROM app_products WHERE business_id=${businessId} AND active=TRUE ORDER BY name`;
+          const products=await sql`SELECT p.id,p.name,p.sku,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.unit,p.cost_price FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name`;
           return send(res,200,{movements:rows,products});
         }
         if (module === 'recipes') {
           const rows=await sql`SELECT r.*,p.name AS product_name,COALESCE((SELECT json_agg(json_build_object('id',ri.id,'product_id',ri.product_id,'product_name',ip.name,'quantity',ri.quantity,'unit',ri.unit) ORDER BY ip.name) FROM app_recipe_ingredients ri JOIN app_products ip ON ip.business_id=ri.business_id AND ip.id=ri.product_id WHERE ri.business_id=r.business_id AND ri.recipe_id=r.id),'[]'::json) AS ingredients FROM app_recipes r LEFT JOIN app_products p ON p.business_id=r.business_id AND p.id=r.product_id WHERE r.business_id=${businessId} ORDER BY r.name LIMIT 1000`;
-          const products=await sql`SELECT id,name,unit,cost_price,stock FROM app_products WHERE business_id=${businessId} AND active=TRUE ORDER BY name`;
+          const products=await sql`SELECT p.id,p.name,p.unit,p.cost_price,COALESCE(i.stock,0) AS stock FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name`;
           return send(res,200,{recipes:rows,products});
         }
         if (module === 'production') {
@@ -2920,8 +2920,8 @@ module.exports = async function handler(req, res) {
                 AND (${type} NOT IN ('exit','waste') OR c.old_stock>=${quantity})
               RETURNING p.id,p.stock
             ), movement AS (
-              INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,notes,actor_user_id)
-              SELECT ${businessId},c.id,${type},c.movement_quantity,${unitCost},${String(input.reference||'').slice(0,120)||null},
+              INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,notes,actor_user_id)
+              SELECT ${businessId},${branchId},c.id,${type},c.movement_quantity,${unitCost},${String(input.reference||'').slice(0,120)||null},
                 ${String(input.notes||'').slice(0,1000)||null},${user.id}
               FROM calculated c JOIN changed ch ON ch.id=c.id RETURNING *
             )
@@ -2968,8 +2968,8 @@ module.exports = async function handler(req, res) {
               SELECT NOT EXISTS (SELECT 1 FROM (SELECT x.product_id::uuid AS product_id,SUM(x.quantity) AS quantity FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id text,quantity numeric) WHERE x.product_id IS NOT NULL GROUP BY x.product_id) requested
                 LEFT JOIN locked_products lp ON lp.id=requested.product_id WHERE lp.id IS NULL OR lp.stock<requested.quantity) AS ok
             ), sale AS (
-              INSERT INTO app_sales(business_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
-              SELECT ${businessId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok RETURNING id
+              INSERT INTO app_sales(business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
+              SELECT ${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok RETURNING id
             ), item_rows AS (
               INSERT INTO app_sale_items(business_id,sale_id,product_id,description,quantity,unit_price,unit_cost,line_total)
               SELECT ${businessId},sale.id,NULLIF(x.product_id,'')::uuid,x.description,x.quantity,x.unit_price,x.unit_cost,x.quantity*x.unit_price
@@ -2979,8 +2979,8 @@ module.exports = async function handler(req, res) {
               UPDATE app_products p SET stock=p.stock-i.quantity,updated_at=NOW() FROM (SELECT product_id,SUM(quantity) AS quantity FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
               WHERE i.product_id=p.id AND p.business_id=${businessId} RETURNING p.id
             ), movement AS (
-              INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
-              SELECT ${businessId},i.product_id,'exit',i.quantity,i.unit_cost,${saleNumber},${user.id}
+              INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
+              SELECT ${businessId},${branchId},i.product_id,'exit',i.quantity,i.unit_cost,${saleNumber},${user.id}
               FROM item_rows i WHERE i.product_id IS NOT NULL RETURNING id
             ), cash AS (
               INSERT INTO app_cash_movements(business_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
@@ -3001,8 +3001,8 @@ module.exports = async function handler(req, res) {
           const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_cost,0),purchaseNumber=String(input.documentNumber||'').trim().slice(0,80)||('COMP-'+Date.now().toString(36).toUpperCase());
           const payload=JSON.stringify(items);
           const rows=await sql`WITH purchase AS (
-              INSERT INTO app_purchases(business_id,supplier_id,document_number,status,subtotal,total,due_date,notes,actor_user_id)
-              VALUES(${businessId},${supplierId},${purchaseNumber},'received',${subtotal},${subtotal},NULLIF(${String(input.dueDate||'')},'')::date,${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING id
+              INSERT INTO app_purchases(business_id,branch_id,supplier_id,document_number,status,subtotal,total,due_date,notes,actor_user_id)
+              VALUES(${businessId},${branchId},${supplierId},${purchaseNumber},'received',${subtotal},${subtotal},NULLIF(${String(input.dueDate||'')},'')::date,${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING id
             ), item_rows AS (
               INSERT INTO app_purchase_items(business_id,purchase_id,product_id,description,quantity,unit_cost,line_total)
               SELECT ${businessId},purchase.id,NULLIF(x.product_id,'')::uuid,x.description,x.quantity,x.unit_cost,x.quantity*x.unit_cost
@@ -3051,9 +3051,9 @@ module.exports = async function handler(req, res) {
           if(action==='open'){
             if(!can('cash.open'))return send(res,403,{error:'No tenés permiso para abrir caja.'});
             const amount=Number(input.openingAmount||0);if(!Number.isFinite(amount)||amount<0)return send(res,400,{error:'Importe inicial no válido.'});
-            const rows=await sql`INSERT INTO app_cash_sessions(business_id,opened_by,opening_amount,status)
-              SELECT ${businessId},${user.id},${amount},'open'
-              WHERE NOT EXISTS(SELECT 1 FROM app_cash_sessions WHERE business_id=${businessId} AND status='open') RETURNING *`;
+            const rows=await sql`INSERT INTO app_cash_sessions(business_id,branch_id,opened_by,opening_amount,status)
+              SELECT ${businessId},${branchId},${user.id},${amount},'open'
+              WHERE NOT EXISTS(SELECT 1 FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open') RETURNING *`;
             if(!rows.length)return send(res,409,{error:'Ya existe una caja abierta para este negocio.'});
             return send(res,201,{session:rows[0]});
           }
@@ -3063,10 +3063,10 @@ module.exports = async function handler(req, res) {
             if(!['income','expense'].includes(type)||!Number.isFinite(amount)||amount<=0||!String(input.category||'').trim()||!String(input.description||'').trim())return send(res,400,{error:'Completá tipo, categoría, descripción e importe válido.'});
             const session=await sql`SELECT id FROM app_cash_sessions WHERE business_id=${businessId} AND status='open' ORDER BY opened_at DESC LIMIT 1`;
             if(!session.length)return send(res,409,{error:'No hay una caja abierta.'});
-            const rows=await sql`WITH movement AS (INSERT INTO app_cash_movements(business_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              VALUES(${businessId},${session[0].id},${type},${String(input.category).trim().slice(0,80)},${String(input.description).trim().slice(0,160)},${amount},${String(input.paymentMethod||'').slice(0,40)||null},${String(input.reference||'').slice(0,120)||null},${user.id}) RETURNING *),
-              entry AS (INSERT INTO app_financial_entries(business_id,entry_type,category,description,amount,payment_method,reference,paid_at,actor_user_id)
-                SELECT business_id,movement_type,category,description,amount,payment_method,reference,NOW(),actor_user_id FROM movement RETURNING id)
+            const rows=await sql`WITH movement AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
+              VALUES(${businessId},${branchId},${session[0].id},${type},${String(input.category).trim().slice(0,80)},${String(input.description).trim().slice(0,160)},${amount},${String(input.paymentMethod||'').slice(0,40)||null},${String(input.reference||'').slice(0,120)||null},${user.id}) RETURNING *),
+              entry AS (INSERT INTO app_financial_entries(business_id,branch_id,entry_type,category,description,amount,payment_method,reference,paid_at,actor_user_id)
+                SELECT business_id,branch_id,movement_type,category,description,amount,payment_method,reference,NOW(),actor_user_id FROM movement RETURNING id)
               SELECT * FROM movement`;
             return send(res,201,{movement:rows[0]});
           }
