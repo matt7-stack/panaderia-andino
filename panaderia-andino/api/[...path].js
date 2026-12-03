@@ -2680,7 +2680,7 @@ module.exports = async function handler(req, res) {
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
       if (req.method === 'GET') {
-        if (!canAny(readPermissions[module])) return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
+        if (!canAny(readPermissions[module]) && !(module==='branches'&&branchRows.length)) return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
         if (module === 'branches') {
           const rows=await sql`SELECT b.id,b.code,b.name,b.address,b.phone,b.manager_name,b.is_main,b.active,b.created_at,b.updated_at
             FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE
@@ -2696,14 +2696,14 @@ module.exports = async function handler(req, res) {
               FROM app_delivery_orders o
               LEFT JOIN app_branches b ON b.business_id=o.business_id AND b.id=o.branch_id
               LEFT JOIN app_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
-              WHERE o.business_id=${businessId} ORDER BY o.created_at DESC LIMIT 500`,
+              WHERE o.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY o.created_at DESC LIMIT 500`,
             sql`SELECT id,name,last_name,phone,address FROM app_customers WHERE business_id=${businessId} AND active=TRUE ORDER BY name,last_name LIMIT 1000`,
             sql`SELECT id,name,sku,sale_price,stock,unit FROM app_products WHERE business_id=${businessId} AND active=TRUE ORDER BY name LIMIT 2000`,
             sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`,
             sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,o.order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
               LEFT JOIN app_users u ON u.id=e.actor_user_id
-              WHERE e.business_id=${businessId} ORDER BY e.created_at DESC LIMIT 500`
+              WHERE e.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY e.created_at DESC LIMIT 500`
           ]);
           const summary={
             total:orders.length,
@@ -2886,6 +2886,7 @@ module.exports = async function handler(req, res) {
           const salePrice=Number(input.salePrice??0),costPrice=Number(input.costPrice??0),minStock=Number(input.minStock??0);
           if(!name||![salePrice,costPrice,minStock].every(Number.isFinite)||salePrice<0||costPrice<0||minStock<0)return send(res,400,{error:'Datos del producto no válidos.'});
           const rows=await sql`INSERT INTO app_products(business_id,sku,name,category,unit,sale_price,cost_price,stock,min_stock) VALUES(${businessId},${sku},${name},${String(input.category||'').trim().slice(0,80)||null},${String(input.unit||'unidad').trim().slice(0,24)},${salePrice},${costPrice},0,${minStock}) RETURNING *`;
+          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock) SELECT ${businessId},b.id,${rows[0].id},0,${minStock} FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           return send(res,201,{product:rows[0]});
         }
         if (module === 'customers') {
@@ -2915,7 +2916,7 @@ module.exports = async function handler(req, res) {
               FROM calculated c
               WHERE p.product_id=c.id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND c.new_stock>=0 AND c.movement_quantity>0
                 AND (${type} NOT IN ('exit','waste') OR c.old_stock>=${quantity})
-              RETURNING p.id,p.stock
+              RETURNING p.product_id AS id,p.stock
             ), movement AS (
               INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,notes,actor_user_id)
               SELECT ${businessId},${branchId},c.id,${type},c.movement_quantity,${unitCost},${String(input.reference||'').slice(0,120)||null},
@@ -3010,8 +3011,8 @@ module.exports = async function handler(req, res) {
               FROM (SELECT product_id,SUM(quantity) AS quantity FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
               WHERE i.product_id=p.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id
             ), movement AS (
-              INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
-              SELECT ${businessId},i.product_id,'entry',i.quantity,i.unit_cost,${purchaseNumber},${user.id}
+              INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
+              SELECT ${businessId},${branchId},i.product_id,'entry',i.quantity,i.unit_cost,${purchaseNumber},${user.id}
               FROM item_rows i WHERE i.product_id IS NOT NULL RETURNING id
             )
             SELECT purchase.id FROM purchase`;
@@ -3058,7 +3059,7 @@ module.exports = async function handler(req, res) {
             if(!can('cash.manage'))return send(res,403,{error:'No tenés permiso para registrar movimientos de caja.'});
             const type=String(input.movementType||''),amount=parseMoney(input.amount);
             if(!['income','expense'].includes(type)||!Number.isFinite(amount)||amount<=0||!String(input.category||'').trim()||!String(input.description||'').trim())return send(res,400,{error:'Completá tipo, categoría, descripción e importe válido.'});
-            const session=await sql`SELECT id FROM app_cash_sessions WHERE business_id=${businessId} AND status='open' ORDER BY opened_at DESC LIMIT 1`;
+            const session=await sql`SELECT id FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open' ORDER BY opened_at DESC LIMIT 1`;
             if(!session.length)return send(res,409,{error:'No hay una caja abierta.'});
             const rows=await sql`WITH movement AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
               VALUES(${businessId},${branchId},${session[0].id},${type},${String(input.category).trim().slice(0,80)},${String(input.description).trim().slice(0,160)},${amount},${String(input.paymentMethod||'').slice(0,40)||null},${String(input.reference||'').slice(0,120)||null},${user.id}) RETURNING *),
