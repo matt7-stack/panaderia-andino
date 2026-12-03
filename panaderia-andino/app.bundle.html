@@ -3279,7 +3279,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','accesos-rapidos','actividad','seguridad','reportes-globales'];
     // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
     // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
-    if(currentUser?.isPlatformAdmin===true && platformPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
+    if(currentUser?.isPlatformAdmin===true && platformAdminPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
       window.PanaderiaAuth.selectBusiness('');
       document.body.classList.remove('admin-support-mode');
       cloudReady=false;
