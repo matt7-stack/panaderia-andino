@@ -2683,8 +2683,8 @@ module.exports = async function handler(req, res) {
         if (!canAny(readPermissions[module]) && !(module==='branches'&&branchRows.length)) return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
         if (module === 'branches') {
           const rows=await sql`SELECT b.id,b.code,b.name,b.address,b.phone,b.manager_name,b.is_main,b.active,b.created_at,b.updated_at
-            FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE
-              AND (${manager}::boolean OR EXISTS(SELECT 1 FROM app_user_branch_access a WHERE a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE))
+            FROM app_branches b WHERE b.business_id=${businessId}
+              AND (${manager}::boolean OR (b.active=TRUE AND EXISTS(SELECT 1 FROM app_user_branch_access a WHERE a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE)))
             ORDER BY b.is_main DESC,b.name ASC LIMIT 200`;
           return send(res,200,{branches:rows});
         }
@@ -3094,7 +3094,7 @@ module.exports = async function handler(req, res) {
       }
       if (req.method === 'PATCH') {
         if(module==='branches'&&can('branches.manage')){
-          if(input.action==='assign_user'){
+          if(input.action==='assign_user'||input.action==='unassign_user'){
             const targetBranch=String(input.branchId||''),email=String(input.email||'').trim().toLowerCase();
             if(!/^[0-9a-f-]{36}$/i.test(targetBranch)||!email)return send(res,400,{error:'Indicá la sucursal y el correo del usuario.'});
             const branch=await sql`SELECT id FROM app_branches WHERE id=${targetBranch} AND business_id=${businessId} AND active=TRUE LIMIT 1`;
@@ -3102,6 +3102,10 @@ module.exports = async function handler(req, res) {
             const target=await sql`SELECT id,role FROM app_users WHERE business_id=${businessId} AND LOWER(email)=${email} AND active=TRUE LIMIT 1`;
             if(!target.length)return send(res,404,{error:'No se encontró un usuario activo de este negocio con ese correo.'});
             if(target[0].role==='admin')return send(res,400,{error:'El dueño ya tiene acceso a todas las sucursales.'});
+            if(input.action==='unassign_user'){
+              await sql`DELETE FROM app_user_branch_access WHERE business_id=${businessId} AND user_id=${target[0].id} AND branch_id=${targetBranch}`;
+              return send(res,200,{ok:true,message:'Acceso a la sucursal revocado.'});
+            }
             await sql`INSERT INTO app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate)
               VALUES(${businessId},${target[0].id},${targetBranch},TRUE,TRUE)
               ON CONFLICT(business_id,user_id,branch_id) DO UPDATE SET can_view=TRUE,can_operate=TRUE`;
@@ -3137,14 +3141,14 @@ module.exports = async function handler(req, res) {
             delivered:[],
             cancelled:[]
           };
-          const current=await sql`SELECT status FROM app_delivery_orders WHERE id=${id} AND business_id=${businessId} LIMIT 1`;
+          const current=await sql`SELECT status FROM app_delivery_orders WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'No se encontró el pedido de este negocio.'});
           if(!(transitions[current[0].status]||[]).includes(nextStatus))
             return send(res,409,{error:'Ese cambio de estado no está permitido. Revisá el estado actual del pedido.'});
           const rows=await sql`WITH changed AS (
               UPDATE app_delivery_orders SET status=${nextStatus},updated_at=NOW(),
                 delivered_at=CASE WHEN ${nextStatus}='delivered' THEN NOW() ELSE delivered_at END
-              WHERE id=${id} AND business_id=${businessId} AND status=${current[0].status} RETURNING *
+              WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status=${current[0].status} RETURNING *
             ), logged AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
               SELECT business_id,id,${user.id},${'status_' + nextStatus},jsonb_build_object('from',${current[0].status},'to',${nextStatus})
@@ -3243,7 +3247,7 @@ module.exports = async function handler(req, res) {
             return send(res,200,{ok:true,batchId:rows[0].id,producedQuantity:produced,wasteQuantity:waste});
           }
           const status=String(input.status||'');if(!['in_progress','cancelled'].includes(status))return send(res,400,{error:'Estado de producción no válido.'});
-          const rows=await sql`UPDATE app_production_batches SET status=${status},started_at=CASE WHEN ${status}='in_progress' THEN COALESCE(started_at,NOW()) ELSE started_at END WHERE id=${id} AND business_id=${businessId} AND status IN ('planned','in_progress') RETURNING *`;
+          const rows=await sql`UPDATE app_production_batches SET status=${status},started_at=CASE WHEN ${status}='in_progress' THEN COALESCE(started_at,NOW()) ELSE started_at END WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status IN ('planned','in_progress') RETURNING *`;
           if(!rows.length)return send(res,404,{error:'Lote no encontrado o ya finalizado.'});return send(res,200,{batch:rows[0]});
         }
         return send(res,403,{error:'No tenés permiso para modificar este registro.'});
