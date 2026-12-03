@@ -2717,7 +2717,7 @@ module.exports = async function handler(req, res) {
         if (module === 'products') {
           const full=can('products.view')||can('products.manage');
           const rows=full
-            ? await sql`SELECT p.id,p.sku,p.name,p.category,p.unit,p.sale_price,p.cost_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active,p.created_at,p.updated_at FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} ORDER BY p.name LIMIT 2000`
+            ? await sql`SELECT p.id,p.sku,p.name,p.category,p.unit,p.sale_price,COALESCE(i.average_cost,p.cost_price) AS cost_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active,p.created_at,p.updated_at FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} ORDER BY p.name LIMIT 2000`
             : await sql`SELECT p.id,p.name,p.unit,p.sale_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`;
           return send(res,200,{products:rows});
         }
@@ -2739,12 +2739,12 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'inventory') {
           const rows=await sql`SELECT m.*,p.name AS product_name,p.sku FROM app_inventory_movements m JOIN app_products p ON p.business_id=m.business_id AND p.id=m.product_id WHERE m.business_id=${businessId} AND m.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`;
-          const products=await sql`SELECT p.id,p.name,p.sku,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.unit,p.cost_price FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name`;
+          const products=await sql`SELECT p.id,p.name,p.sku,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.unit,COALESCE(i.average_cost,p.cost_price) AS cost_price FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name`;
           return send(res,200,{movements:rows,products});
         }
         if (module === 'recipes') {
           const rows=await sql`SELECT r.*,p.name AS product_name,COALESCE((SELECT json_agg(json_build_object('id',ri.id,'product_id',ri.product_id,'product_name',ip.name,'quantity',ri.quantity,'unit',ri.unit) ORDER BY ip.name) FROM app_recipe_ingredients ri JOIN app_products ip ON ip.business_id=ri.business_id AND ip.id=ri.product_id WHERE ri.business_id=r.business_id AND ri.recipe_id=r.id),'[]'::json) AS ingredients FROM app_recipes r LEFT JOIN app_products p ON p.business_id=r.business_id AND p.id=r.product_id WHERE r.business_id=${businessId} ORDER BY r.name LIMIT 1000`;
-          const products=await sql`SELECT p.id,p.name,p.unit,p.cost_price,COALESCE(i.stock,0) AS stock FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name`;
+          const products=await sql`SELECT p.id,p.name,p.unit,COALESCE(i.average_cost,p.cost_price) AS cost_price,COALESCE(i.stock,0) AS stock FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name`;
           return send(res,200,{recipes:rows,products});
         }
         if (module === 'production') {
@@ -2785,8 +2785,8 @@ module.exports = async function handler(req, res) {
               ${String(input.phone||'').trim().slice(0,60)||null}::text,${String(input.managerName||'').trim().slice(0,120)||null}::text,${user.id})
             ON CONFLICT(business_id,code) DO NOTHING RETURNING *`;
           if(!rows.length)return send(res,409,{error:'Ya existe una sucursal con ese código.'});
-          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock)
-            SELECT ${businessId},${rows[0].id},p.id,0,p.min_stock FROM app_products p WHERE p.business_id=${businessId}
+          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost)
+            SELECT ${businessId},${rows[0].id},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId}
             ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           if(!manager)await sql`INSERT INTO app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate)
             VALUES(${businessId},${user.id},${rows[0].id},TRUE,TRUE) ON CONFLICT(business_id,user_id,branch_id) DO NOTHING`;
@@ -2893,7 +2893,7 @@ module.exports = async function handler(req, res) {
           const salePrice=Number(input.salePrice??0),costPrice=Number(input.costPrice??0),minStock=Number(input.minStock??0);
           if(!name||![salePrice,costPrice,minStock].every(Number.isFinite)||salePrice<0||costPrice<0||minStock<0)return send(res,400,{error:'Datos del producto no válidos.'});
           const rows=await sql`INSERT INTO app_products(business_id,sku,name,category,unit,sale_price,cost_price,stock,min_stock) VALUES(${businessId},${sku},${name},${String(input.category||'').trim().slice(0,80)||null},${String(input.unit||'unidad').trim().slice(0,24)},${salePrice},${costPrice},0,${minStock}) RETURNING *`;
-          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock) SELECT ${businessId},b.id,${rows[0].id},0,${minStock} FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
+          await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},b.id,${rows[0].id},0,${minStock},${costPrice} FROM app_branches b WHERE b.business_id=${businessId} AND b.active=TRUE ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           return send(res,201,{product:rows[0]});
         }
         if (module === 'customers') {
@@ -2910,7 +2910,7 @@ module.exports = async function handler(req, res) {
           const productId=String(input.productId||''),type=String(input.movementType||''),quantity=Number(input.quantity),unitCost=Number(input.unitCost||0);
           if(!/^[0-9a-f-]{36}$/i.test(productId)||!['entry','exit','adjustment','waste'].includes(type)||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<0)return send(res,400,{error:'Datos de movimiento de inventario no válidos.'});
           const rows=await sql`WITH locked AS MATERIALIZED (
-              SELECT i.product_id AS id,i.stock,p.cost_price FROM app_branch_inventory i JOIN app_products p ON p.business_id=i.business_id AND p.id=i.product_id WHERE i.product_id=${productId} AND i.business_id=${businessId} AND i.branch_id=${branchId} FOR UPDATE OF i
+              SELECT i.product_id AS id,i.stock,i.average_cost AS cost_price FROM app_branch_inventory i JOIN app_products p ON p.business_id=i.business_id AND p.id=i.product_id WHERE i.product_id=${productId} AND i.business_id=${businessId} AND i.branch_id=${branchId} FOR UPDATE OF i
             ), calculated AS (
               SELECT id,stock AS old_stock,
                 CASE WHEN ${type}='entry' THEN stock+${quantity}
@@ -2919,7 +2919,10 @@ module.exports = async function handler(req, res) {
                 CASE WHEN ${type}='adjustment' THEN ABS(${quantity}-stock) ELSE ${quantity} END AS movement_quantity
               FROM locked
             ), changed AS (
-              UPDATE app_branch_inventory p SET stock=c.new_stock,updated_at=NOW()
+              UPDATE app_branch_inventory p SET stock=c.new_stock,
+                average_cost=CASE WHEN (${type}='entry' OR (${type}='adjustment' AND c.new_stock>c.old_stock)) AND c.new_stock>0
+                  THEN ((p.stock*p.average_cost)+(c.movement_quantity*${unitCost}))/c.new_stock ELSE p.average_cost END,
+                updated_at=NOW()
               FROM calculated c
               WHERE p.product_id=c.id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND c.new_stock>=0 AND c.movement_quantity>0
                 AND (${type} NOT IN ('exit','waste') OR c.old_stock>=${quantity})
@@ -2945,7 +2948,7 @@ module.exports = async function handler(req, res) {
           const requestedItems=raw.map(item=>({product_id:item.productId?String(item.productId):null,description:String(item.description||'').trim().slice(0,160),quantity:Number(item.quantity),unit_price:Number(item.unitPrice)}));
           if(requestedItems.some(item=>!item.description||!Number.isFinite(item.quantity)||item.quantity<=0||!Number.isFinite(item.unit_price)||item.unit_price<0||(item.product_id&&!/^[0-9a-f-]{36}$/i.test(item.product_id))))return send(res,400,{error:'Hay artículos con descripción, cantidad o precio no válidos.'});
           const productIds=[...new Set(requestedItems.filter(item=>item.product_id).map(item=>item.product_id))];
-          const products=productIds.length?await sql`SELECT p.id,p.name,COALESCE(i.stock,0) AS stock,p.cost_price,p.sale_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
+          const products=productIds.length?await sql`SELECT p.id,p.name,COALESCE(i.stock,0) AS stock,COALESCE(i.average_cost,p.cost_price) AS cost_price,p.sale_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const byId=new Map(products.map(product=>[String(product.id),product]));
           const items=requestedItems.map(item=>{
@@ -3014,8 +3017,10 @@ module.exports = async function handler(req, res) {
               FROM purchase CROSS JOIN jsonb_to_recordset(${payload}::jsonb) AS x(product_id text,description text,quantity numeric,unit_cost numeric)
               RETURNING product_id,quantity,unit_cost
             ), stock AS (
-              UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,updated_at=NOW()
-              FROM (SELECT product_id,SUM(quantity) AS quantity FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
+              UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,
+                average_cost=CASE WHEN p.stock+i.quantity>0 THEN ((p.stock*p.average_cost)+(i.quantity*i.unit_cost))/(p.stock+i.quantity) ELSE p.average_cost END,
+                updated_at=NOW()
+              FROM (SELECT product_id,SUM(quantity) AS quantity,SUM(quantity*unit_cost)/NULLIF(SUM(quantity),0) AS unit_cost FROM item_rows WHERE product_id IS NOT NULL GROUP BY product_id) i
               WHERE i.product_id=p.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id
             ), movement AS (
               INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
@@ -3190,7 +3195,9 @@ module.exports = async function handler(req, res) {
             if(used.length)return send(res,409,{error:'No se puede anular esta compra porque hubo ventas, consumos o ajustes posteriores de sus productos.'});}
           const rows=await sql`WITH cancelled AS (UPDATE app_purchases SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='received' RETURNING id),
             purchase_items AS (SELECT product_id,SUM(quantity) AS quantity,CASE WHEN SUM(quantity)>0 THEN SUM(quantity*unit_cost)/SUM(quantity) ELSE 0 END AS unit_cost FROM app_purchase_items WHERE business_id=${businessId} AND purchase_id IN (SELECT id FROM cancelled) AND product_id IS NOT NULL GROUP BY product_id),
-            stock AS (UPDATE app_branch_inventory p SET stock=p.stock-i.quantity,updated_at=NOW() FROM purchase_items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
+            stock AS (UPDATE app_branch_inventory p SET stock=p.stock-i.quantity,
+              average_cost=CASE WHEN p.stock>i.quantity AND p.stock>0 THEN GREATEST(0,((p.stock*p.average_cost)-(i.quantity*i.unit_cost))/(p.stock-i.quantity)) ELSE 0 END,
+              updated_at=NOW() FROM purchase_items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
             movements AS (INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},${branchId},i.product_id,'exit',i.quantity,i.unit_cost,'Anulación de compra '||${id},${user.id} FROM purchase_items i RETURNING id)
             SELECT id FROM cancelled`;
           if(!rows.length)return send(res,404,{error:'Compra no encontrada o ya anulada.'});return send(res,200,{ok:true});
@@ -3215,7 +3222,7 @@ module.exports = async function handler(req, res) {
                 FROM batch JOIN app_recipe_ingredients ri ON ri.business_id=batch.business_id AND ri.recipe_id=batch.recipe_id
                 GROUP BY ri.product_id
               ), locked_products AS MATERIALIZED (
-                SELECT p.product_id AS id,p.stock,pr.cost_price FROM app_branch_inventory p JOIN app_products pr ON pr.business_id=p.business_id AND pr.id=p.product_id JOIN ingredient_need i ON i.product_id=p.product_id
+                SELECT p.product_id AS id,p.stock,p.average_cost AS cost_price FROM app_branch_inventory p JOIN app_products pr ON pr.business_id=p.business_id AND pr.id=p.product_id JOIN ingredient_need i ON i.product_id=p.product_id
                 WHERE p.business_id=${businessId} AND p.branch_id=${branchId} FOR UPDATE OF p
               ), stock_check AS (
                 SELECT EXISTS(SELECT 1 FROM batch WHERE product_id IS NOT NULL)
@@ -3227,7 +3234,9 @@ module.exports = async function handler(req, res) {
                 WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND lp.id=p.product_id AND sc.ok
                 RETURNING p.product_id AS id,i.quantity,lp.cost_price
               ), output_product AS (
-                UPDATE app_branch_inventory p SET stock=p.stock+${produced},updated_at=NOW()
+                UPDATE app_branch_inventory p SET stock=p.stock+${produced},
+                  average_cost=CASE WHEN p.stock+${produced}>0 THEN ((p.stock*p.average_cost)+COALESCE((SELECT SUM(c.quantity*c.cost_price) FROM consumed_rows c),0))/(p.stock+${produced}) ELSE p.average_cost END,
+                  updated_at=NOW()
                 FROM batch,stock_check sc WHERE p.product_id=batch.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND sc.ok RETURNING p.product_id
               ), batch_done AS (
                 UPDATE app_production_batches b SET status='completed',produced_quantity=${produced},waste_quantity=${waste},
