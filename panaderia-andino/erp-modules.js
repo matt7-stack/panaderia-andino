@@ -30,6 +30,14 @@
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}
   function canRead(key){const m=labels[key];return !!m&&(manager()||m.read.some(allowed));}
   function canLoadProducts(){return manager()||['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'].some(allowed);}
+  function selectModule(module){
+    currentModule=module;
+    if(activeBranchId==='all'&&module!=='reports'){
+      activeBranchId=String(branchChoices[0]?.id||'');cache={};
+      const select=$('#erpBranchSelect');if(select)select.value=activeBranchId;
+      window.dispatchEvent(new CustomEvent('panaderia:branch-changed',{detail:{branchId:activeBranchId}}));
+    }
+  }
   async function api(module,method,body){
     const options={method:method||'GET'};
     if(body!==undefined)options.body=JSON.stringify({...body,module,...(module==='branches'?{}:{branchId:activeBranchId||undefined})});
@@ -467,11 +475,7 @@
     if(removeRow){const row=removeRow.closest('.erp-line-item'),parent=row?.parentElement;if(parent?.querySelectorAll('.erp-line-item').length>1)row.remove();return;}
     const tab=event.target.closest('[data-erp-tab]');
     if(tab){
-      currentModule=tab.dataset.erpTab;
-      if(activeBranchId==='all'&&currentModule!=='reports'){
-        activeBranchId=String(branchChoices[0]?.id||'');
-        const branchSelect=$('#erpBranchSelect');if(branchSelect)branchSelect.value=activeBranchId;
-      }
+      selectModule(tab.dataset.erpTab);
       renderTabs();loadModule(currentModule);return;
     }
     const cancelSale=event.target.closest('[data-erp-cancel-sale]');
@@ -529,7 +533,7 @@
   window.addEventListener('panaderia:open-erp-module',event=>{
     const module=String(event.detail?.module||'');
     if(!labels[module]||!canModule(module))return;
-    currentModule=module;syncNavigation();renderTabs();loadModule(module);
+    selectModule(module);syncNavigation();renderTabs();loadModule(module);
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
     syncNavigation();

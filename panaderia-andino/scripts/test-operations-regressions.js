@@ -393,6 +393,7 @@ test('sale child RLS sees the parent and all writes remain in one transaction', 
   const h = saleHarness(saleInput());
   assert.equal((await h.run()).status,201);
   assert.equal(h.sql.transactions.length,1);
+  assert.match(h.sql.transactions[0][0],/ORDER BY product_id FOR UPDATE/,'sale stock locks must have a stable product order');
   assert.equal(h.stored.sales,1); assert.equal(h.stored.stock,9);
 });
 test('a denied sale item rolls back its parent, stock and cash', async () => {
@@ -404,6 +405,35 @@ test('a stock change at the transaction lock leaves no orphan sale or cash movem
   const h = saleHarness(saleInput(),{stockAtLock:0});
   assert.equal((await h.run()).status,409);
   assert.equal(h.stored.sales,0); assert.deepEqual(h.stored.cash,[]);
+});
+
+test('sale cancellation locks branch stock before cash and rolls back all effects if the refund fails', async () => {
+  const saleId='50000000-0000-4000-8000-000000000001';
+  const cancelBody=section("        if(module==='sales'&&input.action==='cancel'&&can('sales.cancel')){", "        if(module==='purchases'&&input.action==='cancel'&&can('purchases.create')){", erpStart);
+  for(const failRefund of [false,true]){
+    const initial={status:'completed',stock:9,cash:[100]},stored=copy(initial);
+    const sql=transactionalSql(stored,(text,values)=>{
+      if(text.startsWith('SELECT p.product_id FROM app_branch_inventory p')){
+        assert.ok(values.includes(BUSINESS_ID)&&values.includes(BRANCH_ID)&&values.includes(saleId),'prelock must remain scoped to the target sale and tenant branch');
+        return [{product_id:PRODUCT_ID}];
+      }
+      if(text.includes('UPDATE app_sales SET status=\'cancelled\'')){
+        stored.status='cancelled';stored.stock+=1;
+        if(failRefund){const error=new Error('synthetic refund denied');error.code='42501';throw error;}
+        stored.cash.push(-100);return [{id:saleId}];
+      }
+      throw new Error('Unexpected cancellation SQL: '+text.slice(0,100));
+    });
+    const handler=compileRoute(cancelBody,{module:'sales',input:{action:'cancel'},can:()=>true,id:saleId,user:{id:USER_ID},businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});
+    const result={};
+    if(failRefund){await assert.rejects(handler({},result),error=>error.code==='42501');assert.deepEqual(stored,initial);}
+    else {await handler({},result);assert.equal(result.status,200);assert.deepEqual(stored,{status:'cancelled',stock:10,cash:[100,-100]});}
+    assert.equal(sql.transactions.length,1,'the lock and cancellation must share one transaction');
+    assert.equal(sql.transactions[0].length,2);
+    assert.match(sql.transactions[0][0],/ORDER BY p\.product_id FOR UPDATE OF p/);
+    assert.equal(sql.transactions[0][0].includes('app_cash_sessions'),false,'cash cannot be locked in the inventory prelock statement');
+    assert.ok(sql.transactions[0][1].includes('locked_cash AS MATERIALIZED'));
+  }
 });
 
 function parentChildHarness(kind, options = {}) {

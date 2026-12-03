@@ -52,7 +52,18 @@ function load(options = {}) {
     }
     if (text.includes('active_devices') && text.includes('device_rank')) return options.deviceValid ? [{id:'synthetic-device'}] : [];
     if (text.includes('SELECT bc.modules AS configured_modules')) return [{configured_modules:['users','employees'],licensed_modules:['users','employees']}];
-    if (text.includes('SELECT plan,user_limit FROM app_licenses')) return [{plan:options.plan || 'basic',user_limit:options.userLimit === undefined ? null : options.userLimit}];
+    if (text.includes('WITH current_license AS MATERIALIZED') && text.includes('AS license_valid')) {
+      const scoped=text.includes('LOWER(BTRIM(system_name))=LOWER(BTRIM(');
+      const limit=!scoped&&options.otherSystemLimit!==undefined?options.otherSystemLimit:(options.userLimit===undefined?null:options.userLimit);
+      const count=options.employeeCount===undefined?2:options.employeeCount;
+      const available=limit===null||count<limit;
+      const reactivating=text.includes('SET active=TRUE,session_version');
+      return [{license_valid:true,available,employee:available?{...employee,active:true,...(reactivating?{event_id:'event',event_type:'reactivated'}:{})}:null}];
+    }
+    if (text.includes('SELECT plan,user_limit FROM app_licenses')) {
+      const scoped=text.includes('LOWER(BTRIM(system_name))=LOWER(BTRIM(');
+      return [{plan:options.plan||'basic',user_limit:!scoped&&options.otherSystemLimit!==undefined?options.otherSystemLimit:(options.userLimit===undefined?null:options.userLimit)}];
+    }
     if (text.includes('SELECT COUNT(*)::int AS total FROM app_users')) return [{total:options.employeeCount === undefined ? 2 : options.employeeCount}];
     if (text.includes('SELECT id,name,email,role,active,permissions,created_at FROM app_users')) {
       return text.includes('WHERE id=') ? [{...employee}] : [];
@@ -148,6 +159,30 @@ test('a numeric user limit still blocks creation at capacity',async()=>{
 test('NULL user limit permits reactivation beyond old default limits',async()=>{
   const response=await request(load({deviceLimit:null,employeeCount:5}),'/api/business/users','PATCH',{id:EMPLOYEE_ID,action:'reactivate'});
   assert.equal(response.statusCode,200);assert.equal(response.body.employee.active,true);
+});
+test('another system license cannot replace the Mattsystem user quota',async()=>{
+  const options={deviceLimit:null,userLimit:1,employeeCount:1,otherSystemLimit:null};
+  const listed=await request(load(options),'/api/business/users');
+  assert.equal(listed.statusCode,200);assert.equal(listed.body.limits.employeeLimit,1);
+  const created=await request(load(options),'/api/business/users','POST',{name:'Synthetic employee',email:'employee@example.invalid',password:TEST_PASSWORD});
+  assert.equal(created.statusCode,409);
+  const reactivated=await request(load(options),'/api/business/users','PATCH',{id:EMPLOYEE_ID,action:'reactivate'});
+  assert.equal(reactivated.statusCode,409);
+});
+test('employee creation and reactivation check capacity after the same business lock',async()=>{
+  for (const [method,input] of [
+    ['POST',{name:'Synthetic employee',email:'employee@example.invalid',password:TEST_PASSWORD}],
+    ['PATCH',{id:EMPLOYEE_ID,action:'reactivate'}]
+  ]) {
+    const app=load({deviceLimit:null,userLimit:3,employeeCount:2});
+    const response=await request(app,'/api/business/users',method,input);
+    assert.equal(response.statusCode,method==='POST'?201:200);
+    const transaction=app.transactions.find(items=>items.some(q=>q.includes('WITH current_license AS MATERIALIZED')));
+    assert.ok(transaction);
+    const lockAt=transaction.findIndex(q=>q.includes("'mattsystem-users:'"));
+    const mutationAt=transaction.findIndex(q=>q.includes('WITH current_license AS MATERIALIZED'));
+    assert.ok(lockAt>=0&&mutationAt===lockAt+1,'quota and mutation must read the post-lock snapshot');
+  }
 });
 (async()=>{
   let failed=0;

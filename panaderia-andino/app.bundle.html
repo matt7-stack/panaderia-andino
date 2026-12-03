@@ -5076,7 +5076,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
             notify('Licencia de '+business.name+' actualizada correctamente.');
             await loadLicenses();
             await refreshCloudBusinesses();
-          }catch(error){error.textContent=error.message||'No se pudo guardar la licencia.';save.disabled=false;save.innerHTML='<i class="bi bi-check2"></i> Guardar cambios';}
+          }catch(saveError){error.textContent=saveError.message||'No se pudo guardar la licencia.';save.disabled=false;save.innerHTML='<i class="bi bi-check2"></i> Guardar cambios';}
         });
         dialog.showModal();
       }catch(error){notify(error.message||'No se pudo abrir el formulario de licencia.');}
