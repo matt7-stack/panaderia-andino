@@ -3237,7 +3237,7 @@ module.exports = async function handler(req, res) {
                 UPDATE app_branch_inventory p SET stock=p.stock+${produced},
                   average_cost=CASE WHEN p.stock+${produced}>0 THEN ((p.stock*p.average_cost)+COALESCE((SELECT SUM(c.quantity*c.cost_price) FROM consumed_rows c),0))/(p.stock+${produced}) ELSE p.average_cost END,
                   updated_at=NOW()
-                FROM batch,stock_check sc WHERE p.product_id=batch.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND sc.ok RETURNING p.product_id
+                FROM batch,stock_check sc WHERE p.product_id=batch.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND sc.ok RETURNING p.product_id AS id
               ), batch_done AS (
                 UPDATE app_production_batches b SET status='completed',produced_quantity=${produced},waste_quantity=${waste},
                   started_at=COALESCE(started_at,NOW()),completed_at=NOW()
