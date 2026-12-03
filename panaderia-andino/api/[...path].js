@@ -2654,6 +2654,18 @@ module.exports = async function handler(req, res) {
         if(!Array.isArray(config.licensed_modules)||!config.licensed_modules.includes(module))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Este módulo no está habilitado en la licencia de tu negocio. Contactá al administrador.'});
       }
 
+      // Resolve and authorize an operational branch on the server.
+      const requestedBranchId=String(req.method==='GET'?url.searchParams.get('branchId')||'':input.branchId||'');
+      const branchRows=manager
+        ? await sql\`SELECT id,code,name,is_main FROM app_branches WHERE business_id=\${businessId} AND active=TRUE ORDER BY is_main DESC,name\`
+        : await sql\`SELECT b.id,b.code,b.name,b.is_main FROM app_branches b
+            JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=\${user.id} AND a.can_view=TRUE
+            WHERE b.business_id=\${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name\`;
+      const activeBranch=requestedBranchId?branchRows.find(row=>String(row.id)===requestedBranchId):branchRows[0];
+      if(module!=='branches'&&!activeBranch)return send(res,403,{error:'No tenés acceso a una sucursal activa.'});
+      if(requestedBranchId&&!activeBranch)return send(res,403,{error:'No tenés permiso para consultar esa sucursal.'});
+      const branchId=activeBranch?.id||null;
+
       const readPermissions = {
         products:['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'], sales:['sales.view'], inventory:['inventory.view','inventory.manage'],
         customers:['customers.view','customers.manage'], suppliers:['suppliers.view','suppliers.manage'],
