@@ -1,5 +1,6 @@
 'use strict';
 
+const crypto = require('node:crypto');
 const core = require('../[...path].js');
 const { db, authenticated, send, body } = core._internal || {};
 
@@ -40,29 +41,49 @@ module.exports = async function receivablesHandler(req, res) {
     const can = key => owner || permissions[key] === true;
     const canRead = can('receivables.view') || can('receivables.manage');
     const canWrite = can('receivables.manage');
+    const input = req.method === 'GET' ? {} : body(req);
+    const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
+    const requestedBranchId = clean(req.method === 'GET' ? url.searchParams.get('branchId') : input.branchId, 64);
+    if (requestedBranchId === 'all') return send(res,403,{error:'Seleccioná una sucursal para consultar u operar cuentas por cobrar.'});
+    if (requestedBranchId && !UUID.test(requestedBranchId)) return send(res,400,{error:'El identificador de la sucursal no es válido.'});
+    const branches = owner
+      ? await sql`SELECT id,TRUE AS can_operate FROM app_branches
+          WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`
+      : await sql`SELECT b.id,a.can_operate FROM app_branches b
+          JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id
+            AND a.user_id=${user.id} AND a.can_view=TRUE
+          WHERE b.business_id=${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name`;
+    // Older clients omit branchId. Use the same first-accessible-branch fallback
+    // as ERP; never fall back from an explicitly denied branch to another branch.
+    const branch = requestedBranchId ? branches.find(row => String(row.id) === requestedBranchId) : branches[0];
+    if (!branch) return send(res,403,{error:'No tenés permiso para acceder a esa sucursal activa.'});
+    const branchId = String(branch.id);
+    if (['POST','PATCH'].includes(req.method) && (!canWrite || (!owner && branch.can_operate !== true))) {
+      return send(res,403,{error:'No tenés permiso para registrar o modificar cuentas por cobrar en esta sucursal.'});
+    }
 
     if (req.method === 'GET') {
       if (!canRead) return send(res, 403, { error: 'No tenés permiso para consultar cuentas por cobrar.' });
       const [debts, customers, payments, settings, audit] = await Promise.all([
-        sql`SELECT d.id,d.customer_id,c.name AS customer_name,c.last_name AS customer_last_name,
+        sql`SELECT d.id,d.branch_id,d.customer_id,c.name AS customer_name,c.last_name AS customer_last_name,
             c.phone AS customer_phone,d.description,d.amount,d.due_date,d.status,d.created_at,d.updated_at,
             COALESCE(SUM(p.amount) FILTER (WHERE p.status='active'),0)::numeric(14,2) AS paid_total,
             GREATEST(d.amount-COALESCE(SUM(p.amount) FILTER (WHERE p.status='active'),0),0)::numeric(14,2) AS balance
           FROM app_receivable_debts d
           JOIN app_customers c ON c.business_id=d.business_id AND c.id=d.customer_id
           LEFT JOIN app_receivable_payments p ON p.business_id=d.business_id AND p.debt_id=d.id
-          WHERE d.business_id=${businessId}
+          WHERE d.business_id=${businessId} AND d.branch_id=${branchId}
           GROUP BY d.id,c.name,c.last_name,c.phone
           ORDER BY d.created_at DESC LIMIT 500`,
         sql`SELECT id,name,last_name,phone,address,notes,active
           FROM app_customers WHERE business_id=${businessId} AND active=TRUE
           ORDER BY name,last_name LIMIT 1000`,
-        sql`SELECT p.id,p.debt_id,p.amount,p.paid_at,p.payment_method,p.status,p.reversal_reason,p.reversed_at,
+        sql`SELECT p.id,p.branch_id,p.debt_id,p.amount,p.paid_at,p.payment_method,p.status,p.reversal_reason,p.reversed_at,
             c.name AS customer_name,c.last_name AS customer_last_name,d.description AS debt_description
           FROM app_receivable_payments p
           JOIN app_receivable_debts d ON d.business_id=p.business_id AND d.id=p.debt_id
           JOIN app_customers c ON c.business_id=d.business_id AND c.id=d.customer_id
-          WHERE p.business_id=${businessId}
+          WHERE p.business_id=${businessId} AND p.branch_id=${branchId} AND d.branch_id=${branchId}
           ORDER BY p.paid_at DESC LIMIT 500`,
         sql`SELECT CASE WHEN jsonb_typeof(data->'paymentMethods')='array'
           THEN data->'paymentMethods'
@@ -73,7 +94,7 @@ module.exports = async function receivablesHandler(req, res) {
           JOIN app_receivable_debts d ON d.business_id=a.business_id AND d.id=a.debt_id
           JOIN app_customers c ON c.business_id=d.business_id AND c.id=d.customer_id
           LEFT JOIN app_users u ON u.id=a.actor_user_id
-          WHERE a.business_id=${businessId} ORDER BY a.created_at DESC LIMIT 500`
+          WHERE a.business_id=${businessId} AND d.branch_id=${branchId} ORDER BY a.created_at DESC LIMIT 500`
       ]);
       const paymentMethods = Array.isArray(settings[0]?.payment_methods) ? settings[0].payment_methods : ['Efectivo','Transferencia','Tarjeta','QR'];
       const today = new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion'}).format(new Date());
@@ -82,7 +103,7 @@ module.exports = async function receivablesHandler(req, res) {
       const overdue = openDebts.filter(row => row.due_date && String(row.due_date).slice(0,10) < today);
       const customersOwing = new Set(openDebts.filter(row => money(row.balance)>0).map(row => String(row.customer_id)));
       return send(res, 200, {
-        debts, customers, payments, paymentMethods, audit,
+        debts, customers, payments, paymentMethods, audit, activeBranchId:branchId,
         summary: {
           pendingTotal,
           indebtedCustomers: customersOwing.size,
@@ -94,7 +115,6 @@ module.exports = async function receivablesHandler(req, res) {
 
     if (req.method === 'POST') {
       if (!canWrite) return send(res, 403, { error: 'No tenés permiso para registrar deudas o pagos.' });
-      const input = body(req);
       const action = clean(input.action, 32);
 
       if (action === 'customer') {
@@ -125,18 +145,20 @@ module.exports = async function receivablesHandler(req, res) {
         }
         const customer = await sql`SELECT id FROM app_customers WHERE id=${customerId} AND business_id=${businessId} AND active=TRUE LIMIT 1`;
         if (!customer.length) return send(res, 404, { error: 'El cliente no pertenece a este negocio o está inactivo.' });
-        const inserted = await sql`WITH created AS (
-            INSERT INTO app_receivable_debts(business_id,customer_id,description,amount,due_date,status,actor_user_id,idempotency_key)
-            VALUES(${businessId},${customerId},${description},${amount},${dueDate},'open',${user.id},${idempotencyKey})
+        const debtId = crypto.randomUUID();
+        // The audit policy looks up its debt. Keep both writes atomic while
+        // allowing that policy to see the debt from the preceding statement.
+        const [inserted] = await sql.transaction([
+          sql`INSERT INTO app_receivable_debts(id,business_id,branch_id,customer_id,description,amount,due_date,status,actor_user_id,idempotency_key)
+            VALUES(${debtId},${businessId},${branchId},${customerId},${description},${amount},${dueDate},'open',${user.id},${idempotencyKey})
             ON CONFLICT (business_id,idempotency_key) WHERE idempotency_key IS NOT NULL DO NOTHING
-            RETURNING *
-          ), logged AS (
-            INSERT INTO app_receivable_audit(business_id,debt_id,actor_user_id,event_type,details)
+            RETURNING *`,
+          sql`INSERT INTO app_receivable_audit(business_id,debt_id,actor_user_id,event_type,details)
             SELECT business_id,id,${user.id},'debt_created',jsonb_build_object('amount',amount,'customer_id',customer_id,'description',description)
-            FROM created RETURNING id
-          ) SELECT * FROM created`;
+            FROM app_receivable_debts WHERE id=${debtId} AND business_id=${businessId} AND branch_id=${branchId} RETURNING id`
+        ]);
         if (inserted.length) return send(res, 201, { debt: inserted[0] });
-        const existing = await sql`SELECT * FROM app_receivable_debts WHERE business_id=${businessId} AND idempotency_key=${idempotencyKey} LIMIT 1`;
+        const existing = await sql`SELECT * FROM app_receivable_debts WHERE business_id=${businessId} AND branch_id=${branchId} AND idempotency_key=${idempotencyKey} LIMIT 1`;
         if (!existing.length) return send(res, 409, { error: 'No se pudo registrar la deuda. Intentá nuevamente.' });
         const same = String(existing[0].customer_id)===customerId &&
           Number(existing[0].amount)===amount && String(existing[0].description)===description && String(existing[0].due_date||'')===String(dueDate||'');
@@ -152,11 +174,14 @@ module.exports = async function receivablesHandler(req, res) {
         if (!UUID.test(debtId) || !Number.isFinite(amount) || amount <= 0 || !paymentMethod || idempotencyKey.length < 8) {
           return send(res, 400, { error: 'Ingresá una deuda, un importe, un método de pago y un identificador válidos.' });
         }
-        const inserted = await sql`INSERT INTO app_receivable_payments(business_id,debt_id,amount,payment_method,idempotency_key,actor_user_id)
-          VALUES(${businessId},${debtId},${amount},${paymentMethod},${idempotencyKey},${user.id})
+        const debt = await sql`SELECT id FROM app_receivable_debts
+          WHERE business_id=${businessId} AND branch_id=${branchId} AND id=${debtId} LIMIT 1`;
+        if (!debt.length) return send(res,404,{error:'No se encontró la deuda en esta sucursal.'});
+        const inserted = await sql`INSERT INTO app_receivable_payments(business_id,branch_id,debt_id,amount,payment_method,idempotency_key,actor_user_id)
+          VALUES(${businessId},${branchId},${debtId},${amount},${paymentMethod},${idempotencyKey},${user.id})
           ON CONFLICT (business_id,idempotency_key) DO NOTHING RETURNING *`;
         if (inserted.length) return send(res, 201, { payment: inserted[0] });
-        const existing = await sql`SELECT * FROM app_receivable_payments WHERE business_id=${businessId} AND idempotency_key=${idempotencyKey} LIMIT 1`;
+        const existing = await sql`SELECT * FROM app_receivable_payments WHERE business_id=${businessId} AND branch_id=${branchId} AND idempotency_key=${idempotencyKey} LIMIT 1`;
         if (!existing.length) return send(res, 409, { error: 'No se pudo registrar el pago. Intentá nuevamente.' });
         const same = String(existing[0].debt_id)===debtId && Number(existing[0].amount)===amount &&
           String(existing[0].payment_method)===paymentMethod;
@@ -169,7 +194,6 @@ module.exports = async function receivablesHandler(req, res) {
 
     if (req.method === 'PATCH') {
       if (!canWrite) return send(res, 403, { error: 'No tenés permiso para modificar deudas o anular pagos.' });
-      const input = body(req);
       const action = clean(input.action,32);
 
       if (action === 'debt_update') {
@@ -183,7 +207,7 @@ module.exports = async function receivablesHandler(req, res) {
         }
         const rows = await sql`WITH changed AS (
             UPDATE app_receivable_debts SET description=${description},amount=${amount},due_date=${dueDate},updated_at=NOW()
-            WHERE id=${id} AND business_id=${businessId} AND status='open' RETURNING *
+            WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='open' RETURNING *
           ), logged AS (
             INSERT INTO app_receivable_audit(business_id,debt_id,actor_user_id,event_type,details)
             SELECT business_id,id,${user.id},'debt_updated',jsonb_build_object('amount',amount,'description',description,'due_date',due_date)
@@ -199,7 +223,7 @@ module.exports = async function receivablesHandler(req, res) {
         if (!UUID.test(id) || !reason) return send(res,400,{error:'Indicá la deuda y el motivo de anulación.'});
         const rows = await sql`WITH changed AS (
             UPDATE app_receivable_debts SET status='cancelled',updated_at=NOW()
-            WHERE id=${id} AND business_id=${businessId} AND status='open' RETURNING *
+            WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='open' RETURNING *
           ), logged AS (
             INSERT INTO app_receivable_audit(business_id,debt_id,actor_user_id,event_type,details)
             SELECT business_id,id,${user.id},'debt_cancelled',jsonb_build_object('reason',${reason}::text)
@@ -215,7 +239,7 @@ module.exports = async function receivablesHandler(req, res) {
         if (!UUID.test(paymentId) || !reason) return send(res,400,{error:'Indicá el pago y el motivo de anulación.'});
         const rows = await sql`UPDATE app_receivable_payments
           SET status='reversed',reversed_by=${user.id},reversed_at=NOW(),reversal_reason=${reason}
-          WHERE id=${paymentId} AND business_id=${businessId} AND status='active'
+          WHERE id=${paymentId} AND business_id=${businessId} AND branch_id=${branchId} AND status='active'
           RETURNING *`;
         if (!rows.length) return send(res,409,{error:'No se encontró un pago activo para anular.'});
         return send(res,200,{payment:rows[0]});

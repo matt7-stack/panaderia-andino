@@ -34,7 +34,7 @@
     const options={method:method||'GET'};
     if(body!==undefined)options.body=JSON.stringify({...body,module,...(module==='branches'?{}:{branchId:activeBranchId||undefined})});
     let endpoint=module==='receivables'?'/api/business/receivables':'/api/business/erp?module='+encodeURIComponent(module);
-    if(module!=='branches'&&activeBranchId)endpoint+='&branchId='+encodeURIComponent(activeBranchId);
+    if(module!=='branches'&&activeBranchId)endpoint+=(endpoint.includes('?')?'&':'?')+'branchId='+encodeURIComponent(activeBranchId);
     return window.PanaderiaAuth.api(endpoint,options);
   }
   function ensureUi(){
@@ -354,7 +354,7 @@
       };
       if(module==='receivables-customer')payload={action:'customer',name:value('name'),lastName:value('lastName'),phone:value('phone'),address:value('address'),notes:value('notes')};
       if(module==='receivables-debt')payload={action:'debt',customerId:value('customerId'),description:value('description'),amount:parseGsAmount(value('amount')),dueDate:value('dueDate')||null,idempotencyKey:value('idempotencyKey')};
-      if(module==='receivables-payment')payload={action:'payment',debtId:form.dataset.debtId,amount:Number(value('amount')),paymentMethod:value('paymentMethod'),idempotencyKey:value('idempotencyKey')};
+      if(module==='receivables-payment')payload={action:'payment',debtId:form.dataset.debtId,amount:parseGsAmount(value('amount')),paymentMethod:value('paymentMethod'),idempotencyKey:value('idempotencyKey')};
       const endpoint=module==='cash-open'?'cash':module.startsWith('receivables-')?'receivables':module;
       await api(endpoint,'POST',payload);
       form.reset();cache={};await loadModule(currentModule);

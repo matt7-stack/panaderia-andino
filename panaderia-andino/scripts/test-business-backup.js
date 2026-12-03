@@ -1,0 +1,137 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const backup = require('../lib/business-backup');
+const BUSINESS = '11111111-1111-4111-8111-111111111111';
+const SELECTED = '22222222-2222-4222-8222-222222222222';
+const SNAPSHOT = '33333333-3333-4333-8333-333333333333';
+function database(response) {
+  const calls = [];
+  const sql = async (parts, ...values) => {
+    calls.push({text: parts.join('?'), values});
+    if (response instanceof Error) throw response;
+    return response;
+  };
+  sql.calls = calls;
+  return sql;
+}
+
+test('scope is explicit for operational, legacy and unsupported formats', () => {
+  assert.deepEqual(backup.describePayload({products: []}), {scope: 'legacy', version: 1});
+  assert.deepEqual(backup.describePayload({format: backup.FORMAT, version: 2, scope: 'operational'}), {scope: 'operational', version: 2});
+  for (const payload of [null, [], {format: backup.FORMAT, version: 3}, {format: 'other'}]) {
+    assert.equal(backup.describePayload(payload).scope, 'unsupported');
+  }
+});
+
+test('create calls one atomic database function without serializing operational rows', async () => {
+  const sql = database([{backup: {id: SNAPSHOT, scope: 'operational', version: 2}}]);
+  const result = await backup.createBackup(sql, BUSINESS);
+  assert.equal(sql.calls.length, 1);
+  assert.match(sql.calls[0].text, /app_create_operational_backup/);
+  assert.deepEqual(sql.calls[0].values, [BUSINESS, 'Respaldo operativo manual', 'manual']);
+  assert.equal(result.backup.id, SNAPSHOT);
+  assert.deepEqual(result.download, {backupId: SNAPSHOT, chunked: true});
+  assert.equal('data' in result, false);
+});
+
+test('restore uses only selected backup and tenant and preserves the microsecond version token', async () => {
+  const updatedAt = '2026-12-03 18:01:02.123456+00';
+  const sql = database([{result: {ok: true, restored: true, scope: 'operational', updatedAt, safetyBackupId: SNAPSHOT}}]);
+  const result = await backup.restoreBackup(sql, BUSINESS, SELECTED);
+  assert.equal(sql.calls.length, 1);
+  assert.match(sql.calls[0].text, /app_restore_operational_backup/);
+  assert.deepEqual(sql.calls[0].values, [BUSINESS, SELECTED]);
+  assert.equal(result.updatedAt, updatedAt);
+  assert.equal(result.safetyBackupId, SNAPSHOT);
+  assert.match(result.message, /permisos y las licencias/);
+});
+
+test('legacy restore never claims to restore relational ERP data', async () => {
+  const sql = database([{result: {ok: true, restored: true, scope: 'legacy'}}]);
+  const result = await backup.restoreBackup(sql, BUSINESS, SELECTED);
+  assert.match(result.message, /no contiene el historial relacional/);
+});
+
+test('invalid IDs and offsets do not reach the database', async () => {
+  const sql = database([]);
+  await assert.rejects(backup.createBackup(sql, 'bad'), /BACKUP_INVALID_ID/);
+  await assert.rejects(backup.restoreBackup(sql, BUSINESS, 'bad'), /BACKUP_INVALID_ID/);
+  for (const offset of [-1, 0.5, NaN, 'oops', '', backup.MAX_PAYLOAD_BYTES + 1]) {
+    await assert.rejects(backup.getBackupChunk(sql, BUSINESS, SELECTED, offset), /BACKUP_INVALID_OFFSET/);
+  }
+  assert.equal(sql.calls.length, 0);
+});
+
+test('download preserves raw bigint/timestamp values and uses database character offsets', async () => {
+  const chunk = '{"id":9007199254740993,"at":"2026-12-03 18:01:02.123456+00","name":"🧁"}';
+  const sql = database([{id: SELECTED, checksum: 'abc', actual_checksum: 'abc', payload_bytes: Buffer.byteLength(chunk),
+    total_characters: [...chunk].length, chunk}]);
+  const result = await backup.getBackupChunk(sql, BUSINESS, SELECTED, '0');
+  assert.equal(result.chunk, chunk);
+  assert.equal(result.nextOffset, [...chunk].length);
+  assert.notEqual(result.nextOffset, chunk.length);
+  assert.equal(result.complete, true);
+  assert.equal(sql.calls[0].values.at(-1), BUSINESS);
+  assert.equal(sql.calls[0].values.at(-2), SELECTED);
+  assert.match(sql.calls[0].text, /payload::text/);
+});
+
+test('download refuses corrupted and missing backups', async () => {
+  await assert.rejects(backup.getBackupChunk(database([]), BUSINESS, SELECTED), /BACKUP_NOT_FOUND/);
+  await assert.rejects(backup.getBackupChunk(database([{checksum: 'a', actual_checksum: 'b'}]), BUSINESS, SELECTED), /BACKUP_CHECKSUM_MISMATCH/);
+});
+
+test('list and every chunk select are scoped to the selected business', async () => {
+  const sql = database([]);
+  await backup.listBackups(sql, BUSINESS);
+  assert.match(sql.calls[0].text, /WHERE business_id=\?::uuid/);
+  assert.deepEqual(sql.calls[0].values, [BUSINESS]);
+});
+
+test('errors distinguish busy, corrupt, schema, tenant and FK failures without leaking SQL details', () => {
+  assert.equal(backup.publicFailure(new Error('BACKUP_SCHEMA_MISMATCH')).body.code, 'BACKUP_SCHEMA_MISMATCH');
+  assert.equal(backup.publicFailure(new Error('BACKUP_TENANT_MISMATCH')).status, 409);
+  for (const code of ['23503', '23514', '23505', '23502', '22P02']) {
+    const result = backup.publicFailure({code, detail: 'private table information'});
+    assert.equal(result.body.code, 'BACKUP_DATA_INVALID');
+    assert.equal(JSON.stringify(result).includes('private table'), false);
+  }
+  assert.equal(backup.publicFailure({code: '55P03'}).body.code, 'BACKUP_BUSY');
+  assert.equal(backup.publicFailure({code: '42501'}).status, 403);
+  assert.equal(backup.publicFailure(new Error('unexpected infrastructure failure')), null);
+});
+
+// These are deployment-contract guards, not a substitute for the isolated
+// PostgreSQL restore drill. That drill must cover actual FK/rollback/role behavior.
+const migration = fs.readFileSync(path.join(__dirname, '../migrations/063_operational_business_backups.sql'), 'utf8');
+test('operational schema whitelist includes all 23 required tables and excludes live authorization', () => {
+  assert.equal(backup.OPERATIONAL_TABLES.length, 23);
+  const whitelist = migration.slice(migration.indexOf('SELECT ARRAY['), migration.indexOf(']::text[]'));
+  for (const name of backup.OPERATIONAL_TABLES) assert.ok(whitelist.includes("'" + name + "'"), name);
+  for (const name of ['app_users', 'app_user_branch_access', 'app_licenses', 'app_business_addons', 'app_audit_logs']) {
+    assert.equal(backup.OPERATIONAL_TABLES.includes(name), false, name);
+  }
+});
+
+test('restore is guarded, atomic and keeps FK/check enforcement', () => {
+  assert.match(migration, /SECURITY DEFINER/);
+  assert.match(migration, /authorize_operational_backup\(p_business_id,FALSE\)/);
+  assert.match(migration, /saved\.checksum IS DISTINCT FROM encode/);
+  assert.match(migration, /BACKUP_TENANT_MISMATCH/);
+  assert.match(migration, /BACKUP_SCHEMA_MISMATCH/);
+  assert.match(migration, /BACKUP_BRANCH_ACCESS_CONFLICT/);
+  assert.match(migration, /IN SHARE ROW EXCLUSIVE MODE/);
+  assert.match(migration, /ON CONFLICT\(id\).*DO UPDATE/s);
+  assert.match(migration, /WHERE app_branches\.business_id=EXCLUDED\.business_id/);
+  assert.equal(/DISABLE TRIGGER|session_replication_role/i.test(migration), false);
+  assert.equal(/EXCEPTION\s+WHEN\s+OTHERS/i.test(migration), false);
+  assert.match(migration, /SECURITY INVOKER/);
+  assert.match(migration, /current_user=pg_get_userbyid/);
+  assert.equal((migration.match(/WHEN \(NOT public\.app_is_operational_restore/g) || []).length, 4);
+  assert.match(migration, /RETURNING updated_at::text INTO updated_at_text/);
+  assert.match(migration, /state_data := snapshot - 'users'/);
+  assert.equal(/(?:DELETE FROM|UPDATE|INSERT INTO) public\.(?:app_users|app_licenses|app_user_branch_access)\b/.test(migration), false);
+});

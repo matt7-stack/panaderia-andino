@@ -3,6 +3,7 @@ const { neon } = require('@neondatabase/serverless');
 const { AsyncLocalStorage } = require('node:async_hooks');
 const crypto = require('node:crypto');
 const net = require('node:net');
+const businessBackup = require('../lib/business-backup');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
@@ -431,31 +432,50 @@ module.exports = async function handler(req, res) {
         }
       }
     }
+    if (path === '/api/health/ready' && req.method === 'GET') {
+      // Exercise the same signed application role and database as real requests.
+      // Return only readiness flags: no connection strings, users or tenant data.
+      // The migration ledger is platform-only under RLS; this fixed metadata
+      // query needs an internally signed platform context, returning flags only.
+      setRequestContext({ bootstrapMode: true, isPlatformAdmin: true });
+      try {
+        const sql = db();
+        const required = [
+          '026_branch_scoped_operations','027_branch_scoped_rls','028_user_main_branch_access',
+          '029_seed_branch_product_inventory','030_branch_inventory_average_cost',
+          '031_branch_membership_rls','032_operational_branch_rls',
+          '033_require_branch_and_cash_per_branch','034_branch_compatibility_and_receivable_finance',
+          '063_operational_business_backups','064_app_state_bigint'
+        ];
+        const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
+          current_user='mattsystem_app' AS application_role,
+          (SELECT COUNT(*)::int FROM jsonb_array_elements_text(${JSON.stringify(required)}::jsonb) AS required(version)
+            WHERE NOT EXISTS(SELECT 1 FROM public.schema_migrations m WHERE m.version=required.version)) AS missing_migrations`;
+        const row = rows[0] || {};
+        const checks = { database: true, signedContext: row.context_valid === true,
+          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 };
+        const ok = Object.values(checks).every(value => value === true);
+        return send(res,ok?200:503,{ok,checks,environment:process.env.VERCEL_ENV||'local',
+          commit:process.env.VERCEL_GIT_COMMIT_SHA||null});
+      } catch (error) {
+        console.error('Database readiness check failed', {name:error.name,code:error.code||'unavailable'});
+        return send(res,503,{ok:false,checks:{database:false},error:'El servicio todavía no está listo.'});
+      }
+    }
     if (path === '/api/internal/backup' && req.method === 'GET') {
       const expected = process.env.CRON_SECRET || '';
       const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
       if (!expected || !safeEqual(supplied, expected)) return send(res, 401, { error: 'No autorizado.' });
       setRequestContext({ isPlatformAdmin: true });
       const sql = db();
-      const created = await sql`
-        WITH saved AS (
-          INSERT INTO app_business_backups(business_id,payload,checksum,payload_bytes,label)
-          SELECT st.business_id,st.data,
-            encode(public.digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
-            octet_length(st.data::text),'Respaldo automático diario'
-          FROM app_state st
-          JOIN businesses b ON b.id=st.business_id
-          WHERE b.active=TRUE
-          RETURNING id,business_id,checksum,payload_bytes,created_at
-        ), logged AS (
-          INSERT INTO app_backup_log(business_id,status,storage_reference,details)
-          SELECT business_id,'completed',id::text,
-            jsonb_build_object('source','daily_cron','backupId',id,'checksum',checksum)
-          FROM saved RETURNING id
-        )
-        SELECT saved.id,saved.business_id,saved.checksum,saved.payload_bytes,saved.created_at
-        FROM saved
-      `;
+      const backupBusinesses = await sql`SELECT b.id FROM businesses b WHERE b.active=TRUE
+        AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business'
+          AND t.entity_id=b.id::text AND t.restored_at IS NULL) ORDER BY b.id`;
+      const created = [];
+      for (const candidate of backupBusinesses) {
+        const result = await businessBackup.createBackup(sql,candidate.id,{source:'daily_cron'});
+        created.push(result.backup);
+      }
       await sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details) VALUES(NULL,'completed',NULL,${JSON.stringify({source:'daily_cron',scope:'global'})}::jsonb)`;
       const pruned = await sql`DELETE FROM app_business_backups b
         WHERE b.created_at < NOW()-INTERVAL '30 days'
@@ -2557,7 +2577,6 @@ module.exports = async function handler(req, res) {
         ['app_delivery_order_items', sql`DELETE FROM app_delivery_order_items`],
         ['app_delivery_events', sql`DELETE FROM app_delivery_events`],
         ['app_delivery_orders', sql`DELETE FROM app_delivery_orders`],
-        ['app_branches', sql`DELETE FROM app_branches`],
         ['admin_password_resets', sql`DELETE FROM admin_password_resets`],
         ['app_admin_setup_tokens', sql`DELETE FROM app_admin_setup_tokens`],
         ['app_audit_logs', sql`DELETE FROM app_audit_logs`],
@@ -2572,6 +2591,7 @@ module.exports = async function handler(req, res) {
         ['app_production_batches', sql`DELETE FROM app_production_batches`],
         ['app_inventory_movements', sql`DELETE FROM app_inventory_movements`],
         ['app_recipes', sql`DELETE FROM app_recipes`],
+        ['app_branch_inventory', sql`DELETE FROM app_branch_inventory`],
         ['app_products', sql`DELETE FROM app_products`],
         ['app_suppliers', sql`DELETE FROM app_suppliers`],
         ['app_financial_entries', sql`DELETE FROM app_financial_entries`],
@@ -2594,7 +2614,9 @@ module.exports = async function handler(req, res) {
         ['app_support_tickets', sql`DELETE FROM app_support_tickets`],
         ['app_module_requests', sql`DELETE FROM app_module_requests`],
         ['app_trash', sql`DELETE FROM app_trash`],
-        ['app_state', sql`DELETE FROM app_state`]
+        ['app_state', sql`DELETE FROM app_state`],
+        ['app_user_branch_access', sql`DELETE FROM app_user_branch_access`],
+        ['app_branches', sql`DELETE FROM app_branches`]
       ];
       // Algunas instalaciones pueden tener migraciones opcionales distintas.
       // Solo se ejecutan DELETE sobre tablas realmente presentes en esta base.
@@ -2869,14 +2891,19 @@ module.exports = async function handler(req, res) {
           const total=subtotal+deliveryFee-discount;
           const orderNumber='PED-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+Date.now().toString(36).toUpperCase();
           const itemJson=JSON.stringify(items);
-          const rows=await sql`WITH created AS (
-              INSERT INTO app_delivery_orders(business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
+          const orderId=crypto.randomUUID();
+          // Child RLS policies read the parent table. A separate statement in
+          // the same transaction makes that parent visible without bypassing RLS.
+          const [rows]=await sql.transaction([
+            sql`INSERT INTO app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
                 scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key)
-              VALUES(${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
+              VALUES(${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
                 ${scheduledFor},'pending',${subtotal},${deliveryFee},${discount},${total},
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
                 ${user.id},${idempotencyKey})
-              ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *
+              ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *`,
+            sql`WITH created AS (
+              SELECT * FROM app_delivery_orders WHERE id=${orderId} AND business_id=${businessId} AND branch_id=${branch[0].id}
             ), item_rows AS (
               INSERT INTO app_delivery_order_items(business_id,order_id,product_id,description,quantity,unit_price,line_total)
               SELECT c.business_id,c.id,NULLIF(x.product_id,'')::uuid,x.description,x.quantity,x.unit_price,x.quantity*x.unit_price
@@ -2886,9 +2913,10 @@ module.exports = async function handler(req, res) {
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
               SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total)
               FROM created RETURNING id
-            ) SELECT * FROM created`;
+            ) SELECT * FROM created`
+          ]);
           if(!rows.length){
-            const existing=await sql`SELECT * FROM app_delivery_orders WHERE business_id=${businessId} AND idempotency_key=${idempotencyKey} LIMIT 1`;
+            const existing=await sql`SELECT * FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branch[0].id} AND idempotency_key=${idempotencyKey} LIMIT 1`;
             if(!existing.length)return send(res,409,{error:'No se pudo registrar el pedido. Intentá nuevamente.'});
             if(Number(existing[0].total)!==total||existing[0].recipient_name!==recipientName||existing[0].address!==address)
               return send(res,409,{error:'La clave de envío ya fue utilizada para otro pedido. Actualizá el formulario e intentá nuevamente.'});
@@ -2980,14 +3008,21 @@ module.exports = async function handler(req, res) {
           if(!canDiscountSale&&discount>0)return send(res,403,{error:'No tenés autorización para aplicar descuentos en ventas.'});
           const total=subtotal-discount,saleNumber='VTA-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(2).toString('hex').toUpperCase(),paymentMethod=String(input.paymentMethod||'').slice(0,40)||null;
           const payloadJson=JSON.stringify(payload);
-          const rows=await sql`WITH locked_products AS MATERIALIZED (
+          const saleId=crypto.randomUUID();
+          // Keep the stock locks until items, inventory and cash are committed.
+          // Child policies must see a parent inserted by an earlier statement.
+          const [rows]=await sql.transaction([
+            sql`WITH locked_products AS MATERIALIZED (
               SELECT product_id AS id,stock FROM app_branch_inventory WHERE business_id=${businessId} AND branch_id=${branchId} AND product_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) FOR UPDATE
             ), stock_check AS (
               SELECT NOT EXISTS (SELECT 1 FROM (SELECT x.product_id::uuid AS product_id,SUM(x.quantity) AS quantity FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id text,quantity numeric) WHERE x.product_id IS NOT NULL GROUP BY x.product_id) requested
                 LEFT JOIN locked_products lp ON lp.id=requested.product_id WHERE lp.id IS NULL OR lp.stock<requested.quantity) AS ok
             ), sale AS (
-              INSERT INTO app_sales(business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
-              SELECT ${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok RETURNING id
+              INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
+              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok RETURNING id
+            ) SELECT sale.id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE`,
+            sql`WITH sale AS (
+              SELECT id FROM app_sales WHERE id=${saleId} AND business_id=${businessId} AND branch_id=${branchId}
             ), item_rows AS (
               INSERT INTO app_sale_items(business_id,sale_id,product_id,description,quantity,unit_price,unit_cost,line_total)
               SELECT ${businessId},sale.id,NULLIF(x.product_id,'')::uuid,x.description,x.quantity,x.unit_price,x.unit_cost,x.quantity*x.unit_price
@@ -3006,7 +3041,8 @@ module.exports = async function handler(req, res) {
               FROM sale JOIN app_cash_sessions cs ON cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
               WHERE lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') AND ${total}::numeric > 0 RETURNING id
             )
-            SELECT sale.id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE`;
+            SELECT sale.id FROM sale`
+          ]);
           if(!rows[0]?.id)return send(res,409,{error:'No se pudo registrar la venta: el stock cambió o no hay existencias suficientes.'});
           return send(res,201,{saleId:rows[0].id,saleNumber,subtotal,discount,total});
         }
@@ -3020,9 +3056,12 @@ module.exports = async function handler(req, res) {
           if(productIds.length)await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_cost,0),purchaseNumber=String(input.documentNumber||'').trim().slice(0,80)||('COMP-'+Date.now().toString(36).toUpperCase());
           const payload=JSON.stringify(items);
-          const rows=await sql`WITH purchase AS (
-              INSERT INTO app_purchases(business_id,branch_id,supplier_id,document_number,status,subtotal,total,due_date,notes,actor_user_id)
-              VALUES(${businessId},${branchId},${supplierId},${purchaseNumber},'received',${subtotal},${subtotal},NULLIF(${String(input.dueDate||'')},'')::date,${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING id
+          const purchaseId=crypto.randomUUID();
+          const [rows]=await sql.transaction([
+            sql`INSERT INTO app_purchases(id,business_id,branch_id,supplier_id,document_number,status,subtotal,total,due_date,notes,actor_user_id)
+              VALUES(${purchaseId},${businessId},${branchId},${supplierId},${purchaseNumber},'received',${subtotal},${subtotal},NULLIF(${String(input.dueDate||'')},'')::date,${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING id`,
+            sql`WITH purchase AS (
+              SELECT id FROM app_purchases WHERE id=${purchaseId} AND business_id=${businessId} AND branch_id=${branchId}
             ), item_rows AS (
               INSERT INTO app_purchase_items(business_id,purchase_id,product_id,description,quantity,unit_cost,line_total)
               SELECT ${businessId},purchase.id,NULLIF(x.product_id,'')::uuid,x.description,x.quantity,x.unit_cost,x.quantity*x.unit_cost
@@ -3039,7 +3078,8 @@ module.exports = async function handler(req, res) {
               SELECT ${businessId},${branchId},i.product_id,'entry',i.quantity,i.unit_cost,${purchaseNumber},${user.id}
               FROM item_rows i WHERE i.product_id IS NOT NULL RETURNING id
             )
-            SELECT purchase.id FROM purchase`;
+            SELECT purchase.id FROM purchase`
+          ]);
           if(!rows.length)return send(res,409,{error:'No se pudo registrar la compra.'});
           return send(res,201,{purchaseId:rows[0].id,documentNumber:purchaseNumber,total:subtotal});
         }
@@ -3428,73 +3468,30 @@ module.exports = async function handler(req, res) {
         LIMIT 1`;
       if (!business.length) return send(res,404,{error:'El negocio no existe, está inactivo o está en la papelera.'});
 
-      if (req.method === 'GET') {
-        const backups = await sql`SELECT id,label,checksum,payload_bytes,created_at,restored_at
-          FROM app_business_backups WHERE business_id=${businessId}
-          ORDER BY created_at DESC LIMIT 20`;
-        return send(res,200,{backups},{'Cache-Control':'no-store, max-age=0'});
-      }
-      if (req.method !== 'POST') return send(res,405,{error:'Método no permitido.'});
-
-      const input = body(req);
-      if (input.action === 'restore') {
-        const backupId = String(input.backupId || '');
-        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(backupId)) {
-          return send(res,400,{error:'La copia seleccionada no es válida.'});
+      try {
+        if (req.method === 'GET') {
+          const params = new URL(req.url,'http://localhost').searchParams;
+          if (params.has('download')) {
+            const chunk = await businessBackup.getBackupChunk(sql,businessId,params.get('download'),params.get('offset') || '0');
+            return send(res,200,chunk,{'Cache-Control':'no-store, max-age=0'});
+          }
+          const backups = await businessBackup.listBackups(sql,businessId);
+          return send(res,200,{backups},{'Cache-Control':'no-store, max-age=0'});
         }
-        const rows = await sql`SELECT id,payload,checksum,
-          encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS actual_checksum
-          FROM app_business_backups WHERE id=${backupId} AND business_id=${businessId} LIMIT 1`;
-        if (!rows.length) return send(res,404,{error:'No se encontró la copia de seguridad.'});
-        if (!safeEqual(rows[0].checksum, rows[0].actual_checksum)) {
-          return send(res,409,{error:'La copia está dañada o no superó la verificación de integridad. No se restauró ningún dato.'});
+        if (req.method !== 'POST') return send(res,405,{error:'Método no permitido.'});
+        const input = body(req);
+        if (input.action === 'restore') {
+          const result = await businessBackup.restoreBackup(sql,businessId,String(input.backupId || ''));
+          return send(res,200,result);
         }
-        const payload = rows[0].payload && typeof rows[0].payload === 'object' && !Array.isArray(rows[0].payload) ? rows[0].payload : {};
-        const serialized = JSON.stringify(payload);
-        const statements = [
-          sql`INSERT INTO app_state(data,updated_by,business_id,updated_at)
-            VALUES(${serialized}::jsonb,${user.id},${businessId},NOW())
-            ON CONFLICT(business_id) DO UPDATE SET data=EXCLUDED.data,updated_by=EXCLUDED.updated_by,updated_at=NOW()`,
-          sql`UPDATE app_business_backups SET restored_at=NOW(),restored_by=${user.id}
-            WHERE id=${backupId} AND business_id=${businessId}`,
-          sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
-            VALUES(${businessId},'restored',${backupId},jsonb_build_object('source','manual_restore','backupId',${backupId}::uuid))`,
-          sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
-            VALUES(${businessId},${user.id},'business.backup_restored','business_backup',${backupId},
-              jsonb_build_object('backupId',${backupId}::uuid),${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`
-        ];
-        await sql.transaction(statements);
-        return send(res,200,{ok:true,restored:true,message:'La copia se restauró correctamente. Recargá el sistema para ver los datos recuperados.'});
+        if (input.action && input.action !== 'create') return send(res,400,{error:'La acción de respaldo no es válida.'});
+        const result = await businessBackup.createBackup(sql,businessId,{label:input.label});
+        return send(res,201,result);
+      } catch (error) {
+        const failure = businessBackup.publicFailure(error);
+        if (failure) return send(res,failure.status,failure.body);
+        throw error;
       }
-
-      const statements = [
-        sql`WITH saved AS (
-          INSERT INTO app_business_backups(business_id,created_by,payload,checksum,payload_bytes,label)
-          SELECT st.business_id,${user.id},st.data,
-            encode(public.digest(convert_to(st.data::text,'UTF8'),'sha256'::text),'hex'),
-            octet_length(st.data::text),'Respaldo manual'
-          FROM app_state st WHERE st.business_id=${businessId}
-          RETURNING id,business_id,label,checksum,payload_bytes,created_at,payload
-        ), logged AS (
-          INSERT INTO app_backup_log(business_id,status,storage_reference,details)
-          SELECT business_id,'completed',id::text,
-            jsonb_build_object('source','manual','backupId',id,'checksum',checksum)
-          FROM saved RETURNING id
-        )
-        SELECT * FROM saved`,
-        sql`DELETE FROM app_business_backups b
-          WHERE b.business_id=${businessId}
-            AND b.id IN (SELECT old.id FROM app_business_backups old
-              WHERE old.business_id=${businessId}
-              ORDER BY old.created_at DESC OFFSET 14)`,
-        sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
-          VALUES(${businessId},${user.id},'business.backup_created','business_backup',NULL,
-            jsonb_build_object('source','manual'),${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`
-      ];
-      const results = await sql.transaction(statements);
-      const backup = results[0]?.[0];
-      if (!backup) return send(res,404,{error:'Todavía no hay datos sincronizados para respaldar. Guardá los cambios e intentá nuevamente.'});
-      return send(res,201,{ok:true,backup:{id:backup.id,label:backup.label,checksum:backup.checksum,payloadBytes:backup.payload_bytes,createdAt:backup.created_at},data:backup.payload});
     }
 
     if(path==='/api/admin/platform-expenses'){

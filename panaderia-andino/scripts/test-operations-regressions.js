@@ -286,15 +286,49 @@ test('tools imports preserve microseconds in their separate save branch', async 
 const erpStart = source.indexOf("    if (path === '/api/business/erp') {");
 const erpPostStart = source.indexOf("      if (req.method === 'POST') {", erpStart);
 const saleBody = section("        if (module === 'sales') {", "        if (module === 'purchases') {", erpPostStart);
-function saleHarness(input) {
-  const stored = {sales: 0, cash: [], stock: 10};
-  const sql = async (strings, ...values) => {
-    const text = sqlText(strings);
+function transactionalSql(stored, execute) {
+  // PostgreSQL makes earlier statements in the same transaction visible, while
+  // subqueries in one data-modifying CTE use its original statement snapshot.
+  const restore = before => { for (const key of Object.keys(stored)) delete stored[key]; Object.assign(stored,copy(before)); };
+  const statement = async query => {
+    const before = copy(stored);
+    try { return await execute(query.text,query.values,before); }
+    catch (error) { restore(before); throw error; }
+  };
+  const sql = (strings,...values) => {
+    const query = {text:sqlText(strings),values};
+    query.then = (resolve,reject) => Promise.resolve().then(()=>statement(query)).then(resolve,reject);
+    return query;
+  };
+  sql.transactions = [];
+  sql.transaction = async queries => {
+    const before = copy(stored), results = [];
+    sql.transactions.push(queries.map(query=>query.text));
+    try { for (const query of queries) results.push(await statement(query)); return results; }
+    catch (error) { restore(before); throw error; }
+  };
+  return sql;
+}
+function saleHarness(input, options = {}) {
+  const stored = {sales: 0, parents: [], cash: [], stock: 10};
+  const sql = transactionalSql(stored,(text,values,snapshot) => {
     if (text.startsWith('INSERT INTO app_branch_inventory')) return [];
     if (text.startsWith('SELECT p.id,p.name,COALESCE(i.stock,0)')) {
       return [{id: PRODUCT_ID, name: 'Pan', stock: stored.stock, cost_price: 100, sale_price: 10000, active: true}];
     }
-    if (text.includes('WITH locked_products AS MATERIALIZED')) {
+    let id = values.find(value=>typeof value === 'string' && /^[a-f0-9-]{36}$/i.test(value) && ![BUSINESS_ID,USER_ID,BRANCH_ID,PRODUCT_ID].includes(value));
+    if (text.includes('INSERT INTO app_sales(')) {
+      if (options.stockAtLock !== undefined) stored.stock = options.stockAtLock;
+      if (stored.stock < input.items.reduce((sum,item)=>sum+item.quantity,0)) return [{id:null,ok:false}];
+      id ||= 'synthetic-sale';
+      stored.sales++; stored.parents.push(id);
+      if (!text.includes('INSERT INTO app_sale_items')) return [{id,ok:true}];
+    }
+    if (text.includes('INSERT INTO app_sale_items')) {
+      if (!id || !stored.parents.includes(id)) return [];
+      if (!snapshot.parents.includes(id) || options.failChild) {
+        const error = new Error('RLS app_sale_items: parent is invisible or access denied'); error.code='42501'; throw error;
+      }
       const cash = text.slice(text.indexOf('), cash AS ('));
       const fields = cash.match(/'Venta '\|\|\$(\d+),\$(\d+),\$(\d+),\$(\d+),\$(\d+)/);
       assert.ok(fields, 'Could not identify the actual cash amount parameter');
@@ -308,18 +342,17 @@ function saleHarness(input) {
         throw error;
       }
       if (eligible) stored.cash.push(amount);
-      stored.sales++;
       stored.stock -= 1;
-      return [{id: 'sale-1', ok: true}];
+      return [{id,ok:true}];
     }
     throw new Error('Unexpected sale SQL: ' + text.slice(0,120));
-  };
+  });
   const handler = compileRoute(saleBody, {
     module: 'sales', input, manager: true, permissions: {}, crypto,
     user: {id: USER_ID}, businessId: BUSINESS_ID, branchId: BRANCH_ID, sql
   });
   return {
-    stored,
+    stored, sql,
     run: async () => { const result = {}; await handler({}, result); return result; }
   };
 }
@@ -354,6 +387,131 @@ test('a noncash sale does not create a cash movement', async () => {
   const h = saleHarness(saleInput({paymentMethod: 'Tarjeta'}));
   assert.equal((await h.run()).status, 201);
   assert.deepEqual(h.stored.cash, []);
+});
+
+test('sale child RLS sees the parent and all writes remain in one transaction', async () => {
+  const h = saleHarness(saleInput());
+  assert.equal((await h.run()).status,201);
+  assert.equal(h.sql.transactions.length,1);
+  assert.equal(h.stored.sales,1); assert.equal(h.stored.stock,9);
+});
+test('a denied sale item rolls back its parent, stock and cash', async () => {
+  const h = saleHarness(saleInput(),{failChild:true});
+  await assert.rejects(h.run(),error=>error.code === '42501');
+  assert.equal(h.stored.sales,0); assert.equal(h.stored.stock,10); assert.deepEqual(h.stored.cash,[]);
+});
+test('a stock change at the transaction lock leaves no orphan sale or cash movement', async () => {
+  const h = saleHarness(saleInput(),{stockAtLock:0});
+  assert.equal((await h.run()).status,409);
+  assert.equal(h.stored.sales,0); assert.deepEqual(h.stored.cash,[]);
+});
+
+function parentChildHarness(kind, options = {}) {
+  const definitions = {
+    purchases:{parent:'app_purchases',children:['app_purchase_items'],body:section("        if (module === 'purchases') {","        if (module === 'recipes') {",erpPostStart)},
+    delivery:{parent:'app_delivery_orders',children:['app_delivery_order_items','app_delivery_events'],body:section("        if (module === 'delivery') {","        if (module === 'products') {",erpPostStart)}
+  };
+  const receivables = fs.readFileSync(path.join(path.dirname(sourcePath),'business/receivables.js'),'utf8');
+  const start = receivables.indexOf("      if (action === 'debt') {"), end = receivables.indexOf("      if (action === 'payment') {",start);
+  definitions.debt = {parent:'app_receivable_debts',children:['app_receivable_audit'],body:receivables.slice(start,end)};
+  const definition = definitions[kind];
+  const input = {branchId:BRANCH_ID,items:[{productId:PRODUCT_ID,description:'Pan',quantity:1,unitPrice:10000,unitCost:100}],recipientName:'Synthetic customer',address:'Synthetic address',idempotencyKey:'synthetic-request-123',customerId:kind === 'debt' ? PRODUCT_ID : null,description:'Synthetic debt',amount:10000};
+  const stored={parents:[],childWrites:0};
+  const sql=transactionalSql(stored,(text,values,snapshot)=>{
+    if(text.startsWith('INSERT INTO app_branch_inventory'))return [];
+    if(text.startsWith('SELECT id,sale_price,active FROM app_products'))return [{id:PRODUCT_ID,sale_price:10000,active:true}];
+    if(text.startsWith('SELECT id FROM app_branches'))return [{id:BRANCH_ID}];
+    if(text.startsWith('SELECT id FROM app_customers'))return [{id:PRODUCT_ID}];
+    let parent;
+    if(text.includes('INSERT INTO '+definition.parent+'(')){
+      const pattern=new RegExp('INSERT INTO '+definition.parent+'\\(id,[\\s\\S]*?\\)\\s*(?:VALUES\\(\\s*|SELECT\\s*)\\$(\\d+)');
+      const field=text.match(pattern);
+      const id=field ? values[Number(field[1])-1] : 'synthetic-parent';
+      parent={id,branch_id:BRANCH_ID}; stored.parents.push(parent);
+    }else parent=stored.parents.find(row=>values.includes(row.id));
+    const children=definition.children.filter(table=>text.includes('INSERT INTO '+table+'('));
+    if(children.length){
+      if(!parent)return [];
+      if(!snapshot.parents.some(row=>row.id === parent.id)||options.failChild){const error=new Error('Child RLS cannot see its parent');error.code='42501';throw error;}
+      stored.childWrites+=children.length;
+    }
+    if(parent)return [parent];
+    throw new Error('Unexpected '+kind+' SQL: '+text.slice(0,120));
+  });
+  const handler=compileRoute(definition.body,{
+    module:kind,action:'debt',input,manager:true,permissions:{},crypto,
+    user:{id:USER_ID},businessId:BUSINESS_ID,branchId:BRANCH_ID,branchRows:[{id:BRANCH_ID}],sql,
+    clean:(value,max)=>String(value??'').trim().slice(0,max),money:Number,
+    UUID:/^[a-f0-9-]{36}$/i,validDate:()=>true
+  });
+  return {stored,sql,childCount:definition.children.length,run:async()=>{const res={};await handler({},res);return res;}};
+}
+for(const kind of ['purchases','delivery','debt']){
+  test(kind+' parent is visible to child RLS without separate commits',async()=>{
+    const h=parentChildHarness(kind);
+    assert.equal((await h.run()).status,201);
+    assert.equal(h.sql.transactions.length,1);
+    assert.equal(h.stored.parents.length,1);assert.equal(h.stored.childWrites,h.childCount);
+  });
+  test(kind+' child failure rolls back the newly inserted parent',async()=>{
+    const h=parentChildHarness(kind,{failChild:true});
+    await assert.rejects(h.run(),error=>error.code==='42501');
+    assert.deepEqual(h.stored.parents,[]);assert.equal(h.stored.childWrites,0);
+  });
+}
+
+const resetBody=section("    if (path === '/api/admin/reset-system') {","    if (path === '/api/admin/reset-data') {");
+function resetHarness(options={}){
+  const names=[...resetBody.matchAll(/\['([^']+)', sql`DELETE FROM /g)].map(match=>match[1]);
+  const stored={counts:Object.fromEntries([...new Set([...names,'app_branch_inventory','app_user_branch_access','app_branches','app_users','businesses'])].map(name=>[name,1])),order:[]};
+  stored.counts.app_users=2;
+  const initial=copy(stored);
+  const dependencies={
+    app_branches:['app_sales','app_purchases','app_cash_sessions','app_cash_movements','app_inventory_movements','app_financial_entries','app_production_batches','app_delivery_orders','app_branch_inventory','app_user_branch_access','app_receivable_debts','app_receivable_payments'],
+    app_products:['app_branch_inventory','app_sale_items','app_purchase_items','app_inventory_movements','app_recipe_ingredients','app_recipes','app_production_batches','app_delivery_order_items'],
+    app_users:['app_user_branch_access'],businesses:['app_branches']
+  };
+  const sql=transactionalSql(stored,(text,values)=>{
+    if(text.startsWith('SELECT password_hash FROM app_users'))return [{password_hash:'synthetic-hash'}];
+    if(text.startsWith('SELECT table_name FROM information_schema.tables'))return Object.keys(stored.counts).filter(name=>values[0].includes(name)).map(table_name=>({table_name}));
+    const table=text.match(/^DELETE FROM ([a-z_]+)/)?.[1];
+    if(table){
+      if(table===options.failAt||(dependencies[table]||[]).some(child=>stored.counts[child]>0)){
+        const error=new Error('Synthetic FK RESTRICT violation for '+table);error.code='23503';throw error;
+      }
+      stored.order.push(table);
+      if(table==='app_users'){
+        assert.match(text,/WHERE id <> \$1/,'La cuenta administradora debe conservarse.');assert.equal(values[0],USER_ID);
+        stored.counts[table]=1;
+      }else stored.counts[table]=0;
+      return [];
+    }
+    throw new Error('Unexpected reset SQL: '+text.slice(0,120));
+  });
+  const handler=compileRoute(resetBody,{
+    path:'/api/admin/reset-system',authenticated:async()=>({id:USER_ID,is_platform_admin:true}),db:()=>sql,
+    verifyPassword:async password=>password==='synthetic-password',console:{error(){}}
+  });
+  return {stored,initial,sql,run:async(input={confirmation:'REINICIAR',password:'synthetic-password'})=>{const res={};await handler({method:'POST',body:input},res);return res;}};
+}
+test('system reset respects branch and inventory FKs and retains the platform administrator',async()=>{
+  const h=resetHarness();const result=await h.run();
+  assert.equal(result.status,200);assert.equal(h.sql.transactions.length,1);
+  assert.equal(h.stored.counts.app_users,1);assert.equal(h.stored.counts.businesses,0);
+  assert(h.stored.order.indexOf('app_branch_inventory')<h.stored.order.indexOf('app_products'));
+  assert(h.stored.order.indexOf('app_user_branch_access')<h.stored.order.indexOf('app_branches'));
+  assert(h.stored.order.indexOf('app_branches')<h.stored.order.indexOf('app_users'));
+});
+test('system reset rolls back every prior deletion when a dependent row blocks deletion',async()=>{
+  const h=resetHarness({failAt:'app_products'});const result=await h.run();
+  assert.equal(result.status,500);assert.equal(result.payload.code,'23503');
+  assert.deepEqual(h.stored,h.initial);assert.equal(h.sql.transactions.length,1);
+});
+test('system reset requires the confirmation and current password before any deletion',async()=>{
+  const h=resetHarness();
+  assert.equal((await h.run({confirmation:'wrong',password:'synthetic-password'})).status,400);
+  assert.equal((await h.run({confirmation:'REINICIAR',password:'wrong'})).status,403);
+  assert.equal(h.sql.transactions.length,0);assert.deepEqual(h.stored,h.initial);
 });
 
 test('all interpolated jsonb_build_object arguments have explicit PostgreSQL types', () => {
