@@ -3167,27 +3167,27 @@ module.exports = async function handler(req, res) {
           if(!rows.length)return send(res,404,{error:'Proveedor no encontrado.'});return send(res,200,{supplier:rows[0]});
         }
         if(module==='sales'&&input.action==='cancel'&&can('sales.cancel')){
-          const rows=await sql`WITH cancelled AS (UPDATE app_sales SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND status='completed' RETURNING id,sale_number,total,payment_method),
+          const rows=await sql`WITH cancelled AS (UPDATE app_sales SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='completed' RETURNING id,sale_number,total,payment_method),
             items AS (SELECT product_id,SUM(quantity) AS quantity,CASE WHEN SUM(quantity)>0 THEN SUM(quantity*unit_cost)/SUM(quantity) ELSE 0 END AS unit_cost FROM app_sale_items WHERE business_id=${businessId} AND sale_id IN (SELECT id FROM cancelled) AND product_id IS NOT NULL GROUP BY product_id),
-            stock AS (UPDATE app_products p SET stock=p.stock+i.quantity,updated_at=NOW() FROM items i WHERE p.id=i.product_id AND p.business_id=${businessId} RETURNING p.id),
-            movements AS (INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},i.product_id,'entry',i.quantity,i.unit_cost,'Anulación de venta '||${id},${user.id} FROM items i RETURNING id),
-            cash_refund AS (INSERT INTO app_cash_movements(business_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              SELECT ${businessId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,c.total,c.payment_method,c.sale_number,${user.id}
-              FROM cancelled c JOIN app_cash_sessions cs ON cs.business_id=${businessId} AND cs.status='open'
+            stock AS (UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,updated_at=NOW() FROM items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
+            movements AS (INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},${branchId},i.product_id,'entry',i.quantity,i.unit_cost,'Anulación de venta '||${id},${user.id} FROM items i RETURNING id),
+            cash_refund AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
+              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,c.total,c.payment_method,c.sale_number,${user.id}
+              FROM cancelled c JOIN app_cash_sessions cs ON cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
               WHERE lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash') AND c.total>0 RETURNING id)
             SELECT id FROM cancelled`;
           if(!rows.length)return send(res,404,{error:'Venta no encontrada o ya anulada.'});return send(res,200,{ok:true});
         }
         if(module==='purchases'&&input.action==='cancel'&&can('purchases.create')){
-          const items=await sql`SELECT i.product_id,SUM(i.quantity) AS quantity,CASE WHEN SUM(i.quantity)>0 THEN SUM(i.quantity*i.unit_cost)/SUM(i.quantity) ELSE 0 END AS unit_cost,p.created_at AS purchase_created_at FROM app_purchase_items i JOIN app_purchases p ON p.business_id=i.business_id AND p.id=i.purchase_id WHERE i.business_id=${businessId} AND i.purchase_id=${id} AND i.product_id IS NOT NULL GROUP BY i.product_id,p.created_at`;
+          const items=await sql`SELECT i.product_id,SUM(i.quantity) AS quantity,CASE WHEN SUM(i.quantity)>0 THEN SUM(i.quantity*i.unit_cost)/SUM(i.quantity) ELSE 0 END AS unit_cost,p.created_at AS purchase_created_at FROM app_purchase_items i JOIN app_purchases p ON p.business_id=i.business_id AND p.id=i.purchase_id WHERE i.business_id=${businessId} AND i.purchase_id=${id} AND p.branch_id=${branchId} AND i.product_id IS NOT NULL GROUP BY i.product_id,p.created_at`;
           const productIds=[...new Set(items.map(item=>String(item.product_id)))];
-          if(productIds.length){const products=await sql`SELECT id,stock,name FROM app_products WHERE business_id=${businessId} AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`;const available=new Map(products.map(p=>[String(p.id),Number(p.stock||0)]));for(const item of items){if((available.get(String(item.product_id))||0)<Number(item.quantity))return send(res,409,{error:'No se puede anular: el stock comprado ya fue utilizado.'});}
-            const used=await sql`SELECT 1 FROM app_inventory_movements m JOIN app_purchases p ON p.business_id=m.business_id AND p.id=${id} WHERE m.business_id=${businessId} AND m.product_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) AND m.created_at>p.created_at AND m.movement_type IN ('exit','waste','adjustment') LIMIT 1`;
+          if(productIds.length){const products=await sql`SELECT p.id,i.stock,p.name FROM app_branch_inventory i JOIN app_products p ON p.business_id=i.business_id AND p.id=i.product_id WHERE i.business_id=${businessId} AND i.branch_id=${branchId} AND i.product_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`;const available=new Map(products.map(p=>[String(p.id),Number(p.stock||0)]));for(const item of items){if((available.get(String(item.product_id))||0)<Number(item.quantity))return send(res,409,{error:'No se puede anular: el stock comprado ya fue utilizado.'});}
+            const used=await sql`SELECT 1 FROM app_inventory_movements m JOIN app_purchases p ON p.business_id=m.business_id AND p.id=${id} WHERE m.business_id=${businessId} AND m.branch_id=${branchId} AND m.product_id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) AND m.created_at>p.created_at AND m.movement_type IN ('exit','waste','adjustment') LIMIT 1`;
             if(used.length)return send(res,409,{error:'No se puede anular esta compra porque hubo ventas, consumos o ajustes posteriores de sus productos.'});}
-          const rows=await sql`WITH cancelled AS (UPDATE app_purchases SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND status='received' RETURNING id),
+          const rows=await sql`WITH cancelled AS (UPDATE app_purchases SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='received' RETURNING id),
             purchase_items AS (SELECT product_id,SUM(quantity) AS quantity,CASE WHEN SUM(quantity)>0 THEN SUM(quantity*unit_cost)/SUM(quantity) ELSE 0 END AS unit_cost FROM app_purchase_items WHERE business_id=${businessId} AND purchase_id IN (SELECT id FROM cancelled) AND product_id IS NOT NULL GROUP BY product_id),
-            stock AS (UPDATE app_products p SET stock=p.stock-i.quantity,cost_price=CASE WHEN p.stock>i.quantity AND p.stock>0 THEN GREATEST(0,((p.stock*p.cost_price)-(i.quantity*i.unit_cost))/(p.stock-i.quantity)) ELSE 0 END,updated_at=NOW() FROM purchase_items i WHERE p.id=i.product_id AND p.business_id=${businessId} RETURNING p.id),
-            movements AS (INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},i.product_id,'exit',i.quantity,i.unit_cost,'Anulación de compra '||${id},${user.id} FROM purchase_items i RETURNING id)
+            stock AS (UPDATE app_branch_inventory p SET stock=p.stock-i.quantity,updated_at=NOW() FROM purchase_items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
+            movements AS (INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},${branchId},i.product_id,'exit',i.quantity,i.unit_cost,'Anulación de compra '||${id},${user.id} FROM purchase_items i RETURNING id)
             SELECT id FROM cancelled`;
           if(!rows.length)return send(res,404,{error:'Compra no encontrada o ya anulada.'});return send(res,200,{ok:true});
         }
@@ -3199,44 +3199,42 @@ module.exports = async function handler(req, res) {
           if(input.action==='complete'){
             const produced=Number(input.producedQuantity),waste=Number(input.wasteQuantity||0),consumed=produced+waste;
             if(!Number.isFinite(produced)||produced<=0||!Number.isFinite(waste)||waste<0)return send(res,400,{error:'Ingresá cantidades producidas y de merma válidas.'});
-            const batchCheck=await sql`SELECT b.id,COALESCE(b.product_id,r.product_id) AS product_id FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id WHERE b.id=${id} AND b.business_id=${businessId} AND b.status IN ('planned','in_progress') LIMIT 1`;
+            const batchCheck=await sql`SELECT b.id,COALESCE(b.product_id,r.product_id) AS product_id FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id WHERE b.id=${id} AND b.business_id=${businessId} AND b.branch_id=${branchId} AND b.status IN ('planned','in_progress') LIMIT 1`;
             if(!batchCheck.length)return send(res,404,{error:'Lote no encontrado o ya finalizado.'});
             if(!batchCheck[0].product_id)return send(res,400,{error:'El lote no tiene un producto de salida asociado.'});
             const rows=await sql`WITH batch AS MATERIALIZED (
-                SELECT b.id,b.business_id,b.recipe_id,COALESCE(b.product_id,r.product_id) AS product_id,COALESCE(r.yield_quantity,1) AS yield_quantity
+                SELECT b.id,b.business_id,b.branch_id,b.recipe_id,COALESCE(b.product_id,r.product_id) AS product_id,COALESCE(r.yield_quantity,1) AS yield_quantity
                 FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id
-                WHERE b.id=${id} AND b.business_id=${businessId} AND b.status IN ('planned','in_progress') FOR UPDATE OF b
+                WHERE b.id=${id} AND b.business_id=${businessId} AND b.branch_id=${branchId} AND b.status IN ('planned','in_progress') FOR UPDATE OF b
               ), ingredient_need AS MATERIALIZED (
                 SELECT ri.product_id,SUM(ri.quantity*(${consumed}/NULLIF(batch.yield_quantity,0))) AS quantity
                 FROM batch JOIN app_recipe_ingredients ri ON ri.business_id=batch.business_id AND ri.recipe_id=batch.recipe_id
                 GROUP BY ri.product_id
               ), locked_products AS MATERIALIZED (
-                SELECT p.id,p.stock,p.cost_price FROM app_products p JOIN ingredient_need i ON i.product_id=p.id
-                WHERE p.business_id=${businessId} FOR UPDATE OF p
+                SELECT p.product_id AS id,p.stock,pr.cost_price FROM app_branch_inventory p JOIN app_products pr ON pr.business_id=p.business_id AND pr.id=p.product_id JOIN ingredient_need i ON i.product_id=p.product_id
+                WHERE p.business_id=${businessId} AND p.branch_id=${branchId} FOR UPDATE OF p
               ), stock_check AS (
                 SELECT EXISTS(SELECT 1 FROM batch WHERE product_id IS NOT NULL)
                   AND NOT EXISTS(SELECT 1 FROM ingredient_need i LEFT JOIN locked_products lp ON lp.id=i.product_id WHERE lp.id IS NULL OR lp.stock<i.quantity)
                   AND NOT EXISTS(SELECT 1 FROM ingredient_need i WHERE i.product_id=(SELECT product_id FROM batch)) AS ok
               ), consumed_rows AS (
-                UPDATE app_products p SET stock=p.stock-i.quantity,updated_at=NOW()
+                UPDATE app_branch_inventory p SET stock=p.stock-i.quantity,updated_at=NOW()
                 FROM ingredient_need i,locked_products lp,stock_check sc
-                WHERE p.id=i.product_id AND p.business_id=${businessId} AND lp.id=p.id AND sc.ok
-                RETURNING p.id,i.quantity,p.cost_price
+                WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND lp.id=p.product_id AND sc.ok
+                RETURNING p.product_id AS id,i.quantity,lp.cost_price
               ), output_product AS (
-                UPDATE app_products p SET stock=p.stock+${produced},cost_price=CASE WHEN p.stock+${produced}>0
-                  THEN ((p.stock*p.cost_price)+COALESCE((SELECT SUM(c.quantity*c.cost_price) FROM consumed_rows c),0))/(p.stock+${produced})
-                  ELSE p.cost_price END,updated_at=NOW()
-                FROM batch,stock_check sc WHERE p.id=batch.product_id AND p.business_id=${businessId} AND sc.ok RETURNING p.id
+                UPDATE app_branch_inventory p SET stock=p.stock+${produced},updated_at=NOW()
+                FROM batch,stock_check sc WHERE p.product_id=batch.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} AND sc.ok RETURNING p.product_id
               ), batch_done AS (
                 UPDATE app_production_batches b SET status='completed',produced_quantity=${produced},waste_quantity=${waste},
                   started_at=COALESCE(started_at,NOW()),completed_at=NOW()
                 FROM batch,stock_check sc WHERE b.id=batch.id AND sc.ok RETURNING b.id
               ), consumption_movements AS (
-                INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
-                SELECT ${businessId},c.id,'exit',c.quantity,c.cost_price,'Producción '||${id},${user.id} FROM consumed_rows c RETURNING id
+                INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
+                SELECT ${businessId},${branchId},c.id,'exit',c.quantity,c.cost_price,'Producción '||${id},${user.id} FROM consumed_rows c RETURNING id
               ), output_movements AS (
-                INSERT INTO app_inventory_movements(business_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
-                SELECT ${businessId},o.id,'entry',${produced},COALESCE((SELECT SUM(c.quantity*c.cost_price) FROM consumed_rows c)/NULLIF(${produced},0),0),'Producción '||${id},${user.id}
+                INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id)
+                SELECT ${businessId},${branchId},o.id,'entry',${produced},COALESCE((SELECT SUM(c.quantity*c.cost_price) FROM consumed_rows c)/NULLIF(${produced},0),0),'Producción '||${id},${user.id}
                 FROM output_product o RETURNING id
               )
               SELECT stock_check.ok,batch_done.id FROM stock_check LEFT JOIN batch_done ON TRUE`;
