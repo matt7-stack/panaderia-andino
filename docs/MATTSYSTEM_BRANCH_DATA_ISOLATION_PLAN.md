@@ -78,3 +78,38 @@ No se debe desplegar la etapa D antes de que A–C estén aplicadas en la base d
 ## Bloqueo de ejecución de QA
 
 El proyecto Neon alcanzó su límite de ramas y rechazó la creación de una rama aislada nueva. No se aplicó ninguna migración ni se escribieron datos en la base de Preview o producción. Para continuar con las pruebas de migración se necesita liberar una rama QA antigua no protegida o que el propietario autorice el uso de una rama QA existente. La rama de producción y los datos reales no se deben usar para esta prueba.
+
+
+## Implementation status — Preview (2026-12-03)
+
+The first implementation is now deployed to the isolated Preview environment. Production was not modified.
+
+### Implemented in Preview
+
+- Added `app_user_branch_access` with per-user branch visibility and operation permissions.
+- Added `app_branch_inventory`, keyed by business, branch, and product, with branch-specific stock, minimum stock, and average cost.
+- Added `branch_id` to sales, purchases, inventory movements, cash sessions, cash movements, financial entries, and production batches. Existing transactions were backfilled to the main branch.
+- Seeded legacy stock into the main branch only. Existing secondary branches start with zero stock; new branches receive zero stock for each catalog product.
+- Added automatic main-branch assignment for newly created non-owner users.
+- Added PostgreSQL RLS policies for branch membership and branch inventory. Inventory reads require branch visibility; inventory writes require branch operation access or owner/platform-admin authority.
+- Updated the ERP API to resolve the active branch server-side, reject unauthorized branch IDs, scope operational reads and writes, and isolate cash sessions per branch.
+- Updated sales, purchases, manual inventory movements, production completion, and cancellation flows to use branch inventory.
+- Added a branch selector to Gestión Operativa. Owners can assign or revoke employee/supervisor access by email.
+- Added an owner-only consolidated option in Informes; employees and supervisors remain restricted to assigned branches.
+
+### Verification completed
+
+- Applied migrations 026–031 to the isolated Preview Neon branch and the separate development branch.
+- Confirmed branch inventory and access tables have RLS enabled and forced.
+- Ran an isolated SQL test creating temporary QA branch/product records. Updating stock and average cost in the secondary branch left the main branch unchanged; the non-negative stock constraint rejected a negative balance. Temporary QA records were removed within the test block.
+- Ran the consolidated monthly report query against the development database; it returned the expected 12 monthly rows.
+- Vercel Preview build completed successfully. The app entry page returned HTTP 200. An unauthenticated ERP request returned the expected HTTP 401 login response, with no new runtime errors in the latest 10-minute window.
+
+### Remaining before production promotion
+
+- Complete authenticated end-to-end tests with a real owner, supervisor, and employee session: create two branches, assign users, perform sales/purchases/cash/inventory/production in both, and verify cross-branch denial.
+- Review every legacy/API insert path before making all operational `branch_id` columns NOT NULL. They remain nullable for compatibility until that audit is complete.
+- Confirm consolidated totals against real business records and verify that existing historical totals are unchanged.
+- Promote only after these tests pass and the owner explicitly approves production rollout.
+
+Preview deployment: https://mattsystem-p4147hqp5-mattaye2831-7602.vercel.app
