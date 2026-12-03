@@ -3092,6 +3092,21 @@ module.exports = async function handler(req, res) {
       }
       if (req.method === 'PATCH') {
         if(module==='branches'&&can('branches.manage')){
+          if(input.action==='assign_user'){
+            const targetBranch=String(input.branchId||''),email=String(input.email||'').trim().toLowerCase();
+            if(!/^[0-9a-f-]{36}$/i.test(targetBranch)||!email)return send(res,400,{error:'Indicá la sucursal y el correo del usuario.'});
+            const branch=await sql`SELECT id FROM app_branches WHERE id=${targetBranch} AND business_id=${businessId} AND active=TRUE LIMIT 1`;
+            if(!branch.length)return send(res,404,{error:'La sucursal no pertenece a este negocio o está inactiva.'});
+            const target=await sql`SELECT id,role FROM app_users WHERE business_id=${businessId} AND LOWER(email)=${email} AND active=TRUE LIMIT 1`;
+            if(!target.length)return send(res,404,{error:'No se encontró un usuario activo de este negocio con ese correo.'});
+            if(target[0].role==='admin')return send(res,400,{error:'El dueño ya tiene acceso a todas las sucursales.'});
+            await sql`INSERT INTO app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate)
+              VALUES(${businessId},${target[0].id},${targetBranch},TRUE,TRUE)
+              ON CONFLICT(business_id,user_id,branch_id) DO UPDATE SET can_view=TRUE,can_operate=TRUE`;
+            await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+              VALUES(${businessId},${user.id},'branch.user_assigned','branch',${targetBranch},jsonb_build_object('user_id',${target[0].id},'email',${email}))`;
+            return send(res,200,{ok:true,message:'Usuario asignado a la sucursal.'});
+          }
           const id=String(input.id||'');if(!id)return send(res,400,{error:'Falta identificar la sucursal.'});
           const current=await sql`SELECT id,is_main FROM app_branches WHERE id=${id} AND business_id=${businessId} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'No se encontró la sucursal de este negocio.'});
