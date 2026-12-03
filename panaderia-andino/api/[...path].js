@@ -3105,6 +3105,8 @@ module.exports = async function handler(req, res) {
         }
       }
       if (req.method === 'PATCH') {
+        if(module==='branches'&&!manager)return send(res,403,{error:'Solo el dueño puede administrar sucursales.'});
+        if(module!=='branches'&&!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
         if(module==='branches'&&manager){
           if(input.action==='assign_user'||input.action==='unassign_user'){
             const targetBranch=String(input.branchId||''),email=String(input.email||'').trim().toLowerCase();
