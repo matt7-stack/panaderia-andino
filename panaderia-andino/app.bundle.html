@@ -1977,6 +1977,60 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 }
 </style>
 
+
+<style id="mattsystem-mobile-header-v1">
+/* Encabezado compacto: evita que el breadcrumb salte debajo de la barra */
+.topbar{
+  display:flex!important;flex-flow:row nowrap!important;align-items:center!important;
+  justify-content:space-between!important;gap:10px!important;
+  width:100%!important;min-width:0!important;max-width:100%!important;
+  height:64px!important;min-height:64px!important;padding:0 18px!important;
+  overflow:hidden!important;
+}
+.topbar .mobile-menu-button{flex:0 0 40px!important;width:40px!important;height:40px!important}
+.topbar .breadcrumb-label{
+  display:flex!important;flex:1 1 auto!important;min-width:0!important;
+  max-width:none!important;margin:0!important;padding:0!important;
+  white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important;
+  line-height:1.25!important;align-items:center!important;
+}
+.topbar .breadcrumb-label strong{
+  display:block!important;min-width:0!important;overflow:hidden!important;
+  text-overflow:ellipsis!important;white-space:nowrap!important;
+}
+.topbar .topbar-actions{
+  display:flex!important;flex:0 0 auto!important;flex-flow:row nowrap!important;
+  align-items:center!important;justify-content:flex-end!important;
+  min-width:0!important;max-width:max-content!important;margin-left:auto!important;gap:8px!important;
+  overflow:visible!important;
+}
+.topbar-actions .user-menu{flex:0 0 auto!important}
+#logoutTopButton{
+  display:inline-flex!important;flex:0 0 auto!important;align-items:center!important;
+  justify-content:center!important;min-height:38px!important;height:38px!important;
+  padding:6px 9px!important;font-size:10px!important;line-height:1.1!important;
+  white-space:nowrap!important;border-radius:9px!important;
+}
+.page-content{padding-top:22px!important}
+.page-heading{margin-top:0!important}
+@media(max-width:767.98px){
+ .topbar{height:58px!important;min-height:58px!important;padding:0 10px!important;gap:7px!important}
+ .topbar .mobile-menu-button{flex-basis:38px!important;width:38px!important;height:38px!important;min-width:38px!important;min-height:38px!important}
+ .topbar .breadcrumb-label{font-size:10px!important;margin:0!important}
+ .topbar .topbar-actions{gap:5px!important}
+ .topbar .avatar{width:30px!important;height:30px!important}
+ #logoutTopButton{min-height:34px!important;height:34px!important;padding:5px 7px!important;font-size:9px!important;gap:4px!important}
+ #logoutTopButton i{font-size:11px!important}
+ .page-content{padding:17px 12px 14px!important}
+}
+@media(max-width:360px){
+ .topbar{gap:5px!important;padding:0 8px!important}
+ .topbar .mobile-menu-button{flex-basis:34px!important;width:34px!important;height:34px!important;min-width:34px!important}
+ .topbar .topbar-actions{gap:4px!important}
+ #logoutTopButton{padding:5px 6px!important;font-size:8px!important}
+}
+</style>
+
 </head>
 <body>
   <div class="app-shell">
@@ -2704,7 +2758,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
           document.documentElement.classList.remove('auth-locked');
           document.body.classList.toggle('platform-admin', isPlatformAdmin);
           gate.classList.add('auth-gate-hidden');
-          window.location.hash = isPlatformAdmin ? '#salud-sistema' : '#dashboard';
+          window.location.hash = isPlatformAdmin ? '#administracion' : '#dashboard';
           window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: authenticatedUser }));
         }
       } catch (error) {
@@ -2815,7 +2869,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     if (usersPanel) usersPanel.hidden = user.isPlatformAdmin === true;
     window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: user }));
     // La navegación se ejecuta desde el segundo módulo cuando ya está inicializado.
-    if (platformAdmin) window.location.hash = '#salud-sistema';
+    if (platformAdmin) window.location.hash = '#administracion';
     else if (user.role !== 'admin' && window.location.hash === '#configuracion') window.location.hash = '#dashboard';
   }
 
@@ -2886,7 +2940,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
           const healthNav = document.getElementById('adminHealthNav');
           if (healthNav) healthNav.hidden = !(current.user.isPlatformAdmin === true || current.user.is_platform_admin === true);
           gate.classList.add('auth-gate-hidden');
-          window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#salud-sistema' : '#dashboard';
+          window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#administracion' : '#dashboard';
         }
         return current.user;
       }
@@ -3276,6 +3330,15 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     window.history.replaceState(null, '', `#${page}`);
     window.dispatchEvent(new CustomEvent('panaderia:pagenavigate', { detail: { page } }));
   }
+
+  // Al iniciar sesión como administrador de plataforma, activar Administración
+  // inmediatamente: el Dashboard operativo queda oculto para este rol.
+  window.addEventListener('panaderia:authenticated', event => {
+    const user = event.detail || window.PanaderiaAuth?.user;
+    if (user?.isPlatformAdmin === true || user?.is_platform_admin === true) {
+      pageNavigate('administracion');
+    }
+  });
 
   function updateCounters() {
     setText('#movementNavCount', state.movements.length);
