@@ -2698,7 +2698,7 @@ module.exports = async function handler(req, res) {
               LEFT JOIN app_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
               WHERE o.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY o.created_at DESC LIMIT 500`,
             sql`SELECT id,name,last_name,phone,address FROM app_customers WHERE business_id=${businessId} AND active=TRUE ORDER BY name,last_name LIMIT 1000`,
-            sql`SELECT id,name,sku,sale_price,stock,unit FROM app_products WHERE business_id=${businessId} AND active=TRUE ORDER BY name LIMIT 2000`,
+            sql`SELECT p.id,p.name,p.sku,p.sale_price,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
             sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`,
             sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,o.order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
@@ -2748,14 +2748,14 @@ module.exports = async function handler(req, res) {
           return send(res,200,{recipes:rows,products});
         }
         if (module === 'production') {
-          const rows=await sql`SELECT b.*,r.name AS recipe_name,p.name AS product_name FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id LEFT JOIN app_products p ON p.business_id=b.business_id AND p.id=COALESCE(b.product_id,r.product_id) WHERE b.business_id=${businessId} ORDER BY b.created_at DESC LIMIT 500`;
+          const rows=await sql`SELECT b.*,r.name AS recipe_name,p.name AS product_name FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id LEFT JOIN app_products p ON p.business_id=b.business_id AND p.id=COALESCE(b.product_id,r.product_id) WHERE b.business_id=${businessId} AND b.branch_id=${branchId} ORDER BY b.created_at DESC LIMIT 500`;
           const recipes=await sql`SELECT id,name,product_id,yield_quantity FROM app_recipes WHERE business_id=${businessId} AND active=TRUE ORDER BY name`;
           return send(res,200,{batches:rows,recipes});
         }
         if (module === 'cash') {
           const [sessions,movements]=await Promise.all([
             sql`SELECT * FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY opened_at DESC LIMIT 200`,
-            sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} ORDER BY m.created_at DESC LIMIT 1000`
+            sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`
           ]);
           return send(res,200,{sessions,movements});
         }
@@ -2766,9 +2766,9 @@ module.exports = async function handler(req, res) {
             (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS expenses,
             (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month) AS other_income,
             (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
-              +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month)
-              -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
-              -(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS net_profit
+              +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',e.created_at)=months.month)
+              -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND date_trunc('month',s.created_at)=months.month)
+              -(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense' AND date_trunc('month',e.created_at)=months.month) AS net_profit
             FROM generate_series(date_trunc('month',CURRENT_DATE)-INTERVAL '11 months',date_trunc('month',CURRENT_DATE),INTERVAL '1 month') months(month) ORDER BY months.month`;
           return send(res,200,{months:rows,calculation:'Ventas + otros ingresos - costo histórico de productos vendidos - gastos registrados.'});
         }
@@ -2848,6 +2848,7 @@ module.exports = async function handler(req, res) {
             ? await sql`SELECT id FROM app_branches WHERE id=${branchId} AND business_id=${businessId} AND active=TRUE LIMIT 1`
             : await sql`SELECT id FROM app_branches WHERE business_id=${businessId} AND is_main=TRUE AND active=TRUE LIMIT 1`;
           if(!branch.length)return send(res,400,{error:'Seleccioná una sucursal activa para preparar el pedido.'});
+          if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
           let scheduledFor=null;
           if(input.scheduledFor){
             const parsed=new Date(input.scheduledFor);
