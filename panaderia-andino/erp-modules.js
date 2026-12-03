@@ -254,7 +254,7 @@
   function renderDelivery(data){
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
     const customerOptions='<option value="">Cliente ocasional</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.name,c.last_name].filter(Boolean).join(' '))+'</option>').join('');
-    const branchOptions=branches.map(b=>'<option value="'+esc(b.id)+'" '+(b.is_main?'selected':'')+'>'+esc(b.name)+'</option>').join('');
+    const branchOptions=branches.map(b=>'<option value="'+esc(b.id)+'" '+(String(b.id)===String(activeBranchId)?'selected':'')+'>'+esc(b.name)+'</option>').join('');
     const statusLabels={pending:'Pendiente',confirmed:'Confirmado',preparing:'En preparación',ready:'Listo para despacho',out_for_delivery:'En camino',delivered:'Entregado',cancelled:'Cancelado'};
     const transitions={pending:['confirmed','cancelled'],confirmed:['preparing','cancelled'],preparing:['ready','cancelled'],ready:['out_for_delivery','cancelled'],out_for_delivery:['delivered'],delivered:[],cancelled:[]};
     const statusOptions=status=>[status,...(transitions[status]||[])].map(key=>'<option value="'+key+'" '+(status===key?'selected':'')+'>'+statusLabels[key]+'</option>').join('');
