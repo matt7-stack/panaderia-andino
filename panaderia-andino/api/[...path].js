@@ -41,8 +41,10 @@ function db() {
       const contextPayload = [businessId, userId, isPlatformAdmin, loginEmail, ipHash, bootstrapMode, publicCatalogBusinessId].join('|');
       const contextSignature = crypto.createHmac('sha256', Buffer.from(contextSecret, 'hex'))
         .update(contextPayload, 'utf8').digest('hex');
-      return usesRuntimeRole
+      const setApplicationRole = !usesRuntimeRole || process.env.DATABASE_URL_RUNTIME_SET_ROLE === 'true';
+      return setApplicationRole
         ? raw`SELECT
+            set_config('role', 'mattsystem_app', true),
             set_config('app.user_id', ${userId}, true),
             set_config('app.business_id', ${businessId}, true),
             set_config('app.is_platform_admin', ${isPlatformAdmin}, true),
@@ -52,7 +54,6 @@ function db() {
             set_config('app.public_catalog_business_id', ${publicCatalogBusinessId}, true),
             set_config('app.context_signature', ${contextSignature}, true)`
         : raw`SELECT
-            set_config('role', 'mattsystem_app', true),
             set_config('app.user_id', ${userId}, true),
             set_config('app.business_id', ${businessId}, true),
             set_config('app.is_platform_admin', ${isPlatformAdmin}, true),
