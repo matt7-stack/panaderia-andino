@@ -266,19 +266,38 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal((await makeHealth({VERCEL_ENV:'production'},[preview])).status,'unknown');
     assert.equal((await makeHealth({VERCEL_ENV:'preview',VERCEL_DEPLOYMENT_ID:'dpl_preview'},[current,preview])).status,'warning');
     console.log('PASS deployment health: production ignores unrelated preview builds and preserves real production failure checks');
-    // Actual support section: consistent geometry, including long queue content.
+    // Support queues remain compact and grow independently.
     const supportMarkup=html.match(/<section class="page-view" id="page-admin-support"[\s\S]*?<\/section>/)[0].replace('class="page-view"','class="page-view active"');
     const supportFixture='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="platform-admin"><main class="main-content"><div class="page-content">'+supportMarkup+'</div></main></body></html>';
+    const readSupport=()=>page.evaluate(()=>({boxes:[...document.querySelectorAll('#page-admin-support .admin-support-uniform>.admin-support-queue-panel')].map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,overflow:e.scrollHeight-e.clientHeight};}),overflow:document.documentElement.scrollWidth-innerWidth}));
     for(const width of [320,390,767,1024,1440]){
       await page.setViewportSize({width,height:900});await page.setContent(supportFixture);
-      for(const populated of [false,true]){
-        if(populated)await page.evaluate(()=>{document.querySelector('#adminSupportTickets').innerHTML=Array.from({length:12},(_,i)=>'<div class="trash-row"><strong>Solicitud '+i+'</strong><p>Consulta de prueba con varias palabras y detalles para verificar que no se recorte.</p><button class="btn btn-outline-bakery">Responder</button></div>').join('');});
-        const metrics=await page.evaluate(()=>{const panels=[...document.querySelectorAll('#page-admin-support .admin-support-uniform>.admin-support-queue-panel')];return {boxes:panels.map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,overflow:e.scrollHeight-e.clientHeight,padding:getComputedStyle(e).padding};}),overflow:document.documentElement.scrollWidth-innerWidth};});
-        assert.equal(metrics.boxes.length,3);
-        assert(metrics.boxes.every(b=>Math.abs(b.width-metrics.boxes[0].width)<=1&&Math.abs(b.height-metrics.boxes[0].height)<=1&&Math.abs(b.left-metrics.boxes[0].left)<=1&&b.padding===metrics.boxes[0].padding&&b.overflow<=2),'Unequal or clipped support panels '+width+'px '+JSON.stringify(metrics));
-        assert(metrics.overflow<=2,'Support page horizontal overflow '+width+'px');
+      await page.evaluate(()=>{document.querySelector('#adminSupportTickets').innerHTML='<p class="text-muted">No hay solicitudes.</p>';document.querySelector('#adminTrashList').innerHTML='<p class="text-muted">La papelera está vacía.</p>';});
+      const empty=await readSupport();assert.equal(empty.boxes.length,3);
+      assert(empty.boxes[1].height<empty.boxes[0].height&&empty.boxes[2].height<empty.boxes[0].height);
+      for(const id of ['adminSupportTickets','adminTrashList']){
+        await page.evaluate(id=>{document.querySelector(id).innerHTML=Array.from({length:12},(_,i)=>'<div class="trash-row"><strong>Elemento '+i+'</strong><p>Consulta de prueba con varias palabras.</p><button class="btn btn-outline-bakery">Acción</button></div>').join('');},id);
+        const filled=await readSupport(),expanded=id==='adminSupportTickets'?1:2,other=expanded===1?2:1;
+        assert(filled.boxes[expanded].height>empty.boxes[expanded].height+100);
+        assert(Math.abs(filled.boxes[other].height-empty.boxes[other].height)<=2&&Math.abs(filled.boxes[0].height-empty.boxes[0].height)<=2);
+        assert(filled.boxes.every(b=>Math.abs(b.width-filled.boxes[0].width)<=1&&Math.abs(b.left-filled.boxes[0].left)<=1&&b.overflow<=2)&&filled.overflow<=2);
+        await page.evaluate(id=>{document.querySelector(id).innerHTML='<p class="text-muted">'+(id==='adminSupportTickets'?'No hay solicitudes.':'La papelera está vacía.')+'</p>';},id);
       }
-      console.log('PASS equal support panels '+width+'px, empty and populated');
+      console.log('PASS compact support queues '+width+'px');
     }
+    const actStart=html.indexOf('  let platformActivity=null'),actEnd=html.indexOf('  let adminBackupBusy',actStart);
+    assert(actStart>=0&&actEnd>actStart);
+    await page.setContent('<div id="adminUserCount"></div><div id="adminEmployeeCount"></div><div id="adminMovementCount"></div><div id="adminLastSync"></div>');
+    await page.evaluate(async src=>{
+      const $=s=>document.querySelector(s),setText=(s,v)=>{$(s).textContent=v;};
+      window.PanaderiaAuth={user:{isPlatformAdmin:true},api:async()=>({systemActivity:{active_users:3,employees:2,movements:0,confirmed_at:'2026-12-04T13:00:00Z'}})};
+      const run=new Function('$','setText','let cloudUsers=[],state={},cloudUpdatedAt=null,cloudReady=false;'+src+'\nreturn refreshPlatformActivity();');
+      await run($,setText);
+    },html.slice(actStart,actEnd));
+    assert.equal(await page.locator('#adminMovementCount').textContent(),'0');
+    assert.equal(await page.locator('#adminUserCount').textContent(),'3');
+    assert.equal(await page.locator('#adminEmployeeCount').textContent(),'2');
+    assert.match(await page.locator('#adminLastSync').textContent(),/10:00/);
+    console.log('PASS administrator real counters and confirmed connection time');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
