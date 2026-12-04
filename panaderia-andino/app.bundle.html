@@ -6806,6 +6806,19 @@ html.auth-locked body::-webkit-scrollbar-track {
 
 
 <style id="mattsystem-commercial-support-layout-fixes-20261127">
+/* Formularios de licencia: todos los controles alineados y sin alturas desiguales. */
+#licenseCreateForm .license-create-grid>[class*="col-"]{min-width:0}
+#licenseCreateForm .license-create-grid .form-label{min-height:28px;display:flex;align-items:flex-end;line-height:1.25;overflow-wrap:anywhere;margin-bottom:6px}
+#licenseCreateForm .license-create-grid .form-control,
+#licenseCreateForm .license-create-grid .form-select{min-height:40px}
+#licenseCreateForm .license-configuration-option{height:40px!important;min-height:40px!important;align-items:center!important;overflow:hidden}
+#licenseCreateForm .license-configuration-option strong{font-size:12px!important}
+#licenseCreateForm .license-configuration-option small{display:none!important}
+#licenseCreateForm #licenseConfigurationPrice{margin-top:6px!important;min-height:17px}
+@media(max-width:767.98px){
+ #licenseCreateForm .license-create-grid .form-label{min-height:auto}
+ #licenseCreateForm .license-configuration-option{height:auto!important;min-height:42px!important}
+}
 /* Contratación de configuración: bloque compacto en escritorio, legible en móvil. */
 #licenseCreateForm .license-configuration-option{min-height:54px;padding:.45rem .55rem!important;gap:.45rem!important}
 #licenseCreateForm .license-configuration-option strong{font-size:.78rem!important;line-height:1.2}
