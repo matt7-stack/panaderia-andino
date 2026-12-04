@@ -2507,7 +2507,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 <div class="col-md-3"><label class="form-label" for="pipelineIndustry">Rubro</label><input class="form-control" id="pipelineIndustry" maxlength="80"></div>
 <div class="col-md-3"><label class="form-label" for="pipelineSource">Origen</label><select class="form-select" id="pipelineSource"><option value="">Sin especificar</option><option>Referido</option><option>Redes sociales</option><option>Contacto directo</option><option>Publicidad</option><option>Otro</option></select></div>
 <div class="col-md-3"><label class="form-label" for="pipelineStage">Etapa</label><select class="form-select" id="pipelineStage"><option value="new">Nuevo</option><option value="contacted">Contactado</option><option value="meeting">Reunión</option><option value="proposal">Propuesta enviada</option><option value="negotiation">Negociación</option><option value="won">Ganado</option><option value="lost">Perdido</option></select></div>
-<div class="col-md-4"><label class="form-label" for="pipelineValue">Valor estimado (Gs.)</label><input class="form-control" id="pipelineValue" type="number" min="0" step="1000" value="0"></div>
+<div class="col-12"><div class="border rounded p-3"><strong class="d-block mb-2">Valor estimado del primer año</strong><p class="small text-muted">Elegí una cotización guardada o calculá desde el catálogo de precios. Podés ajustar el importe manualmente.</p><div class="row g-2"><div class="col-12"><label class="form-label" for="pipelineQuote">Cotización existente (opcional)</label><select class="form-select" id="pipelineQuote"><option value="">Sin cotización</option></select></div><div class="col-md-6"><label class="form-label" for="pipelineEstimatePlan">Plan de licencia</label><select class="form-select" id="pipelineEstimatePlan"><option value="">Importe manual</option></select></div><div class="col-md-6"><label class="form-label" for="pipelineEstimateMode">Modalidad</label><select class="form-select" id="pipelineEstimateMode"><option value="monthly">Mensual</option><option value="annual">Anual</option><option value="permanent">Permanente</option><option value="full_sale">Venta completa</option></select></div><div class="col-12"><label class="form-check"><input class="form-check-input" type="checkbox" id="pipelineEstimateConfiguration"><span class="form-check-label">Incluir configuración inicial del plan</span></label><details class="mt-2"><summary>Módulos adicionales</summary><div class="row g-2 mt-1" id="pipelineEstimateExtras"></div></details></div><div class="col-12"><div class="small text-muted mb-2" id="pipelineEstimateDetail" role="status">Ingresá un valor manual o elegí un plan.</div><label class="form-label" for="pipelineValue">Valor estimado (Gs.)</label><input class="form-control" id="pipelineValue" type="number" min="0" step="1" value="0"></div></div></div></div>
 <div class="col-md-4"><label class="form-label" for="pipelineCloseDate">Cierre estimado</label><input class="form-control" id="pipelineCloseDate" type="date"></div>
 <div class="col-md-4"><label class="form-label" for="pipelineFollowUp">Próximo seguimiento</label><input class="form-control" id="pipelineFollowUp" type="datetime-local"></div>
 <div class="col-12"><label class="form-label" for="pipelineNotes">Notas y próximo paso</label><textarea class="form-control" id="pipelineNotes" rows="2" maxlength="4000"></textarea></div>
@@ -7045,6 +7045,71 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
  const money=v=>'Gs. '+Math.round(Number(v||0)).toLocaleString('es-PY');
  const stageNames={new:'Nuevo',contacted:'Contactado',meeting:'Reunión',proposal:'Propuesta enviada',negotiation:'Negociación',won:'Ganado',lost:'Perdido'};
  const api=()=>window.PanaderiaAuth?.api;
+ let pipelineCatalog={plans:[],modules:[]},pipelineQuotes=[],pipelineLoadSequence=0;
+ const el=id=>document.getElementById(id);
+ const amount=value=>Number.isFinite(Number(value))?Math.max(0,Number(value)):0;
+ function quoteFirstYear(q){
+   const services=Array.isArray(q.price_breakdown?.services)?q.price_breakdown.services:[];
+   return Math.round(amount(q.setup_amount)+amount(q.monthly_amount)*12+amount(q.annual_amount)+(q.plan_type==='permanent'?services.reduce((n,x)=>n+amount(x.monthly),0)*12:0));
+ }
+ function planFirstYear(plan,mode,extras,config){
+   const override=plan.module_prices||{};
+   const setupExtras=extras.reduce((n,m)=>n+amount(override[m.module_key]?.setup??m.setup_price),0);
+   const monthlyExtras=extras.reduce((n,m)=>n+amount(override[m.module_key]?.monthly??m.monthly_price),0);
+   const setup=amount(plan.setup_amount)+setupExtras+(config?amount(plan.configuration_amount):0);
+   const monthly=amount(plan.monthly_amount)+monthlyExtras;
+   const annual=Math.round(monthly*12*(1-Math.min(100,amount(plan.annual_discount_percent))/100));
+   if(mode==='permanent'||mode==='full_sale'){
+     const one=amount(mode==='permanent'?plan.permanent_price:plan.full_sale_price);
+     if(!one)return null;
+     return {total:Math.round(one+setupExtras+(config?amount(plan.configuration_amount):0)),detail:'Pago único: licencia y altas adicionales. Los servicios recurrentes se pueden incorporar mediante una cotización.'};
+   }
+   return {total:Math.round(setup+(mode==='annual'?annual:monthly*12)),detail:'Alta y configuración: '+money(setup)+' · '+(mode==='annual'?'Anualidad con descuento: '+money(annual):'12 mensualidades de '+money(monthly))};
+ }
+ function quoteOptions(){
+   return '<option value="">Elegir cotización…</option>'+pipelineQuotes.map(q=>'<option value="'+esc(q.id)+'">'+esc(q.prospect_name||'Cliente')+' · '+esc(q.plan_type)+' · '+money(quoteFirstYear(q))+'</option>').join('');
+ }
+ function renderPipelineExtras(){
+   const plan=pipelineCatalog.plans.find(p=>p.plan_key===el('pipelineEstimatePlan')?.value),box=el('pipelineEstimateExtras');if(!box)return;
+   const selected=[...box.querySelectorAll('input:checked')].map(x=>x.value);
+   const included=Array.isArray(plan?.modules)?plan.modules:[];
+   const extras=plan?pipelineCatalog.modules.filter(m=>m.active===true&&m.implemented===true&&['core','addon'].includes(m.commercial_mode)&&!included.includes(m.module_key)):[];
+   box.innerHTML=extras.length?extras.map(m=>'<div class="col-12 col-md-6"><label class="form-check"><input type="checkbox" class="form-check-input" value="'+esc(m.module_key)+'" '+(selected.includes(m.module_key)?'checked':'')+'><span class="form-check-label">'+esc(m.title)+' · Alta '+money(plan.module_prices?.[m.module_key]?.setup??m.setup_price)+' / mes '+money(plan.module_prices?.[m.module_key]?.monthly??m.monthly_price)+'</span></label></div>').join(''):'<small class="text-muted">Elegí un plan para ver sus módulos adicionales.</small>';
+ }
+ function calculatePipelineEstimate(){
+   const plan=pipelineCatalog.plans.find(p=>p.plan_key===el('pipelineEstimatePlan')?.value);if(!plan)return;
+   el('pipelineQuote').value='';
+   const keys=[...el('pipelineEstimateExtras').querySelectorAll('input:checked')].map(x=>x.value);
+   const extras=pipelineCatalog.modules.filter(m=>keys.includes(m.module_key));
+   const result=planFirstYear(plan,el('pipelineEstimateMode').value,extras,el('pipelineEstimateConfiguration').checked);
+   if(!result){el('pipelineValue').value=0;el('pipelineEstimateDetail').textContent='No hay un precio configurado para esta modalidad. Revisá el catálogo o cargá el importe manualmente.';return;}
+   el('pipelineValue').value=result.total;el('pipelineEstimateDetail').textContent=result.detail+' · Total primer año: '+money(result.total);
+ }
+ function applyPipelineQuote(){
+   const q=pipelineQuotes.find(q=>q.id===el('pipelineQuote').value);if(!q)return;
+   el('pipelineEstimatePlan').value='';renderPipelineExtras();
+   el('pipelineValue').value=quoteFirstYear(q);
+   if(!el('pipelineProspectName').value.trim())el('pipelineProspectName').value=q.prospect_name||'';
+   if(!el('pipelineEmail').value.trim())el('pipelineEmail').value=q.prospect_email||'';
+   el('pipelineEstimateDetail').textContent='Importe de la cotización guardada: '+money(quoteFirstYear(q))+' durante el primer año. Se conserva como estimación, no como cobro.';
+ }
+ async function loadPipelineEstimator(){
+   if(!el('pipelineEstimatePlan'))return;
+   const sequence=++pipelineLoadSequence;
+   const [cat,quotes]=await Promise.allSettled([api()('/api/admin/price-catalog'),api()('/api/admin/quotations')]);if(sequence!==pipelineLoadSequence)return;
+   if(cat.status==='fulfilled'){
+     pipelineCatalog={plans:Array.isArray(cat.value.plans)?cat.value.plans:[],modules:Array.isArray(cat.value.modules)?cat.value.modules:[]};
+     const select=el('pipelineEstimatePlan'),previous=select.value;
+     select.innerHTML='<option value="">Importe manual</option>'+pipelineCatalog.plans.map(p=>'<option value="'+esc(p.plan_key)+'">'+esc(p.display_name||p.plan_key)+'</option>').join('');
+     if(pipelineCatalog.plans.some(p=>p.plan_key===previous))select.value=previous;renderPipelineExtras();
+   }
+   if(quotes.status==='fulfilled'){
+     pipelineQuotes=(Array.isArray(quotes.value.quotations)?quotes.value.quotations:[]).filter(q=>q.status!=='rejected'&&!q.is_module_expansion);
+     const select=el('pipelineQuote'),previous=select.value;select.innerHTML=quoteOptions();if(pipelineQuotes.some(q=>q.id===previous))select.value=previous;
+     document.querySelectorAll('[data-pipeline-quote]').forEach(s=>{s.innerHTML=quoteOptions();});
+   }
+   if(cat.status==='rejected'||quotes.status==='rejected')el('pipelineEstimateDetail').textContent='No se pudo cargar todo el catálogo o las cotizaciones. Podés cargar el valor manualmente y actualizar.';
+ }
  async function loadPriceHistory(){
   const box=document.getElementById('commercialPriceHistoryList');if(!box||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
   box.innerHTML='<p class="small text-muted">Consultando historial…</p>';
@@ -7060,6 +7125,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
  async function loadPipeline(){
   const box=document.getElementById('salesPipelineList');if(!box||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
   box.innerHTML='<p class="small text-muted">Consultando oportunidades…</p>';
+  const estimateLoad=loadPipelineEstimator();
   try{
    const data=await api()('/api/admin/sales-pipeline'),items=Array.isArray(data.items)?data.items:[];
    const summary=Array.isArray(data.summary)?data.summary:[];
@@ -7069,9 +7135,10 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
    if(cards)cards.innerHTML=[['Prospectos',sum],['En negociación',neg],['Ventas ganadas',won],[ 'Valor ganado',money(wonValue)]].map(([k,v])=>'<article class="summary-card"><p class="summary-label">'+k+'</p><h2>'+v+'</h2></article>').join('');
    box.innerHTML=items.length?'<table class="table table-sm align-middle"><thead><tr><th>Prospecto</th><th>Etapa</th><th>Valor estimado</th><th>Seguimiento</th><th>Notas</th><th></th></tr></thead><tbody>'+items.map(x=>{
     const follow=x.next_follow_up_at?new Date(x.next_follow_up_at).toLocaleString('es-PY'):'—';
-    return '<tr data-pipeline-row="'+esc(x.id)+'" data-business-name="'+esc(x.business_name||'')+'" data-email="'+esc(x.email||'')+'" data-phone="'+esc(x.phone||'')+'" data-industry="'+esc(x.industry||'')+'" data-source="'+esc(x.source||'')+'" data-expected-close-date="'+esc(x.expected_close_date||'')+'"><td><strong>'+esc(x.prospect_name)+'</strong><small class="d-block text-muted">'+esc(x.business_name||'')+'</small><small class="d-block">'+esc(x.email||'')+' '+esc(x.phone||'')+'</small></td><td><select class="form-select form-select-sm" data-field="stage">'+Object.entries(stageNames).map(([k,v])=>'<option value="'+k+'" '+(x.stage===k?'selected':'')+'>'+v+'</option>').join('')+'</select></td><td><input class="form-control form-control-sm" data-field="estimatedValue" type="number" min="0" value="'+Number(x.estimated_value||0)+'"></td><td><span class="small">'+esc(follow)+'</span><input class="form-control form-control-sm mt-1" data-field="nextFollowUpAt" type="datetime-local" value="'+(x.next_follow_up_at?new Date(x.next_follow_up_at).toISOString().slice(0,16):'')+'"></td><td><textarea class="form-control form-control-sm" data-field="notes" rows="2">'+esc(x.notes||'')+'</textarea></td><td><button class="btn btn-outline-bakery btn-sm" type="button" data-save-pipeline>Guardar</button></td></tr>';
+    return '<tr data-pipeline-row="'+esc(x.id)+'" data-business-name="'+esc(x.business_name||'')+'" data-email="'+esc(x.email||'')+'" data-phone="'+esc(x.phone||'')+'" data-industry="'+esc(x.industry||'')+'" data-source="'+esc(x.source||'')+'" data-expected-close-date="'+esc(x.expected_close_date||'')+'"><td><strong>'+esc(x.prospect_name)+'</strong><small class="d-block text-muted">'+esc(x.business_name||'')+'</small><small class="d-block">'+esc(x.email||'')+' '+esc(x.phone||'')+'</small></td><td><select class="form-select form-select-sm" data-field="stage">'+Object.entries(stageNames).map(([k,v])=>'<option value="'+k+'" '+(x.stage===k?'selected':'')+'>'+v+'</option>').join('')+'</select></td><td><input class="form-control form-control-sm" data-field="estimatedValue" type="number" min="0" value="'+Number(x.estimated_value||0)+'"><select class="form-select form-select-sm mt-1" data-pipeline-quote aria-label="Usar importe de cotización">'+quoteOptions()+'</select></td><td><span class="small">'+esc(follow)+'</span><input class="form-control form-control-sm mt-1" data-field="nextFollowUpAt" type="datetime-local" value="'+(x.next_follow_up_at?new Date(x.next_follow_up_at).toISOString().slice(0,16):'')+'"></td><td><textarea class="form-control form-control-sm" data-field="notes" rows="2">'+esc(x.notes||'')+'</textarea></td><td><button class="btn btn-outline-bakery btn-sm" type="button" data-save-pipeline>Guardar</button></td></tr>';
    }).join('')+'</tbody></table>':'<p class="small text-muted">Todavía no hay prospectos. Registrá el primero arriba.</p>';
   }catch(e){box.innerHTML='<p class="text-danger small">'+esc(e.message||'No se pudo cargar el pipeline.')+'</p>';}
+  await estimateLoad;
  }
  async function savePipeline(ev){
   ev.preventDefault();const form=ev.currentTarget;if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
@@ -7079,7 +7146,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
   const btn=document.getElementById('savePipelineProspect');btn.disabled=true;
   try{
    await api()('/api/admin/sales-pipeline',{method:'POST',body:JSON.stringify({prospectName:get('pipelineProspectName'),businessName:get('pipelineBusinessName'),email:get('pipelineEmail'),phone:get('pipelinePhone'),industry:get('pipelineIndustry'),source:get('pipelineSource'),stage:get('pipelineStage'),estimatedValue:Number(get('pipelineValue')||0),expectedCloseDate:get('pipelineCloseDate')||null,nextFollowUpAt:get('pipelineFollowUp')?new Date(get('pipelineFollowUp')).toISOString():null,notes:get('pipelineNotes')})});
-   form.reset();document.getElementById('pipelineValue').value='0';await loadPipeline();
+   form.reset();el('pipelineEstimatePlan').value='';el('pipelineQuote').value='';el('pipelineValue').value='0';el('pipelineEstimateExtras').innerHTML='';el('pipelineEstimateDetail').textContent='Ingresá un valor manual o elegí un plan.';await loadPipeline();
   }catch(e){window.alert(e.message||'No se pudo guardar el prospecto.');}
   finally{btn.disabled=false;}
  }
@@ -7095,6 +7162,11 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
  }
  function init(){
   document.getElementById('salesPipelineForm')?.addEventListener('submit',savePipeline);
+  el('pipelineQuote')?.addEventListener('change',applyPipelineQuote);
+  el('pipelineEstimatePlan')?.addEventListener('change',()=>{renderPipelineExtras();if(el('pipelineEstimatePlan').value)calculatePipelineEstimate();else el('pipelineEstimateDetail').textContent='Importe manual.';});
+  ['pipelineEstimateMode','pipelineEstimateConfiguration','pipelineEstimateExtras'].forEach(id=>el(id)?.addEventListener('change',calculatePipelineEstimate));
+  el('pipelineValue')?.addEventListener('input',()=>{el('pipelineQuote').value='';el('pipelineEstimatePlan').value='';renderPipelineExtras();el('pipelineEstimateDetail').textContent='Importe ajustado manualmente.';});
+  el('salesPipelineList')?.addEventListener('change',e=>{if(!e.target.matches('[data-pipeline-quote]'))return;const q=pipelineQuotes.find(q=>q.id===e.target.value);if(q)e.target.closest('[data-pipeline-row]').querySelector('[data-field="estimatedValue"]').value=quoteFirstYear(q);});
   document.getElementById('reloadSalesPipeline')?.addEventListener('click',loadPipeline);
   document.getElementById('reloadCommercialPriceHistory')?.addEventListener('click',loadPriceHistory);
   document.getElementById('salesPipelineList')?.addEventListener('click',ev=>{const b=ev.target.closest('[data-save-pipeline]');if(b)savePipelineRow(b);});
