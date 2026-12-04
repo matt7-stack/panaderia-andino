@@ -334,6 +334,13 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.match(await date.textContent(),/^\d{2}\/\d{2}\/\d{4}$/);
     assert.equal(await logout.isVisible(),false);
     await toggle.click();assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    for(const [id,fragment] of [['accountTermsLink','terminos'],['accountPrivacyLink','privacidad']]){
+      const link=page.locator('#'+id);
+      assert.equal(await link.isVisible(),true);
+      assert.equal(await link.getAttribute('href'),'/legal.html#'+fragment);
+      assert.equal(await link.getAttribute('target'),'_blank');
+      assert.match(await link.getAttribute('rel'),/noopener/);
+    }
     const geometry=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();const d=r('topbarCurrentDate'),p=r('accountMenuPanel'),a=r('accountMenuToggle'),title=r('breadcrumbCurrent');return{date:d.width>0&&d.left>=0&&d.right<=innerWidth+1,panel:p.left>=0&&p.right<=innerWidth+1&&p.bottom<=innerHeight,trigger:a.width>=43&&a.height>=43,dateTitleOverlap:title.right>d.left+1,overflow:document.documentElement.scrollWidth-innerWidth};});
     assert(geometry.date&&geometry.panel&&geometry.trigger&&!geometry.dateTitleOverlap&&geometry.overflow<=2,'Header geometry '+width+' '+JSON.stringify(geometry));
     await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
@@ -424,5 +431,42 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal(await page.locator('#healthCommit').isVisible(),false);
     console.log('PASS health deployment card '+width+'px');
   }
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+
+// Legal notice persistence and responsive public documents on an isolated origin.
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+  const legal=fs.readFileSync(path.join(__dirname,'..','legal.html'),'utf8');
+  const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
+  const noticeScript=html.match(/\(function initCookieNotice\(\)\{[\s\S]*?\n  \}\)\(\);/)?.[0];
+  assert(gate&&noticeScript,'Missing legal notice markup or script');
+  const fixture='<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script></body></html>';
+  const context=await browser.newContext({viewport:{width:320,height:640}});
+  await context.route('https://legal.example.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:new URL(route.request().url()).pathname==='/legal.html'?legal:fixture}));
+  const page=await context.newPage();
+  await page.goto('https://legal.example.invalid/');
+  assert.equal(await page.locator('#authCookieNotice').isVisible(),true);
+  assert.equal(await page.locator('.auth-legal-links a').count(),3);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.locator('#authCookieUnderstood').click();
+  assert.equal(await page.locator('#authCookieNotice').isVisible(),false);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('mattsystem_cookie_notice_v1')),'1');
+  await page.reload();
+  assert.equal(await page.locator('#authCookieNotice').isVisible(),false);
+  const secondTab=await context.newPage();
+  await secondTab.goto('https://legal.example.invalid/');
+  assert.equal(await secondTab.locator('#authCookieNotice').isVisible(),false);
+  await page.goto('https://legal.example.invalid/legal.html#privacidad');
+  for(const section of ['terminos','privacidad','cookies'])assert.equal(await page.locator('section#'+section).count(),1);
+  assert.match(await page.locator('#cookies').textContent(),/mattsystem_cookie_notice_v1/);
+  assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.evaluate(()=>{localStorage.removeItem('mattsystem_cookie_notice_v1');sessionStorage.removeItem('mattsystem_cookie_notice_v1');});
+  await page.goto('https://legal.example.invalid/');
+  assert.equal(await page.locator('#authCookieNotice').isVisible(),true);
+  await context.close();
+  console.log('PASS legal links, one-time cookie notice, reload, new tab, clear preferences and mobile layout');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

@@ -2387,6 +2387,23 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 #healthDeploymentCard .health-deploy-note{margin:12px 0 0;font-size:12px;line-height:1.5;color:#607184;overflow-wrap:anywhere}
 @media(max-width:767px){#healthDeploymentCard .health-deploy-grid{grid-template-columns:minmax(0,1fr);gap:10px}#healthDeploymentCard .health-deploy-section{padding:12px}}
 </style>
+<style id="mattsystem-legal-access">
+.account-topbar .account-menu-panel{max-height:calc(100dvh - 100px);overflow-y:auto;overscroll-behavior:contain}
+.account-topbar .account-legal-divider{height:1px;background:#e1e9ef;margin:5px 0}
+.account-topbar .account-legal-link{box-sizing:border-box;text-decoration:none;white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.account-topbar .account-legal-link:hover{color:#176b78;text-decoration:none}
+.mattsystem-legal-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 14px;min-width:0}
+.mattsystem-legal-links a{display:inline-flex;align-items:center;min-height:32px;color:#385e70;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;line-height:1.35}
+.mattsystem-legal-links a:hover,.auth-cookie-notice a:hover{color:#176b78}
+.mattsystem-legal-links a:focus-visible,.auth-cookie-notice a:focus-visible,.auth-cookie-notice button:focus-visible{outline:2px solid #176b78;outline-offset:3px;border-radius:3px}
+.auth-legal-links{border-top:1px solid #e1e9ef;margin-top:12px;padding-top:8px}
+.auth-card .auth-cookie-notice{display:grid;gap:8px;margin-top:8px;padding:12px;border:1px solid #dce6ed;border-radius:10px;background:#f6f9fa;color:#385064;min-width:0}
+.auth-cookie-notice[hidden]{display:none!important}
+.auth-cookie-notice p{margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+.auth-cookie-notice a{color:#385e70;text-decoration:underline;text-underline-offset:2px}
+.auth-cookie-notice button{justify-self:end;min-height:44px;border:0;border-radius:8px;background:#176b78;color:#fff;padding:8px 14px;font-size:13px;font-weight:650;cursor:pointer}
+@media(max-width:480px){.mattsystem-legal-links{gap:0 10px}.mattsystem-legal-links a{min-height:36px}.auth-legal-links{margin-top:8px}}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -2446,6 +2463,9 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
               <button class="account-action" type="button" id="accountProfileButton"><i class="bi bi-person" aria-hidden="true"></i><span>Mi perfil</span></button>
               <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
               <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
+              <div class="account-legal-divider" aria-hidden="true"></div>
+              <a class="account-action account-legal-link" id="accountTermsLink" href="/legal.html#terminos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Términos y condiciones</span></a>
+              <a class="account-action account-legal-link" id="accountPrivacyLink" href="/legal.html#privacidad" target="_blank" rel="noopener noreferrer"><i class="bi bi-shield-check" aria-hidden="true"></i><span>Política de privacidad</span></a>
               <button class="btn" type="button" id="logoutTopButton"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
             </div>
           </div>
@@ -2964,7 +2984,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 
 <section class="page-view" id="page-contacto-soporte" data-page="contacto-soporte" data-page-title="Contactar a soporte"><div class="page-heading"><div><h1><i class="bi bi-headset"></i> Contactar a soporte</h1><p class="page-subtitle">Enviá una solicitud al equipo de soporte y consultá el seguimiento de tus consultas.</p></div></div><article class="panel settings-card mt-3" id="clientSupportCenter"><div class="panel-heading"><div><h3>Enviar una solicitud</h3><p>Enviá una consulta identificada con el nombre de tu negocio y seguí las respuestas.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshClientSupportTickets">Actualizar</button></div><form id="clientSupportTicketForm" class="settings-form"><label class="form-label" for="supportTicketSubject">Asunto</label><input class="form-control" id="supportTicketSubject" maxlength="120" required><label class="form-label" for="supportTicketMessage">¿En qué podemos ayudarte?</label><textarea class="form-control" id="supportTicketMessage" rows="4" maxlength="3000" required></textarea><button class="btn btn-bakery" type="submit">Enviar solicitud</button></form><div id="clientSupportTickets" class="mt-3"></div></article><div class="panel settings-card mt-3"><div class="panel-heading"><div><h3>¿Preferís comunicarte por WhatsApp?</h3><p>También podés contactar directamente al equipo de soporte.</p></div></div><a class="btn btn-outline-bakery" id="supportWhatsappContactButton" href="#" target="_blank" rel="noopener noreferrer" hidden><i class="bi bi-whatsapp"></i> Contactar por WhatsApp</a></div></section>
 
-        <footer class="page-footer"><span>© 2026 Gestión de Negocio</span><span>Hecho para organizar mejor tu negocio <i class="bi bi-heart-fill"></i></span></footer>
+        <footer class="page-footer"><span>© 2026 MATTSYSTEM</span><nav class="mattsystem-legal-links" aria-label="Información legal"><a href="/legal.html#terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal.html#privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal.html#cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav></footer>
       </div>
     </main>
   </div>
@@ -2996,9 +3016,26 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
   gate.setAttribute('role', 'dialog');
   gate.setAttribute('aria-modal', 'true');
   gate.setAttribute('aria-labelledby', 'authTitle');
-  gate.innerHTML = '<section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=3" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><p class="auth-footnote">Acceso privado · Datos protegidos</p></section>';
+  gate.innerHTML = '<section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=3" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><p class="auth-footnote">Acceso privado · Datos protegidos</p><nav class="mattsystem-legal-links auth-legal-links" aria-label="Información legal"><a href="/legal.html#terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal.html#privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal.html#cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav><section id="authCookieNotice" class="auth-cookie-notice" aria-label="Aviso de cookies" hidden><p>Usamos cookies necesarias para mantener tu sesión y reconocer dispositivos. <a href="/legal.html#cookies" target="_blank" rel="noopener noreferrer">Más información</a>.</p><button id="authCookieUnderstood" type="button">Entendido</button></section></section>';
   document.body.appendChild(gate);
-
+  // Cookie notice is informational; acknowledgement is not contractual consent.
+  (function initCookieNotice(){
+    const notice=document.getElementById('authCookieNotice'),button=document.getElementById('authCookieUnderstood');
+    if(!notice||!button)return;
+    const key='mattsystem_cookie_notice_v1';
+    let seen=false;
+    for(const name of ['localStorage','sessionStorage']){
+      try{if(window[name].getItem(key)==='1')seen=true;}catch(_){}
+    }
+    notice.hidden=seen;
+    button.addEventListener('click',()=>{
+      for(const name of ['localStorage','sessionStorage']){
+        try{window[name].setItem(key,'1');}catch(_){}
+      }
+      notice.hidden=true;
+    });
+  })();
+  
   const content = document.getElementById('authContent');
   const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   let activationToken = '';
