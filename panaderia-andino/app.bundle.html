@@ -4154,7 +4154,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       trialToggle.addEventListener('change',()=>{
         trialToggle.dataset.userConfirmed=isTrialMode()&&trialToggle.checked?'true':'false';
       });
-      trialPlanSelect.addEventListener('change',async()=>{try{await loadTrialPlans();licensePlanSelect.value=trialPlanSelect.value;fields.querySelector('#businessQuoteLicenseType').value=trialPlanSelect.value;applyTemplate();if(trialToggle.checked)applyTrialPlan();else{const plan=trialPlanCatalog.find(item=>item.plan_key===trialPlanSelect.value);trialModulesPreview.textContent=plan?'Plan seleccionado: '+(plan.display_name||plan.plan_key)+'. Al activar la prueba se habilitarán '+(plan.modules||[]).length+' módulos. Límite: 2 usuarios y 1 dispositivo.':'No se encontró el plan.';}}catch(error){notify('No se pudieron cargar los planes: '+error.message);}});
+      trialPlanSelect.addEventListener('change',async()=>{try{await loadTrialPlans();licensePlanSelect.value=trialPlanSelect.value;fields.querySelector('#businessQuoteLicenseType').value=trialPlanSelect.value;applyTemplate();if(isTrialMode())applyTrialPlan();else{const plan=trialPlanCatalog.find(item=>item.plan_key===trialPlanSelect.value);trialModulesPreview.textContent=plan?'Plan seleccionado: '+(plan.display_name||plan.plan_key)+'. Al activar la prueba se habilitarán '+(plan.modules||[]).length+' módulos. Límite: 2 usuarios y 1 dispositivo.':'No se encontró el plan.';}}catch(error){notify('No se pudieron cargar los planes: '+error.message);}});
       loadTrialPlans().then(()=>{const plan=trialPlanCatalog.find(item=>item.plan_key===trialPlanSelect.value);if(plan)trialModulesPreview.textContent='Plan seleccionado: '+(plan.display_name||plan.plan_key)+'. Al activar la prueba se habilitarán '+(plan.modules||[]).length+' módulos. Límite: 2 usuarios y 1 dispositivo.';}).catch(error=>notify('No se pudieron cargar los planes de prueba: '+error.message));
       const licensePlanSelect=fields.querySelector('#businessLicensePlan');
       const addonHost=fields.querySelector('#businessAddonPicker');
@@ -4250,7 +4250,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         trialDaysInput.disabled=true;
         fields.querySelector('#businessCommercialDurationWrap').hidden=!commercial;
         fields.querySelector('#businessCommercialConfirmWrap').hidden=!commercial;
-        commercialConfirm.required=commercial;
+        commercialConfirm.required=commercial;commercialConfirm.disabled=!commercial;
         fields.querySelector('#businessActivationHelp').textContent=trial?'Habilita temporalmente solo los módulos del plan elegido.':commercial?'Crea la licencia vigente y activa los módulos contratados al registrar el negocio.':'Registra el negocio sin licencia vigente; los módulos adicionales quedan pendientes.';
         applyTemplate();if(trial)applyTrialPlan();invalidateBusinessQuote();
       };
