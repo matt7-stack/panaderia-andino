@@ -8,7 +8,8 @@ const path = require('node:path');
 const { chromium } = require('playwright');
 
 const html = fs.readFileSync(path.join(__dirname, '..', 'app.bundle.html'), 'utf8');
-const styles = Array.from(html.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi), match => match[0]).join('\n');
+const head = html.slice(0, html.indexOf('</head>')); // Exclude printable-document CSS strings in inline application scripts.
+const styles = Array.from(head.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi), match => match[0]).join('\n');
 assert.match(styles, /mattsystem-mobile-readable-v54/);
 
 const pageMarkup = `<!doctype html><html lang="es"><head>
