@@ -336,7 +336,7 @@ test('explicit commercial billing cycle rejects incompatible renewal before writ
     const app=load({billingCycle});
     const bad=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:wrongTerm,amount:0});
     assert.equal(bad.statusCode,409);
-    assert.equal(app.transactions.length,0);
+    assert.equal(app.queries.some(q=>q.text.includes('UPDATE app_licenses')||q.text.includes('INSERT INTO app_license_payments')),false);
     const good=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:correctTerm,amount:0});
     assert.equal(good.statusCode,200);
   }
