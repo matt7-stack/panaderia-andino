@@ -462,3 +462,27 @@ test('el catálogo conserva los límites de dispositivos y permite editarlos sin
   assert.equal(requests.length, 2, 'Un límite fuera de rango no debe enviarse al servidor.');
   assert.match(notices.at(-1), /dispositivos/);
 });
+
+test('Soporte conserva tarjetas alineadas y estado de carga recuperable', () => {
+  assert.match(html, /#page-admin-support>\\.admin-support-queues\\{[^}]*width:min\\(100%,980px\\)/);
+  assert.match(html, /#page-admin-support \\.admin-support-queue-panel\\{[^}]*min-height:380px/);
+  assert.match(html, /id="adminSupportTickets"/);
+  assert.match(html, /id="adminTrashList"/);
+  assert.match(html, /data-retry-support="tickets"/);
+  assert.match(html, /data-retry-support="trash"/);
+  assert.match(html, /Promise\\.allSettled\\(\\[loadTickets\\(\\),loadTrash\\(\\)\\]\\)/);
+});
+
+test('Configuración inicial y sincronización siguen proporciones de los campos', () => {
+  assert.match(html, /id="licenseIncludeConfiguration" type="checkbox"/);
+  assert.match(html, /license-configuration-option\\{height:38px!important/);
+  assert.match(html, /id="adminLastSync" aria-live="polite"/);
+  assert.match(html, /id="adminSyncHelp"/);
+  assert.match(html, /platformWithoutBusiness \\? 'No aplica'/);
+  assert.match(html, /'Sin registro todavía'/);
+  assert.doesNotMatch(html, /id="adminLastSync"[^>]*>Pendiente/);
+});
+
+test('El inicio y los módulos usan selectores de listas para forEach', () => {
+  assert.doesNotMatch(html, /(?<!\\$)\\$\\([^\\n;]*?\\)\\.forEach\\s*\\(/);
+});
