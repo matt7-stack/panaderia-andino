@@ -10,6 +10,22 @@ const { test } = require('node:test');
 const root = path.resolve(process.env.MATTSYSTEM_UI_TEST_ROOT || path.join(__dirname, '..'));
 const html = fs.readFileSync(path.join(root, 'app.bundle.html'), 'utf8');
 
+test('soporte administrativo actualiza ambas bandejas y ofrece reintento visible', () => {
+  assert.match(html, /event\.detail\?\.page === 'admin-support'\) Promise\.allSettled\(\[loadTickets\(\),loadTrash\(\)\]\)/);
+  assert.match(html, /location\.hash === '#admin-support'/);
+  assert.match(html, /data-retry-support="tickets"/);
+  assert.match(html, /data-retry-support="trash"/);
+  assert.match(html, /Array\.isArray\(r\.tickets\)/);
+  assert.match(html, /Array\.isArray\(r\.items\)/);
+});
+
+test('el administrador no muestra sincronización pendiente sin seleccionar un negocio', () => {
+  assert.match(html, /platformWithoutBusiness/);
+  assert.match(html, /No aplica · administración/);
+  assert.match(html, /cleanUrl\.searchParams\.delete\('signedout'\)/);
+});
+
+
 test('un enlace de acceso se retira de la URL y evita restaurar otra sesión antes del canje', async () => {
   const token='a'.repeat(43),url=new URL('https://qa.example.invalid/app.bundle.html?screen=login#acceso='+token);
   const replaced=[],requests=[];
