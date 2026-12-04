@@ -3200,7 +3200,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     const panel=$('#licensedModulePanel');
     if(panel){panel.hidden=true;panel.classList.remove('licensed-module-modal-open');panel.removeAttribute('role');panel.removeAttribute('aria-modal');}
     document.body.classList.remove('licensed-module-modal-active');
-    $('.licensed-module-card').forEach(card=>card.classList.remove('is-current'));
+    $$('.licensed-module-card').forEach(card=>card.classList.remove('is-current'));
     setText('#breadcrumbCurrent','Gestión operativa');
   }
   function openLicensedModule(key){
@@ -3254,7 +3254,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     panel.hidden=false;
     panel.classList.add('licensed-module-modal-open');
     panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
-    $('.licensed-module-card').forEach(card=>card.classList.toggle('is-current',card.dataset.moduleKey===key));
+    $$('.licensed-module-card').forEach(card=>card.classList.toggle('is-current',card.dataset.moduleKey===key));
     document.body.classList.add('licensed-module-modal-active');
     setText('#breadcrumbCurrent',meta[0]);
     $('#closeLicensedModule')?.focus();
@@ -3374,7 +3374,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     if (currentUser?.isPlatformAdmin !== true && ['actividad','seguridad','reportes-globales'].includes(page)) return;
     selectedPage = page;
     updateAdminSupportBanner();
-    $( '.page-view' ).forEach((view) => view.classList.toggle('active', view.dataset.page === page));
+    $$('.page-view').forEach((view) => view.classList.toggle('active', view.dataset.page === page));
     $$('.nav-menu [data-page-link]').forEach((link) => {
       const active = link.dataset.pageLink === page;
       link.classList.toggle('active', active);
