@@ -60,7 +60,8 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
           columnsSameRow:columns[0].top === columns[1].top,
           columnWidths:columns.map(c=>c.width),
           wrapperWidth:wrapper.clientWidth,
-          wrapperScrollWidth:wrapper.scrollWidth
+          wrapperScrollWidth:wrapper.scrollWidth,
+          offenders: [...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.right > innerWidth+2 && r.width>0 && getComputedStyle(el).position !== 'fixed' && !el.closest('.table-responsive');}).slice(0,12).map(el=>({element:el.tagName,selector:el.id||String(el.className||'').slice(0,70),right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)}))
         };
       });
       assert(metrics.horizontalOverflow <= 2, `Page overflows viewport ${width}px: ${JSON.stringify(metrics)}`);
