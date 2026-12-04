@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mattsystem-pwa-v54';
+const CACHE_NAME = 'mattsystem-pwa-v55';
 const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/business-expenses.js', '/business-improvements.js', '/operations-tools.js?v=2', '/manifest.webmanifest', '/icons/icon.svg?v=3'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
 
@@ -42,10 +42,14 @@ self.addEventListener('fetch', (event) => {
 
   if (APP_SHELL_PATHS.has(url.pathname)) {
     event.respondWith(
-      caches.match(request).then((cached) => cached || fetch(request).then((response) => {
-        if (response.ok) caches.open(CACHE_NAME).then((cache) => cache.put(request, response.clone()));
-        return response;
-      }))
+      fetch(request).then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(()=>{});
+          return response;
+        }
+        return caches.match(request).then(cached=>cached||response);
+      }).catch(()=>caches.match(request).then(cached=>cached||Response.error()))
     );
   }
 });
