@@ -37,6 +37,8 @@ function app(options={}){
     if(sql.includes('SELECT trial_enabled,trial_days,device_limit FROM app_license_settings'))return [{trial_enabled:context.trial_enabled,trial_days:9,device_limit:4}];
     if(sql.includes('SELECT id,business_id,license_code,modules,is_trial FROM app_licenses'))return [{...trial,is_trial:options.isTrial===true}];
     if(sql.includes('SELECT id,business_id FROM app_licenses'))return [{id:LICENSE,business_id:BUSINESS}];
+    if(sql.includes('SELECT l.*,CASE WHEN l.status=')&&sql.includes('paid_total'))return [{...trial,effective_status:'active'},{...commercial,id:'00000000-0000-4000-8000-000000000204',effective_status:'active'}];
+    if(sql.includes('SELECT id,is_trial FROM app_licenses WHERE id='))return [{id:LICENSE,is_trial:options.isTrial===true}];
     if(sql.includes('SELECT id,is_trial FROM app_licenses'))return [];
     if(sql.includes('SELECT id FROM businesses WHERE'))return [{id:BUSINESS}];
     if(sql.includes('FROM app_quotations'))return [];
@@ -136,4 +138,15 @@ test('conversion UI changes mode for the selected business and resets consent wi
   node('#licenseConversionConfirmed').checked=true;context.update();assert.equal(node('#licenseConversionConfirmed').checked,true,'A refresh of the same trial must not lose confirmation');
   context.platformLicenseRows=[{id:LICENSE,business_id:BUSINESS,system_name:'Mattsystem',is_trial:false,status:'active'}];context.update();
   assert.equal(node('#licenseCreateForm').dataset.trialId,'');assert.equal(node('#licenseConversionNotice').hidden,true);assert.equal(node('#licenseConversionConfirmed').checked,false);assert.equal(node('#licenseStatus').disabled,false);assert.equal(node('#licenseStatus').value,'pending');
+});
+
+
+test('free trials are separate from commercial license listings and totals',async()=>{
+  const instance=app(),response=await instance.request('/api/admin/licenses','GET');
+  assert.equal(response.statusCode,200);assert.equal(response.body.licenses.length,1);assert.equal(response.body.licenses[0].is_trial,false);assert.equal(response.body.trials.length,1);assert.equal(response.body.trials[0].is_trial,true);assert.equal(response.body.totals.count,1);assert.equal(response.body.totals.active,1);assert.equal(response.body.totals.monthly,10);assert.equal(response.body.totals.activeTrials,1);
+  assert.match(html,/platformLicenseRows=\[\.\.\.licenses,\.\.\.trials\]/);assert.match(html,/Licencias comerciales registradas/);
+});
+test('free trial cannot receive license payments',async()=>{
+  const instance=app({isTrial:true}),response=await instance.request('/api/admin/license-payments','POST',{licenseId:LICENSE,amount:100,paymentType:'monthly'});
+  assert.equal(response.statusCode,409);assert.equal(response.body.code,'TRIAL_CONVERSION_REQUIRED');assert.equal(instance.queries.some(q=>q.text.includes('INSERT INTO app_license_payments')),false);
 });

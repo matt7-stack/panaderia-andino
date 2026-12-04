@@ -535,7 +535,7 @@ module.exports = async function handler(req, res) {
       const [healthBackups,healthEvents,healthLicenses]=await Promise.all([
         sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h FROM app_health_events`,
-        sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`
+        sql`SELECT COUNT(*) FILTER(WHERE is_trial=FALSE AND status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`
       ]);
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
       const healthMetrics={
@@ -1026,7 +1026,8 @@ module.exports = async function handler(req, res) {
       const sql=db();
       if(req.method==='GET'){
         const rows=await sql`SELECT l.*,CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,b.name AS business_name,b.ruc AS business_ruc,COALESCE((SELECT SUM(p.amount) FROM app_license_payments p WHERE p.license_id=l.id),0)::numeric AS paid_total,COALESCE((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'payment_type',p.payment_type,'paid_at',p.paid_at,'reference',p.reference) ORDER BY p.paid_at DESC) FROM app_license_payments p WHERE p.license_id=l.id),'[]'::json) AS payments FROM app_licenses l JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 500`;
-        return send(res,200,{licenses:rows,totals:{count:rows.length,active:rows.filter(x=>x.effective_status==='active').length,monthly:rows.filter(x=>x.effective_status==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0)}});
+        const licenses=rows.filter(x=>x.is_trial!==true),trials=rows.filter(x=>x.is_trial===true);
+        return send(res,200,{licenses,trials,totals:{count:licenses.length,active:licenses.filter(x=>x.effective_status==='active').length,monthly:licenses.filter(x=>x.effective_status==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0),activeTrials:trials.filter(x=>x.effective_status==='active').length}});
       }
       if(req.method==='POST'||(req.method==='PATCH'&&body(req).action==='convert_trial')){
         const input=body(req),convertingTrial=req.method==='PATCH',trialId=convertingTrial?String(input.id||''):'',businessId=String(input.businessId||''),systemName=String(input.systemName||'Mattsystem').trim().slice(0,100),plan=String(input.plan||'basic'),status=convertingTrial?'active':String(input.status||'pending'),includeConfiguration=input.includeConfiguration===true,configurationPlan=includeConfiguration?String(input.configurationPlan||''):null;
@@ -1267,8 +1268,9 @@ module.exports = async function handler(req, res) {
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
       const input=body(req),licenseId=String(input.licenseId||''),amount=parseMoney(input.amount),type=String(input.paymentType||'monthly');
       if(!licenseId||!Number.isFinite(amount)||amount<=0||!['setup','monthly','extra'].includes(type))return send(res,400,{error:'Datos de pago no válidos.'});
-      const sql=db(),exists=await sql`SELECT id FROM app_licenses WHERE id=${licenseId}`;
+      const sql=db(),exists=await sql`SELECT id,is_trial FROM app_licenses WHERE id=${licenseId}`;
       if(!exists.length)return send(res,404,{error:'Licencia no encontrada.'});
+      if(exists[0].is_trial===true)return send(res,409,{code:'TRIAL_CONVERSION_REQUIRED',error:'La prueba gratuita no admite cobros de licencia. Convertí la prueba antes de registrar un pago.'});
       const rows=await sql`INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *`;
       return send(res,201,{payment:rows[0]});
     }
@@ -1659,11 +1661,11 @@ module.exports = async function handler(req, res) {
           MAX(created_at) AS latest_at,MAX(restored_at) AS latest_restore_at,
           (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS businesses_missing_backup
           FROM app_business_backups`,
-        sql`SELECT COUNT(*) FILTER(WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active,
-          COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d,
-          COUNT(*) FILTER(WHERE status<>'active' OR (expires_at IS NOT NULL AND expires_at<CURRENT_DATE))::int AS inactive,
-          COUNT(*) FILTER(WHERE status='suspended')::int AS suspended,
-          COUNT(*) FILTER(WHERE expires_at IS NOT NULL AND expires_at<CURRENT_DATE)::int AS expired,
+        sql`SELECT COUNT(*) FILTER(WHERE is_trial=FALSE AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active,
+          COUNT(*) FILTER(WHERE is_trial=FALSE AND status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d,
+          COUNT(*) FILTER(WHERE is_trial=FALSE AND (status<>'active' OR (expires_at IS NOT NULL AND expires_at<CURRENT_DATE)))::int AS inactive,
+          COUNT(*) FILTER(WHERE is_trial=FALSE AND status='suspended')::int AS suspended,
+          COUNT(*) FILTER(WHERE is_trial=FALSE AND expires_at IS NOT NULL AND expires_at<CURRENT_DATE)::int AS expired,
           COUNT(*) FILTER(WHERE is_trial=TRUE AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active_trials,
           COUNT(*) FILTER(WHERE is_trial=TRUE AND (status<>'active' OR (expires_at IS NOT NULL AND expires_at<CURRENT_DATE)))::int AS expired_trials,
           COUNT(*) FILTER(WHERE device_limit IS NOT NULL AND device_limit>0)::int AS device_limits_configured,
