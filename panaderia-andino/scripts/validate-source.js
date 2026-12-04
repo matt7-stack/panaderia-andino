@@ -662,8 +662,9 @@ const industryMigration = fs.readFileSync(path.join(root, 'migrations/048_indust
 if (industryKeys.some(key => !html.includes(key) || !apiSource.includes(key) || !industryMigration.includes(key))) {
   throw new Error('La biblioteca de rubros debe estar sincronizada entre interfaz, API y migración.');
 }
-if (!html.includes("industrySelect.value==='otro_rubro'") || !html.includes('Otro rubro / configuración personalizada')) {
-  throw new Error('Debe existir una ruta de configuración para negocios de otros rubros.');
+if (!html.includes('id="businessIndustry" value="comercios_generales"') || !html.includes('id="businessConfigMode" value="template"') ||
+    html.includes('<select id="businessIndustry"') || !apiSource.includes("input.industry||'comercios_generales'")) {
+  throw new Error('El alta simplificada debe utilizar el rubro compatible por defecto sin exigir una selección al usuario.');
 }
 
 
