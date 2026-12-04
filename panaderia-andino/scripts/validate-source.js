@@ -78,6 +78,10 @@ const receivablesMigrationPath = path.join(root, 'migrations/015_receivables_pay
 
 const htmlPath = path.join(root, 'app.bundle.html');
 const html = fs.readFileSync(htmlPath, 'utf8');
+// querySelector devuelve un elemento; solo querySelectorAll admite forEach.
+const invalidSelectorIteration = /(?<!\\$)\\$\\([^\\n;]*?\\)\\.forEach\\s*\\(/g;
+const invalidSelectorMatches = html.match(invalidSelectorIteration) || [];
+if (invalidSelectorMatches.length) throw new Error('Selector DOM único usado con forEach: ' + invalidSelectorMatches.slice(0, 3).join(', '));
 const operationsToolsSource = fs.readFileSync(path.join(root, 'operations-tools.js'), 'utf8');
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!html.includes('<script src="/operations-tools.js?v=2" defer></script>') ||
