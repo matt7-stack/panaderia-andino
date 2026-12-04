@@ -309,3 +309,40 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     console.log('PASS administrator real counters and confirmed connection time');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+
+// Real account header + disclosure script, with synthetic account only.
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+  const page=await browser.newPage();
+  const header=html.match(/<header class="topbar account-topbar">[\s\S]*?<\/header>/)?.[0];
+  const accountScript=html.match(/<script id="mattsystem-account-menu-script">[\s\S]*?<\/script>/)?.[0];
+  const dateScript=html.match(/<script id="mattsystem-topbar-date-script-v44">[\s\S]*?<\/script>/)?.[0];
+  const clientStyle=html.match(/<style id="client-mobile-menu-button-visibility-20261126">[\s\S]*?<\/style>/)?.[0]||'';
+  const logoutStart=html.indexOf("  const logoutTopButton = document.getElementById('logoutTopButton');");
+  const logoutEnd=html.indexOf('  // Formularios de movimientos',logoutStart);
+  assert(header&&accountScript&&dateScript&&logoutStart>=0&&logoutEnd>logoutStart);
+  const fixture=admin=>'<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>.d-none{display:none!important}body{margin:0}</style>'+styles+clientStyle+'</head><body class="'+(admin?'platform-admin':'')+'"><div class="app-shell"><main class="main-content">'+header+'<main style="min-height:900px"><button id="outside">Otra acción</button></main></main></div>'+accountScript+dateScript+'</body></html>';
+  for(const admin of [true,false]){
+   for(const width of [320,375,390,575,767,768,1024,1440]){
+    await page.setViewportSize({width,height:850});await page.setContent(fixture(admin));
+    await page.evaluate(admin=>{document.querySelector('#globalMonthPicker').classList.toggle('d-none',admin);document.querySelector('#topUserName').textContent='Usuario ficticio de nombre largo';window.qaLogouts=0;window.PanaderiaAuth={logout:()=>{window.qaLogouts++;}};},admin);
+    await page.evaluate(src=>new Function(src)(),html.slice(logoutStart,logoutEnd));
+    const toggle=page.locator('#accountMenuToggle'),panel=page.locator('#accountMenuPanel'),logout=page.locator('#logoutTopButton'),date=page.locator('#topbarCurrentDate');
+    await date.waitFor({state:'visible'});
+    assert.match(await date.textContent(),/^\d{2}\/\d{2}\/\d{4}$/);
+    assert.equal(await logout.isVisible(),false);
+    await toggle.click();assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    const geometry=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();const d=r('topbarCurrentDate'),p=r('accountMenuPanel'),a=r('accountMenuToggle'),title=r('breadcrumbCurrent');return{date:d.width>0&&d.left>=0&&d.right<=innerWidth+1,panel:p.left>=0&&p.right<=innerWidth+1&&p.bottom<=innerHeight,trigger:a.width>=43&&a.height>=43,dateTitleOverlap:title.right>d.left+1,overflow:document.documentElement.scrollWidth-innerWidth};});
+    assert(geometry.date&&geometry.panel&&geometry.trigger&&!geometry.dateTitleOverlap&&geometry.overflow<=2,'Header geometry '+width+' '+JSON.stringify(geometry));
+    await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
+    assert.equal(await page.evaluate(()=>document.activeElement.id),'accountMenuToggle');
+    await toggle.click();await page.locator('#outside').click();assert.equal(await panel.isVisible(),false);
+    await toggle.click();await logout.click();assert.equal(await page.evaluate(()=>window.qaLogouts),1);
+    assert.equal(await page.locator('#globalMonthPicker').isVisible(),!admin);
+    console.log('PASS account menu '+(admin?'admin':'client')+' '+width+'px');
+   }
+  }
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});

@@ -2036,7 +2036,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 @media(max-width:370px){.topbar-current-date{font-size:8px;padding:4px 5px}.topbar .topbar-actions{gap:3px!important}}
 </style>
 <script id="mattsystem-topbar-date-script-v44">
-(()=>{const init=()=>{const el=document.getElementById('topbarCurrentDate');if(!el)return;const render=()=>{el.textContent=new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'short',year:'numeric'}).format(new Date()).replace(/\./g,'');};render();window.setInterval(render,60000);window.addEventListener('focus',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
+(()=>{const init=()=>{const el=document.getElementById('topbarCurrentDate');if(!el)return;const render=()=>{el.textContent=new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'2-digit',year:'numeric'}).format(new Date()).replace(/\./g,'');};render();window.setInterval(render,60000);window.addEventListener('focus',render);document.addEventListener('visibilitychange',()=>{if(!document.hidden)render();});};if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
 </script>
 
 <style id="mattsystem-business-license-actions-v46">
@@ -2202,6 +2202,50 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 #topbarCurrentDate{font-size:11px!important;padding:5px 7px;min-height:26px}
 }
 </style>
+<style id="mattsystem-account-menu-compact">
+/* Account disclosure reuses the original authenticated logout button and handler. */
+.topbar.account-topbar{overflow:visible!important}
+.account-topbar .account-menu{position:relative;display:flex;align-items:center;flex:0 0 auto!important}
+.account-topbar .account-menu-toggle{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;padding:4px 8px;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--brown-900,#142b45);font-size:12px;font-weight:700;cursor:pointer}
+.account-topbar .account-menu-toggle:hover,.account-topbar .account-menu-toggle[aria-expanded="true"]{background:#f0f6f8;border-color:#dce6ed}
+.account-topbar .account-menu-toggle:focus-visible,.account-topbar #logoutTopButton:focus-visible{outline:2px solid #176b78;outline-offset:2px}
+.account-topbar .account-menu-panel{position:absolute;right:0;top:calc(100% + 8px);z-index:1;width:min(252px,calc(100vw - 24px));max-width:calc(100vw - 24px);box-sizing:border-box;padding:12px;background:#fff;border:1px solid #dce6ed;border-radius:12px;box-shadow:0 12px 32px rgba(20,43,69,.16)}
+.account-topbar .account-menu-panel[hidden]{display:none!important}
+.account-topbar .account-menu-heading{font-size:11px;font-weight:700;color:#526c80;margin:0 0 8px}
+.account-topbar .account-menu-identity{display:grid!important;gap:3px;padding:0 2px 12px;border-bottom:1px solid #e6edf4;min-width:0}
+.account-topbar .account-menu-identity strong{font-size:14px!important;white-space:normal;overflow-wrap:anywhere}
+.account-topbar .account-menu-identity small{font-size:12px!important;white-space:normal;overflow-wrap:anywhere}
+.account-topbar #logoutTopButton{display:flex!important;width:100%;justify-content:flex-start!important;gap:9px!important;min-height:44px!important;height:auto!important;margin-top:8px;padding:10px 8px!important;font-size:13px!important;font-weight:700;color:#a13932!important;background:#fff!important;border:0!important;border-radius:8px!important;white-space:normal!important}
+.account-topbar #logoutTopButton:hover{background:#fff2ef!important}
+.account-topbar #logoutTopButton i{font-size:15px!important}
+.account-topbar #topbarCurrentDate{font-variant-numeric:tabular-nums}
+.account-topbar #globalMonthPicker.d-none{display:none!important}
+@media(max-width:767.98px){
+ .topbar.account-topbar{display:grid!important;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto;align-items:center!important;justify-content:stretch!important;gap:6px!important;height:auto!important;min-height:58px!important;padding:7px 10px!important;overflow:visible!important}
+ .account-topbar .mobile-menu-button{grid-column:1;grid-row:1}
+ .account-topbar .breadcrumb-label{grid-column:2;grid-row:1;order:0!important;min-width:0!important;width:auto!important;max-width:none!important;gap:6px!important;justify-content:space-between}
+ .account-topbar .breadcrumb-label>strong{font-size:13px!important}
+ .account-topbar .topbar-actions{display:contents!important}
+ .account-topbar .account-menu{grid-column:3;grid-row:1;justify-self:end}
+ .account-topbar .account-menu-toggle{width:44px;min-width:44px;padding:2px;gap:0}
+ .account-topbar .account-trigger-label,.account-topbar .account-menu-toggle .user-chevron{display:none!important}
+ .account-topbar #topbarCurrentDate{font-size:11px!important;padding:5px 6px!important;min-height:26px!important}
+ .account-topbar #globalMonthPicker{grid-column:2 / 4;grid-row:2;justify-self:end;max-width:none!important;margin:0}
+ .account-topbar #globalMonthPicker input{width:112px!important}
+}
+</style>
+<script id="mattsystem-account-menu-script">
+(()=>{const init=()=>{
+ const root=document.getElementById('accountMenu'),toggle=document.getElementById('accountMenuToggle'),panel=document.getElementById('accountMenuPanel');
+ if(!root||!toggle||!panel)return;
+ const setOpen=(open,restoreFocus=false)=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(restoreFocus)toggle.focus();};
+ toggle.addEventListener('click',()=>setOpen(panel.hidden));
+ document.addEventListener('click',event=>{if(!panel.hidden&&!root.contains(event.target))setOpen(false);});
+ root.addEventListener('focusout',event=>{if(!panel.hidden&&event.relatedTarget&&!root.contains(event.relatedTarget))setOpen(false);});
+ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){event.preventDefault();setOpen(false,true);}});
+ window.addEventListener('hashchange',()=>setOpen(false));
+ };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
+</script>
 </head>
 <body>
   <div class="app-shell">
@@ -2249,12 +2293,18 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     </aside>
 
     <main class="main-content">
-      <header class="topbar">
+      <header class="topbar account-topbar">
         <button class="btn icon-button mobile-menu-button" id="menuToggle" type="button" aria-label="Abrir menú" aria-expanded="false"><i class="bi bi-list"></i></button>
         <div class="breadcrumb-label"><strong id="breadcrumbCurrent">Dashboard</strong><span id="topbarCurrentDate" class="topbar-current-date" aria-label="Fecha actual"></span></div>
         <div class="topbar-actions">
           <label class="month-picker" id="globalMonthPicker"><i class="bi bi-calendar3"></i><span class="visually-hidden">Mes del resumen</span><input type="month" id="monthFilter" aria-label="Seleccionar mes"></label>
-          <div class="user-menu"><span class="avatar"><i class="bi bi-person-fill"></i></span><span class="user-meta"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></span><i class="bi bi-chevron-down user-chevron"></i></div><button class="btn" type="button" id="logoutTopButton" style="display:inline-flex;align-items:center;gap:7px;padding:9px 12px;border:1px solid var(--line);border-radius:9px;background:#fff;color:var(--brown-800);font-size:11px;font-weight:700;white-space:nowrap"><i class="bi bi-box-arrow-right"></i><span>Cerrar sesión</span></button>
+          <div class="user-menu account-menu" id="accountMenu">
+            <button class="account-menu-toggle" id="accountMenuToggle" type="button" aria-label="Mi cuenta" aria-expanded="false" aria-controls="accountMenuPanel"><span class="avatar"><i class="bi bi-person-fill" aria-hidden="true"></i></span><span class="account-trigger-label">Mi cuenta</span><i class="bi bi-chevron-down user-chevron" aria-hidden="true"></i></button>
+            <div id="accountMenuPanel" class="account-menu-panel" hidden>
+              <div class="account-menu-heading">Mi cuenta</div><div class="user-meta account-menu-identity"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></div>
+              <button class="btn" type="button" id="logoutTopButton"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
+            </div>
+          </div>
         </div>
       </header>
 
