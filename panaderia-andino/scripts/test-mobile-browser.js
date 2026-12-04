@@ -237,9 +237,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.locator('#pipelineEstimateMode').selectOption('permanent');
     assert.equal(await page.locator('#pipelineValue').inputValue(),'5450000');
     assert.equal(await page.locator('#pipelineMonthlyAmount').inputValue(),'0');
-    await page.locator('#pipelineEstimateMode').selectOption('full_sale');
-    assert.equal(await page.locator('#pipelineValue').inputValue(),'15650000');
-    assert.equal(await page.locator('#pipelineMonthlyAmount').inputValue(),'0');
+    assert.deepEqual(await page.locator('#pipelineEstimateMode option').evaluateAll(options=>options.map(o=>o.value)),['monthly','annual','permanent']);
     await page.locator('#pipelineQuote').selectOption('q2');
     assert.equal(await page.locator('#pipelineValue').inputValue(),'5520000');
     assert.equal(await page.locator('#pipelineMonthlyAmount').inputValue(),'60000');

@@ -768,3 +768,6 @@ if (!apiSource.includes("!['one_time','monthly','quote'].includes(billingMode)")
 
 process.stdout.write('Release 2.0.1 SHA-256: ' + releaseArtifactSha256 + ' (' + releaseArtifactBytes + ' bytes).\\n');
 process.stdout.write('Validación estática correcta: API, interfaz, permisos, PWA, JSON y límite Vercel (' + serverlessFiles.length + '/12 funciones).\\n');
+
+// Retired sale modality: keep historical storage compatible, reject new quotes, and remove all active UI controls.
+if (/venta completa/i.test(appBundleSource) || /<option[^>]*value="full_sale"/.test(appBundleSource) || !apiSource.includes("!['monthly','annual','permanent'].includes(plan)")) throw new Error('Commercial modalities must only offer monthly, annual and permanent licenses.');

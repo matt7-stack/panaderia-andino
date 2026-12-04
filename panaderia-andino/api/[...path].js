@@ -1951,7 +1951,7 @@ module.exports = async function handler(req, res) {
         const industry=String(input.industry||''),mode=String(input.configMode||''),plan=String(input.planType||'monthly'),licensePlanKey=String(input.licensePlanKey||'professional');
         const modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
-        if(!prospectName||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!['monthly','annual','permanent','full_sale'].includes(plan)||!['basic','professional','enterprise'].includes(licensePlanKey)||!modules.length||modules.length>50)return send(res,400,{error:'Completá el prospecto, tipo de licencia, rubro, modalidad y módulos.'});
+        if(!prospectName||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!['monthly','annual','permanent'].includes(plan)||!['basic','professional','enterprise'].includes(licensePlanKey)||!modules.length||modules.length>50)return send(res,400,{error:'Completá el prospecto, tipo de licencia, rubro, modalidad y módulos.'});
         if(prospectEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prospectEmail))return send(res,400,{error:'Correo electrónico no válido.'});
         const catalog=await sql`SELECT module_key,title,monthly_price,setup_price,commercial_mode FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
         if(catalog.length!==modules.length)return send(res,400,{error:'La cotización contiene módulos no disponibles o todavía no implementados.'});
@@ -1974,7 +1974,7 @@ module.exports = async function handler(req, res) {
         const modulePrices=planSettings.module_prices&&typeof planSettings.module_prices==='object'?planSettings.module_prices:{};
         let pricedCatalog=catalog.map(m=>{const p=modulePrices[m.module_key]||{};return {...m,monthly_price:Number(p.monthly??m.monthly_price??0),setup_price:Number(p.setup??m.setup_price??0)};});
         let licenseSetup=Number(planSettings.setup_amount||0),licenseMonthly=Number(planSettings.monthly_amount||0);
-        let licensePermanent=Number(planSettings.permanent_price||0),licenseFullSale=Number(planSettings.full_sale_price||0);
+        let licensePermanent=Number(planSettings.permanent_price||0);
         if(manualPricing){
           const manualLicense=input.manualLicense&&typeof input.manualLicense==='object'?input.manualLicense:{};
           const manualModules=input.manualModulePrices&&typeof input.manualModulePrices==='object'?input.manualModulePrices:{};
@@ -1984,7 +1984,6 @@ module.exports = async function handler(req, res) {
             licenseSetup=includeLicense?amount(manualLicense.setup,'configuración de licencia'):0;
             licenseMonthly=includeLicense?amount(manualLicense.monthly,'licencia mensual'):0;
             licensePermanent=includeLicense?amount(manualLicense.permanent,'licencia permanente'):0;
-            licenseFullSale=includeLicense?amount(manualLicense.fullSale,'venta completa'):0;
             pricedCatalog=catalog.map(m=>{const p=manualModules[m.module_key]||{};return {...m,setup_price:amount(p.setup,'configuración de '+m.title),monthly_price:amount(p.monthly,'valor mensual de '+m.title)};});
           }catch(error){return send(res,400,{error:error.message||'Revisá los importes manuales.'});}
         }
@@ -1999,19 +1998,18 @@ module.exports = async function handler(req, res) {
         const monthly=grossMonthly,setup=Math.round(grossSetup*(1-reuseDiscountPercent/100));
         const annual=monthly*12*(1-Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0)/100);
         if(moduleExpansion&&moduleMonthly<=0&&moduleSetup<=0)return send(res,409,{error:'Configurá un precio mensual o de instalación para este módulo en el plan seleccionado.'});
-        const oneTime=plan==='permanent'?licensePermanent+moduleSetup+serviceSetup:plan==='full_sale'?licenseFullSale+moduleSetup+serviceSetup:setup;
+        const oneTime=plan==='permanent'?licensePermanent+moduleSetup+serviceSetup:setup;
         if(plan==='permanent'&&licensePermanent<=0)return send(res,409,{error:'Definí un precio mayor que cero para la licencia permanente antes de crear la cotización.'});
-        if(plan==='full_sale'&&licenseFullSale<=0)return send(res,409,{error:'Definí un precio mayor que cero para la venta completa antes de crear la cotización.'});
         const businessId=input.businessId?String(input.businessId):null;
         if(businessId&&!/^[0-9a-f-]{36}$/i.test(businessId))return send(res,400,{error:'Negocio asociado a la cotización no válido.'});
         if(moduleExpansion){const exists=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;if(!exists.length)return send(res,404,{error:'No se encontró el negocio para la ampliación.'});}
         const validUntil=input.validUntil?String(input.validUntil):null;
         if(validUntil){const parsed=new Date(validUntil+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)||Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==validUntil)return send(res,400,{error:'Fecha de validez de cotización no válida.'});if(parsed.getTime()<new Date(new Date().toISOString().slice(0,10)+'T00:00:00Z').getTime())return send(res,400,{error:'La fecha de vencimiento de la cotización debe ser hoy o una fecha futura.'});}
-        const breakdown={currency:settings.currency||'PYG',licensePlanKey,manualPricing,licenseIncluded:!manualPricing||input.manualLicense?.enabled!==false,monthlyBase:moduleExpansion?0:licenseMonthly,annualDiscountPercent:Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0),setupFee:moduleExpansion?0:licenseSetup,licensePermanent:manualPricing?licensePermanent:Number(planSettings.permanent_price||0),licenseFullSale:manualPricing?licenseFullSale:Number(planSettings.full_sale_price||0),grossSetup,reuseDiscountPercent,modules:pricedCatalog.map(m=>({key:m.module_key,title:m.title,monthly:Number(m.monthly_price||0),setup:Number(m.setup_price||0)})),services:serviceItems};
+        const breakdown={currency:settings.currency||'PYG',licensePlanKey,manualPricing,licenseIncluded:!manualPricing||input.manualLicense?.enabled!==false,monthlyBase:moduleExpansion?0:licenseMonthly,annualDiscountPercent:Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0),setupFee:moduleExpansion?0:licenseSetup,licensePermanent:manualPricing?licensePermanent:Number(planSettings.permanent_price||0),grossSetup,reuseDiscountPercent,modules:pricedCatalog.map(m=>({key:m.module_key,title:m.title,monthly:Number(m.monthly_price||0),setup:Number(m.setup_price||0)})),services:serviceItems};
         const rows=await sql`INSERT INTO app_quotations(business_id,prospect_name,prospect_email,industry_key,config_mode,modules,plan_type,setup_amount,monthly_amount,annual_amount,currency,valid_until,notes,price_breakdown,is_module_expansion,created_by,reusable_in_mattsystem,reuse_discount_percent,reuse_consent_recorded_at,reuse_consent_notes)
           VALUES(${businessId},${prospectName},${prospectEmail},${industry},${mode},${JSON.stringify(modules)}::jsonb,${plan},${plan==='monthly'||plan==='annual'?setup:Math.round(oneTime*(1-reuseDiscountPercent/100))},${plan==='monthly'?monthly:0},${plan==='annual'?annual:0},${settings.currency||'PYG'},${validUntil},${String(input.notes||'').slice(0,2000)},${JSON.stringify(breakdown)}::jsonb,${moduleExpansion},${admin.id},${reusableInMattsystem},${reuseDiscountPercent},${reusableInMattsystem?new Date().toISOString():null},${reuseConsentNotes}) RETURNING *`;
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'commercial.quotation_created','quotation',${rows[0].id},${JSON.stringify({prospectName,industry,licensePlanKey,plan,modules,moduleExpansion})}::jsonb)`;
-        return send(res,201,{quotation:rows[0],totals:{setup:plan==='monthly'||plan==='annual'?setup:oneTime,monthly:plan==='monthly'?monthly:0,annual:plan==='annual'?annual:0,currency:settings.currency||'PYG'},pricingConfigured:pricedCatalog.some(m=>Number(m.monthly_price||0)>0||Number(m.setup_price||0)>0)||(moduleExpansion?false:Number(planSettings.monthly_amount||0)>0||Number(planSettings.setup_amount||0)>0)||((plan==='permanent'&&Number(planSettings.permanent_price||0)>0)||(plan==='full_sale'&&Number(planSettings.full_sale_price||0)>0))});
+        return send(res,201,{quotation:rows[0],totals:{setup:plan==='monthly'||plan==='annual'?setup:oneTime,monthly:plan==='monthly'?monthly:0,annual:plan==='annual'?annual:0,currency:settings.currency||'PYG'},pricingConfigured:pricedCatalog.some(m=>Number(m.monthly_price||0)>0||Number(m.setup_price||0)>0)||(moduleExpansion?false:Number(planSettings.monthly_amount||0)>0||Number(planSettings.setup_amount||0)>0)||(plan==='permanent'&&Number(planSettings.permanent_price||0)>0)});
       }
       if(req.method==='DELETE'){
         const input=body(req),id=String(input.id||'');
