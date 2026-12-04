@@ -5815,7 +5815,10 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         notify('Retorno a la versión anterior asignado. Se instalará al reiniciar la aplicación.');
       }else if(assign.hasAttribute('data-permanent-version')){
         const amount=prompt('Importe acordado por la mejora (Gs.):');if(amount===null)return;
-        const parsed=Number(String(amount).replace(/[^0-9]/g,''));if(!Number.isFinite(parsed)||parsed<=0)throw new Error('Ingresá un importe válido.');
+        const rawGuaranies=String(amount).trim().replace(/^Gs\\.?\\s*/i,'').replace(/\\s+/g,'');
+        if(!/^(?:[0-9]+|[0-9]{1,3}(?:\\.[0-9]{3})+)$/.test(rawGuaranies))throw new Error('Ingresá guaraníes enteros: 120000 o 120.000.');
+        const parsed=Number(rawGuaranies.replace(/\\./g,''));
+        if(!Number.isSafeInteger(parsed)||parsed<=0||parsed>999999999999)throw new Error('Ingresá un importe válido entre 1 y 999.999.999.999 Gs.');
         if(!confirm('Confirmá que el cliente aceptó esta actualización y que el pago ya fue recibido.'))return;
         const acceptanceNotes=prompt('Constancia de aceptación del cliente (firma, mensaje o fecha):');if(!acceptanceNotes?.trim())throw new Error('La constancia de aceptación es obligatoria.');
         const paymentReference=prompt('Referencia o comprobante del pago:');if(!paymentReference?.trim())throw new Error('La referencia del pago es obligatoria.');
