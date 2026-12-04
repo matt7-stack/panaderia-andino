@@ -61,6 +61,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
           columnWidths:columns.map(c=>c.width),
           wrapperWidth:wrapper.clientWidth,
           wrapperScrollWidth:wrapper.scrollWidth,
+          overflowCandidates:[...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right>innerWidth+2&&getComputedStyle(el).position!=='fixed';}).slice(0,12).map(el=>({tag:el.tagName,cls:el.className,id:el.id,right:Math.round(el.getBoundingClientRect().right),scroll:el.scrollWidth,client:el.clientWidth})),
           offenders: [...document.querySelectorAll('body *')].filter(el=>{const r=el.getBoundingClientRect();return r.right > innerWidth+2 && r.width>0 && getComputedStyle(el).position !== 'fixed' && !el.closest('.table-responsive');}).slice(0,12).map(el=>({element:el.tagName,selector:el.id||String(el.className||'').slice(0,70),right:Math.round(el.getBoundingClientRect().right),width:Math.round(el.getBoundingClientRect().width)}))
         };
       });
