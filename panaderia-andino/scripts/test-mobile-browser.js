@@ -256,5 +256,17 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal(await page.evaluate(()=>window.pipelineWrites[0].estimatedMonthlyAmount),190000);
     assert.match(await page.locator('#page-admin-commercial h1').textContent(),/Seguimiento de ventas/);
     console.log('PASS pipeline estimates: catalog, overrides, configuration, annual discount, permanent, full sale, saved quotes and manual persistence');
+    // Production health must not interpret an unrelated preview build as a production failure.
+    const apiSource=fs.readFileSync(path.join(__dirname,'..','api','[...path].js'),'utf8');
+    const getDeploymentSource=apiSource.slice(apiSource.indexOf('async function getVercelDeploymentHealth()'),apiSource.indexOf('function parseMoney(value)'));
+    assert.match(getDeploymentSource,/async function getVercelDeploymentHealth/);
+    const makeHealth=(env,deployments)=>new Function('process','fetch',getDeploymentSource+'\nreturn getVercelDeploymentHealth();')({env:{VERCEL_API_TOKEN:'synthetic',VERCEL_PROJECT_ID:'synthetic',...env}},async url=>{if(env.VERCEL_ENV==='production')assert.equal(new URL(url).searchParams.get('target'),'production');return{ok:true,json:async()=>({deployments})};});
+    const current={uid:'dpl_current',target:'production',readyState:'READY'},preview={uid:'dpl_preview',target:null,readyState:'BUILDING'},failed={uid:'dpl_failed',target:'production',readyState:'ERROR'};
+    const health=await makeHealth({VERCEL_ENV:'production',VERCEL_DEPLOYMENT_ID:'dpl_current'},[preview,failed,current]);
+    assert.equal(health.status,'operational');assert.equal(health.latest.id,'dpl_current');
+    assert.equal((await makeHealth({VERCEL_ENV:'production'},[preview,failed])).status,'critical');
+    assert.equal((await makeHealth({VERCEL_ENV:'production'},[preview])).status,'unknown');
+    assert.equal((await makeHealth({VERCEL_ENV:'preview',VERCEL_DEPLOYMENT_ID:'dpl_preview'},[current,preview])).status,'warning');
+    console.log('PASS deployment health: production ignores unrelated preview builds and preserves real production failure checks');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

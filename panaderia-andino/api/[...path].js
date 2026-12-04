@@ -121,7 +121,9 @@ async function getVercelDeploymentHealth() {
   try{
     const endpoint=new URL('https://api.vercel.com/v6/deployments');
     endpoint.searchParams.set('projectId',projectId);
-    endpoint.searchParams.set('limit','5');
+    endpoint.searchParams.set('limit','20');
+    const production=process.env.VERCEL_ENV==='production';
+    if(production)endpoint.searchParams.set('target','production');
     if(teamId)endpoint.searchParams.set('teamId',teamId);
     const response=await fetch(endpoint.toString(),{
       method:'GET',
@@ -130,7 +132,9 @@ async function getVercelDeploymentHealth() {
     });
     if(!response.ok)return {status:'unknown',configured:true,httpStatus:response.status,reason:'provider_request_failed',latest:null};
     const payload=await response.json();
-    const deployment=Array.isArray(payload.deployments)?payload.deployments[0]:null;
+    const candidates=(Array.isArray(payload.deployments)?payload.deployments:[]).filter(item=>production?item.target==='production':item.target!=='production');
+    const runningId=String(process.env.VERCEL_DEPLOYMENT_ID||'');
+    const deployment=(runningId&&candidates.find(item=>String(item.uid||item.id||'')===runningId))||candidates[0]||null;
     if(!deployment)return {status:'unknown',configured:true,reason:'no_deployments',latest:null};
     const readyState=String(deployment.readyState||deployment.state||'UNKNOWN').toUpperCase();
     const status=readyState==='READY'?'operational':readyState==='ERROR'?'critical':readyState==='BUILDING'||readyState==='QUEUED'?'warning':readyState==='CANCELED'?'warning':'unknown';
@@ -1735,8 +1739,8 @@ module.exports = async function handler(req, res) {
       if(Number(lic.device_limits_without_devices||0)>0)alerts.push({level:'warning',title:'Negocios con dispositivos sin registrar',detail:Number(lic.device_limits_without_devices)+' negocio(s) con límite de dispositivos todavía no tienen equipos activos registrados.'});
       if(schema.health_migration_applied!==true)alerts.push({level:'critical',title:'Migración de observabilidad no aplicada',detail:'La base de datos no registra la migración 053 requerida por el panel de salud.'});
       if(!vercelDeployment.configured)alerts.push({level:'warning',title:'Vercel no está conectado al panel',detail:'Agregá VERCEL_API_TOKEN en las variables de entorno de Vercel para consultar el estado real de los despliegues.'});
-      else if(vercelDeployment.status==='critical')alerts.push({level:'critical',title:'El último despliegue de Vercel falló',detail:'El proveedor informa estado '+(vercelDeployment.latest?.readyState||'ERROR')+'. Revisá el build antes de publicar.'});
-      else if(vercelDeployment.status==='warning')alerts.push({level:'warning',title:'Despliegue de Vercel en proceso o cancelado',detail:'El último despliegue informa estado '+(vercelDeployment.latest?.readyState||'BUILDING')+'.'});
+      else if(vercelDeployment.status==='critical')alerts.push({level:'critical',title:'El despliegue consultado de Vercel falló',detail:'El proveedor informa estado '+(vercelDeployment.latest?.readyState||'ERROR')+'. Revisá el build antes de publicar.'});
+      else if(vercelDeployment.status==='warning')alerts.push({level:'warning',title:'Despliegue de Vercel en proceso o cancelado',detail:'El despliegue consultado informa estado '+(vercelDeployment.latest?.readyState||'BUILDING')+'.'});
       else if(vercelDeployment.status==='unknown')alerts.push({level:'warning',title:'No se pudo verificar Vercel',detail:vercelDeployment.reason==='missing_credentials'?'Faltan VERCEL_API_TOKEN y VERCEL_PROJECT_ID (o VERCEL_PROJECT_NAME) en el entorno.':'La consulta al proveedor no devolvió un estado verificable: '+(vercelDeployment.reason||'causa desconocida')+'.'});
       if(Number(lic.expiring_7d||0)>0)alerts.push({level:'info',title:'Licencias próximas a vencer',detail:Number(lic.expiring_7d)+' licencias vencen dentro de 7 días.'});
       if(Number(lic.user_limit_exceeded||0)>0)alerts.push({level:'warning',title:'Límite de usuarios superado',detail:Number(lic.user_limit_exceeded)+' negocio(s) superan el límite de usuarios de su licencia.'});
