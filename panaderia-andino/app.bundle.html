@@ -2400,7 +2400,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
           </section>
           <section class="admin-system-overview mt-4" aria-label="Actividad y sincronización del sistema">
             <div class="admin-overview-heading"><div><h2>Actividad del sistema</h2><p>Indicadores generales y estado de conexión con la nube.</p></div></div>
-            <div class="summary-grid"><article class="summary-card income-card"><p class="summary-label">Usuarios del sistema</p><h2 id="adminUserCount">0</h2></article><article class="summary-card profit-card"><p class="summary-label">Empleados activos</p><h2 id="adminEmployeeCount">0</h2></article><article class="summary-card pending-card"><p class="summary-label">Movimientos registrados</p><h2 id="adminMovementCount">0</h2></article><article class="summary-card expense-card"><p class="summary-label">Última sincronización con la nube</p><h2 id="adminLastSync" style="font-size:12px">Pendiente</h2><small class="admin-sync-help">Momento en que MATTSYSTEM confirmó la última actualización de datos con el servidor.</small></article></div>
+            <div class="summary-grid"><article class="summary-card income-card"><p class="summary-label">Usuarios del sistema</p><h2 id="adminUserCount">0</h2></article><article class="summary-card profit-card"><p class="summary-label">Empleados activos</p><h2 id="adminEmployeeCount">0</h2></article><article class="summary-card pending-card"><p class="summary-label">Movimientos registrados</p><h2 id="adminMovementCount">0</h2></article><article class="summary-card expense-card"><p class="summary-label">Última conexión confirmada</p><h2 id="adminLastSync" style="font-size:12px">Pendiente</h2><small class="admin-sync-help">Fecha y hora de la última consulta confirmada al servidor (hora de Paraguay).</small></article></div>
           </section>
 <div class="settings-grid mt-3"><article class="panel settings-card"><div class="panel-heading"><div><h3>Respaldos del negocio</h3><p>Copia operativa en el servidor y descarga local.</p></div><span class="panel-heading-icon"><i class="bi bi-cloud-check"></i></span></div><p class="page-subtitle mb-3">Elegí el negocio antes de crear, descargar o restaurar su copia. Las nuevas copias incluyen las <strong>23 tablas operativas</strong>: sucursales, clientes, proveedores, productos, recetas, stock, ventas, compras, caja, producción, pedidos, cuentas por cobrar y datos del panel general. <strong>Al restaurar se conservan las cuentas de acceso, los permisos, las licencias y la configuración comercial vigentes.</strong> El perfil del negocio y la auditoría global quedan fuera de esta copia. El historial identifica las copias antiguas, que solo recuperan el panel general. Cada restauración guarda primero una copia del estado actual. Se verifica SHA-256; al crear una nueva copia se conservan las 14 más recientes. Límite: 25 MiB por copia. La restauración se realiza desde el historial del servidor.</p><div class="mb-3"><label class="form-label" for="adminBackupBusiness">Negocio para respaldar</label><select class="form-select" id="adminBackupBusiness"><option value="">Cargando negocios…</option></select><small class="form-text text-muted">La selección determina el negocio al que pertenecen el respaldo y su historial.</small></div><div class="d-flex flex-wrap gap-2 mb-3"><button class="btn btn-outline-bakery" type="button" id="adminBackupButton" disabled><i class="bi bi-cloud-arrow-down"></i> Crear y descargar respaldo operativo</button><button class="btn btn-outline-bakery" type="button" id="refreshAdminBackups"><i class="bi bi-arrow-clockwise"></i> Actualizar historial</button></div><div id="adminBackupList" class="small text-muted">Consultando copias guardadas…</div></article><article class="panel settings-card"><div class="panel-heading"><div><h3>Limpiar datos operativos</h3><p>Prepará el sistema para comenzar desde cero.</p></div><span class="panel-heading-icon"><i class="bi bi-trash3"></i></span></div><p class="page-subtitle mb-3">Elimina movimientos, notas emitidas y recibidas, empleados y pagos históricos. Conserva el administrador, las credenciales y la configuración del negocio.</p><div class="info-note mb-3"><i class="bi bi-exclamation-triangle"></i> Esta acción afecta a todos los dispositivos conectados y no se puede deshacer. Descargá primero un respaldo si necesitás conservar los registros.</div><button class="btn btn-outline-danger" type="button" id="adminResetDataButton"><i class="bi bi-trash3"></i> Limpiar datos operativos</button></article><article class="panel settings-card" style="border:1px solid #e8b9b9;background:linear-gradient(145deg,#fff8f7,#fff)"><div class="panel-heading"><div><h3 class="text-danger">Restablecer todo el sistema</h3><p>Eliminar todos los datos y empezar nuevamente.</p></div><span class="panel-heading-icon" style="color:#b42318"><i class="bi bi-database-x"></i></span></div><p class="page-subtitle mb-3">Elimina todos los negocios, usuarios secundarios, clientes, licencias, pagos, ventas, compras, productos, inventario, empleados, notas, cotizaciones, solicitudes, notificaciones y demás registros. <strong>Solo se conservará tu cuenta de administrador principal.</strong></p><div class="info-note mb-3" style="border-color:#e7b6b6;background:#fff2f1;color:#8a2424"><i class="bi bi-exclamation-octagon"></i> Acción irreversible para los datos eliminados. Para recuperar todo el sistema necesitás un respaldo completo externo de la base de datos; las copias operativas por negocio no recuperan las cuentas, licencias ni toda la configuración de la plataforma. La estructura, el código y la cuenta del administrador no se borrarán.</div><button class="btn btn-danger" type="button" id="adminResetSystemButton"><i class="bi bi-trash3-fill"></i> Eliminar todo menos el administrador</button></article></div>
         </section>
@@ -3545,7 +3545,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     if (page === 'admin-support') loadAdminSupportSettings();
     if (page === 'admin-precios') window.loadMattsystemPriceCatalog?.();
     if (page === 'admin-centro') loadAdminCenter();
-    if (page === 'administracion') loadAdminPrivateFinance();
+    if (page === 'administracion') { loadAdminPrivateFinance(); refreshPlatformActivity(); }
     if (page === 'admin-maintenance') loadPlatformMaintenance();
     if (page === 'novedades') loadReleaseNotes();
     if (page === 'notificaciones') window.refreshNotifications();
@@ -3906,12 +3906,38 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     $('#employeePaymentsTableBody').innerHTML = [...payments].sort((a,b) => String(b.date).localeCompare(String(a.date))).slice(0,100).map((payment) => `<tr><td>${dateFormat(payment.date)}</td><td>${escapeHTML(payment.employeeName)}</td><td>${escapeHTML(payment.period || 'Pago')}</td><td>${escapeHTML(payment.method || '—')}</td><td class="text-end table-amount">${money(payment.amount)}</td><td class="text-center"><button class="icon-action danger" type="button" data-delete-employee-payment="${escapeHTML(payment.id)}" title="Eliminar pago" aria-label="Eliminar pago"><i class="bi bi-trash3"></i></button></td></tr>`).join('') || '<tr><td colspan="6" class="text-center text-muted py-4">Todavía no hay pagos registrados.</td></tr>';
   }
 
+  let platformActivity=null, platformActivityRequest=null;
   function renderAdminPanel() {
     if (!$('#adminUserCount')) return;
-    setText('#adminUserCount', cloudUsers.length); setText('#adminEmployeeCount', (state.employees || []).filter((employee) => employee.active !== false).length);
     const platformWithoutBusiness = window.PanaderiaAuth?.user?.isPlatformAdmin === true && !window.PanaderiaAuth?.selectedBusinessId;
-    setText('#adminMovementCount', platformWithoutBusiness ? '—' : (state.movements || []).length);
-    setText('#adminLastSync', platformWithoutBusiness ? 'No aplica · administración' : (cloudUpdatedAt ? new Date(cloudUpdatedAt).toLocaleString('es-PY') : (cloudReady ? 'Sin cambios confirmados' : 'Conectando con el negocio…')));
+    if(platformWithoutBusiness){
+      setText('#adminUserCount',platformActivity?.active_users??'Cargando…');
+      setText('#adminEmployeeCount',platformActivity?.employees??'Cargando…');
+      setText('#adminMovementCount',platformActivity?.movements??'Cargando…');
+      setText('#adminLastSync',platformActivity?.confirmed_at?new Date(platformActivity.confirmed_at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}):'Conectando…');
+      return;
+    }
+    setText('#adminUserCount',cloudUsers.length);
+    setText('#adminEmployeeCount',(state.employees||[]).filter(employee=>employee.active!==false).length);
+    setText('#adminMovementCount',(state.movements||[]).length);
+    setText('#adminLastSync',cloudUpdatedAt?new Date(cloudUpdatedAt).toLocaleString('es-PY',{timeZone:'America/Asuncion'}):(cloudReady?'Sin cambios confirmados':'Conectando con el negocio…'));
+  }
+  async function refreshPlatformActivity(){
+    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true||window.PanaderiaAuth?.selectedBusinessId)return;
+    if(platformActivityRequest)return platformActivityRequest;
+    platformActivityRequest=(async()=>{
+      try{
+        const r=await window.PanaderiaAuth.api('/api/admin/overview');
+        if(!r.systemActivity?.confirmed_at)throw Error('Resumen no disponible');
+        platformActivity=r.systemActivity;renderAdminPanel();
+      }catch(error){
+        if(window.PanaderiaAuth?.selectedBusinessId)return;
+        if(!platformActivity) ['#adminUserCount','#adminEmployeeCount','#adminMovementCount'].forEach(id=>setText(id,'No disponible'));
+        setText('#adminLastSync','Sin conexión confirmada');
+        console.warn('No se pudo actualizar actividad administrativa:',error.message);
+      }finally{platformActivityRequest=null;}
+    })();
+    return platformActivityRequest;
   }
 
   let adminBackupBusy = false;
@@ -4685,7 +4711,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       ]);
       const businesses=overview.businesses||[],lic=licenses.licenses||licenses.items||[],tickets=overview.ticketCounts||[],quot=quotes.quotations||[];
       const put=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value)};
-      put('centerBusinesses',businesses.length);put('centerLicenses',lic.length);
+      put('centerBusinesses',businesses.length);put('centerLicenses',lic.filter(x=>x.is_trial!==true).length);
       put('centerRequests',tickets.filter(x=>['open','in_progress','pending'].includes(x.status)).reduce((n,x)=>n+Number(x.total||0),0));
       put('centerQuotes',quot.length);
       const monthTotal=Number(expenses.totals?.month_total||0),licenseIncome=Number(expenses.licenseIncome?.month_license_income||0);
@@ -6021,13 +6047,14 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       cloudReady = false;
       try {
         // Cargar el catálogo y las cuentas en paralelo: son consultas independientes.
-        await Promise.all([refreshCloudBusinesses(), refreshCloudUsers()]);
+        await Promise.all([refreshCloudBusinesses(), refreshCloudUsers(), refreshPlatformActivity()]);
         // El historial y las notificaciones no deben bloquear la apertura del panel.
         refreshAdminActivity(true);
         window.refreshNotifications();
         refreshAdminNotifications();
         if (cloudSyncInterval) clearInterval(cloudSyncInterval);
         cloudSyncInterval = setInterval(() => {
+          refreshPlatformActivity();
           refreshAdminActivity(true);
           window.refreshNotifications();
           refreshAdminNotifications();
