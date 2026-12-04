@@ -2268,6 +2268,14 @@ module.exports = async function handler(req, res) {
         if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná un rubro y una modalidad de configuración válidos.'});
         if(input.activateTrial===true&&input.trialOptInConfirmed!==true)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente que querés iniciar la prueba gratuita.'});
         const activateTrial=input.activateTrial===true && input.trialOptInConfirmed===true;
+        const activationMode=String(input.activationMode||((input.activateTrial===true)?'trial':'pending'));
+        if(!['pending','trial','commercial'].includes(activationMode))return send(res,400,{error:'Elegí una modalidad de activación válida.'});
+        if(activationMode==='trial'&&!activateTrial)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente la prueba antes de crear el negocio.'});
+        if(activationMode!=='trial'&&activateTrial)return send(res,400,{error:'La modalidad seleccionada no coincide con la prueba gratuita.'});
+        if(activationMode==='commercial'&&input.commercialConfirmed!==true)return send(res,400,{code:'COMMERCIAL_CONFIRMATION_REQUIRED',error:'Confirmá el plan, los módulos y los importes de la licencia comercial.'});
+        const activateCommercial=activationMode==='commercial';
+        const commercialDuration=String(input.commercialDuration||'monthly');
+        if(activateCommercial&&!['monthly','year_1'].includes(commercialDuration))return send(res,400,{error:'La duración comercial debe ser mensual o anual.'});
         const trialSettingsRows=activateTrial?await sql`SELECT trial_enabled,trial_days,device_limit FROM app_license_settings WHERE setting_key='default' LIMIT 1`:[];
         const trialSettings=trialSettingsRows[0]||{trial_enabled:true,trial_days:7,device_limit:3};
         if(activateTrial&&trialSettings.trial_enabled!==true)return send(res,409,{code:'TRIAL_DISABLED',error:'Las pruebas gratuitas están deshabilitadas en la configuración global.'});
@@ -2275,7 +2283,7 @@ module.exports = async function handler(req, res) {
         const trialPlanKey=String(input.trialPlanKey||licensePlanKey);
         if(!['basic','professional','enterprise'].includes(licensePlanKey)||!['basic','professional','enterprise'].includes(trialPlanKey))return send(res,400,{error:'Seleccioná un tipo de licencia válido.'});
         if(activateTrial&&trialPlanKey!==licensePlanKey)return send(res,400,{error:'El plan de prueba debe coincidir con el tipo de licencia seleccionado.'});
-        const planRows=await sql`SELECT plan_key,modules,setup_amount,configuration_amount,monthly_amount,user_limit,device_limit FROM app_license_plan_settings WHERE plan_key=${licensePlanKey} LIMIT 1`;
+        const planRows=await sql`SELECT plan_key,modules,setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,module_prices FROM app_license_plan_settings WHERE plan_key=${licensePlanKey} LIMIT 1`;
         if(!planRows.length)return send(res,409,{error:'No encontramos la configuración comercial del plan seleccionado.'});
         const planModules=[...new Set((Array.isArray(planRows[0].modules)?planRows[0].modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const validModules=await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(planModules)}::jsonb))`;
@@ -2284,14 +2292,20 @@ module.exports = async function handler(req, res) {
         const requestedAddons=[...new Set((Array.isArray(input.additionalModules)?input.additionalModules:[]).map(x=>String(x).trim()).filter(Boolean))];
         if(activateTrial&&(requestedAddons.length||requestedCoreModules.length))return send(res,400,{error:'Las pruebas gratuitas incluyen exclusivamente los módulos del plan elegido; los módulos adicionales y complementos se contratan al emitir una licencia comercial.'});
         if(requestedCoreModules.some(key=>planModules.includes(key)))return send(res,400,{error:'Los módulos adicionales no incluidos no pueden repetirse entre los módulos del plan.'});
-        const coreRows=requestedCoreModules.length?await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedCoreModules)}::jsonb))`:[];
+        const coreRows=requestedCoreModules.length?await sql`SELECT module_key,setup_price,monthly_price FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedCoreModules)}::jsonb))`:[];
         if(coreRows.length!==requestedCoreModules.length)return send(res,400,{error:'Uno o más módulos adicionales del plan no están disponibles o implementados.'});
         const addonRows=requestedAddons.length?await sql`SELECT module_key,monthly_price,setup_price FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='addon' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedAddons)}::jsonb))`:[];
         if(addonRows.length!==requestedAddons.length)return send(res,400,{error:'Uno o más complementos seleccionados no están disponibles para contratación.'});
         const selectedModules=planModules;
-        const licensedModules=[...new Set([...planModules,...requestedAddons])];
-        const planSetup=Number(planRows[0].setup_amount||0)+addonRows.reduce((sum,row)=>sum+Number(row.setup_price||0),0);
-        const planMonthly=Number(planRows[0].monthly_amount||0)+addonRows.reduce((sum,row)=>sum+Number(row.monthly_price||0),0);
+        const licensedModules=[...new Set([...planModules,...requestedCoreModules,...requestedAddons])];
+        const moduleOverrides=planRows[0].module_prices&&typeof planRows[0].module_prices==='object'?planRows[0].module_prices:{};
+        const moduleCharge=(row,kind)=>{const override=moduleOverrides[row.module_key]||{};return Number(override[kind]??row[kind==='setup'?'setup_price':'monthly_price']??0);};
+        const extraRows=[...coreRows,...addonRows];
+        const planSetup=Number(planRows[0].setup_amount||0)+extraRows.reduce((sum,row)=>sum+moduleCharge(row,'setup'),0);
+        const planMonthly=Number(planRows[0].monthly_amount||0)+extraRows.reduce((sum,row)=>sum+moduleCharge(row,'monthly'),0);
+        if(![planSetup,planMonthly].every(value=>Number.isFinite(value)&&value>=0&&value<=1000000000))return send(res,409,{error:'El catálogo comercial tiene importes inválidos.'});
+        if(licensedModules.some(key=>['sales','inventory','purchases','recipes','production'].includes(key))&&!licensedModules.includes('products'))return send(res,400,{error:'Para contratar esos módulos también se necesita Productos y costos.'});
+        if(licensedModules.includes('users')&&!licensedModules.includes('employees'))return send(res,400,{error:'Usuarios y permisos requiere Empleados y pagos.'});
         const includeConfiguration=input.includeConfiguration===true&&!activateTrial;
         const configurationPlan=includeConfiguration?String(input.configurationPlan||licensePlanKey):null;
         if(includeConfiguration&&!['basic','professional','enterprise'].includes(configurationPlan))return send(res,400,{error:'Seleccioná un nivel válido para la configuración inicial.'});
@@ -2320,13 +2334,14 @@ module.exports = async function handler(req, res) {
         const requestedTrialDays=Number(trialSettings.trial_days||7);
         if(quotationId&&!/^[0-9a-f-]{36}$/i.test(quotationId))return send(res,400,{error:'Referencia de cotización no válida.'});
         if(quotationId){
-          const quote=await sql`SELECT id,prospect_name,prospect_email,industry_key,config_mode,modules,price_breakdown FROM app_quotations WHERE id=${quotationId} AND business_id IS NULL AND status IN ('draft','sent','accepted') LIMIT 1`;
+          const quote=await sql`SELECT id,status,prospect_name,prospect_email,industry_key,config_mode,modules,price_breakdown FROM app_quotations WHERE id=${quotationId} AND business_id IS NULL AND status IN ('draft','sent','accepted') LIMIT 1`;
           if(!quote.length)return send(res,404,{error:'No se encontró una cotización abierta para vincular.'});
+          if(activateCommercial&&quote[0].status!=='accepted')return send(res,409,{error:'La cotización vinculada debe estar aceptada antes de activar la licencia. Podés crearla sin vincular esa cotización.'});
           const quoteModules=Array.isArray(quote[0].modules)?quote[0].modules:[];
-          const quoteCoreModules=quoteModules.filter(key=>selectedModules.includes(key)).sort();
+          const quoteCoreModules=quoteModules.filter(key=>selectedModules.includes(key)||requestedCoreModules.includes(key)).sort();
           const quoteAddonModules=quoteModules.filter(key=>requestedAddons.includes(key)).sort();
           const quotedConfiguration=Array.isArray(quote[0].price_breakdown?.services)?quote[0].price_breakdown.services.filter(item=>item.key==='configuration').reduce((sum,item)=>sum+Number(item.setup||0),0):0;
-          if(quote[0].prospect_name!==name||quote[0].prospect_email!==String(input.email||'').trim()||quote[0].industry_key!==industry||quote[0].config_mode!==configMode||quoteModules.length!==selectedModules.length+requestedAddons.length||JSON.stringify(quoteCoreModules)!==JSON.stringify([...selectedModules].sort())||JSON.stringify(quoteAddonModules)!==JSON.stringify([...requestedAddons].sort())||quotedConfiguration!==configurationAmount)return send(res,409,{error:'La cotización no coincide con el nombre, rubro, licencia, complementos o configuración inicial actuales. Generá una cotización nueva.'});
+          if(quote[0].prospect_name!==name||quote[0].prospect_email!==String(input.email||'').trim()||quote[0].industry_key!==industry||quote[0].config_mode!==configMode||quoteModules.length!==selectedModules.length+requestedCoreModules.length+requestedAddons.length||JSON.stringify(quoteCoreModules)!==JSON.stringify([...selectedModules,...requestedCoreModules].sort())||JSON.stringify(quoteAddonModules)!==JSON.stringify([...requestedAddons].sort())||quotedConfiguration!==configurationAmount)return send(res,409,{error:'La cotización no coincide con el nombre, rubro, licencia, complementos o configuración inicial actuales. Generá una cotización nueva.'});
         }
         const id=crypto.randomUUID();
         const trialCode='TRIAL-'+id.replace(/-/g,'').slice(0,16).toUpperCase();
@@ -2340,7 +2355,7 @@ module.exports = async function handler(req, res) {
           INSERT INTO app_state(data,business_id) SELECT '{}'::jsonb,id FROM created ON CONFLICT(business_id) DO NOTHING RETURNING business_id
         ), config_created AS (
           INSERT INTO app_business_config(business_id,industry_key,config_mode,modules,created_by,updated_by)
-          SELECT id,${industry},${configMode},${JSON.stringify(selectedModules)}::jsonb,${admin.id},${admin.id} FROM created RETURNING business_id
+          SELECT id,${industry},${configMode},${JSON.stringify(activateCommercial?licensedModules:selectedModules)}::jsonb,${admin.id},${admin.id} FROM created RETURNING business_id
         ), version_created AS (
           INSERT INTO app_business_versions(business_id,installed_release_id,target_release_id,updated_by)
           SELECT id,${selectedRelease.id},${selectedRelease.id},${admin.id} FROM created
@@ -2364,12 +2379,32 @@ module.exports = async function handler(req, res) {
           FROM created CROSS JOIN trial_settings
           WHERE ${activateTrial}::boolean=TRUE AND trial_settings.enabled=TRUE
           RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,trial_days,device_limit,modules
+        ), commercial_created AS (
+          INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,created_by,is_trial,modules)
+          SELECT id,${newLicenseCode},${licenseSystem},${licensePlanKey},'active',CURRENT_DATE,
+            CASE WHEN ${commercialDuration}='year_1' THEN (CURRENT_DATE+INTERVAL '1 year')::date ELSE (CURRENT_DATE+INTERVAL '1 month')::date END,
+            ${planSetup},${configurationPlan},${configurationAmount},${planMonthly},1,${planUserLimit},${licenseDeviceLimit},${admin.id},FALSE,${JSON.stringify(licensedModules)}::jsonb
+          FROM created WHERE ${activateCommercial}::boolean=TRUE
+          RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,monthly_amount,setup_amount,configuration_amount,modules
+        ), modules_activated AS (
+          INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,updated_by,updated_at)
+          SELECT commercial_created.business_id,extras.module_key,TRUE,TRUE,'active',NOW(),NOW(),${admin.id},NOW()
+          FROM commercial_created
+          CROSS JOIN jsonb_to_recordset(${JSON.stringify([...requestedCoreModules,...requestedAddons].map(module_key=>({module_key})))}::jsonb) AS extras(module_key text)
+          JOIN app_module_catalog catalog ON catalog.module_key=extras.module_key AND catalog.active=TRUE AND catalog.implemented=TRUE
+          ON CONFLICT(business_id,module_key) DO UPDATE SET contracted=TRUE,enabled=TRUE,status='active',contracted_at=NOW(),activated_at=NOW(),deactivated_at=NULL,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+          RETURNING module_key
+        ), commercial_audit AS (
+          INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT business_id,${admin.id},'license.created','license',id::text,
+            jsonb_build_object('source','business_wizard','plan',plan,'status',status,'modules',modules,'setupAmount',setup_amount,'configurationAmount',configuration_amount,'monthlyAmount',monthly_amount)
+          FROM commercial_created RETURNING id
         ), modules_pending AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
           SELECT created.id,requested.module_key,FALSE,FALSE,'pending',NULL,NULL,NULL,${admin.id},NOW()
           FROM created
           CROSS JOIN jsonb_to_recordset(${JSON.stringify([...requestedCoreModules,...requestedAddons].map(module_key=>({module_key})))}::jsonb) AS requested(module_key text)
-          WHERE ${activateTrial}::boolean=FALSE
+          WHERE ${activateTrial}::boolean=FALSE AND ${activateCommercial}::boolean=FALSE
           ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=FALSE,enabled=FALSE,status='pending',contracted_at=NULL,activated_at=NULL,deactivated_at=NULL,updated_by=EXCLUDED.updated_by,updated_at=NOW()
           RETURNING module_key
         ), quote_linked AS (
@@ -2377,16 +2412,18 @@ module.exports = async function handler(req, res) {
           WHERE id=NULLIF(${quotationId},'')::uuid AND (business_id IS NULL OR business_id=(SELECT id FROM created)) RETURNING id
         ), audit_created AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-          SELECT id,${admin.id},'business.created','business',id,${JSON.stringify({name,slug,industry,configMode,modules:selectedModules,licensePlanKey,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,includeConfiguration,configurationPlan,configurationAmount,quotationId:quotationId||null,trialLicense:activateTrial,trialDays:activateTrial?requestedTrialDays:null})}::jsonb FROM created RETURNING id
+          SELECT id,${admin.id},'business.created','business',id,${JSON.stringify({name,slug,industry,configMode,modules:selectedModules,licensePlanKey,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,includeConfiguration,configurationPlan,configurationAmount,quotationId:quotationId||null,trialLicense:activateTrial,commercialLicense:activateCommercial,trialDays:activateTrial?requestedTrialDays:null})}::jsonb FROM created RETURNING id
         )
         SELECT created.*,
           (SELECT json_build_object('id',l.id,'licenseCode',l.license_code,'plan',l.plan,'status',l.status,'expiresAt',l.expires_at,'isTrial',l.is_trial,'trialDays',l.trial_days,'modules',l.modules) FROM trial_created l LIMIT 1) AS trial_license,
-          NULL::json AS paid_license,
-          (SELECT COUNT(*)::int FROM modules_pending) AS addons_pending_count
+          (SELECT row_to_json(l) FROM commercial_created l LIMIT 1) AS paid_license,
+          (SELECT COUNT(*)::int FROM modules_pending) AS addons_pending_count,
+          (SELECT COUNT(*)::int FROM modules_activated) AS addons_activated_count
         FROM created`;
         if(!rows.length)return send(res,409,{code:'TRIAL_DISABLED',error:'La configuración de prueba cambió. Actualizá el formulario e intentá nuevamente; no se creó el negocio.'});
-        const trialLicense=rows[0]?.trial_license||null;
-        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!trialLicense,trialLicense,license:null,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0)});
+        const trialLicense=rows[0]?.trial_license||null,commercialLicense=rows[0]?.paid_license||null;
+        if(activateCommercial&&!commercialLicense)return send(res,409,{error:'No se pudo activar la licencia comercial. Verificá el registro antes de volver a intentarlo.'});
+        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:activateCommercial?licensedModules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!(trialLicense||commercialLicense),trialLicense,license:commercialLicense,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:activateCommercial?[]:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0),activatedAddons:Number(rows[0]?.addons_activated_count||0)});
       }
       if(req.method==='PATCH'){
         const input=body(req); const id=String(input.id||''); if(!id) return send(res,400,{error:'Falta el identificador del negocio.'});
