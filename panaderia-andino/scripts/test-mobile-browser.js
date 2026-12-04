@@ -327,7 +327,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   for(const admin of [true,false]){
    for(const width of [320,375,390,575,767,768,1024,1440]){
     await page.setViewportSize({width,height:850});await page.setContent(fixture(admin));
-    await page.evaluate(admin=>{document.querySelector('#globalMonthPicker').classList.toggle('d-none',admin);document.querySelector('#topUserName').textContent='Usuario ficticio de nombre largo';window.qaLogouts=0;window.PanaderiaAuth={logout:()=>{window.qaLogouts++;}};},admin);
+    await page.evaluate(admin=>{document.querySelector('#globalMonthPicker').classList.toggle('d-none',admin);document.querySelector('#topUserName').textContent='Usuario ficticio de nombre largo';window.qaLogouts=0;window.qaPasswordCalls=0;window.PanaderiaAuth={user:{name:'Usuario ficticio',email:'test@example.invalid',role:admin?'admin':'employee',isPlatformAdmin:admin,businessName:'Negocio de pruebas',permissions:{'cash.view':true}},logout:()=>{window.qaLogouts++;},api:async(path,options)=>{if(path!=='/api/auth/change-password'||options.method!=='POST')throw new Error('Unexpected request');window.qaPasswordCalls++;const input=JSON.parse(options.body);if(input.currentPassword!=='synthetic-current-password')throw Object.assign(new Error('La contraseña actual no coincide.'),{code:'CURRENT_PASSWORD_INCORRECT'});if(input.newPassword!=='synthetic-new-password')throw new Error('Unexpected password');return {ok:true,user:{}};}};},admin);
     await page.evaluate(src=>new Function(src)(),html.slice(logoutStart,logoutEnd));
     const toggle=page.locator('#accountMenuToggle'),panel=page.locator('#accountMenuPanel'),logout=page.locator('#logoutTopButton'),date=page.locator('#topbarCurrentDate');
     await date.waitFor({state:'visible'});
@@ -339,6 +339,35 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'accountMenuToggle');
     await toggle.click();await page.locator('#outside').click();assert.equal(await panel.isVisible(),false);
+    await toggle.click();await page.locator('#accountProfileButton').click();
+    const dialog=page.locator('#accountDetailsDialog');
+    assert.equal(await dialog.isVisible(),true);
+    assert.equal(await page.locator('#accountProfileEmail').textContent(),'test@example.invalid');
+    assert.equal(await page.locator('#accountProfileRole').textContent(),admin?'Administrador principal':'Empleado');
+    assert.equal(await page.locator('#accountProfileBusiness').textContent(),admin?'MATTSYSTEM · Plataforma':'Negocio de pruebas');
+    assert(await dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
+    await page.locator('#accountDetailsClose').click();
+    await toggle.click();await page.locator('#accountPasswordButton').click();
+    assert.equal(await page.locator('#accountPasswordForm').isVisible(),true);
+    if(width===320||width===1024){
+      await page.locator('#accountCurrentPassword').fill('wrong-synthetic-password');
+      await page.locator('#accountNewPassword').fill('synthetic-new-password');
+      await page.locator('#accountConfirmPassword').fill('different-confirmation');
+      await page.locator('#accountPasswordSubmit').click();
+      assert.equal(await page.evaluate(()=>window.qaPasswordCalls),0);
+      await page.locator('#accountConfirmPassword').fill('synthetic-new-password');
+      await page.locator('#accountPasswordSubmit').click();
+      await page.waitForFunction(()=>document.querySelector('#accountPasswordStatus').textContent.includes('no coincide'));
+      assert.equal(await dialog.isVisible(),true);
+      assert.equal(await page.locator('#accountCurrentPassword').inputValue(),'');
+      await page.locator('#accountCurrentPassword').fill('synthetic-current-password');
+      await page.locator('#accountPasswordSubmit').click();
+      await page.waitForFunction(()=>document.querySelector('#accountPasswordStatus').dataset.success==='true');
+      assert.equal(await page.evaluate(()=>window.qaPasswordCalls),2);
+      assert.equal(await page.locator('#accountNewPassword').inputValue(),'');
+      assert.equal(await page.evaluate(()=>window.PanaderiaAuth.user.permissions['cash.view']),true);
+    }
+    await page.locator('#accountDetailsClose').click();assert.equal(await dialog.isVisible(),false);
     await toggle.click();await logout.click();assert.equal(await page.evaluate(()=>window.qaLogouts),1);
     assert.equal(await page.locator('#globalMonthPicker').isVisible(),!admin);
     console.log('PASS account menu '+(admin?'admin':'client')+' '+width+'px');

@@ -1469,11 +1469,13 @@ module.exports = async function handler(req, res) {
       const input=body(req);
       const currentPassword=typeof input.currentPassword==='string'?input.currentPassword:'';
       const newPassword=input.newPassword;
+      if(!currentPassword || currentPassword.length>200)return send(res,400,{error:'Ingresá una contraseña actual válida.'});
       if(!validPassword(newPassword))return send(res,400,{error:'La nueva contraseña debe tener entre 12 y 200 caracteres.'});
+      if(currentPassword===newPassword)return send(res,400,{error:'Elegí una contraseña diferente de la actual.'});
       const sql=await ensureSchema();
       const current=await sql`SELECT password_hash FROM app_users WHERE id=${user.id} AND active=TRUE LIMIT 1`;
       if(!current.length || !(await verifyPassword(currentPassword,current[0].password_hash)))
-        return send(res,401,{error:'La contraseña actual no coincide.'});
+        return send(res,401,{code:'CURRENT_PASSWORD_INCORRECT',error:'La contraseña actual no coincide.'});
       const passwordHash=await hashPassword(newPassword);
       const rows=await sql`UPDATE app_users SET password_hash=${passwordHash},
         session_version=COALESCE(session_version,0)+1

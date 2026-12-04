@@ -2217,6 +2217,26 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 .account-topbar .account-menu-identity small{font-size:12px!important;white-space:normal;overflow-wrap:anywhere}
 .account-topbar #logoutTopButton{display:flex!important;width:100%;justify-content:flex-start!important;gap:9px!important;min-height:44px!important;height:auto!important;margin-top:8px;padding:10px 8px!important;font-size:13px!important;font-weight:700;color:#a13932!important;background:#fff!important;border:0!important;border-radius:8px!important;white-space:normal!important}
 .account-topbar #logoutTopButton:hover{background:#fff2ef!important}
+.account-topbar .account-action{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:9px 8px;border:0;border-radius:8px;background:#fff;color:#142b45;text-align:left;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.account-topbar .account-action:hover{background:#f0f6f8}
+.account-topbar .account-action:focus-visible,#accountDetailsDialog button:focus-visible,#accountDetailsDialog input:focus-visible{outline:2px solid #176b78;outline-offset:2px}
+#accountDetailsDialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);overflow:auto;box-sizing:border-box;background:#fff;color:#142b45;border:1px solid #dce6ed;border-radius:14px;padding:20px;box-shadow:0 16px 48px rgba(20,43,69,.24);text-align:left}
+#accountDetailsDialog:not([open]),#accountDetailsDialog [hidden]{display:none!important}
+#accountDetailsDialog::backdrop{background:rgba(20,43,69,.52)}
+#accountDetailsDialog .account-dialog-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:12px}
+#accountDetailsDialog h2{font-size:19px;margin:0}
+#accountDetailsDialog .account-close{min-width:44px;min-height:44px;border:1px solid #dce6ed;border-radius:8px;background:#fff;color:#142b45;font-size:20px}
+#accountDetailsDialog dl{margin:0;display:grid;gap:5px}
+#accountDetailsDialog dt{font-size:12px;color:#526c80;font-weight:700}
+#accountDetailsDialog dd{font-size:15px;margin:0 0 12px;overflow-wrap:anywhere}
+#accountDetailsDialog form{display:grid;gap:10px}
+#accountDetailsDialog label{font-size:13px;font-weight:700}
+#accountDetailsDialog input{width:100%;min-width:0;min-height:44px;box-sizing:border-box;border:1px solid #b7c9d4;border-radius:8px;padding:10px;font-size:16px}
+#accountDetailsDialog p{margin:0;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
+#accountDetailsDialog .account-save{min-height:44px;border:0;border-radius:8px;background:#176b78;color:#fff;font-size:14px;font-weight:700;padding:10px;cursor:pointer}
+#accountDetailsDialog button:disabled{opacity:.6;cursor:wait}
+#accountDetailsDialog #accountPasswordStatus{color:#a13932}
+#accountDetailsDialog #accountPasswordStatus[data-success="true"]{color:#166534}
 .account-topbar #logoutTopButton i{font-size:15px!important}
 .account-topbar #topbarCurrentDate{font-variant-numeric:tabular-nums}
 .account-topbar #globalMonthPicker.d-none{display:none!important}
@@ -2244,6 +2264,43 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
  root.addEventListener('focusout',event=>{if(!panel.hidden&&event.relatedTarget&&!root.contains(event.relatedTarget))setOpen(false);});
  document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden){event.preventDefault();setOpen(false,true);}});
  window.addEventListener('hashchange',()=>setOpen(false));
+ const dialog=document.getElementById('accountDetailsDialog'),title=document.getElementById('accountDetailsTitle'),profile=document.getElementById('accountProfileView'),form=document.getElementById('accountPasswordForm'),close=document.getElementById('accountDetailsClose');
+ if(!dialog||!title||!profile||!form||!close)return;
+ const status=document.getElementById('accountPasswordStatus'),submit=document.getElementById('accountPasswordSubmit'),current=document.getElementById('accountCurrentPassword'),next=document.getElementById('accountNewPassword'),confirmPassword=document.getElementById('accountConfirmPassword');
+ let saving=false;
+ const message=(value,success=false)=>{status.textContent=value;status.hidden=!value;status.dataset.success=String(success);};
+ const roleLabel=user=>user.isPlatformAdmin===true||user.is_platform_admin===true?'Administrador principal':user.role==='admin'?'Dueño':user.role==='supervisor'?'Supervisor':'Empleado';
+ const text=(id,value)=>{document.getElementById(id).textContent=String(value||'No disponible');};
+ const openView=password=>{
+   const user=window.PanaderiaAuth?.user;if(!user)return;
+   setOpen(false);form.reset();message('');submit.disabled=false;
+   profile.hidden=password;form.hidden=!password;title.textContent=password?'Cambiar contraseña':'Mi perfil';
+   if(!password){text('accountProfileName',user.name);text('accountProfileEmail',user.email);text('accountProfileRole',roleLabel(user));text('accountProfileBusiness',user.isPlatformAdmin===true||user.is_platform_admin===true?'MATTSYSTEM · Plataforma':user.businessName);}
+   dialog.showModal();if(password)current.focus();else close.focus();
+ };
+ document.getElementById('accountProfileButton').addEventListener('click',()=>openView(false));
+ document.getElementById('accountPasswordButton').addEventListener('click',()=>openView(true));
+ close.addEventListener('click',()=>{if(!saving)dialog.close();});
+ dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
+ dialog.addEventListener('close',()=>{form.reset();message('');if(window.PanaderiaAuth?.user)toggle.focus();});
+ form.addEventListener('submit',async event=>{
+   event.preventDefault();if(saving||!window.PanaderiaAuth?.user)return;message('');
+   if(!current.value||current.value.length>200){message('Ingresá tu contraseña actual.');current.focus();return;}
+   if(next.value.length<12||next.value.length>200){message('Usá una contraseña nueva de entre 12 y 200 caracteres.');next.focus();return;}
+   if(next.value!==confirmPassword.value){message('Las contraseñas no coinciden.');confirmPassword.focus();return;}
+   if(current.value===next.value){message('Elegí una contraseña diferente de la actual.');next.focus();return;}
+   saving=true;submit.disabled=true;close.disabled=true;form.setAttribute('aria-busy','true');
+   try{
+     const result=await window.PanaderiaAuth.api('/api/auth/change-password',{method:'POST',body:JSON.stringify({currentPassword:current.value,newPassword:next.value})});
+     if(result?.ok!==true)throw new Error('No se pudo confirmar el cambio de contraseña.');
+     // Keep the complete authenticated user and its license/permissions; the API rotates the cookie.
+     form.reset();message('Contraseña actualizada. Las sesiones anteriores quedaron invalidadas.',true);
+   }catch(error){
+     if(!window.PanaderiaAuth?.user){dialog.close();return;}
+     if(error.code==='CURRENT_PASSWORD_INCORRECT'){current.value='';current.focus();}
+     message(error.message||'No se pudo cambiar la contraseña.');
+   }finally{saving=false;submit.disabled=false;close.disabled=false;form.removeAttribute('aria-busy');}
+ });
  };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
 </script>
 </head>
@@ -2302,10 +2359,24 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
             <button class="account-menu-toggle" id="accountMenuToggle" type="button" aria-label="Mi cuenta" aria-expanded="false" aria-controls="accountMenuPanel"><span class="avatar"><i class="bi bi-person-fill" aria-hidden="true"></i></span><span class="account-trigger-label">Mi cuenta</span><i class="bi bi-chevron-down user-chevron" aria-hidden="true"></i></button>
             <div id="accountMenuPanel" class="account-menu-panel" hidden>
               <div class="account-menu-heading">Mi cuenta</div><div class="user-meta account-menu-identity"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></div>
+              <button class="account-action" type="button" id="accountProfileButton"><i class="bi bi-person" aria-hidden="true"></i><span>Mi perfil</span></button>
+              <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
               <button class="btn" type="button" id="logoutTopButton"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
             </div>
           </div>
         </div>
+        <dialog id="accountDetailsDialog" aria-labelledby="accountDetailsTitle">
+          <div class="account-dialog-head"><h2 id="accountDetailsTitle">Mi perfil</h2><button type="button" class="account-close" id="accountDetailsClose" aria-label="Cerrar">&times;</button></div>
+          <div id="accountProfileView" hidden><dl><dt>Nombre</dt><dd id="accountProfileName"></dd><dt>Correo electrónico</dt><dd id="accountProfileEmail"></dd><dt>Rol</dt><dd id="accountProfileRole"></dd><dt>Negocio</dt><dd id="accountProfileBusiness"></dd></dl></div>
+          <form id="accountPasswordForm" hidden novalidate>
+            <p>Ingresá tu contraseña actual y elegí una nueva de al menos 12 caracteres.</p>
+            <label for="accountCurrentPassword">Contraseña actual</label><input id="accountCurrentPassword" type="password" autocomplete="current-password" maxlength="200" required>
+            <label for="accountNewPassword">Nueva contraseña</label><input id="accountNewPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required>
+            <label for="accountConfirmPassword">Confirmar nueva contraseña</label><input id="accountConfirmPassword" type="password" autocomplete="new-password" minlength="12" maxlength="200" required>
+            <p id="accountPasswordStatus" role="status" aria-live="polite" hidden></p>
+            <button class="account-save" id="accountPasswordSubmit" type="submit">Guardar contraseña</button>
+          </form>
+        </dialog>
       </header>
 
       <div class="page-content">
@@ -2876,7 +2947,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         document.documentElement.classList.add('auth-locked');
         showLogin(result.error || 'La licencia de este negocio no está habilitada.');
       }
-      if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/me' && window.PanaderiaAuth?.user) {
+      if (response.status === 401 && path !== '/api/auth/login' && path !== '/api/auth/me' && !(path === '/api/auth/change-password' && result.code === 'CURRENT_PASSWORD_INCORRECT') && window.PanaderiaAuth?.user) {
         window.PanaderiaAuth.user = null;
         document.body.classList.add('auth-locked');
         showLogin('Tu sesión venció. Iniciá sesión nuevamente.');

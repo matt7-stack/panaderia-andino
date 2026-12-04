@@ -275,6 +275,24 @@ test('pending invitations cannot log in or reuse a session even with a matching 
   assert.equal((await request(app,'/api/auth/me')).statusCode,401);
   assert(!app.queries.some(q=>q.includes('AS allowed')));
 });
+test('password change rejects incorrect credentials without changing the session',async()=>{
+  for(const user of [{},{role:'supervisor'},{role:'employee'},{is_platform_admin:true,business_id:null}]){
+    const app=load({deviceLimit:null,user});
+    const response=await request(app,'/api/auth/change-password','POST',{currentPassword:'incorrect-test-password',newPassword:'another-synthetic-password'});
+    assert.equal(response.statusCode,401);assert.equal(response.body.code,'CURRENT_PASSWORD_INCORRECT');
+    assert.equal(response.headers['Set-Cookie'],undefined);
+    assert.equal(app.queries.some(q=>q.includes('UPDATE app_users SET password_hash')),false);
+  }
+});
+test('password change rejects missing, oversized and identical current passwords',async()=>{
+  for(const currentPassword of ['', 'x'.repeat(201), TEST_PASSWORD]){
+    const app=load({deviceLimit:null});
+    const response=await request(app,'/api/auth/change-password','POST',{currentPassword,newPassword:TEST_PASSWORD});
+    assert.equal(response.statusCode,400);
+    assert.equal(response.headers['Set-Cookie'],undefined);
+    assert.equal(app.queries.some(q=>q.includes('UPDATE app_users SET password_hash')),false);
+  }
+});
 test('a stale password-change request cannot overwrite a concurrent recovery',async()=>{
   const app=load({deviceLimit:null,passwordChanged:true});
   const response=await request(app,'/api/auth/change-password','POST',{currentPassword:TEST_PASSWORD,newPassword:'another-synthetic-password'});
