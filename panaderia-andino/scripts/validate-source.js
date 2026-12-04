@@ -13,6 +13,9 @@ const requiredFiles = [
   'app.bundle.html',
   'operations-tools.js',
   'admin-nav.js',
+  'admin-contracts.js',
+  'lib/admin-contracts.js',
+  'migrations/069_admin_contracts.sql',
   'employee-access.js',
   'erp-modules.js',
   'business-expenses.js',
@@ -65,7 +68,7 @@ for (const relative of requiredFiles) {
   if (!fs.existsSync(absolute)) throw new Error('Falta el archivo requerido: ' + relative);
 }
 
-for (const relative of ['api/[...path].js','api/business/receivables.js','api/admin/business-addons.js','admin-nav.js','employee-access.js','erp-modules.js','operations-tools.js','business-improvements.js','business-expenses.js','lib/business-backup.js','lib/business-expenses.js','lib/user-access-links.js']) {
+for (const relative of ['api/[...path].js','api/business/receivables.js','api/admin/business-addons.js','admin-nav.js','admin-contracts.js','lib/admin-contracts.js','employee-access.js','erp-modules.js','operations-tools.js','business-improvements.js','business-expenses.js','lib/business-backup.js','lib/business-expenses.js','lib/user-access-links.js']) {
   const absolute = path.join(root, relative);
   new vm.Script(fs.readFileSync(absolute, 'utf8'), { filename: absolute });
 }
@@ -86,7 +89,7 @@ const operationsToolsSource = fs.readFileSync(path.join(root, 'operations-tools.
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!html.includes('<script src="/operations-tools.js?v=2" defer></script>') ||
     !serviceWorkerSource.includes("'/operations-tools.js?v=2'") ||
-    !serviceWorkerSource.includes("mattsystem-pwa-v56")) {
+    !serviceWorkerSource.includes("mattsystem-pwa-v57")) {
   throw new Error('Las herramientas del negocio deben cargarse y quedar disponibles en la caché PWA sin conexión.');
 }
 for (const marker of ["task_create","task_status","attachment_add","import_rows","mattsystem_tools_cache_v2:","mattsystem-offline-tools","addEventListener('online',syncQueue)","nav.hidden=!currentUser","scopeKey:scope","idb.all(scope)","xlsx-0.20.3","file.size>5*1024*1024","window.PanaderiaAuth?window.PanaderiaAuth.user:currentUser","cache=emptyCache();throw error","canViewAttachments()","canAddAttachment()","importTargets()"]) {
@@ -503,7 +506,7 @@ for (const marker of [
 }
 if (!pushServiceWorkerSource.includes('const APP_SHELL_PATHS = new Set(') ||
     !pushServiceWorkerSource.includes('if (APP_SHELL_PATHS.has(url.pathname))') ||
-    !pushServiceWorkerSource.includes("mattsystem-pwa-v56")) {
+    !pushServiceWorkerSource.includes("mattsystem-pwa-v57")) {
   throw new Error('La caché PWA debe reconocer recursos con parámetros de consulta y renovar su versión.');
 }
 

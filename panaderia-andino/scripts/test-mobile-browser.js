@@ -488,3 +488,34 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   console.log('PASS legal links, one-time cookie notice, reload, new tab, clear preferences and mobile layout');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+
+// Commercial contracts: actual markup and JS, synthetic in-memory server, no customer data.
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+  const context=await browser.newContext({viewport:{width:320,height:800}});
+  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const section=html.match(/<section class="page-view" id="page-admin-contracts"[\s\S]*?<\/section>/)?.[0];
+  const script=fs.readFileSync(path.join(__dirname,'..','admin-contracts.js'),'utf8');assert(section);
+  const fixture='<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'<style>body{margin:0}.form-control,.form-select{display:block;width:100%;padding:8px;border:1px solid #ddd}.btn{padding:8px;border:1px solid #ddd}</style></head><body class="platform-admin"><main style="padding:8px;max-width:1000px;margin:auto">'+section.replace('class="page-view"','class="page-view active"')+'</main><script>window.confirm=()=>true;window.prompt=()=> "2026-12-04";window.qaRecords={};window.qaWrites=0;window.PanaderiaAuth={user:{id:"test-admin",isPlatformAdmin:true},api:async(path,opt)=>{const url=new URL(path,location.origin);if(!opt){const id=url.searchParams.get("id");return id?{item:qaRecords[id]}:{items:Object.values(qaRecords)};}const data=JSON.parse(opt.body);qaWrites++;const previous=qaRecords[data.id];const item=data.action?{...previous,status:data.action==="sign"?"signed":"archived",signed_on:data.signedOn||null,revision:previous.revision+1}:{id:data.id,title:data.title,category:data.category,document:data.document,client_name:data.document.clientName,status:"draft",revision:previous?previous.revision+1:1,updated_at:"2026-12-04T00:00:00Z"};qaRecords[item.id]=item;return {item};}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);</script><script>'+script+'</script></body></html>';
+  await context.route('https://contracts.example.invalid/**',r=>r.fulfill({status:200,contentType:'text/html',body:fixture}));
+  await page.goto('https://contracts.example.invalid/');
+  await page.waitForFunction(()=>document.querySelector('#contract-providerName').value.length>0);
+  assert.equal(await page.locator('#contract-category option').count(),8);
+  for(const width of [320,390,768,1280]){
+   await page.setViewportSize({width,height:800});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Contract form overflow at '+width);
+  }
+  await page.locator('#contract-category').selectOption('permanent');await page.locator('#contractTemplate').click();
+  assert.match(await page.locator('#contract-title').inputValue(),/permanente/);
+  await page.locator('#contract-clientName').fill('Cliente ficticio <test>');await page.locator('#contract-providerDoc').fill('TEST-PROVIDER');await page.locator('#contract-providerAddress').fill('Dirección ficticia');await page.locator('#contract-clientDoc').fill('TEST-CLIENT');await page.locator('#contract-clientAddress').fill('Dirección ficticia');await page.locator('#contract-payments').fill('Gs. 1.000.000');await page.locator('#contractSave').click();
+  await page.waitForFunction(()=>document.querySelector('#contractStatus').textContent.includes('guardado'));
+  assert(await page.locator('#contractPrint').isEnabled());assert(await page.locator('#contractList').textContent().then(t=>t.includes('Cliente ficticio <test>')));
+  const popupPromise=page.waitForEvent('popup');await page.locator('#contractPrint').click();const popup=await popupPromise;await popup.locator('main').waitFor();assert.match(await popup.locator('main').textContent(),/Cliente ficticio <test>/);assert.equal(await popup.locator('test').count(),0);await popup.close();
+  await page.locator('#contractSign').click();await page.waitForFunction(()=>document.querySelector('#contractMeta').textContent.includes('Firma registrada'));assert(await page.locator('#contractSave').isDisabled());assert(await page.locator('#contract-clientName').isDisabled());
+  await page.locator('#contractCopy').click();assert(await page.locator('#contractSave').isEnabled());assert.match(await page.locator('#contract-title').inputValue(),/copia/);
+  await page.evaluate(()=>{window.PanaderiaAuth.user={id:'test-employee',isPlatformAdmin:false};window.dispatchEvent(new Event('panaderia:authenticated'));});assert.equal(await page.locator('#contract-clientName').inputValue(),'');assert(await page.locator('#contractSave').isDisabled());assert.deepEqual(errors,[]);
+  console.log('PASS contract templates, mobile layout, draft save, print escaping, signature lock, duplication and client denial');
+  await context.close();
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});

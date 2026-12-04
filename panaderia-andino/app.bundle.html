@@ -1463,6 +1463,7 @@ body:not(.platform-admin) #page-admin-panaderias,
 body:not(.platform-admin) #page-admin-cotizador,
 body:not(.platform-admin) #page-admin-precios,
 body:not(.platform-admin) #page-admin-commercial,
+body:not(.platform-admin) #page-admin-contracts,
 body:not(.platform-admin) #page-admin-licencias,
 body:not(.platform-admin) #page-admin-notificaciones,
 body:not(.platform-admin) #page-admin-support,
@@ -2428,6 +2429,30 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 #mattsystemLegalDone{background:#176b78!important;color:#fff!important;border-color:#176b78!important}
 @media(max-width:480px){#mattsystemLegalDialog .legal-dialog-header,#mattsystemLegalDialog .legal-dialog-body,#mattsystemLegalDialog .legal-dialog-footer{padding:12px}#mattsystemLegalDialog .legal-dialog-body section{padding:12px}}
 </style>
+<style id="mattsystem-admin-contracts-style">
+#page-admin-contracts .contract-notice{border:1px solid #e4d3a3;border-radius:10px;background:#fffaf0;color:#625027;padding:12px 15px;font-size:13px;line-height:1.5}
+#page-admin-contracts fieldset{border:0;min-width:0;padding:0;margin:0}
+#page-admin-contracts .contract-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#page-admin-contracts .contract-field{min-width:0;display:flex;flex-direction:column;gap:5px}
+#page-admin-contracts .contract-wide{grid-column:1/-1;min-width:0}
+#page-admin-contracts label{font-size:13px;font-weight:650;color:#385064}
+#page-admin-contracts h4{font-size:15px;margin:8px 0 0;padding:8px 0 2px;border-top:1px solid #e1e8ed}
+#page-admin-contracts input,#page-admin-contracts select,#page-admin-contracts textarea{min-height:44px;max-width:100%;min-width:0;font-size:16px;box-sizing:border-box}
+#page-admin-contracts textarea{resize:vertical;line-height:1.5;white-space:pre-wrap}
+#page-admin-contracts .contract-template-action{justify-content:flex-end}
+#page-admin-contracts .contract-template-action small{font-size:12px;color:#526c80}
+#page-admin-contracts .contract-actions,#page-admin-contracts .contract-search{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+#page-admin-contracts button{min-height:44px;white-space:normal}
+#page-admin-contracts .contract-status{margin:10px 0 0;min-height:20px;overflow-wrap:anywhere}
+#page-admin-contracts .contract-status[data-error="true"]{color:#a13932}
+#page-admin-contracts .contract-list{display:grid;gap:8px;margin-top:14px}
+#page-admin-contracts .contract-record{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;padding:12px;border:1px solid #dce6ed;border-radius:8px;background:#fff}
+#page-admin-contracts .contract-record div{flex:1 1 190px;min-width:0;overflow-wrap:anywhere}
+#page-admin-contracts .contract-record strong,#page-admin-contracts .contract-record small{display:block}
+#page-admin-contracts .contract-record small{color:#526c80;font-size:12px}
+#page-admin-contracts .contract-search input{flex:1 1 180px;width:auto}
+@media(max-width:620px){#page-admin-contracts .contract-grid{grid-template-columns:minmax(0,1fr)}#page-admin-contracts .contract-actions button{flex:1 1 140px}#page-admin-contracts .contract-record button{flex:1 1 100%}}
+</style>
 </head>
 <body>
 <dialog id="mattsystemLegalDialog" aria-labelledby="mattsystemLegalTitle"><header class="legal-dialog-header"><div><small>MATTSYSTEM · Información legal</small><h2 id="mattsystemLegalTitle">Información legal</h2></div><button type="button" id="mattsystemLegalClose" aria-label="Cerrar ventana" autofocus>&times;</button></header><div id="mattsystemLegalBody" class="legal-dialog-body"></div><footer class="legal-dialog-footer"><button type="button" id="mattsystemLegalDone">Cerrar</button></footer></dialog>
@@ -2492,6 +2517,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         <a class="nav-link admin-only-menu" href="#admin-cotizador" data-page-link="admin-cotizador" id="adminQuoteNav" hidden><i class="bi bi-calculator"></i><span>Cotizador comercial</span></a>
         <a class="nav-link admin-only-menu" href="#admin-precios" data-page-link="admin-precios" id="adminPricesNav" hidden><i class="bi bi-tags"></i><span>Catálogo de precios</span></a>
         <a class="nav-link admin-only-menu" href="#admin-commercial" data-page-link="admin-commercial" id="adminCommercialNav" hidden><i class="bi bi-kanban"></i><span>Seguimiento de ventas</span></a>
+        <a class="nav-link admin-only-menu" href="#admin-contracts" data-page-link="admin-contracts" id="adminContractsNav" hidden><i class="bi bi-file-earmark-text"></i><span>Contratos</span></a>
         <a class="nav-link admin-only-menu" href="#admin-panaderias" data-page-link="admin-panaderias" id="adminBusinessesNav" hidden><i class="bi bi-shop-window"></i><span>Negocios</span></a>
         <a class="nav-link admin-only-menu" href="#admin-usuarios" data-page-link="admin-usuarios" id="adminUsersNav" hidden><i class="bi bi-people"></i><span>Usuarios y permisos</span></a>
         <a class="nav-link admin-only-menu" href="#admin-notificaciones" data-page-link="admin-notificaciones" id="adminNotificationsNav" hidden><i class="bi bi-send"></i><span>Notificaciones</span></a>
@@ -2839,6 +2865,40 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 <div class="col-12 d-flex justify-content-end"><button class="btn btn-bakery" id="savePipelineProspect" type="submit">Guardar prospecto</button></div>
 </form></article>
 <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Oportunidades</h3><p>Podés actualizar la etapa, los datos y el seguimiento de cada prospecto.</p></div></div><div id="salesPipelineList" class="table-responsive"><p class="small text-muted">Cargando prospectos…</p></div></article>
+</section>
+
+<section class="page-view" id="page-admin-contracts" data-page="admin-contracts">
+<div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL MATTSYSTEM</p><h1><i class="bi bi-file-earmark-text heading-page-icon" aria-hidden="true"></i> Contratos</h1><p class="page-subtitle">Creá documentos comerciales, completá sus condiciones, guardalos y preparalos para firmar.</p></div><button class="btn btn-outline-bakery" id="contractRefresh" type="button">Actualizar historial</button></div>
+<div class="contract-notice"><strong>Modelos editables para revisión.</strong> Revisá cada acuerdo con un profesional jurídico antes de firmarlo. Guardar un contrato no activa licencias, no registra pagos ni constituye una firma.</div>
+<article class="panel settings-card mt-3">
+<div class="panel-heading"><div><h3 id="contractEditorTitle">Nuevo contrato</h3><p id="contractMeta">Sin guardar · Borrador</p></div><button type="button" class="btn btn-outline-bakery" id="contractNew">Nuevo contrato</button></div>
+<form id="contractForm" autocomplete="off"><fieldset id="contractFields"><div class="contract-grid">
+<div class="contract-field"><label for="contract-category">Tipo de contrato *</label><select class="form-select" id="contract-category" name="category"><option value="monthly">Licencia mensual</option><option value="annual">Licencia anual</option><option value="permanent">Licencia permanente</option><option value="services">Prestación de servicios</option><option value="development">Desarrollo personalizado</option><option value="maintenance">Soporte y mantenimiento</option><option value="confidentiality">Confidencialidad</option><option value="custom">Contrato personalizado</option></select></div>
+<div class="contract-field contract-template-action"><button class="btn btn-outline-bakery" type="button" id="contractTemplate">Cargar modelo editable</button><small>Solo sustituye las condiciones del borrador, no los datos de las partes.</small></div>
+<div class="contract-field contract-wide"><label for="contract-title">Título del contrato *</label><input class="form-control" id="contract-title" name="title" maxlength="180" required></div>
+<div class="contract-field"><label for="contract-date">Fecha del documento *</label><input class="form-control" id="contract-date" name="date" maxlength="10" type="date" required></div>
+<div class="contract-field"><label for="contract-place">Lugar de celebración</label><input class="form-control" id="contract-place" name="place" maxlength="150" ></div>
+<div class="contract-field contract-wide"><label for="contract-reference">Referencia de negocio, licencia o cotización</label><input class="form-control" id="contract-reference" name="reference" maxlength="200" ></div>
+<div class="contract-wide"><h4>Proveedor</h4></div>
+<div class="contract-field"><label for="contract-providerName">Nombre o razón social *</label><input class="form-control" id="contract-providerName" name="providerName" maxlength="200" required></div>
+<div class="contract-field"><label for="contract-providerDoc">RUC / documento de identidad</label><input class="form-control" id="contract-providerDoc" name="providerDoc" maxlength="100" ></div>
+<div class="contract-field contract-wide"><label for="contract-providerAddress">Domicilio completo</label><input class="form-control" id="contract-providerAddress" name="providerAddress" maxlength="300" ></div>
+<div class="contract-field contract-wide"><label for="contract-providerContact">Contacto</label><input class="form-control" id="contract-providerContact" name="providerContact" maxlength="300" ></div>
+<div class="contract-wide"><h4>Cliente / contraparte</h4></div>
+<div class="contract-field"><label for="contract-clientName">Nombre o razón social *</label><input class="form-control" id="contract-clientName" name="clientName" maxlength="200" required></div>
+<div class="contract-field"><label for="contract-clientDoc">RUC / documento de identidad</label><input class="form-control" id="contract-clientDoc" name="clientDoc" maxlength="100" ></div>
+<div class="contract-field contract-wide"><label for="contract-clientAddress">Domicilio completo</label><input class="form-control" id="contract-clientAddress" name="clientAddress" maxlength="300" ></div>
+<div class="contract-field contract-wide"><label for="contract-clientContact">Contacto</label><input class="form-control" id="contract-clientContact" name="clientContact" maxlength="300" ></div>
+<div class="contract-wide"><h4>Condiciones particulares</h4></div>
+<div class="contract-field contract-wide"><label for="contract-scope">Objeto, plan, módulos, usuarios, dispositivos o servicios *</label><textarea class="form-control" id="contract-scope" name="scope" rows="4" maxlength="8000" required></textarea></div>
+<div class="contract-field contract-wide"><label for="contract-payments">Importes en Gs., forma y fechas de pago (o sin costo)</label><textarea class="form-control" id="contract-payments" name="payments" rows="3" maxlength="4000" ></textarea></div>
+<div class="contract-field contract-wide"><label for="contract-duration">Vigencia, renovación y finalización</label><textarea class="form-control" id="contract-duration" name="duration" rows="3" maxlength="2000" ></textarea></div>
+<div class="contract-field contract-wide"><label for="contract-clauses">Cláusulas y condiciones acordadas</label><textarea class="form-control" id="contract-clauses" name="clauses" rows="11" maxlength="24000" ></textarea></div>
+</div></fieldset>
+<div class="contract-actions"><button type="submit" class="btn btn-bakery" id="contractSave">Guardar borrador</button><button type="button" class="btn btn-outline-bakery" id="contractPrint" disabled>Imprimir / guardar PDF</button><button type="button" class="btn btn-outline-bakery" id="contractCopy" disabled>Duplicar</button><button type="button" class="btn btn-outline-bakery" id="contractSign" disabled>Registrar firma</button><button type="button" class="btn btn-outline-danger" id="contractArchive" disabled>Archivar borrador</button></div>
+<p id="contractStatus" class="contract-status" role="status" aria-live="polite"></p></form>
+</article>
+<article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Historial de contratos</h3><p>Los documentos firmados conservan sus condiciones y no se pueden editar. Para modificarlos, prepará un nuevo acuerdo.</p></div></div><form id="contractSearchForm" class="contract-search"><label class="visually-hidden" for="contractSearch">Buscar contrato</label><input class="form-control" type="search" id="contractSearch" maxlength="160" placeholder="Buscar por cliente, título o identificador"><button class="btn btn-outline-bakery" type="submit">Buscar</button></form><div id="contractList" class="contract-list" aria-live="polite"><p class="text-muted">Actualizá el historial para consultar los contratos.</p></div></article>
 </section>
 
 <section class="page-view" id="page-admin-licencias" data-page="admin-licencias">
@@ -3422,7 +3482,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     if (platformAdmin) window.PanaderiaAuth.selectBusiness('');
     document.querySelectorAll('.nav-menu [data-page-link]').forEach(link => {
       const page = link.dataset.pageLink;
-      const adminPages = ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales'];
+      const adminPages = ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales'];
       const businessPages = ['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso'];
       const employeePermissions = user.permissions && typeof user.permissions === 'object' ? user.permissions : {};
       const employeePageAllowed = page === 'dashboard' || (page === 'modulos' && Array.isArray(user.businessConfig?.modules) && user.businessConfig.modules.length > 0) || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
@@ -3430,11 +3490,11 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         (page === 'notas' && ['sales.view','sales.create','sales.cancel'].some(key => employeePermissions[key] === true)) ||
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => employeePermissions[key] === true)) ||
         (page === 'erp' && Object.values(employeePermissions).some(value => value === true));
-      link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','actividad','seguridad','reportes-globales'].includes(page));
+      link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-usuarios','admin-notificaciones','admin-support','actividad','seguridad','reportes-globales'].includes(page));
       if (!platformAdmin && user.role !== 'admin' && page === 'configuracion') link.hidden = true;
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
-    ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminBusinessesNav','adminUsersNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminHealthNav','adminReportsNav','adminCenterNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
+    ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminHealthNav','adminReportsNav','adminCenterNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
     const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = !platformAdmin; healthNav.style.setProperty('display', platformAdmin ? 'flex' : 'none', 'important'); healthNav.style.setProperty('visibility', platformAdmin ? 'visible' : 'hidden', 'important'); healthNav.setAttribute('aria-hidden', platformAdmin ? 'false' : 'true'); healthNav.tabIndex = platformAdmin ? 0 : -1; }
     const supportLink=document.getElementById('supportContactNav');if(supportLink)supportLink.hidden=platformAdmin;
     const sidebarLabel = document.querySelector('.sidebar-label');
@@ -3843,10 +3903,10 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeLicensedModule)closeLicensedModule();});
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
   function pageNavigate(page) {
-    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
+    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
     if (currentUser) currentUser.isPlatformAdmin = currentUser.isPlatformAdmin === true || currentUser.is_platform_admin === true;
-    const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','accesos-rapidos','actividad','seguridad','reportes-globales'];
     // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
     // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
     if(currentUser?.isPlatformAdmin===true && platformAdminPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
@@ -3867,6 +3927,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     if(currentUser?.isPlatformAdmin!==true&&requestedModule&&Array.isArray(currentUser?.businessConfig?.modules)&&!currentUser.businessConfig.modules.includes(requestedModule))page='dashboard';
     if (page === 'administracion' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'salud-sistema' && currentUser?.isPlatformAdmin !== true) return;
+    if (page === 'admin-contracts' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-precios' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-maintenance' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'configuracion' && currentUser?.isPlatformAdmin === true && !window.PanaderiaAuth.selectedBusinessId) return;
@@ -3882,7 +3943,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         (page === 'erp' && Object.values(p).some(value => value === true));
       if (!allowed) return;
     }
-    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
     const businessPages=['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso','contacto-soporte'];
     if (currentUser?.isPlatformAdmin === true && !platformPages.includes(page) && !(window.PanaderiaAuth.selectedBusinessId && businessPages.includes(page))) page = 'administracion';
     if (currentUser?.isPlatformAdmin === true) document.body.classList.add('platform-admin');
@@ -3896,7 +3957,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
+    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
     setText('#breadcrumbCurrent', titles[page]);
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
@@ -7159,7 +7220,7 @@ html.auth-locked body::-webkit-scrollbar {
 }
 </style>
 <script src="/operations-tools.js?v=2" defer></script>
-<script src="/employee-access.js" defer></script><script src="/erp-modules.js" defer></script><script src="/admin-nav.js" defer></script><script src="/business-expenses.js" defer></script>
+<script src="/employee-access.js" defer></script><script src="/erp-modules.js" defer></script><script src="/admin-nav.js" defer></script><script src="/admin-contracts.js" defer></script><script src="/business-expenses.js" defer></script>
 <script src="/business-improvements.js" defer></script>
 <style id="auth-root-scrollbar-fix">
 /* Solo el login: iguala el color del canal lateral al degradado del fondo. */

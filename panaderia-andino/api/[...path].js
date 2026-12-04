@@ -1938,6 +1938,42 @@ module.exports = async function handler(req, res) {
         : await sql`SELECT id,entity_type,entity_key,display_name,previous_values,new_values,actor_user_id,created_at FROM app_commercial_price_history ORDER BY created_at DESC LIMIT 300`;
       return send(res,200,{history:rows});
     }
+    if(path==='/api/admin/contracts'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db(),contract=require('../lib/admin-contracts');
+      if(req.method==='GET'){
+        const url=new URL(req.url,`https://${req.headers.host||'localhost'}`),id=url.searchParams.get('id');
+        if(id){if(!contract.uuid(id))return send(res,400,{error:'Contrato no válido.'});
+          const rows=await sql`SELECT * FROM app_admin_contracts WHERE id=${id} LIMIT 1`;if(!rows.length)return send(res,404,{error:'No se encontró el contrato.'});return send(res,200,{item:rows[0]});}
+        const q=String(url.searchParams.get('q')||'').trim().slice(0,160),pattern='%'+q+'%';
+        const rows=await sql`SELECT id,category,title,client_name,status,signed_on,revision,created_at,updated_at FROM app_admin_contracts WHERE title ILIKE ${pattern} OR client_name ILIKE ${pattern} OR id::text ILIKE ${pattern} ORDER BY updated_at DESC LIMIT 200`;
+        return send(res,200,{items:rows});
+      }
+      if(req.method==='POST'||req.method==='PATCH'){
+        const input=body(req),id=input.id;
+        if(!contract.uuid(id))return send(res,400,{error:'Identificador no válido.'});
+        if(req.method==='PATCH'&&!contract.validRevision(input.revision))return send(res,400,{error:'Actualizá el contrato antes de continuar.'});
+        if(req.method==='PATCH'&&['sign','archive'].includes(input.action)){
+          if(input.action==='sign'){
+            if(input.confirmSigned!==true||!contract.isoDate(input.signedOn)||input.signedOn>new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion'}).format(new Date()))return send(res,400,{error:'Confirmá la firma efectiva e indicá una fecha válida.'});
+            const current=await sql`SELECT document FROM app_admin_contracts WHERE id=${id} AND status='draft' AND revision=${input.revision}`;
+            if(!current.length)return send(res,409,{error:'El contrato cambió o dejó de ser un borrador.'});
+            if(!contract.readyToSign(current[0].document))return send(res,400,{error:'Completá identificación y domicilio de ambas partes, lugar, condiciones económicas, duración y cláusulas antes de registrar la firma.'});
+          }else if(input.confirmArchive!==true)return send(res,400,{error:'Confirmá el archivo del borrador.'});
+          const nextStatus=input.action==='sign'?'signed':'archived',signedOn=input.action==='sign'?input.signedOn:null;
+          const rows=await sql`WITH changed AS (UPDATE app_admin_contracts SET status=${nextStatus},signed_on=${signedOn}::date,updated_by=${admin.id},updated_at=NOW(),revision=revision+1 WHERE id=${id} AND revision=${input.revision} AND status='draft' RETURNING *), audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${admin.id},'commercial.contract_status','contract',id,jsonb_build_object('status',status,'revision',revision) FROM changed RETURNING id) SELECT * FROM changed`;
+          if(!rows.length)return send(res,409,{error:'El contrato cambió o dejó de ser un borrador.'});return send(res,200,{item:rows[0]});
+        }
+        if(input.action&&input.action!=='save')return send(res,400,{error:'Acción no válida.'});
+        const data=contract.validate(input);if(data.error)return send(res,400,{error:data.error});
+        const doc=JSON.stringify(data.document);
+        const rows=req.method==='POST'
+          ?await sql`WITH changed AS (INSERT INTO app_admin_contracts(id,category,title,client_name,document,created_by,updated_by) VALUES(${id},${data.category},${data.title},${data.document.clientName},${doc}::jsonb,${admin.id},${admin.id}) ON CONFLICT(id) DO NOTHING RETURNING *),audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${admin.id},'commercial.contract_created','contract',id,jsonb_build_object('category',category,'revision',revision) FROM changed RETURNING id) SELECT * FROM changed`
+          :await sql`WITH changed AS (UPDATE app_admin_contracts SET category=${data.category},title=${data.title},client_name=${data.document.clientName},document=${doc}::jsonb,updated_by=${admin.id},updated_at=NOW(),revision=revision+1 WHERE id=${id} AND status='draft' AND revision=${input.revision} RETURNING *),audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${admin.id},'commercial.contract_updated','contract',id,jsonb_build_object('category',category,'revision',revision) FROM changed RETURNING id) SELECT * FROM changed`;
+        if(!rows.length)return send(res,409,{error:'El contrato ya existe o cambió. Actualizá el historial antes de reintentar.'});return send(res,req.method==='POST'?201:200,{item:rows[0]});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
     if(path==='/api/admin/sales-pipeline'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db(),stages=['new','contacted','meeting','proposal','negotiation','won','lost'];
