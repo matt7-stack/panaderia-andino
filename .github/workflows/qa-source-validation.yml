@@ -44,7 +44,14 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install Chromium for isolated browser tests
         working-directory: panaderia-andino
-        run: npx --no-install playwright install --with-deps chromium
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -n "$browser" ]; then
+            "$browser" --version
+            printf 'PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH=%s\n' "$browser" >> "$GITHUB_ENV"
+          else
+            npx --no-install playwright install --with-deps chromium
+          fi
       - name: Verify expense form retries and branch changes
         working-directory: panaderia-andino
         run: npm run test:browser
