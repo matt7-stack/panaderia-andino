@@ -393,3 +393,36 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   }
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+
+// Deployment card: real markup and CSS, no credentials or external requests.
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+  const page=await browser.newPage();
+  const card=html.match(/<article class="panel mt-3 health-deploy-card" id="healthDeploymentCard">[\s\S]*?<\/article>/)?.[0];
+  assert(card,'Deployment card markup missing');
+  for(const width of [320,375,390,430,768,1024,1440]){
+    await page.setViewportSize({width,height:850});
+    await page.setContent('<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>body{margin:0}</style>'+styles+'</head><body class="platform-admin"><main style="padding:16px;max-width:900px;margin:auto">'+card+'</main></body></html>');
+    await page.evaluate(()=>{
+      const val=(id,value)=>document.getElementById(id).textContent=value;
+      val('healthEnvironment','Pruebas (Preview)');val('healthRegion','gru1');val('healthLatestDeployment','Listo');document.getElementById('healthLatestDeployment').dataset.state='ready';val('healthLatestDeploymentDate','4/12/2026, 2:15:29 p. m.');val('healthLatestDeploymentTarget','Pruebas (Preview)');val('healthBranch','feat/very-long-branch-for-mobile-layout-2026-12-04');val('healthLatestDeploymentBranch','feat/very-long-branch-for-mobile-layout-2026-12-04');val('healthCommit','a'.repeat(40));val('healthLatestDeploymentCommit','b'.repeat(40));val('healthDeployment','dpl_'+ 'X'.repeat(30));const link=document.getElementById('healthLatestDeploymentUrl');link.href='https://example.invalid';link.hidden=false;
+    });
+    assert.equal(await page.locator('#healthCommit').isVisible(),false);
+    assert.equal(await page.locator('#healthLatestDeploymentUrl').isVisible(),true);
+    const metrics=()=>page.evaluate(()=>{
+      const card=document.querySelector('#healthDeploymentCard'),rect=card.getBoundingClientRect();
+      const boxes=[...card.querySelectorAll('section,dd,code,a')].filter(el=>el.getClientRects().length>0).map(el=>el.getBoundingClientRect());
+      return {overflow:document.documentElement.scrollWidth-innerWidth,fits:boxes.every(r=>r.left>=rect.left-1&&r.right<=rect.right+1),columns:getComputedStyle(card.querySelector('.health-deploy-grid')).gridTemplateColumns.split(' ').length};
+    });
+    let m=await metrics();assert(m.overflow<=2&&m.fits);assert.equal(m.columns,width<768?1:2);
+    await page.locator('#healthDeploymentCard summary').click();
+    assert.equal(await page.locator('#healthCommit').isVisible(),true);
+    m=await metrics();assert(m.overflow<=2&&m.fits,'Deployment identifiers overflow at '+width+'px');
+    await page.locator('#healthDeploymentCard summary').click();
+    assert.equal(await page.locator('#healthCommit').isVisible(),false);
+    console.log('PASS health deployment card '+width+'px');
+  }
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});

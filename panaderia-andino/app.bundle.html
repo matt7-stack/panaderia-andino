@@ -2357,6 +2357,36 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
  });
  };if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();})();
 </script>
+<style id="mattsystem-health-deployment-layout">
+#healthDeploymentCard{min-width:0}
+#healthDeploymentCard .health-deploy-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#healthDeploymentCard .health-deploy-section{min-width:0;padding:14px;border:1px solid #dce6ed;border-radius:12px;background:#f8fafb}
+#healthDeploymentCard h4{margin:0 0 12px;font-size:14px;font-weight:750;color:#18374c}
+#healthDeploymentCard .health-deploy-fields{display:grid;gap:10px;margin:0;min-width:0}
+#healthDeploymentCard .health-deploy-fields>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.65fr);gap:10px;align-items:start;min-width:0}
+#healthDeploymentCard dt{font-size:12px;font-weight:600;color:#607184;line-height:1.45}
+#healthDeploymentCard dd{margin:0;min-width:0;text-align:right;font-size:13px;line-height:1.45;color:#18374c;overflow-wrap:anywhere}
+#healthDeploymentCard .health-deploy-pill{display:inline-block;border-radius:7px;background:#e9eff4;color:#344f65;padding:4px 9px;font-size:12px;font-weight:750}
+#healthDeploymentCard .health-deploy-pill[data-state="ready"]{background:#e2f4e9;color:#17633c}
+#healthDeploymentCard .health-deploy-pill[data-state="error"]{background:#fbe9e7;color:#9d2c28}
+#healthDeploymentCard .health-deploy-pill[data-state="pending"]{background:#fff1d7;color:#825411}
+#healthDeploymentCard .health-deploy-link{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;margin-top:12px;padding:8px 12px;border-radius:8px;border:1px solid #b9d5d9;color:#176b78;background:#fff;font-weight:700;text-decoration:none;font-size:13px;box-sizing:border-box}
+#healthDeploymentCard .health-deploy-link[hidden]{display:none!important}
+#healthDeploymentCard .health-deploy-link:hover{background:#edf7f7}
+#healthDeploymentCard .health-deploy-link:focus-visible,#healthDeploymentCard summary:focus-visible{outline:2px solid #176b78;outline-offset:3px}
+#healthDeploymentCard .health-deploy-details{margin-top:12px;border:1px solid #dce6ed;border-radius:10px;min-width:0}
+#healthDeploymentCard summary{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px;padding:10px 12px;font-size:13px;font-weight:700;color:#28485d;cursor:pointer;list-style:none;box-sizing:border-box}
+#healthDeploymentCard summary::-webkit-details-marker{display:none}
+#healthDeploymentCard .health-deploy-details[open] summary{border-bottom:1px solid #dce6ed}
+#healthDeploymentCard .health-deploy-details[open] summary span{transform:rotate(180deg)}
+#healthDeploymentCard .health-deploy-tech{padding:12px}
+#healthDeploymentCard .health-deploy-tech section{min-width:0}
+#healthDeploymentCard .health-deploy-tech .health-deploy-fields>div{grid-template-columns:minmax(0,1fr);gap:3px}
+#healthDeploymentCard .health-deploy-tech dd{text-align:left}
+#healthDeploymentCard code{display:block;max-width:100%;font-size:12px;line-height:1.45;color:#3c566a;overflow-wrap:anywhere;white-space:normal;word-break:break-word}
+#healthDeploymentCard .health-deploy-note{margin:12px 0 0;font-size:12px;line-height:1.5;color:#607184;overflow-wrap:anywhere}
+@media(max-width:767px){#healthDeploymentCard .health-deploy-grid{grid-template-columns:minmax(0,1fr);gap:10px}#healthDeploymentCard .health-deploy-section{padding:12px}}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -2822,7 +2852,48 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
           <article class="panel mt-3"><div class="panel-heading"><div><h3><i class="bi bi-bell"></i> Alertas y recomendaciones</h3><p>Se generan a partir de comprobaciones y registros reales.</p></div></div><div id="healthAlerts" class="d-grid gap-2"><p class="text-muted">Ejecutá el diagnóstico para cargar alertas.</p></div></article>
           <div class="row g-3 mt-1"><div class="col-lg-6"><article class="panel h-100"><div class="panel-heading"><div><h3>Respaldos y continuidad</h3><p>Integridad de las copias operativas y antiguas de cada negocio.</p></div></div><div class="d-flex justify-content-between"><span>Respaldos registrados</span><strong id="healthBackupTotal">—</strong></div><div class="d-flex justify-content-between"><span>Checksums válidos</span><strong id="healthBackupValid">—</strong></div><div class="d-flex justify-content-between"><span>Último respaldo interno</span><strong id="healthBackupLatest">—</strong></div><div class="d-flex justify-content-between"><span>Última restauración registrada</span><strong id="healthBackupRestore">—</strong></div><div class="d-flex justify-content-between"><span>Negocios sin respaldo reciente</span><strong id="healthBackupMissingBusinesses">—</strong></div><div class="d-flex justify-content-between"><span>Última ejecución registrada</span><strong id="healthBackupCronLast">—</strong></div><div class="d-flex justify-content-between"><span>Ejecuciones fallidas · 30 h</span><strong id="healthBackupCronFailures">—</strong></div><p class="small text-muted mt-3 mb-0" id="healthBackupNote">Las nuevas copias operativas incluyen 23 tablas del negocio. Las copias antiguas solo cubren el panel general; revisá el alcance en el historial antes de restaurar. Un checksum válido confirma la integridad del archivo, pero no sustituye una prueba de recuperación. Los snapshots externos de Neon se verifican por separado.</p></article></div>
             <div class="col-lg-6"><article class="panel h-100"><div class="panel-heading"><div><h3>Rendimiento y aplicación</h3><p>Telemetría recibida en las últimas 24 horas.</p></div></div><div class="d-flex justify-content-between"><span>Eventos registrados</span><strong id="healthEvents24h">—</strong></div><div class="d-flex justify-content-between"><span>Errores de JavaScript / API</span><strong id="healthErrorsDetail">—</strong></div><div class="d-flex justify-content-between"><span>Solicitudes lentas</span><strong id="healthSlowApi">—</strong></div><div class="d-flex justify-content-between"><span>Latencia promedio / p95</span><strong id="healthApiLatency">—</strong></div><p class="small text-muted mt-3 mb-0">El panel mide eventos reportados por sesiones autenticadas. No sustituye los logs privados completos de Vercel.</p></article></div></div>
-          <article class="panel mt-3"><div class="panel-heading"><div><h3>Estado del despliegue</h3><p>Metadatos del entorno que está atendiendo esta sesión.</p></div></div><div class="row g-2 small"><div class="col-md-4">Entorno: <strong id="healthEnvironment">—</strong></div><div class="col-md-4">Región: <strong id="healthRegion">—</strong></div><div class="col-md-4">Rama: <strong id="healthBranch">—</strong></div><div class="col-md-6">Commit: <strong id="healthCommit">—</strong></div><div class="col-md-6">Deployment ID: <strong id="healthDeployment">—</strong></div></div><div class="row g-2 small mt-1"><div class="col-md-4">Último despliegue: <strong id="healthLatestDeployment">No conectado</strong></div><div class="col-md-4">Fecha: <strong id="healthLatestDeploymentDate">—</strong></div><div class="col-md-4">Rama: <strong id="healthLatestDeploymentBranch">—</strong></div><div class="col-12">URL: <a id="healthLatestDeploymentUrl" href="#" target="_blank" rel="noopener noreferrer" hidden>—</a></div><div class="col-12">Commit del último despliegue: <code id="healthLatestDeploymentCommit">—</code></div></div><p class="small text-muted mt-2 mb-0" id="healthExternalNote">La consulta de despliegues requiere VERCEL_API_TOKEN y VERCEL_PROJECT_ID (o VERCEL_PROJECT_NAME). Los logs externos dependen de la retención del plan de Vercel; no se presentan como históricos si ya expiraron.</p></article>
+          <article class="panel mt-3 health-deploy-card" id="healthDeploymentCard">
+            <div class="panel-heading"><div><h3><i class="bi bi-cloud-check" aria-hidden="true"></i> Estado del despliegue</h3><p>Entorno actual y última publicación en Vercel.</p></div></div>
+            <div class="health-deploy-grid">
+              <section class="health-deploy-section" aria-labelledby="healthCurrentTitle">
+                <h4 id="healthCurrentTitle">Entorno actual</h4>
+                <dl class="health-deploy-fields">
+                  <div><dt>Entorno</dt><dd><strong id="healthEnvironment" class="health-deploy-pill">—</strong></dd></div>
+                  <div><dt>Región</dt><dd><strong id="healthRegion">—</strong></dd></div>
+                </dl>
+              </section>
+              <section class="health-deploy-section" aria-labelledby="healthLatestTitle">
+                <h4 id="healthLatestTitle">Último despliegue</h4>
+                <dl class="health-deploy-fields">
+                  <div><dt>Estado</dt><dd><strong id="healthLatestDeployment" class="health-deploy-pill" aria-live="polite">No conectado</strong></dd></div>
+                  <div><dt>Fecha</dt><dd><strong id="healthLatestDeploymentDate">—</strong></dd></div>
+                  <div><dt>Entorno</dt><dd><strong id="healthLatestDeploymentTarget">—</strong></dd></div>
+                </dl>
+                <a id="healthLatestDeploymentUrl" class="health-deploy-link" href="#" target="_blank" rel="noopener noreferrer" hidden><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Abrir despliegue</a>
+              </section>
+            </div>
+            <details class="health-deploy-details">
+              <summary>Detalles técnicos <span aria-hidden="true">⌄</span></summary>
+              <div class="health-deploy-grid health-deploy-tech">
+                <section aria-label="Identificadores de la sesión actual">
+                  <h4>Sesión actual</h4>
+                  <dl class="health-deploy-fields">
+                    <div><dt>Rama</dt><dd><code id="healthBranch">—</code></dd></div>
+                    <div><dt>Commit</dt><dd><code id="healthCommit">—</code></dd></div>
+                    <div><dt>ID de despliegue</dt><dd><code id="healthDeployment">—</code></dd></div>
+                  </dl>
+                </section>
+                <section aria-label="Identificadores del último despliegue">
+                  <h4>Último despliegue</h4>
+                  <dl class="health-deploy-fields">
+                    <div><dt>Rama</dt><dd><code id="healthLatestDeploymentBranch">—</code></dd></div>
+                    <div><dt>Commit</dt><dd><code id="healthLatestDeploymentCommit">—</code></dd></div>
+                  </dl>
+                </section>
+              </div>
+            </details>
+            <p class="health-deploy-note" id="healthExternalNote">Estado de Vercel sin verificar.</p>
+          </article>
           <article class="panel mt-3"><div class="panel-heading"><div><h3>Versiones y módulos</h3><p>Control de paquetes publicados y módulos que pueden ofrecerse.</p></div></div><div class="row g-3 small"><div class="col-md-4">Última versión publicada: <strong id="healthLatestRelease">—</strong></div><div class="col-md-4">Paquetes con checksum incorrecto: <strong id="healthInvalidReleaseArtifacts">—</strong></div><div class="col-md-4">Paquetes no verificables: <strong id="healthUnverifiableReleaseArtifacts">—</strong></div><div class="col-md-4">Negocios con actualización pendiente: <strong id="healthPendingBusinessUpdates">—</strong></div><div class="col-md-4">Solicitudes de mejora pendientes: <strong id="healthPendingUpgradeRequests">—</strong></div><div class="col-md-4">Módulos activos: <strong id="healthModulesActive">—</strong></div><div class="col-md-4">Módulos implementados: <strong id="healthModulesImplemented">—</strong></div><div class="col-md-4">Módulos activos sin implementar: <strong id="healthModulesUnimplemented">—</strong></div></div></article>
           <article class="panel mt-3"><div class="panel-heading"><div><h3>Historial de salud</h3><p>Cada diagnóstico registra una instantánea (máximo una cada 15 minutos); el respaldo diario agrega una muestra automática.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>FECHA</th><th>ESTADO</th><th>ERRORES</th><th>LICENCIAS POR VENCER</th><th>RESPALDOS VÁLIDOS</th></tr></thead><tbody id="healthHistory"><tr><td colspan="5" class="text-muted text-center">Todavía no hay historial.</td></tr></tbody></table></div></article>
           <article class="panel mt-3"><div class="panel-heading"><div><h3>Tendencias históricas</h3><p>Resumen agrupado por día, semana y mes (hasta 12 meses).</p></div></div><div class="row g-3"><div class="col-lg-4"><h4 class="h6">Diario · 90 días</h4><div id="healthDailyTrend" class="small text-muted">Sin datos</div></div><div class="col-lg-4"><h4 class="h6">Semanal · 90 días</h4><div id="healthWeeklyTrend" class="small text-muted">Sin datos</div></div><div class="col-lg-4"><h4 class="h6">Mensual · 12 meses</h4><div id="healthMonthlyTrend" class="small text-muted">Sin datos</div></div></div></article>
@@ -5638,12 +5709,21 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       value('healthModulesUnimplemented',c.modules?.activeUnimplemented);
       const deployment=p.deployment||{},latestDeployment=deployment.latest||{};
       status('healthVercel',deployment.status||'not_connected',latestDeployment.readyState?latestDeployment.readyState+' · '+(latestDeployment.target||'entorno no informado'):(deployment.configured?'No se pudo leer el último despliegue':'Falta VERCEL_API_TOKEN'));
-      value('healthLatestDeployment',latestDeployment.readyState||'No disponible');
+      const deploymentState=String(latestDeployment.readyState||'').toUpperCase();
+      const deployStateLabels={READY:'Listo',ERROR:'Error',BUILDING:'Compilando',QUEUED:'En cola',INITIALIZING:'Iniciando',CANCELED:'Cancelado',CANCELLED:'Cancelado'};
+      const deployStateEl=document.getElementById('healthLatestDeployment');
+      value('healthLatestDeployment',deployStateLabels[deploymentState]||deploymentState||'No disponible');
+      if(deployStateEl){deployStateEl.dataset.state=deploymentState==='READY'?'ready':deploymentState==='ERROR'?'error':deploymentState?'pending':'unknown';deployStateEl.title=deploymentState||'No disponible';}
+      const environmentLabel=env=>({production:'Producción',preview:'Pruebas (Preview)',development:'Desarrollo'}[env]||env||'No informado');
+      value('healthLatestDeploymentTarget',environmentLabel(latestDeployment.target|| (latestDeployment.readyState?'preview':'')));
       value('healthLatestDeploymentDate',date(latestDeployment.createdAt));
       value('healthLatestDeploymentBranch',latestDeployment.branch||'—');
       value('healthLatestDeploymentCommit',latestDeployment.commit||'—');
-      const deploymentLink=document.getElementById('healthLatestDeploymentUrl');if(deploymentLink){if(latestDeployment.url){deploymentLink.href=latestDeployment.url;deploymentLink.textContent='Abrir último deployment';deploymentLink.hidden=false;}else{deploymentLink.removeAttribute('href');deploymentLink.textContent='URL no disponible';deploymentLink.hidden=true;}}
-      value('healthLatestDeploymentUrl',latestDeployment.url||'—');
+      const deploymentLink=document.getElementById('healthLatestDeploymentUrl');if(deploymentLink){
+        let safeUrl='';try{const u=new URL(latestDeployment.url||'');if(u.protocol==='https:'&&!u.username&&!u.password)safeUrl=u.href;}catch(_){}
+        if(safeUrl){deploymentLink.href=safeUrl;deploymentLink.title=safeUrl;deploymentLink.hidden=false;}
+        else{deploymentLink.removeAttribute('href');deploymentLink.removeAttribute('title');deploymentLink.hidden=true;}
+      }
       value('healthExternalNote',deployment.configured?'Vercel conectado para estado de despliegues. Los logs de ejecución externos no están conectados.':'Para conectar Vercel, agregá VERCEL_API_TOKEN en Settings → Environment Variables del proyecto y redeployá el preview.');
       const overallLabels={healthy:'Sin alertas detectadas',warning:'Hay advertencias que revisar',critical:'Se detectaron problemas críticos'};
       status('healthOverall',health.overall,overallLabels[health.overall]||'Diagnóstico completado');
@@ -5653,7 +5733,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       value('healthErrors24h',a.errors24h);value('healthApiP95',a.p95ApiMs+' ms');
       value('healthBackupTotal',b.total);value('healthBackupValid',b.valid);value('healthBackupLatest',date(b.latestAt));value('healthBackupRestore',date(b.latestRestoreAt));
       value('healthEvents24h',a.events24h);value('healthErrorsDetail',a.errors24h);value('healthSlowApi',a.slowApi24h);value('healthApiLatency',a.avgApiMs+' ms / '+a.p95ApiMs+' ms');
-      value('healthEnvironment',p.environment);value('healthRegion',p.region);value('healthBranch',p.branch);value('healthCommit',p.commit);value('healthDeployment',p.deploymentId);
+      value('healthEnvironment',environmentLabel(p.environment));value('healthRegion',p.region);value('healthBranch',p.branch);value('healthCommit',p.commit);value('healthDeployment',p.deploymentId);
       const alerts=document.getElementById('healthAlerts');
       if(alerts){const items=Array.isArray(m.alerts)?m.alerts:[];alerts.innerHTML=items.map(x=>'<div class="d-flex gap-2 align-items-start border rounded-3 p-3"><span class="status-pill '+(x.level==='critical'?'status-cancelled':x.level==='warning'?'status-pending':'status-paid')+'">'+escapeHTML(x.level)+'</span><div><strong>'+escapeHTML(x.title)+'</strong><div class="small text-muted">'+escapeHTML(x.detail)+'</div></div></div>').join('')||'<p class="text-success mb-0">No se detectaron alertas en las comprobaciones disponibles.</p>';}
       const history=document.getElementById('healthHistory');
