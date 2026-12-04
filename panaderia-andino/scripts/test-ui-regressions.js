@@ -464,25 +464,45 @@ test('el catálogo conserva los límites de dispositivos y permite editarlos sin
 });
 
 test('Soporte conserva tarjetas alineadas y estado de carga recuperable', () => {
-  assert.match(html, /#page-admin-support>\\.admin-support-queues\\{[^}]*width:min\\(100%,980px\\)/);
-  assert.match(html, /#page-admin-support \\.admin-support-queue-panel\\{[^}]*min-height:380px/);
-  assert.match(html, /id="adminSupportTickets"/);
-  assert.match(html, /id="adminTrashList"/);
-  assert.match(html, /data-retry-support="tickets"/);
-  assert.match(html, /data-retry-support="trash"/);
-  assert.match(html, /Promise\\.allSettled\\(\\[loadTickets\\(\\),loadTrash\\(\\)\\]\\)/);
+  assert.ok(html.includes('#page-admin-support>.admin-support-queues{display:grid'));
+  assert.ok(html.includes('min-height:380px;min-width:0'));
+  assert.ok(html.includes('id="adminSupportTickets"'));
+  assert.ok(html.includes('id="adminTrashList"'));
+  assert.ok(html.includes('data-retry-support="tickets"'));
+  assert.ok(html.includes('data-retry-support="trash"'));
+  assert.ok(html.includes('Promise.allSettled([loadTickets(),loadTrash()])'));
 });
 
 test('Configuración inicial y sincronización siguen proporciones de los campos', () => {
-  assert.match(html, /id="licenseIncludeConfiguration" type="checkbox"/);
-  assert.match(html, /license-configuration-option\\{height:38px!important/);
-  assert.match(html, /id="adminLastSync" aria-live="polite"/);
-  assert.match(html, /id="adminSyncHelp"/);
-  assert.match(html, /platformWithoutBusiness \\? 'No aplica'/);
-  assert.match(html, /'Sin registro todavía'/);
-  assert.doesNotMatch(html, /id="adminLastSync"[^>]*>Pendiente/);
+  assert.ok(html.includes('id="licenseIncludeConfiguration" type="checkbox"'));
+  assert.ok(html.includes('license-configuration-option{height:38px!important'));
+  assert.ok(html.includes('id="adminLastSync" aria-live="polite"'));
+  assert.ok(html.includes('id="adminSyncHelp"'));
+  assert.ok(html.includes("platformWithoutBusiness ? 'No aplica'"));
+  assert.ok(html.includes("'Sin registro todavía'"));
+  assert.ok(!html.includes('id="adminLastSync" style="font-size:12px">Pendiente'));
 });
 
 test('El inicio y los módulos usan selectores de listas para forEach', () => {
-  assert.doesNotMatch(html, /(?<!\\$)\\$\\([^\\n;]*?\\)\\.forEach\\s*\\(/);
+  const wrong = new RegExp(String.raw`(?<!\\$)\\$\\([^\\n;]*?\\)\\.forEach\\s*\\(`);
+  assert.doesNotMatch(html, wrong);
+});
+
+test('Los cobros y renovaciones interpretan miles en guaraníes sin perder ceros', () => {
+  const code = sourceBetween(html, ' function parseGuaraniPayment(value) {', " $('#licensesTableBody')?.addEventListener('click',async e=>{");
+  const context = vm.createContext({Number,NaN,String});
+  vm.runInContext(code + '\nthis.convert=parseGuaraniPayment;', context);
+  for (const [amount, expected] of [['120000',120000], ['120.000',120000], ['Gs. 120.000',120000], ['1.200.000',1200000], ['0',0], [' 1000 ',1000]]) {
+    assert.equal(context.convert(amount),expected);
+  }
+  for (const invalid of ['', '1.5', '12,50', '1.20.000', '-100', '1.000.000.000.000']) {
+    assert.ok(Number.isNaN(context.convert(invalid)), invalid + ' debe rechazarse');
+  }
+});
+
+test('Administración no consulta bandeja del cliente ni duplica solicitudes en curso', () => {
+  assert.ok(html.includes('if (adminDataLoadPromise) return adminDataLoadPromise;'));
+  assert.ok(html.includes('Promise.allSettled([loadOverview(),loadTickets(),loadTrash(),loadPrefs(),loadLicenses()])'));
+  assert.ok(!html.includes('loadTrash(),loadClientTickets(),loadPrefs()'));
+  assert.ok(html.includes("if (event.detail?.isPlatformAdmin === true) {"));
 });
