@@ -484,7 +484,7 @@ test('Configuración inicial y sincronización siguen proporciones de los campos
 });
 
 test('El inicio y los módulos usan selectores de listas para forEach', () => {
-  const wrong = new RegExp(String.raw`(?<!\\$)\\$\\([^\\n;]*?\\)\\.forEach\\s*\\(`);
+  const wrong = new RegExp(String.raw`(?<!\$)\$\([^\n;]*?\)\.forEach\s*\(`);
   assert.doesNotMatch(html, wrong);
 });
 
