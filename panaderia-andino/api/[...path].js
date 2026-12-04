@@ -652,6 +652,22 @@ module.exports = async function handler(req, res) {
       await sql`UPDATE app_support_tickets SET updated_at=NOW(),status=CASE WHEN ${user.is_platform_admin===true}::boolean AND status='open' THEN 'in_progress' ELSE status END WHERE id=${ticketId}`;
       return send(res,201,{reply:rows[0]});
     }
+    // Personal device history uses the existing business-license registry. No
+    // account may enumerate another account's devices through this endpoint.
+    if(path==='/api/auth/devices'){
+      if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      const limited=user.is_platform_admin!==true && Number.isInteger(Number(user.device_limit)) && Number(user.device_limit)>0;
+      if(user.is_platform_admin===true||!user.business_id)return send(res,200,{devices:[],tracking:'platform',limit:null});
+      const token=deviceTokenCookie(req);
+      const currentHash=token&&/^[A-Za-z0-9_-]{40,100}$/.test(token)?crypto.createHash('sha256').update(token).digest('hex'):'';
+      const rows=await db()`SELECT id,label,first_seen_at,last_seen_at,revoked_at,
+        (revoked_at IS NULL) AS active,(device_hash=${currentHash}) AS is_current
+        FROM app_device_registrations
+        WHERE business_id=${user.business_id} AND user_id=${user.id}
+        ORDER BY (device_hash=${currentHash}) DESC,revoked_at NULLS FIRST,last_seen_at DESC LIMIT 100`;
+      return send(res,200,{devices:rows.map(({id,label,first_seen_at,last_seen_at,revoked_at,active,is_current})=>({id,label,first_seen_at,last_seen_at,revoked_at,active,is_current})),tracking:limited?'limited':'unlimited',limit:limited?Number(user.device_limit):null});
+    }
     if(path==='/api/business/devices'){
       const user=await authenticated(req,res,false);if(!user)return;
       if(user.is_platform_admin===true||!user.business_id||user.role!=='admin')return send(res,403,{error:'Solo el dueño del negocio puede administrar los dispositivos.'});

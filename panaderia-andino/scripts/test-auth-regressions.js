@@ -57,6 +57,11 @@ function load(options = {}) {
         device_limit:options.deviceLimit === undefined ? 2 : options.deviceLimit, was_revoked:options.revoked === true}];
     }
     if (text.includes('active_devices') && text.includes('device_rank')) return options.deviceValid ? [{id:'synthetic-device'}] : [];
+    if(text.includes('FROM app_device_registrations')&&text.includes('AS is_current')){
+      assert.match(text,/WHERE business_id=\? AND user_id=\?/);
+      assert.equal(query.values[1],BUSINESS_ID);assert.equal(query.values[2],USER_ID);
+      return [{id:'synthetic-device',label:'Synthetic device',active:true,is_current:true,first_seen_at:'2026-12-01T10:00:00Z',last_seen_at:'2026-12-04T10:00:00Z',revoked_at:null,device_hash:'should-not-leak',user_id:USER_ID}];
+    }
     if (text.includes('SELECT bc.modules AS configured_modules')) return [{configured_modules:['users','employees'],licensed_modules:['users','employees']}];
     if (text.includes('WITH current_license AS MATERIALIZED') && text.includes('AS license_valid')) {
       const scoped=text.includes('LOWER(BTRIM(system_name))=LOWER(BTRIM(');
@@ -274,6 +279,27 @@ test('pending invitations cannot log in or reuse a session even with a matching 
   assert.equal((await request(app,'/api/auth/login','POST',{email:'owner@example.invalid',password:TEST_PASSWORD})).statusCode,401);
   assert.equal((await request(app,'/api/auth/me')).statusCode,401);
   assert(!app.queries.some(q=>q.includes('AS allowed')));
+});
+test('personal devices are isolated to the authenticated account in each business role',async()=>{
+  for(const role of ['admin','supervisor','employee']){
+    const app=load({deviceValid:true,user:{role}});
+    const result=await request(app,'/api/auth/devices','GET',{}, {cookie:sessionCookie()+'; pa_device='+'d'.repeat(43)});
+    assert.equal(result.statusCode,200);assert.equal(result.body.tracking,'limited');assert.equal(result.body.limit,2);
+    assert.equal(result.body.devices.length,1);assert.equal(result.body.devices[0].is_current,true);
+    assert.equal(result.body.devices[0].device_hash,undefined);assert.equal(result.body.devices[0].user_id,undefined);
+    assert.equal(app.queries.some(q=>q.includes('UPDATE app_device_registrations')),false);
+  }
+});
+test('personal devices do not enumerate businesses for platform admin and unlimited licenses are explicit',async()=>{
+  const platform=load({deviceLimit:null,user:{is_platform_admin:true,business_id:null}});
+  const p=await request(platform,'/api/auth/devices');assert.equal(p.statusCode,200);assert.equal(p.body.tracking,'platform');
+  assert.equal(p.body.devices.length,0);assert.equal(platform.queries.some(q=>q.includes('FROM app_device_registrations')),false);
+  const unlimited=await request(load({deviceLimit:null}),'/api/auth/devices');assert.equal(unlimited.statusCode,200);assert.equal(unlimited.body.tracking,'unlimited');assert.equal(unlimited.body.limit,null);
+});
+test('personal devices reject unauthenticated and mutation requests',async()=>{
+  const app=load({deviceLimit:null});
+  assert.equal((await request(app,'/api/auth/devices','GET',{}, {cookie:''})).statusCode,401);
+  assert.equal((await request(app,'/api/auth/devices','POST',{deviceId:'synthetic-device'})).statusCode,405);
 });
 test('password change rejects incorrect credentials without changing the session',async()=>{
   for(const user of [{},{role:'supervisor'},{role:'employee'},{is_platform_admin:true,business_id:null}]){

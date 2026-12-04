@@ -2237,6 +2237,13 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 #accountDetailsDialog button:disabled{opacity:.6;cursor:wait}
 #accountDetailsDialog #accountPasswordStatus{color:#a13932}
 #accountDetailsDialog #accountPasswordStatus[data-success="true"]{color:#166534}
+#accountDetailsDialog .account-device-list{display:grid;gap:8px;margin:12px 0}
+#accountDetailsDialog .account-device-card{border:1px solid #dce6ed;border-radius:10px;padding:12px;display:grid;gap:4px;overflow-wrap:anywhere}
+#accountDetailsDialog .account-device-card strong{font-size:14px}
+#accountDetailsDialog .account-device-card small{font-size:12px;color:#526c80}
+#accountDetailsDialog .account-device-current{border-color:#176b78;background:#f2faf9}
+#accountDetailsDialog .account-device-current small{color:#176b78}
+#accountDetailsDialog #accountDevicesRetry{width:100%;min-height:44px;margin-top:8px}
 .account-topbar #logoutTopButton i{font-size:15px!important}
 .account-topbar #topbarCurrentDate{font-variant-numeric:tabular-nums}
 .account-topbar #globalMonthPicker.d-none{display:none!important}
@@ -2267,22 +2274,69 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
  const dialog=document.getElementById('accountDetailsDialog'),title=document.getElementById('accountDetailsTitle'),profile=document.getElementById('accountProfileView'),form=document.getElementById('accountPasswordForm'),close=document.getElementById('accountDetailsClose');
  if(!dialog||!title||!profile||!form||!close)return;
  const status=document.getElementById('accountPasswordStatus'),submit=document.getElementById('accountPasswordSubmit'),current=document.getElementById('accountCurrentPassword'),next=document.getElementById('accountNewPassword'),confirmPassword=document.getElementById('accountConfirmPassword');
- let saving=false;
+ const devicesView=document.getElementById('accountDevicesView'),devicesList=document.getElementById('accountDevicesList'),devicesStatus=document.getElementById('accountDevicesStatus'),devicesRetry=document.getElementById('accountDevicesRetry');
+ let saving=false,devicesRequest=0;
  const message=(value,success=false)=>{status.textContent=value;status.hidden=!value;status.dataset.success=String(success);};
  const roleLabel=user=>user.isPlatformAdmin===true||user.is_platform_admin===true?'Administrador principal':user.role==='admin'?'Dueño':user.role==='supervisor'?'Supervisor':'Empleado';
  const text=(id,value)=>{document.getElementById(id).textContent=String(value||'No disponible');};
  const openView=password=>{
    const user=window.PanaderiaAuth?.user;if(!user)return;
    setOpen(false);form.reset();message('');submit.disabled=false;
+   devicesRequest++;devicesView.hidden=true;
    profile.hidden=password;form.hidden=!password;title.textContent=password?'Cambiar contraseña':'Mi perfil';
    if(!password){text('accountProfileName',user.name);text('accountProfileEmail',user.email);text('accountProfileRole',roleLabel(user));text('accountProfileBusiness',user.isPlatformAdmin===true||user.is_platform_admin===true?'MATTSYSTEM · Plataforma':user.businessName);}
    dialog.showModal();if(password)current.focus();else close.focus();
  };
  document.getElementById('accountProfileButton').addEventListener('click',()=>openView(false));
  document.getElementById('accountPasswordButton').addEventListener('click',()=>openView(true));
+ const currentDeviceLabel=()=>{
+   const ua=navigator.userAgent||'';
+   const os=/Android/i.test(ua)?'Android':/iPhone|iPad|iPod/i.test(ua)?'iOS / iPadOS':/Windows/i.test(ua)?'Windows':/Macintosh|Mac OS/i.test(ua)?'macOS':/Linux/i.test(ua)?'Linux':'Dispositivo actual';
+   const browser=/Edg/i.test(ua)?'Edge':/OPR|Opera/i.test(ua)?'Opera':/Firefox|FxiOS/i.test(ua)?'Firefox':/Chrome|CriOS/i.test(ua)?'Chrome':/Safari/i.test(ua)?'Safari':'Navegador';
+   return os+' · '+browser;
+ };
+ const addDevice=(label,detail,isCurrent)=>{
+   const card=document.createElement('div');card.className='account-device-card'+(isCurrent?' account-device-current':'');
+   const name=document.createElement('strong');name.textContent=label;card.append(name);
+   const info=document.createElement('small');info.textContent=detail;card.append(info);devicesList.append(card);
+ };
+ const deviceDate=value=>{
+   if(!value)return 'Sin fecha registrada';
+   const date=new Date(value);return Number.isNaN(date.getTime())?'Sin fecha registrada':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'});
+ };
+ const loadDevices=async()=>{
+   const user=window.PanaderiaAuth?.user;if(!user)return;
+   const request=++devicesRequest;
+   devicesList.replaceChildren();devicesStatus.textContent='Consultando registros de dispositivos...';devicesRetry.hidden=true;
+   try{
+     const data=await window.PanaderiaAuth.api('/api/auth/devices');
+     if(request!==devicesRequest||!dialog.open||devicesView.hidden||window.PanaderiaAuth?.user?.id!==user.id)return;
+     const rows=Array.isArray(data?.devices)?data.devices:[];
+     const current=rows.find(d=>d.is_current&&!d.revoked_at);
+     addDevice(currentDeviceLabel(),current?'Este navegador · registrado en la licencia':'Este navegador · registro personal no disponible',true);
+     if(data.tracking==='platform')devicesStatus.textContent='Tu cuenta principal no está sujeta al registro de dispositivos de una licencia.';
+     else if(data.tracking==='unlimited')devicesStatus.textContent='Tu licencia no tiene límite de dispositivos. Solo se muestran los registros personales existentes.';
+     else devicesStatus.textContent='Dispositivos registrados por esta cuenta. En equipos compartidos se conserva el último usuario registrado. Límite de la licencia del negocio: '+data.limit+'.';
+     for(const d of rows){
+       if(d===current)continue;
+       addDevice(d.label||'Dispositivo registrado',(d.revoked_at?'Revocado':'Registrado · activo')+' · Último registro: '+deviceDate(d.last_seen_at),false);
+     }
+     if(current){const card=devicesList.firstElementChild;const info=document.createElement('small');info.textContent='Último registro: '+deviceDate(current.last_seen_at);card.append(info);}
+     if(!current&&!rows.length&&data.tracking==='limited'){const empty=document.createElement('small');empty.textContent='No hay registros vinculados a tu cuenta.';devicesList.append(empty);}
+   }catch(error){
+     if(request!==devicesRequest||!dialog.open||devicesView.hidden)return;
+     if(!window.PanaderiaAuth?.user){dialog.close();return;}
+     devicesStatus.textContent=error.message||'No se pudieron consultar los dispositivos.';devicesRetry.hidden=false;
+   }
+ };
+ document.getElementById('accountDevicesButton').addEventListener('click',()=>{
+   if(!window.PanaderiaAuth?.user)return;
+   setOpen(false);form.reset();message('');profile.hidden=true;form.hidden=true;devicesView.hidden=false;title.textContent='Mis dispositivos';dialog.showModal();close.focus();loadDevices();
+ });
+ devicesRetry.addEventListener('click',loadDevices);
  close.addEventListener('click',()=>{if(!saving)dialog.close();});
  dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
- dialog.addEventListener('close',()=>{form.reset();message('');if(window.PanaderiaAuth?.user)toggle.focus();});
+ dialog.addEventListener('close',()=>{devicesRequest++;devicesList.replaceChildren();form.reset();message('');if(window.PanaderiaAuth?.user)toggle.focus();});
  form.addEventListener('submit',async event=>{
    event.preventDefault();if(saving||!window.PanaderiaAuth?.user)return;message('');
    if(!current.value||current.value.length>200){message('Ingresá tu contraseña actual.');current.focus();return;}
@@ -2361,6 +2415,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
               <div class="account-menu-heading">Mi cuenta</div><div class="user-meta account-menu-identity"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></div>
               <button class="account-action" type="button" id="accountProfileButton"><i class="bi bi-person" aria-hidden="true"></i><span>Mi perfil</span></button>
               <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
+              <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
               <button class="btn" type="button" id="logoutTopButton"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
             </div>
           </div>
@@ -2368,6 +2423,11 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         <dialog id="accountDetailsDialog" aria-labelledby="accountDetailsTitle">
           <div class="account-dialog-head"><h2 id="accountDetailsTitle">Mi perfil</h2><button type="button" class="account-close" id="accountDetailsClose" aria-label="Cerrar">&times;</button></div>
           <div id="accountProfileView" hidden><dl><dt>Nombre</dt><dd id="accountProfileName"></dd><dt>Correo electrónico</dt><dd id="accountProfileEmail"></dd><dt>Rol</dt><dd id="accountProfileRole"></dd><dt>Negocio</dt><dd id="accountProfileBusiness"></dd></dl></div>
+          <section id="accountDevicesView" hidden>
+            <p id="accountDevicesStatus" role="status" aria-live="polite"></p>
+            <div id="accountDevicesList" class="account-device-list"></div>
+            <button class="account-save" type="button" id="accountDevicesRetry" hidden>Reintentar</button>
+          </section>
           <form id="accountPasswordForm" hidden novalidate>
             <p>Ingresá tu contraseña actual y elegí una nueva de al menos 12 caracteres.</p>
             <label for="accountCurrentPassword">Contraseña actual</label><input id="accountCurrentPassword" type="password" autocomplete="current-password" maxlength="200" required>
