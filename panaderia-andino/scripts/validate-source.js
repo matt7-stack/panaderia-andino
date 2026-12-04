@@ -652,21 +652,24 @@ if (!deviceLimitMigration.includes('ADD COLUMN IF NOT EXISTS device_limit') ||
   throw new Error('La migración de límites de dispositivos debe validar el rango y registrar su versión.');
 }
 
-const industryKeys = [
-  'despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia',
-  'comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias',
-  'fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica',
-  'reparacion_celulares_computadoras','empresas_servicios'
-];
+// Keep historical industry values in migrations and API, but remove commercial choices from the UI.
 const industryMigration = fs.readFileSync(path.join(root, 'migrations/048_industry_library_templates.sql'), 'utf8');
-if (industryKeys.some(key => !html.includes(key) || !apiSource.includes(key) || !industryMigration.includes(key))) {
-  throw new Error('La biblioteca de rubros debe estar sincronizada entre interfaz, API y migración.');
+if (!industryMigration.includes('comercios_generales') ||
+    !html.includes('id="businessIndustry" value="comercios_generales"') ||
+    !html.includes('id="businessConfigMode" value="template"') ||
+    /<label[^>]*>\s*Rubro/i.test(html) ||
+    /id="(?:quoteIndustry|pipelineIndustry|editBusinessIndustry)"/.test(html) ||
+    !apiSource.includes("const industry='comercios_generales'") ||
+    !apiSource.includes("input.moduleExpansion===true&&!modules.length")) {
+  throw new Error('Los flujos comerciales deben utilizar planes de licencia sin exigir rubros ni complementos.');
 }
-if (!html.includes('id="businessIndustry" value="comercios_generales"') || !html.includes('id="businessConfigMode" value="template"') ||
-    html.includes('<select id="businessIndustry"') || !apiSource.includes("input.industry||'comercios_generales'")) {
-  throw new Error('El alta simplificada debe utilizar el rubro compatible por defecto sin exigir una selección al usuario.');
+const billingMigration = fs.readFileSync(path.join(root, 'migrations/068_license_billing_cycle.sql'), 'utf8');
+if (!billingMigration.includes('billing_cycle text') || !billingMigration.includes('annual_amount numeric') ||
+    !apiSource.includes("const billingCycle=commercialDuration==='year_1'?'annual'") ||
+    !apiSource.includes('annual_amount,billing_cycle') ||
+    !html.includes('Modalidad de contratación') || !html.includes('Licencia permanente')) {
+  throw new Error('Las modalidades comerciales deben coincidir entre interfaz, API y migración.');
 }
-
 
 const versionMigration = fs.readFileSync(path.join(root, 'migrations/052_versioned_releases.sql'), 'utf8');
 if (!versionMigration.includes('app_releases') ||
