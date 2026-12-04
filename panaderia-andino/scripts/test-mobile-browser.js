@@ -152,7 +152,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       const metrics=await page.evaluate(()=>{
         const rect=selector=>document.querySelector(selector).getBoundingClientRect();
         const dialog=rect('#simpleModal .modal-dialog'),first=rect('#simpleName');
-        const fields=['#businessInitialVersion','#businessIndustry','#simpleAddress','#simplePhone','#simpleEmail','#simpleRuc','#simpleOwner'].map(rect);
+        const fields=['#businessInitialVersion','#simpleAddress','#simplePhone','#simpleEmail','#simpleRuc','#simpleOwner'].map(rect);
         const body=document.querySelector('#simpleModalFields');
         return {left:dialog.left,right:innerWidth-dialog.right,dialogWidth:dialog.width,bodyOverflow:body.scrollWidth-body.clientWidth,fields:fields.map(r=>({leftDiff:Math.abs(r.left-first.left),rightDiff:Math.abs(r.right-first.right)})),scrollable:body.scrollHeight>body.clientHeight};
       });
@@ -164,6 +164,9 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     }
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.locator('#businessActivationMode').inputValue(),'pending');
+    assert.equal(await page.locator('#businessIndustry').isVisible(),false,'Industry must not be a required visible choice');
+    assert.equal(await page.locator('#businessIndustry').inputValue(),'comercios_generales');
+    assert.equal(await page.locator('#businessConfigMode').isVisible(),false);
     assert.equal(await page.locator('#businessCommercialConfirmed').isDisabled(),true);
     assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
     await page.locator('#simpleName').fill('Synthetic QA');
@@ -179,7 +182,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.locator('#businessCommercialConfirmed').check();
     await page.evaluate(()=>window.qaSubmit());
     let payload=await page.evaluate(()=>window.qaCalls.at(-1));
-    assert.equal(payload.activationMode,'commercial');assert.equal(payload.commercialConfirmed,true);
+    assert.equal(payload.industry,'comercios_generales');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'commercial');assert.equal(payload.commercialConfirmed,true);
     assert.deepEqual(payload.additionalCoreModules,['reports']);assert.deepEqual(payload.additionalModules,['branches']);
     await page.locator('#businessCommercialDuration').selectOption('year_1');
     assert.equal(await page.locator('#businessCommercialConfirmed').isChecked(),false);
@@ -195,12 +198,12 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.locator('#businessActivateTrial').check();
     await page.evaluate(()=>window.qaSubmit());
     payload=await page.evaluate(()=>window.qaCalls.at(-1));
-    assert.equal(payload.activationMode,'trial');assert.equal(payload.activateTrial,true);assert.equal(payload.trialOptInConfirmed,true);
+    assert.equal(payload.industry,'comercios_generales');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'trial');assert.equal(payload.activateTrial,true);assert.equal(payload.trialOptInConfirmed,true);
     await page.locator('#businessActivationMode').selectOption('pending');
     await page.locator('[data-business-addon="receivables"]').check();
     await page.evaluate(()=>window.qaSubmit());
     payload=await page.evaluate(()=>window.qaCalls.at(-1));
-    assert.equal(payload.activationMode,'pending');assert.equal(payload.activateTrial,false);
+    assert.equal(payload.industry,'comercios_generales');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'pending');assert.equal(payload.activateTrial,false);
     assert.deepEqual(payload.additionalModules,['receivables']);
     await page.locator('#businessLicensePlan').selectOption('enterprise');
     assert.equal(await page.locator('[data-business-core-extra]').count(),0);
