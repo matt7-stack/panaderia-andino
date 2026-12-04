@@ -500,6 +500,17 @@ test('Los cobros y renovaciones interpretan miles en guaraníes sin perder ceros
   }
 });
 
+test('Las mejoras permanentes rechazan importes mal formateados', () => {
+  const code=sourceBetween(html, '        const rawGuaranies=', "        if(!confirm('Confirmá que el cliente aceptó esta actualización");
+  const parse=vm.runInNewContext('(amount)=>{'+code+'\nreturn parsed;}',{Number,String,Error});
+  assert.equal(parse('120.000'),120000);
+  assert.equal(parse('1.200.000'),1200000);
+  assert.equal(parse('120000'),120000);
+  assert.throws(()=>parse('1e6'),/guaraníes enteros/);
+  assert.throws(()=>parse('12.50'),/guaraníes enteros/);
+  assert.throws(()=>parse('0'),/importe válido/);
+});
+
 test('Administración no consulta bandeja del cliente ni duplica solicitudes en curso', () => {
   assert.ok(html.includes('if (adminDataLoadPromise) return adminDataLoadPromise;'));
   assert.ok(html.includes('Promise.allSettled([loadOverview(),loadTickets(),loadTrash(),loadPrefs(),loadLicenses()])'));
