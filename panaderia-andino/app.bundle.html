@@ -2152,6 +2152,27 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 #businessLicensePricingSummary strong{overflow-wrap:anywhere}
 @media(max-width:575px){#businessWizardEntry .business-wizard-start{flex:1 1 100%}#businessLicenseSetupWrap,#businessTrialWrap{padding:12px!important}#businessModulesPicker>div{flex:0 0 100%;max-width:100%}}
 </style>
+<style id="mattsystem-business-mobile-spacing-v56">
+/* Keep the business dialog centered and its single-column fields aligned. */
+@media(max-width:767.98px){
+  #simpleModal.business-wizard-modal{inset:0!important;width:100%!important;max-width:100%!important;padding:0!important;overflow:hidden!important;box-sizing:border-box}
+  #simpleModal.business-wizard-modal .modal-dialog{width:calc(100% - 16px)!important;max-width:calc(100% - 16px)!important;margin:8px auto!important;height:calc(100dvh - 16px);min-height:0!important;box-sizing:border-box}
+  #simpleModal.business-wizard-modal .modal-content{width:100%;max-width:100%;max-height:100%;min-width:0;box-sizing:border-box}
+  #simpleModal.business-wizard-modal .modal-header,#simpleModal.business-wizard-modal .modal-footer{padding-inline:14px;box-sizing:border-box;flex-shrink:0}
+  #simpleModal.business-wizard-modal .modal-title{min-width:0;overflow-wrap:anywhere}
+  #simpleModal.business-wizard-modal .modal-footer{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  #simpleModal.business-wizard-modal .modal-footer>*{margin:0!important;width:100%;min-width:0}
+  #simpleModal.business-wizard-modal #simpleForm{width:100%;min-width:0;max-height:100%;box-sizing:border-box}
+  #simpleModal.business-wizard-modal #simpleModalFields{width:100%;min-width:0;max-width:100%;padding:14px!important;box-sizing:border-box;overflow-x:hidden;overflow-y:auto;scrollbar-width:none;scrollbar-gutter:auto!important}
+  #simpleModal.business-wizard-modal #simpleModalFields::-webkit-scrollbar{width:0;height:0}
+  #simpleModal.business-wizard-modal #simpleModalFields .row{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;margin:0!important;width:100%;min-width:0;max-width:100%;--bs-gutter-x:0;--bs-gutter-y:0}
+  #simpleModal.business-wizard-modal #simpleModalFields .row>*{width:100%!important;min-width:0;max-width:100%!important;padding-inline:0!important;margin:0!important;box-sizing:border-box}
+  #simpleModal.business-wizard-modal #simpleModalFields .row>[hidden]{display:none!important}
+  #simpleModal.business-wizard-modal #simpleModalFields .simple-modal-field{width:100%;min-width:0;max-width:100%;margin-bottom:12px}
+  #simpleModal.business-wizard-modal #simpleModalFields .simple-modal-field input:not([type=checkbox]),#simpleModal.business-wizard-modal #simpleModalFields .simple-modal-field select{display:block;width:100%!important;max-width:100%!important;min-width:0;box-sizing:border-box}
+  #simpleModal.business-wizard-modal #businessLicensePricingSummary{min-width:0;overflow-wrap:anywhere}
+}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -4061,6 +4082,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 
   function openSimpleModal(mode, data = {}) {
     simpleModalMode = mode; simpleModalData = data;
+    $('#simpleModal')?.classList.toggle('business-wizard-modal',mode==='business');
     const dialog=$('#simpleModal .modal-dialog');
     const wide=['business','business-config','module-pricing','module-requests','quotations'].includes(mode);
     if(dialog){dialog.classList.toggle('modal-dialog-scrollable',mode==='business');dialog.classList.toggle('modal-sm',!wide);dialog.classList.toggle('modal-lg',wide);dialog.classList.toggle('modal-xl',mode==='module-pricing'||mode==='module-requests'||mode==='quotations');}

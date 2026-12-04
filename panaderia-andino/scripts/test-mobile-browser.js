@@ -117,7 +117,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     const page=await browser.newPage({viewport:{width:390,height:844}});
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
-    await page.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="platform-admin"><main style="max-width:100%;padding:12px;box-sizing:border-box"><h2 id="simpleModalTitle"></h2><form id="simpleForm"><div id="simpleModalFields"></div><button type="submit">Guardar</button></form></main></body></html>');
+    await page.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="platform-admin" style="margin:0"><div id="simpleModal" class="modal show business-wizard-modal" style="display:block;position:fixed"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content bakery-modal"><div class="modal-header"><h2 id="simpleModalTitle" class="modal-title"></h2></div><form id="simpleForm"><div class="modal-body" id="simpleModalFields"></div><div class="modal-footer"><button type="button">Cancelar</button><button type="submit">Guardar</button></div></form></div></div></div></body></html>');
     await page.evaluate(({body,submit})=>{
       const base=['dashboard','movements','invoices','products','sales','inventory','cash'];
       const modules=[...base,'customers','suppliers','purchases','recipes','production','reports','employees','users','branches','delivery','receivables'].map(key=>({module_key:key,title:key,active:true,implemented:true,commercial_mode:['branches','delivery','receivables'].includes(key)?'addon':'core',setup_price:key==='branches'?250000:150000,monthly_price:key==='branches'?40000:25000}));
@@ -147,6 +147,22 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     },{body,submit});
     await page.waitForFunction(()=>document.querySelector('#businessLicensePricingSummary')?.textContent.includes('Total mensual'));
     assert.equal(await page.locator('#simpleModalTitle').textContent(),'Crear negocio y contratar licencia');
+    for(const width of [320,360,390,430,575,767]){
+      await page.setViewportSize({width,height:844});
+      const metrics=await page.evaluate(()=>{
+        const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+        const dialog=rect('#simpleModal .modal-dialog'),first=rect('#simpleName');
+        const fields=['#businessInitialVersion','#businessIndustry','#simpleAddress','#simplePhone','#simpleEmail','#simpleRuc','#simpleOwner'].map(rect);
+        const body=document.querySelector('#simpleModalFields');
+        return {left:dialog.left,right:innerWidth-dialog.right,dialogWidth:dialog.width,bodyOverflow:body.scrollWidth-body.clientWidth,fields:fields.map(r=>({leftDiff:Math.abs(r.left-first.left),rightDiff:Math.abs(r.right-first.right)})),scrollable:body.scrollHeight>body.clientHeight};
+      });
+      assert(Math.abs(metrics.left-metrics.right)<=2,'Dialog must be centered: '+JSON.stringify(metrics));
+      assert(metrics.dialogWidth>=width-18,'Dialog must use available width: '+JSON.stringify(metrics));
+      assert(metrics.bodyOverflow<=2,'Business form must not overflow horizontally: '+JSON.stringify(metrics));
+      assert(metrics.fields.every(r=>r.leftDiff<=2&&r.rightDiff<=2),'All business inputs must align: '+JSON.stringify(metrics));
+      console.log('PASS business wizard alignment',width+'px',JSON.stringify(metrics));
+    }
+    await page.setViewportSize({width:390,height:844});
     assert.equal(await page.locator('#businessActivationMode').inputValue(),'pending');
     assert.equal(await page.locator('#businessCommercialConfirmed').isDisabled(),true);
     assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
