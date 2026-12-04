@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mattsystem-pwa-v55';
+const CACHE_NAME = 'mattsystem-pwa-v56';
 const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/business-expenses.js', '/business-improvements.js', '/operations-tools.js?v=2', '/manifest.webmanifest', '/icons/icon.svg?v=3'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
 
@@ -24,6 +24,9 @@ self.addEventListener('fetch', (event) => {
 
   // Las operaciones y datos siempre se consultan al servidor; nunca se guardan en caché.
   if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+
+  // Los documentos legales nunca deben caer en la página de inicio sin conexión.
+  if (/^\/legal(?:-(?:terminos|privacidad|cookies))?\.html$/.test(url.pathname)) return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

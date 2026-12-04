@@ -334,10 +334,11 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.match(await date.textContent(),/^\d{2}\/\d{2}\/\d{4}$/);
     assert.equal(await logout.isVisible(),false);
     await toggle.click();assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-expanded'),'true');
-    for(const [id,fragment] of [['accountTermsLink','terminos'],['accountPrivacyLink','privacidad']]){
+    for(const [id,fragment] of [['accountTermsLink','terminos'],['accountPrivacyLink','privacidad'],['accountCookiesLink','cookies']]){
       const link=page.locator('#'+id);
       assert.equal(await link.isVisible(),true);
-      assert.equal(await link.getAttribute('href'),'/legal.html#'+fragment);
+      assert.equal(await link.getAttribute('href'),'/legal-'+fragment+'.html');
+      assert.equal(await link.getAttribute('data-legal-document'),fragment);
       assert.equal(await link.getAttribute('target'),'_blank');
       assert.match(await link.getAttribute('rel'),/noopener/);
     }
@@ -439,13 +440,17 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
-  const legal=fs.readFileSync(path.join(__dirname,'..','legal.html'),'utf8');
+  const legalDocs=Object.fromEntries(['terminos','privacidad','cookies'].map(key=>['/legal-'+key+'.html',fs.readFileSync(path.join(__dirname,'..','legal-'+key+'.html'),'utf8')]));
+  const legalDialog=html.match(/<dialog id="mattsystemLegalDialog"[\s\S]*?<\/dialog>/)?.[0];
+  const legalTemplates=[...html.matchAll(/<template id="legal-template-[^"]+">[\s\S]*?<\/template>/g)].map(m=>m[0]).join('');
+  const legalScript=html.match(/<script id="mattsystem-legal-dialog-script">[\s\S]*?<\/script>/)?.[0];
+  assert(legalDialog&&legalTemplates&&legalScript);
   const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
   const noticeScript=html.match(/\(function initCookieNotice\(\)\{[\s\S]*?\n  \}\)\(\);/)?.[0];
   assert(gate&&noticeScript,'Missing legal notice markup or script');
-  const fixture='<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script></body></html>';
+  const fixture='<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script>'+legalDialog+legalTemplates+legalScript+'</body></html>';
   const context=await browser.newContext({viewport:{width:320,height:640}});
-  await context.route('https://legal.example.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:new URL(route.request().url()).pathname==='/legal.html'?legal:fixture}));
+  await context.route('https://legal.example.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:legalDocs[new URL(route.request().url()).pathname]||fixture}));
   const page=await context.newPage();
   await page.goto('https://legal.example.invalid/');
   assert.equal(await page.locator('#authCookieNotice').isVisible(),true);
@@ -459,9 +464,22 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const secondTab=await context.newPage();
   await secondTab.goto('https://legal.example.invalid/');
   assert.equal(await secondTab.locator('#authCookieNotice').isVisible(),false);
-  await page.goto('https://legal.example.invalid/legal.html#privacidad');
-  for(const section of ['terminos','privacidad','cookies'])assert.equal(await page.locator('section#'+section).count(),1);
-  assert.match(await page.locator('#cookies').textContent(),/mattsystem_cookie_notice_v1/);
+  const originalUrl=page.url();
+  for(const key of ['terminos','privacidad','cookies']){
+   await page.locator('.auth-legal-links [data-legal-document="'+key+'"]').click();
+   const modal=page.locator('#mattsystemLegalDialog');assert(await modal.isVisible());assert.equal(page.url(),originalUrl);assert.equal(context.pages().length,2);
+   assert.equal(await modal.locator('section#'+key).count(),1);
+   for(const other of ['terminos','privacidad','cookies'].filter(x=>x!==key))assert.equal(await modal.locator('section#'+other).count(),0);
+   assert(await modal.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
+   if(key==='cookies')assert.match(await modal.textContent(),/mattsystem_cookie_notice_v1/);
+   if(key==='privacidad')await page.keyboard.press('Escape');else await page.locator('#mattsystemLegalClose').click();
+   await modal.waitFor({state:'hidden'});assert.equal(await page.locator('#authCookieNotice').isVisible(),false);assert.equal(page.url(),originalUrl);
+  }
+  for(const key of ['terminos','privacidad','cookies']){
+   await page.goto('https://legal.example.invalid/legal-'+key+'.html');assert.equal(await page.locator('section#'+key).count(),1);
+   for(const other of ['terminos','privacidad','cookies'].filter(x=>x!==key))assert.equal(await page.locator('section#'+other).count(),0);
+   assert.equal(await page.locator('a[href*="app.bundle.html"]').count(),0);
+  }
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await page.evaluate(()=>{localStorage.removeItem('mattsystem_cookie_notice_v1');sessionStorage.removeItem('mattsystem_cookie_notice_v1');});
   await page.goto('https://legal.example.invalid/');
