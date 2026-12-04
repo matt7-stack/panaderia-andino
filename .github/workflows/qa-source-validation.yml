@@ -48,3 +48,6 @@ jobs:
       - name: Verify expense form retries and branch changes
         working-directory: panaderia-andino
         run: npm run test:browser
+      - name: Verify mobile readability across viewports
+        working-directory: panaderia-andino
+        run: node scripts/test-mobile-browser.js
