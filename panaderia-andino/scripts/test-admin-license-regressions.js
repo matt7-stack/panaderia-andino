@@ -71,7 +71,7 @@ function load(options = {}) {
     if (text.includes('FROM app_branches')) return [{id:'00000000-0000-4000-8000-000000000104',code:'MAIN',name:'Synthetic main',is_main:true,active:true,can_operate:true}];
     if (/FROM app_delivery_orders|FROM app_delivery_events|FROM app_customers|FROM app_products/.test(text)) return [];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
-    if (/^\s*SELECT id,business_id FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID}];
+    if (/^\s*SELECT id,business_id(?:,billing_cycle)? FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID,billing_cycle:options.billingCycle??null}];
     if (text.includes('SELECT target.id AS target_id')) {
       if(activation.license&&addonState&&license.modules.includes(addonState.module_key||'branches')){
         const guard=query.sql.match(/AND\s*\(\$(\d+)::boolean\s+OR\s+a\.status NOT IN \('suspended','cancelled'\)\)/i);
@@ -329,4 +329,15 @@ test('activating an addon for an inactive business returns an explicit conflict 
   assert.equal(response.body.code,'BUSINESS_INACTIVE');
   assert.match(response.body.error,/reactiv|desactiv/i);
   assert.equal(app.addonWrites.length,0);
+});
+
+test('explicit commercial billing cycle rejects incompatible renewal before writes', async () => {
+  for (const [billingCycle,wrongTerm,correctTerm] of [['monthly','year_1','monthly'],['annual','monthly','year_1'],['permanent','monthly','permanent']]) {
+    const app=load({billingCycle});
+    const bad=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:wrongTerm,amount:0});
+    assert.equal(bad.statusCode,409);
+    assert.equal(app.transactions.length,0);
+    const good=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:correctTerm,amount:0});
+    assert.equal(good.statusCode,200);
+  }
 });
