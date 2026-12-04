@@ -98,3 +98,98 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     console.log(JSON.stringify({ok:true,checks,environment:'local synthetic browser fixture, original application CSS'},null,2));
   } finally { await browser.close(); }
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+
+// Exercise the exact business form and submit handler from the released HTML.
+// Mock only the external API, never create a real business or license.
+(async () => {
+  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+  try {
+    const startMarker="} else if (mode === 'business') {";
+    const endMarker="} else if (mode === 'business-config') {";
+    const start=html.indexOf(startMarker),end=html.indexOf(endMarker,start+startMarker.length);
+    assert(start>=0&&end>start,'Business wizard source must be present');
+    const body=html.slice(start+startMarker.length,end);
+    const submitMarker="} else if (simpleModalMode === 'business') {";
+    const ss=html.indexOf(submitMarker),se=html.indexOf("} else if (simpleModalMode === 'category') {",ss);
+    assert(ss>=0&&se>ss,'Business submit handler must be present');
+    const submit=html.slice(ss+submitMarker.length,se);
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    const errors=[];
+    page.on('pageerror',e=>errors.push(e.message));
+    await page.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="platform-admin"><main style="max-width:100%;padding:12px;box-sizing:border-box"><h2 id="simpleModalTitle"></h2><form id="simpleForm"><div id="simpleModalFields"></div><button type="submit">Guardar</button></form></main></body></html>');
+    await page.evaluate(({body,submit})=>{
+      const base=['dashboard','movements','invoices','products','sales','inventory','cash'];
+      const modules=[...base,'customers','suppliers','purchases','recipes','production','reports','employees','users','branches','delivery','receivables'].map(key=>({module_key:key,title:key,active:true,implemented:true,commercial_mode:['branches','delivery','receivables'].includes(key)?'addon':'core',setup_price:key==='branches'?250000:150000,monthly_price:key==='branches'?40000:25000}));
+      const plans=[
+        {plan_key:'basic',display_name:'Básica',modules:base,setup_amount:1200000,monthly_amount:120000,configuration_amount:250000,module_prices:{}},
+        {plan_key:'professional',display_name:'Profesional',modules:[...base,'reports','employees','users'],setup_amount:1500000,monthly_amount:200000,configuration_amount:400000,module_prices:{}},
+        {plan_key:'enterprise',display_name:'Empresa',modules:modules.filter(m=>m.commercial_mode==='core').map(m=>m.module_key),setup_amount:2000000,monthly_amount:320000,configuration_amount:600000,module_prices:{}}
+      ];
+      window.qaCalls=[];window.qaNotices=[];
+      window.PanaderiaAuth={user:{isPlatformAdmin:true},api:async(path,opts)=>{
+        if(path==='/api/admin/price-catalog')return{plans,modules};
+        if(path==='/api/admin/module-catalog')return{modules};
+        if(path==='/api/admin/license-settings')return{settings:{trialEnabled:true,trialDays:7,deviceLimit:3}};
+        if(path==='/api/admin/releases')return{releases:[]};
+        if(path==='/api/admin/businesses'){const payload=JSON.parse(opts.body);window.qaCalls.push(payload);return payload.activationMode==='commercial'?{license:{id:'synthetic'}}:payload.activationMode==='trial'?{trialLicense:{trialDays:7}}:{};}
+        throw Error('Unexpected mock endpoint '+path);
+      }};
+      const $=selector=>document.querySelector(selector);
+      const setText=(selector,value)=>{$(selector).textContent=value;};
+      const notify=message=>window.qaNotices.push(message);
+      const simpleModalMode='business',fields=$('#simpleModalFields');
+      let unavailableModules=new Set();
+      new Function('fields','setText','notify','simpleModalMode','unavailableModules',body)(fields,setText,notify,simpleModalMode,unavailableModules);
+      const simpleModal={hide(){}},refreshCloudBusinesses=async()=>{};
+      const submitHandler=new Function('$','notify','simpleModal','refreshCloudBusinesses','name','return (async()=>{'+submit+'})();');
+      window.qaSubmit=()=>submitHandler($,notify,simpleModal,refreshCloudBusinesses,$('#simpleName').value);
+    },{body,submit});
+    await page.waitForFunction(()=>document.querySelector('#businessLicensePricingSummary')?.textContent.includes('Total mensual'));
+    assert.equal(await page.locator('#simpleModalTitle').textContent(),'Crear negocio y contratar licencia');
+    assert.equal(await page.locator('#businessActivationMode').inputValue(),'pending');
+    assert.equal(await page.locator('#businessCommercialConfirmed').isDisabled(),true);
+    assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
+    await page.locator('#simpleName').fill('Synthetic QA');
+    await page.locator('#businessActivationMode').selectOption('commercial');
+    await page.locator('[data-business-core-extra="reports"]').check();
+    await page.locator('[data-business-addon="branches"]').check();
+    let totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
+    assert.equal(totals.initial,1600000);
+    assert.equal(totals.monthly,185000);
+    assert.equal(await page.locator('#businessCommercialConfirmed').isVisible(),true);
+    await page.evaluate(()=>window.qaSubmit());
+    assert.equal(await page.evaluate(()=>window.qaCalls.length),0,'Must require confirmation');
+    await page.locator('#businessCommercialConfirmed').check();
+    await page.evaluate(()=>window.qaSubmit());
+    let payload=await page.evaluate(()=>window.qaCalls.at(-1));
+    assert.equal(payload.activationMode,'commercial');assert.equal(payload.commercialConfirmed,true);
+    assert.deepEqual(payload.additionalCoreModules,['reports']);assert.deepEqual(payload.additionalModules,['branches']);
+    await page.locator('#businessCommercialDuration').selectOption('year_1');
+    assert.equal(await page.locator('#businessCommercialConfirmed').isChecked(),false);
+    await page.locator('#businessCommercialConfirmed').check();
+    await page.evaluate(()=>window.qaSubmit());
+    assert.equal(await page.evaluate(()=>window.qaCalls.at(-1).commercialDuration),'year_1');
+    await page.locator('#businessActivationMode').selectOption('trial');
+    assert.equal(await page.locator('#businessActivateTrial').isVisible(),true);
+    assert.equal(await page.locator('[data-business-addon="branches"]').isDisabled(),true);
+    assert.equal(await page.locator('[data-business-addon="branches"]').isChecked(),false);
+    totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
+    assert.equal(totals.initial,0);assert.equal(totals.monthly,0);
+    await page.locator('#businessActivateTrial').check();
+    await page.evaluate(()=>window.qaSubmit());
+    payload=await page.evaluate(()=>window.qaCalls.at(-1));
+    assert.equal(payload.activationMode,'trial');assert.equal(payload.activateTrial,true);assert.equal(payload.trialOptInConfirmed,true);
+    await page.locator('#businessActivationMode').selectOption('pending');
+    await page.locator('[data-business-addon="receivables"]').check();
+    await page.evaluate(()=>window.qaSubmit());
+    payload=await page.evaluate(()=>window.qaCalls.at(-1));
+    assert.equal(payload.activationMode,'pending');assert.equal(payload.activateTrial,false);
+    assert.deepEqual(payload.additionalModules,['receivables']);
+    await page.locator('#businessLicensePlan').selectOption('enterprise');
+    assert.equal(await page.locator('[data-business-core-extra]').count(),0);
+    assert.equal(await page.locator('[data-business-addon="receivables"]').isChecked(),true);
+    assert.deepEqual(errors,[],'No browser errors when exercising business wizard');
+    console.log('PASS exact released business wizard: pending, paid monthly and annual, free trial, additional modules, catalog calculation, validation and submit payload');
+  }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});
