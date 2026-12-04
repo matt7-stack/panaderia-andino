@@ -694,7 +694,7 @@ module.exports = async function handler(req, res) {
       const licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
       const rows=await sql`SELECT l.license_code,l.system_name,l.plan,l.configuration_plan,
         CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,
-        l.sold_at::text AS sold_at,l.created_at,COALESCE(l.expires_at,CASE WHEN l.is_trial=TRUE AND l.trial_started_at IS NOT NULL THEN (l.trial_started_at::date+GREATEST(COALESCE(l.trial_days,0),1))::date WHEN l.monthly_amount>0 THEN (COALESCE(l.sold_at::date,l.created_at::date)+INTERVAL '1 month')::date ELSE NULL END)::text AS expires_at,COALESCE(l.sold_at::date,l.trial_started_at::date,l.created_at::date)::text AS license_start_date,l.setup_amount,l.configuration_amount,l.monthly_amount,l.billing_day,
+        l.sold_at::text AS sold_at,l.created_at,COALESCE(l.expires_at,CASE WHEN l.is_trial=TRUE AND l.trial_started_at IS NOT NULL THEN (l.trial_started_at::date+GREATEST(COALESCE(l.trial_days,0),1))::date WHEN l.billing_cycle IS DISTINCT FROM 'permanent' AND l.monthly_amount>0 THEN (COALESCE(l.sold_at::date,l.created_at::date)+INTERVAL '1 month')::date ELSE NULL END)::text AS expires_at,COALESCE(l.sold_at::date,l.trial_started_at::date,l.created_at::date)::text AS license_start_date,l.setup_amount,l.configuration_amount,l.monthly_amount,l.annual_amount,l.billing_cycle,l.billing_day,
         l.contract_reference,l.is_trial,l.trial_started_at,l.trial_days,l.device_limit,l.user_limit,l.modules,
         EXISTS(SELECT 1 FROM app_support_tickets t WHERE t.business_id=l.business_id AND t.subject='Solicitud de activación de licencia' AND t.status IN ('open','in_progress')) AS activation_requested
         FROM app_licenses l
@@ -1183,8 +1183,10 @@ module.exports = async function handler(req, res) {
             return send(res,400,{error:'Elegí una duración válida. Los días personalizados deben estar entre 1 y 3650.'});
           if(input.action==='renew'&&(!Number.isFinite(amount)||amount<0))
             return send(res,400,{error:'Ingresá un importe igual o mayor que cero.'});
-          const current=await sql`SELECT id,business_id FROM app_licenses WHERE id=${id} LIMIT 1`;
+          const current=await sql`SELECT id,business_id,billing_cycle FROM app_licenses WHERE id=${id} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'Licencia no encontrada.'});
+          const cycle=current[0].billing_cycle,requiredTerm={monthly:'monthly',annual:'year_1',permanent:'permanent'}[cycle];
+          if(changesDuration&&requiredTerm&&durationType!==requiredTerm)return send(res,409,{error:'La renovación debe conservar la modalidad comercial contratada. Para cambiarla, revisá primero las condiciones de la licencia.'});
           // Serialize activations for this business. The second statement reads
           // after the lock and commits entitlements, payment and audit together.
           const [,rows]=await sql.transaction([
@@ -1229,7 +1231,7 @@ module.exports = async function handler(req, res) {
               RETURNING a.module_key
             ), payment AS (
               INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by)
-              SELECT id,${amount},'monthly',CURRENT_DATE,expires_at,
+              SELECT id,${amount},CASE WHEN billing_cycle='annual' THEN 'extra' WHEN billing_cycle='permanent' THEN 'setup' ELSE 'monthly' END,CURRENT_DATE,expires_at,
                 CASE WHEN ${input.action==='activate'}::boolean THEN 'Activación de licencia' ELSE 'Renovación de licencia' END,
                 CASE WHEN ${input.action==='activate'}::boolean THEN 'Pago registrado al activar la licencia.' ELSE 'Pago registrado al renovar la licencia.' END,${admin.id}
               FROM renewed WHERE ${input.action==='renew'}::boolean AND ${amount}>0 RETURNING id
@@ -1885,7 +1887,7 @@ module.exports = async function handler(req, res) {
         return send(res,200,{config:rows[0],modules:catalog,addons});
       }
       if(req.method==='PUT'){
-        const input=body(req),businessId=String(input.businessId||''),industry=String(input.industry||''),mode=String(input.configMode||''),modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
+        const input=body(req),businessId=String(input.businessId||''),industry='comercios_generales',mode=String(input.configMode||'template'),modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!/^[0-9a-f-]{36}$/i.test(businessId)||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!modules.length||modules.length>50)return send(res,400,{error:'La configuración del negocio no es válida.'});
         const valid=await sql`SELECT module_key,active FROM app_module_catalog WHERE implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
@@ -1900,7 +1902,7 @@ module.exports = async function handler(req, res) {
         if(!business.length)return send(res,404,{error:'No se encontró el negocio.'});
         const rows=await sql`INSERT INTO app_business_config(business_id,industry_key,config_mode,modules,created_by,updated_by)
           VALUES(${businessId},${industry},${mode},${JSON.stringify(modules)}::jsonb,${admin.id},${admin.id})
-          ON CONFLICT(business_id) DO UPDATE SET industry_key=EXCLUDED.industry_key,config_mode=EXCLUDED.config_mode,modules=EXCLUDED.modules,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+          ON CONFLICT(business_id) DO UPDATE SET config_mode=EXCLUDED.config_mode,modules=EXCLUDED.modules,updated_by=EXCLUDED.updated_by,updated_at=NOW()
           RETURNING business_id,industry_key,config_mode,modules,updated_at`;
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'business.modules_updated','business',${businessId},${JSON.stringify({industry,mode,modules})}::jsonb)`;
         return send(res,200,{config:rows[0]});
@@ -1930,7 +1932,7 @@ module.exports = async function handler(req, res) {
         return send(res,200,{items:rows,summary});
       }
       if(req.method==='POST'||req.method==='PATCH'){
-        const input=body(req),id=String(input.id||''),prospectName=clean(input.prospectName,120),businessName=clean(input.businessName,160),email=clean(input.email,254),phone=clean(input.phone,50),industry=clean(input.industry,80),source=clean(input.source,80),stage=String(input.stage||'new'),estimatedValue=Number(input.estimatedValue||0),estimatedMonthlyAmount=input.estimatedMonthlyAmount==null||input.estimatedMonthlyAmount===''?null:Number(input.estimatedMonthlyAmount),expectedCloseDate=input.expectedCloseDate?String(input.expectedCloseDate):null,nextFollowUpAt=input.nextFollowUpAt?String(input.nextFollowUpAt):null,notes=clean(input.notes,4000);
+        const input=body(req),id=String(input.id||''),prospectName=clean(input.prospectName,120),businessName=clean(input.businessName,160),email=clean(input.email,254),phone=clean(input.phone,50),industry=clean('',80),source=clean(input.source,80),stage=String(input.stage||'new'),estimatedValue=Number(input.estimatedValue||0),estimatedMonthlyAmount=input.estimatedMonthlyAmount==null||input.estimatedMonthlyAmount===''?null:Number(input.estimatedMonthlyAmount),expectedCloseDate=input.expectedCloseDate?String(input.expectedCloseDate):null,nextFollowUpAt=input.nextFollowUpAt?String(input.nextFollowUpAt):null,notes=clean(input.notes,4000);
         if((req.method==='PATCH'&&!/^[0-9a-f-]{36}$/i.test(id))||!prospectName||!stages.includes(stage)||!Number.isFinite(estimatedValue)||estimatedValue<0||estimatedValue>1000000000000)return send(res,400,{error:'Revisá el nombre, etapa e importe estimado del prospecto.'});
         if(estimatedMonthlyAmount!==null&&(!Number.isFinite(estimatedMonthlyAmount)||estimatedMonthlyAmount<0||estimatedMonthlyAmount>1000000000000))return send(res,400,{error:'Revisá el importe de la mensualidad estimada.'});
         const monthlyValue=estimatedMonthlyAmount===null?null:Math.round(estimatedMonthlyAmount);
@@ -1939,7 +1941,7 @@ module.exports = async function handler(req, res) {
         if(nextFollowUpAt&&!Number.isFinite(Date.parse(nextFollowUpAt)))return send(res,400,{error:'Fecha de seguimiento no válida.'});
         const rows=req.method==='POST'
           ? await sql`INSERT INTO app_sales_pipeline(prospect_name,business_name,email,phone,industry,source,stage,estimated_value,estimated_monthly_amount,expected_close_date,next_follow_up_at,notes,created_by,updated_by) VALUES(${prospectName},${businessName},${email},${phone},${industry},${source},${stage},${Math.round(estimatedValue)},${monthlyValue},${expectedCloseDate},${nextFollowUpAt},${notes},${admin.id},${admin.id}) RETURNING id,prospect_name,business_name,email,phone,industry,source,stage,estimated_value,estimated_monthly_amount,expected_close_date,next_follow_up_at,notes,created_at,updated_at`
-          : await sql`UPDATE app_sales_pipeline SET prospect_name=${prospectName},business_name=${businessName},email=${email},phone=${phone},industry=${industry},source=${source},stage=${stage},estimated_value=${Math.round(estimatedValue)},estimated_monthly_amount=CASE WHEN ${Object.hasOwn(input,'estimatedMonthlyAmount')}::boolean THEN ${monthlyValue}::numeric ELSE estimated_monthly_amount END,expected_close_date=${expectedCloseDate},next_follow_up_at=${nextFollowUpAt},notes=${notes},updated_by=${admin.id},updated_at=NOW() WHERE id=${id} RETURNING id,prospect_name,business_name,email,phone,industry,source,stage,estimated_value,estimated_monthly_amount,expected_close_date,next_follow_up_at,notes,created_at,updated_at`;
+          : await sql`UPDATE app_sales_pipeline SET prospect_name=${prospectName},business_name=${businessName},email=${email},phone=${phone},source=${source},stage=${stage},estimated_value=${Math.round(estimatedValue)},estimated_monthly_amount=CASE WHEN ${Object.hasOwn(input,'estimatedMonthlyAmount')}::boolean THEN ${monthlyValue}::numeric ELSE estimated_monthly_amount END,expected_close_date=${expectedCloseDate},next_follow_up_at=${nextFollowUpAt},notes=${notes},updated_by=${admin.id},updated_at=NOW() WHERE id=${id} RETURNING id,prospect_name,business_name,email,phone,industry,source,stage,estimated_value,estimated_monthly_amount,expected_close_date,next_follow_up_at,notes,created_at,updated_at`;
         if(!rows.length)return send(res,404,{error:'No se encontró el prospecto.'});
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(NULL,${admin.id},${req.method==='POST'?'commercial.pipeline_created':'commercial.pipeline_updated'},'sales_pipeline',${rows[0].id},${JSON.stringify({prospectName,stage})}::jsonb)`;
         return send(res,req.method==='POST'?201:200,{item:rows[0]});
@@ -1955,10 +1957,10 @@ module.exports = async function handler(req, res) {
       }
       if(req.method==='POST'){
         const input=body(req),prospectName=String(input.prospectName||'').trim().slice(0,120),prospectEmail=String(input.prospectEmail||'').trim().slice(0,254);
-        const industry=String(input.industry||''),mode=String(input.configMode||''),plan=String(input.planType||'monthly'),licensePlanKey=String(input.licensePlanKey||'professional');
+        const industry='comercios_generales',mode=String(input.configMode||'template'),plan=String(input.planType||'monthly'),licensePlanKey=String(input.licensePlanKey||'professional');
         const modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
-        if(!prospectName||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!['monthly','annual','permanent'].includes(plan)||!['basic','professional','enterprise'].includes(licensePlanKey)||!modules.length||modules.length>50)return send(res,400,{error:'Completá el prospecto, tipo de licencia, rubro, modalidad y módulos.'});
+        if(!prospectName||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!['monthly','annual','permanent'].includes(plan)||!['basic','professional','enterprise'].includes(licensePlanKey)||(input.moduleExpansion===true&&!modules.length)||modules.length>50)return send(res,400,{error:'Completá el prospecto, tipo de licencia y modalidad. Las ampliaciones requieren módulos.'});
         if(prospectEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prospectEmail))return send(res,400,{error:'Correo electrónico no válido.'});
         const catalog=await sql`SELECT module_key,title,monthly_price,setup_price,commercial_mode FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
         if(catalog.length!==modules.length)return send(res,400,{error:'La cotización contiene módulos no disponibles o todavía no implementados.'});
@@ -1970,7 +1972,7 @@ module.exports = async function handler(req, res) {
         const moduleExpansion=input.moduleExpansion===true,manualPricing=input.manualPricing===true;
         if(!moduleExpansion&&modules.some(key=>planModules.includes(key)))return send(res,400,{error:'No se puede cobrar un módulo que ya está incluido en el plan. Quitalo de los complementos de la cotización.'});
         const addonKeys=catalog.filter(item=>item.commercial_mode==='addon').map(item=>item.module_key);
-        if(!manualPricing&&!moduleExpansion&&modules.some(key=>!planModules.includes(key)&&!addonKeys.includes(key)))return send(res,400,{error:'La cotización contiene módulos que no están incluidos en el plan ni disponibles como complementos.'});
+        if(!manualPricing&&!moduleExpansion&&modules.some(key=>!planModules.includes(key)&&!catalog.some(item=>item.module_key===key&&['core','addon'].includes(item.commercial_mode))))return send(res,400,{error:'La cotización contiene módulos que no están incluidos en el plan ni disponibles como complementos.'});
         if(moduleExpansion&&(!input.businessId||!['monthly','annual'].includes(plan)))return send(res,400,{error:'La ampliación de módulos requiere un negocio y una modalidad mensual o anual.'});
         const reusableInMattsystem=input.reusableInMattsystem===true;
         const reuseConsentNotes=String(input.reuseConsentNotes||'').trim().slice(0,1000);
@@ -2003,7 +2005,7 @@ module.exports = async function handler(req, res) {
         const serviceSetup=serviceItems.reduce((n,item)=>n+item.setup,0),serviceMonthly=serviceItems.reduce((n,item)=>n+item.monthly,0);
         const grossMonthly=(moduleExpansion?0:licenseMonthly)+moduleMonthly+serviceMonthly,grossSetup=(moduleExpansion?0:licenseSetup)+moduleSetup+serviceSetup;
         const monthly=grossMonthly,setup=Math.round(grossSetup*(1-reuseDiscountPercent/100));
-        const annual=monthly*12*(1-Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0)/100);
+        const annual=Math.round(monthly*12*(1-Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0)/100));
         if(moduleExpansion&&moduleMonthly<=0&&moduleSetup<=0)return send(res,409,{error:'Configurá un precio mensual o de instalación para este módulo en el plan seleccionado.'});
         const oneTime=plan==='permanent'?licensePermanent+moduleSetup+serviceSetup:setup;
         if(plan==='permanent'&&licensePermanent<=0)return send(res,409,{error:'Definí un precio mayor que cero para la licencia permanente antes de crear la cotización.'});
@@ -2250,7 +2252,7 @@ module.exports = async function handler(req, res) {
           (SELECT COALESCE(json_agg(a.module_key) FILTER (WHERE a.status='pending' AND a.contracted=FALSE),'[]'::json) FROM app_business_addons a WHERE a.business_id=b.id) AS pending_addon_modules,
           (SELECT r.version FROM app_business_versions bv JOIN app_releases r ON r.id=bv.installed_release_id WHERE bv.business_id=b.id LIMIT 1) AS installed_version,
           (SELECT r.version FROM app_business_versions bv JOIN app_releases r ON r.id=bv.target_release_id WHERE bv.business_id=b.id LIMIT 1) AS target_version,
-          (SELECT CASE WHEN l.is_trial THEN 'trial' WHEN l.monthly_amount>0 THEN 'monthly' WHEN l.expires_at IS NULL THEN 'permanent' ELSE 'fixed_term' END FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_mode,
+          (SELECT CASE WHEN l.is_trial THEN 'trial' WHEN l.billing_cycle IS NOT NULL THEN l.billing_cycle WHEN l.monthly_amount>0 THEN 'monthly' WHEN l.expires_at IS NULL THEN 'permanent' ELSE 'fixed_term' END FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_mode,
           (SELECT l.status FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_status,
           (SELECT l.plan FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_plan_key,
           (SELECT l.expires_at FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_expires_at,
@@ -2273,10 +2275,10 @@ module.exports = async function handler(req, res) {
       if(req.method==='POST'){
         const input=body(req); const name=String(input.name||'').trim().slice(0,120);
         const slug=String(input.slug||name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
-        const industry=String(input.industry||'comercios_generales'),configMode=String(input.configMode||'template');
+        const industry='comercios_generales',configMode=String(input.configMode||'template');
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!name||!slug) return send(res,400,{error:'Ingresá el nombre del negocio.'});
-        if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná un rubro y una modalidad de configuración válidos.'});
+        if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná una modalidad de configuración válida.'});
         if(input.activateTrial===true&&input.trialOptInConfirmed!==true)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente que querés iniciar la prueba gratuita.'});
         const activateTrial=input.activateTrial===true && input.trialOptInConfirmed===true;
         const activationMode=String(input.activationMode||((input.activateTrial===true)?'trial':'pending'));
@@ -2286,7 +2288,8 @@ module.exports = async function handler(req, res) {
         if(activationMode==='commercial'&&input.commercialConfirmed!==true)return send(res,400,{code:'COMMERCIAL_CONFIRMATION_REQUIRED',error:'Confirmá el plan, los módulos y los importes de la licencia comercial.'});
         const activateCommercial=activationMode==='commercial';
         const commercialDuration=String(input.commercialDuration||'monthly');
-        if(activateCommercial&&!['monthly','year_1'].includes(commercialDuration))return send(res,400,{error:'La duración comercial debe ser mensual o anual.'});
+        if(activateCommercial&&!['monthly','year_1','permanent'].includes(commercialDuration))return send(res,400,{error:'Elegí suscripción mensual, anual o licencia permanente.'});
+        const billingCycle=commercialDuration==='year_1'?'annual':commercialDuration==='permanent'?'permanent':'monthly';
         const trialSettingsRows=activateTrial?await sql`SELECT trial_enabled,trial_days,device_limit FROM app_license_settings WHERE setting_key='default' LIMIT 1`:[];
         const trialSettings=trialSettingsRows[0]||{trial_enabled:true,trial_days:7,device_limit:3};
         if(activateTrial&&trialSettings.trial_enabled!==true)return send(res,409,{code:'TRIAL_DISABLED',error:'Las pruebas gratuitas están deshabilitadas en la configuración global.'});
@@ -2294,7 +2297,7 @@ module.exports = async function handler(req, res) {
         const trialPlanKey=String(input.trialPlanKey||licensePlanKey);
         if(!['basic','professional','enterprise'].includes(licensePlanKey)||!['basic','professional','enterprise'].includes(trialPlanKey))return send(res,400,{error:'Seleccioná un tipo de licencia válido.'});
         if(activateTrial&&trialPlanKey!==licensePlanKey)return send(res,400,{error:'El plan de prueba debe coincidir con el tipo de licencia seleccionado.'});
-        const planRows=await sql`SELECT plan_key,modules,setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,module_prices FROM app_license_plan_settings WHERE plan_key=${licensePlanKey} LIMIT 1`;
+        const planRows=await sql`SELECT plan_key,modules,setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,module_prices,annual_discount_percent,permanent_price FROM app_license_plan_settings WHERE plan_key=${licensePlanKey} LIMIT 1`;
         if(!planRows.length)return send(res,409,{error:'No encontramos la configuración comercial del plan seleccionado.'});
         const planModules=[...new Set((Array.isArray(planRows[0].modules)?planRows[0].modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const validModules=await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(planModules)}::jsonb))`;
@@ -2312,9 +2315,15 @@ module.exports = async function handler(req, res) {
         const moduleOverrides=planRows[0].module_prices&&typeof planRows[0].module_prices==='object'?planRows[0].module_prices:{};
         const moduleCharge=(row,kind)=>{const override=moduleOverrides[row.module_key]||{};return Number(override[kind]??row[kind==='setup'?'setup_price':'monthly_price']??0);};
         const extraRows=[...coreRows,...addonRows];
-        const planSetup=Number(planRows[0].setup_amount||0)+extraRows.reduce((sum,row)=>sum+moduleCharge(row,'setup'),0);
-        const planMonthly=Number(planRows[0].monthly_amount||0)+extraRows.reduce((sum,row)=>sum+moduleCharge(row,'monthly'),0);
-        if(![planSetup,planMonthly].every(value=>Number.isFinite(value)&&value>=0&&value<=1000000000))return send(res,409,{error:'El catálogo comercial tiene importes inválidos.'});
+        const baseSetup=Number(billingCycle==='permanent'&&activateCommercial?planRows[0].permanent_price:planRows[0].setup_amount);
+        const baseMonthly=billingCycle==='permanent'&&activateCommercial?0:Number(planRows[0].monthly_amount||0);
+        const discount=Number(planRows[0].annual_discount_percent??0);
+        const extraSetup=extraRows.reduce((sum,row)=>sum+moduleCharge(row,'setup'),0),extraMonthly=extraRows.reduce((sum,row)=>sum+moduleCharge(row,'monthly'),0);
+        const rate=baseMonthly+extraMonthly,planSetup=baseSetup+extraSetup;
+        const planMonthly=activateCommercial&&billingCycle==='annual'?0:rate;
+        const planAnnual=activateCommercial&&billingCycle==='annual'?Math.round(rate*12*(1-discount/100)):0;
+        if(![baseSetup,baseMonthly,extraSetup,extraMonthly,planSetup,planMonthly,planAnnual].every(value=>Number.isFinite(value)&&value>=0&&value<=1000000000)||!Number.isFinite(discount)||discount<0||discount>100||extraRows.some(row=>['setup','monthly'].some(kind=>!Number.isFinite(moduleCharge(row,kind))||moduleCharge(row,kind)<0)))return send(res,409,{error:'El catálogo comercial tiene importes inválidos.'});
+        if(activateCommercial&&billingCycle==='permanent'&&baseSetup<=0)return send(res,409,{error:'Configurá el precio de la licencia permanente antes de contratar.'});
         if(licensedModules.some(key=>['sales','inventory','purchases','recipes','production'].includes(key))&&!licensedModules.includes('products'))return send(res,400,{error:'Para contratar esos módulos también se necesita Productos y costos.'});
         if(licensedModules.includes('users')&&!licensedModules.includes('employees'))return send(res,400,{error:'Usuarios y permisos requiere Empleados y pagos.'});
         const includeConfiguration=input.includeConfiguration===true&&!activateTrial;
@@ -2345,14 +2354,15 @@ module.exports = async function handler(req, res) {
         const requestedTrialDays=Number(trialSettings.trial_days||7);
         if(quotationId&&!/^[0-9a-f-]{36}$/i.test(quotationId))return send(res,400,{error:'Referencia de cotización no válida.'});
         if(quotationId){
-          const quote=await sql`SELECT id,status,prospect_name,prospect_email,industry_key,config_mode,modules,price_breakdown FROM app_quotations WHERE id=${quotationId} AND business_id IS NULL AND status IN ('draft','sent','accepted') LIMIT 1`;
+          const quote=await sql`SELECT id,status,prospect_name,prospect_email,industry_key,config_mode,modules,price_breakdown,plan_type,setup_amount,monthly_amount,annual_amount FROM app_quotations WHERE id=${quotationId} AND business_id IS NULL AND status IN ('draft','sent','accepted') LIMIT 1`;
           if(!quote.length)return send(res,404,{error:'No se encontró una cotización abierta para vincular.'});
           if(activateCommercial&&quote[0].status!=='accepted')return send(res,409,{error:'La cotización vinculada debe estar aceptada antes de activar la licencia. Podés crearla sin vincular esa cotización.'});
           const quoteModules=Array.isArray(quote[0].modules)?quote[0].modules:[];
-          const quoteCoreModules=quoteModules.filter(key=>selectedModules.includes(key)||requestedCoreModules.includes(key)).sort();
-          const quoteAddonModules=quoteModules.filter(key=>requestedAddons.includes(key)).sort();
+          const expectedExtras=[...requestedCoreModules,...requestedAddons].sort();
+          const quotedExtras=quoteModules.filter(key=>!selectedModules.includes(key)).sort();
           const quotedConfiguration=Array.isArray(quote[0].price_breakdown?.services)?quote[0].price_breakdown.services.filter(item=>item.key==='configuration').reduce((sum,item)=>sum+Number(item.setup||0),0):0;
-          if(quote[0].prospect_name!==name||quote[0].prospect_email!==String(input.email||'').trim()||quote[0].industry_key!==industry||quote[0].config_mode!==configMode||quoteModules.length!==selectedModules.length+requestedCoreModules.length+requestedAddons.length||JSON.stringify(quoteCoreModules)!==JSON.stringify([...selectedModules,...requestedCoreModules].sort())||JSON.stringify(quoteAddonModules)!==JSON.stringify([...requestedAddons].sort())||quotedConfiguration!==configurationAmount)return send(res,409,{error:'La cotización no coincide con el nombre, rubro, licencia, complementos o configuración inicial actuales. Generá una cotización nueva.'});
+          if(quote[0].prospect_name!==name||quote[0].prospect_email!==String(input.email||'').trim()||quote[0].price_breakdown?.licensePlanKey!==licensePlanKey||JSON.stringify(quotedExtras)!==JSON.stringify(expectedExtras)||quotedConfiguration!==configurationAmount)return send(res,409,{error:'La cotización no coincide con el nombre, licencia, complementos o configuración inicial actuales. Generá una cotización nueva.'});
+          if(activateCommercial&&(quote[0].plan_type!==billingCycle||Number(quote[0].setup_amount)!==planSetup+configurationAmount||Number(quote[0].annual_amount)!==planAnnual||Number(quote[0].monthly_amount)!==planMonthly))return send(res,409,{error:'La cotización aceptada no coincide con la modalidad y los importes actuales del catálogo.'});
         }
         const id=crypto.randomUUID();
         const trialCode='TRIAL-'+id.replace(/-/g,'').slice(0,16).toUpperCase();
@@ -2391,12 +2401,12 @@ module.exports = async function handler(req, res) {
           WHERE ${activateTrial}::boolean=TRUE AND trial_settings.enabled=TRUE
           RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,trial_days,device_limit,modules
         ), commercial_created AS (
-          INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,billing_day,user_limit,device_limit,created_by,is_trial,modules)
+          INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_day,user_limit,device_limit,created_by,is_trial,modules)
           SELECT id,${newLicenseCode},${licenseSystem},${licensePlanKey},'active',CURRENT_DATE,
-            CASE WHEN ${commercialDuration}='year_1' THEN (CURRENT_DATE+INTERVAL '1 year')::date ELSE (CURRENT_DATE+INTERVAL '1 month')::date END,
-            ${planSetup},${configurationPlan},${configurationAmount},${planMonthly},1,${planUserLimit},${licenseDeviceLimit},${admin.id},FALSE,${JSON.stringify(licensedModules)}::jsonb
+            CASE WHEN ${commercialDuration}='permanent' THEN NULL WHEN ${commercialDuration}='year_1' THEN (CURRENT_DATE+INTERVAL '1 year')::date ELSE (CURRENT_DATE+INTERVAL '1 month')::date END,
+            ${planSetup},${configurationPlan},${configurationAmount},${planMonthly},${planAnnual},${billingCycle},1,${planUserLimit},${licenseDeviceLimit},${admin.id},FALSE,${JSON.stringify(licensedModules)}::jsonb
           FROM created WHERE ${activateCommercial}::boolean=TRUE
-          RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,monthly_amount,setup_amount,configuration_amount,modules
+          RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,monthly_amount,annual_amount,billing_cycle,setup_amount,configuration_amount,modules
         ), modules_activated AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,updated_by,updated_at)
           SELECT commercial_created.business_id,extras.module_key,TRUE,TRUE,'active',NOW(),NOW(),${admin.id},NOW()
@@ -2408,7 +2418,7 @@ module.exports = async function handler(req, res) {
         ), commercial_audit AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
           SELECT business_id,${admin.id},'license.created','license',id::text,
-            jsonb_build_object('source','business_wizard','plan',plan,'status',status,'modules',modules,'setupAmount',setup_amount,'configurationAmount',configuration_amount,'monthlyAmount',monthly_amount)
+            jsonb_build_object('source','business_wizard','plan',plan,'status',status,'modules',modules,'setupAmount',setup_amount,'configurationAmount',configuration_amount,'monthlyAmount',monthly_amount,'annualAmount',annual_amount,'billingCycle',billing_cycle)
           FROM commercial_created RETURNING id
         ), modules_pending AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,deactivated_at,updated_by,updated_at)
@@ -4028,7 +4038,7 @@ module.exports = async function handler(req, res) {
           await sql`INSERT INTO app_business_versions(business_id,installed_release_id,target_release_id,updated_by)
             SELECT b.id,bv.installed_release_id,${rows[0].id},${admin.id}
             FROM businesses b JOIN app_business_versions bv ON bv.business_id=b.id
-            WHERE EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND l.status='active' AND l.is_trial=FALSE AND l.monthly_amount>0)
+            WHERE EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND l.status='active' AND l.is_trial=FALSE AND (l.billing_cycle IN ('monthly','annual') OR (l.billing_cycle IS NULL AND l.monthly_amount>0)))
             ON CONFLICT(business_id) DO UPDATE SET target_release_id=EXCLUDED.target_release_id,updated_at=NOW(),updated_by=EXCLUDED.updated_by`;
         }
         await sql`INSERT INTO app_audit_logs(actor_user_id,action,entity_type,entity_id,details)
@@ -4059,7 +4069,7 @@ module.exports = async function handler(req, res) {
         if(publish){
           await sql`INSERT INTO app_business_versions(business_id,installed_release_id,target_release_id,updated_by)
             SELECT b.id,bv.installed_release_id,${id},${admin.id} FROM businesses b JOIN app_business_versions bv ON bv.business_id=b.id
-            WHERE EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND l.status='active' AND l.is_trial=FALSE AND l.monthly_amount>0)
+            WHERE EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND l.status='active' AND l.is_trial=FALSE AND (l.billing_cycle IN ('monthly','annual') OR (l.billing_cycle IS NULL AND l.monthly_amount>0)))
             ON CONFLICT(business_id) DO UPDATE SET target_release_id=EXCLUDED.target_release_id,updated_at=NOW(),updated_by=EXCLUDED.updated_by`;
         }
         return send(res,200,{release:rows[0]});
@@ -4073,7 +4083,7 @@ module.exports = async function handler(req, res) {
         const rows=await sql`SELECT b.id AS business_id,b.name,b.active,
           installed.version AS installed_version,installed.id AS installed_release_id,
           target.version AS target_version,target.id AS target_release_id,target.delivery_ready AS target_delivery_ready,
-          CASE WHEN lic.status IS NULL THEN 'missing' WHEN lic.is_trial THEN 'trial' WHEN lic.monthly_amount>0 THEN 'monthly' ELSE 'permanent' END AS license_mode,
+          CASE WHEN lic.status IS NULL THEN 'missing' WHEN lic.is_trial THEN 'trial' WHEN lic.billing_cycle IS NOT NULL THEN lic.billing_cycle WHEN lic.monthly_amount>0 THEN 'monthly' WHEN lic.expires_at IS NULL THEN 'permanent' ELSE 'fixed_term' END AS license_mode,
           COALESCE(lic.status,'missing') AS license_status,
           COALESCE((SELECT json_agg(json_build_object('release_id',v.release_id,'version',v.version))
             FROM (SELECT h.to_release_id AS release_id,tr.version FROM app_business_version_history h JOIN app_releases tr ON tr.id=h.to_release_id WHERE h.business_id=b.id
@@ -4082,7 +4092,7 @@ module.exports = async function handler(req, res) {
           FROM businesses b LEFT JOIN app_business_versions bv ON bv.business_id=b.id
           LEFT JOIN app_releases installed ON installed.id=bv.installed_release_id
           LEFT JOIN app_releases target ON target.id=bv.target_release_id
-          LEFT JOIN LATERAL(SELECT l.status,l.is_trial,l.monthly_amount,l.expires_at FROM app_licenses l WHERE l.business_id=b.id
+          LEFT JOIN LATERAL(SELECT l.status,l.is_trial,l.monthly_amount,l.expires_at,l.billing_cycle FROM app_licenses l WHERE l.business_id=b.id
             ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) lic ON TRUE
           WHERE NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)
           ORDER BY b.name`;
@@ -4093,8 +4103,8 @@ module.exports = async function handler(req, res) {
         if(action==='rollback'){
           const businessId=String(input.businessId||'');
           if(!/^[0-9a-f-]{36}$/i.test(businessId)||!/^[0-9a-f-]{36}$/i.test(releaseId))return send(res,400,{error:'Negocio o versión de respaldo inválidos.'});
-          const lic=await sql`SELECT status,is_trial,monthly_amount FROM app_licenses WHERE business_id=${businessId} ORDER BY (status='active') DESC,created_at DESC LIMIT 1`;
-          if(!lic.length||lic[0].status!=='active'||lic[0].is_trial||Number(lic[0].monthly_amount||0)>0)return send(res,409,{error:'El retorno manual a versiones anteriores está reservado a licencias de pago único/permanentes.'});
+          const lic=await sql`SELECT status,is_trial,monthly_amount,expires_at,billing_cycle FROM app_licenses WHERE business_id=${businessId} ORDER BY (status='active') DESC,created_at DESC LIMIT 1`;
+          if(!lic.length||lic[0].status!=='active'||lic[0].is_trial||!(lic[0].billing_cycle==='permanent'||(!lic[0].billing_cycle&&lic[0].expires_at==null&&Number(lic[0].monthly_amount||0)===0)))return send(res,409,{error:'El retorno manual a versiones anteriores está reservado a licencias de pago único/permanentes.'});
           const release=await sql`SELECT id,version,delivery_ready,status FROM app_releases WHERE id=${releaseId} LIMIT 1`;
           if(!release.length||release[0].status!=='published'||release[0].delivery_ready!==true)return send(res,409,{error:'La versión de respaldo no tiene un paquete publicado y verificable.'});
           const current=await sql`SELECT installed_release_id FROM app_business_versions WHERE business_id=${businessId} LIMIT 1`;
@@ -4115,14 +4125,14 @@ module.exports = async function handler(req, res) {
         const latest=await sql`SELECT id FROM app_releases WHERE status='published' AND delivery_ready=TRUE ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1`;
         if(!latest.length||latest[0].id!==releaseId)return send(res,409,{error:'Los negocios con mensualidad solo pueden recibir la versión estable más reciente.'});
         const businesses=await sql`SELECT b.id,COALESCE(l.monthly_amount,0) AS monthly_amount,COALESCE(l.is_trial,FALSE) AS is_trial,
-          l.expires_at,lic.status AS license_status
-          FROM businesses b LEFT JOIN LATERAL(SELECT status,is_trial,monthly_amount,expires_at FROM app_licenses x
+          l.expires_at,l.billing_cycle,lic.status AS license_status
+          FROM businesses b LEFT JOIN LATERAL(SELECT status,is_trial,monthly_amount,expires_at,billing_cycle FROM app_licenses x
             WHERE x.business_id=b.id ORDER BY (x.status='active') DESC,x.created_at DESC LIMIT 1) l ON TRUE
           LEFT JOIN LATERAL(SELECT status FROM app_licenses x WHERE x.business_id=b.id ORDER BY (x.status='active') DESC,x.created_at DESC LIMIT 1) lic ON TRUE
           WHERE b.id IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)::uuid)`;
         if(businesses.length!==ids.length)return send(res,404,{error:'Uno o más negocios no existen.'});
         if(businesses.some(b=>b.license_status!=='active'))return send(res,409,{error:'Solo se pueden asignar versiones a negocios con licencia activa.'});
-        const permanent=businesses.filter(b=>!b.is_trial&&Number(b.monthly_amount||0)===0);
+        const permanent=businesses.filter(b=>!b.is_trial&&(b.billing_cycle==='permanent'||(!b.billing_cycle&&Number(b.monthly_amount||0)===0)));
         if(permanent.length)return send(res,409,{error:'Las licencias permanentes requieren aceptación y pago registrados en Solicitudes de mejora antes de actualizarse.',permanentBusinessIds:permanent.map(b=>b.id)});
         const trial=businesses.filter(b=>b.is_trial);
         if(trial.length)return send(res,409,{error:'Las pruebas gratuitas no se pueden actualizar mediante una asignación comercial.'});
@@ -4157,8 +4167,8 @@ module.exports = async function handler(req, res) {
             return send(res,400,{error:'Para autorizar una mejora permanente registrá el importe, aceptación del cliente, pago recibido y referencia del pago.'});
           const release=await sql`SELECT id,version,delivery_ready,status FROM app_releases WHERE id=${releaseId} LIMIT 1`;
           if(!release.length||release[0].status!=='published'||release[0].delivery_ready!==true)return send(res,409,{error:'La versión no tiene un paquete publicado y verificable.'});
-          const lic=await sql`SELECT id,status,is_trial,monthly_amount,expires_at FROM app_licenses WHERE business_id=${businessId} ORDER BY (status='active') DESC,created_at DESC LIMIT 1`;
-          if(!lic.length||lic[0].status!=='active'||lic[0].is_trial||Number(lic[0].monthly_amount||0)>0)return send(res,409,{error:'Este flujo es exclusivo para licencias permanentes activas.'});
+          const lic=await sql`SELECT id,status,is_trial,monthly_amount,expires_at,billing_cycle FROM app_licenses WHERE business_id=${businessId} ORDER BY (status='active') DESC,created_at DESC LIMIT 1`;
+          if(!lic.length||lic[0].status!=='active'||lic[0].is_trial||!(lic[0].billing_cycle==='permanent'||(!lic[0].billing_cycle&&lic[0].expires_at==null&&Number(lic[0].monthly_amount||0)===0)))return send(res,409,{error:'Este flujo es exclusivo para licencias permanentes activas.'});
           const current=await sql`SELECT bv.installed_release_id,bv.target_release_id FROM app_business_versions bv WHERE bv.business_id=${businessId} LIMIT 1`;
           if(current[0]?.installed_release_id===releaseId||current[0]?.target_release_id===releaseId)
             return send(res,409,{error:'Ese negocio ya tiene esa versión instalada o asignada.'});
