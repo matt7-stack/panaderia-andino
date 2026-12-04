@@ -122,7 +122,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       const base=['dashboard','movements','invoices','products','sales','inventory','cash'];
       const modules=[...base,'customers','suppliers','purchases','recipes','production','reports','employees','users','branches','delivery','receivables'].map(key=>({module_key:key,title:key,active:true,implemented:true,commercial_mode:['branches','delivery','receivables'].includes(key)?'addon':'core',setup_price:key==='branches'?250000:150000,monthly_price:key==='branches'?40000:25000}));
       const plans=[
-        {plan_key:'basic',display_name:'Básica',modules:base,setup_amount:1200000,monthly_amount:120000,configuration_amount:250000,module_prices:{}},
+        {plan_key:'basic',display_name:'Básica',modules:base,setup_amount:1200000,monthly_amount:120000,configuration_amount:250000,annual_discount_percent:15,permanent_price:4800000,module_prices:{}},
         {plan_key:'professional',display_name:'Profesional',modules:[...base,'reports','employees','users'],setup_amount:1500000,monthly_amount:200000,configuration_amount:400000,module_prices:{}},
         {plan_key:'enterprise',display_name:'Empresa',modules:modules.filter(m=>m.commercial_mode==='core').map(m=>m.module_key),setup_amount:2000000,monthly_amount:320000,configuration_amount:600000,module_prices:{}}
       ];
@@ -189,6 +189,14 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.locator('#businessCommercialConfirmed').check();
     await page.evaluate(()=>window.qaSubmit());
     assert.equal(await page.evaluate(()=>window.qaCalls.at(-1).commercialDuration),'year_1');
+    totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
+    assert.equal(totals.monthly,0);assert.equal(totals.annual,1887000);assert.equal(totals.payable,3487000);
+    await page.locator('#businessCommercialDuration').selectOption('permanent');
+    totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
+    assert.equal(totals.initial,5200000);assert.equal(totals.monthly,65000);assert.equal(totals.payable,5265000);
+    assert.equal(await page.locator('#businessCommercialConfirmed').isChecked(),false);
+    await page.locator('#businessCommercialConfirmed').check();await page.evaluate(()=>window.qaSubmit());
+    assert.equal(await page.evaluate(()=>window.qaCalls.at(-1).commercialDuration),'permanent');
     await page.locator('#businessActivationMode').selectOption('trial');
     assert.equal(await page.locator('#businessActivateTrial').isVisible(),true);
     assert.equal(await page.locator('[data-business-addon="branches"]').isDisabled(),true);
