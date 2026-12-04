@@ -276,12 +276,12 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       const empty=await readSupport();assert.equal(empty.boxes.length,3);
       assert(empty.boxes[1].height<empty.boxes[0].height&&empty.boxes[2].height<empty.boxes[0].height);
       for(const id of ['adminSupportTickets','adminTrashList']){
-        await page.evaluate(id=>{document.querySelector(id).innerHTML=Array.from({length:12},(_,i)=>'<div class="trash-row"><strong>Elemento '+i+'</strong><p>Consulta de prueba con varias palabras.</p><button class="btn btn-outline-bakery">Acción</button></div>').join('');},id);
+        await page.evaluate(id=>{document.getElementById(id).innerHTML=Array.from({length:12},(_,i)=>'<div class="trash-row"><strong>Elemento '+i+'</strong><p>Consulta de prueba con varias palabras.</p><button class="btn btn-outline-bakery">Acción</button></div>').join('');},id);
         const filled=await readSupport(),expanded=id==='adminSupportTickets'?1:2,other=expanded===1?2:1;
         assert(filled.boxes[expanded].height>empty.boxes[expanded].height+100);
         assert(Math.abs(filled.boxes[other].height-empty.boxes[other].height)<=2&&Math.abs(filled.boxes[0].height-empty.boxes[0].height)<=2);
         assert(filled.boxes.every(b=>Math.abs(b.width-filled.boxes[0].width)<=1&&Math.abs(b.left-filled.boxes[0].left)<=1&&b.overflow<=2)&&filled.overflow<=2);
-        await page.evaluate(id=>{document.querySelector(id).innerHTML='<p class="text-muted">'+(id==='adminSupportTickets'?'No hay solicitudes.':'La papelera está vacía.')+'</p>';},id);
+        await page.evaluate(id=>{document.getElementById(id).innerHTML='<p class="text-muted">'+(id==='adminSupportTickets'?'No hay solicitudes.':'La papelera está vacía.')+'</p>';},id);
       }
       console.log('PASS compact support queues '+width+'px');
     }
