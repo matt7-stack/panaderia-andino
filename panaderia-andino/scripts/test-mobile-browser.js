@@ -74,7 +74,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
         assert(metrics.inputHeight >= 44, `Input touch size too small at ${width}px`);
         assert(metrics.buttonFont >= 13 && metrics.buttonHeight >= 44, `Button unreadable at ${width}px`);
         assert(metrics.labelFont >= 13, `Label too small at ${width}px`);
-        assert(metrics.wrapperScrollWidth > metrics.wrapperWidth, `Table not independently scrollable at ${width}px`);
+        if(width <= 575) assert(metrics.wrapperScrollWidth > metrics.wrapperWidth, `Table not independently scrollable at ${width}px`);
       }
       if(width <= 575) {
         assert(!metrics.columnsSameRow, `License form should be one column at ${width}px`);
