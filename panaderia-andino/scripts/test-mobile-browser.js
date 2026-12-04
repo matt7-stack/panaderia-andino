@@ -266,5 +266,19 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal((await makeHealth({VERCEL_ENV:'production'},[preview])).status,'unknown');
     assert.equal((await makeHealth({VERCEL_ENV:'preview',VERCEL_DEPLOYMENT_ID:'dpl_preview'},[current,preview])).status,'warning');
     console.log('PASS deployment health: production ignores unrelated preview builds and preserves real production failure checks');
+    // Actual support section: consistent geometry, including long queue content.
+    const supportMarkup=html.match(/<section class="page-view" id="page-admin-support"[\s\S]*?<\/section>/)[0].replace('class="page-view"','class="page-view active"');
+    const supportFixture='<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="platform-admin"><main class="main-content"><div class="page-content">'+supportMarkup+'</div></main></body></html>';
+    for(const width of [320,390,767,1024,1440]){
+      await page.setViewportSize({width,height:900});await page.setContent(supportFixture);
+      for(const populated of [false,true]){
+        if(populated)await page.evaluate(()=>{document.querySelector('#adminSupportTickets').innerHTML=Array.from({length:12},(_,i)=>'<div class="trash-row"><strong>Solicitud '+i+'</strong><p>Consulta de prueba con varias palabras y detalles para verificar que no se recorte.</p><button class="btn btn-outline-bakery">Responder</button></div>').join('');});
+        const metrics=await page.evaluate(()=>{const panels=[...document.querySelectorAll('#page-admin-support .admin-support-uniform>.admin-support-queue-panel')];return {boxes:panels.map(e=>{const r=e.getBoundingClientRect();return {width:r.width,height:r.height,left:r.left,overflow:e.scrollHeight-e.clientHeight,padding:getComputedStyle(e).padding};}),overflow:document.documentElement.scrollWidth-innerWidth};});
+        assert.equal(metrics.boxes.length,3);
+        assert(metrics.boxes.every(b=>Math.abs(b.width-metrics.boxes[0].width)<=1&&Math.abs(b.height-metrics.boxes[0].height)<=1&&Math.abs(b.left-metrics.boxes[0].left)<=1&&b.padding===metrics.boxes[0].padding&&b.overflow<=2),'Unequal or clipped support panels '+width+'px '+JSON.stringify(metrics));
+        assert(metrics.overflow<=2,'Support page horizontal overflow '+width+'px');
+      }
+      console.log('PASS equal support panels '+width+'px, empty and populated');
+    }
   }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

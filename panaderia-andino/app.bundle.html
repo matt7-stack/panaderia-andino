@@ -2173,6 +2173,21 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
   #simpleModal.business-wizard-modal #businessLicensePricingSummary{min-width:0;overflow-wrap:anywhere}
 }
 </style>
+<style id="mattsystem-support-uniform-panels">
+/* All three support panels share one width, spacing, padding and equal grid rows.
+   Content can grow naturally: never cut off forms, tickets or restore actions. */
+#page-admin-support .admin-support-uniform{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:1fr!important;gap:14px!important;width:100%!important;max-width:100%!important;margin:0!important;align-items:stretch!important}
+#page-admin-support .admin-support-uniform>.admin-support-queue-panel{box-sizing:border-box!important;width:100%!important;min-width:0!important;max-width:none!important;min-height:0!important;height:100%!important;margin:0!important;padding:19px!important;display:flex!important;flex-direction:column!important;overflow-wrap:anywhere}
+#page-admin-support .admin-support-uniform>.admin-support-queue-panel .panel-heading{flex-shrink:0;align-items:flex-start!important;margin-bottom:14px!important;gap:10px}
+#page-admin-support .admin-support-uniform>.admin-support-queue-panel .panel-heading>div{min-width:0}
+#page-admin-support #adminSupportTickets,#page-admin-support #adminTrashList{min-width:0;overflow-wrap:anywhere}
+@media(max-width:767.98px){
+ #page-admin-support .admin-support-uniform{gap:12px!important}
+ #page-admin-support .admin-support-uniform>.admin-support-queue-panel{padding:12px!important}
+ #page-admin-support .admin-support-uniform>.admin-support-queue-panel .panel-heading{flex-wrap:wrap!important}
+ #page-admin-support .admin-support-uniform .form-actions{flex-wrap:wrap}
+}
+</style>
 </head>
 <body>
   <div class="app-shell">
@@ -2550,7 +2565,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 
         <section class="page-view" id="page-admin-support" data-page="admin-support">
           <div class="page-heading"><div><p class="eyebrow">ATENCIÓN AL CLIENTE</p><h1><i class="bi bi-headset heading-page-icon"></i> Configuración de soporte</h1><p class="page-subtitle">Configurá el canal de WhatsApp que verán los usuarios de todas los negocios.</p></div></div>
-          <article class="panel settings-card narrow-settings mt-3">
+          <div class="admin-support-queues admin-support-uniform"><article class="panel settings-card admin-support-queue-panel admin-support-contact-panel">
             <div class="panel-heading"><div><h3>Canal de contacto</h3><p>Los cambios se aplican a todas las cuentas operativas.</p></div><span class="panel-heading-icon"><i class="bi bi-whatsapp"></i></span></div>
             <form id="adminSupportSettingsForm" class="settings-form">
               <div class="row g-3">
@@ -2563,7 +2578,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
             </form>
             <div class="info-note mt-3"><i class="bi bi-info-circle"></i> El botón abre una conversación de WhatsApp. El cliente debe presionar Enviar para que recibas su mensaje.</div>
           </article>
-        <div class="admin-support-queues"><article class="panel settings-card mt-3 admin-support-queue-panel"><div class="panel-heading"><div><h3>Bandeja de solicitudes</h3><p>Consultas recibidas desde cada negocio. Respondé y actualizá su estado.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshSupportTickets" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div><div id="adminSupportTickets"><p class="text-muted">Cargando solicitudes…</p></div></article><article class="panel settings-card mt-3 admin-support-queue-panel"><div class="panel-heading"><div><h3>Papelera de recuperación</h3><p>Negocios y usuarios desactivados con opción de restauración.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshTrash" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div><div id="adminTrashList"><p class="text-muted">Cargando papelera…</p></div></article></div></section>
+        <article class="panel settings-card admin-support-queue-panel"><div class="panel-heading"><div><h3>Bandeja de solicitudes</h3><p>Consultas recibidas desde cada negocio. Respondé y actualizá su estado.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshSupportTickets" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div><div id="adminSupportTickets"><p class="text-muted">Cargando solicitudes…</p></div></article><article class="panel settings-card admin-support-queue-panel"><div class="panel-heading"><div><h3>Papelera de recuperación</h3><p>Negocios y usuarios desactivados con opción de restauración.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshTrash" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div><div id="adminTrashList"><p class="text-muted">Cargando papelera…</p></div></article></div></section>
 
         <section class="page-view admin-users-page" id="page-admin-usuarios" data-page="admin-usuarios">
           <div class="page-heading"><div><p class="eyebrow">CONTROL DE ACCESO</p><h1><i class="bi bi-people heading-page-icon"></i> Usuarios y permisos</h1><p class="page-subtitle">Creá cuentas, controlá permisos y administrá el acceso a la plataforma.</p></div></div>
