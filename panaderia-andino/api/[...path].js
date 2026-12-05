@@ -1595,6 +1595,25 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    if(path==='/api/user/experience'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||!user.business_id||!['admin','supervisor'].includes(user.role))return send(res,403,{error:'Esta preferencia es exclusiva del dueño y supervisor.'});
+      const sql=db(),valid=['simple','intermediate','complete'],businessId=String(user.business_id);
+      if(req.method==='GET'){
+        const rows=await sql`SELECT preferences FROM app_notification_preferences WHERE user_id=${user.id}`;
+        const p=rows[0]?.preferences||{};
+        return send(res,200,{level:p.experienceBusinessId===businessId&&valid.includes(p.experienceLevel)?p.experienceLevel:null});
+      }
+      if(req.method==='PUT'){
+        const level=body(req).level;
+        if(!valid.includes(level))return send(res,400,{error:'Nivel de experiencia no válido.'});
+        const initial={system:true,financial:true,support:true,desktop:false,experienceBusinessId:businessId,experienceLevel:level};
+        const patch={experienceBusinessId:businessId,experienceLevel:level};
+        await sql`INSERT INTO app_notification_preferences(user_id,preferences,updated_at) VALUES(${user.id},${JSON.stringify(initial)}::jsonb,NOW()) ON CONFLICT(user_id) DO UPDATE SET preferences=COALESCE(app_notification_preferences.preferences,'{}'::jsonb)||${JSON.stringify(patch)}::jsonb,updated_at=NOW()`;
+        return send(res,200,{level});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
     if(path==='/api/notification-preferences'){
       const user=await authenticated(req,res,false);if(!user)return;
       const sql=db();
@@ -1605,7 +1624,7 @@ module.exports = async function handler(req, res) {
       if(req.method==='PUT'){
         const p=body(req).preferences||{};
         const preferences={system:p.system!==false,financial:p.financial!==false,support:p.support!==false,desktop:p.desktop===true};
-        const rows=await sql`INSERT INTO app_notification_preferences(user_id,preferences,updated_at) VALUES(${user.id},${JSON.stringify(preferences)}::jsonb,NOW()) ON CONFLICT(user_id) DO UPDATE SET preferences=EXCLUDED.preferences,updated_at=NOW() RETURNING preferences`;
+        const rows=await sql`INSERT INTO app_notification_preferences(user_id,preferences,updated_at) VALUES(${user.id},${JSON.stringify(preferences)}::jsonb,NOW()) ON CONFLICT(user_id) DO UPDATE SET preferences=COALESCE(app_notification_preferences.preferences,'{}'::jsonb)||EXCLUDED.preferences,updated_at=NOW() RETURNING preferences`;
         return send(res,200,{preferences:rows[0].preferences});
       }
       return send(res,405,{error:'Método no permitido.'});
