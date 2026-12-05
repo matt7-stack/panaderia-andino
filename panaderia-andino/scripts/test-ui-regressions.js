@@ -679,3 +679,29 @@ test('Buscador acepta sinónimos y búsquedas de varias palabras, sin alterar lo
   link.hidden=true;assert.equal(ctx.visible(link),false);link.hidden=false;
   group.hidden=true;assert.equal(ctx.visible(link),false);
 });
+
+
+test('Invitación del equipo abre el formulario sin borrar el enlace, valida confirmación y maneja errores',async()=>{
+ const src=fs.readFileSync(path.join(root,'equipo.html'),'utf8');
+ const script=src.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const fakeToken='A'.repeat(43);
+ function setup(hash,response){
+  const nodes=new Map(),calls=[],replacements=[];
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,disabled:false,textContent:'',value:'',listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},classList:{toggle(){}},reset(){this.elements.password.value='';this.elements.confirmPassword.value='';}});return nodes.get(id);};
+  const form=node('loginForm');form.elements={email:{value:'test@example.invalid'},password:{value:''},confirmPassword:{value:''}};
+  const location={hash,pathname:'/equipo.html',search:'',origin:'https://example.invalid'};
+  const context=vm.createContext({document:{getElementById:node},location,window:{history:{replaceState(...args){replacements.push(args);}}},fetch:async(url,options)=>{calls.push(options.body?JSON.parse(options.body):{});return response(calls.length);}});
+  vm.runInContext(script,context);
+  const submit=()=>form.listeners.submit({preventDefault(){},currentTarget:form});
+  return {node,form,calls,replacements,submit};
+ }
+ const invalid=setup('#invite=bad',()=>{throw Error('Malformed invitation must not call the API');});
+ assert.equal(invalid.node('login').hidden,false);assert.equal(invalid.node('loginSubmit').disabled,true);assert.match(invalid.node('loginError').textContent,/no es válido/);
+ const valid=setup('#invite='+fakeToken,async()=>({ok:false,status:400,json:async()=>({code:'invalid_link',error:'El enlace venció.'})}));
+ assert.equal(valid.node('login').hidden,false);assert.equal(valid.node('teamStartup').hidden,true);assert.equal(valid.node('teamConfirmField').hidden,false);assert.equal(valid.node('emailField').hidden,true);assert.equal(valid.replacements.length,0);
+ valid.form.elements.password.value='test-password-1';valid.form.elements.confirmPassword.value='test-password-2';await valid.submit();assert.equal(valid.calls.length,0);assert.match(valid.node('loginError').textContent,/no coinciden/);
+ valid.form.elements.confirmPassword.value='test-password-1';await valid.submit();assert.equal(valid.calls[0].command,'activate');assert.equal(valid.calls[0].token,fakeToken);assert.match(valid.node('loginError').textContent,/venció/);assert.equal(valid.replacements.length,0);
+ const activated=setup('#invite='+fakeToken,async n=>n===1?{ok:true,json:async()=>({activated:true})}:{ok:false,status:503,json:async()=>({error:'No disponible'})});
+ activated.form.elements.password.value=activated.form.elements.confirmPassword.value='test-password-1';await activated.submit();
+ assert.equal(activated.replacements.length,1);assert.equal(activated.replacements[0][2],'/equipo.html');assert.equal(activated.node('emailField').hidden,false);assert.equal(activated.node('teamConfirmField').hidden,true);assert.match(activated.node('loginError').textContent,/Cuenta activada/);
+});
