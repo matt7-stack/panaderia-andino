@@ -391,7 +391,9 @@ test('el menú mantiene Pipeline comercial y los enlaces aún no agrupados', asy
   const future = new Element('a'); future.dataset.pageLink = 'future-module'; future.hidden = true;
   const onFutureClick = () => {};
   future.addEventListener('click', onFutureClick);
-  nav.append(dashboard, pipeline, future);
+  const news = new Element('a'); news.dataset.pageLink = 'novedades';
+  const published = new Element('a'); published.dataset.pageLink = 'admin-version-published';
+  nav.append(dashboard, pipeline, news, published, future);
   const context = vm.createContext({
     document: {
       querySelector: selector => selector === '.nav-menu' ? nav : null,
@@ -411,6 +413,11 @@ test('el menú mantiene Pipeline comercial y los enlaces aún no agrupados', asy
   const commercial = nav.children.find(child => child.dataset.adminNavGroup === 'Comercial');
   assert.ok(commercial, 'Debe existir el grupo Comercial.');
   assert.equal(pipeline.parentElement?.parentElement, commercial, 'Pipeline comercial debe seguir en el menú.');
+  const preferences = nav.children.find(child => child.dataset.adminNavGroup === 'Preferencias y ayuda');
+  assert.ok(preferences);
+  assert.equal(published.parentElement, news.parentElement);
+  assert.equal(published.parentElement.parentElement, preferences);
+  assert.equal(news.parentElement.children[news.parentElement.children.indexOf(news)+1], published, 'Versión publicada debe quedar justo debajo de Novedades y versiones.');
   assert.equal(future.parentElement, nav, 'Un enlace nuevo no debe desaparecer al agrupar.');
   assert.equal(future.hidden, true, 'Debe conservarse la visibilidad original.');
   assert.equal(future.listeners.get('click'), onFutureClick, 'Debe conservarse el enlace original y sus listeners.');
@@ -525,4 +532,58 @@ test('version center verifies the production alias independently of ready builds
   assert.match(html,/id="versionDeploymentHistory"/);
   assert.match(html,/Lista, no confirmada activa/);
   assert.match(html,/Publicar un paquete no cambia el dominio/);
+});
+
+
+test('Versión publicada is a separate admin-only page with collapsed advanced controls and explicit publishing', async () => {
+  const page = html.match(/<section class="page-view" id="page-admin-version-published"[\s\S]*?<\/article>\s*<\/section>/)?.[0];
+  assert.ok(page);
+  assert.equal((html.match(/id="adminVersionCenter"/g)||[]).length,1);
+  assert.match(page,/id="adminVersionCenter"/);
+  assert.match(page,/id="versionActiveDeployment"/);
+  assert.match(page,/id="versionLatestCommercial"/);
+  for(const id of ['releaseExtraOptions','versionCommercialDetails','versionTechnicalDetails']){
+    const opening=page.match(new RegExp('<details id="'+id+'"[^>]*>'))?.[0];
+    assert.ok(opening,id);
+    assert.doesNotMatch(opening,/\bopen(?:\s|=|>)/);
+  }
+  assert.match(html,/body:not\(\.platform-admin\) #page-admin-version-published,/);
+  assert.match(html,/if \(page === 'admin-version-published' && currentUser\?\.isPlatformAdmin !== true\) return;/);
+  assert.match(html,/if \(page === 'admin-version-published'\) void loadAdminVersionCenter\(\);/);
+  assert.match(html,/link.hidden = platformAdmin[^;\n]*'admin-version-published'/);
+  const start=html.indexOf('  function syncReleaseSaveLabel(){');
+  const end=html.indexOf("  $('#versionSelectAllMonthly')?.addEventListener",start);
+  assert(start>=0&&end>start);
+  const listeners={},requests=[],notices=[];
+  const button={textContent:'Guardar borrador',disabled:false};
+  const nodes={
+    '#releaseSaveButton':button,'#releasePublishNow':{checked:false},
+    '#releaseCreateForm':{},'#releaseArtifactFile':{files:[]},
+    '#releaseNewVersion':{value:'2.1.0'},'#releaseNewTitle':{value:'Prueba'},
+    '#releaseNewSummary':{value:'Resumen'},'#releaseNewDetails':{value:''}
+  };
+  nodes['#releasePublishNow'].addEventListener=(name,fn)=>listeners.change=fn;
+  nodes['#releaseCreateForm'].addEventListener=(name,fn)=>listeners.submit=fn;
+  let accepted=false;
+  const user={isPlatformAdmin:true};
+  const ctx=vm.createContext({$:id=>nodes[id],window:{PanaderiaAuth:{user,api:async(url,opts)=>{
+    requests.push({url,body:JSON.parse(opts.body)});
+    return {release:{status:requests.at(-1).body.publish?'published':'draft',delivery_ready:true}};
+  }}},confirm:()=>accepted,notify:value=>notices.push(value),loadAdminVersionCenter:async()=>{}});
+  vm.runInContext(html.slice(start,end),ctx);
+  const event={preventDefault(){},currentTarget:{querySelector:()=>button,reset(){nodes['#releasePublishNow'].checked=false;}}};
+  nodes['#releasePublishNow'].checked=true;listeners.change();
+  assert.equal(button.textContent,'Publicar versión');
+  await listeners.submit(event);
+  assert.equal(requests.length,0,'Cancelación no debe enviar cambios');
+  accepted=true;
+  await listeners.submit(event);
+  assert.equal(requests.length,1);
+  assert.equal(requests[0].body.publish,true);
+  assert.equal(requests[0].body.captureCurrentBuild,true);
+  assert.equal(button.textContent,'Guardar borrador');
+  assert.equal(button.disabled,false);
+  user.isPlatformAdmin=false;
+  await listeners.submit(event);
+  assert.equal(requests.length,1,'Un usuario de negocio no puede publicar');
 });
