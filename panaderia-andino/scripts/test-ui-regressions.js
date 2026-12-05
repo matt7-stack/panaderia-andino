@@ -490,3 +490,39 @@ test('el catálogo conserva los límites de dispositivos y permite editarlos sin
   assert.equal(requests.length, 2, 'Un límite fuera de rango no debe enviarse al servidor.');
   assert.match(notices.at(-1), /dispositivos/);
 });
+
+
+test('version center verifies the production alias independently of ready builds and preserves safe failure states', async () => {
+  const source=fs.readFileSync(path.join(root,'api/[...path].js'),'utf8');
+  const start=source.indexOf('async function getVersionDeployments()');
+  const end=source.indexOf('function parseMoney(value)',start);
+  assert(start>=0&&end>start);
+  const prod=(id,state='READY')=>({uid:id,target:'production',state,createdAt:1796438164658,name:'mattsystem',projectId:'prj_test',meta:{githubCommitSha:'a'.repeat(40),githubCommitRef:'release'}});
+  const calls=[];
+  const get=async (alias,deployments,env={})=>new Function('process','fetch',source.slice(start,end)+'\nreturn getVersionDeployments();')({env:{VERCEL_API_TOKEN:'synthetic',VERCEL_PROJECT_ID:'prj_test',VERCEL_TEAM_ID:'team_test',VERCEL_ENV:'preview',VERCEL_DEPLOYMENT_ID:'dpl_preview',...env}},async url=>{
+    const u=new URL(url);calls.push(u);
+    if(u.pathname.includes('/v13/'))return {ok:!!alias,json:async()=>alias};
+    return {ok:!!deployments,json:async()=>({deployments})};
+  });
+  const data=await get(prod('dpl_active'),[prod('dpl_new'),prod('dpl_failed','ERROR'),{...prod('dpl_preview'),target:null}]);
+  assert.equal(data.active.id,'dpl_active');
+  assert.equal(data.activeVerified,true);
+  assert.equal(data.running.environment,'preview');
+  assert.deepEqual(data.history.map(d=>d.id),['dpl_active','dpl_new','dpl_failed']);
+  assert.equal(calls[0].hostname,'api.vercel.com');
+  assert.equal(calls[1].searchParams.get('target'),'production');
+  assert.equal(calls[1].searchParams.get('teamId'),'team_test');
+  const failed=await get(null,[prod('dpl_new')]);
+  assert.equal(failed.activeVerified,false);
+  assert.equal(failed.active,null);
+  assert.equal(failed.historyAvailable,true);
+  const wrong=await get({...prod('dpl_wrong'),projectId:'other',name:'other'},[]);
+  assert.equal(wrong.active,null);
+  const missing=await get(null,null,{VERCEL_API_TOKEN:''});
+  assert.equal(missing.configured,false);
+  assert.match(source,/path === '\/api\/admin\/version-deployments'\) \{\s*const admin=await authenticated\(req,res,true\)/);
+  assert.match(html,/id="versionActiveDeployment"/);
+  assert.match(html,/id="versionDeploymentHistory"/);
+  assert.match(html,/Lista, no confirmada activa/);
+  assert.match(html,/Publicar un paquete no cambia el dominio/);
+});
