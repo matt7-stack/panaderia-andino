@@ -67,6 +67,34 @@ async function main(){
     await page.locator('[data-expense-description]').fill('Borrador B');await page.locator('[data-expense-amount]').fill('60');await page.locator('#erpBranchSelect').selectOption(BRANCH);assert.equal(await page.locator('[data-expense-description]').inputValue(),'');await page.locator('#erpBranchSelect').selectOption(OTHER);assert.equal(await page.locator('[data-expense-description]').inputValue(),'Borrador B');record('unsaved drafts stay attached to their original branch');
     await page.locator('#erpBranchSelect').selectOption('all');assert(await page.locator('#saveBulkExpenses').isDisabled());record('consolidated view cannot submit expenses');
     await page.evaluate(()=>{window.PanaderiaAuth.user.role='supervisor';window.PanaderiaAuth.user.permissions={'cash.view':true};window.dispatchEvent(new CustomEvent('panaderia:authenticated'));});assert(await page.locator('#bulkExpensePanel').isHidden());record('read-only supervisor does not receive an expense creation form');
+
+    // Representative markup and the actual application stylesheet; no real user data.
+    const premium=html.match(/<style id="ms-ui-premium-v1">([\s\S]*?)<\/style>/);
+    assert(premium,'UI Premium styles are present in the application');
+    const inlineStyles=[...html.matchAll(/^\s*<style(?:\s[^>]*)?>\s*([\s\S]*?)<\/style>/gm)].map(x=>x[1]).join('\n');
+    const visual=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,reducedMotion:'reduce'});
+    try {
+      await visual.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+inlineStyles+'</style></head><body><div class="app-shell"><main class="main-content"><div class="page-content"><section class="page-view active" id="page-admin-commercial"><div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL</p><h1>Seguimiento de ventas</h1><p class="page-subtitle">Propuestas de clientes</p></div><button class="btn btn-outline-bakery" type="button">Actualizar</button></div><div class="summary-grid admin-business-overview" id="salesPipelineSummary">'+Array.from({length:4},(_,i)=>'<article class="summary-card"><p class="summary-label">'+['Prospectos','En negociación','Ventas ganadas','Valor estimado'][i]+'</p><h2>'+['12','4','3','Gs. 123.456.789.000'][i]+'</h2></article>').join('')+'</div><article class="panel settings-card"><div class="panel-heading"><div><h3>Nuevo prospecto</h3><p>Información de prueba</p></div></div><label class="form-label" for="qaName">Contacto</label><input id="qaName" class="form-control" value="Ejemplo"><button id="qaSave" class="btn btn-bakery" type="button">Guardar</button><div id="qaHidden" hidden>Contenido oculto</div></article></section></div></main></div></body></html>',{waitUntil:'domcontentloaded'});
+      for(const width of [320,390,768,1440]){
+        await visual.setViewportSize({width,height:900});
+        const dimensions=await visual.evaluate(()=>{
+          const cards=[...document.querySelectorAll('#salesPipelineSummary .summary-card')],grid=document.getElementById('salesPipelineSummary'),control=document.getElementById('qaName'),button=document.getElementById('qaSave');
+          return {pageWidth:document.documentElement.scrollWidth,viewport:window.innerWidth,cardWidths:cards.map(c=>c.getBoundingClientRect().width),cardHeights:cards.map(c=>c.getBoundingClientRect().height),cardOverflow:cards.some(c=>c.scrollWidth>c.clientWidth+2),gridWidth:grid.getBoundingClientRect().width,controlHeight:control.getBoundingClientRect().height,controlFont:parseFloat(getComputedStyle(control).fontSize),buttonHeight:button.getBoundingClientRect().height,hidden:getComputedStyle(document.getElementById('qaHidden')).display};
+        });
+        assert(dimensions.pageWidth<=dimensions.viewport+2,'unexpected horizontal scrolling at '+width+'px');
+        assert(!dimensions.cardOverflow,'clipped summary card at '+width+'px');
+        assert(dimensions.cardWidths.every(w=>w>0&&w<=dimensions.gridWidth+2),'invalid summary card width');
+        assert(Math.max(...dimensions.cardHeights)-Math.min(...dimensions.cardHeights)<=2,'summary cards are not aligned');
+        assert.equal(dimensions.hidden,'none');
+        if(width<768){assert(dimensions.controlHeight>=44);assert(dimensions.controlFont>=16);assert(dimensions.buttonHeight>=44);}
+        record('premium summary cards and accessible controls at '+width+'px');
+      }
+      await visual.evaluate(()=>document.documentElement.setAttribute('data-mattsystem-theme','dark'));
+      const dark=await visual.locator('.summary-card').first().evaluate(card=>({background:getComputedStyle(card).backgroundColor,heading:getComputedStyle(card.querySelector('h2')).color}));
+      assert.equal(dark.background,'rgb(25, 38, 53)');assert.equal(dark.heading,'rgb(230, 237, 245)');
+      record('premium dark theme keeps readable summary cards');
+    }finally{await visual.close();}
+
     process.stdout.write(JSON.stringify({result:'passed',checks:passed.length,network:'intercepted synthetic page only; no live HTTP or database'},null,2)+'\n');
   }finally{await browser.close();}
 }
