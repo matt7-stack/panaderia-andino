@@ -2279,6 +2279,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
  if(!dialog||!title||!profile||!form||!close)return;
  const status=document.getElementById('accountPasswordStatus'),submit=document.getElementById('accountPasswordSubmit'),current=document.getElementById('accountCurrentPassword'),next=document.getElementById('accountNewPassword'),confirmPassword=document.getElementById('accountConfirmPassword');
  const devicesView=document.getElementById('accountDevicesView'),devicesList=document.getElementById('accountDevicesList'),devicesStatus=document.getElementById('accountDevicesStatus'),devicesRetry=document.getElementById('accountDevicesRetry');
+ const revokeForm=document.getElementById('accountRevokeSessionsForm'),revokePassword=document.getElementById('accountRevokePassword'),revokeButton=document.getElementById('accountRevokeSessionsSubmit'),revokeStatus=document.getElementById('accountRevokeSessionsStatus');
  let saving=false,devicesRequest=0;
  const message=(value,success=false)=>{status.textContent=value;status.hidden=!value;status.dataset.success=String(success);};
  const roleLabel=user=>user.isPlatformAdmin===true||user.is_platform_admin===true?'Administrador principal':user.role==='admin'?'Dueño':user.role==='supervisor'?'Supervisor':'Empleado';
@@ -2338,9 +2339,21 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
    setOpen(false);form.reset();message('');profile.hidden=true;form.hidden=true;devicesView.hidden=false;title.textContent='Mis dispositivos';dialog.showModal();close.focus();loadDevices();
  });
  devicesRetry.addEventListener('click',loadDevices);
+ revokeForm.addEventListener('submit',async event=>{
+   event.preventDefault();if(saving||!window.PanaderiaAuth?.user)return;
+   if(!revokePassword.value||revokePassword.value.length>200){revokeStatus.textContent='Ingresá tu contraseña actual.';revokePassword.focus();return;}
+   if(!window.confirm('¿Cerrar todas las demás sesiones de tu cuenta? Este navegador seguirá conectado.'))return;
+   saving=true;revokeButton.disabled=true;close.disabled=true;revokeStatus.textContent='Procesando...';
+   try{
+     const result=await window.PanaderiaAuth.api('/api/auth/revoke-other-sessions',{method:'POST',body:JSON.stringify({currentPassword:revokePassword.value})});
+     if(result?.ok!==true)throw new Error('No se pudo confirmar la operación.');
+     revokeStatus.textContent='Las demás sesiones quedaron cerradas. Este navegador sigue conectado.';
+   }catch(error){revokeStatus.textContent=error.message||'No se pudieron cerrar las sesiones.';}
+   finally{revokeForm.reset();saving=false;revokeButton.disabled=false;close.disabled=false;}
+ });
  close.addEventListener('click',()=>{if(!saving)dialog.close();});
  dialog.addEventListener('cancel',event=>{if(saving)event.preventDefault();});
- dialog.addEventListener('close',()=>{devicesRequest++;devicesList.replaceChildren();form.reset();message('');if(window.PanaderiaAuth?.user)toggle.focus();});
+ dialog.addEventListener('close',()=>{devicesRequest++;devicesList.replaceChildren();form.reset();revokeForm.reset();revokeStatus.textContent='';message('');if(window.PanaderiaAuth?.user)toggle.focus();});
  form.addEventListener('submit',async event=>{
    event.preventDefault();if(saving||!window.PanaderiaAuth?.user)return;message('');
    if(!current.value||current.value.length>200){message('Ingresá tu contraseña actual.');current.focus();return;}
@@ -3433,6 +3446,14 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
             <p id="accountDevicesStatus" role="status" aria-live="polite"></p>
             <div id="accountDevicesList" class="account-device-list"></div>
             <button class="account-save" type="button" id="accountDevicesRetry" hidden>Reintentar</button>
+            <form id="accountRevokeSessionsForm" class="mt-3 border-top pt-3">
+              <strong>Cerrar las demás sesiones</strong>
+              <p class="small">Si olvidaste cerrar sesión en otro equipo, podés invalidar todas las sesiones anteriores sin desconectar este navegador. No elimina dispositivos ni modifica los permisos.</p>
+              <label for="accountRevokePassword">Confirmá tu contraseña actual</label>
+              <input type="password" id="accountRevokePassword" autocomplete="current-password" maxlength="200" required>
+              <button class="account-save" id="accountRevokeSessionsSubmit" type="submit">Cerrar otras sesiones</button>
+              <p id="accountRevokeSessionsStatus" role="status" aria-live="polite"></p>
+            </form>
           </section>
           <form id="accountPasswordForm" hidden novalidate>
             <p>Ingresá tu contraseña actual y elegí una nueva de al menos 12 caracteres.</p>
