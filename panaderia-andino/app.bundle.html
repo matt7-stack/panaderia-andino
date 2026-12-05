@@ -3132,24 +3132,28 @@ html .auth-card .auth-legal-links a{min-height:44px;color:var(--access-muted)!im
 html .auth-card :is(.auth-legal-links a,.auth-commercial-link a,#loginActivateLicense,#loginForgotAccess):hover{text-decoration:underline!important;text-underline-offset:3px}
 html .auth-card :is(a,button,select):focus-visible,#accountMenuPanel :is(a,button,select):focus-visible{outline:2px solid var(--access-focus)!important;outline-offset:2px}
 html .account-topbar #accountMenuPanel{
- z-index:20;width:min(310px,calc(100vw - 22px));max-width:calc(100vw - 22px);max-height:calc(100vh - 92px);max-height:calc(100dvh - 92px);
- overflow:auto;overscroll-behavior:contain;padding:12px!important;background:var(--access-bg)!important;color:var(--access-text)!important;border:1px solid var(--access-border)!important;border-radius:17px!important;box-shadow:0 16px 42px rgba(10,30,48,.22)!important;scrollbar-width:thin;box-sizing:border-box;
+ z-index:20;width:min(274px,calc(100vw - 20px));max-width:calc(100vw - 20px);max-height:calc(100vh - 92px);max-height:calc(100dvh - 92px);
+ overflow:auto;overscroll-behavior:contain;padding:9px!important;background:var(--access-bg)!important;color:var(--access-text)!important;border:1px solid var(--access-border)!important;border-radius:14px!important;box-shadow:0 12px 30px rgba(10,30,48,.20)!important;scrollbar-width:thin;box-sizing:border-box;
 }
-#accountMenuPanel .account-menu-heading{font-size:11px;font-weight:750;letter-spacing:.5px;color:var(--access-muted)!important;margin:0 0 8px 3px}
-#accountMenuPanel .account-menu-identity{display:grid!important;grid-template-columns:42px minmax(0,1fr);column-gap:10px;align-items:center;padding:11px!important;margin:0 0 4px;border:1px solid var(--access-border)!important;border-radius:12px;background:var(--access-soft)}
-#accountMenuPanel .account-identity-avatar{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--access-icon);color:var(--access-accent);font-size:21px}
-#accountMenuPanel .account-identity-copy{min-width:0;display:grid;gap:3px}
-#accountMenuPanel .account-menu-identity strong{color:var(--access-text)!important;font-size:15px!important;line-height:1.3}
+#accountMenuPanel .account-menu-heading{font-size:10px;font-weight:750;letter-spacing:.65px;color:var(--access-muted)!important;margin:0 0 6px 3px}
+#accountMenuPanel .account-menu-identity{display:grid!important;grid-template-columns:34px minmax(0,1fr);column-gap:8px;align-items:center;padding:8px!important;margin:0 0 3px;border:1px solid var(--access-border)!important;border-radius:10px;background:var(--access-soft)}
+#accountMenuPanel .account-identity-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:9px;background:var(--access-icon);color:var(--access-accent);font-size:17px}
+#accountMenuPanel .account-identity-copy{min-width:0;display:grid;gap:2px}
+#accountMenuPanel .account-menu-identity strong{color:var(--access-text)!important;font-size:13px!important;line-height:1.3}
 #accountMenuPanel .account-menu-identity small{color:var(--access-muted)!important;font-size:11px!important;line-height:1.35}
-#accountMenuPanel .account-group-label{font-size:10px;font-weight:750;letter-spacing:.8px;text-transform:uppercase;color:var(--access-muted);padding:8px 6px 3px;margin:0}
-html .account-topbar #accountMenuPanel .account-action{display:flex;align-items:center;min-height:44px;height:auto;gap:9px;padding:6px 7px!important;border-radius:9px;background:transparent!important;color:var(--access-text)!important;font-size:13px!important;line-height:1.35;font-weight:650;white-space:normal}
-#accountMenuPanel .account-action>i{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:8px;background:var(--access-soft);color:var(--access-accent);font-size:15px!important}
+#accountMenuPanel .account-group-label{font-size:9px;font-weight:750;letter-spacing:.6px;text-transform:uppercase;color:var(--access-muted);padding:6px 5px 2px;margin:0}
+html .account-topbar #accountMenuPanel .account-action{display:flex;align-items:center;min-height:40px;height:auto;gap:8px;padding:4px 5px!important;border-radius:8px;background:transparent!important;color:var(--access-text)!important;font-size:12px!important;line-height:1.3;font-weight:650;white-space:normal}
+#accountMenuPanel .account-action>i{display:grid;place-items:center;width:25px;height:25px;flex:0 0 25px;border-radius:7px;background:var(--access-soft);color:var(--access-accent);font-size:13px!important}
 #accountMenuPanel .account-action>span{min-width:0;flex:1;overflow-wrap:anywhere}
 html .account-topbar #accountMenuPanel .account-action:hover,html .account-topbar #accountMenuPanel .account-action:focus-visible{background:var(--access-soft)!important}
 #accountMenuPanel .account-action#mattAiButton>i{background:var(--access-icon)}
-#accountMenuPanel .account-legal-divider{margin:7px 4px 0;background:var(--access-border)}
-#accountMenuPanel .account-legal-link{font-size:12px!important}
-html .account-topbar #accountMenuPanel #logoutTopButton{margin-top:7px!important;padding:8px 10px!important;border:1px solid var(--access-border)!important;background:var(--access-danger-bg)!important;color:var(--access-danger)!important;border-radius:10px!important;font-size:13px!important}
+#accountMenuPanel .account-legal-divider{margin:4px 4px 0;background:var(--access-border)}
+#accountMenuPanel .account-legal-link{font-size:11.5px!important}
+html #accountMenuPanel .mattsystem-appearance{margin:3px 0 2px!important;padding:4px 7px!important;border-radius:8px;font-size:11.5px!important}
+html #accountMenuPanel .mattsystem-appearance select{width:104px;min-height:36px;font-size:12px!important;padding:4px 6px}
+#accountMenuPanel #msBuildStatus{margin:-1px 0 3px;padding:0 4px 0 38px!important;color:var(--access-muted)!important;font-size:10px!important;line-height:1.3;overflow-wrap:anywhere}
+#accountMenuPanel #msBuildStatus[data-update-state="current"]{color:var(--access-accent)!important}
+html .account-topbar #accountMenuPanel #logoutTopButton{margin-top:4px!important;min-height:40px!important;padding:5px 8px!important;border:1px solid var(--access-border)!important;background:var(--access-danger-bg)!important;color:var(--access-danger)!important;border-radius:8px!important;font-size:12px!important}
 html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--access-bg)!important;color:var(--access-text)!important;border-color:var(--access-border)!important}
 #accountDetailsDialog .account-dialog-head{padding-bottom:12px;border-bottom:1px solid var(--access-border)}
 #accountDetailsDialog .account-close{border-color:var(--access-border);background:var(--access-soft);color:var(--access-text)}
@@ -3162,7 +3166,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
  html .auth-card{padding:21px 19px!important;border-radius:21px!important}
  html .auth-card .auth-brand{margin-bottom:17px!important;padding-bottom:14px}
  html .auth-card .auth-heading p{margin-bottom:12px}
- html .account-topbar #accountMenuPanel{width:min(300px,calc(100vw - 22px));padding:10px!important}
+ html .account-topbar #accountMenuPanel{width:min(266px,calc(100vw - 20px));padding:8px!important}
 }
 </style>
 <style id="mattsystem-operational-compact">
@@ -3384,7 +3388,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
               <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
               <p class="account-group-label">Preferencias y herramientas</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
-              <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2">Compilación 2026.12.05-r7</div>
+              <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
               <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">Matt AI</span></button>
               <div class="account-legal-divider" aria-hidden="true"></div>
@@ -8137,18 +8141,19 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     let lastUpdateCheck=0,checkingUpdate=false,manualRequested=false,availableBuild=null;
     const updateLabel=updateButton?.querySelector('span');
     function setUpdateLabel(value){if(updateLabel)updateLabel.textContent=value;}
+    function setBuildStatus(message,state='idle',detail=''){if(buildStatus){buildStatus.textContent=message;buildStatus.dataset.updateState=state;buildStatus.title='Compilación '+build+(detail?' · '+detail:'');}}
     function applyBuild(){
-      if(!navigator.onLine){if(buildStatus)buildStatus.textContent='Sin conexión. Volvé a intentar.';return;}
+      if(!navigator.onLine){setBuildStatus('Sin conexión. Reintentá.','error');return;}
       if(!window.confirm('¿Guardaste tus cambios? La aplicación se actualizará.'))return;
       const destination=new URL(location.href);
       destination.searchParams.set('msbuild',availableBuild||String(Date.now()));
       location.assign(destination.href);
     }
     const checkBuild=async(manual=false)=>{
-      if(manual){manualRequested=true;setUpdateLabel('Comprobando…');if(updateButton){updateButton.disabled=true;updateButton.setAttribute('aria-busy','true');}if(buildStatus)buildStatus.textContent='Consultando la compilación publicada…';}
+      if(manual){manualRequested=true;setUpdateLabel('Comprobando…');if(updateButton){updateButton.disabled=true;updateButton.setAttribute('aria-busy','true');}setBuildStatus('Consultando…','checking');}
       if(checkingUpdate)return;
       if(!manual&&(document.hidden||Date.now()-lastUpdateCheck<120000))return;
-      if(!navigator.onLine){if(manualRequested){if(buildStatus)buildStatus.textContent='Sin conexión · compilación '+build;setUpdateLabel('Comprobar actualización');if(updateButton){updateButton.disabled=false;updateButton.removeAttribute('aria-busy');}}manualRequested=false;return;}
+      if(!navigator.onLine){if(manualRequested){setBuildStatus('Sin conexión','error');setUpdateLabel('Comprobar actualización');if(updateButton){updateButton.disabled=false;updateButton.removeAttribute('aria-busy');}}manualRequested=false;return;}
       checkingUpdate=true;lastUpdateCheck=Date.now();
       const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
       try{
@@ -8157,10 +8162,10 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         const source=await response.text(),remote=source.match(/const MATTSYSTEM_BUILD = '([0-9.\-a-z]+)'/i)?.[1];
         if(!remote)throw Error('Compilación no identificada');
         availableBuild=remote===build?null:remote;
-        if(buildStatus)buildStatus.textContent=availableBuild?'Nueva compilación disponible: '+remote:'Compilación '+build+' · actualizada'+(manualRequested?' · comprobación '+new Date().toLocaleTimeString('es-PY',{hour:'2-digit',minute:'2-digit'}):'');
+        setBuildStatus(availableBuild?'Nueva versión disponible':'Al día'+(manualRequested?' · '+new Date().toLocaleTimeString('es-PY',{hour:'2-digit',minute:'2-digit',hour12:false}):''),availableBuild?'available':'current',availableBuild?'Disponible '+remote:'Actualizada');
         if(availableBuild)showBanner('Hay una actualización de MATTSYSTEM. Guardá tus cambios antes de continuar.','Actualizar ahora',applyBuild);
         if(manualRequested&&registration)registration.update().catch(error=>console.warn('No se pudo actualizar la caché PWA:',error));
-      }catch(_){availableBuild=null;if(manualRequested&&buildStatus)buildStatus.textContent='No se pudo comprobar. Revisá la conexión y reintentá.';}
+      }catch(_){availableBuild=null;if(manualRequested)setBuildStatus('No se pudo comprobar. Reintentá.','error');}
       finally{clearTimeout(timeout);checkingUpdate=false;manualRequested=false;setUpdateLabel(availableBuild?'Actualizar ahora':'Comprobar actualización');if(updateButton){updateButton.disabled=false;updateButton.removeAttribute('aria-busy');}}
     };
     updateButton?.addEventListener('click',()=>{if(availableBuild)applyBuild();else void checkBuild(true);});
