@@ -3519,6 +3519,15 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           <div class="summary-grid admin-business-overview" id="adminBusinessOverview"><article class="summary-card"><p class="summary-label">Negocios activos</p><h2 id="overviewActive">—</h2></article><article class="summary-card"><p class="summary-label">Desactivados</p><h2 id="overviewInactive">—</h2></article><article class="summary-card"><p class="summary-label">Requieren atención</p><h2 id="overviewAttention">—</h2><button class="btn btn-outline-bakery btn-sm mt-2" type="button" id="attentionBusinessFilter">Ver negocios</button></article><article class="summary-card"><p class="summary-label">Solicitudes abiertas</p><h2 id="overviewOpenTickets">—</h2></article></div><article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Negocios registrados</h3><p>Administrá los negocios, usuarios y actividad comercial.</p><small id="businessSummary" class="text-muted">Cargando resumen…</small></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshBusinessesButton"><i class="bi bi-arrow-clockwise"></i> Actualizar</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageModuleRequestsButton"><i class="bi bi-inbox"></i> Solicitudes de módulos</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageQuotationsButton"><i class="bi bi-file-earmark-text"></i> Cotizaciones</button></div></div><div class="filter-bar px-0"><label class="search-field mb-0"><i class="bi bi-search"></i><input id="businessSearch" type="search" placeholder="Buscar por nombre, RUC o correo"></label><select id="businessStatusFilter" class="form-select filter-select" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="active">Activas</option><option value="inactive">Desactivadas</option><option value="attention">Requieren atención</option></select></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>VERSIÓN</th><th>USUARIOS</th><th>INGRESOS</th><th>GASTOS</th><th>VENTAS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="businessesTableBody"><tr><td colspan="8" class="text-muted text-center py-3">Cargando negocios…</td></tr></tbody></table></div><div class="info-note"><i class="bi bi-shield-lock"></i> Cada negocio trabaja con sus propios datos. Elegí “Abrir” para administrar su información.</div></article>
           <article class="panel settings-card mt-3" id="adminVersionCenter">
             <div class="panel-heading"><div><h3>Control de versiones</h3><p>Historial completo, versión asignada por negocio y autorizaciones de mejora.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshVersionCenter"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
+            <section id="versionLiveDeployments" class="border rounded-3 p-3 mb-3" aria-labelledby="versionLiveHeading">
+              <h4 id="versionLiveHeading" class="h6">Publicaciones reales de MATTSYSTEM</h4>
+              <p class="small text-muted mb-2">Información automática de Vercel. El despliegue de la plataforma y los paquetes comerciales de cada negocio son independientes.</p>
+              <div class="row g-2 mb-2"><div class="col-md-6"><div class="border rounded-3 p-2 h-100"><strong>Producción activa</strong><div id="versionActiveDeployment" class="small mt-1" aria-live="polite">Consultando…</div><a href="https://mattsystem.vercel.app" target="_blank" rel="noopener noreferrer" class="small">Abrir producción</a></div></div><div class="col-md-6"><div class="border rounded-3 p-2 h-100"><strong>Entorno de esta sesión</strong><div id="versionRunningDeployment" class="small mt-1">Consultando…</div></div></div></div>
+              <div id="versionDeploymentHistory" class="table-responsive small" aria-live="polite">Consultando historial de publicaciones…</div>
+              <small class="text-muted">Se muestran hasta 20 despliegues de producción. Un despliegue listo no implica que esté activo ni que un cliente haya instalado un paquete.</small>
+            </section>
+            <h4 class="h6">Paquetes y actualizaciones comerciales</h4>
+            <p class="small text-muted">Registrá paquetes compatibles y asigná actualizaciones según la licencia. Publicar un paquete no cambia el dominio ni despliega código en Vercel.</p>
             <form id="releaseCreateForm" class="border rounded-3 p-3 mb-3">
               <strong class="d-block mb-2">Registrar nueva versión</strong><div class="row g-2">
                 <div class="col-md-3"><label class="form-label" for="releaseNewVersion">Versión</label><input id="releaseNewVersion" class="form-control" placeholder="2.1.0" required></div>
@@ -7171,8 +7180,32 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       throw error;
     }
   }
+  async function loadVersionDeployments(){
+    const active=$('#versionActiveDeployment'),running=$('#versionRunningDeployment'),history=$('#versionDeploymentHistory');
+    if(!active||!running||!history||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+    const buildDate=value=>{const d=new Date(value||'');return Number.isFinite(d.getTime())?d.toLocaleString('es-PY',{timeZone:'America/Asuncion'}):'Fecha no disponible';};
+    const shortCommit=value=>String(value||'').slice(0,12)||'Sin identificador';
+    const detail=d=>escapeHTML(shortCommit(d?.commit))+' · '+escapeHTML(d?.branch||'Rama no informada');
+    active.textContent='Consultando…';running.textContent='Consultando…';history.textContent='Consultando historial…';
+    try{
+      const data=await window.PanaderiaAuth.api('/api/admin/version-deployments');
+      const current=data.running||{};
+      running.innerHTML='<div class="fw-semibold">'+escapeHTML(({production:'Producción',preview:'Preview',development:'Desarrollo'})[current.environment]||'Entorno no informado')+'</div><div style="overflow-wrap:anywhere">'+detail(current)+'</div>';
+      if(data.activeVerified===true&&data.active){
+        active.innerHTML='<div class="fw-semibold text-success">Activa y verificada</div><div style="overflow-wrap:anywhere">'+detail(data.active)+'</div><div>'+escapeHTML(buildDate(data.active.createdAt))+'</div>';
+      }else active.textContent=data.configured?'No se pudo verificar el dominio activo.':'Vercel no está conectado; no se puede verificar producción.';
+      const rows=Array.isArray(data.history)?data.history:[];
+      if(!rows.length){history.textContent=data.historyAvailable?'No hay despliegues de producción registrados.':'Historial de Vercel no disponible.';return;}
+      history.innerHTML='<table class="table table-sm align-middle"><thead><tr><th>Publicación</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>'+rows.map(d=>{
+        const verified=data.activeVerified===true&&d.id===data.active?.id;
+        const label=verified?'Activa':(({READY:'Lista, no confirmada activa',ERROR:'Fallida',BUILDING:'Compilando',QUEUED:'En cola',CANCELED:'Cancelada',INITIALIZING:'Iniciando'})[d.readyState]||'Estado desconocido');
+        return '<tr><td style="overflow-wrap:anywhere"><strong>'+escapeHTML(d.message||'Publicación técnica')+'</strong><small class="d-block text-muted">'+detail(d)+'</small></td><td>'+escapeHTML(label)+'</td><td>'+escapeHTML(buildDate(d.createdAt))+'</td></tr>';
+      }).join('')+'</tbody></table>';
+    }catch(_){active.textContent='No se pudo verificar producción.';running.textContent='No disponible.';history.textContent='No se pudo cargar el historial. Usá Actualizar para reintentar.';}
+  }
   async function loadAdminVersionCenter(){
     if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+    void loadVersionDeployments();
     const releaseRoot=$('#releaseRegistryList'),assignmentRoot=$('#versionAssignmentsList'),upgradeRoot=$('#permanentUpgradeList');
     try{
       const [releaseData,businessData,upgradeData]=await Promise.all([
@@ -7222,12 +7255,12 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       const packageFile=$('#releaseArtifactFile')?.files?.[0]||null;
       if(packageFile&&packageFile.size>4000000)throw new Error('El paquete HTML no puede superar los 4 MB.');
       const artifactContent=packageFile?await packageFile.text():'';
-      await window.PanaderiaAuth.api('/api/admin/releases',{method:'POST',body:JSON.stringify({
+      const created=await window.PanaderiaAuth.api('/api/admin/releases',{method:'POST',body:JSON.stringify({
         version:$('#releaseNewVersion').value.trim(),title:$('#releaseNewTitle').value.trim(),
         summary:$('#releaseNewSummary').value.trim(),details:$('#releaseNewDetails').value.trim(),
         artifactContent,captureCurrentBuild:!artifactContent,publish:$('#releasePublishNow').checked
       })});
-      form.reset();await loadAdminVersionCenter();notify('Versión registrada como borrador. Todavía no se puede instalar hasta preparar el paquete y el runtime.');
+      form.reset();await loadAdminVersionCenter();notify(created.release?.status==='published'?'Paquete comercial publicado; no modifica el despliegue de producción.':(created.release?.delivery_ready?'Paquete verificable registrado como borrador.':'Versión registrada como borrador. Falta un paquete compatible y verificable.'));
     }catch(error){notify(error.message||'No se pudo registrar la versión.');}
     finally{button.disabled=false;}
   });
