@@ -2,6 +2,7 @@ name: Validate source
 on:
   push:
     branches:
+      - feature/client-ease-2026-12-05
       - feature/erp-multiempresa
       - fix/admin-client-panels-licenses-preview
       - security/hardening-2026-11-25
@@ -13,16 +14,26 @@ on:
       - main
       - integration/gestion-negocio-2026-11
       - feat/admin-private-finance-notes-qa
+permissions:
+  contents: read
+concurrency:
+  group: validation-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   static-validation:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Validate JavaScript and configuration
+      - name: Install locked dependencies
         working-directory: panaderia-andino
-        run: node scripts/validate-source.js
+        run: npm ci --ignore-scripts
+      - name: Run full regression suite
+        working-directory: panaderia-andino
+        run: npm test
