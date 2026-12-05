@@ -10,13 +10,24 @@ const { test } = require('node:test');
 const root = path.resolve(process.env.MATTSYSTEM_UI_TEST_ROOT || path.join(__dirname, '..'));
 const html = fs.readFileSync(path.join(root, 'app.bundle.html'), 'utf8');
 
-test('soporte administrativo actualiza ambas bandejas y ofrece reintento visible', () => {
-  assert.match(html, /event\.detail\?\.page === 'admin-support'\) Promise\.allSettled\(\[loadTickets\(\),loadTrash\(\)\]\)/);
-  assert.match(html, /location\.hash === '#admin-support'/);
-  assert.match(html, /data-retry-support="tickets"/);
-  assert.match(html, /data-retry-support="trash"/);
-  assert.match(html, /Array\.isArray\(r\.tickets\)/);
-  assert.match(html, /Array\.isArray\(r\.items\)/);
+test('soporte administrativo actualiza ambas bandejas sin duplicar consultas y ofrece reintento visible', async () => {
+  const user={isPlatformAdmin:true},calls=[];
+  const waiters=[];
+  const deferred=key=>()=>{calls.push(key);return new Promise(resolve=>waiters.push(resolve));};
+  const context=vm.createContext({window:{PanaderiaAuth:{user}},document:{hidden:false},navigator:{onLine:true},location:{hash:'#admin-support'},loadOverview:deferred('overview'),loadTickets:deferred('tickets'),loadTrash:deferred('trash'),loadLicenses:deferred('licenses'),loadPrefs:deferred('preferences')});
+  const code=sourceBetween(html,' const adminSectionLoads=new WeakMap();'," window.addEventListener('panaderia:authenticated', event => {");
+  vm.runInContext(code+'\nthis.loadSection=loadPlatformAdminData;',context);
+  const first=context.loadSection('admin-support'),second=context.loadSection('admin-support');
+  await Promise.resolve();await Promise.resolve();
+  assert.deepEqual(calls,['tickets','trash']);
+  waiters.splice(0).forEach(resolve=>resolve(true));assert.equal(await first,true);assert.equal(await second,true);
+  const third=context.loadSection('admin-licencias');await Promise.resolve();await Promise.resolve();
+  assert.deepEqual(calls,['tickets','trash','licenses']);waiters.splice(0).forEach(resolve=>resolve(true));assert.equal(await third,true);
+  context.document.hidden=true;assert.equal(await context.loadSection('admin-support'),false);
+  assert.match(html,/data-retry-support="tickets"/);
+  assert.match(html,/data-retry-support="trash"/);
+  assert.match(html,/Array\.isArray\(r\.tickets\)/);
+  assert.match(html,/Array\.isArray\(r\.items\)/);
 });
 
 test('el administrador consulta actividad global sin seleccionar un negocio y conserva el estado de conexión', async () => {
