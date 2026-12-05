@@ -5278,14 +5278,14 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       control.disabled = busy || control.dataset.backupUnsupported === 'true' || (control.id === 'adminBackupButton' && !$('#adminBackupBusiness')?.value);
     });
   }
-  function renderAdminBackupHistory(backups, businessId, businessName) {
+  function renderAdminBackupHistory(backups, businessId, businessName, isPlatformAdmin=false) {
     return backups.map(item => {
       const scope = adminBackupScope(item);
       const date = item.created_at ? new Date(item.created_at).toLocaleString('es-PY') : 'Fecha no disponible';
       const size = Number(item.payload_bytes || 0).toLocaleString('es-PY') + ' bytes';
       const restored = item.restored_at ? ' · Restaurada ' + new Date(item.restored_at).toLocaleString('es-PY') : '';
       const businessAttributes = ' data-backup-business="' + escapeHTML(businessId) + '" data-backup-business-name="' + escapeHTML(businessName) + '"';
-      return '<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border rounded-3 p-2 mb-2"><div><strong class="d-block">' + escapeHTML(item.label || 'Respaldo del negocio') + '</strong><span class="d-block fw-semibold">' + escapeHTML(scope.title) + '</span><span class="text-muted">' + escapeHTML(date) + ' · ' + escapeHTML(size) + escapeHTML(restored) + '</span><span class="d-block text-muted">SHA-256: ' + escapeHTML(String(item.checksum || '').slice(0,16)) + '…</span></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" data-download-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-download"></i> Descargar</button>' + (window.PanaderiaAuth?.user?.isPlatformAdmin===true?'<button class="btn btn-outline-bakery btn-sm" type="button" data-verify-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-shield-check"></i> Verificar y ensayar lectura</button>':'') + '<button class="btn btn-outline-danger btn-sm" type="button" data-restore-backup="' + escapeHTML(item.id) + '" data-backup-scope="' + scope.key + '" data-backup-version="' + escapeHTML(item.version ?? '') + '" data-backup-unsupported="' + String(!scope.compatible) + '"' + businessAttributes + (scope.compatible ? '' : ' disabled') + '><i class="bi bi-arrow-counterclockwise"></i> ' + scope.restore + '</button></div></div>';
+      return '<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border rounded-3 p-2 mb-2"><div><strong class="d-block">' + escapeHTML(item.label || 'Respaldo del negocio') + '</strong><span class="d-block fw-semibold">' + escapeHTML(scope.title) + '</span><span class="text-muted">' + escapeHTML(date) + ' · ' + escapeHTML(size) + escapeHTML(restored) + '</span><span class="d-block text-muted">SHA-256: ' + escapeHTML(String(item.checksum || '').slice(0,16)) + '…</span></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" data-download-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-download"></i> Descargar</button>' + (isPlatformAdmin===true?'<button class="btn btn-outline-bakery btn-sm" type="button" data-verify-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-shield-check"></i> Verificar y ensayar lectura</button>':'') + '<button class="btn btn-outline-danger btn-sm" type="button" data-restore-backup="' + escapeHTML(item.id) + '" data-backup-scope="' + scope.key + '" data-backup-version="' + escapeHTML(item.version ?? '') + '" data-backup-unsupported="' + String(!scope.compatible) + '"' + businessAttributes + (scope.compatible ? '' : ' disabled') + '><i class="bi bi-arrow-counterclockwise"></i> ' + scope.restore + '</button></div></div>';
     }).join('') || '<p class="text-muted mb-0">Este negocio todavía no tiene copias remotas. Creá la primera copia para habilitar la restauración.</p>';
   }
   async function getAdminBackupDownload(businessId, backupId, onProgress) {
@@ -5373,7 +5373,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       const result = await window.PanaderiaAuth.api('/api/business/backups',{headers:{'x-business-id':businessId}});
       const backups = Array.isArray(result.backups) ? result.backups : [];
       if (select.value !== businessId) return;
-      target.innerHTML = renderAdminBackupHistory(backups, businessId, select.selectedOptions?.[0]?.textContent || 'el negocio seleccionado');
+      target.innerHTML = renderAdminBackupHistory(backups, businessId, select.selectedOptions?.[0]?.textContent || 'el negocio seleccionado',isPlatformAdmin);
       setAdminBackupBusy(adminBackupBusy);
     } catch (error) {
       target.textContent = error.message || 'No se pudo consultar el historial de copias.';

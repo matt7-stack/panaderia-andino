@@ -193,6 +193,9 @@ test('el historial distingue alcance operativo, legado e incompatible y muestra 
   assert.match(output,/Antiguo · Panel general parcial/);
   assert.match(output,/data-restore-backup="future-id"[^>]* disabled/);
   assert.match(output,/data-download-backup="future-id"/,'El archivo incompatible debe poder descargarse para revisión.');
+  assert.doesNotMatch(output,/data-verify-backup/,'Un usuario no administrador no recibe el control de ensayo.');
+  const adminOutput=context.render([{id:'operational-id',scope:'operational',version:2}],'synthetic-business','Negocio de prueba',true);
+  assert.match(adminOutput,/data-verify-backup="operational-id"/);
   assert.equal(context.describe({scope:'operational',version:3}).compatible,false);
   const summary = context.summary({scope:'legacy',message:'Se recuperó solo el panel general.',safetyBackupId:'previous-snapshot',rowsRestored:{app_state:1},missingHistoricalAuthors:2});
   assert.match(summary,/solo el panel general/);
