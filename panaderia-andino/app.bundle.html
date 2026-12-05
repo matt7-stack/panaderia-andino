@@ -3426,6 +3426,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
               <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
               <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
               <p class="account-group-label">Preferencias y herramientas</p>
+              <label class="ms-experience-setting"><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
+              <p id="msExperienceLevelHint" class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
               <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
@@ -5338,7 +5340,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     if(enabled.has('sales')&&can('sales.view','sales.create'))tasks.push(['sales','Ventas','Consultar o registrar','cart']);
     if(enabled.has('receivables')&&can('receivables.view','receivables.manage'))tasks.push(['receivables','Cuentas por cobrar','Consultar deudas y pagos','wallet2']);
     if(enabled.has('reports')&&can('reports.view','reports.export'))tasks.push(['reports','Informes','Resultados por sucursal','bar-chart']);
-    return tasks.slice(0,5);
+    return tasks.slice(0,(msExperienceLevels[msExperienceGet(user)]||msExperienceLevels.simple).limit);
   }
   function msMovementPeriodRange(period,today){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(today)))return ['',''];
@@ -5348,6 +5350,32 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     return ['',''];
   }
   // END CLIENT_DAILY_HELPERS
+  // Nivel de experiencia: preferencia individual por usuario y negocio en este dispositivo.
+  const msExperienceLevels={simple:{limit:5,label:'Simple',hint:'Solo accesos esenciales y una pantalla más despejada.'},intermediate:{limit:7,label:'Intermedio',hint:'Accesos esenciales y herramientas adicionales.'},complete:{limit:99,label:'Completo',hint:'Todas las herramientas que tu licencia y permisos permiten.'}};
+  function msExperienceScope(user=window.PanaderiaAuth?.user){
+    if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true)return null;
+    const uid=user.id||user.userId||user.user_id,bid=user.businessId||user.business_id;
+    return uid&&bid?'mattsystem_experience_level_v1:'+encodeURIComponent(String(bid)+':'+String(uid)):null;
+  }
+  function msExperienceGet(user=window.PanaderiaAuth?.user){
+    const key=msExperienceScope(user);if(!key)return 'simple';
+    try{const value=localStorage.getItem(key);return msExperienceLevels[value]?value:'simple';}catch(_){return 'simple';}
+  }
+  function msExperienceApply(){
+    const user=window.PanaderiaAuth?.user,level=msExperienceGet(user),config=msExperienceLevels[level];
+    document.body.dataset.msExperience=level;
+    const select=$('#msExperienceLevel'),hint=$('#msExperienceLevelHint');
+    if(select)select.value=level;if(hint)hint.textContent=config.hint+' No modifica permisos ni licencia.';
+    if(typeof msRenderClientDaily==='function')msRenderClientDaily();
+  }
+  $('#msExperienceLevel')?.addEventListener('change',event=>{
+    const user=window.PanaderiaAuth?.user,key=msExperienceScope(user),level=event.target.value;
+    if(!key||!msExperienceLevels[level]){msExperienceApply();return;}
+    try{localStorage.setItem(key,level);msExperienceApply();}catch(_){setText('#msExperienceLevelHint','No se pudo guardar la preferencia en este dispositivo.');}
+  });
+  window.addEventListener('panaderia:authenticated',msExperienceApply);
+  window.addEventListener('panaderia:pagenavigate',msExperienceApply);
+  Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)msExperienceApply();}).catch(()=>{});
   function msRenderClientDaily(){
     const root=$('#msClientDaily'),list=$('#msClientDailyActions');if(!root||!list)return;
     const user=window.PanaderiaAuth?.user;
@@ -9813,6 +9841,13 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 </style>
 
 <style id="ms-easy-experience-style">
+.ms-experience-setting{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff);font-size:11px;font-weight:650;color:var(--ink)}
+.ms-experience-setting>span{display:flex;align-items:center;gap:7px}
+.ms-experience-setting select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--surface,#fff);color:var(--ink);font:inherit}
+body[data-ms-experience="simple"] #msSmartSummary,
+body[data-ms-experience="simple"] #msDashboardFavorites,
+body[data-ms-experience="simple"] #readinessOnboarding{display:none!important}
+body[data-ms-experience="intermediate"] #msSmartSummary{display:none!important}
 #msEasyToday[hidden],#msEasyAdminTasks[hidden],.ms-easy-help[hidden]{display:none!important}
 .ms-easy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .ms-easy-metric,.ms-easy-task{min-width:0;text-align:left;display:flex;flex-direction:column;gap:5px;padding:13px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-subtle,#f7f9fc);color:var(--ms-ui-ink,var(--ink));overflow-wrap:anywhere}
