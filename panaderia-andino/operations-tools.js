@@ -31,7 +31,41 @@
   #businessToolsModal .bt-hidden{display:none!important}
   @media(max-width:650px){#businessToolsModal{padding:0}#businessToolsModal .bt-shell{height:100%;max-height:100%;border-radius:0}#businessToolsModal .bt-body{padding:13px}#businessToolsModal .bt-grid{grid-template-columns:1fr}}
   `;
-  const addStyles = () => { if (document.getElementById('businessToolsStyles')) return; const s=document.createElement('style');s.id='businessToolsStyles';s.textContent=styles;document.head.appendChild(s); };
+  const directoryStyles = `
+  #businessToolsModal{--bt-surface:#fff;--bt-canvas:#f5f8fb;--bt-line:#dce5ed;--bt-ink:#193653;--bt-sub:#516c82;--bt-accent:#176b78;--bt-icon:#e5f2f3;overscroll-behavior:contain}
+  html[data-mattsystem-theme="dark"] #businessToolsModal{--bt-surface:#192635;--bt-canvas:#111d29;--bt-line:#3d5065;--bt-ink:#e2ebf3;--bt-sub:#b6c7d7;--bt-accent:#8ee0d7;--bt-icon:#223246}
+  #businessToolsModal .bt-shell{width:min(760px,100%);max-height:min(92dvh,850px);background:var(--bt-canvas);border-color:var(--bt-line);border-radius:18px;overscroll-behavior:contain}
+  #businessToolsModal .bt-head{padding:17px 22px;background:var(--bt-surface);border-color:var(--bt-line)}
+  #businessToolsModal .bt-head h2{font-size:21px;color:var(--bt-ink);line-height:1.2}
+  #businessToolsModal .bt-kicker{display:block;margin-bottom:4px;color:var(--bt-sub);font-size:10px;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
+  #businessToolsModal .bt-head .btn-close{flex:0 0 auto;min-width:30px;min-height:30px}
+  html[data-mattsystem-theme="dark"] #businessToolsModal .bt-head .btn-close{filter:invert(1)}
+  #businessToolsModal .bt-body{padding:18px 22px 22px}
+  #businessToolsModal .bt-home-title{margin:0 0 5px;color:var(--bt-ink);font-size:17px;font-weight:800}
+  #businessToolsModal .bt-home-copy{margin:0 0 16px;color:var(--bt-sub);font-size:13px;line-height:1.45}
+  #businessToolsModal .bt-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 14px}
+  #businessToolsModal .bt-tab{display:flex;align-items:center;gap:10px;min-width:0;min-height:83px;text-align:left;padding:13px;background:var(--bt-surface);border:1px solid var(--bt-line);border-radius:12px;color:var(--bt-ink);box-shadow:none}
+  #businessToolsModal .bt-tab:hover,#businessToolsModal .bt-tab:focus-visible,#businessToolsModal .bt-back:focus-visible{outline:2px solid var(--bt-accent);outline-offset:2px}
+  #businessToolsModal .bt-tab-icon{display:grid;place-items:center;width:40px;height:40px;flex:0 0 40px;border-radius:10px;background:var(--bt-icon);color:var(--bt-accent);font-size:18px}
+  #businessToolsModal .bt-tab-copy{flex:1;min-width:0}
+  #businessToolsModal .bt-tab-copy strong{display:block;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+  #businessToolsModal .bt-tab-copy small{display:block;margin-top:4px;font-size:12px;line-height:1.4;color:var(--bt-sub);font-weight:400}
+  #businessToolsModal .bt-tab-chevron{flex:0 0 auto;color:var(--bt-accent)}
+  #businessToolsModal .bt-module-link,#businessToolsModal .bt-back{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:9px 12px;background:var(--bt-surface);border:1px solid var(--bt-line);border-radius:9px;color:var(--bt-accent);font-size:13px;font-weight:750;text-decoration:none;text-align:left}
+  #businessToolsModal .bt-view-nav{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+  #businessToolsModal .bt-view-nav h3{margin:0;font-size:16px;font-weight:800;color:var(--bt-ink)}
+  #businessToolsModal .bt-card{background:var(--bt-surface);border-color:var(--bt-line);border-radius:12px}
+  #businessToolsModal .bt-card h3{font-size:15px;color:var(--bt-ink)}
+  #businessToolsModal .bt-card label{font-size:12px;color:var(--bt-sub)}
+  #businessToolsModal .bt-card input,#businessToolsModal .bt-card select,#businessToolsModal .bt-card textarea{min-height:44px;font-size:14px;border-color:var(--bt-line);background:var(--bt-surface);color:var(--bt-ink)}
+  #businessToolsModal .bt-btn{min-height:42px}
+  #businessToolsModal .bt-row{flex-wrap:wrap;overflow-wrap:anywhere}
+  #businessToolsModal .bt-row>div{min-width:0}
+  #businessToolsModal .bt-row>div:last-child{max-width:100%}
+  @media(max-width:650px){#businessToolsModal{padding:8px}#businessToolsModal .bt-shell{width:100%;height:auto;max-height:calc(100dvh - 16px);border-radius:14px}#businessToolsModal .bt-head{padding:13px 15px}#businessToolsModal .bt-head h2{font-size:18px}#businessToolsModal .bt-body{padding:13px}#businessToolsModal .bt-tabs{grid-template-columns:minmax(0,1fr);gap:8px}#businessToolsModal .bt-tab{min-height:72px;padding:11px}#businessToolsModal .bt-card{padding:12px}#businessToolsModal .bt-card input,#businessToolsModal .bt-card select,#businessToolsModal .bt-card textarea{font-size:16px}#businessToolsModal .bt-module-link{width:100%;justify-content:space-between}}
+  @media(prefers-reduced-motion:reduce){#businessToolsModal *{scroll-behavior:auto}}
+  `;
+  const addStyles = () => { if (document.getElementById('businessToolsStyles')) return; const s=document.createElement('style');s.id='businessToolsStyles';s.textContent=styles+directoryStyles;document.head.appendChild(s); };
   const idb = {
     open() { return new Promise((resolve,reject)=>{const r=indexedDB.open('mattsystem-offline-tools',1);r.onupgradeneeded=()=>r.result.createObjectStore('queue',{keyPath:'operationId'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);}); },
     async all(scope){const db=await this.open();return new Promise((resolve,reject)=>{const r=db.transaction('queue','readonly').objectStore('queue').getAll();r.onsuccess=()=>resolve((r.result||[]).filter(item=>item.scopeKey===scope));r.onerror=()=>reject(r.error);});},
@@ -39,7 +73,7 @@
     async remove(id){const db=await this.open();return new Promise((resolve,reject)=>{const r=db.transaction('queue','readwrite').objectStore('queue').delete(id);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});}
   };
   const emptyCache=()=>({tasks:[],attachments:[],team:[],movements:[],importLogs:[]});
-  let root, currentTab='tasks', cache=emptyCache(), currentUser=null, syncing=false, importRows=[], activeScope='';
+  let root, currentTab='home', cache=emptyCache(), currentUser=null, syncing=false, importRows=[], activeScope='';
   const scopeForUser=(user)=>{
     const resolved=user===undefined?(window.PanaderiaAuth?window.PanaderiaAuth.user:currentUser):user;
     const userId=String(resolved?.id||resolved?.userId||resolved?.user_id||'');
@@ -48,7 +82,7 @@
   };
   const applyScope=()=>{
     const next=scopeForUser();
-    if(next!==activeScope){activeScope=next;cache=emptyCache();importRows=[];currentTab='tasks';if(root)close();}
+    if(next!==activeScope){activeScope=next;cache=emptyCache();importRows=[];currentTab='home';if(root)close();}
     return activeScope;
   };
   const cacheStorageKey=scope=>'mattsystem_tools_cache_v2:'+encodeURIComponent(scope);
@@ -108,9 +142,21 @@
   const importTargets=()=>Array.isArray(cache.importTargets)?cache.importTargets:(isManager()?['movements','products','invoices','customers','suppliers'].filter(key=>enabledModules().includes(key)):[]);
   const importTargetLabels={movements:'Ingresos y gastos',products:'Disponibilidad / productos',invoices:'Ventas y cuentas de clientes',customers:'Clientes',suppliers:'Proveedores'};
   const tabs = () => [['tasks','Agenda de tareas'],...(canViewAttachments()?[['attachments','Comprobantes']]:[]),...(isManager()&&importTargets().length?[['import','Importar datos']]:[]),['offline','Modo sin conexión']];
+  const tabDetails={
+    tasks:{icon:'calendar-check',description:'Asigná y seguí las tareas del equipo.'},
+    attachments:{icon:'file-earmark-text',description:'Consultá y adjuntá comprobantes.'},
+    import:{icon:'file-earmark-arrow-up',description:'Cargá registros desde CSV o Excel.'},
+    offline:{icon:'cloud-check',description:'Revisá la conexión y las operaciones pendientes.'}
+  };
   const render = () => {
-    root.querySelector('.bt-tabs').innerHTML=tabs().map(([key,label])=>`<button type="button" class="bt-tab ${currentTab===key?'active':''}" data-bt-tab="${key}">${label}</button>`).join('');
-    root.querySelectorAll('[data-bt-panel]').forEach(p=>p.classList.toggle('bt-hidden',p.dataset.btPanel!==currentTab));
+    const available=tabs();
+    if(currentTab!=='home'&&!available.some(([key])=>key===currentTab))currentTab='home';
+    const home=currentTab==='home';
+    root.querySelector('.bt-home').classList.toggle('bt-hidden',!home);
+    root.querySelector('.bt-view-nav').classList.toggle('bt-hidden',home);
+    root.querySelector('#btViewTitle').textContent=available.find(([key])=>key===currentTab)?.[1]||'';
+    root.querySelector('.bt-tabs').innerHTML=available.map(([key,label])=>{const meta=tabDetails[key];return '<button type="button" class="bt-tab" data-bt-tab="'+key+'"><span class="bt-tab-icon" aria-hidden="true"><i class="bi bi-'+meta.icon+'"></i></span><span class="bt-tab-copy"><strong>'+label+'</strong><small>'+meta.description+'</small></span><i class="bi bi-chevron-right bt-tab-chevron" aria-hidden="true"></i></button>';}).join('');
+    root.querySelectorAll('[data-bt-panel]').forEach(p=>p.classList.toggle('bt-hidden',home||p.dataset.btPanel!==currentTab));
     root.querySelector('[data-bt-panel="tasks"]').innerHTML=`
       ${isManager()?`<div class="bt-card"><h3>Asignar nueva tarea</h3><form id="btTaskForm"><div class="bt-grid"><div><label for="btTaskTitle">Tarea</label><input id="btTaskTitle" maxlength="120" required placeholder="Ej. Revisar cierre de caja"></div><div><label for="btTaskAssignee">Responsable</label><select id="btTaskAssignee" required>${(cache.team||[]).map(u=>`<option value="${esc(u.id)}">${esc(u.name)} · ${esc(u.role)}</option>`).join('')}</select></div><div><label for="btTaskDue">Fecha límite</label><input id="btTaskDue" type="date"></div><div><label for="btTaskDescription">Detalles</label><input id="btTaskDescription" maxlength="1000" placeholder="Instrucciones (opcional)"></div></div><button class="bt-btn mt-3" type="submit">Asignar tarea</button></form></div>`:''}
       <div class="bt-card"><h3>${isManager()?'Tareas del equipo':'Mis tareas asignadas'}</h3><div id="btTaskList">${(cache.tasks||[]).length?(cache.tasks||[]).map(t=>`<div class="bt-row"><div><strong>${esc(t.title)}</strong><div class="bt-muted">${esc(t.assignedToName||'')} ${t.dueDate?'· Vence '+esc(t.dueDate):''}</div>${t.description?`<div class="bt-muted">${esc(t.description)}</div>`:''}</div><div class="text-end"><span class="bt-status ${t.status==='completed'?'completed':t.status==='pending'?'pending':''}">${t.status==='completed'?'Completada':t.status==='in_progress'?'En curso':'Pendiente'}</span><div class="mt-2"><select data-bt-task-status="${esc(t.id)}" aria-label="Estado de ${esc(t.title)}"><option value="pending" ${t.status==='pending'?'selected':''}>Pendiente</option><option value="in_progress" ${t.status==='in_progress'?'selected':''}>En curso</option><option value="completed" ${t.status==='completed'?'selected':''}>Completada</option></select></div></div></div>`).join(''):'<p class="bt-muted mb-0">Todavía no hay tareas asignadas.</p>'}</div></div>`;
@@ -160,7 +206,8 @@
   };
   const bindEvents = () => {
     root.addEventListener('click',async e=>{
-      const tab=e.target.closest('[data-bt-tab]');if(tab){currentTab=tab.dataset.btTab;render();return;}
+      const tab=e.target.closest('[data-bt-tab]');if(tab){const key=tab.dataset.btTab;if(!tabs().some(([allowed])=>allowed===key))return;currentTab=key;render();root.querySelector('[data-bt-back]')?.focus();return;}
+      if(e.target.closest('[data-bt-back]')){const previous=currentTab;currentTab='home';render();root.querySelector('[data-bt-tab="'+previous+'"]')?.focus();return;}
       if(e.target.closest('[data-bt-close]')){close();return;}
       const download=e.target.closest('[data-bt-download]');if(download){try{const r=await api('/api/business/tools?attachmentId='+encodeURIComponent(download.dataset.btDownload));const blob=await(await fetch(r.dataUrl)).blob();const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download=r.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}catch(error){notify(error.message||'No se pudo abrir el comprobante.');}}
       if(e.target.id==='btSyncNow')syncQueue();
@@ -185,9 +232,9 @@
     if(root){syncQueue();return;}
     addStyles();if(!nav)return;
     root=document.createElement('div');root.id='businessToolsModal';root.setAttribute('aria-hidden','true');
-    root.innerHTML=`<section class="bt-shell" role="dialog" aria-modal="true" aria-labelledby="btTitle"><header class="bt-head"><div><h2 id="btTitle">Herramientas del negocio</h2><div class="bt-muted">Tareas, comprobantes, importación y continuidad operativa</div></div><button type="button" class="btn-close" aria-label="Cerrar" data-bt-close></button></header><div class="bt-body"><div class="bt-tabs"></div><section data-bt-panel="tasks"></section><section data-bt-panel="attachments" class="bt-hidden"></section><section data-bt-panel="import" class="bt-hidden"></section><section data-bt-panel="offline" class="bt-hidden"></section></div></section>`;
+    root.innerHTML=`<section class="bt-shell" role="dialog" aria-modal="true" aria-labelledby="btTitle"><header class="bt-head"><div><span class="bt-kicker">Herramientas del negocio</span><h2 id="btTitle">Gestión operativa</h2></div><button type="button" class="btn-close" aria-label="Cerrar" data-bt-close></button></header><div class="bt-body"><div class="bt-home"><h3 class="bt-home-title">¿Qué necesitás hacer?</h3><p class="bt-home-copy">Elegí una herramienta para trabajar en un solo apartado a la vez.</p><div class="bt-tabs"></div><button type="button" class="bt-module-link" data-page-link="modulos" data-bt-close><i class="bi bi-grid-3x3-gap" aria-hidden="true"></i> Ver módulos de mi licencia <i class="bi bi-chevron-right" aria-hidden="true"></i></button></div><div class="bt-view-nav bt-hidden"><button type="button" class="bt-back" data-bt-back><i class="bi bi-arrow-left" aria-hidden="true"></i> Herramientas</button><h3 id="btViewTitle"></h3></div><section data-bt-panel="tasks" class="bt-hidden"></section><section data-bt-panel="attachments" class="bt-hidden"></section><section data-bt-panel="import" class="bt-hidden"></section><section data-bt-panel="offline" class="bt-hidden"></section></div></section>`;
     document.body.appendChild(root);
-    nav.addEventListener('click',e=>{e.preventDefault();root.classList.add('open');root.setAttribute('aria-hidden','false');refresh().then(render).catch(error=>{render();notify(navigator.onLine?(error.message||'No se pudieron cargar las herramientas.'):'Sin conexión: se muestran los últimos datos guardados en este dispositivo.');});});
+    nav.addEventListener('click',e=>{e.preventDefault();currentTab='home';root.classList.add('open');root.setAttribute('aria-hidden','false');root.querySelector('.bt-tabs').innerHTML='<p class="bt-muted" role="status">Cargando herramientas…</p>';root.querySelector('.bt-home').classList.remove('bt-hidden');root.querySelector('.bt-view-nav').classList.add('bt-hidden');root.querySelectorAll('[data-bt-panel]').forEach(p=>p.classList.add('bt-hidden'));root.querySelector('[data-bt-close]')?.focus();refresh().then(()=>{if(root.classList.contains('open'))render();}).catch(error=>{if(!root.classList.contains('open'))return;render();notify(navigator.onLine?(error.message||'No se pudieron cargar las herramientas.'):'Sin conexión: se muestran los últimos datos guardados en este dispositivo.');});});
     root.addEventListener('click',e=>{if(e.target===root)close();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('open'))close();});
     bindEvents();window.addEventListener('online',syncQueue);window.addEventListener('offline',setStatus);window.addEventListener('focus',syncQueue);loadXLSX().catch(()=>{});await syncQueue();
   };
