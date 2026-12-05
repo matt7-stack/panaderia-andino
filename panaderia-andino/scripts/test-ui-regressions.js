@@ -663,10 +663,12 @@ test('Accesos cotidianos respetan licencia, rol y permisos; períodos cruzan mes
   const ctx=vm.createContext({});
   vm.runInContext(sourceBetween(html,'  // BEGIN CLIENT_DAILY_HELPERS','  // END CLIENT_DAILY_HELPERS')+'\nthis.tasks=msClientTaskDefinitions;this.period=msMovementPeriodRange;',ctx);
   const keys=['movements','cash','invoices','sales','inventory','receivables','reports','employees'];
-  const list=(user,modules=keys)=>Array.from(ctx.tasks(user,modules),x=>x[0]);
-  assert.deepEqual(list({role:'admin'}),['income','expense','note','sales','inventory','receivables','reports','employees']);
+  const list=(user,modules=keys,limit=5)=>Array.from(ctx.tasks(user,modules,limit),x=>x[0]);
+  assert.deepEqual(list({role:'admin'}),['income','expense','note','inventory','employees']);
+  assert.deepEqual(list({role:'admin'},keys,7),['income','expense','note','inventory','employees','sales','receivables']);
+  assert.deepEqual(list({role:'admin'},keys,99),['income','expense','note','inventory','employees','sales','receivables','reports']);
   assert.deepEqual(list({role:'admin'},['invoices']),['note']);
-  assert.deepEqual(list({role:'employee',permissions:{'cash.view':true,'sales.view':true,'inventory.view':true}}),['sales','inventory']);
+  assert.deepEqual(list({role:'employee',permissions:{'cash.view':true,'sales.view':true,'inventory.view':true}}),['inventory','sales']);
   assert.deepEqual(list({role:'employee',permissions:{'cash.manage':true,'sales.create':true}}),['income','expense','note','sales']);
   assert.deepEqual(list({role:'supervisor',permissions:{'reports.view':true}}),['reports']);
   assert.deepEqual(list({role:'admin',isPlatformAdmin:true}),[]);
