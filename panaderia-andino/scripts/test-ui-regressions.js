@@ -752,3 +752,21 @@ test('Nivel de experiencia es individual y exclusivo del dueño y supervisor; si
   const count=calls.length;context.window.PanaderiaAuth.user={...owner,role:'employee'};await context.sync(true);await context.save('complete');assert.equal(calls.length,count);
   assert.match(html,/mattsystem:experience-changed/);assert.match(html,/msExperienceWelcome/);
 });
+
+
+test('Easy Experience conserva la elección pendiente incluso después de recargar y no bloquea otra cuenta',async()=>{
+  const store=new Map(),owner={role:'admin',id:'u1',businessId:'b1'},supervisor={role:'supervisor',id:'u2',businessId:'b1'};
+  let remote='complete',offline=false,resolveWrite;
+  const make=()=>{const ctx=vm.createContext({window:{PanaderiaAuth:{user:owner,api:async(url,options)=>{if(offline)throw Error('offline');if(options?.method==='PUT'){const level=JSON.parse(options.body).level;if(level==='intermediate')await new Promise(r=>{resolveWrite=r;});remote=level;}return {level:remote};}}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v),removeItem:k=>store.delete(k)},cloudReady:true,msExperienceApply:()=>{},setText:()=>{}});vm.runInContext(sourceBetween(html,'  const msExperienceLevels=','  function msExperienceModuleDetails')+'\nthis.scope=msExperienceScope;this.getLevel=msExperienceGet;this.sync=msExperienceSync;this.save=msExperienceSave;',ctx);return ctx;};
+  let ctx=make();await ctx.sync(true);offline=true;await ctx.save('simple');assert.equal(ctx.getLevel(owner),'simple');assert.equal(store.get(ctx.scope(owner)+':pending'),'simple');
+  offline=false;ctx=make();await ctx.sync(true);assert.equal(remote,'simple');assert.equal(store.has(ctx.scope(owner)+':pending'),false);
+  const old=ctx.save('intermediate');ctx.window.PanaderiaAuth.user=supervisor;await ctx.sync(true);await ctx.save('complete');assert.equal(ctx.getLevel(supervisor),'complete');resolveWrite();await old;assert.equal(ctx.getLevel(supervisor),'complete');
+});
+
+test('ERP descarta respuestas lentas de otra sucursal y no reemplaza el contenido vigente',async()=>{
+  const src=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),content={innerHTML:''},pending=[];
+  const ctx=vm.createContext({$:()=>content,activeBranchId:'a',erpLoadRevision:0,erpScope:()=> 'user-business',cache:{},labels:{cash:{title:'Caja'}},canModule:()=>true,canRead:()=>true,canLoadProducts:()=>false,esc:String,api:()=>new Promise(resolve=>pending.push(resolve)),renderModule:(_m,data)=>data.value,applyExperience:()=>{}});
+  vm.runInContext(sourceBetween(src,'  async function loadModule(module){','  async function activate(user){')+'\nthis.load=loadModule;',ctx);
+  const first=ctx.load('cash');ctx.activeBranchId='b';ctx.cache={};const second=ctx.load('cash');pending[1]({value:'Sucursal B'});await second;pending[0]({value:'Sucursal A'});await first;
+  assert.equal(content.innerHTML,'Sucursal B');assert.equal(ctx.cache.cash.value,'Sucursal B');
+});

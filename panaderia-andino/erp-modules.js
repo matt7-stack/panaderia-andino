@@ -23,6 +23,8 @@
   let receivablesEnabled = false;
   let activeBranchId = '';
   let branchChoices = [];
+  let erpLoadRevision=0,erpActivationRevision=0,erpSessionScope=null;
+  function erpScope(){const u=user();return u?JSON.stringify([String(u.id||''),String(u.businessId||u.business_id||''),String(window.PanaderiaAuth?.selectedBusinessId||''),u.role||'']):null;}
   function user(){return window.PanaderiaAuth?.user||null;}
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
   // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
@@ -313,19 +315,26 @@
   async function loadModule(module){
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
+    const scope=erpScope(),branch=activeBranchId,revision=++erpLoadRevision;
+    const fresh=()=>revision===erpLoadRevision&&scope===erpScope()&&branch===activeBranchId;
+    const next={...cache},jobs=[];
     content.innerHTML='<p class="text-muted">Cargando '+esc(labels[module].title.toLowerCase())+'…</p>';
     try{
-      const jobs=[];
-      if(canRead(module)&&!(module==='receivables'&&cache.receivables))jobs.push(api(module).then(result=>{cache[module]=result;}));
-      if(['sales','purchases','inventory','recipes','production'].includes(module)&&canLoadProducts()&&!cache.products)jobs.push(api('products').then(result=>{cache.products=result;}));
-      if(['sales','purchases'].includes(module)&&canModule('customers')&&!cache.customers)jobs.push(api('customers').then(result=>{cache.customers=result;}));
-      if(module==='purchases'&&canModule('suppliers')&&!cache.suppliers)jobs.push(api('suppliers').then(result=>{cache.suppliers=result;}));
+      const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]=result;}));
+      if(canRead(module)&&!(module==='receivables'&&next.receivables))fetchModule(module);
+      if(['sales','purchases','inventory','recipes','production'].includes(module)&&canLoadProducts()&&!next.products)fetchModule('products');
+      if(['sales','purchases'].includes(module)&&canModule('customers')&&!next.customers)fetchModule('customers');
+      if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
-      content.innerHTML=renderModule(module,cache[module]||{});applyExperience(content);
-    }catch(error){content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>';}
+      if(!fresh()||!canModule(module))return;
+      cache=next;content.innerHTML=renderModule(module,cache[module]||{});applyExperience(content);
+    }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>';}
   }
   async function activate(user){
     if(!ensureUi())return;
+    const scope=erpScope(),activation=++erpActivationRevision;
+    const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
+    if(scope!==erpSessionScope){erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -337,17 +346,19 @@
           if(!canModule('cash'))throw error;
           result=await window.PanaderiaAuth.api('/api/business/erp?module=cash');
         }
+        if(!fresh())return;
         branchChoices=result.branches||[];
         if(!branchChoices.some(b=>String(b.id)===String(activeBranchId)))activeBranchId=String(result.activeBranchId||branchChoices[0]?.id||'');
         const select=$('#erpBranchSelect');
         if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('')+(manager()?'<option value="all">Todas las sucursales · Consolidado</option>':'');select.value=activeBranchId;select.hidden=branchChoices.length<2&&!manager();}
-      }catch(error){branchChoices=[];activeBranchId='';}
+      }catch(error){if(!fresh())return;branchChoices=[];activeBranchId='';}
     }
     syncNavigation();
     if(user&&user.isPlatformAdmin!==true&&user.businessId){
-      try{cache.receivables=await api('receivables');receivablesEnabled=true;}
-      catch(error){delete cache.receivables;receivablesEnabled=false;}
+      try{const result=await api('receivables');if(!fresh())return;cache.receivables=result;receivablesEnabled=true;}
+      catch(error){if(!fresh())return;delete cache.receivables;receivablesEnabled=false;}
     }
+    if(!fresh())return;
     syncNavigation();renderTabs();syncRequestControls();
     window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{modules:receivablesEnabled?['receivables']:[]}}));
     if(user&&canModule(currentModule))loadModule(currentModule);

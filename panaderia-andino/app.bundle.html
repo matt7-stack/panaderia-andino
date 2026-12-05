@@ -5370,13 +5370,31 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     msExperienceMemory.set(key,level);
     try{localStorage.setItem(key,level);}catch(_){}
   }
+  function msExperiencePending(key){
+    if(!key)return null;
+    try{const pending=localStorage.getItem(key+':pending');if(msExperienceValid(pending))return pending;}catch(_){}
+    return msExperienceDirty.get(key)||null;
+  }
+  function msExperienceMarkPending(key,level){
+    msExperienceDirty.set(key,level);
+    try{localStorage.setItem(key+':pending',level);}catch(_){}
+  }
+  function msExperienceClearPending(key,level){
+    if(msExperiencePending(key)!==level)return;
+    msExperienceDirty.delete(key);
+    try{localStorage.removeItem(key+':pending');}catch(_){}
+  }
+  function msExperienceSwitchScope(key){
+    if(msExperienceRemoteKey===key)return;
+    msExperienceRevision++;msExperienceRemoteKey=key;msExperienceRemotePending=false;msExperienceSaving=false;msExperienceCheckedAt=0;
+  }
   function msExperienceGet(user=window.PanaderiaAuth?.user){
     const key=msExperienceScope(user);if(!key)return user?.role==='employee'?'simple':'complete';
     return msExperienceLocal(key)||'complete';
   }
   async function msExperienceSync(force=false){
-    const key=msExperienceScope();
-    if(!key){msExperienceRemoteKey=null;msExperienceRemotePending=false;msExperienceSaving=false;msExperienceRevision++;msExperienceApply();return;}
+    const key=msExperienceScope();msExperienceSwitchScope(key);
+    if(!key){msExperienceApply();return;}
     if(!cloudReady||!window.PanaderiaAuth?.api){msExperienceApply();return;}
     if(msExperienceRemoteKey===key&&(msExperienceRemotePending||msExperienceSaving||(!force&&Date.now()-msExperienceCheckedAt<30000))){msExperienceApply();return;}
     msExperienceRemoteKey=key;msExperienceRemotePending=true;
@@ -5384,12 +5402,12 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     try{
       const remote=await window.PanaderiaAuth.api('/api/user/experience');
       if(msExperienceScope()!==key||rev!==msExperienceRevision)return;
-      const dirty=msExperienceDirty.get(key),cached=msExperienceLocal(key);
+      const dirty=msExperiencePending(key),cached=msExperienceLocal(key);
       const migrate=dirty||(!msExperienceValid(remote?.level)?cached:null);
       if(msExperienceValid(migrate)){
         await window.PanaderiaAuth.api('/api/user/experience',{method:'PUT',body:JSON.stringify({level:migrate})});
         if(msExperienceScope()!==key||rev!==msExperienceRevision)return;
-        msExperienceStore(key,migrate);msExperienceDirty.delete(key);
+        if(!msExperiencePending(key)||msExperiencePending(key)===migrate){msExperienceStore(key,migrate);msExperienceClearPending(key,migrate);}
       }else if(msExperienceValid(remote?.level)){msExperienceStore(key,remote.level);}
     }catch(_){/* A preference must never block access to the business. */}
     finally{
@@ -5397,14 +5415,14 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     }
   }
   async function msExperienceSave(level){
-    const key=msExperienceScope();
-    if(!key||!msExperienceValid(level)||msExperienceSaving)return;
+    const key=msExperienceScope();msExperienceSwitchScope(key);
+    if(!key||!msExperienceValid(level)||msExperienceSaving||msExperienceRemotePending)return;
     const rev=++msExperienceRevision;msExperienceRemoteKey=key;msExperienceRemotePending=false;msExperienceSaving=true;
-    msExperienceStore(key,level);msExperienceDirty.set(key,level);msExperienceApply();
+    msExperienceStore(key,level);msExperienceMarkPending(key,level);msExperienceApply();
     let synced=false;
     try{
       await window.PanaderiaAuth.api('/api/user/experience',{method:'PUT',body:JSON.stringify({level})});
-      if(msExperienceScope()===key&&rev===msExperienceRevision){msExperienceDirty.delete(key);synced=true;}
+      if(msExperienceScope()===key&&rev===msExperienceRevision){msExperienceClearPending(key,level);synced=true;}
     }catch(_){}
     finally{
       if(msExperienceScope()===key&&rev===msExperienceRevision){
@@ -5430,20 +5448,21 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       wrap.classList.toggle('ms-experience-expanded',!collapsed);
     }
   }
+  let msExperienceRenderedScope=null,msExperienceRenderedLevel=null;
   function msExperienceApply(){
     const user=window.PanaderiaAuth?.user,level=msExperienceGet(user),config=msExperienceLevels[level];
     if(user?.isPlatformAdmin===true||user?.is_platform_admin===true||!user)delete document.body.dataset.msExperience;else document.body.dataset.msExperience=level;
     const eligible=!!msExperienceScope(user); const setting=$('#msExperienceSetting');if(setting)setting.hidden=!eligible;
     const key=msExperienceScope(user),welcome=$('#msExperienceWelcome');if(welcome){const chosen=!!msExperienceLocal(key);if(!eligible||chosen||msExperienceRemotePending||msExperienceRemoteKey!==key){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
     const select=$('#msExperienceLevel'),hint=$('#msExperienceLevelHint');
-    if(select){select.value=level;select.disabled=msExperienceSaving||msExperienceRemotePending;}if(hint){hint.hidden=!eligible;hint.textContent=(msExperienceDirty.has(key)?'Pendiente de sincronizar. ': '')+config.hint+' No modifica permisos ni licencia.';}
+    if(select){select.value=level;select.disabled=msExperienceSaving||msExperienceRemotePending;}if(hint){hint.hidden=!eligible;hint.textContent=(msExperiencePending(key)?'Pendiente de sincronizar. ': '')+config.hint+' No modifica permisos ni licencia.';}
     msExperienceModuleDetails(user&&!user.isPlatformAdmin&&!user.is_platform_admin?level:'complete');
     window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level}}));
-    if(typeof msRenderClientDaily==='function')msRenderClientDaily();
+    if(msExperienceRenderedScope!==key||msExperienceRenderedLevel!==level){msExperienceRenderedScope=key;msExperienceRenderedLevel=level;if(typeof msRenderClientDaily==='function')msRenderClientDaily();}
   }
   $('#msExperienceLevel')?.addEventListener('change',event=>{msExperienceSave(event.target.value);});
   window.addEventListener('panaderia:authenticated',()=>msExperienceSync(true));
-  window.addEventListener('storage',event=>{if(event.key===msExperienceScope())msExperienceSync(true);});
+  window.addEventListener('storage',event=>{const key=msExperienceScope();if(key&&(event.key===key||event.key===key+':pending'))msExperienceSync(true);});
   window.addEventListener('online',()=>msExperienceSync(true));
   window.addEventListener('focus',()=>msExperienceSync());
   window.addEventListener('panaderia:pagenavigate',msExperienceApply);
@@ -9918,6 +9937,7 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 .ms-experience-details{min-width:0;margin:4px 0}.ms-experience-details>summary{cursor:pointer;font-size:12px;font-weight:600;padding:7px 4px}.ms-experience-details.ms-experience-expanded>summary{display:none}.ms-experience-details.ms-experience-expanded{display:contents}.ms-experience-details:has(> [hidden]),.ms-experience-details:has(> .d-none){display:none!important}
 .ms-experience-setting{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff);font-size:11px;font-weight:650;color:var(--ink)}
 .ms-experience-setting[hidden],#msExperienceLevelHint[hidden]{display:none!important}
+#msExperienceWelcome{box-sizing:border-box;max-height:calc(100dvh - 24px);overflow:auto;box-shadow:0 16px 60px rgba(0,0,0,.2)}#msExperienceWelcome::backdrop{background:rgba(12,23,39,.55)}#msExperienceWelcome h2{font-size:clamp(20px,5vw,25px);line-height:1.25;margin:0 0 12px}#msExperienceWelcome p{font-size:14px;line-height:1.5}#msExperienceWelcomeChoice{min-height:44px;font-size:16px;width:100%}#msExperienceWelcomeForm button{min-height:44px;width:100%} .ms-experience-details:not(.ms-experience-expanded)>summary{min-height:36px;box-sizing:border-box;overflow-wrap:anywhere} @media(max-width:575px){.ms-experience-setting select{min-height:44px;font-size:16px}.ms-experience-details:not(.ms-experience-expanded)>summary{min-height:44px;padding:12px 6px}}
 .ms-experience-setting>span{display:flex;align-items:center;gap:7px}
 .ms-experience-setting select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--surface,#fff);color:var(--ink);font:inherit}
 /* Secondary dashboard tools are disclosed, not hidden by experience. */

@@ -58,6 +58,9 @@ jobs:
       - name: Verify mobile readability across viewports
         working-directory: panaderia-andino
         run: node scripts/test-mobile-browser.js
+      - name: Verify Easy Experience in a real Chromium browser
+        working-directory: panaderia-andino
+        run: node scripts/test-experience-browser.js
       - name: Verify Matt AI guided actions and suspension
         working-directory: panaderia-andino
         run: node scripts/test-matt-ai-browser.js
