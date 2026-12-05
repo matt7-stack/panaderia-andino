@@ -1459,6 +1459,7 @@ body:not(.platform-admin) .admin-only-menu,
 body:not(.platform-admin) #page-administracion,
 body:not(.platform-admin) #page-admin-centro,
 body:not(.platform-admin) #page-admin-maintenance,
+body:not(.platform-admin) #page-admin-version-published,
 body:not(.platform-admin) #page-admin-panaderias,
 body:not(.platform-admin) #page-admin-cotizador,
 body:not(.platform-admin) #page-admin-precios,
@@ -3231,6 +3232,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         <a class="nav-link admin-only-menu" href="#admin-centro" data-page-link="admin-centro" id="adminCenterNav" hidden><i class="bi bi-grid-1x2"></i><span>Centro de gestión</span></a>
         <a class="nav-link admin-only-menu" href="#admin-maintenance" data-page-link="admin-maintenance" id="adminMaintenanceNav" hidden><i class="bi bi-cone-striped"></i><span>Modo de mantenimiento</span></a>
         <a class="nav-link" href="#novedades" data-page-link="novedades" id="releaseNotesNav"><i class="bi bi-megaphone"></i><span>Novedades y versiones</span></a>
+        <a class="nav-link admin-only-menu" href="#admin-version-published" data-page-link="admin-version-published" id="adminVersionPublishedNav" hidden><i class="bi bi-cloud-check"></i><span>Versión publicada</span></a>
         <a class="nav-link admin-only-menu" href="#admin-support" data-page-link="admin-support" id="adminSupportSettingsNav" hidden><i class="bi bi-headset"></i><span>Configuración de soporte</span></a>
         <a class="nav-link" href="#modulos" data-page-link="modulos" id="businessToolsNav"><i class="bi bi-grid-3x3-gap"></i><span>Gestión operativa</span></a>
       </nav>
@@ -3506,6 +3508,36 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           <div id="releaseAdminComposer" class="panel settings-card mb-3" hidden><div class="panel-heading"><div><h3>Publicar una novedad</h3><p>Solo el administrador puede crear y publicar actualizaciones.</p></div></div><form id="releaseNoteForm" class="row g-3"><div class="col-md-5"><label class="form-label" for="releaseTitle">Título de la actualización</label><input class="form-control" id="releaseTitle" maxlength="140" required placeholder="Ej.: Mejoras en licencias y administración"></div><div class="col-md-2"><label class="form-label" for="releaseVersion">Versión</label><input class="form-control" id="releaseVersion" maxlength="40" placeholder="2.1.0"></div><div class="col-md-2"><label class="form-label" for="releaseCategory">Categoría</label><select class="form-select" id="releaseCategory"><option value="mejora">Mejora</option><option value="funcion">Nueva función</option><option value="seguridad">Seguridad</option><option value="mantenimiento">Mantenimiento</option><option value="correccion">Corrección</option></select></div><div class="col-md-3"><label class="form-label" for="releaseSummary">Resumen general</label><input class="form-control" id="releaseSummary" maxlength="500" placeholder="Descripción breve de la versión"></div><div class="col-12"><label class="form-label" for="releaseChanges">Cambios y funciones incorporadas</label><textarea class="form-control" id="releaseChanges" rows="4" maxlength="3000" placeholder="Detallá cada función nueva o mejora, qué permite hacer y dónde se encuentra…"></textarea></div><div class="col-md-6"><label class="form-label" for="releaseUsage">Cómo utilizar las novedades</label><textarea class="form-control" id="releaseUsage" rows="3" maxlength="2000" placeholder="Indicá los pasos o el menú donde el usuario encontrará la función…"></textarea></div><div class="col-md-6"><label class="form-label" for="releaseImpact">Correcciones, seguridad e impacto</label><textarea class="form-control" id="releaseImpact" rows="3" maxlength="2000" placeholder="Explicá errores corregidos, mejoras de seguridad o cambios importantes…"></textarea></div><div class="col-12"><label class="form-label" for="releaseContent">Notas adicionales y detalles para el cliente</label><textarea class="form-control" id="releaseContent" rows="3" maxlength="5000" required placeholder="Agregá requisitos, recomendaciones, limitaciones o información adicional de esta versión…"></textarea></div><div class="col-12 d-flex flex-wrap align-items-center gap-2"><label class="form-check mb-0"><input class="form-check-input" type="checkbox" id="releasePublish" checked><span class="form-check-label">Publicar inmediatamente</span></label><button class="btn btn-bakery ms-auto" type="submit">Guardar novedad</button></div></form></div>
           <div id="releaseNotesList" class="d-grid gap-3"><div class="panel p-3">Cargando novedades…</div></div>
         </section>
+        <section class="page-view" id="page-admin-version-published" data-page="admin-version-published">
+          <div class="page-heading"><div><p class="eyebrow">ACTUALIZACIONES DEL SISTEMA</p><h1><i class="bi bi-cloud-check heading-page-icon"></i> Versión publicada</h1><p class="page-subtitle">Consultá y publicá versiones comerciales.</p></div><button class="btn btn-outline-bakery" type="button" id="refreshVersionCenter"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
+          <article class="panel settings-card" id="adminVersionCenter">
+            <section id="versionLiveDeployments" class="border rounded-3 p-3 mb-3" aria-label="Estado de las versiones">
+              <div class="row g-3"><div class="col-md-6"><strong>Producción activa</strong><div id="versionActiveDeployment" class="small mt-1" aria-live="polite">Consultando…</div></div><div class="col-md-6"><strong>Última versión comercial publicada</strong><div id="versionLatestCommercial" class="small mt-1" aria-live="polite">Consultando…</div></div></div>
+            </section>
+            <form id="releaseCreateForm" class="border rounded-3 p-3 mb-3">
+              <h3 class="h6 mb-2">Nueva versión comercial</h3>
+              <div class="row g-2">
+                <div class="col-md-4"><label class="form-label" for="releaseNewVersion">Número de versión *</label><input id="releaseNewVersion" class="form-control" placeholder="2.1.0" required></div>
+                <div class="col-md-8"><label class="form-label" for="releaseNewTitle">Título *</label><input id="releaseNewTitle" class="form-control" maxlength="160" required placeholder="Ej.: Mejoras de administración"></div>
+                <div class="col-12"><label class="form-label" for="releaseNewSummary">Resumen de cambios (opcional)</label><input id="releaseNewSummary" class="form-control" maxlength="500" placeholder="Qué se agregó o corrigió"></div>
+                <div class="col-12"><details id="releaseExtraOptions" class="border rounded-3 px-2"><summary class="fw-semibold py-2 small" style="cursor:pointer;min-height:44px">Opciones del paquete</summary><div class="pb-2"><label class="form-label" for="releaseArtifactFile">Paquete HTML (opcional)</label><input id="releaseArtifactFile" type="file" accept=".html,text/html" class="form-control"><label class="form-label mt-2" for="releaseNewDetails">Detalle adicional</label><textarea id="releaseNewDetails" class="form-control" rows="2"></textarea></div></details></div>
+                <div class="col-12"><small class="text-muted">Sin archivo, se intentará guardar una copia verificable de la aplicación desplegada.</small></div>
+                <div class="col-12"><label class="form-check mb-1"><input id="releasePublishNow" class="form-check-input" type="checkbox"><span class="form-check-label">Publicar ahora y asignar a licencias mensuales y anuales</span></label><small class="text-muted d-block">Las permanentes requieren autorización por separado.</small></div>
+                <div class="col-12 d-flex justify-content-end"><button class="btn btn-bakery" id="releaseSaveButton" type="submit">Guardar borrador</button></div>
+                <div class="col-12"><small class="text-muted">Publicar un paquete no cambia el dominio ni despliega código en Vercel.</small></div>
+              </div>
+            </form>
+            <details id="versionCommercialDetails" class="border rounded-3 px-3 mb-2"><summary class="fw-semibold py-2" style="cursor:pointer;min-height:44px">Historial, negocios y mejoras</summary><div class="pb-3"><div class="row g-3"><div class="col-lg-5"><h4 class="h6">Todas las versiones</h4><div id="releaseRegistryList" class="d-grid gap-2"><small class="text-muted">Cargando historial…</small></div></div><div class="col-lg-7"><h4 class="h6">Versión por negocio</h4><div class="d-flex flex-wrap gap-2 mb-2"><select id="versionBulkRelease" class="form-select form-select-sm" style="max-width:180px"><option value="">Versión para actualizar…</option></select><label class="form-check small d-flex align-items-center gap-1 mb-0"><input class="form-check-input mt-0" type="checkbox" id="versionSelectAllMonthly"> Seleccionar mensuales</label><button class="btn btn-outline-primary btn-sm" type="button" id="versionUpdateSelected">Actualizar seleccionados</button><button class="btn btn-bakery btn-sm" type="button" id="versionUpdateAllMonthly">Actualizar todos los mensuales</button></div><div id="versionAssignmentsList" class="table-responsive"><small class="text-muted">Cargando asignaciones…</small></div></div></div>
+            <div class="mt-3"><h4 class="h6">Mejoras de licencias permanentes</h4><div id="permanentUpgradeList"><small class="text-muted">Cargando solicitudes…</small></div></div></div></details>
+            <details id="versionTechnicalDetails" class="border rounded-3 px-3"><summary class="fw-semibold py-2" style="cursor:pointer;min-height:44px">Detalles técnicos y publicaciones de Vercel</summary><div class="pb-3">
+              <strong>Entorno de esta sesión</strong><div id="versionRunningDeployment" class="small mt-1 mb-2">Consultando…</div>
+              <div id="versionDeploymentHistory" class="table-responsive small" aria-live="polite">Consultando historial de publicaciones…</div>
+              <small class="text-muted d-block mb-2">Hasta 20 despliegues. Un despliegue listo no implica que esté activo ni que un cliente haya instalado un paquete.</small>
+              <div class="d-flex flex-wrap gap-3"><a href="https://mattsystem.vercel.app" target="_blank" rel="noopener noreferrer">Abrir producción</a><a href="https://vercel.com/mattaye2831-7602/mattsystem" target="_blank" rel="noopener noreferrer">Administrar despliegues en Vercel</a></div>
+            </div></details>
+          </article>
+        </section>
+
         <section class="page-view" id="page-admin-panaderias" data-page="admin-panaderias">
           <div class="page-heading"><div><p class="eyebrow">GESTIÓN DE NEGOCIOS</p><h1><i class="bi bi-shop-window heading-page-icon"></i> Negocios</h1><p class="page-subtitle">Creá negocios con licencia, seleccioná módulos y calculá el presupuesto antes de activar.</p></div></div>
           <article class="panel settings-card mb-3" id="businessWizardEntry" style="border-left:4px solid var(--bs-primary,#315b91)">
@@ -3517,31 +3549,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
             </div>
           </article>
           <div class="summary-grid admin-business-overview" id="adminBusinessOverview"><article class="summary-card"><p class="summary-label">Negocios activos</p><h2 id="overviewActive">—</h2></article><article class="summary-card"><p class="summary-label">Desactivados</p><h2 id="overviewInactive">—</h2></article><article class="summary-card"><p class="summary-label">Requieren atención</p><h2 id="overviewAttention">—</h2><button class="btn btn-outline-bakery btn-sm mt-2" type="button" id="attentionBusinessFilter">Ver negocios</button></article><article class="summary-card"><p class="summary-label">Solicitudes abiertas</p><h2 id="overviewOpenTickets">—</h2></article></div><article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Negocios registrados</h3><p>Administrá los negocios, usuarios y actividad comercial.</p><small id="businessSummary" class="text-muted">Cargando resumen…</small></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshBusinessesButton"><i class="bi bi-arrow-clockwise"></i> Actualizar</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageModuleRequestsButton"><i class="bi bi-inbox"></i> Solicitudes de módulos</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageQuotationsButton"><i class="bi bi-file-earmark-text"></i> Cotizaciones</button></div></div><div class="filter-bar px-0"><label class="search-field mb-0"><i class="bi bi-search"></i><input id="businessSearch" type="search" placeholder="Buscar por nombre, RUC o correo"></label><select id="businessStatusFilter" class="form-select filter-select" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="active">Activas</option><option value="inactive">Desactivadas</option><option value="attention">Requieren atención</option></select></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>VERSIÓN</th><th>USUARIOS</th><th>INGRESOS</th><th>GASTOS</th><th>VENTAS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="businessesTableBody"><tr><td colspan="8" class="text-muted text-center py-3">Cargando negocios…</td></tr></tbody></table></div><div class="info-note"><i class="bi bi-shield-lock"></i> Cada negocio trabaja con sus propios datos. Elegí “Abrir” para administrar su información.</div></article>
-          <article class="panel settings-card mt-3" id="adminVersionCenter">
-            <div class="panel-heading"><div><h3>Control de versiones</h3><p>Historial completo, versión asignada por negocio y autorizaciones de mejora.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshVersionCenter"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
-            <section id="versionLiveDeployments" class="border rounded-3 p-3 mb-3" aria-labelledby="versionLiveHeading">
-              <h4 id="versionLiveHeading" class="h6">Publicaciones reales de MATTSYSTEM</h4>
-              <p class="small text-muted mb-2">Información automática de Vercel. El despliegue de la plataforma y los paquetes comerciales de cada negocio son independientes.</p>
-              <div class="row g-2 mb-2"><div class="col-md-6"><div class="border rounded-3 p-2 h-100"><strong>Producción activa</strong><div id="versionActiveDeployment" class="small mt-1" aria-live="polite">Consultando…</div><a href="https://mattsystem.vercel.app" target="_blank" rel="noopener noreferrer" class="small">Abrir producción</a></div></div><div class="col-md-6"><div class="border rounded-3 p-2 h-100"><strong>Entorno de esta sesión</strong><div id="versionRunningDeployment" class="small mt-1">Consultando…</div></div></div></div>
-              <div id="versionDeploymentHistory" class="table-responsive small" aria-live="polite">Consultando historial de publicaciones…</div>
-              <small class="text-muted">Se muestran hasta 20 despliegues de producción. Un despliegue listo no implica que esté activo ni que un cliente haya instalado un paquete.</small>
-            </section>
-            <h4 class="h6">Paquetes y actualizaciones comerciales</h4>
-            <p class="small text-muted">Registrá paquetes compatibles y asigná actualizaciones según la licencia. Publicar un paquete no cambia el dominio ni despliega código en Vercel.</p>
-            <form id="releaseCreateForm" class="border rounded-3 p-3 mb-3">
-              <strong class="d-block mb-2">Registrar nueva versión</strong><div class="row g-2">
-                <div class="col-md-3"><label class="form-label" for="releaseNewVersion">Versión</label><input id="releaseNewVersion" class="form-control" placeholder="2.1.0" required></div>
-                <div class="col-md-9"><label class="form-label" for="releaseNewTitle">Título</label><input id="releaseNewTitle" class="form-control" maxlength="160" required placeholder="Actualización de noviembre"></div>
-                <div class="col-12"><label class="form-label" for="releaseNewSummary">Resumen de mejoras</label><input id="releaseNewSummary" class="form-control" maxlength="500"></div>
-                <div class="col-12"><label class="form-label" for="releaseNewDetails">Detalle de cambios</label><textarea id="releaseNewDetails" class="form-control" rows="2"></textarea></div>
-                <div class="col-md-7"><label class="form-label" for="releaseArtifactFile">Paquete HTML (opcional)</label><input id="releaseArtifactFile" type="file" accept=".html,text/html" class="form-control"></div>
-                <div class="col-md-5 d-flex align-items-end"><label class="form-check mb-1"><input id="releasePublishNow" class="form-check-input" type="checkbox"><span class="form-check-label">Publicar y actualizar licencias mensuales</span></label></div>
-                <div class="col-12 d-flex align-items-center justify-content-between flex-wrap gap-2"><small class="text-muted">Si no subís un archivo, MATTSYSTEM guardará una copia de la aplicación desplegada. Se calculará y verificará automáticamente su SHA-256.</small><button class="btn btn-bakery btn-sm" type="submit">Guardar versión</button></div>
-              </div>
-            </form>
-            <div class="row g-3"><div class="col-lg-5"><h4 class="h6">Todas las versiones</h4><div id="releaseRegistryList" class="d-grid gap-2"><small class="text-muted">Cargando historial…</small></div></div><div class="col-lg-7"><h4 class="h6">Versión por negocio</h4><div class="d-flex flex-wrap gap-2 mb-2"><select id="versionBulkRelease" class="form-select form-select-sm" style="max-width:180px"><option value="">Versión para actualizar…</option></select><label class="form-check small d-flex align-items-center gap-1 mb-0"><input class="form-check-input mt-0" type="checkbox" id="versionSelectAllMonthly"> Seleccionar mensuales</label><button class="btn btn-outline-primary btn-sm" type="button" id="versionUpdateSelected">Actualizar seleccionados</button><button class="btn btn-bakery btn-sm" type="button" id="versionUpdateAllMonthly">Actualizar todos los mensuales</button></div><div id="versionAssignmentsList" class="table-responsive"><small class="text-muted">Cargando asignaciones…</small></div></div></div>
-            <div class="mt-3"><h4 class="h6">Mejoras de licencias permanentes</h4><div id="permanentUpgradeList"><small class="text-muted">Cargando solicitudes…</small></div></div>
-          </article>
+          
         </section>
 
         <section class="page-view" id="page-admin-cotizador" data-page="admin-cotizador">
@@ -4212,7 +4220,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (platformAdmin) window.PanaderiaAuth.selectBusiness('');
     document.querySelectorAll('.nav-menu [data-page-link]').forEach(link => {
       const page = link.dataset.pageLink;
-      const adminPages = ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales'];
+      const adminPages = ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales'];
       const businessPages = ['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso'];
       const employeePermissions = user.permissions && typeof user.permissions === 'object' ? user.permissions : {};
       const employeePageAllowed = page === 'dashboard' || (page === 'modulos' && Array.isArray(user.businessConfig?.modules) && user.businessConfig.modules.length > 0) || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
@@ -4220,11 +4228,11 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         (page === 'notas' && ['sales.view','sales.create','sales.cancel'].some(key => employeePermissions[key] === true)) ||
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => employeePermissions[key] === true)) ||
         (page === 'erp' && Object.values(employeePermissions).some(value => value === true));
-      link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','actividad','seguridad','reportes-globales'].includes(page));
+      link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-version-published','admin-usuarios','admin-notificaciones','admin-support','actividad','seguridad','reportes-globales'].includes(page));
       if (!platformAdmin && user.role !== 'admin' && page === 'configuracion') link.hidden = true;
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
-    ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminHealthNav','adminReportsNav','adminCenterNav','adminMattAiNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
+    ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminHealthNav','adminReportsNav','adminCenterNav','adminMattAiNav','adminVersionPublishedNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
     const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = !platformAdmin; healthNav.style.setProperty('display', platformAdmin ? 'flex' : 'none', 'important'); healthNav.style.setProperty('visibility', platformAdmin ? 'visible' : 'hidden', 'important'); healthNav.setAttribute('aria-hidden', platformAdmin ? 'false' : 'true'); healthNav.tabIndex = platformAdmin ? 0 : -1; }
     const supportLink=document.getElementById('supportContactNav');if(supportLink)supportLink.hidden=platformAdmin;
     const sidebarLabel = document.querySelector('.sidebar-label');
@@ -4633,10 +4641,10 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeLicensedModule)closeLicensedModule();});
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
   function pageNavigate(page) {
-    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-matt-ai', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
+    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-matt-ai', 'admin-usuarios', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'admin-version-published', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
     if (currentUser) currentUser.isPlatformAdmin = currentUser.isPlatformAdmin === true || currentUser.is_platform_admin === true;
-    const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','accesos-rapidos','actividad','seguridad','reportes-globales'];
     // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
     // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
     if(currentUser?.isPlatformAdmin===true && platformAdminPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
@@ -4659,6 +4667,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (page === 'salud-sistema' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-contracts' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-matt-ai' && currentUser?.isPlatformAdmin !== true) return;
+    if (page === 'admin-version-published' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-precios' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-maintenance' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'configuracion' && currentUser?.isPlatformAdmin === true && !window.PanaderiaAuth.selectedBusinessId) return;
@@ -4674,7 +4683,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         (page === 'erp' && Object.values(p).some(value => value === true));
       if (!allowed) return;
     }
-    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
+    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','guia-uso','accesos-rapidos','actividad','seguridad','reportes-globales'];
     const businessPages=['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso','contacto-soporte'];
     if (currentUser?.isPlatformAdmin === true && !platformPages.includes(page) && !(window.PanaderiaAuth.selectedBusinessId && businessPages.includes(page))) page = 'administracion';
     if (currentUser?.isPlatformAdmin === true) document.body.classList.add('platform-admin');
@@ -4688,7 +4697,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'Matt AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
+    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias y ventas', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'Matt AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Configuración de soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'admin-version-published': 'Versión publicada', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'reportes-globales': 'Reportes globales', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
     setText('#breadcrumbCurrent', titles[page]);
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
@@ -4705,6 +4714,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (page === 'administracion') { loadAdminPrivateFinance(); refreshPlatformActivity(); }
     if (page === 'admin-maintenance') loadPlatformMaintenance();
     if (page === 'novedades') loadReleaseNotes();
+    if (page === 'admin-version-published') void loadAdminVersionCenter();
     if (page === 'notificaciones') window.refreshNotifications();
     if (page === 'actividad') refreshAdminActivity(true);
     if (page === 'seguridad') refreshAdminSecurity(true);
@@ -7170,7 +7180,6 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       const selected = cloudBusinesses.find((b) => b.id === window.PanaderiaAuth.selectedBusinessId && b.active);
       if (!selected && window.PanaderiaAuth.selectedBusinessId) window.PanaderiaAuth.selectBusiness('');
       renderCloudBusinesses();
-      loadAdminVersionCenter();
       const target=$('#adminNotificationTarget');
       if(target){const selected=target.value;target.innerHTML='<option value="all">Todas los negocios y sus usuarios</option>'+cloudBusinesses.filter(b=>b.active).map(b=>'<option value="'+escapeHTML(b.id)+'">'+escapeHTML(b.name)+'</option>').join('');if([...target.options].some(o=>o.value===selected))target.value=selected;}
     } catch (error) {
@@ -7192,7 +7201,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       const current=data.running||{};
       running.innerHTML='<div class="fw-semibold">'+escapeHTML(({production:'Producción',preview:'Preview',development:'Desarrollo'})[current.environment]||'Entorno no informado')+'</div><div style="overflow-wrap:anywhere">'+detail(current)+'</div>';
       if(data.activeVerified===true&&data.active){
-        active.innerHTML='<div class="fw-semibold text-success">Activa y verificada</div><div style="overflow-wrap:anywhere">'+detail(data.active)+'</div><div>'+escapeHTML(buildDate(data.active.createdAt))+'</div>';
+        active.innerHTML='<div class="fw-semibold text-success">Activa y verificada</div><div>'+escapeHTML(shortCommit(data.active.commit))+' · '+escapeHTML(buildDate(data.active.createdAt))+'</div>';
       }else active.textContent=data.configured?'No se pudo verificar el dominio activo.':'Vercel no está conectado; no se puede verificar producción.';
       const rows=Array.isArray(data.history)?data.history:[];
       if(!rows.length){history.textContent=data.historyAvailable?'No hay despliegues de producción registrados.':'Historial de Vercel no disponible.';return;}
@@ -7214,6 +7223,8 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         window.PanaderiaAuth.api('/api/admin/version-upgrades')
       ]);
       const releases=releaseData.releases||[],businesses=businessData.businesses||[],requests=upgradeData.requests||[];
+      const latestCommercial=$('#versionLatestCommercial'),published=releases.find(r=>r.status==='published');
+      if(latestCommercial)latestCommercial.textContent=published?'v'+published.version+' · '+(published.delivery_ready===true?'Paquete disponible':'Paquete no instalable'):'Sin versiones publicadas';
       window.__mattsystemReleaseCache=releases;window.__mattsystemVersionBusinesses=businesses;
       if(releaseRoot)releaseRoot.innerHTML=releases.map(r=>{
         const status=r.delivery_ready?'Paquete listo':(r.runtime_compatible?'Falta paquete':'Falta runtime compatible');
@@ -7228,6 +7239,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       }).join('')+'</tbody></table>'+(ready.length?'':'<small class="text-warning">No hay paquetes instalables todavía. Las asignaciones permanecerán bloqueadas hasta completar el runtime versionado.</small>');
       if(upgradeRoot)upgradeRoot.innerHTML=requests.map(u=>'<div class="border rounded-3 p-2 mb-2"><strong>'+escapeHTML(u.business_name)+'</strong> · '+escapeHTML(u.from_version||'—')+' → '+escapeHTML(u.to_version)+'<div class="small text-muted">Gs. '+Number(u.quoted_amount||0).toLocaleString('es-PY')+' · '+escapeHTML(u.status)+' · '+escapeHTML(u.payment_reference||'Sin referencia')+'</div></div>').join('')||'<small class="text-muted">No hay mejoras permanentes registradas.</small>';
     }catch(error){
+      const latestCommercial=$('#versionLatestCommercial');if(latestCommercial)latestCommercial.textContent='No se pudo consultar la última versión.';
       if(releaseRoot)releaseRoot.textContent='No se pudo cargar el historial: '+(error.message||'Error');
       if(assignmentRoot)assignmentRoot.textContent='No se pudieron cargar las asignaciones.';
       if(upgradeRoot)upgradeRoot.textContent='No se pudieron cargar las mejoras.';
@@ -7247,9 +7259,13 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     finally{button.disabled=false;}
   });
 
+  function syncReleaseSaveLabel(){const button=$('#releaseSaveButton');if(button)button.textContent=$('#releasePublishNow')?.checked?'Publicar versión':'Guardar borrador';}
+  $('#releasePublishNow')?.addEventListener('change',syncReleaseSaveLabel);
   $('#releaseCreateForm')?.addEventListener('submit',async event=>{
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
     if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+    const publish=$('#releasePublishNow').checked;
+    if(publish&&!confirm('¿Publicar el paquete y asignar la actualización a las licencias mensuales y anuales? Las permanentes no cambian.'))return;
     button.disabled=true;
     try{
       const packageFile=$('#releaseArtifactFile')?.files?.[0]||null;
@@ -7258,9 +7274,9 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       const created=await window.PanaderiaAuth.api('/api/admin/releases',{method:'POST',body:JSON.stringify({
         version:$('#releaseNewVersion').value.trim(),title:$('#releaseNewTitle').value.trim(),
         summary:$('#releaseNewSummary').value.trim(),details:$('#releaseNewDetails').value.trim(),
-        artifactContent,captureCurrentBuild:!artifactContent,publish:$('#releasePublishNow').checked
+        artifactContent,captureCurrentBuild:!artifactContent,publish
       })});
-      form.reset();await loadAdminVersionCenter();notify(created.release?.status==='published'?'Paquete comercial publicado; no modifica el despliegue de producción.':(created.release?.delivery_ready?'Paquete verificable registrado como borrador.':'Versión registrada como borrador. Falta un paquete compatible y verificable.'));
+      form.reset();syncReleaseSaveLabel();await loadAdminVersionCenter();notify(created.release?.status==='published'?'Paquete comercial publicado; no modifica el despliegue de producción.':(created.release?.delivery_ready?'Paquete verificable registrado como borrador.':'Versión registrada como borrador. Falta un paquete compatible y verificable.'));
     }catch(error){notify(error.message||'No se pudo registrar la versión.');}
     finally{button.disabled=false;}
   });
