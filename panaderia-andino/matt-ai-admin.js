@@ -10,17 +10,52 @@ const api=(path,method,body)=>window.PanaderiaAuth.api(path,method?{method,body:
 const ask=body=>api('/api/matt-ai','POST',body);
 const dash='/api/admin/matt-ai-dashboard';
 const links={businesses:['Negocios','admin-panaderias'],licenses:['Licencias y ventas','admin-licencias'],prices:['Catálogo','admin-precios'],health:['Panel de salud','salud-sistema'],finance:['Centro de gestión','admin-centro'],commercial:['Seguimiento de ventas','admin-commercial'],quotation:['Cotizador','admin-cotizador'],contract:['Contratos','admin-contracts'],users:['Usuarios y permisos','admin-usuarios'],help:['Guía de uso','guia-uso']};
-function navigate(page){if(admin())document.querySelector('.nav-menu a[data-page-link="'+page+'"]')?.click();}
+function navigate(page){if(admin()){window.MattsystemAdminAiChat?.close?.();document.querySelector('.nav-menu a[data-page-link="'+page+'"]')?.click();}}
 function wizard(){navigate('admin-panaderias');$('addBusinessButton')?.click();}
 function init(){
  if(!$('page-admin-matt-ai'))return;
  const chat=$('maiChat'),actions=$('maiActions'),input=$('maiInput'),mode=$('maiMode'),global=$('maiGlobal'),free=$('maiFreeToggle');
- let data=null,draft=null,history=[],busy=false,loading=false,epoch=0;
+ let data=null,draft=null,history=[],busy=false,loading=false,epoch=0,preferFreeOnOpen=false;
+ // Reuse the very same assistant form and handlers in the account dialog.
+ // Moving it, rather than cloning it, preserves the conversation and one set of guards.
+ const assistant=$('maiAssistantPanel')||chat?.closest('article');
+ if(!assistant)return;
+ const home=document.createComment('matt-ai-assistant-home');assistant.before(home);
+ const dialog=el('dialog');dialog.id='maiAdminChatDialog';dialog.setAttribute('aria-labelledby','maiAdminChatTitle');
+ const heading=el('div',undefined,'mai-dialog-heading'),title=el('h2','Matt AI');title.id='maiAdminChatTitle';
+ const close=el('button','Cerrar','btn btn-outline-bakery');close.type='button';close.addEventListener('click',()=>closeChat());heading.append(title,close);
+ const dialogStatus=el('p','Consultando disponibilidad…','small text-muted');dialogStatus.setAttribute('role','status');dialogStatus.id='maiAdminChatStatus';
+ const toolsRow=el('div',undefined,'d-flex flex-wrap gap-2 mb-3');
+ const retry=el('button','Actualizar disponibilidad','btn btn-outline-bakery btn-sm');retry.type='button';retry.addEventListener('click',()=>{if(admin()&&!busy)void load();});
+ const control=el('button','Centro de control','btn btn-outline-bakery btn-sm');control.type='button';control.addEventListener('click',()=>navigate('admin-matt-ai'));toolsRow.append(retry,control);
+ dialog.append(heading,dialogStatus,toolsRow);document.body.append(dialog);
+ function restoreAssistant(){if(assistant.parentElement===dialog&&home.parentNode)home.after(assistant);}
+ function closeChat(){preferFreeOnOpen=false;if(dialog.open)dialog.close();restoreAssistant();}
+ dialog.addEventListener('close',()=>{if(!dialog.open){preferFreeOnOpen=false;restoreAssistant();}});
+ function openChat(){
+  if(!admin())return false;
+  if(dialog.open)return true;
+  const legacy=$('mattAiDialog');if(legacy?.open)legacy.close();
+  const account=$('accountMenuPanel'),toggle=$('accountMenuToggle');if(account)account.hidden=true;if(toggle)toggle.setAttribute('aria-expanded','false');
+  preferFreeOnOpen=!busy&&!draft&&!input.value.trim()&&!chat.querySelector('.matt-ai-message.user');
+  if(!chat.children.length)reset();
+  dialog.append(assistant);
+  try{dialog.showModal();}catch(error){preferFreeOnOpen=false;restoreAssistant();return false;}
+  dialogStatus.textContent='Consultando disponibilidad y límites…';
+  void load();return true;
+ }
+ window.MattsystemAdminAiChat={open:openChat,close:closeChat};
+ function openRequestedChat(){
+  if(!admin())return;
+  const url=new URL(location.href);
+  if(url.pathname!=='/app.bundle.html'||url.searchParams.get('mattai')!=='66'||url.searchParams.get('chat')!=='1')return;
+  if(openChat()){url.searchParams.delete('chat');window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);}
+ }
  function line(role,text){chat.append(el('div',text,'matt-ai-message '+role));chat.scrollTop=chat.scrollHeight;}
  function button(parent,text,fn,primary=false){const b=el('button',text,primary?'btn btn-bakery':'btn btn-outline-bakery');b.type='button';b.addEventListener('click',()=>{if(admin()&&!busy)fn();});parent.append(b);return b;}
  function controls(){
  const allowed=admin()&&data?.enabled===true,available=mode.value==='free'?data?.freeAvailable===true:allowed;
- input.disabled=busy||!allowed||!available;$('maiSend').disabled=input.disabled;mode.disabled=busy||!allowed;
+ input.disabled=busy||loading||!allowed||!available;$('maiSend').disabled=input.disabled;mode.disabled=busy||loading||!allowed;retry.disabled=busy||loading||!admin();
  mode.options[1].disabled=!data?.freeAvailable;
  global.disabled=busy||loading||!admin()||!data;
  free.disabled=busy||loading||!admin()||!data||(!data.freeEnabled&&(!data.freeReady||!allowed));
@@ -29,7 +64,10 @@ function init(){
  function shortcuts(){actions.replaceChildren();if(!data?.enabled||mode.value==='free')return;for(const q of ['Crear negocio','Licencias por vencer','Resumen de negocios','Catálogo de precios','Estado del sistema','Ingresos y gastos','Preparar cotización','Preparar contrato'])button(actions,q,()=>question(q));}
  function reset(){draft=null;history=[];chat.replaceChildren();input.value='';line('assistant',mode.value==='free'?'Conversación del administrador. No envíes contraseñas, documentos privados ni datos de clientes. No puedo ejecutar operaciones directamente.':'Hola. Puedo consultar datos reales, crear negocios con licencia pendiente y abrir las herramientas de administración. ¿Qué necesitás?');shortcuts();controls();}
  function rows(){const tbody=$('maiActivity');tbody.replaceChildren();const q=norm($('maiFilter').value);for(const r of (data?.activity||[]).filter(r=>norm(r.topic+' '+r.scope+' '+r.kind).includes(q))){const tr=el('tr');for(const v of [new Date(r.at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}),r.scope,r.kind,r.topic])tr.append(el('td',v));tbody.append(tr);}if(!tbody.children.length){const tr=el('tr'),td=el('td','No hay registros para mostrar.','text-muted');td.colSpan=4;tr.append(td);tbody.append(tr);}}
- function render(){const c=data.counts||{};$('maiState').textContent=(data.enabled?'Asistente habilitado para cuentas autorizadas':'Suspendido globalmente')+' · '+(data.freeAvailable?'Chat libre disponible':'Chat libre bloqueado');
+ function render(){
+ if(preferFreeOnOpen){preferFreeOnOpen=false;if(data.freeAvailable===true&&data.enabled===true&&mode.value!=='free'&&!draft&&!chat.querySelector('.matt-ai-message.user')&&!input.value.trim()){mode.options[1].disabled=false;mode.value='free';input.maxLength=1000;reset();}}
+ dialogStatus.textContent=!data.enabled?'Matt AI está suspendido. Podés revisar su estado en el centro de control.':data.freeAvailable?'Chat libre disponible · Se mantienen los límites y la confirmación antes de enviar.':!data.freeReady?'Gestión disponible · Chat libre bloqueado hasta verificar la facturación y los límites.':'Gestión disponible · Chat libre desactivado o no disponible. Revisá el centro de control.';
+ const c=data.counts||{};$('maiState').textContent=(data.enabled?'Asistente habilitado para cuentas autorizadas':'Suspendido globalmente')+' · '+(data.freeAvailable?'Chat libre disponible':'Chat libre bloqueado');
  global.textContent=data.enabled?'Suspender para todos':'Reactivar asistente';free.textContent=data.freeEnabled?'Desactivar chat libre':'Activar chat libre';
  for(const [id,key] of [['maiToday','today'],['maiClients','client_questions'],['maiOps','operations'],['maiAttempts','free_attempts']])$(id).textContent=String(c[key]??0);
  $('maiAdmin').textContent=String(Number(c.admin_questions||0)+Number(c.free_attempts||0));$('maiCost').textContent=usd(c.estimated_usd,6);$('maiTokens').textContent='Tokens: '+Number(c.input_tokens||0)+' entrada / '+Number(c.output_tokens||0)+' salida';$('maiCompleted').textContent='Respuestas con medición: '+Number(c.free_completed||0);
@@ -40,7 +78,7 @@ function init(){
  if(mode.value==='free'&&!data.freeAvailable){mode.value='guided';input.maxLength=500;reset();}
  const topics=$('maiTopics');topics.replaceChildren();for(const r of data.topics||[]){const row=el('div',undefined,'d-flex justify-content-between gap-2 py-2 border-bottom');row.append(el('span',r.topic),el('strong',r.count));topics.append(row);}if(!topics.children.length)topics.append(el('p','Todavía no hay consultas registradas.','text-muted'));rows();if(!draft)shortcuts();controls();window.MattsystemReadiness?.refreshRecommendations?.(data.enabled===true);
  }
- async function load(){if(!admin()||loading)return;loading=true;const run=epoch;$('maiRefresh').disabled=true;controls();try{const result=await api(dash);if(run===epoch&&admin()){data=result;render();}}catch(e){if(run===epoch){data=null;$('maiState').textContent=e.message||'No se pudo cargar el centro de control.';controls();}}finally{loading=false;$('maiRefresh').disabled=false;controls();if(run!==epoch&&admin()&&$('page-admin-matt-ai').classList.contains('active'))void load();}}
+ async function load(){if(!admin()||loading)return;loading=true;const run=epoch;$('maiRefresh').disabled=true;controls();try{const result=await api(dash);if(run===epoch&&admin()){data=result;render();}}catch(e){if(run===epoch){data=null;preferFreeOnOpen=false;dialogStatus.textContent='No se pudo comprobar la disponibilidad de Matt AI. Usá Actualizar disponibilidad para reintentar.';$('maiState').textContent=e.message||'No se pudo cargar el centro de control.';controls();}}finally{loading=false;$('maiRefresh').disabled=false;controls();if(run!==epoch&&admin()&&(dialog.open||$('page-admin-matt-ai').classList.contains('active')))void load();}}
  function answer(result){const t=result.topic,r=result.data;
  if(t==='business_create'){draft={step:0,requestId:crypto.randomUUID()};line('assistant','¿Cómo se llama el negocio? Se creará con licencia pendiente, sin cobro ni prueba gratuita.');actions.replaceChildren();button(actions,'Abrir asistente comercial completo',wizard);button(actions,'Cancelar',reset);return;}
  if((t==='businesses'||t==='licenses')&&r)line('assistant','Negocios activos: '+r.businesses+'\nLicencias vigentes: '+r.licenses+'\nVencimientos en 30 días: '+r.expiring+(r.upcoming?.length?'\n'+r.upcoming.map(x=>x.name+' · '+x.plan+' · '+String(x.expires_at).slice(0,10)).join('\n'):''));
@@ -61,16 +99,17 @@ function init(){
  }
  async function save(){if(!admin()||!draft?.ready||busy||!data?.enabled)return;const d=draft,run=epoch;busy=true;controls();try{const r=await ask({action:'business',confirm:true,requestId:d.requestId,name:d.name,ownerName:d.ownerName,email:d.email,plan:d.plan});if(run!==epoch)return;if(!r.business?.id)throw Error('No se confirmó la creación.');line('assistant','Negocio creado. Continuá en Negocios para contratar la licencia y crear el acceso del dueño.');}catch(e){if(run===epoch)line('assistant',(e.message||'No se confirmó la creación')+'. Revisá Negocios antes de repetir.');}finally{draft=null;busy=false;if(run===epoch){shortcuts();button(actions,'Abrir Negocios',()=>navigate('admin-panaderias'),true);}controls();load();}}
  async function freeChat(q){if(!admin()||busy||!data?.freeAvailable)return;if(!confirm('¿Enviar esta consulta y el contexto reciente a Vercel AI Gateway? No incluyas datos confidenciales.'))return;const run=epoch;line('user',q);busy=true;controls();try{const r=await api('/api/admin/matt-ai-free','POST',{question:q,history,externalConsent:true});if(run!==epoch)return;line('assistant',r.answer);history=[...history,{role:'user',content:q.slice(0,1000)},{role:'assistant',content:String(r.answer).slice(0,1000)}].slice(-4);}catch(e){if(run===epoch)line('assistant',e.message||'No se pudo obtener respuesta.');}finally{busy=false;controls();load();}}
- $('maiForm').addEventListener('submit',e=>{e.preventDefault();if(!admin()||busy||!data?.enabled)return;const q=input.value.trim();if(!q)return;input.value='';if(mode.value==='free')freeChat(q);else if(draft){if(norm(q)==='cancelar')reset();else if(draft.ready)line('assistant','Confirmá o cancelá el registro.');else step(q);}else question(q);});
- mode.addEventListener('change',()=>{input.maxLength=mode.value==='free'?1000:500;reset();});
+ $('maiForm').addEventListener('submit',e=>{e.preventDefault();if(!admin()||busy||loading||!data?.enabled)return;const q=input.value.trim();if(!q)return;input.value='';if(mode.value==='free')freeChat(q);else if(draft){if(norm(q)==='cancelar')reset();else if(draft.ready)line('assistant','Confirmá o cancelá el registro.');else step(q);}else question(q);});
+ mode.addEventListener('change',()=>{preferFreeOnOpen=false;input.maxLength=mode.value==='free'?1000:500;reset();});
  $('maiNew').addEventListener('click',reset);$('maiRefresh').addEventListener('click',load);$('maiFilter').addEventListener('input',rows);
  async function toggle(isFree){if(!admin()||!data||busy)return;const next=isFree?!data.freeEnabled:!data.enabled;if(!confirm(isFree?(next?'¿Habilitar chat libre solo para el administrador?':'¿Desactivar chat libre?'):(next?'¿Reactivar el asistente?':'¿Suspender Matt AI para todos los negocios y el administrador?')))return;busy=true;controls();try{await api(isFree?dash:'/api/matt-ai','PUT',isFree?{freeEnabled:next}:{enabled:next});await load();reset();}catch(e){line('assistant',e.message||'No se pudo cambiar el estado.');}finally{busy=false;controls();}}
  global.addEventListener('click',()=>toggle(false));free.addEventListener('click',()=>toggle(true));
  for(const [n,p] of [['Crear negocio con licencia','wizard'],['Contratar / renovar licencia','admin-licencias'],['Crear cotización','admin-cotizador'],['Crear contrato','admin-contracts'],['Usuarios y permisos','admin-usuarios'],['Notificaciones','admin-notificaciones']])button($('maiLinks'),n,()=>p==='wizard'?wizard():navigate(p));
- window.addEventListener('panaderia:pagenavigate',e=>{if(e.detail?.page==='admin-matt-ai'&&admin()){if(!chat.children.length)reset();load();}});
- window.addEventListener('panaderia:authenticated',()=>{epoch++;data=null;draft=null;history=[];chat.replaceChildren();actions.replaceChildren();$('maiActivity').replaceChildren();$('maiTopics').replaceChildren();controls();if(admin()&&$('page-admin-matt-ai').classList.contains('active'))queueMicrotask(()=>{if(!chat.children.length)reset();void load();});});
+ window.addEventListener('panaderia:pagenavigate',e=>{if(dialog.open)closeChat();if(e.detail?.page==='admin-matt-ai'&&admin()){if(!chat.children.length)reset();load();}});
+ window.addEventListener('panaderia:authenticated',()=>{closeChat();epoch++;data=null;draft=null;history=[];mode.value='guided';input.value='';input.maxLength=500;chat.replaceChildren();actions.replaceChildren();$('maiActivity').replaceChildren();$('maiTopics').replaceChildren();dialogStatus.textContent='Consultando disponibilidad…';controls();if(admin())queueMicrotask(()=>{if($('page-admin-matt-ai').classList.contains('active')){if(!chat.children.length)reset();void load();}openRequestedChat();});});
  controls();
  if(admin()&&$('page-admin-matt-ai').classList.contains('active')){reset();void load();}
+ Promise.resolve(window.PanaderiaAuthReady).then(openRequestedChat).catch(()=>{});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

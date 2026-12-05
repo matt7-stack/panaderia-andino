@@ -3063,6 +3063,15 @@ html[data-mattsystem-theme="dark"] #businessWizardBar{accent-color:#8ee0d7}
 <style id="matt-ai-admin-page-style">
 body:not(.platform-admin) #adminMattAiNav,body:not(.platform-admin) #page-admin-matt-ai{display:none!important;visibility:hidden!important}
 .mai-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}.mai-kpis>div{border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}.mai-kpis strong{display:block;font-size:1.35rem;overflow-wrap:anywhere}.mai-kpis small{display:block;color:var(--muted)}.mai-columns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px}.mai-columns>*{min-width:0}.mai-chat{min-height:170px;max-height:42dvh;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:10px;border:1px solid var(--line);border-radius:12px}.mai-chat .user{align-self:flex-end}.mai-chat .assistant{align-self:flex-start}#maiInput{font-size:16px;min-width:0}#maiActions button,#maiLinks button{white-space:normal;min-height:44px}#maiBudget{accent-color:#176b78}@media(max-width:880px){.mai-columns{grid-template-columns:minmax(0,1fr)}}
+#maiAdminChatDialog{width:min(760px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:16px;overflow:auto;border:1px solid var(--line);border-radius:18px;background:var(--cream-50);color:var(--ink)}
+#maiAdminChatDialog::backdrop{background:#07142299}
+#maiAdminChatDialog .mai-dialog-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+#maiAdminChatDialog .mai-dialog-heading h2{font-size:1.2rem;margin:0}
+#maiAdminChatDialog #maiAssistantPanel{margin:0;box-shadow:none;min-width:0;padding:12px}
+#maiAdminChatDialog .mai-chat{min-height:140px;max-height:38dvh}
+#maiAdminChatDialog #maiInput,#maiAdminChatDialog button,#maiAdminChatDialog select{min-height:44px}
+body:not(.platform-admin) #maiAdminChatDialog{display:none!important}
+@media(max-width:480px){#maiAdminChatDialog{width:calc(100vw - 16px);padding:10px}#maiAdminChatDialog #maiAssistantPanel{padding:8px}#maiAdminChatDialog .panel-heading{flex-wrap:wrap}}
 </style>
 <style id="mattsystem-access-polish">
 /* A scoped access palette: no changes to operational screens or authentication logic. */
@@ -3457,7 +3466,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
             <progress id="maiBudget" max="4" value="0" hidden style="width:100%;margin-top:12px"></progress><p id="maiCostNote" class="small text-muted mt-2">El importe estimado por tokens no sustituye al consumo facturado. El chat libre exige facturación sin recarga automática verificada.</p><div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-bakery" href="https://vercel.com/mattaye2831-7602/mattsystem/ai-gateway" target="_blank" rel="noopener">Consumo real en Vercel</a><a class="btn btn-outline-bakery" href="https://vercel.com/mattaye2831-7602/ai-gateway/budgets" target="_blank" rel="noopener">Presupuestos</a></div></article>
           <article class="panel settings-card mb-3" id="readinessAiPanel"><div class="panel-heading"><div><h3>Recomendaciones proactivas</h3><p>Reglas sobre datos reales, sin consultas a IA externa ni acciones automáticas.</p></div></div><div id="readinessAiResults" class="small" role="status">Consultando estado del asistente…</div></article>
           <div class="mai-columns">
-            <article class="panel settings-card"><div class="panel-heading"><div><h3>Tu asistente</h3><p>Gestión del sistema o conversación libre privada.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="maiNew">Nueva consulta</button></div><label for="maiMode" class="form-label">Modo</label><select class="form-select mb-2" id="maiMode"><option value="guided">Gestión de MATTSYSTEM</option><option value="free" disabled>Chat libre (solo administrador)</option></select><p id="maiModeNote" class="small text-muted">Las operaciones usan los formularios y permisos reales.</p><div id="maiChat" class="mai-chat" aria-live="polite"></div><div id="maiActions" class="d-flex flex-wrap gap-2 my-2"></div><form id="maiForm" class="d-flex gap-2"><input id="maiInput" class="form-control" maxlength="500" placeholder="Escribí tu consulta" aria-label="Preguntá a Matt AI" required><button class="btn btn-bakery" type="submit" id="maiSend">Enviar</button></form></article>
+            <article class="panel settings-card" id="maiAssistantPanel"><div class="panel-heading"><div><h3>Tu asistente</h3><p>Gestión del sistema o conversación libre privada.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="maiNew">Nueva consulta</button></div><label for="maiMode" class="form-label">Modo</label><select class="form-select mb-2" id="maiMode"><option value="guided">Gestión de MATTSYSTEM</option><option value="free" disabled>Chat libre (solo administrador)</option></select><p id="maiModeNote" class="small text-muted">Las operaciones usan los formularios y permisos reales.</p><div id="maiChat" class="mai-chat" aria-live="polite"></div><div id="maiActions" class="d-flex flex-wrap gap-2 my-2"></div><form id="maiForm" class="d-flex gap-2"><input id="maiInput" class="form-control" maxlength="500" placeholder="Escribí tu consulta" aria-label="Preguntá a Matt AI" required><button class="btn btn-bakery" type="submit" id="maiSend">Enviar</button></form></article>
             <article class="panel settings-card"><h3>Temas más consultados</h3><p class="small text-muted">Este mes</p><div id="maiTopics"></div><hr><h3 class="h6">Accesos de gestión</h3><div id="maiLinks" class="d-flex flex-wrap gap-2"></div></article>
           </div>
           <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Actividad de Matt AI</h3><p>Hasta 100 registros recientes de los últimos 30 días.</p></div></div><label for="maiFilter" class="form-label">Buscar por negocio o tema</label><input id="maiFilter" type="search" class="form-control mb-2" placeholder="Ej.: gastos, licencias, Administración"><div class="table-responsive"><table class="table"><thead><tr><th>Fecha</th><th>Negocio / cuenta</th><th>Tipo</th><th>Tema</th></tr></thead><tbody id="maiActivity"></tbody></table></div><p class="text-muted small">Se registran categorías de consultas, no conversaciones completas ni datos de formularios. Una operación solicitada no implica que se haya guardado.</p></article>
@@ -4219,7 +4228,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     // El administrador de plataforma gestiona la plataforma completa; no necesita los módulos operativos de un negocio.
     const platformAdmin = user.isPlatformAdmin === true;
     const aiAccountLabel=document.getElementById('mattAiAccountLabel');
-    if(aiAccountLabel)aiAccountLabel.textContent=platformAdmin?'Matt AI · Centro de control':'Matt AI';
+    if(aiAccountLabel)aiAccountLabel.textContent=platformAdmin?'Matt AI · Chat':'Matt AI';
     const customModuleRequestPanel = document.getElementById('customModuleRequestPanel');
     if (customModuleRequestPanel) customModuleRequestPanel.hidden = platformAdmin;
     // Una sesión principal nunca debe heredar el negocio seleccionado en una sesión anterior.
@@ -4735,7 +4744,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
   function openMattAiAdminControl(user){
     if(!(user?.isPlatformAdmin===true||user?.is_platform_admin===true))return false;
     if(location.pathname!=='/app.bundle.html'||!document.getElementById('page-admin-matt-ai')||!document.getElementById('maiGlobal')||!document.getElementById('maiFreeToggle')){
-      const destination='/app.bundle.html?mattai=65#admin-matt-ai';
+      const destination='/app.bundle.html?mattai=66#admin-matt-ai';
       if(location.pathname+location.search+location.hash!==destination)location.replace(destination);
       else window.alert('No se pudo cargar el centro de control de Matt AI. Actualizá MATTSYSTEM.');
       return true;
@@ -4753,7 +4762,16 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     const isPlatformAdmin=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
     if(!isPlatformAdmin&&link.id==='mattAiButton')return;
     event.preventDefault();event.stopImmediatePropagation();
-    if(isPlatformAdmin)openMattAiAdminControl(user);
+    if(!isPlatformAdmin)return;
+    if(link.id==='mattAiButton'){
+      if(window.MattsystemAdminAiChat?.open?.()===true)return;
+      const destination='/app.bundle.html?mattai=66&chat=1#administracion';
+      if(location.pathname+location.search+location.hash!==destination)location.replace(destination);
+      else window.alert('No se pudo abrir el chat de Matt AI. Actualizá MATTSYSTEM.');
+      return;
+    }
+    window.MattsystemAdminAiChat?.close?.();
+    openMattAiAdminControl(user);
   },true);
   // END MATT_AI_ADMIN_ROUTING
 
@@ -8937,8 +8955,8 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
 })();
 </script>
 <script src="/quick-guide.js" defer></script>
-<script src="/matt-ai.js?v=65" defer></script>
-<script src="/matt-ai-admin.js?v=65" defer></script>
+<script src="/matt-ai.js?v=66" defer></script>
+<script src="/matt-ai-admin.js?v=66" defer></script>
 <script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",location.origin).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
 </body>
 </html>

@@ -61,11 +61,11 @@ function init(){
   const nav=document.getElementById('adminMattAiNav'),page=document.getElementById('page-admin-matt-ai');
   const panel=document.getElementById('accountMenuPanel'),toggle=document.getElementById('accountMenuToggle');if(panel)panel.hidden=true;if(toggle)toggle.setAttribute('aria-expanded','false');
   if(nav&&page&&document.getElementById('maiGlobal')&&document.getElementById('maiFreeToggle')&&location.pathname==='/app.bundle.html'){nav.click();return;}
-  const destination='/app.bundle.html?mattai=65#admin-matt-ai';
+  const destination='/app.bundle.html?mattai=66#admin-matt-ai';
   if(location.pathname+location.search+location.hash!==destination)location.replace(destination);
   else window.alert('Actualizá MATTSYSTEM para abrir el centro de control de Matt AI.');
  };
- const open=()=>{if(!window.PanaderiaAuth?.user)return;if(isPlatformAdmin()){openAdmin();return;}const panel=document.getElementById('accountMenuPanel');if(panel&&!panel.hidden)document.getElementById('accountMenuToggle')?.click();if(!dialog.open)dialog.showModal();load();};
+ const open=()=>{if(!window.PanaderiaAuth?.user)return;if(isPlatformAdmin()){if(window.MattsystemAdminAiChat?.open?.()===true)return;const destination='/app.bundle.html?mattai=66&chat=1#administracion';if(location.pathname+location.search+location.hash!==destination)location.replace(destination);else window.alert('No se pudo abrir el chat. Actualizá MATTSYSTEM.');return;}const panel=document.getElementById('accountMenuPanel');if(panel&&!panel.hidden)document.getElementById('accountMenuToggle')?.click();if(!dialog.open)dialog.showModal();load();};
  trigger.addEventListener('click',open);adminTrigger?.addEventListener('click',openAdmin);
  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  dialog.addEventListener('close',()=>{generation++;state=null;config=null;log.replaceChildren();actions.replaceChildren();input.value='';});
