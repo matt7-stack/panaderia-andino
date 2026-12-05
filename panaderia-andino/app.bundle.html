@@ -3498,6 +3498,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
  <div id="msClientDailyActions" class="ms-daily-grid"></div><p id="msClientDailyEmpty" class="small text-muted mb-0 mt-2" hidden>Usá el buscador para encontrar los apartados disponibles en tu cuenta.</p>
  </section>
           <section id="readinessOnboarding" class="panel settings-card mb-3" hidden><details id="msOnboardingDetails" open><summary class="ms-onboard-summary"><span><strong>Primeros pasos</strong><small id="msOnboardingHint">Configurá tu negocio a tu ritmo.</small></span><strong id="readinessOnboardingPercent">0%</strong></summary><progress id="readinessOnboardingProgress" max="100" value="0" aria-label="Progreso de configuración"></progress><div id="readinessOnboardingSteps" class="d-grid gap-2 mt-2"></div></details></section>
+          <section class="panel settings-card mb-3" id="msEasyToday" hidden aria-labelledby="msEasyTodayTitle">
+            <div class="panel-heading"><div><h3 id="msEasyTodayTitle">Tu día de trabajo</h3><p id="msEasyTodayDate">Movimientos generales de hoy · hora de Paraguay</p></div><button type="button" class="btn btn-outline-bakery btn-sm" id="msEasyTodayOpen"><i class="bi bi-arrow-right" aria-hidden="true"></i> Ver movimientos de hoy</button></div>
+            <div class="ms-easy-grid" id="msEasyTodayMetrics"></div>
+            <p class="small text-muted mt-2 mb-0" id="msEasyTodayHint"></p>
+          </section>
           <div class="summary-grid" aria-label="Resumen financiero mensual">
             <article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="summary-tag">INGRESOS</span></div><p class="summary-label">Ingresos del mes</p><h2 id="incomeTotal">Gs. 0</h2><div class="summary-foot"><span class="trend positive"><i class="bi bi-arrow-up-right"></i> Registrados</span><span>este mes</span></div></article>
             <article class="summary-card expense-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-down-arrow"></i></span><span class="summary-tag">GASTOS</span></div><p class="summary-label">Gastos del mes</p><h2 id="expenseTotal">Gs. 0</h2><div class="summary-foot"><span class="trend negative"><i class="bi bi-arrow-down-right"></i> Registrados</span><span>este mes</span></div></article>
@@ -3618,6 +3623,10 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
           <section class="admin-welcome">
             <div class="admin-welcome-copy"><span class="admin-welcome-kicker"><i class="bi bi-shield-check"></i> CENTRO DE CONTROL</span><h1>Administrador</h1><p>Gestioná todas los negocios, usuarios, comunicaciones y actividad desde el menú lateral.</p></div>
             <div class="admin-welcome-art"><i class="bi bi-buildings"></i><span>ADMINISTRADOR PRINCIPAL</span></div>
+          </section>
+          <section class="panel settings-card mb-3" id="msEasyAdminTasks" hidden aria-labelledby="msEasyAdminTasksTitle">
+            <div class="panel-heading"><div><h3 id="msEasyAdminTasksTitle">Pendientes de atención</h3><p id="msEasyAdminTasksStatus" role="status">Consultando negocios…</p></div><button type="button" class="btn btn-outline-bakery btn-sm" id="msEasyAdminAll"><i class="bi bi-shop-window" aria-hidden="true"></i> Ver negocios</button></div>
+            <div class="ms-easy-grid" id="msEasyAdminTaskList"></div>
           </section>
           <section class="admin-finance-overview mt-3" aria-label="Resumen financiero mensual de MATTSYSTEM">
             <div class="admin-overview-heading"><div><h2>Balance de MATTSYSTEM</h2><p>Ingresos y gastos propios de la plataforma durante el mes actual.</p></div><span class="admin-overview-period">MES ACTUAL</span></div>
@@ -3740,7 +3749,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
               <div class="business-wizard-start"><button class="btn btn-bakery" type="button" id="addBusinessButton"><i class="bi bi-plus-lg"></i> Crear negocio con licencia</button><small class="text-muted d-block mt-2">Nuevo asistente comercial</small></div>
             </div>
           </article>
-          <div class="summary-grid admin-business-overview" id="adminBusinessOverview"><article class="summary-card"><p class="summary-label">Negocios activos</p><h2 id="overviewActive">—</h2></article><article class="summary-card"><p class="summary-label">Desactivados</p><h2 id="overviewInactive">—</h2></article><article class="summary-card"><p class="summary-label">Requieren atención</p><h2 id="overviewAttention">—</h2><button class="btn btn-outline-bakery btn-sm mt-2" type="button" id="attentionBusinessFilter">Ver negocios</button></article><article class="summary-card"><p class="summary-label">Solicitudes abiertas</p><h2 id="overviewOpenTickets">—</h2></article></div><article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Negocios registrados</h3><p>Administrá los negocios, usuarios y actividad comercial.</p><small id="businessSummary" class="text-muted">Cargando resumen…</small></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshBusinessesButton"><i class="bi bi-arrow-clockwise"></i> Actualizar</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageModuleRequestsButton"><i class="bi bi-inbox"></i> Solicitudes de módulos</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageQuotationsButton"><i class="bi bi-file-earmark-text"></i> Cotizaciones</button></div></div><div class="filter-bar px-0"><label class="search-field mb-0"><i class="bi bi-search"></i><input id="businessSearch" type="search" placeholder="Buscar por nombre, RUC o correo"></label><select id="businessStatusFilter" class="form-select filter-select" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="active">Activas</option><option value="inactive">Desactivadas</option><option value="attention">Requieren atención</option></select></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>VERSIÓN</th><th>USUARIOS</th><th>INGRESOS</th><th>GASTOS</th><th>VENTAS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="businessesTableBody"><tr><td colspan="8" class="text-muted text-center py-3">Cargando negocios…</td></tr></tbody></table></div><div class="info-note"><i class="bi bi-shield-lock"></i> Cada negocio trabaja con sus propios datos. Elegí “Abrir” para administrar su información.</div></article>
+          <div class="summary-grid admin-business-overview" id="adminBusinessOverview"><article class="summary-card"><p class="summary-label">Negocios activos</p><h2 id="overviewActive">—</h2></article><article class="summary-card"><p class="summary-label">Desactivados</p><h2 id="overviewInactive">—</h2></article><article class="summary-card"><p class="summary-label">Requieren atención</p><h2 id="overviewAttention">—</h2><button class="btn btn-outline-bakery btn-sm mt-2" type="button" id="attentionBusinessFilter">Ver negocios</button></article><article class="summary-card"><p class="summary-label">Solicitudes abiertas</p><h2 id="overviewOpenTickets">—</h2></article></div><article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Negocios registrados</h3><p>Administrá los negocios, usuarios y actividad comercial.</p><small id="businessSummary" class="text-muted">Cargando resumen…</small></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshBusinessesButton"><i class="bi bi-arrow-clockwise"></i> Actualizar</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageModuleRequestsButton"><i class="bi bi-inbox"></i> Solicitudes de módulos</button><button class="btn btn-outline-bakery btn-sm" type="button" id="manageQuotationsButton"><i class="bi bi-file-earmark-text"></i> Cotizaciones</button></div></div><div class="filter-bar px-0"><label class="search-field mb-0"><i class="bi bi-search"></i><input id="businessSearch" type="search" placeholder="Buscar por nombre, RUC o correo"></label><select id="businessStatusFilter" class="form-select filter-select" aria-label="Filtrar estado"><option value="all">Todos los estados</option><option value="active">Activas</option><option value="inactive">Desactivadas</option><option value="attention">Requieren atención</option><option value="license_pending">Sin licencia vigente</option><option value="license_expiring">Vencen en 7 días</option><option value="setup_pending">Sin usuario activo</option></select><button class="btn btn-outline-bakery btn-sm" id="msEasyClearBusinessFilters" type="button">Limpiar filtros</button></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>VERSIÓN</th><th>USUARIOS</th><th>INGRESOS</th><th>GASTOS</th><th>VENTAS</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody id="businessesTableBody"><tr><td colspan="8" class="text-muted text-center py-3">Cargando negocios…</td></tr></tbody></table></div><div class="info-note"><i class="bi bi-shield-lock"></i> Cada negocio trabaja con sus propios datos. Elegí “Abrir” para administrar su información.</div></article>
           
         </section>
 
@@ -4615,6 +4624,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   let cloudUsers = [];
   // Debe inicializarse antes de cualquier render o modal que consulte el catálogo.
   let cloudBusinesses = [];
+  let msEasyBusinessOwner = null;
   let cloudReady = false;
   let cloudSaveTimer = null;
   let cloudUpdatedAt = null;
@@ -5228,6 +5238,36 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       {label:'Sincronización registrada',ok:!!b.last_sync}
     ];
   }
+  // BEGIN EASY_EXPERIENCE_HELPERS
+  function msEasyParaguayDate(now=new Date()){
+    const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);
+    const field=key=>parts.find(p=>p.type===key)?.value||'';
+    return field('year')+'-'+field('month')+'-'+field('day');
+  }
+  function msEasyTodaySummary(items,day){
+    const rows=(Array.isArray(items)?items:[]).filter(x=>x&&x.date===day&&['income','expense'].includes(x.type)&&typeof x.amount!=='boolean'&&x.amount!==null&&x.amount!==''&&Number.isFinite(Number(x.amount))&&Number(x.amount)>=0);
+    const income=rows.filter(x=>x.type==='income').reduce((sum,x)=>sum+Number(x.amount),0);
+    const expense=rows.filter(x=>x.type==='expense').reduce((sum,x)=>sum+Number(x.amount),0);
+    return {income,expense,balance:income-expense,count:rows.length};
+  }
+  function msEasyBusinessMatches(b,filter,day){
+    if(filter==='all')return true;
+    if(filter==='active')return b.active===true;
+    if(filter==='inactive')return b.active!==true;
+    if(b.active!==true)return false;
+    if(filter==='attention')return !b.last_seen_at||Date.now()-new Date(b.last_seen_at).getTime()>30*86400000;
+    const expiry=b.license_expires_at?String(b.license_expires_at).slice(0,10):'';
+    const validDate=/^\d{4}-\d{2}-\d{2}$/.test(expiry);
+    const activeLicense=b.license_status==='active'&&(!expiry||(validDate&&expiry>=day));
+    if(filter==='license_pending')return !activeLicense;
+    if(filter==='license_expiring'){
+      const until=new Date(day+'T12:00:00Z');until.setUTCDate(until.getUTCDate()+7);
+      return activeLicense&&validDate&&expiry<=until.toISOString().slice(0,10);
+    }
+    if(filter==='setup_pending')return b.active_user_count!==null&&b.active_user_count!==undefined&&Number(b.active_user_count)===0;
+    return false;
+  }
+  // END EASY_EXPERIENCE_HELPERS
   // END MATTSYSTEM_ENHANCED_HELPERS
   const msFavoriteDefinitions=[['movimientos','Ingresos y gastos','movements','arrow-left-right'],['notas','Notas','invoices','receipt'],['productos','Disponibilidad','products','box-seam'],['empleados','Empleados','employees','people'],['modulos','Gestión operativa',null,'grid'],['configuracion','Configuración',null,'gear'],['info','Licencia',null,'key']];
   const msIndicatorDefinitions=[['incomeTotal','Ingresos'],['expenseTotal','Gastos'],['profitTotal','Resultado'],['pendingTotal','Notas pendientes']];
@@ -5335,6 +5375,46 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     renderMovements();
   });
 
+  function msEasyRenderToday(){
+    const panel=$('#msEasyToday'),root=$('#msEasyTodayMetrics'),scope=msDashboardScope();if(!panel||!root)return;
+    const allowed=!!scope&&(!Array.isArray(scope.u.businessConfig?.modules)||scope.u.businessConfig.modules.includes('movements'));
+    panel.hidden=!allowed;root.replaceChildren();if(!allowed){setText('#msEasyTodayHint','');return;}
+    const day=msEasyParaguayDate(),totals=msEasyTodaySummary(state.movements,day);
+    setText('#msEasyTodayDate','Movimientos generales · '+day.split('-').reverse().join('/')+' · Paraguay');
+    for(const [label,value,kind] of [['Ingresos',totals.income,'income'],['Gastos',totals.expense,'expense'],['Resultado',totals.balance,'balance']]){
+      const card=document.createElement('div'),title=document.createElement('small'),amount=document.createElement('strong');
+      card.className='ms-easy-metric';title.textContent=label;amount.textContent=money(value);
+      if(kind==='income')amount.className='amount-income';if(kind==='expense'||(kind==='balance'&&value<0))amount.className='amount-expense';card.append(title,amount);root.append(card);
+    }
+    setText('#msEasyTodayHint',totals.count?totals.count+' movimiento(s) registrados hoy. Incluye únicamente movimientos generales, no el cierre de caja por sucursal.':'Todavía no hay movimientos generales registrados hoy.');
+  }
+  $('#msEasyTodayOpen')?.addEventListener('click',()=>{
+    if(!msDashboardScope()||$('#msEasyToday').hidden)return;
+    pageNavigate('movimientos');if(selectedPage!=='movimientos')return;
+    const day=msEasyParaguayDate();$('#movementStartDate').value=day;$('#movementEndDate').value=day;renderMovements();
+  });
+  function msEasyOpenBusinessFilter(filter){
+    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true||window.PanaderiaAuth.selectedBusinessId)return;
+    pageNavigate('admin-panaderias');if(selectedPage!=='admin-panaderias')return;
+    $('#businessSearch').value='';$('#businessStatusFilter').value=filter;renderCloudBusinesses();
+  }
+  function msEasyRenderAdminTasks(){
+    const panel=$('#msEasyAdminTasks'),root=$('#msEasyAdminTaskList'),user=window.PanaderiaAuth?.user;
+    if(!panel||!root)return;
+    const allowed=user?.isPlatformAdmin===true&&!window.PanaderiaAuth.selectedBusinessId;
+    panel.hidden=!allowed;root.replaceChildren();if(!allowed)return;
+    if(msEasyBusinessOwner!==user){setText('#msEasyAdminTasksStatus','Lista de negocios pendiente de confirmar.');return;}
+    const day=msEasyParaguayDate();
+    setText('#msEasyAdminTasksStatus','Revisá los casos registrados; un negocio puede aparecer en más de una categoría.');
+    for(const [filter,label,hint] of [['license_pending','Sin licencia vigente','Activación o renovación'],['license_expiring','Vencen en 7 días','Contactar y renovar'],['setup_pending','Sin usuario activo','Completar acceso inicial']]){
+      const count=cloudBusinesses.filter(b=>msEasyBusinessMatches(b,filter,day)).length,button=document.createElement('button'),name=document.createElement('small'),value=document.createElement('strong'),detail=document.createElement('span');
+      button.type='button';button.className='ms-easy-task';name.textContent=label;value.textContent=String(count);detail.textContent=hint+' · Ver lista →';button.append(name,value,detail);button.addEventListener('click',()=>{if(window.PanaderiaAuth?.user===user)msEasyOpenBusinessFilter(filter);});root.append(button);
+    }
+  }
+  $('#msEasyAdminAll')?.addEventListener('click',()=>msEasyOpenBusinessFilter('all'));
+  $('#msEasyClearBusinessFilters')?.addEventListener('click',()=>{if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;$('#businessSearch').value='';$('#businessStatusFilter').value='all';renderCloudBusinesses();});
+  window.addEventListener('panaderia:pagenavigate',msEasyRenderAdminTasks);
+  window.addEventListener('panaderia:authenticated',()=>{msEasyRenderToday();msEasyRenderAdminTasks();});
   function renderDashboard() {
     readinessRenderBusiness();
     try{msRenderClientDaily();}catch(error){console.warn('No se pudieron preparar los accesos cotidianos:',error);}
@@ -5362,7 +5442,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     </tr>`).join('');
     $('#recentEmpty').classList.toggle('d-none', recent.length > 0);
 
-    try{msRenderDashboardExtras(monthKey);}catch(error){console.warn('No se pudo actualizar el resumen personalizado:',error);}
+    try{msRenderDashboardExtras(monthKey);msEasyRenderToday();}catch(error){console.warn('No se pudo actualizar el resumen personalizado:',error);}
     renderChart(monthKey);
     updateCounters();
   }
@@ -7791,14 +7871,14 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   function renderCloudBusinesses() {
     const body = $('#businessesTableBody'); if (!body) return;
     const search=($('#businessSearch')?.value||'').trim().toLocaleLowerCase('es');
-    const status=$('#businessStatusFilter')?.value||'all';
+    const status=$('#businessStatusFilter')?.value||'all',filterDate=msEasyParaguayDate();
     const visible=cloudBusinesses.filter(b=>{
       const matchesText=!search||[b.name,b.slug,b.email,b.ruc,b.owner_name].some(v=>String(v||'').toLocaleLowerCase('es').includes(search));
-      const attention=!b.last_seen_at||Date.now()-new Date(b.last_seen_at).getTime()>30*86400000;const matchesStatus=status==='all'||(status==='active'&&b.active)||(status==='inactive'&&!b.active)||(status==='attention'&&b.active&&attention);
+      const matchesStatus=msEasyBusinessMatches(b,status,filterDate);
       return matchesText&&matchesStatus;
     });
     const total=cloudBusinesses.length, active=cloudBusinesses.filter(b=>b.active).length;
-    const summary=$('#businessSummary'); if(summary) summary.textContent=total+' registradas · '+active+' activas · '+(total-active)+' desactivadas';
+    const summary=$('#businessSummary'); if(summary) summary.textContent=visible.length+' resultados de '+total+' negocios · '+active+' activos · '+(total-active)+' desactivados';
     body.innerHTML = visible.map((b) => {
       const actions=b.active
         ? '<button class="btn btn-outline-bakery btn-sm" type="button" data-open-business="'+escapeHTML(b.id)+'">Abrir</button><button class="btn btn-outline-warning btn-sm" type="button" data-toggle-business="'+escapeHTML(b.id)+'">Desactivar</button><button class="btn btn-outline-danger btn-sm" type="button" data-permanent-delete-business="'+escapeHTML(b.id)+'">Enviar a papelera</button>'
@@ -7813,7 +7893,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   async function refreshCloudBusinesses() {
     if (window.PanaderiaAuth?.user?.isPlatformAdmin !== true) return;
     try {
-      const result = await window.PanaderiaAuth.api('/api/admin/businesses'); cloudBusinesses = result.businesses || [];
+      const user=window.PanaderiaAuth.user;msEasyBusinessOwner=null;msEasyRenderAdminTasks();
+      const result = await window.PanaderiaAuth.api('/api/admin/businesses');
+      if(window.PanaderiaAuth?.user!==user||user.isPlatformAdmin!==true)return;
+      if(!Array.isArray(result.businesses))throw new Error('El servidor no confirmó la lista de negocios.');
+      cloudBusinesses=result.businesses;msEasyBusinessOwner=user;msEasyRenderAdminTasks();
       // No seleccionar automáticamente el primer negocio: la cuenta principal permanece en Administración.
       const selected = cloudBusinesses.find((b) => b.id === window.PanaderiaAuth.selectedBusinessId && b.active);
       if (!selected && window.PanaderiaAuth.selectedBusinessId) window.PanaderiaAuth.selectBusiness('');
@@ -7821,6 +7905,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       const target=$('#adminNotificationTarget');
       if(target){const selected=target.value;target.innerHTML='<option value="all">Todas los negocios y sus usuarios</option>'+cloudBusinesses.filter(b=>b.active).map(b=>'<option value="'+escapeHTML(b.id)+'">'+escapeHTML(b.name)+'</option>').join('');if([...target.options].some(o=>o.value===selected))target.value=selected;}
     } catch (error) {
+      msEasyBusinessOwner=null;msEasyRenderAdminTasks();
       console.error('No se pudieron cargar los negocios:', error);
       const body = $('#businessesTableBody');
       if (body) body.innerHTML = '<tr><td colspan="8" class="text-center text-danger py-4">No se pudieron cargar los negocios. ' + escapeHTML(error.message || 'Error de conexión.') + ' <button class="btn btn-outline-bakery btn-sm ms-2" type="button" data-retry-businesses>Reintentar</button></td></tr>';
@@ -9724,5 +9809,51 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
   body .page-content :is(.quick-action,.licensed-module-card),body .sidebar .nav-link {transition:none!important;transform:none!important}
 }
 </style>
+
+<style id="ms-easy-experience-style">
+#msEasyToday[hidden],#msEasyAdminTasks[hidden],.ms-easy-help[hidden]{display:none!important}
+.ms-easy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.ms-easy-metric,.ms-easy-task{min-width:0;text-align:left;display:flex;flex-direction:column;gap:5px;padding:13px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-subtle,#f7f9fc);color:var(--ms-ui-ink,var(--ink));overflow-wrap:anywhere}
+.ms-easy-metric small,.ms-easy-task small,.ms-easy-task span{color:var(--ms-ui-muted,var(--muted));font-size:12px;font-weight:600}
+.ms-easy-metric strong,.ms-easy-task strong{font-size:clamp(18px,2vw,23px);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
+.ms-easy-task:hover{border-color:var(--ms-ui-focus,#176b78);background:var(--ms-ui-accent-soft,#e7f4f3)}
+.ms-easy-help{margin:0 0 14px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-surface,#fff);padding:10px 14px;color:var(--ms-ui-ink,var(--ink))}
+.ms-easy-help summary{font-size:12px;font-weight:650;cursor:pointer;color:var(--ms-ui-accent-ink,#176b78)}
+.ms-easy-help p{margin:8px 0 0;font-size:13px;line-height:1.55;color:var(--ms-ui-muted,var(--muted))}
+@media(max-width:575px){.ms-easy-grid{grid-template-columns:1fr;gap:8px}.ms-easy-metric{padding:11px 13px}.ms-easy-task{min-height:44px}}
+</style>
+<script id="ms-easy-context-help">
+(()=>{
+  'use strict';
+  const tips={
+    movimientos:'Registrá el dinero que entra o sale del negocio. Usá los filtros para consultar hoy, la semana o el mes. Los gastos por sucursal se gestionan en Gestión operativa.',
+    notas:'Creá comprobantes internos de ventas o compras y consultá las notas emitidas. No son facturas fiscales.',
+    productos:'Consultá la disponibilidad de los productos registrados. Para inventario por sucursal, abrí el módulo correspondiente de Gestión operativa si está habilitado.',
+    empleados:'Registrá al personal y consultá su historial de pagos. No es necesario crearle un usuario de acceso para llevar su registro.',
+    modulos:'Buscá herramientas por nombre o categoría. Solo se muestran los módulos habilitados para tu negocio y tu cuenta.',
+    configuracion:'Personalizá los datos del negocio, las categorías y preferencias disponibles. Los cambios de licencia y permisos tienen sus propios apartados.',
+    info:'Consultá el estado de tu plan, la prueba o la licencia y solicitá una activación cuando corresponda.',
+    'admin-panaderias':'Buscá por nombre, correo o RUC. Usá Ficha para consultar un negocio sin entrar en asistencia, o Actualizar licencia para revisar su plan y vigencia.',
+    'admin-licencias':'Consultá licencias y pruebas por negocio. Antes de activar o renovar, verificá el plan, el importe, la vigencia y los módulos incluidos.',
+    'admin-usuarios':'Creá las cuentas dentro del negocio correcto. Revisá los permisos antes de guardar y usá el restablecimiento de acceso si un usuario olvida su contraseña.',
+    'admin-equipo':'Elegí el rol y los permisos por apartado. Los integrantes se incorporan mediante el enlace de invitación; no compartas contraseñas.',
+    'admin-commercial':'Registrá prospectos, actualizá la etapa de cada oportunidad y anotá el próximo seguimiento.',
+    'admin-cotizador':'Elegí la licencia y los complementos; revisá los importes antes de crear y compartir la propuesta.',
+    'admin-contracts':'Completá los datos y condiciones del contrato, guardá el borrador y revisalo antes de compartirlo para firmar.',
+    'admin-support':'Configurá el canal de atención y revisá las solicitudes recibidas.',
+    'salud-sistema':'Ejecutá un diagnóstico para consultar las métricas reales. Un historial de errores vacío no reemplaza las pruebas de funcionamiento ni de restauración.'
+  };
+  function render(){
+    const section=document.querySelector('.page-view.active');if(!section)return;
+    const page=section.dataset.page,copy=tips[page],heading=section.querySelector('.page-heading');if(!copy||!heading)return;
+    if(section.querySelector(':scope > .ms-easy-help'))return;
+    const details=document.createElement('details'),summary=document.createElement('summary'),p=document.createElement('p');
+    details.className='ms-easy-help';summary.textContent='¿Cómo uso este apartado?';p.textContent=copy;details.append(summary,p);heading.after(details);
+  }
+  window.addEventListener('panaderia:pagenavigate',render);
+  window.addEventListener('panaderia:authenticated',render);
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',render,{once:true});else render();
+})();
+</script>
 </body>
 </html>
