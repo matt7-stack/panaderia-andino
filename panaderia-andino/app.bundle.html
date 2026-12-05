@@ -5333,7 +5333,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     // Prioridad de las cinco tareas cotidianas. Solo se muestran acciones habilitadas
     // por licencia y permisos; las demás siguen disponibles en sus módulos habituales.
     if(enabled.has('movements')&&can('cash.manage'))tasks.push(['income','Registrar ingreso','Movimiento general','plus-circle']);
-    if(enabled.has('cash')&&can('cash.manage'))tasks.push(['expense','Registrar gasto','Movimiento general','dash-circle']);
+    if(enabled.has('cash')&&can('cash.manage'))tasks.push(['expense','Registrar gasto','Por sucursal','dash-circle']);
     if(enabled.has('invoices')&&can('sales.create'))tasks.push(['note','Nueva nota','Comprobante interno','receipt']);
     if(enabled.has('inventory')&&can('inventory.view','inventory.manage'))tasks.push(['inventory','Inventario','Consultar existencias','boxes']);
     if(enabled.has('employees')&&owner)tasks.push(['employees','Empleados','Personal y pagos','people']);
@@ -5358,11 +5358,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     return uid&&bid?'mattsystem_experience_level_v1:'+encodeURIComponent(String(bid)+':'+String(uid)):null;
   }
   function msExperienceGet(user=window.PanaderiaAuth?.user){
-    const key=msExperienceScope(user);if(!key)return 'simple';
-    try{const value=localStorage.getItem(key);return msExperienceLevels[value]?value:'simple';}catch(_){return 'simple';}
+    const key=msExperienceScope(user);if(!key)return user?.role==='employee'?'simple':'complete';
+    try{const value=localStorage.getItem(key);return Object.prototype.hasOwnProperty.call(msExperienceLevels,value)?value:'complete';}catch(_){return 'complete';}
   }
   function msExperienceModuleDetails(level){
-    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate']];
+    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate'],['#msSmartSummary','Resumen inteligente','intermediate'],['#msDashboardFavorites','Personalizar inicio','simple']];
     for(const [selector,label,threshold] of targets){
       const node=document.querySelector(selector);if(!node)continue;
       const target=selector==='#employeePaymentsTableBody'?node.closest('section'):node;if(!target)continue;
@@ -5373,7 +5373,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         target.before(wrap);wrap.appendChild(target);
       }
       const collapsed=level==='simple'||(level==='intermediate'&&threshold==='intermediate');
-      wrap.open=!collapsed;
+      wrap.hidden=target.hidden||target.classList.contains('d-none');
+      if(wrap.dataset.level!==level){wrap.open=!collapsed;wrap.dataset.level=level;}
       wrap.classList.toggle('ms-experience-expanded',!collapsed);
     }
   }
@@ -5381,20 +5382,23 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const user=window.PanaderiaAuth?.user,level=msExperienceGet(user),config=msExperienceLevels[level];
     if(user?.isPlatformAdmin===true||user?.is_platform_admin===true||!user)delete document.body.dataset.msExperience;else document.body.dataset.msExperience=level;
     const eligible=!!msExperienceScope(user); const setting=$('#msExperienceSetting');if(setting)setting.hidden=!eligible;
-    const welcome=$('#msExperienceWelcome');if(welcome){let chosen=false;try{chosen=!!localStorage.getItem(msExperienceScope(user));}catch(_){} if(!eligible||chosen){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
+    const welcome=$('#msExperienceWelcome');if(welcome){let chosen=false;try{chosen=Object.prototype.hasOwnProperty.call(msExperienceLevels,localStorage.getItem(msExperienceScope(user)));}catch(_){} if(!eligible||chosen){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
     const select=$('#msExperienceLevel'),hint=$('#msExperienceLevelHint');
     if(select)select.value=level;if(hint){hint.hidden=!eligible;hint.textContent=config.hint+' No modifica permisos ni licencia.';}
-    if(user&&!user.isPlatformAdmin&&!user.is_platform_admin)msExperienceModuleDetails(level);
+    msExperienceModuleDetails(user&&!user.isPlatformAdmin&&!user.is_platform_admin?level:'complete');
+    window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level}}));
     if(typeof msRenderClientDaily==='function')msRenderClientDaily();
   }
   $('#msExperienceLevel')?.addEventListener('change',event=>{
     const user=window.PanaderiaAuth?.user,key=msExperienceScope(user),level=event.target.value;
-    if(!key||!msExperienceLevels[level]){msExperienceApply();return;}
+    if(!key||!Object.prototype.hasOwnProperty.call(msExperienceLevels,level)){msExperienceApply();return;}
     try{localStorage.setItem(key,level);msExperienceApply();}catch(_){setText('#msExperienceLevelHint','No se pudo guardar la preferencia en este dispositivo.');}
   });
   window.addEventListener('panaderia:authenticated',msExperienceApply);
+  window.addEventListener('storage',event=>{if(event.key===msExperienceScope())msExperienceApply();});
   window.addEventListener('panaderia:pagenavigate',msExperienceApply);
   Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)msExperienceApply();}).catch(()=>{});
+  $('#msExperienceWelcome')?.addEventListener('cancel',event=>event.preventDefault());
   $('#msExperienceWelcomeForm')?.addEventListener('submit',event=>{event.preventDefault();const key=msExperienceScope(),level=$('#msExperienceWelcomeChoice').value;if(!key||!Object.prototype.hasOwnProperty.call(msExperienceLevels,level))return;try{localStorage.setItem(key,level);msExperienceApply();}catch(_){setText('#msExperienceWelcomeStatus','No se pudo guardar la preferencia.');}});
   function msRenderClientDaily(){
     const root=$('#msClientDaily'),list=$('#msClientDailyActions');if(!root||!list)return;
@@ -8205,7 +8209,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         if (user.isPlatformAdmin === true && loadSelectedBusiness) throw new Error('No se encontraron datos guardados para este negocio. Por seguridad, no se creó información nueva.');
         const saved = await window.PanaderiaAuth.api('/api/data', { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) }); cloudUpdatedAt = saved.updatedAt || null;
       }
-      delete state.users; cloudReady = true; saveState(false); renderAll();
+      delete state.users; cloudReady = true; saveState(false); renderAll(); msExperienceApply();
       if (user.isPlatformAdmin === true) {
         await refreshCloudUsers();
         await refreshAdminActivity(true);
@@ -9866,10 +9870,7 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 .ms-experience-setting[hidden],#msExperienceLevelHint[hidden]{display:none!important}
 .ms-experience-setting>span{display:flex;align-items:center;gap:7px}
 .ms-experience-setting select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--surface,#fff);color:var(--ink);font:inherit}
-body[data-ms-experience="simple"] #msSmartSummary,
-body[data-ms-experience="simple"] #msDashboardFavorites,
-body[data-ms-experience="simple"] #readinessOnboarding{display:none!important}
-body[data-ms-experience="intermediate"] #msSmartSummary{display:none!important}
+/* Secondary dashboard tools are disclosed, not hidden by experience. */
 #msEasyToday[hidden],#msEasyAdminTasks[hidden],.ms-easy-help[hidden]{display:none!important}
 .ms-easy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .ms-easy-metric,.ms-easy-task{min-width:0;text-align:left;display:flex;flex-direction:column;gap:5px;padding:13px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-subtle,#f7f9fc);color:var(--ms-ui-ink,var(--ink));overflow-wrap:anywhere}
