@@ -176,7 +176,7 @@ async function getVersionDeployments() {
     if(!id)return null;
     const timestamp=d.createdAt||d.created;
     const createdAt=timestamp&&Number.isFinite(new Date(timestamp).getTime())?new Date(timestamp).toISOString():null;
-    return {id,readyState:String(d.readyState||d.state||'UNKNOWN').toUpperCase(),createdAt,
+    return {id,readyState:String(d.readyState||d.state||'UNKNOWN').toUpperCase(),createdAt,isRollbackCandidate:d.isRollbackCandidate===true,
       commit:d.meta?.githubCommitSha||d.meta?.gitCommitSha||null,
       branch:d.meta?.githubCommitRef||d.meta?.gitCommitRef||null,
       message:d.meta?.githubCommitMessage||d.meta?.gitCommitMessage||null};

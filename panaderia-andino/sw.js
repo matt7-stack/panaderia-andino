@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mattsystem-pwa-v63';
+const CACHE_NAME = 'mattsystem-pwa-v64';
 const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/admin-contracts.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js', '/matt-ai-admin.js', '/operations-tools.js?v=2', '/manifest.webmanifest', '/icons/icon.svg?v=3'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
 
@@ -29,7 +29,7 @@ self.addEventListener('fetch', (event) => {
   if (/^\/legal(?:-(?:terminos|privacidad|cookies))?\.html$/.test(url.pathname)) return;
 
   // El portal comercial debe consultar datos vigentes y nunca caer en el sistema privado.
-  if(url.pathname==='/comercial.html'||url.pathname==='/commercial-portal.js')return;
+  if(url.pathname==='/comercial.html'||url.pathname==='/commercial-portal.js'||url.pathname==='/demo.html')return;
 
   if (request.mode === 'navigate') {
     event.respondWith(

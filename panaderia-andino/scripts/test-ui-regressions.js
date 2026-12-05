@@ -587,3 +587,37 @@ test('Versión publicada is a separate admin-only page with collapsed advanced c
   await listeners.submit(event);
   assert.equal(requests.length,1,'Un usuario de negocio no puede publicar');
 });
+
+
+test('readiness helpers suggest versions, honor enabled modules, validate branding and reject cross-tenant backup rows',()=>{
+  const block=sourceBetween(html,'  // BEGIN READINESS_SUITE','  // END READINESS_SUITE');
+  const ctx=vm.createContext({});
+  vm.runInContext(block+'\nthis.helpers={readinessBrand,readinessNextVersion,readinessOwnerSteps,readinessBackupPlan,readinessRecommendations,readinessBackupTables};',ctx);
+  const f=ctx.helpers;
+  assert.equal(f.readinessNextVersion([{version:'2.9.9'},{version:'2.10.2'},{version:'2.10.4-rc.1'}],'2.0.1'),'2.10.5');
+  assert.equal(f.readinessBrand({brandName:'Comercio',brandColor:'url(javascript:bad)',logo:'javascript:bad'}).color,'#176b65');
+  assert.equal(f.readinessBrand({logo:'javascript:bad'}).logo,'');
+  const steps=f.readinessOwnerSteps({business:{name:'Comercio',phone:'123'},products:[{}]},['products']);
+  assert.equal(steps.length,3);assert.equal(steps.filter(x=>x.done).length,2);
+  const tables=Object.fromEntries(Array.from(f.readinessBackupTables,k=>[k,[]]));
+  tables.app_branches=[{business_id:'qa',is_main:true,active:true}];
+  const payload={format:'mattsystem-business-operational',scope:'operational',version:2,businessId:'qa',schemaFingerprint:'a'.repeat(64),tables};
+  assert.equal(f.readinessBackupPlan(payload,'qa').tables,23);
+  assert.throws(()=>f.readinessBackupPlan(payload,'another'));
+  tables.app_sales.push({business_id:'another'});
+  assert.throws(()=>f.readinessBackupPlan(payload,'qa'),/otro negocio/);
+  assert.equal(f.readinessBackupPlan({movements:[]},'qa').scope,'legacy');
+  assert.throws(()=>f.readinessBackupPlan({format:'unknown'},'qa'));
+  const now=Date.parse('2026-12-05T00:00:00Z');
+  const advice=f.readinessRecommendations([{active:true,license_status:'active',license_expires_at:'2026-12-08',last_seen_at:'2026-10-01'},{active:true}],{metrics:{checks:{application:{errors24h:2},backups:{businessesMissingBackup:1}}}},now);
+  assert.equal(advice.complete,true);assert.equal(advice.alerts.length,5);
+  assert.equal(f.readinessRecommendations(null,null,now).complete,false);
+  assert.match(html,/id="readinessRunChecks"/);
+  assert.match(html,/id="readinessRecoveryOpen"/);
+  assert.match(html,/id="readinessOnboarding"/);
+  assert.match(html,/data-verify-backup/);
+  const demo=fs.readFileSync(path.join(root,'demo.html'),'utf8');
+  assert.match(demo,/connect-src 'none'/);
+  assert.doesNotMatch(demo,/\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage|PanaderiaAuth)\b/);
+  assert.match(demo,/Datos ficticios/);
+});

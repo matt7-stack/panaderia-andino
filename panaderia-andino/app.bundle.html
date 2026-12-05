@@ -3313,6 +3313,8 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
             <button class="btn btn-bakery" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo movimiento</button>
           </div>
 
+          <section id="readinessBusinessIdentity" class="panel settings-card mb-3" hidden><div class="d-flex gap-3 align-items-center flex-wrap"><img id="readinessBusinessLogo" alt="Logo del negocio" width="48" height="48" style="object-fit:contain" hidden><div><small class="text-muted">Tu negocio</small><h2 id="readinessBusinessTitle" class="h5 mb-0"></h2></div></div></section>
+          <section id="readinessOnboarding" class="panel settings-card mb-3" hidden><div class="panel-heading"><div><h3>Primeros pasos</h3><p>Completá la configuración de los módulos habilitados del panel general.</p></div><strong id="readinessOnboardingPercent">0%</strong></div><progress id="readinessOnboardingProgress" max="100" value="0" style="width:100%" aria-label="Progreso de configuración"></progress><div id="readinessOnboardingSteps" class="d-grid gap-2 mt-2"></div></section>
           <div class="summary-grid" aria-label="Resumen financiero mensual">
             <article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="summary-tag">INGRESOS</span></div><p class="summary-label">Ingresos del mes</p><h2 id="incomeTotal">Gs. 0</h2><div class="summary-foot"><span class="trend positive"><i class="bi bi-arrow-up-right"></i> Registrados</span><span>este mes</span></div></article>
             <article class="summary-card expense-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-down-arrow"></i></span><span class="summary-tag">GASTOS</span></div><p class="summary-label">Gastos del mes</p><h2 id="expenseTotal">Gs. 0</h2><div class="summary-foot"><span class="trend negative"><i class="bi bi-arrow-down-right"></i> Registrados</span><span>este mes</span></div></article>
@@ -3453,6 +3455,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           <article class="panel settings-card mb-3"><div class="panel-heading"><div><h3>Consumo y presupuesto</h3><p>Vercel AI Gateway · GPT-5 nano · mes UTC</p></div><button class="btn btn-outline-bakery" id="maiFreeToggle" type="button" disabled>Activar chat libre</button></div>
             <div class="mai-kpis"><div><small>Consumo de IA del administrador (estimado)</small><strong id="maiCost">—</strong><small id="maiTokens">Tokens: —</small></div><div><small>Solicitudes externas del administrador</small><strong id="maiAttempts">—</strong><small id="maiCompleted">Respuestas registradas: —</small></div><div><small>Consumo externo de clientes</small><strong>USD 0,00</strong><small>Solo asistente guiado local</small></div><div><small>Última lectura del proveedor</small><strong id="maiProvider">—</strong><small id="maiProviderDate">Sin lectura verificada</small></div></div>
             <progress id="maiBudget" max="4" value="0" hidden style="width:100%;margin-top:12px"></progress><p id="maiCostNote" class="small text-muted mt-2">El importe estimado por tokens no sustituye al consumo facturado. El chat libre exige facturación sin recarga automática verificada.</p><div class="d-flex flex-wrap gap-2"><a class="btn btn-outline-bakery" href="https://vercel.com/mattaye2831-7602/mattsystem/ai-gateway" target="_blank" rel="noopener">Consumo real en Vercel</a><a class="btn btn-outline-bakery" href="https://vercel.com/mattaye2831-7602/ai-gateway/budgets" target="_blank" rel="noopener">Presupuestos</a></div></article>
+          <article class="panel settings-card mb-3" id="readinessAiPanel"><div class="panel-heading"><div><h3>Recomendaciones proactivas</h3><p>Reglas sobre datos reales, sin consultas a IA externa ni acciones automáticas.</p></div></div><div id="readinessAiResults" class="small" role="status">Consultando estado del asistente…</div></article>
           <div class="mai-columns">
             <article class="panel settings-card"><div class="panel-heading"><div><h3>Tu asistente</h3><p>Gestión del sistema o conversación libre privada.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="maiNew">Nueva consulta</button></div><label for="maiMode" class="form-label">Modo</label><select class="form-select mb-2" id="maiMode"><option value="guided">Gestión de MATTSYSTEM</option><option value="free" disabled>Chat libre (solo administrador)</option></select><p id="maiModeNote" class="small text-muted">Las operaciones usan los formularios y permisos reales.</p><div id="maiChat" class="mai-chat" aria-live="polite"></div><div id="maiActions" class="d-flex flex-wrap gap-2 my-2"></div><form id="maiForm" class="d-flex gap-2"><input id="maiInput" class="form-control" maxlength="500" placeholder="Escribí tu consulta" aria-label="Preguntá a Matt AI" required><button class="btn btn-bakery" type="submit" id="maiSend">Enviar</button></form></article>
             <article class="panel settings-card"><h3>Temas más consultados</h3><p class="small text-muted">Este mes</p><div id="maiTopics"></div><hr><h3 class="h6">Accesos de gestión</h3><div id="maiLinks" class="d-flex flex-wrap gap-2"></div></article>
@@ -3464,6 +3467,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           <div class="summary-grid" id="adminCenterKpis"><article class="summary-card"><p class="summary-label">Negocios</p><h2 id="centerBusinesses">—</h2></article><article class="summary-card"><p class="summary-label">Licencias</p><h2 id="centerLicenses">—</h2></article><article class="summary-card"><p class="summary-label">Solicitudes abiertas</p><h2 id="centerRequests">—</h2></article><article class="summary-card"><p class="summary-label">Cotizaciones</p><h2 id="centerQuotes">—</h2></article></div>
           <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Portal comercial</h3><p>La página pública consulta los precios vigentes del catálogo.</p></div></div><div class="d-flex flex-wrap gap-2"><a class="btn btn-bakery" href="/comercial.html" target="_blank" rel="noopener">Abrir portal comercial</a><button class="btn btn-outline-bakery" type="button" id="copyCommercialPortal">Copiar enlace</button></div><small class="text-muted d-block mt-2" id="commercialPortalStatus" role="status"></small></article>
           <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Matt AI · Control del asistente</h3><p>Centro de control, estadísticas y asistente privado del administrador.</p></div></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="button" id="mattAiAdminOpen">Administrar Matt AI</button><a class="btn btn-outline-bakery" href="https://vercel.com/mattaye2831-7602/mattsystem/ai-gateway" target="_blank" rel="noopener">Consultar consumo en Vercel</a></div></article>
+          <article class="panel settings-card mt-3" id="readinessCenter"><div class="panel-heading"><div><h3>Preparación y calidad</h3><p>Herramientas de demostración, validación y continuidad.</p></div></div><div class="row g-3"><div class="col-md-6"><div class="border rounded-3 p-3 h-100"><h4 class="h6">Demostración comercial</h4><p class="small">Negocio ficticio interactivo con ventas, productos, empleados y movimientos. No usa cuentas ni datos reales.</p><a class="btn btn-bakery" href="/demo.html" target="_blank" rel="noopener noreferrer">Abrir demostración</a></div></div><div class="col-md-6"><div class="border rounded-3 p-3 h-100"><h4 class="h6">Centro de pruebas</h4><p class="small">Comprobaciones de simulación y lectura del servidor; no crea ni modifica negocios.</p><button class="btn btn-outline-bakery" id="readinessRunChecks" type="button">Ejecutar comprobaciones</button><div id="readinessCheckResults" class="small mt-2" role="status">Sin ejecutar.</div></div></div><div class="col-md-6"><div class="border rounded-3 p-3 h-100"><h4 class="h6">Centro de recuperación</h4><p class="small">Consultá copias, verificá SHA-256 y ensayá la lectura aislada de sus tablas antes de restaurar.</p><button class="btn btn-outline-bakery" id="readinessRecoveryOpen" type="button">Ir a respaldos</button></div></div><div class="col-md-6"><div class="border rounded-3 p-3 h-100"><h4 class="h6">Publicaciones inteligentes</h4><p class="small">Sugerencia de versión, producción verificada y comprobación previa.</p><button class="btn btn-outline-bakery" id="readinessVersionsOpen" type="button">Ir a Versión publicada</button></div></div></div></article>
           <article class="panel settings-card mt-3" id="adminExpensesPanel"><div class="panel-heading"><div><h3>Costos y servicios</h3><p>Controlá hosting, dominio, base de datos, renovaciones y otros gastos de MATTSYSTEM.</p></div><div class="text-end"><small class="text-muted d-block">Total del mes</small><strong id="platformExpenseMonth">Gs. 0</strong></div></div><form id="platformExpenseForm" class="row g-2 align-items-end mb-3"><div class="col-md-2"><label class="form-label" for="platformExpenseDate">Fecha del pago</label><input class="form-control" type="date" id="platformExpenseDate"></div><div class="col-md-2"><label class="form-label" for="platformExpenseCategory">Categoría</label><select class="form-select" id="platformExpenseCategory"><option>Hosting</option><option>Dominio</option><option>Base de datos</option><option>Infraestructura</option><option>Publicidad</option><option>Servicios</option><option>Otros</option></select></div><div class="col-md-3"><label class="form-label" for="platformExpenseDescription">Servicio / descripción</label><input class="form-control" id="platformExpenseDescription" maxlength="240" required placeholder="Ej.: Hosting MATTSYSTEM"></div><div class="col-md-2"><label class="form-label" for="platformExpenseAmount">Importe (Gs.)</label><input class="form-control" type="number" id="platformExpenseAmount" min="1" step="1" required></div><div class="col-md-1"><label class="form-label" for="platformExpenseRecurrence">Frecuencia</label><select class="form-select" id="platformExpenseRecurrence"><option value="one_time">Único</option><option value="monthly">Mensual</option><option value="annual">Anual</option></select></div><div class="col-md-2"><label class="form-label" for="platformExpenseRenewalDate">Próxima renovación</label><input class="form-control" type="date" id="platformExpenseRenewalDate"></div><div class="col-12"><button class="btn btn-bakery" type="submit"><i class="bi bi-plus-lg"></i> Registrar costo</button></div></form><div class="row g-2 mb-3"><div class="col-md-4"><div class="summary-card"><p class="summary-label">Ingresos por licencias este mes</p><h2 id="platformLicenseIncome">Gs. 0</h2></div></div><div class="col-md-4"><div class="summary-card"><p class="summary-label">Gastos de servicios este mes</p><h2 id="platformExpenseNetCost">Gs. 0</h2></div></div><div class="col-md-4"><div class="summary-card"><p class="summary-label">Neto de licencias menos gastos</p><h2 id="platformLicenseNet">Gs. 0</h2></div></div></div><div class="expiry-reminder-settings mb-3"><div class="expiry-reminder-heading"><div><strong>Avisos de próximos vencimientos</strong><small>Configurá cuándo querés recibir alertas sobre licencias y servicios.</small></div><button class="btn btn-outline-danger btn-sm" type="button" id="toggleExpiryReminders" data-enabled="true">Desactivar avisos</button></div><div class="expiry-reminder-controls"><label for="expiryReminderDays">Anticipación (días antes, separados por comas)</label><input class="form-control form-control-sm" id="expiryReminderDays" type="text" inputmode="numeric" maxlength="30" placeholder="7, 3, 0" value="7, 3, 0" aria-describedby="expiryReminderHelp"><button class="btn btn-outline-bakery btn-sm" type="button" id="saveExpiryReminderSettings">Guardar anticipación</button></div><small id="expiryReminderHelp" class="text-muted">Ejemplo: 7, 3, 0 = una semana antes, tres días antes y el día del vencimiento. Hasta 10 avisos distintos.</small></div><div id="upcomingExpiryList" class="mb-3"><p class="text-muted small mb-0">Cargando próximos vencimientos…</p></div><div id="platformExpensesList" class="table-responsive"><p class="text-muted small mb-0">Cargando gastos…</p></div></article>
           <div class="admin-private-grid mt-3">
             <article class="panel settings-card">
@@ -3517,7 +3521,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
             <form id="releaseCreateForm" class="border rounded-3 p-3 mb-3">
               <h3 class="h6 mb-2">Nueva versión comercial</h3>
               <div class="row g-2">
-                <div class="col-md-4"><label class="form-label" for="releaseNewVersion">Número de versión *</label><input id="releaseNewVersion" class="form-control" placeholder="2.1.0" required></div>
+                <div class="col-md-4"><label class="form-label" for="releaseNewVersion">Número de versión *</label><input id="releaseNewVersion" class="form-control" placeholder="Sugerencia automática" required><small id="readinessVersionSuggestion" class="text-muted">Se calculará a partir del historial.</small></div>
                 <div class="col-md-8"><label class="form-label" for="releaseNewTitle">Título *</label><input id="releaseNewTitle" class="form-control" maxlength="160" required placeholder="Ej.: Mejoras de administración"></div>
                 <div class="col-12"><label class="form-label" for="releaseNewSummary">Resumen de cambios (opcional)</label><input id="releaseNewSummary" class="form-control" maxlength="500" placeholder="Qué se agregó o corrigió"></div>
                 <div class="col-12"><details id="releaseExtraOptions" class="border rounded-3 px-2"><summary class="fw-semibold py-2 small" style="cursor:pointer;min-height:44px">Opciones del paquete</summary><div class="pb-2"><label class="form-label" for="releaseArtifactFile">Paquete HTML (opcional)</label><input id="releaseArtifactFile" type="file" accept=".html,text/html" class="form-control"><label class="form-label mt-2" for="releaseNewDetails">Detalle adicional</label><textarea id="releaseNewDetails" class="form-control" rows="2"></textarea></div></details></div>
@@ -3531,7 +3535,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
             <div class="mt-3"><h4 class="h6">Mejoras de licencias permanentes</h4><div id="permanentUpgradeList"><small class="text-muted">Cargando solicitudes…</small></div></div></div></details>
             <details id="versionTechnicalDetails" class="border rounded-3 px-3"><summary class="fw-semibold py-2" style="cursor:pointer;min-height:44px">Detalles técnicos y publicaciones de Vercel</summary><div class="pb-3">
               <strong>Entorno de esta sesión</strong><div id="versionRunningDeployment" class="small mt-1 mb-2">Consultando…</div>
-              <div id="versionDeploymentHistory" class="table-responsive small" aria-live="polite">Consultando historial de publicaciones…</div>
+              <div class="d-flex flex-wrap gap-2 my-2"><button type="button" id="readinessReleaseCheck" class="btn btn-outline-bakery btn-sm">Comprobación previa a publicar</button><a id="readinessRollbackLink" class="btn btn-outline-bakery btn-sm" target="_blank" rel="noopener noreferrer" hidden>Consultar versión recuperable</a></div><p id="readinessReleaseCheckStatus" class="small text-muted" role="status">Verificación técnica; las pruebas de GitHub y la promoción se realizan por separado.</p><div id="versionDeploymentHistory" class="table-responsive small" aria-live="polite">Consultando historial de publicaciones…</div>
               <small class="text-muted d-block mb-2">Hasta 20 despliegues. Un despliegue listo no implica que esté activo ni que un cliente haya instalado un paquete.</small>
               <div class="d-flex flex-wrap gap-3"><a href="https://mattsystem.vercel.app" target="_blank" rel="noopener noreferrer">Abrir producción</a><a href="https://vercel.com/mattaye2831-7602/mattsystem" target="_blank" rel="noopener noreferrer">Administrar despliegues en Vercel</a></div>
             </div></details>
@@ -3822,7 +3826,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
             <button class="settings-tab" type="button" data-settings-tab="preferences"><i class="bi bi-sliders"></i> Preferencias</button>
           </div>
 
-          <section class="settings-panel active" id="settings-business" data-settings-panel="business"><div class="settings-grid"><article class="panel settings-card"><div class="panel-heading"><div><h3>Datos del negocio</h3><p>Información que identifica a tu negocio.</p></div><span class="panel-heading-icon"><i class="bi bi-shop-window"></i></span></div><form id="businessForm" class="settings-form"><div class="business-logo-row"><div class="business-logo-preview" id="businessLogoPreview"><i class="bi bi-image"></i></div><div><strong>Identidad del negocio</strong><p>Podés cargar el logo de tu negocio.</p><label class="btn btn-outline-bakery btn-sm upload-button"><i class="bi bi-camera"></i> Cambiar logo<input id="businessLogo" type="file" accept="image/*" hidden></label></div></div><div class="row g-3"><div class="col-12"><label class="form-label" for="businessName">Nombre del negocio</label><input class="form-control" id="businessName" required maxlength="80"></div><div class="col-12"><label class="form-label" for="businessAddress">Dirección</label><input class="form-control" id="businessAddress" maxlength="120"></div><div class="col-md-6"><label class="form-label" for="businessPhone">Teléfono</label><input class="form-control" id="businessPhone" maxlength="30"></div><div class="col-md-6"><label class="form-label" for="businessEmail">Correo electrónico</label><input class="form-control" id="businessEmail" type="email" maxlength="100"></div><div class="col-md-6"><label class="form-label" for="businessRuc">RUC</label><input class="form-control" id="businessRuc" maxlength="30"></div><div class="col-md-6"><label class="form-label" for="businessOwner">Responsable</label><input class="form-control" id="businessOwner" maxlength="80"></div></div><div class="form-actions"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2"></i> Guardar cambios</button></div></form></article><article class="panel settings-side-card"><div class="panel-heading"><div><h3>Vista previa</h3><p>Así se verá la información principal.</p></div></div><div class="business-preview-card"><div class="preview-bread">🥐</div><h3 id="businessPreviewName"></h3><p id="businessPreviewAddress"></p><div><i class="bi bi-telephone"></i><span id="businessPreviewPhone"></span></div><div><i class="bi bi-envelope"></i><span id="businessPreviewEmail"></span></div></div><div class="info-note"><i class="bi bi-info-circle"></i> Los datos se guardan en la base de datos compartida y se sincronizan entre los dispositivos conectados.</div></article></div></section>
+          <section class="settings-panel active" id="settings-business" data-settings-panel="business"><div class="settings-grid"><article class="panel settings-card"><div class="panel-heading"><div><h3>Datos del negocio</h3><p>Información que identifica a tu negocio.</p></div><span class="panel-heading-icon"><i class="bi bi-shop-window"></i></span></div><form id="businessForm" class="settings-form"><div class="business-logo-row"><div class="business-logo-preview" id="businessLogoPreview"><i class="bi bi-image"></i></div><div><strong>Identidad del negocio</strong><p>Podés cargar el logo de tu negocio.</p><label class="btn btn-outline-bakery btn-sm upload-button"><i class="bi bi-camera"></i> Cambiar logo<input id="businessLogo" type="file" accept="image/*" hidden></label></div></div><div class="row g-3"><div class="col-12"><label class="form-label" for="businessName">Nombre del negocio</label><input class="form-control" id="businessName" required maxlength="80"></div><div class="col-12"><label class="form-label" for="readinessBrandName">Nombre comercial (opcional)</label><input class="form-control" id="readinessBrandName" maxlength="80" placeholder="Nombre para la identidad y las notas impresas"></div><div class="col-12"><label class="form-label" for="readinessBrandColor">Color de identidad</label><select class="form-select" id="readinessBrandColor"><option value="#176b65">Verde petróleo</option><option value="#24496b">Azul marino</option><option value="#633d83">Violeta</option><option value="#8b4726">Cobre</option><option value="#414b56">Grafito</option></select><small class="text-muted">Se aplica a la identidad del panel y a las notas internas impresas. No cambia el modo claro u oscuro.</small></div><div class="col-12"><label class="form-label" for="businessAddress">Dirección</label><input class="form-control" id="businessAddress" maxlength="120"></div><div class="col-md-6"><label class="form-label" for="businessPhone">Teléfono</label><input class="form-control" id="businessPhone" maxlength="30"></div><div class="col-md-6"><label class="form-label" for="businessEmail">Correo electrónico</label><input class="form-control" id="businessEmail" type="email" maxlength="100"></div><div class="col-md-6"><label class="form-label" for="businessRuc">RUC</label><input class="form-control" id="businessRuc" maxlength="30"></div><div class="col-md-6"><label class="form-label" for="businessOwner">Responsable</label><input class="form-control" id="businessOwner" maxlength="80"></div></div><div class="form-actions"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2"></i> Guardar cambios</button></div></form></article><article class="panel settings-side-card"><div class="panel-heading"><div><h3>Vista previa</h3><p>Así se verá la información principal.</p></div></div><div class="business-preview-card"><div class="preview-bread">🥐</div><h3 id="businessPreviewName"></h3><p id="businessPreviewAddress"></p><div><i class="bi bi-telephone"></i><span id="businessPreviewPhone"></span></div><div><i class="bi bi-envelope"></i><span id="businessPreviewEmail"></span></div></div><div class="info-note"><i class="bi bi-info-circle"></i> Los datos se guardan en la base de datos compartida y se sincronizan entre los dispositivos conectados.</div></article></div></section>
 
           <section class="settings-panel" id="settings-categories" data-settings-panel="categories"><div class="settings-grid"><article class="panel settings-card"><div class="panel-heading"><div><h3>Categorías de ingresos</h3><p>Clasificá el dinero que entra al negocio.</p></div><button class="btn btn-bakery btn-sm" type="button" data-add-category="income"><i class="bi bi-plus-lg"></i> Agregar</button></div><div class="category-list income-category-list" id="incomeCategoriesList"></div></article><article class="panel settings-card"><div class="panel-heading"><div><h3>Categorías de gastos</h3><p>Organizá los costos y pagos del negocio.</p></div><button class="btn btn-bakery btn-sm" type="button" data-add-category="expense"><i class="bi bi-plus-lg"></i> Agregar</button></div><div class="category-list expense-category-list" id="expenseCategoriesList"></div></article></div></section>
 
@@ -4749,7 +4753,157 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (heading) heading.textContent = greeting[0]; if (icon) icon.textContent = greeting[1];
   }
 
+
+  // BEGIN READINESS_SUITE: helpers are deterministic and independently testable.
+  const readinessColors=['#176b65','#24496b','#633d83','#8b4726','#414b56'];
+  const readinessBackupTables=['app_branches','app_customers','app_suppliers','app_products','app_recipes','app_recipe_ingredients','app_branch_inventory','app_sales','app_sale_items','app_purchases','app_purchase_items','app_cash_sessions','app_production_batches','app_inventory_movements','app_delivery_orders','app_delivery_order_items','app_delivery_events','app_receivable_debts','app_receivable_payments','app_financial_entries','app_cash_movements','app_receivable_audit','app_state'];
+  function readinessBrand(business){
+    const b=business||{},color=String(b.brandColor||'');
+    return {name:String(b.brandName||b.name||'Mi negocio').trim().slice(0,80)||'Mi negocio',color:readinessColors.includes(color)?color:readinessColors[0],logo:/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(String(b.logo||''))?String(b.logo):''};
+  }
+  function readinessNextVersion(releases,current){
+    const versions=[...(Array.isArray(releases)?releases.map(r=>r.version):[]),current].map(v=>{
+      const m=String(v||'').match(/^(\d+)\.(\d+)\.(\d+)(?:-[0-9A-Za-z.-]+)?$/);
+      if(!m)return null;
+      const parts=m.slice(1).map(Number);
+      return parts.every(n=>Number.isSafeInteger(n)&&n>=0&&n<1000000)?parts:null;
+    }).filter(Boolean).sort((a,b)=>b[0]-a[0]||b[1]-a[1]||b[2]-a[2]);
+    if(!versions.length)return '1.0.0';
+    const v=versions[0];return [v[0],v[1],v[2]+1].join('.');
+  }
+  function readinessOwnerSteps(data,modules){
+    const d=data||{},b=d.business||{},has=k=>Array.isArray(d[k])&&d[k].length>0;
+    const enabled=new Set(Array.isArray(modules)?modules:[]);
+    const rows=[{name:'Completar identidad y contacto',page:'configuracion',done:!!((String(b.brandName||b.name||'').trim()&&String(b.brandName||b.name||'').trim()!=='Mi negocio')&&(String(b.phone||'').trim()||String(b.email||'').trim()))},{name:'Agregar el logo del negocio',page:'configuracion',done:!!readinessBrand(b).logo}];
+    for(const [key,field,label,page] of [['movements','movements','Registrar un ingreso o gasto','movimientos'],['invoices','invoices','Registrar la primera nota','notas'],['products','products','Cargar un producto','productos'],['employees','employees','Registrar un empleado','empleados']])if(enabled.has(key))rows.push({name:label,page,done:has(field)});
+    return rows;
+  }
+  function readinessBackupPlan(snapshot,businessId){
+    const object=v=>v&&typeof v==='object'&&!Array.isArray(v);
+    if(!object(snapshot))throw Error('Formato de respaldo inválido.');
+    if(snapshot.format!=='mattsystem-business-operational'){
+      if(Object.hasOwn(snapshot,'format'))throw Error('Formato de respaldo no compatible.');
+      return {scope:'legacy',tables:1,rows:1,detail:'Copia antigua: solo panel general; no es una restauración de módulos.'};
+    }
+    if(snapshot.version!==2||snapshot.scope!=='operational'||String(snapshot.businessId)!==String(businessId))throw Error('Versión o negocio de respaldo no válido.');
+    if(!/^[a-f0-9]{64}$/i.test(String(snapshot.schemaFingerprint||'')))throw Error('Falta huella de la estructura.');
+    const t=snapshot.tables;
+    if(!object(t)||Object.keys(t).length!==readinessBackupTables.length||!readinessBackupTables.every(k=>Array.isArray(t[k])))throw Error('El conjunto de tablas está incompleto o no es compatible.');
+    let rows=0;
+    for(const k of readinessBackupTables){for(const row of t[k])if(!object(row)||String(row.business_id)!==String(businessId))throw Error('Fila inválida o de otro negocio.');rows+=t[k].length;}
+    if(t.app_branches.filter(r=>r.is_main===true&&r.active===true).length!==1)throw Error('Debe existir una única sucursal principal activa.');
+    if(t.app_state.length>1||(t.app_state.length===1&&!object(t.app_state[0].data)))throw Error('Estado general inválido.');
+    return {scope:'operational',tables:readinessBackupTables.length,rows,detail:'Estructura y pertenencia comprobadas en memoria. La compatibilidad SQL completa requiere una restauración en una base de QA.'};
+  }
+  function readinessRecommendations(businesses,health,now=Date.now()){
+    const rows=Array.isArray(businesses)?businesses:null,alerts=[];
+    if(rows){
+      const active=rows.filter(b=>b.active===true);
+      const expiring=active.filter(b=>{const d=Date.parse(b.license_expires_at||'');return b.license_status==='active'&&Number.isFinite(d)&&d>=now-86400000&&d<=now+7*86400000;});
+      const inactive=active.filter(b=>{const d=Date.parse(b.last_seen_at||b.created_at||'');return Number.isFinite(d)&&now-d>30*86400000;});
+      const leads=active.filter(b=>!b.license_status||b.license_status==='expired'||(b.license_is_trial===true&&b.license_status!=='active'));
+      if(expiring.length)alerts.push({label:expiring.length+' licencias próximas a vencer (7 días)',page:'admin-licencias'});
+      if(inactive.length)alerts.push({label:inactive.length+' negocios sin actividad registrada en 30 días',page:'admin-panaderias'});
+      if(leads.length)alerts.push({label:leads.length+' negocios para seguimiento de activación o renovación',page:'admin-commercial'});
+    }
+    const checks=health?.metrics?.checks;
+    if(checks){
+      const a=checks.application||{},b=checks.backups||{};
+      if(Number(a.errors24h)>0)alerts.push({label:Number(a.errors24h)+' errores de aplicación en 24 horas',page:'salud-sistema'});
+      if(Number(a.slowApi24h)>0)alerts.push({label:Number(a.slowApi24h)+' solicitudes lentas en 24 horas',page:'salud-sistema'});
+      if(Number(b.businessesMissingBackup)>0)alerts.push({label:Number(b.businessesMissingBackup)+' negocios sin respaldo reciente',page:'administracion'});
+      if(Number(b.cronFailures30h)>0)alerts.push({label:Number(b.cronFailures30h)+' ejecuciones de respaldo fallidas',page:'salud-sistema'});
+    }
+    return {alerts,complete:rows!==null&&!!checks};
+  }
+  // END READINESS_SUITE
+  function readinessRenderBusiness(){
+    const identity=$('#readinessBusinessIdentity'),onboarding=$('#readinessOnboarding');
+    if(!identity||!onboarding)return;
+    const u=window.PanaderiaAuth?.user;
+    const visible=!!(u&&cloudReady&&u.isPlatformAdmin!==true&&['admin','supervisor'].includes(u.role));
+    identity.hidden=!visible;onboarding.hidden=!(visible&&u.role==='admin');
+    if(!visible){$('#readinessBusinessLogo')?.removeAttribute('src');return;}
+    const brand=readinessBrand(state.business);
+    identity.style.borderTop='4px solid '+brand.color;
+    setText('#readinessBusinessTitle',brand.name);
+    const logo=$('#readinessBusinessLogo');logo.hidden=!brand.logo;if(brand.logo)logo.src=brand.logo;else logo.removeAttribute('src');
+    if(onboarding.hidden)return;
+    const steps=readinessOwnerSteps(state,u.businessConfig?.modules);
+    const percent=Math.round(100*steps.filter(s=>s.done).length/steps.length);
+    setText('#readinessOnboardingPercent',percent+'%');
+    $('#readinessOnboardingProgress').value=percent;
+    const root=$('#readinessOnboardingSteps');root.replaceChildren();
+    for(const step of steps){
+      const line=document.createElement('div');line.className='d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom py-1';
+      const label=document.createElement('span');label.textContent=(step.done?'✓ ':'○ ')+step.name;line.append(label);
+      if(!step.done){const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-bakery';button.textContent='Completar';button.addEventListener('click',()=>{if(window.PanaderiaAuth?.user?.role==='admin'&&window.PanaderiaAuth.user.isPlatformAdmin!==true)pageNavigate(step.page);});line.append(button);}
+      root.append(line);
+    }
+  }
+  function readinessPrintNote(id){
+    const u=window.PanaderiaAuth?.user;if(!u||u.isPlatformAdmin===true||!['admin','supervisor'].includes(u.role)||!cloudReady)return;
+    const invoice=state.invoices.find(n=>n.id===id&&n.direction==='issued');if(!invoice)return;
+    const b=readinessBrand(state.business),w=window.open('','_blank');
+    if(!w){notify('Permití las ventanas emergentes para imprimir.');return;}
+    w.opener=null;
+    const logo=b.logo?'<img alt="Logo" src="'+escapeHTML(b.logo)+'" style="width:70px;height:70px;object-fit:contain">':'';
+    const text=(v)=>escapeHTML(String(v??''));
+    w.document.write('<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Nota interna</title><style>body{font:15px Arial,sans-serif;margin:32px;color:#19242a}header{border-top:6px solid '+b.color+';padding:16px 0;display:flex;align-items:center;gap:18px}h1{color:'+b.color+';font-size:24px}p{overflow-wrap:anywhere}hr{border:0;border-top:1px solid #bbb}@media print{body{margin:14mm}}</style></head><body><header>'+logo+'<div><h1>'+text(b.name)+'</h1><p>'+text(state.business.address)+' · '+text(state.business.phone)+'</p></div></header><h2>Nota interna '+text(invoice.number)+'</h2><p>Fecha: '+text(dateFormat(invoice.date))+'</p><p>Cliente: '+text(invoice.party)+'</p><p>'+text(invoice.description)+'</p><hr><p>Total: <strong>'+text(money(invoice.amount))+'</strong></p><p>Pagado: '+text(money(invoice.paidAmount||0))+'</p><p>Saldo: '+text(money(outstanding(invoice)))+'</p><hr><small>Documento interno; no es un comprobante fiscal.</small></body></html>');
+    w.document.close();w.addEventListener('load',()=>w.print(),{once:true});if(w.document.readyState==='complete')w.print();
+  }
+  const readinessAdmin=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true;
+  const readinessGet=url=>window.PanaderiaAuth.api(url,{method:'GET'});
+  function readinessResult(root,items){
+    root.replaceChildren();
+    for(const item of items){const line=document.createElement('div');line.className='border-bottom py-2';line.textContent=item;root.append(line);}
+  }
+  let readinessAiRun=0;
+  async function readinessRefreshAi(enabled){
+    const root=$('#readinessAiResults');if(!root)return;
+    const run=++readinessAiRun;
+    if(!readinessAdmin()||enabled!==true){root.textContent='Recomendaciones suspendidas.';return;}
+    root.textContent='Consultando datos internos…';
+    const results=await Promise.allSettled([readinessGet('/api/admin/businesses'),readinessGet('/api/admin/health')]);
+    if(run!==readinessAiRun||!readinessAdmin())return;
+    const result=readinessRecommendations(results[0].status==='fulfilled'?results[0].value.businesses:null,results[1].status==='fulfilled'?results[1].value:null);
+    root.replaceChildren();
+    for(const alert of result.alerts){
+      const row=document.createElement('div');row.className='d-flex justify-content-between align-items-center flex-wrap gap-2 border-bottom py-2';const label=document.createElement('span');label.textContent=alert.label;row.append(label);
+      const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-bakery';button.textContent='Revisar';button.addEventListener('click',()=>{if(readinessAdmin())pageNavigate(alert.page);});row.append(button);root.append(row);
+    }
+    if(!result.alerts.length){const line=document.createElement('p');line.textContent=result.complete?'Sin alertas en las comprobaciones realizadas.':'No se pudieron completar todas las comprobaciones.';root.append(line);}
+    const note=document.createElement('small');note.className='text-muted d-block';note.textContent=(result.complete?'Datos consultados':'Datos parciales')+' · '+new Date().toLocaleString('es-PY',{timeZone:'America/Asuncion'})+' · Sin consumo de IA externa.';root.append(note);
+  }
+  window.MattsystemReadiness={refreshRecommendations:readinessRefreshAi};
+  $('#readinessRunChecks')?.addEventListener('click',async()=>{
+    if(!readinessAdmin())return;
+    const button=$('#readinessRunChecks'),root=$('#readinessCheckResults');button.disabled=true;root.textContent='Ejecutando comprobaciones de solo lectura…';
+    const checks=[['Conexión y actividad','/api/admin/overview',d=>!!d.systemActivity],['Negocios y módulos','/api/admin/businesses',d=>Array.isArray(d.businesses)],['Usuarios y permisos','/api/admin/users',d=>Array.isArray(d.users)],['Licencias','/api/admin/licenses',d=>Array.isArray(d.licenses)],['Producción activa','/api/admin/version-deployments',d=>d.activeVerified===true]];
+    try{
+      const data=await Promise.allSettled(checks.map(c=>readinessGet(c[1])));
+      if(!readinessAdmin())return;
+      const result=checks.map((c,i)=>c[0]+': '+(data[i].status==='fulfilled'&&c[2](data[i].value)?'Respuesta verificada':'No verificado'));
+      result.push('Numeración de ejemplo: '+(readinessNextVersion([{version:'2.1.9'}],'2.0.1')==='2.1.10'?'correcta':'fallida'));
+      result.push('Estas lecturas no sustituyen las pruebas de escritura, aislamiento de permisos ni restauraciones reales en QA.');
+      readinessResult(root,result);
+    }finally{button.disabled=false;}
+  });
+  $('#readinessRecoveryOpen')?.addEventListener('click',()=>{if(!readinessAdmin())return;pageNavigate('administracion');$('#adminBackupBusiness')?.scrollIntoView({block:'center'});void loadAdminBackups();});
+  $('#readinessVersionsOpen')?.addEventListener('click',()=>{if(readinessAdmin())pageNavigate('admin-version-published');});
+  $('#readinessReleaseCheck')?.addEventListener('click',async()=>{
+    if(!readinessAdmin())return;
+    const button=$('#readinessReleaseCheck'),status=$('#readinessReleaseCheckStatus');button.disabled=true;status.textContent='Verificando producción y salud…';
+    try{
+      const results=await Promise.allSettled([readinessGet('/api/admin/version-deployments'),readinessGet('/api/admin/health')]);
+      if(!readinessAdmin())return;
+      const d=results[0].status==='fulfilled'?results[0].value:null,h=results[1].status==='fulfilled'?results[1].value:null;
+      status.textContent='Producción: '+(d?.activeVerified?'verificada':'no verificada')+' · Salud: '+(h?.overall==='healthy'?'sin alertas detectadas':h?.overall==='critical'?'crítica':h?.overall==='warning'?'con advertencias':'no verificada')+'. '+(d?.activeVerified&&h?.overall==='healthy'?'Comprobación básica superada.':'Revisá los resultados antes de publicar.')+' Exigí pruebas de GitHub aprobadas y verificá la versión activa tras promover. Esta comprobación no despliega código.';
+    }finally{button.disabled=false;}
+  });
+
   function renderDashboard() {
+    readinessRenderBusiness();
     updateGreeting();
     const monthKey = monthFilter.value || monthISO();
     const monthMovements = getMonthMovements(monthKey);
@@ -4933,7 +5087,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         <td><span class="table-main-text">${escapeHTML(invoice.number)}</span>${invoice.description ? `<span class="table-sub-text">${escapeHTML(invoice.description)}</span>` : ''}</td>
         <td>${escapeHTML(invoice.party)}</td><td>${dateFormat(invoice.date)}</td><td class="text-end table-amount">${money(invoice.amount || 0)}</td>
         <td><span class="status-pill status-${status}">${invoiceStatusLabel(status)}</span></td><td class="text-end table-amount">${money(remaining)}</td>
-        <td><div class="table-actions">${remaining > 0 ? `<button class="icon-action" type="button" title="Registrar pago" aria-label="Registrar pago" data-pay-invoice="${escapeHTML(invoice.id)}"><i class="bi bi-cash-coin"></i></button>` : ''}<button class="icon-action" type="button" title="Ver historial de pagos" aria-label="Ver historial de pagos" data-payment-history="${escapeHTML(invoice.id)}"><i class="bi bi-clock-history"></i></button><button class="icon-action" type="button" title="Editar nota" aria-label="Editar nota" data-edit-invoice="${escapeHTML(invoice.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar nota" data-delete-invoice="${escapeHTML(invoice.id)}"><i class="bi bi-trash3"></i></button></div></td>
+        <td><div class="table-actions">${remaining > 0 ? `<button class="icon-action" type="button" title="Registrar pago" aria-label="Registrar pago" data-pay-invoice="${escapeHTML(invoice.id)}"><i class="bi bi-cash-coin"></i></button>` : ''}<button class="icon-action" type="button" title="Ver historial de pagos" aria-label="Ver historial de pagos" data-payment-history="${escapeHTML(invoice.id)}"><i class="bi bi-clock-history"></i></button>${window.PanaderiaAuth?.user?.isPlatformAdmin!==true&&['admin','supervisor'].includes(window.PanaderiaAuth?.user?.role)?`<button class="icon-action" type="button" title="Imprimir nota interna" aria-label="Imprimir nota interna" data-print-business-note="${escapeHTML(invoice.id)}"><i class="bi bi-printer"></i></button>`:''}<button class="icon-action" type="button" title="Editar nota" aria-label="Editar nota" data-edit-invoice="${escapeHTML(invoice.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar nota" data-delete-invoice="${escapeHTML(invoice.id)}"><i class="bi bi-trash3"></i></button></div></td>
       </tr>`;
     }).join('');
     setText('#invoiceResultCount', `Mostrando ${rows.length} de ${issued.length} notas emitidas`);
@@ -5131,7 +5285,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       const size = Number(item.payload_bytes || 0).toLocaleString('es-PY') + ' bytes';
       const restored = item.restored_at ? ' · Restaurada ' + new Date(item.restored_at).toLocaleString('es-PY') : '';
       const businessAttributes = ' data-backup-business="' + escapeHTML(businessId) + '" data-backup-business-name="' + escapeHTML(businessName) + '"';
-      return '<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border rounded-3 p-2 mb-2"><div><strong class="d-block">' + escapeHTML(item.label || 'Respaldo del negocio') + '</strong><span class="d-block fw-semibold">' + escapeHTML(scope.title) + '</span><span class="text-muted">' + escapeHTML(date) + ' · ' + escapeHTML(size) + escapeHTML(restored) + '</span><span class="d-block text-muted">SHA-256: ' + escapeHTML(String(item.checksum || '').slice(0,16)) + '…</span></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" data-download-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-download"></i> Descargar</button><button class="btn btn-outline-danger btn-sm" type="button" data-restore-backup="' + escapeHTML(item.id) + '" data-backup-scope="' + scope.key + '" data-backup-version="' + escapeHTML(item.version ?? '') + '" data-backup-unsupported="' + String(!scope.compatible) + '"' + businessAttributes + (scope.compatible ? '' : ' disabled') + '><i class="bi bi-arrow-counterclockwise"></i> ' + scope.restore + '</button></div></div>';
+      return '<div class="d-flex align-items-center justify-content-between flex-wrap gap-2 border rounded-3 p-2 mb-2"><div><strong class="d-block">' + escapeHTML(item.label || 'Respaldo del negocio') + '</strong><span class="d-block fw-semibold">' + escapeHTML(scope.title) + '</span><span class="text-muted">' + escapeHTML(date) + ' · ' + escapeHTML(size) + escapeHTML(restored) + '</span><span class="d-block text-muted">SHA-256: ' + escapeHTML(String(item.checksum || '').slice(0,16)) + '…</span></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" data-download-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-download"></i> Descargar</button>' + (window.PanaderiaAuth?.user?.isPlatformAdmin===true?'<button class="btn btn-outline-bakery btn-sm" type="button" data-verify-backup="' + escapeHTML(item.id) + '"' + businessAttributes + '><i class="bi bi-shield-check"></i> Verificar y ensayar lectura</button>':'') + '<button class="btn btn-outline-danger btn-sm" type="button" data-restore-backup="' + escapeHTML(item.id) + '" data-backup-scope="' + scope.key + '" data-backup-version="' + escapeHTML(item.version ?? '') + '" data-backup-unsupported="' + String(!scope.compatible) + '"' + businessAttributes + (scope.compatible ? '' : ' disabled') + '><i class="bi bi-arrow-counterclockwise"></i> ' + scope.restore + '</button></div></div>';
     }).join('') || '<p class="text-muted mb-0">Este negocio todavía no tiene copias remotas. Creá la primera copia para habilitar la restauración.</p>';
   }
   async function getAdminBackupDownload(businessId, backupId, onProgress) {
@@ -5257,7 +5411,11 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     $('#businessEmail').value = state.business.email || '';
     $('#businessRuc').value = state.business.ruc || '';
     $('#businessOwner').value = state.business.owner || '';
-    setText('#businessPreviewName', state.business.name || '');
+    const brand=readinessBrand(state.business);
+    $('#readinessBrandName').value=state.business.brandName||'';
+    $('#readinessBrandColor').value=brand.color;
+    const preview=$('.business-preview-card');if(preview)preview.style.borderTop='4px solid '+brand.color;
+    setText('#businessPreviewName',brand.name);
     setText('#businessPreviewAddress', state.business.address || '');
     setText('#businessPreviewPhone', state.business.phone || '');
     setText('#businessPreviewEmail', state.business.email || '');
@@ -6262,6 +6420,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     activePaymentInvoiceId = '';
   });
   $('#invoicesTableBody')?.addEventListener('click', (event) => {
+    const print=event.target.closest('[data-print-business-note]');if(print){readinessPrintNote(print.dataset.printBusinessNote);return;}
     const edit = event.target.closest('[data-edit-invoice]');
     const remove = event.target.closest('[data-delete-invoice]');
     const pay = event.target.closest('[data-pay-invoice]');
@@ -6285,8 +6444,11 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
   $('#businessForm')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
+    const currentUser=window.PanaderiaAuth?.user;
+    if(!currentUser||!(currentUser.role==='admin'||(currentUser.isPlatformAdmin===true&&window.PanaderiaAuth.selectedBusinessId))||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer){notify('Esperá la sincronización y accedé con una cuenta autorizada antes de guardar.');return;}
     const previous={...state.business};
-    state.business = { ...state.business, name: $('#businessName').value.trim(), address: $('#businessAddress').value.trim(), phone: $('#businessPhone').value.trim(), email: $('#businessEmail').value.trim(), ruc: $('#businessRuc').value.trim(), owner: $('#businessOwner').value.trim() };
+    const brandName=$('#readinessBrandName').value.trim().slice(0,80),brandColor=$('#readinessBrandColor').value;
+    state.business = { ...state.business, brandName,brandColor:readinessColors.includes(brandColor)?brandColor:readinessColors[0], name: $('#businessName').value.trim(), address: $('#businessAddress').value.trim(), phone: $('#businessPhone').value.trim(), email: $('#businessEmail').value.trim(), ruc: $('#businessRuc').value.trim(), owner: $('#businessOwner').value.trim() };
     saveState(false); renderSettings(); updateCounters();
     if(button){button.disabled=true;button.dataset.originalText=button.innerHTML;button.innerHTML='<i class="bi bi-hourglass-split"></i> Guardando…';}
     try{
@@ -6294,9 +6456,9 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         const saved=await window.PanaderiaAuth.api('/api/data',{method:'PUT',body:JSON.stringify({data:cloudPayload(),expectedUpdatedAt:cloudUpdatedAt})});
         cloudUpdatedAt=saved.updatedAt||cloudUpdatedAt;
       }
-      notify('Datos del negocio guardados y sincronizados correctamente.');
+      readinessRenderBusiness();notify('Datos del negocio guardados y sincronizados correctamente.');
     }catch(error){
-      state.business=previous;saveState(false);renderSettings();updateCounters();
+      state.business=previous;saveState(false);renderSettings();readinessRenderBusiness();updateCounters();
       notify('No se pudieron guardar los datos del negocio: '+(error.message||'Error de conexión.'));
     }finally{
       if(button){button.disabled=false;button.innerHTML=button.dataset.originalText||'<i class="bi bi-check2"></i> Guardar cambios';delete button.dataset.originalText;}
@@ -6308,7 +6470,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)) { notify('El logo debe ser PNG, JPG, WEBP o GIF.'); return; }
     if (file.size > 1024 * 1024) { notify('El logo debe pesar menos de 1 MB.'); return; }
     const reader = new FileReader();
-    reader.onload = () => { state.business.logo = String(reader.result); saveState(); renderSettings(); notify('Logo actualizado.'); };
+    reader.onload = () => { state.business.logo = String(reader.result); saveState(); renderSettings(); readinessRenderBusiness();notify('Logo actualizado.'); };
     reader.onerror = () => notify('No se pudo leer la imagen seleccionada.');
     reader.readAsDataURL(file);
   });
@@ -6347,6 +6509,21 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
   $('#refreshAdminBackups')?.addEventListener('click', loadAdminBackups);
   async function handleAdminBackupAction(event) {
     if (adminBackupBusy) return;
+    const verify=event.target.closest('[data-verify-backup]');
+    if(verify){
+      if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+      if(!window.crypto?.subtle){notify('No se dispone de SHA-256 en este navegador.');return;}
+      const id=verify.dataset.verifyBackup,businessId=verify.dataset.backupBusiness,original=verify.innerHTML;
+      setAdminBackupBusy(true);
+      try{
+        const blob=await getAdminBackupDownload(businessId,id,p=>{verify.textContent='Verificando '+p+'%…';});
+        if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+        const plan=readinessBackupPlan(JSON.parse(await blob.text()),businessId);
+        window.alert('SHA-256 válido. Ensayo de lectura: '+plan.tables+' tablas o ámbitos, '+plan.rows+' filas. '+plan.detail+' No se modificó ningún dato.');
+      }catch(error){notify(error.message||'No se pudo verificar el respaldo.');}
+      finally{verify.innerHTML=original;setAdminBackupBusy(false);}
+      return;
+    }
     const download = event.target.closest('[data-download-backup]');
     if (download) {
       const backupId = download.dataset.downloadBackup, businessId = download.dataset.backupBusiness;
@@ -7212,13 +7389,15 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       }else active.textContent=data.configured?'No se pudo verificar el dominio activo.':'Vercel no está conectado; no se puede verificar producción.';
       if(sync)sync.textContent=(data.activeVerified===true?'Producción verificada: ':'Última consulta (sin verificar producción): ')+buildDate(new Date())+' · Actualización automática cada minuto.';
       const rows=Array.isArray(data.history)?data.history:[];
+      const rollback=$('#readinessRollbackLink'),candidate=data.activeVerified===true?rows.find(d=>d.id!==data.active?.id&&d.readyState==='READY'&&d.isRollbackCandidate===true&&/^dpl_[A-Za-z0-9]+$/.test(d.id)):null;
+      if(rollback){rollback.hidden=!candidate;if(candidate)rollback.href='https://vercel.com/mattaye2831-7602/mattsystem/'+candidate.id.slice(4);else rollback.removeAttribute('href');}
       if(!rows.length){history.textContent=data.historyAvailable?'No hay despliegues de producción registrados.':'Historial de Vercel no disponible.';return;}
       history.innerHTML='<table class="table table-sm align-middle"><thead><tr><th>Publicación</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>'+rows.map(d=>{
         const verified=data.activeVerified===true&&d.id===data.active?.id;
         const label=verified?'Activa':(({READY:'Lista, no confirmada activa',ERROR:'Fallida',BUILDING:'Compilando',QUEUED:'En cola',CANCELED:'Cancelada',INITIALIZING:'Iniciando'})[d.readyState]||'Estado desconocido');
         return '<tr><td style="overflow-wrap:anywhere"><strong>'+escapeHTML(d.message||'Publicación técnica')+'</strong><small class="d-block text-muted">'+detail(d)+'</small></td><td>'+escapeHTML(label)+'</td><td>'+escapeHTML(buildDate(d.createdAt))+'</td></tr>';
       }).join('')+'</tbody></table>';
-    }catch(_){active.textContent='No se pudo verificar producción.';running.textContent='No disponible.';history.textContent='No se pudo cargar el historial. Usá Actualizar para reintentar.';if(sync)sync.textContent='Sin conexión para verificar producción. Se reintentará mientras esta pantalla esté abierta.';}
+    }catch(_){active.textContent='No se pudo verificar producción.';running.textContent='No disponible.';history.textContent='No se pudo cargar el historial. Usá Actualizar para reintentar.';if(sync)sync.textContent='Sin conexión para verificar producción. Se reintentará mientras esta pantalla esté abierta.';const rollback=$('#readinessRollbackLink');if(rollback){rollback.hidden=true;rollback.removeAttribute('href');}}
   }
   let versionCenterLoad=null;
   function loadAdminVersionCenter(){
@@ -7238,6 +7417,8 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         window.PanaderiaAuth.api('/api/admin/version-upgrades')
       ]);
       const releases=releaseData.releases||[],businesses=businessData.businesses||[],requests=upgradeData.requests||[];
+      const suggestion=readinessNextVersion(releases,document.querySelector('meta[name="mattsystem-version"]')?.content),versionInput=$('#releaseNewVersion');
+      if(versionInput&&!versionInput.value.trim())versionInput.value=suggestion;setText('#readinessVersionSuggestion','Sugerencia: '+suggestion+' · podés cambiarla.');
       const latestCommercial=$('#versionLatestCommercial'),published=releases.find(r=>r.status==='published');
       if(latestCommercial)latestCommercial.textContent=published?'v'+published.version+' · '+(published.delivery_ready===true?'Paquete disponible':'Paquete no instalable')+' · '+Number(published.installed_businesses||0)+' instalados / '+Number(published.pending_businesses||0)+' pendientes':'Sin versiones publicadas';
       window.__mattsystemReleaseCache=releases;window.__mattsystemVersionBusinesses=businesses;
