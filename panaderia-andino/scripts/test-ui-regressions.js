@@ -738,3 +738,17 @@ test('Equipo: secciones y solicitudes respetan los niveles, y acceso completo pr
  assert.match(source,/direct&&section==='businesses'/);
  assert.match(source,/id="navToggle"/);
 });
+
+
+test('Nivel de experiencia es individual y exclusivo del dueño y supervisor; sincroniza mediante la cuenta',async()=>{
+  const store=new Map(),calls=[],owner={role:'admin',id:'u1',businessId:'b1'},supervisor={role:'supervisor',id:'u2',businessId:'b1'};
+  let remote='intermediate';
+  const context=vm.createContext({window:{PanaderiaAuth:{user:owner,api:async(url,options)=>{calls.push({url,options});if(options?.method==='PUT')remote=JSON.parse(options.body).level;return {level:remote};}}},localStorage:{getItem:k=>store.get(k)||null,setItem:(k,v)=>store.set(k,v)},cloudReady:true,msExperienceApply:()=>{},setText:()=>{}});
+  vm.runInContext(sourceBetween(html,'  const msExperienceLevels=','  function msExperienceModuleDetails')+'\nthis.scope=msExperienceScope;this.getLevel=msExperienceGet;this.sync=msExperienceSync;this.save=msExperienceSave;',context);
+  assert.ok(context.scope(owner));assert.notEqual(context.scope(owner),context.scope(supervisor));assert.notEqual(context.scope(owner),context.scope({...owner,businessId:'b2'}));assert.equal(context.scope({...owner,role:'employee'}),null);assert.equal(context.scope({...owner,isPlatformAdmin:true}),null);
+  assert.equal(context.getLevel(owner),'complete');assert.equal(context.getLevel({...owner,role:'employee'}),'simple');
+  await context.sync(true);assert.equal(context.getLevel(owner),'intermediate');await context.save('simple');assert.equal(remote,'simple');assert.equal(context.getLevel(owner),'simple');
+  context.window.PanaderiaAuth.user=supervisor;remote='complete';await context.sync(true);assert.equal(context.getLevel(supervisor),'complete');assert.equal(context.getLevel(owner),'simple');
+  const count=calls.length;context.window.PanaderiaAuth.user={...owner,role:'employee'};await context.sync(true);await context.save('complete');assert.equal(calls.length,count);
+  assert.match(html,/mattsystem:experience-changed/);assert.match(html,/msExperienceWelcome/);
+});

@@ -295,13 +295,14 @@
   function applyExperience(content=$('#erpContent')){
     if(!content)return;
     const u=user(),level=u?.isPlatformAdmin||u?.is_platform_admin?'complete':document.body.dataset.msExperience||'complete';
-    const secondary=new Map([['Historial de pagos','simple'],['Mayores saldos pendientes','intermediate'],['Auditoría de cuentas por cobrar','intermediate'],['Historial de movimientos de entrega','simple'],['Sesiones de caja','simple']]);
-    for(const heading of content.querySelectorAll('article > h3')){
-      const threshold=secondary.get(heading.textContent.trim());if(!threshold)continue;
-      const target=heading.parentElement;let wrap=target.parentElement;
+    const secondary=new Map([['Historial de pagos','simple'],['Mayores saldos pendientes','intermediate'],['Auditoría de cuentas por cobrar','intermediate'],['Historial de movimientos de entrega','simple'],['Sesiones de caja','simple'],['Registrar sucursal','simple']]);
+    const targets=Array.from(content.querySelectorAll('article > h3')).map(heading=>({target:heading.parentElement,label:heading.textContent.trim(),threshold:secondary.get(heading.textContent.trim())})).filter(entry=>entry.threshold);
+    const exports=content.querySelector('#erpExportCsv')?.parentElement;if(exports)targets.push({target:exports,label:'Exportar informe',threshold:'intermediate'});
+    for(const {target,label,threshold} of targets){
+      let wrap=target.parentElement;
       if(!wrap.classList.contains('ms-experience-details')){
         wrap=document.createElement('details');wrap.className='ms-experience-details';
-        const summary=document.createElement('summary');summary.textContent=heading.textContent;wrap.appendChild(summary);target.before(wrap);wrap.appendChild(target);
+        const summary=document.createElement('summary');summary.textContent=label;wrap.appendChild(summary);target.before(wrap);wrap.appendChild(target);
       }
       const collapsed=level==='simple'||(level==='intermediate'&&threshold==='intermediate');
       if(wrap.dataset.level!==level){wrap.open=!collapsed;wrap.dataset.level=level;}

@@ -5357,12 +5357,64 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const uid=user.id||user.userId||user.user_id,bid=user.businessId||user.business_id;
     return uid&&bid?'mattsystem_experience_level_v1:'+encodeURIComponent(String(bid)+':'+String(uid)):null;
   }
+  const msExperienceMemory=new Map(),msExperienceDirty=new Map();
+  let msExperienceRemoteKey=null,msExperienceRemotePending=false,msExperienceRevision=0,msExperienceSaving=false,msExperienceCheckedAt=0;
+  const msExperienceValid=level=>typeof level==='string'&&Object.prototype.hasOwnProperty.call(msExperienceLevels,level);
+  function msExperienceLocal(key){
+    if(!key)return null;
+    try{const value=localStorage.getItem(key);if(msExperienceValid(value))return value;}catch(_){}
+    return msExperienceMemory.get(key)||null;
+  }
+  function msExperienceStore(key,level){
+    if(!key||!msExperienceValid(level))return;
+    msExperienceMemory.set(key,level);
+    try{localStorage.setItem(key,level);}catch(_){}
+  }
   function msExperienceGet(user=window.PanaderiaAuth?.user){
     const key=msExperienceScope(user);if(!key)return user?.role==='employee'?'simple':'complete';
-    try{const value=localStorage.getItem(key);return Object.prototype.hasOwnProperty.call(msExperienceLevels,value)?value:'complete';}catch(_){return 'complete';}
+    return msExperienceLocal(key)||'complete';
+  }
+  async function msExperienceSync(force=false){
+    const key=msExperienceScope();
+    if(!key){msExperienceRemoteKey=null;msExperienceRemotePending=false;msExperienceSaving=false;msExperienceRevision++;msExperienceApply();return;}
+    if(!cloudReady||!window.PanaderiaAuth?.api){msExperienceApply();return;}
+    if(msExperienceRemoteKey===key&&(msExperienceRemotePending||msExperienceSaving||(!force&&Date.now()-msExperienceCheckedAt<30000))){msExperienceApply();return;}
+    msExperienceRemoteKey=key;msExperienceRemotePending=true;
+    const rev=++msExperienceRevision;msExperienceApply();
+    try{
+      const remote=await window.PanaderiaAuth.api('/api/user/experience');
+      if(msExperienceScope()!==key||rev!==msExperienceRevision)return;
+      const dirty=msExperienceDirty.get(key),cached=msExperienceLocal(key);
+      const migrate=dirty||(!msExperienceValid(remote?.level)?cached:null);
+      if(msExperienceValid(migrate)){
+        await window.PanaderiaAuth.api('/api/user/experience',{method:'PUT',body:JSON.stringify({level:migrate})});
+        if(msExperienceScope()!==key||rev!==msExperienceRevision)return;
+        msExperienceStore(key,migrate);msExperienceDirty.delete(key);
+      }else if(msExperienceValid(remote?.level)){msExperienceStore(key,remote.level);}
+    }catch(_){/* A preference must never block access to the business. */}
+    finally{
+      if(msExperienceScope()===key&&rev===msExperienceRevision){msExperienceRemotePending=false;msExperienceCheckedAt=Date.now();msExperienceApply();}
+    }
+  }
+  async function msExperienceSave(level){
+    const key=msExperienceScope();
+    if(!key||!msExperienceValid(level)||msExperienceSaving)return;
+    const rev=++msExperienceRevision;msExperienceRemoteKey=key;msExperienceRemotePending=false;msExperienceSaving=true;
+    msExperienceStore(key,level);msExperienceDirty.set(key,level);msExperienceApply();
+    let synced=false;
+    try{
+      await window.PanaderiaAuth.api('/api/user/experience',{method:'PUT',body:JSON.stringify({level})});
+      if(msExperienceScope()===key&&rev===msExperienceRevision){msExperienceDirty.delete(key);synced=true;}
+    }catch(_){}
+    finally{
+      if(msExperienceScope()===key&&rev===msExperienceRevision){
+        msExperienceSaving=false;msExperienceCheckedAt=Date.now();msExperienceApply();
+        if(!synced){setText('#msExperienceLevelHint','Guardado en este dispositivo. Se reintentará sincronizar cuando haya conexión.');}
+      }
+    }
   }
   function msExperienceModuleDetails(level){
-    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate'],['#msSmartSummary','Resumen inteligente','intermediate'],['#msDashboardFavorites','Personalizar inicio','simple']];
+    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate'],['#msSmartSummary','Resumen inteligente','intermediate'],['#msDashboardFavorites','Personalizar inicio','simple'],['.invoice-summary-grid','Totales de notas','simple']];
     for(const [selector,label,threshold] of targets){
       const node=document.querySelector(selector);if(!node)continue;
       const target=selector==='#employeePaymentsTableBody'?node.closest('section'):node;if(!target)continue;
@@ -5373,7 +5425,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         target.before(wrap);wrap.appendChild(target);
       }
       const collapsed=level==='simple'||(level==='intermediate'&&threshold==='intermediate');
-      wrap.hidden=target.hidden||target.classList.contains('d-none');
+      wrap.hidden=false;
       if(wrap.dataset.level!==level){wrap.open=!collapsed;wrap.dataset.level=level;}
       wrap.classList.toggle('ms-experience-expanded',!collapsed);
     }
@@ -5382,24 +5434,22 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const user=window.PanaderiaAuth?.user,level=msExperienceGet(user),config=msExperienceLevels[level];
     if(user?.isPlatformAdmin===true||user?.is_platform_admin===true||!user)delete document.body.dataset.msExperience;else document.body.dataset.msExperience=level;
     const eligible=!!msExperienceScope(user); const setting=$('#msExperienceSetting');if(setting)setting.hidden=!eligible;
-    const welcome=$('#msExperienceWelcome');if(welcome){let chosen=false;try{chosen=Object.prototype.hasOwnProperty.call(msExperienceLevels,localStorage.getItem(msExperienceScope(user)));}catch(_){} if(!eligible||chosen){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
+    const key=msExperienceScope(user),welcome=$('#msExperienceWelcome');if(welcome){const chosen=!!msExperienceLocal(key);if(!eligible||chosen||msExperienceRemotePending||msExperienceRemoteKey!==key){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
     const select=$('#msExperienceLevel'),hint=$('#msExperienceLevelHint');
-    if(select)select.value=level;if(hint){hint.hidden=!eligible;hint.textContent=config.hint+' No modifica permisos ni licencia.';}
+    if(select){select.value=level;select.disabled=msExperienceSaving||msExperienceRemotePending;}if(hint){hint.hidden=!eligible;hint.textContent=(msExperienceDirty.has(key)?'Pendiente de sincronizar. ': '')+config.hint+' No modifica permisos ni licencia.';}
     msExperienceModuleDetails(user&&!user.isPlatformAdmin&&!user.is_platform_admin?level:'complete');
     window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level}}));
     if(typeof msRenderClientDaily==='function')msRenderClientDaily();
   }
-  $('#msExperienceLevel')?.addEventListener('change',event=>{
-    const user=window.PanaderiaAuth?.user,key=msExperienceScope(user),level=event.target.value;
-    if(!key||!Object.prototype.hasOwnProperty.call(msExperienceLevels,level)){msExperienceApply();return;}
-    try{localStorage.setItem(key,level);msExperienceApply();}catch(_){setText('#msExperienceLevelHint','No se pudo guardar la preferencia en este dispositivo.');}
-  });
-  window.addEventListener('panaderia:authenticated',msExperienceApply);
-  window.addEventListener('storage',event=>{if(event.key===msExperienceScope())msExperienceApply();});
+  $('#msExperienceLevel')?.addEventListener('change',event=>{msExperienceSave(event.target.value);});
+  window.addEventListener('panaderia:authenticated',()=>msExperienceSync(true));
+  window.addEventListener('storage',event=>{if(event.key===msExperienceScope())msExperienceSync(true);});
+  window.addEventListener('online',()=>msExperienceSync(true));
+  window.addEventListener('focus',()=>msExperienceSync());
   window.addEventListener('panaderia:pagenavigate',msExperienceApply);
-  Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)msExperienceApply();}).catch(()=>{});
+  Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)msExperienceSync();}).catch(()=>{});
   $('#msExperienceWelcome')?.addEventListener('cancel',event=>event.preventDefault());
-  $('#msExperienceWelcomeForm')?.addEventListener('submit',event=>{event.preventDefault();const key=msExperienceScope(),level=$('#msExperienceWelcomeChoice').value;if(!key||!Object.prototype.hasOwnProperty.call(msExperienceLevels,level))return;try{localStorage.setItem(key,level);msExperienceApply();}catch(_){setText('#msExperienceWelcomeStatus','No se pudo guardar la preferencia.');}});
+  $('#msExperienceWelcomeForm')?.addEventListener('submit',event=>{event.preventDefault();msExperienceSave($('#msExperienceWelcomeChoice').value);});
   function msRenderClientDaily(){
     const root=$('#msClientDaily'),list=$('#msClientDailyActions');if(!root||!list)return;
     const user=window.PanaderiaAuth?.user;
@@ -8209,7 +8259,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         if (user.isPlatformAdmin === true && loadSelectedBusiness) throw new Error('No se encontraron datos guardados para este negocio. Por seguridad, no se creó información nueva.');
         const saved = await window.PanaderiaAuth.api('/api/data', { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) }); cloudUpdatedAt = saved.updatedAt || null;
       }
-      delete state.users; cloudReady = true; saveState(false); renderAll(); msExperienceApply();
+      delete state.users; cloudReady = true; saveState(false); renderAll(); msExperienceSync();
       if (user.isPlatformAdmin === true) {
         await refreshCloudUsers();
         await refreshAdminActivity(true);
@@ -9865,7 +9915,7 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 </style>
 
 <style id="ms-easy-experience-style">
-.ms-experience-details{min-width:0;margin:4px 0}.ms-experience-details>summary{cursor:pointer;font-size:12px;font-weight:600;padding:7px 4px}.ms-experience-details.ms-experience-expanded>summary{display:none}.ms-experience-details.ms-experience-expanded{display:contents}
+.ms-experience-details{min-width:0;margin:4px 0}.ms-experience-details>summary{cursor:pointer;font-size:12px;font-weight:600;padding:7px 4px}.ms-experience-details.ms-experience-expanded>summary{display:none}.ms-experience-details.ms-experience-expanded{display:contents}.ms-experience-details:has(> [hidden]),.ms-experience-details:has(> .d-none){display:none!important}
 .ms-experience-setting{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff);font-size:11px;font-weight:650;color:var(--ink)}
 .ms-experience-setting[hidden],#msExperienceLevelHint[hidden]{display:none!important}
 .ms-experience-setting>span{display:flex;align-items:center;gap:7px}
