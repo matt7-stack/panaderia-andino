@@ -1745,6 +1745,28 @@ module.exports = async function handler(req, res) {
       // Always use normal login next: it applies maintenance, license and device checks.
       return send(res,200,{ok:true,email:rows[0].email,message:'Contraseña guardada. Iniciá sesión con tu correo y tu nueva contraseña.'},{'Set-Cookie':clearCookie});
     }
+    // Close every previous session while preserving the current authenticated browser.
+    if (path === '/api/auth/revoke-other-sessions') {
+      if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false,true);if(!user)return;
+      const password=body(req).currentPassword;
+      if(typeof password!=='string'||!password||password.length>200)return send(res,400,{error:'Ingresá tu contraseña actual.'});
+      const sql=await ensureSchema();
+      const current=await sql`SELECT password_hash FROM app_users WHERE id=${user.id} AND active=TRUE LIMIT 1`;
+      if(!current.length||!(await verifyPassword(password,current[0].password_hash)))return send(res,403,{code:'CURRENT_PASSWORD_INCORRECT',error:'La contraseña actual no coincide.'});
+      const rows=await sql`WITH changed AS (
+        UPDATE app_users SET session_version=COALESCE(session_version,0)+1
+          WHERE id=${user.id} AND active=TRUE AND password_setup_pending=FALSE
+            AND password_hash=${current[0].password_hash} AND COALESCE(session_version,0)=${Number(user.session_version||0)}
+          RETURNING id,business_id,session_version
+      ), logged AS (
+        INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT business_id,id,'auth.other_sessions_revoked','user',id::text,'{}'::jsonb FROM changed
+          RETURNING id
+      ) SELECT id,session_version FROM changed`;
+      if(!rows.length)return send(res,409,{code:'ACCOUNT_ACCESS_CHANGED',error:'Tu cuenta cambió. Volvé a iniciar sesión.'});
+      return send(res,200,{ok:true,message:'Las demás sesiones quedaron cerradas.'},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
+    }
     if (path === '/api/auth/change-password' && req.method === 'POST') {
       const user=await authenticated(req,res,false,true);
       if(!user)return;
