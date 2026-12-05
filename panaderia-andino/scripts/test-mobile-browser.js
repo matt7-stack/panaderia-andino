@@ -557,3 +557,56 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   await context.close();
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+
+// Actual appearance CSS and script with both roles, login control and a retained preference.
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+  const page=await browser.newPage({viewport:{width:390,height:850},colorScheme:'light'});
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  const appearance=html.match(/<script id="mattsystem-appearance-script">[\s\S]*?<\/script>/)?.[0];
+  const header=html.match(/<header class="topbar account-topbar">[\s\S]*?<\/header>/)?.[0];
+  const account=html.match(/<script id="mattsystem-account-menu-script">[\s\S]*?<\/script>/)?.[0];
+  const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
+  assert(appearance&&header&&account&&gate);
+  const fixture=admin=>'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#142b45">'+styles+appearance+'</head><body class="'+(admin?'platform-admin':'')+'"><main class="main-content">'+header+'<section class="page-view active"><article class="panel" id="themePanel"><h3>Datos</h3><p class="text-muted">Información</p><input id="themeField" class="form-control" value="120000"><table class="table data-table"><thead><tr><th>Importe</th></tr></thead><tbody><tr><td class="amount-income">120000</td></tr></tbody></table><button class="btn btn-bakery" type="button">Guardar</button></article><div class="modal-content bakery-modal" id="themeModal"><div class="modal-header">Modal</div><div class="modal-body">Contenido</div></div></section></main><div id="themeLogin" hidden>'+gate+'</div>'+account+'</body></html>';
+  await page.route('https://theme-test.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:fixture(true)}));
+  await page.goto('https://theme-test.invalid/');
+  assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'light');
+  const light=await page.locator('#themePanel').evaluate(el=>getComputedStyle(el).backgroundColor);
+  await page.locator('#accountMenuToggle').click();
+  const select=page.locator('#accountMenuPanel select[data-mattsystem-appearance]');
+  await select.selectOption('dark');
+  assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'dark');
+  assert.equal(await page.locator('html').getAttribute('data-bs-theme'),'dark');
+  const dark=await page.locator('#themePanel').evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color}));
+  assert.notEqual(dark.background,light);
+  const rgb=value=>value.match(/\d+/g).slice(0,3).map(Number);
+  const luminance=value=>rgb(value).reduce((sum,n,i)=>sum+[.2126,.7152,.0722][i]*(n/255<=.04045?n/255/12.92:((n/255+.055)/1.055)**2.4),0);
+  const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+  assert(luminance(dark.background)<.10&&contrast(dark.background,dark.color)>=4.5,JSON.stringify(dark));
+  for(const id of ['themeField','themeModal']){const pair=await page.locator('#'+id).evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color}));assert(luminance(pair.background)<.14&&contrast(pair.background,pair.color)>=4.5,JSON.stringify(pair));}
+  await page.reload();
+  assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'dark');
+  await page.locator('#accountMenuToggle').click();assert.equal(await select.inputValue(),'dark');
+  await page.emulateMedia({colorScheme:'light'});await select.selectOption('auto');
+  assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'light');
+  await page.emulateMedia({colorScheme:'dark'});
+  await page.waitForFunction(()=>document.documentElement.dataset.mattsystemTheme==='dark');
+  await select.selectOption('light');
+  assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'light');
+  assert.equal(await page.locator('html').getAttribute('data-bs-theme'),null);
+  assert.equal(await page.locator('#themePanel').evaluate(el=>getComputedStyle(el).backgroundColor),light);
+  await page.route('https://theme-test.invalid/client',route=>route.fulfill({status:200,contentType:'text/html',body:fixture(false)}));
+  await page.goto('https://theme-test.invalid/client');
+  await page.locator('#accountMenuToggle').click();await select.selectOption('dark');
+  assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'dark');
+  await page.evaluate(()=>{document.querySelector('#themeLogin').hidden=false;});
+  const login=page.locator('#themeLogin select[data-mattsystem-appearance]');
+  assert.equal(await login.inputValue(),'dark');await login.selectOption('light');
+  assert.equal(await select.inputValue(),'light');
+  assert.deepEqual(errors,[]);
+  console.log('PASS optional dark mode: admin and client, mobile, form contrast, persistence, automatic scheme and login synchronization');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});
