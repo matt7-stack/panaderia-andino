@@ -1,7 +1,7 @@
 (function(){
 'use strict';
 const allowedBusiness=new Set(['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','configuracion','guia-uso','contacto-soporte','erp']);
-const allowedAdmin=new Set(['administracion','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-panaderias','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales']);
+const allowedAdmin=new Set(['administracion','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-panaderias','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales']);
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
 const visible=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.hidden||n.getAttribute('aria-hidden')==='true'||n.classList.contains('d-none')||getComputedStyle(n).display==='none'||getComputedStyle(n).visibility==='hidden')return false;}return true;};
 const getUser=()=>window.PanaderiaAuth?.user;

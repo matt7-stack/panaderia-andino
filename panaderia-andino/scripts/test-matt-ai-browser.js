@@ -14,7 +14,7 @@ const script=fs.readFileSync(path.join(__dirname,'../matt-ai.js'),'utf8');
    if(path!=='/api/matt-ai')throw Error('Unexpected route');
    const m=window.mock;
    if(options.method==='PUT'){m.requests.push({method:'PUT',body:JSON.parse(options.body)});m.enabled=JSON.parse(options.body).enabled;return {enabled:m.enabled};}
-   if(options.method==='POST'){const b=JSON.parse(options.body);m.requests.push({method:'POST',body:b});if(!m.enabled)throw Error('Suspendido');return b.action==='employee'?{employee:{id},accessLink:{path:'/app.bundle.html#acceso=example-test-token'}}:{replayed:false};}
+   if(options.method==='POST'){const b=JSON.parse(options.body);if(b.action==='question')return {topic:'expense'};m.requests.push({method:'POST',body:b});if(!m.enabled)throw Error('Suspendido');return b.action==='employee'?{employee:{id},accessLink:{path:'/app.bundle.html#acceso=example-test-token'}}:{replayed:false};}
    return {admin:m.admin,globalEnabled:m.enabled,available:m.enabled,expense:!m.admin&&m.enabled,employee:!m.admin&&m.enabled,branches:[{id,name:'Central'}],summary:{businesses:1,licenses:1,expiring:0,backups:0,assistant_businesses:0}};
   }};
  });

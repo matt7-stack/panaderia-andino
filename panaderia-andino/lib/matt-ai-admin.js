@@ -1,0 +1,33 @@
+'use strict';
+const topics=Object.freeze({business_create:'Crear negocio',expense:'Registrar gasto',employee:'Crear empleado',businesses:'Consultar negocios',licenses:'Licencias y vencimientos',prices:'Catálogo de precios',health:'Estado del sistema',finance:'Ingresos y gastos de plataforma',quotation:'Cotizaciones',contract:'Contratos',users:'Usuarios y permisos',commercial:'Seguimiento de ventas',help:'Ayuda',other:'Otra consulta',free:'Chat libre del administrador'});
+function topic(value){
+ const s=String(value||'').slice(0,1000).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+ if(/(?:crea|crear|agrega|agregar|registra|registrar|nuevo|nueva).{0,70}(?:negocio|empresa|comercio)/.test(s))return 'business_create';
+ if(/(?:registra|registrar|anota|anotar|carga|cargar|agrega|agregar).{0,70}gasto/.test(s))return 'expense';
+ if(/(?:crea|crear|agrega|agregar|registra|registrar|nuevo).{0,70}(?:empleado|supervisor)/.test(s))return 'employee';
+ if(/cotiza|presupuesto comercial/.test(s))return 'quotation';
+ if(/contrato/.test(s))return 'contract';
+ if(/precio|catalogo|tarifa|cuanto cuesta/.test(s))return 'prices';
+ if(/salud|error|respaldo|backup|estado del sistema|conexion|lentitud/.test(s))return 'health';
+ if(/finanza|ganancia|rentabilidad|ingreso|gasto|facturaci|cobro|pago/.test(s))return 'finance';
+ if(/renov|venc|licencia/.test(s))return 'licenses';
+ if(/usuario|empleado|permiso|supervisor/.test(s))return 'users';
+ if(/prospecto|pipeline|seguimiento|comercial|venta/.test(s))return 'commercial';
+ if(/negocio|empresa|comercio|cliente|resumen/.test(s))return 'businesses';
+ if(/ayuda|guia|tutorial|como usar/.test(s))return 'help';
+ return 'other';
+}
+function label(key){return Object.prototype.hasOwnProperty.call(topics,key)?topics[key]:topics.other;}
+const MODEL='openai/gpt-5-nano',MONTHLY_MAX=1500,RESERVE_USD=0.002;
+function ready(env=process.env){return env.VERCEL_ENV==='production'&&env.MATT_AI_BILLING_VERIFIED==='true'&&Boolean(env.VERCEL_OIDC_TOKEN);}
+function externalAllowed(user,globalEnabled,freeEnabled,env=process.env){return user?.is_platform_admin===true&&globalEnabled===true&&freeEnabled===true&&ready(env);}
+function messages(input){
+ const q=typeof input?.question==='string'?input.question.trim():'';
+ if(!q||q.length>1000||Buffer.byteLength(q)>4000)return null;
+ const prior=Array.isArray(input.history)?input.history.slice(-4):[];
+ if(prior.some(x=>!['user','assistant'].includes(x?.role)||typeof x.content!=='string'||x.content.length>1000))return null;
+ const result=[{role:'system',content:'Sos Matt AI, asistente de MATTSYSTEM. Respondé en español. No tenés acceso directo a negocios, credenciales, base de datos, herramientas ni acciones. No inventes datos. Para operaciones dirigí al administrador al modo Gestión. No solicites contraseñas ni información privada.'},...prior.map(x=>({role:x.role,content:x.content})),{role:'user',content:q}];
+ return Buffer.byteLength(JSON.stringify(result))<=12000?result:null;
+}
+function estimate(usage){const a=Number(usage?.prompt_tokens),b=Number(usage?.completion_tokens);return Number.isSafeInteger(a)&&a>=0&&Number.isSafeInteger(b)&&b>=0?{input:a,output:b,usd:a*0.00000005+b*0.0000004}:null;}
+module.exports={topic,label,MODEL,MONTHLY_MAX,RESERVE_USD,ready,externalAllowed,messages,estimate};

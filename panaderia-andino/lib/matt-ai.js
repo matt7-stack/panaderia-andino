@@ -10,6 +10,11 @@ function allowed(user,enabled,addon){
 }
 function operation(user,capability,input){
  if(!capability.available||input?.confirm!==true||!UUID.test(String(input.requestId||'')))return null;
+ if(input.action==='business'&&capability.admin&&user.is_platform_admin===true){
+  const name=String(input.name||'').trim(),ownerName=String(input.ownerName||'').trim(),email=String(input.email||'').trim(),plan=String(input.plan||'');
+  if(!name||name.length>120||!ownerName||ownerName.length>120||email.length>254||(email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))||!['basic','professional','enterprise'].includes(plan))return null;
+  return {path:'/api/admin/businesses',body:{name,ownerName,email,licensePlanKey:plan,activationMode:'pending',configMode:'template',activateTrial:false,commercialConfirmed:false,includeConfiguration:false,additionalCoreModules:[],additionalModules:[]}};
+ }
  if(input.action==='expense'&&capability.expense){
   const x=input.item;if(!x||!UUID.test(String(input.branchId||'')))return null;
   return {path:'/api/business/erp',body:{module:'cash',action:'expenses_batch',branchId:input.branchId,requestId:input.requestId,items:[{date:x.date,description:x.description,category:x.category,amount:x.amount,payment:x.payment,cashMode:x.cashMode}]}};

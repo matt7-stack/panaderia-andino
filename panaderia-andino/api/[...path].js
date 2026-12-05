@@ -456,6 +456,50 @@ module.exports = async function handler(req, res) {
     }
 
 
+
+    if(path==='/api/admin/matt-ai-dashboard'||path==='/api/admin/matt-ai-free'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db(),ai=require('../lib/matt-ai-admin');
+      const settings=await sql`SELECT setting_key,enabled FROM app_platform_settings WHERE setting_key IN ('matt_ai','matt_ai_free')`;
+      const enabled=settings.some(x=>x.setting_key==='matt_ai'&&x.enabled===true),freeEnabled=settings.some(x=>x.setting_key==='matt_ai_free'&&x.enabled===true);
+      if(path==='/api/admin/matt-ai-dashboard'){
+        if(requestMethod==='PUT'){
+          const input=body(req);if(typeof input.freeEnabled!=='boolean')return send(res,400,{error:'Estado inválido.'});
+          if(input.freeEnabled&&(!enabled||!ai.ready()))return send(res,409,{error:'Primero debe verificarse la facturación sin recarga automática y habilitar el asistente general.'});
+          const rows=await sql`WITH changed AS (INSERT INTO app_platform_settings(setting_key,enabled,display_name,updated_by,updated_at) VALUES('matt_ai_free',${input.freeEnabled},'Matt AI libre - administrador',${admin.id},NOW()) ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING enabled), audited AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,details) SELECT NULL,${admin.id},'assistant.free_status','assistant',jsonb_build_object('enabled',enabled) FROM changed) SELECT enabled FROM changed`;
+          return send(res,200,{freeEnabled:rows[0]?.enabled===true});
+        }
+        if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
+        const [counts,activity,topics,budget]=await Promise.all([
+          sql`SELECT COUNT(*) FILTER(WHERE action='assistant.question' AND business_id IS NULL)::int AS admin_questions,COUNT(*) FILTER(WHERE action='assistant.question' AND business_id IS NOT NULL)::int AS client_questions,COUNT(*) FILTER(WHERE action='assistant.question' AND created_at>=date_trunc('day',NOW() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion')::int AS today,COUNT(*) FILTER(WHERE action='assistant.operation_requested')::int AS operations,COUNT(DISTINCT business_id) FILTER(WHERE action='assistant.question')::int AS businesses,COUNT(*) FILTER(WHERE action='assistant.free_reserved')::int AS free_attempts,COUNT(*) FILTER(WHERE action='assistant.free_completed')::int AS free_completed,COALESCE(SUM(CASE WHEN action='assistant.free_completed' THEN (details->>'estimatedUsd')::numeric ELSE 0 END),0) AS estimated_usd,COALESCE(SUM(CASE WHEN action='assistant.free_completed' THEN (details->>'inputTokens')::bigint ELSE 0 END),0) AS input_tokens,COALESCE(SUM(CASE WHEN action='assistant.free_completed' THEN (details->>'outputTokens')::bigint ELSE 0 END),0) AS output_tokens FROM app_audit_logs WHERE action IN ('assistant.question','assistant.operation_requested','assistant.free_reserved','assistant.free_completed') AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
+          sql`SELECT l.action,l.details->>'topic' AS topic,l.created_at,CASE WHEN l.business_id IS NULL THEN 'Administración' ELSE COALESCE(b.name,'Negocio') END AS scope FROM app_audit_logs l LEFT JOIN businesses b ON b.id=l.business_id WHERE l.action IN ('assistant.question','assistant.operation_requested','assistant.free_reserved') AND l.created_at>=NOW()-INTERVAL '30 days' ORDER BY l.created_at DESC,l.id DESC LIMIT 100`,
+          sql`SELECT details->>'topic' AS topic,COUNT(*)::int AS count FROM app_audit_logs WHERE action='assistant.question' AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' GROUP BY details->>'topic' ORDER BY count DESC LIMIT 20`,
+          sql`SELECT details,created_at FROM app_audit_logs WHERE action='assistant.gateway_budget_snapshot' AND business_id IS NULL ORDER BY created_at DESC,id DESC LIMIT 1`
+        ]);
+        const row=budget[0],v=row?.details||{},valid=!!row&&typeof v.limit==='number'&&v.limit>0&&typeof v.spend==='number'&&v.spend>=0;
+        return send(res,200,{enabled,freeEnabled,freeReady:ai.ready(),freeAvailable:ai.externalAllowed(admin,enabled,freeEnabled),monthlyMax:ai.MONTHLY_MAX,reserveUsd:ai.RESERVE_USD,counts:counts[0]||{},provider:valid?{limit:v.limit,spend:v.spend,active:v.active===true,checkedAt:row.created_at}:null,activity:activity.map(x=>({topic:ai.label(x.topic),kind:x.action==='assistant.question'?'Consulta':x.action==='assistant.free_reserved'?'Solicitud de chat libre':'Operación solicitada',scope:x.scope,at:x.created_at})),topics:topics.map(x=>({topic:ai.label(x.topic),count:x.count}))});
+      }
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      if(!ai.externalAllowed(admin,enabled,freeEnabled))return send(res,403,{error:'Chat libre no habilitado para esta cuenta o facturación sin verificar.'});
+      const input=body(req),messages=ai.messages(input);
+      if(!messages||input.externalConsent!==true)return send(res,400,{error:'Confirmá el envío al proveedor y escribí una consulta válida.'});
+      // Reserve a conservative allowance before every request; serialize concurrent reservations.
+      const id=crypto.randomUUID();
+      const [,reserved]=await sql.transaction([
+        sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-ai-budget',0))`,
+        sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${admin.id},'assistant.free_reserved','assistant',${id},jsonb_build_object('topic','free','reserveUsd',${ai.RESERVE_USD}) WHERE (SELECT COUNT(*) FROM app_audit_logs WHERE action='assistant.free_reserved' AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')<${ai.MONTHLY_MAX} AND EXISTS(SELECT 1 FROM app_platform_settings WHERE setting_key='matt_ai' AND enabled) AND EXISTS(SELECT 1 FROM app_platform_settings WHERE setting_key='matt_ai_free' AND enabled) RETURNING id`
+      ]);
+      if(!reserved.length)return send(res,429,{error:'Matt AI está suspendido o alcanzó su límite mensual preventivo.'});
+      try{
+        const response=await fetch('https://ai-gateway.vercel.sh/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.VERCEL_OIDC_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({model:ai.MODEL,messages,max_tokens:768,stream:false,reasoning:{effort:'minimal'}}),signal:AbortSignal.timeout(10000)});
+        if(!response.ok){if([402,403].includes(response.status)){await sql`UPDATE app_platform_settings SET enabled=FALSE,updated_at=NOW(),updated_by=${admin.id} WHERE setting_key='matt_ai_free'`;}return send(res,response.status===402?429:503,{error:response.status===402?'Límite o saldo de Vercel agotado. Chat libre suspendido.':response.status===403?'Vercel requiere verificar la cuenta. Chat libre suspendido.':'El proveedor no está disponible. No se realizará ningún reintento automático.'});}
+        const result=await response.json(),answer=result.choices?.[0]?.message?.content,usage=ai.estimate(result.usage);
+        if(usage)await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(NULL,${admin.id},'assistant.free_completed','assistant',${id},jsonb_build_object('inputTokens',${usage.input},'outputTokens',${usage.output},'estimatedUsd',${usage.usd}))`;
+        if(typeof answer!=='string'||!answer.trim())return send(res,503,{error:'El modelo no devolvió una respuesta de texto. No se realizará otro intento.'});
+        return send(res,200,{answer:answer.slice(0,8000),usage,model:ai.MODEL});
+      }catch(_){return send(res,503,{error:'No se pudo confirmar la respuesta de Vercel. La reserva se conserva para evitar sobreconsumo.'});}
+    }
+
     if(path==='/api/matt-ai'){
       const user=await authenticated(req,res,false);if(!user)return;
       const sql=db(),assistant=require('../lib/matt-ai');
@@ -481,10 +525,30 @@ module.exports = async function handler(req, res) {
       }
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       if(!capability.available)return send(res,403,{code:'MATT_AI_DISABLED',error:'Matt AI está suspendido o no está contratado en tu licencia.'});
-      const operation=assistant.operation(user,capability,body(req));
+
+      const input=body(req),ai=require('../lib/matt-ai-admin');
+      if(input.action==='question'){
+        if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500)return send(res,400,{error:'Escribí una consulta de hasta 500 caracteres.'});
+        const topic=ai.topic(input.question);
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,details) VALUES(${admin?null:user.business_id},${user.id},'assistant.question','assistant',jsonb_build_object('topic',${topic}))`;
+        if(!admin)return send(res,200,{topic,label:ai.label(topic)});
+        let data=null;
+        if(topic==='businesses'||topic==='licenses'){
+          const rows=await sql`SELECT (SELECT count(*)::int FROM businesses WHERE active) AS businesses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) AS licenses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30) AS expiring`;data=rows[0];
+          if(topic==='licenses')data.upcoming=await sql`SELECT b.name,l.plan,l.expires_at FROM app_licenses l JOIN businesses b ON b.id=l.business_id WHERE b.active AND l.status='active' AND l.expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30 ORDER BY l.expires_at LIMIT 20`;
+        }else if(topic==='prices')data=await sql`SELECT display_name,setup_amount,monthly_amount,permanent_price FROM app_license_plan_settings ORDER BY monthly_amount`;
+        else if(topic==='health'){const rows=await sql`SELECT (SELECT count(*)::int FROM app_business_backups) AS backups,(SELECT count(*)::int FROM app_backup_log WHERE status<>'completed' AND created_at>NOW()-INTERVAL '30 hours') AS failed_backups,(SELECT count(*)::int FROM app_health_events WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000) AS slow_requests,(SELECT count(*)::int FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%') AS errors`;data=rows[0];}
+        else if(topic==='finance'){const rows=await sql`SELECT (SELECT COALESCE(SUM(amount),0) FROM app_license_payments WHERE paid_at>=date_trunc('month',CURRENT_DATE) AND paid_at<date_trunc('month',CURRENT_DATE)+INTERVAL '1 month') AS income,(SELECT COALESCE(SUM(amount),0) FROM app_platform_expenses WHERE expense_date>=date_trunc('month',CURRENT_DATE) AND expense_date<date_trunc('month',CURRENT_DATE)+INTERVAL '1 month') AS expenses`;data=rows[0];}
+        else if(topic==='commercial'||topic==='quotation')data=await sql`SELECT status,COUNT(*)::int AS total FROM app_quotations GROUP BY status ORDER BY status`;
+        return send(res,200,{topic,label:ai.label(topic),data});
+      }
+
+      const operation=assistant.operation(user,capability,input);
       if(!operation)return send(res,400,{error:'Acción no disponible o sin confirmación válida.'});
       // Reuse the original authenticated handlers: they re-check permissions,
       // business scope, branch, licence quotas, idempotency and persistence.
+      const operationTopic=input.action==='business'?'business_create':input.action;
+      await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,details) VALUES(${admin?null:user.business_id},${user.id},'assistant.operation_requested','assistant',jsonb_build_object('topic',${operationTopic}))`;
       path=operation.path;req.body=operation.body;
     }
 

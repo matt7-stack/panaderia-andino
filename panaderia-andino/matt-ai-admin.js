@@ -1,0 +1,75 @@
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=String(text);if(cls)n.className=cls;return n;};
+const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const money=v=>'Gs. '+new Intl.NumberFormat('es-PY',{maximumFractionDigits:0}).format(Number(v)||0);
+const usd=(v,d=2)=>'USD '+Number(v||0).toFixed(d);
+const admin=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true;
+const api=(path,method,body)=>window.PanaderiaAuth.api(path,method?{method,body:JSON.stringify(body)}:{});
+const ask=body=>api('/api/matt-ai','POST',body);
+const dash='/api/admin/matt-ai-dashboard';
+const links={businesses:['Negocios','admin-panaderias'],licenses:['Licencias y ventas','admin-licencias'],prices:['Catálogo','admin-precios'],health:['Panel de salud','salud-sistema'],finance:['Centro de gestión','admin-centro'],commercial:['Seguimiento de ventas','admin-commercial'],quotation:['Cotizador','admin-cotizador'],contract:['Contratos','admin-contracts'],users:['Usuarios y permisos','admin-usuarios'],help:['Guía de uso','guia-uso']};
+function navigate(page){if(admin())document.querySelector('.nav-menu a[data-page-link="'+page+'"]')?.click();}
+function wizard(){navigate('admin-panaderias');$('addBusinessButton')?.click();}
+function init(){
+ if(!$('page-admin-matt-ai'))return;
+ const chat=$('maiChat'),actions=$('maiActions'),input=$('maiInput'),mode=$('maiMode'),global=$('maiGlobal'),free=$('maiFreeToggle');
+ let data=null,draft=null,history=[],busy=false,loading=false,epoch=0;
+ function line(role,text){chat.append(el('div',text,'matt-ai-message '+role));chat.scrollTop=chat.scrollHeight;}
+ function button(parent,text,fn,primary=false){const b=el('button',text,primary?'btn btn-bakery':'btn btn-outline-bakery');b.type='button';b.addEventListener('click',()=>{if(admin()&&!busy)fn();});parent.append(b);return b;}
+ function controls(){
+ const allowed=admin()&&data?.enabled===true,available=mode.value==='free'?data?.freeAvailable===true:allowed;
+ input.disabled=busy||!allowed||!available;$('maiSend').disabled=input.disabled;mode.disabled=busy||!allowed;
+ mode.options[1].disabled=!data?.freeAvailable;
+ global.disabled=busy||loading||!admin()||!data;
+ free.disabled=busy||loading||!admin()||!data||(!data.freeEnabled&&(!data.freeReady||!allowed));
+ $('maiNew').disabled=busy;actions.querySelectorAll('button').forEach(b=>b.disabled=busy||!allowed);$('maiLinks').querySelectorAll('button').forEach(b=>b.disabled=busy||!admin());
+ }
+ function shortcuts(){actions.replaceChildren();if(!data?.enabled||mode.value==='free')return;for(const q of ['Crear negocio','Licencias por vencer','Resumen de negocios','Catálogo de precios','Estado del sistema','Ingresos y gastos','Preparar cotización','Preparar contrato'])button(actions,q,()=>question(q));}
+ function reset(){draft=null;history=[];chat.replaceChildren();input.value='';line('assistant',mode.value==='free'?'Conversación del administrador. No envíes contraseñas, documentos privados ni datos de clientes. No puedo ejecutar operaciones directamente.':'Hola. Puedo consultar datos reales, crear negocios con licencia pendiente y abrir las herramientas de administración. ¿Qué necesitás?');shortcuts();controls();}
+ function rows(){const tbody=$('maiActivity');tbody.replaceChildren();const q=norm($('maiFilter').value);for(const r of (data?.activity||[]).filter(r=>norm(r.topic+' '+r.scope+' '+r.kind).includes(q))){const tr=el('tr');for(const v of [new Date(r.at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}),r.scope,r.kind,r.topic])tr.append(el('td',v));tbody.append(tr);}if(!tbody.children.length){const tr=el('tr'),td=el('td','No hay registros para mostrar.','text-muted');td.colSpan=4;tr.append(td);tbody.append(tr);}}
+ function render(){const c=data.counts||{};$('maiState').textContent=(data.enabled?'Asistente habilitado para cuentas autorizadas':'Suspendido globalmente')+' · '+(data.freeAvailable?'Chat libre disponible':'Chat libre bloqueado');
+ global.textContent=data.enabled?'Suspender para todos':'Reactivar asistente';free.textContent=data.freeEnabled?'Desactivar chat libre':'Activar chat libre';
+ for(const [id,key] of [['maiToday','today'],['maiClients','client_questions'],['maiOps','operations'],['maiAttempts','free_attempts']])$(id).textContent=String(c[key]??0);
+ $('maiAdmin').textContent=String(Number(c.admin_questions||0)+Number(c.free_attempts||0));$('maiCost').textContent=usd(c.estimated_usd,6);$('maiTokens').textContent='Tokens: '+Number(c.input_tokens||0)+' entrada / '+Number(c.output_tokens||0)+' salida';$('maiCompleted').textContent='Respuestas con medición: '+Number(c.free_completed||0);
+ const v=data.provider,bar=$('maiBudget');bar.hidden=!v;$('maiProvider').textContent=v?usd(v.spend)+' / '+usd(v.limit):'Sin lectura';$('maiProviderDate').textContent=v?'Lectura verificada: '+new Date(v.checkedAt).toLocaleString('es-PY',{timeZone:'America/Asuncion'}):'Abrí Vercel para consultar el consumo real.';if(v){bar.max=v.limit;bar.value=Math.min(v.spend,v.limit);}
+ const reserved=Number(c.free_attempts||0)*data.reserveUsd,cap=data.monthlyMax*data.reserveUsd;
+ $('maiCostNote').textContent='Reserva preventiva del mes: '+usd(reserved)+' / '+usd(cap)+'. Consumo por tokens estimado; para el importe actualizado consultá Vercel.'+(reserved>=cap?' Límite preventivo alcanzado.':reserved>=cap*.75?' Atención: más del 75% de la reserva utilizada.':'');
+ $('maiModeNote').textContent=!data.freeReady?'Chat libre bloqueado: falta verificar facturación y recargas del proveedor.':mode.value==='free'?'Las consultas se envían a Vercel. No se guardan los mensajes en el historial de actividad.':'El modo Gestión consulta datos internos y solicita confirmación antes de guardar.';
+ if(mode.value==='free'&&!data.freeAvailable){mode.value='guided';input.maxLength=500;reset();}
+ const topics=$('maiTopics');topics.replaceChildren();for(const r of data.topics||[]){const row=el('div',undefined,'d-flex justify-content-between gap-2 py-2 border-bottom');row.append(el('span',r.topic),el('strong',r.count));topics.append(row);}if(!topics.children.length)topics.append(el('p','Todavía no hay consultas registradas.','text-muted'));rows();if(!draft)shortcuts();controls();
+ }
+ async function load(){if(!admin()||loading)return;loading=true;const run=epoch;$('maiRefresh').disabled=true;controls();try{const result=await api(dash);if(run===epoch&&admin()){data=result;render();}}catch(e){if(run===epoch){data=null;$('maiState').textContent=e.message||'No se pudo cargar el centro de control.';controls();}}finally{loading=false;$('maiRefresh').disabled=false;controls();}}
+ function answer(result){const t=result.topic,r=result.data;
+ if(t==='business_create'){draft={step:0,requestId:crypto.randomUUID()};line('assistant','¿Cómo se llama el negocio? Se creará con licencia pendiente, sin cobro ni prueba gratuita.');actions.replaceChildren();button(actions,'Abrir asistente comercial completo',wizard);button(actions,'Cancelar',reset);return;}
+ if((t==='businesses'||t==='licenses')&&r)line('assistant','Negocios activos: '+r.businesses+'\nLicencias vigentes: '+r.licenses+'\nVencimientos en 30 días: '+r.expiring+(r.upcoming?.length?'\n'+r.upcoming.map(x=>x.name+' · '+x.plan+' · '+String(x.expires_at).slice(0,10)).join('\n'):''));
+ else if(t==='prices')line('assistant',Array.isArray(r)&&r.length?r.map(x=>x.display_name+' — Alta '+money(x.setup_amount)+' · Mensual '+money(x.monthly_amount)+' · Permanente '+money(x.permanent_price)).join('\n'):'No hay precios disponibles.');
+ else if(t==='health'&&r)line('assistant','Errores (24 h): '+r.errors+'\nSolicitudes lentas: '+r.slow_requests+'\nRespaldos: '+r.backups+'\nRespaldos fallidos: '+r.failed_backups);
+ else if(t==='finance'&&r)line('assistant','Mes actual:\nIngresos por licencias: '+money(r.income)+'\nGastos de plataforma: '+money(r.expenses)+'\nDiferencia: '+money(Number(r.income)-Number(r.expenses))+'\nNo es un estado contable completo.');
+ else if(t==='quotation'||t==='commercial')line('assistant','Cotizaciones por estado:\n'+(Array.isArray(r)&&r.length?r.map(x=>x.status+': '+x.total).join('\n'):'Sin cotizaciones registradas.'));
+ else if(links[t])line('assistant','Podés continuar en '+links[t][0]+' con los formularios y validaciones actuales.');
+ else line('assistant','Probá crear negocio, licencias, precios, salud, ingresos y gastos, cotizaciones o contratos.');
+ shortcuts();if(links[t])button(actions,'Abrir '+links[t][0],()=>navigate(links[t][1]),true);
+ }
+ async function question(q){if(!admin()||busy||!data?.enabled)return;const run=epoch;line('user',q);busy=true;controls();try{const result=await ask({action:'question',question:q});if(run===epoch&&admin())answer(result);}catch(e){if(run===epoch)line('assistant',e.message||'No se pudo consultar.');}finally{busy=false;controls();load();}}
+ function step(v){const d=draft;if(!d||busy||d.ready)return;line('user',v);
+ if(d.step===0){if(v.length>120){line('assistant','Ingresá hasta 120 caracteres.');return;}d.name=v;d.step++;line('assistant','¿Quién es el propietario o responsable?');}
+ else if(d.step===1){if(v.length>120){line('assistant','Ingresá hasta 120 caracteres.');return;}d.ownerName=v;d.step++;line('assistant','¿Cuál es el correo del negocio? Escribí omitir si no lo tenés.');}
+ else if(d.step===2){if(norm(v)!=='omitir'&&(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)||v.length>254)){line('assistant','Ingresá un correo válido o escribí omitir.');return;}d.email=norm(v)==='omitir'?'':v;d.step++;line('assistant','Elegí el plan de referencia.');actions.replaceChildren();for(const [n,p] of [['Básico','basic'],['Profesional','professional'],['Empresa','enterprise']])button(actions,n,()=>step(p));button(actions,'Cancelar',reset);}
+ else if(d.step===3){const p=({basico:'basic',basic:'basic',profesional:'professional',professional:'professional',empresa:'enterprise',empresarial:'enterprise',enterprise:'enterprise'})[norm(v)];if(!p){line('assistant','Elegí uno de los tres planes.');return;}d.plan=p;d.ready=true;line('assistant','Confirmá el registro:\nNegocio: '+d.name+'\nResponsable: '+d.ownerName+'\nCorreo: '+(d.email||'Sin indicar')+'\nPlan: '+({basic:'Básico',professional:'Profesional',enterprise:'Empresa'})[p]+'\nLicencia pendiente. No se activará una licencia ni se cobrará.');actions.replaceChildren();button(actions,'Confirmar creación',save,true);button(actions,'Cancelar',reset);}
+ }
+ async function save(){if(!admin()||!draft?.ready||busy||!data?.enabled)return;const d=draft,run=epoch;busy=true;controls();try{const r=await ask({action:'business',confirm:true,requestId:d.requestId,name:d.name,ownerName:d.ownerName,email:d.email,plan:d.plan});if(run!==epoch)return;if(!r.business?.id)throw Error('No se confirmó la creación.');line('assistant','Negocio creado. Continuá en Negocios para contratar la licencia y crear el acceso del dueño.');}catch(e){if(run===epoch)line('assistant',(e.message||'No se confirmó la creación')+'. Revisá Negocios antes de repetir.');}finally{draft=null;busy=false;if(run===epoch){shortcuts();button(actions,'Abrir Negocios',()=>navigate('admin-panaderias'),true);}controls();load();}}
+ async function freeChat(q){if(!admin()||busy||!data?.freeAvailable)return;if(!confirm('¿Enviar esta consulta y el contexto reciente a Vercel AI Gateway? No incluyas datos confidenciales.'))return;const run=epoch;line('user',q);busy=true;controls();try{const r=await api('/api/admin/matt-ai-free','POST',{question:q,history,externalConsent:true});if(run!==epoch)return;line('assistant',r.answer);history=[...history,{role:'user',content:q.slice(0,1000)},{role:'assistant',content:String(r.answer).slice(0,1000)}].slice(-4);}catch(e){if(run===epoch)line('assistant',e.message||'No se pudo obtener respuesta.');}finally{busy=false;controls();load();}}
+ $('maiForm').addEventListener('submit',e=>{e.preventDefault();if(!admin()||busy||!data?.enabled)return;const q=input.value.trim();if(!q)return;input.value='';if(mode.value==='free')freeChat(q);else if(draft){if(norm(q)==='cancelar')reset();else if(draft.ready)line('assistant','Confirmá o cancelá el registro.');else step(q);}else question(q);});
+ mode.addEventListener('change',()=>{input.maxLength=mode.value==='free'?1000:500;reset();});
+ $('maiNew').addEventListener('click',reset);$('maiRefresh').addEventListener('click',load);$('maiFilter').addEventListener('input',rows);
+ async function toggle(isFree){if(!admin()||!data||busy)return;const next=isFree?!data.freeEnabled:!data.enabled;if(!confirm(isFree?(next?'¿Habilitar chat libre solo para el administrador?':'¿Desactivar chat libre?'):(next?'¿Reactivar el asistente?':'¿Suspender Matt AI para todos los negocios y el administrador?')))return;busy=true;controls();try{await api(isFree?dash:'/api/matt-ai','PUT',isFree?{freeEnabled:next}:{enabled:next});await load();reset();}catch(e){line('assistant',e.message||'No se pudo cambiar el estado.');}finally{busy=false;controls();}}
+ global.addEventListener('click',()=>toggle(false));free.addEventListener('click',()=>toggle(true));
+ for(const [n,p] of [['Crear negocio con licencia','wizard'],['Contratar / renovar licencia','admin-licencias'],['Crear cotización','admin-cotizador'],['Crear contrato','admin-contracts'],['Usuarios y permisos','admin-usuarios'],['Notificaciones','admin-notificaciones']])button($('maiLinks'),n,()=>p==='wizard'?wizard():navigate(p));
+ window.addEventListener('panaderia:pagenavigate',e=>{if(e.detail?.page==='admin-matt-ai'&&admin()){if(!chat.children.length)reset();load();}});
+ window.addEventListener('panaderia:authenticated',()=>{epoch++;data=null;draft=null;history=[];chat.replaceChildren();actions.replaceChildren();$('maiActivity').replaceChildren();$('maiTopics').replaceChildren();controls();});
+ controls();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
