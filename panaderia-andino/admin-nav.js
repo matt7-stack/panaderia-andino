@@ -5,7 +5,8 @@
   if (!nav || nav.dataset.adminGrouped === 'true') return;
   const groups = [
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
-    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','salud-sistema','admin-matt-ai','admin-panaderias','admin-usuarios','admin-equipo','admin-centro','admin-maintenance'], open: true },
+    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','salud-sistema','admin-matt-ai','admin-panaderias','admin-usuarios','admin-centro','admin-maintenance'], open: true },
+    { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo'], direct: true, open: true },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
@@ -44,6 +45,13 @@
     const section = document.createElement('section');
     section.className = 'admin-nav-group';
     section.dataset.adminNavGroup = definition.title;
+    if (definition.direct) {
+      section.classList.add('admin-nav-group--direct');
+      for (const link of items) section.appendChild(link);
+      fragments.push(section);
+      groupNodes.push({section,items});
+      continue;
+    }
     const toggle = document.createElement('button');
     toggle.type = 'button';
     toggle.className = 'admin-nav-group__toggle';
@@ -68,7 +76,7 @@
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
-    const platformGroups=new Set(['Administración','Comercial','Precios','Operaciones','Control y seguridad','Soporte y comunicación']);
+    const platformGroups=new Set(['Administración','Equipo de trabajo','Comercial','Precios','Operaciones','Control y seguridad','Soporte y comunicación']);
     for (const group of groupNodes) {
       const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
