@@ -5328,15 +5328,17 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const enabled=new Set(Array.isArray(keys)?keys:[]),p=user.permissions||{},owner=user.role==='admin';
     const can=(...names)=>owner||names.some(key=>p[key]===true);
     const tasks=[];
+    // Prioridad de las cinco tareas cotidianas. Solo se muestran acciones habilitadas
+    // por licencia y permisos; las demás siguen disponibles en sus módulos habituales.
     if(enabled.has('movements')&&can('cash.manage'))tasks.push(['income','Registrar ingreso','Movimiento general','plus-circle']);
     if(enabled.has('cash')&&can('cash.manage'))tasks.push(['expense','Registrar gasto','Por sucursal','dash-circle']);
     if(enabled.has('invoices')&&can('sales.create'))tasks.push(['note','Nueva nota','Comprobante interno','receipt']);
-    if(enabled.has('sales')&&can('sales.view','sales.create'))tasks.push(['sales','Ventas','Consultar o registrar','cart']);
     if(enabled.has('inventory')&&can('inventory.view','inventory.manage'))tasks.push(['inventory','Inventario','Consultar existencias','boxes']);
+    if(enabled.has('employees')&&owner)tasks.push(['employees','Empleados','Personal y pagos','people']);
+    if(enabled.has('sales')&&can('sales.view','sales.create'))tasks.push(['sales','Ventas','Consultar o registrar','cart']);
     if(enabled.has('receivables')&&can('receivables.view','receivables.manage'))tasks.push(['receivables','Cuentas por cobrar','Consultar deudas y pagos','wallet2']);
     if(enabled.has('reports')&&can('reports.view','reports.export'))tasks.push(['reports','Informes','Resultados por sucursal','bar-chart']);
-    if(enabled.has('employees')&&owner)tasks.push(['employees','Empleados','Personal y pagos','people']);
-    return tasks;
+    return tasks.slice(0,5);
   }
   function msMovementPeriodRange(period,today){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(today)))return ['',''];
