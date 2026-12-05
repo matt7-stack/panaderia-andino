@@ -3261,6 +3261,18 @@ html[data-mattsystem-theme="dark"] .ms-enhanced-item small{color:#b6c7d7}
 #msFavoriteChoices .ms-enhanced-item,#msIndicatorChoices .ms-enhanced-item{flex-direction:row;align-items:center;font-size:13px;cursor:pointer}
 @media(max-width:600px){.ms-enhanced-grid{grid-template-columns:minmax(0,1fr)}#msBusinessProfile{max-height:calc(100dvh - 24px)}.ms-profile-head,.ms-profile-body{padding:12px}#msDashboardFavorites .panel-heading{flex-wrap:wrap}#mattsystemPwaBanner{flex-wrap:wrap}}
 </style>
+<style id="mattsystem-first-login-tour-style">
+#msTourEntry[hidden]{display:none!important}
+#msFirstLoginTour{width:min(440px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;border:1px solid #dce5ed;border-radius:18px;padding:22px;background:#fff;color:#20364b;box-shadow:0 20px 70px #0003}
+#msFirstLoginTour::backdrop{background:#10223588}
+#msFirstLoginTour .ms-tour-header,#msFirstLoginTour .ms-tour-actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#msFirstLoginTour progress{width:100%;height:8px;accent-color:#176b78;margin:13px 0 20px}
+#msFirstLoginTour .ms-tour-icon{display:grid;place-items:center;width:58px;height:58px;border-radius:14px;background:#e5f3f3;color:#176b78;font-size:28px;margin-bottom:14px}
+#msFirstLoginTour h2{font-size:22px;line-height:1.25;margin:0 0 9px}#msFirstLoginTour p{font-size:15px;line-height:1.6;margin:0 0 12px}
+#msFirstLoginTour .ms-tour-actions{margin-top:20px}#msFirstLoginTour .ms-tour-actions button{min-height:44px;flex:1}
+html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e2ebf3;border-color:#3d5065}html[data-mattsystem-theme="dark"] #msFirstLoginTour .ms-tour-icon{background:#223b49;color:#8ee0d7}
+@media(max-width:480px){#msFirstLoginTour{padding:16px}}
+</style>
 </head>
 <body>
 <dialog id="mattsystemLegalDialog" aria-labelledby="mattsystemLegalTitle"><header class="legal-dialog-header"><div><small>MATTSYSTEM · Información legal</small><h2 id="mattsystemLegalTitle">Información legal</h2></div><button type="button" id="mattsystemLegalClose" aria-label="Cerrar ventana" autofocus>&times;</button></header><div id="mattsystemLegalBody" class="legal-dialog-body"></div><footer class="legal-dialog-footer"><button type="button" id="mattsystemLegalDone">Cerrar</button></footer></dialog>
@@ -3955,6 +3967,7 @@ html[data-mattsystem-theme="dark"] .ms-enhanced-item small{color:#b6c7d7}
         <!-- GUÍA DE USO: SOLO CLIENTES -->
         <section class="page-view" id="page-guia-uso" data-page="guia-uso">
           <div class="page-heading"><div><p class="eyebrow">CENTRO DE AYUDA</p><h1><i class="bi bi-book-half heading-page-icon"></i> Guía de uso</h1><p class="page-subtitle">Instrucciones para utilizar las herramientas habilitadas en tu negocio.</p></div></div>
+          <article class="panel settings-card mb-3" id="msTourEntry" hidden><div class="panel-heading"><div><h3>Recorrido interactivo</h3><p>Aprendé a usar las herramientas habilitadas para tu cuenta, paso a paso.</p></div><button type="button" class="btn btn-bakery btn-sm" id="msTourStart">Iniciar recorrido</button></div></article>
           <article class="panel settings-card mb-3"><h3>1. Acceso, navegación y guardado</h3><ol class="mb-0"><li>Ingresá con el correo y la contraseña asignados a tu usuario. No compartas tus credenciales.</li><li>Usá el menú lateral para cambiar de sección. En teléfonos, abrí el menú con el botón de tres líneas.</li><li>Los apartados disponibles dependen del plan del negocio y de tu rol. Si no ves una opción, puede que no esté habilitada o que no tengas permiso.</li><li>Al guardar, esperá el mensaje de confirmación y mantené la conexión a Internet. Si aparece un error, no repitas la operación hasta comprobar si el registro ya se guardó.</li><li>Cerrá tu sesión al terminar, especialmente si utilizás un equipo compartido.</li></ol></article>
           <article class="panel settings-card mb-3"><h3>2. Dashboard: control del negocio</h3><ul class="mb-0"><li>Seleccioná el mes para consultar el período que querés analizar.</li><li>Revisá los totales de ingresos, gastos y diferencia para identificar cómo marcha el negocio.</li><li>Consultá los movimientos recientes y los avisos de pendientes. Los importes dependen de los registros guardados en ese período.</li></ul></article>
           <article class="panel settings-card mb-3"><h3>3. Movimientos: registrar ingresos y gastos</h3><ol class="mb-0"><li>Elegí <strong>Nuevo ingreso</strong> cuando entre dinero o <strong>Nuevo gasto</strong> cuando se realice un pago.</li><li>Completá descripción, categoría, importe, fecha y método de pago. Podés agregar una observación para dejar constancia.</li><li>Ingresá los importes como 100.000 o 100000. Verificá el valor antes de guardar.</li><li>Para localizar registros, usá la búsqueda por descripción, los filtros de tipo y categoría, y el rango de fechas. <strong>Limpiar</strong> restablece todos los filtros.</li><li>La carga de varios gastos permite preparar varias filas y registrarlas juntas. Revisá cada fila antes de confirmar; los registros se reflejan en los totales y reportes.</li><li>Usá Exportar CSV para descargar los resultados que coincidan con los filtros actuales.</li></ol></article>
@@ -9220,6 +9233,73 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
   window.addEventListener('pageshow', refresh);
   Promise.resolve(window.PanaderiaAuthReady).then(() => { refresh(); setTimeout(refresh, 100); }).catch(() => {});
   setTimeout(refresh, 250);
+})();
+</script>
+<script id="mattsystem-first-login-tour">
+(()=>{
+  'use strict';
+  // BEGIN MATTSYSTEM_TOUR_STEPS
+  function msTourSteps(u){
+    if(!u||u.isPlatformAdmin===true||u.is_platform_admin===true||!['admin','supervisor','employee'].includes(u.role))return [];
+    const modules=Array.isArray(u.businessConfig?.modules)?u.businessConfig.modules:[];
+    const allowed=key=>modules.includes(key),employee=u.role==='employee',p=u.permissions||{};
+    const permit=(...keys)=>!employee||keys.some(key=>p[key]===true);
+    const rows=[['house-door','Bienvenido a MATTSYSTEM','Este recorrido explica las herramientas de tu cuenta. No crea registros ni modifica tus datos. Abrí el menú lateral para navegar.'],['grid','Tu panel de inicio','Consultá el Dashboard y los apartados habilitados. En celulares, abrí el menú con el botón de tres líneas.']];
+    if(allowed('movements')&&permit('cash.view','cash.manage'))rows.push(['arrow-left-right','Ingresos y gastos',employee&&p['cash.manage']!==true?'Consultá los movimientos permitidos para tu cuenta.':'Entrá en Movimientos, elegí Nuevo ingreso o Nuevo gasto, completá fecha, importe y descripción; revisá los datos y guardá.']);
+    if(allowed('invoices')&&permit('sales.view','sales.create','sales.cancel'))rows.push(['receipt','Notas y cobros','En Notas consultá los documentos y sus saldos. Las acciones de registro dependen de tus permisos.']);
+    if(allowed('products')&&permit('products.view','products.manage','inventory.view','inventory.manage'))rows.push(['box-seam','Productos y disponibilidad','Consultá los productos y el stock. Actualizá únicamente los datos que tu cuenta permite gestionar.']);
+    if(allowed('employees')&&!employee)rows.push(['people','Equipo de trabajo','En Empleados consultá el equipo y los pagos autorizados. Solo el dueño administra cuentas y permisos.']);
+    if(modules.length)rows.push(['grid-3x3-gap','Gestión operativa','Abrí una herramienta a la vez. Solo aparecen las opciones habilitadas para tu negocio y tu rol.']);
+    if(!employee)rows.push(['sliders','Personalizá tu inicio','En Mi inicio del Dashboard, elegí accesos favoritos e indicadores. Se guardan en este dispositivo.']);
+    if(u.role==='admin')rows.push(['gear','Configurá tu negocio','En Configuración completá la identidad y los datos del negocio. Los Primeros pasos del Dashboard muestran tu progreso. La licencia y los módulos contratados se gestionan con el administrador principal.']);
+    rows.push(['person-circle','Mi cuenta y ayuda','Consultá tu perfil, apariencia, seguridad y actualizaciones. La Guía de uso permite repetir este recorrido cuando quieras.']);
+    return rows;
+  }
+  // END MATTSYSTEM_TOUR_STEPS
+  const seen=new Set();
+  let dialog=null,scope=null,index=0,steps=[];
+  const current=()=>{
+    const u=window.PanaderiaAuth?.user;
+    if(!u||u.isPlatformAdmin===true||u.is_platform_admin===true||u.license?.valid!==true||document.body.classList.contains('auth-locked'))return null;
+    const id=u.id||u.userId||u.user_id,bid=u.businessId||u.business_id;
+    return id&&bid?{user:u,key:'mattsystem_tour_v1:'+encodeURIComponent(String(bid)+':'+String(id))}:null;
+  };
+  const completed=key=>{try{return localStorage.getItem(key)==='done';}catch(_){return false;}};
+  function draw(){
+    if(!dialog?.open)return;
+    const active=current();if(!active||active.key!==scope){dialog.close();return;}
+    const [icon,title,copy]=steps[index],root=dialog;
+    root.querySelector('[data-tour-icon]').className='bi bi-'+icon;
+    root.querySelector('[data-tour-count]').textContent='Paso '+(index+1)+' de '+steps.length;
+    root.querySelector('progress').value=index+1;
+    root.querySelector('[data-tour-title]').textContent=title;
+    root.querySelector('[data-tour-copy]').textContent=copy;
+    root.querySelector('[data-tour-back]').disabled=index===0;
+    root.querySelector('[data-tour-next]').textContent=index===steps.length-1?'Finalizar':'Siguiente';
+  }
+  function open(manual=false){
+    const active=current();const entry=document.getElementById('msTourEntry');if(entry)entry.hidden=!active;
+    if(!active||dialog?.open||(!manual&&(seen.has(active.key)||completed(active.key))))return;
+    if(document.querySelector('dialog[open],.modal.show')||document.getElementById('mattsystemRequiredVersionError'))return;
+    if(!manual&&!document.querySelector('#page-dashboard.active'))return;
+    steps=msTourSteps(active.user);if(!steps.length)return;
+    scope=active.key;index=0;
+    dialog=document.createElement('dialog');dialog.id='msFirstLoginTour';dialog.setAttribute('aria-labelledby','msTourTitle');
+    dialog.innerHTML='<div class="ms-tour-header"><small data-tour-count aria-live="polite"></small><button type="button" class="btn btn-outline-bakery btn-sm" data-tour-skip>Omitir</button></div><progress aria-label="Progreso del recorrido"></progress><div class="ms-tour-icon" aria-hidden="true"><i data-tour-icon></i></div><h2 id="msTourTitle" data-tour-title></h2><p data-tour-copy></p><small class="text-muted">Podés repetirlo desde Guía de uso. Este recorrido no registra operaciones.</small><div class="ms-tour-actions"><button type="button" class="btn btn-outline-bakery" data-tour-back>Anterior</button><button type="button" class="btn btn-bakery" data-tour-next>Siguiente</button></div>';
+    const root=dialog;root.querySelector('progress').max=steps.length;
+    const finish=()=>{const a=current();if(a?.key===scope){seen.add(scope);try{localStorage.setItem(scope,'done');}catch(_){}}root.close();};
+    root.querySelector('[data-tour-skip]').addEventListener('click',finish);
+    root.querySelector('[data-tour-back]').addEventListener('click',()=>{if(index>0){index--;draw();}});
+    root.querySelector('[data-tour-next]').addEventListener('click',()=>{if(index>=steps.length-1)finish();else{index++;draw();}});
+    root.addEventListener('cancel',event=>{event.preventDefault();finish();});
+    root.addEventListener('close',()=>{root.remove();if(dialog===root){dialog=null;scope=null;}},{once:true});
+    document.body.append(root);try{root.showModal();seen.add(active.key);draw();}catch(_){root.remove();dialog=null;scope=null;}
+  }
+  document.getElementById('msTourStart')?.addEventListener('click',()=>open(true));
+  const schedule=()=>{const a=current();const e=document.getElementById('msTourEntry');if(e)e.hidden=!a;if(dialog?.open&&a?.key!==scope)dialog.close();setTimeout(()=>open(),1200);};
+  window.addEventListener('panaderia:authenticated',schedule);
+  window.addEventListener('panaderia:pagenavigate',schedule);
+  Promise.resolve(window.PanaderiaAuthReady).then(schedule).catch(()=>{});
 })();
 </script>
 <script src="/quick-guide.js" defer></script>
