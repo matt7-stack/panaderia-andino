@@ -3163,6 +3163,30 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
  html .account-topbar #accountMenuPanel{width:min(300px,calc(100vw - 22px));padding:10px!important}
 }
 </style>
+<style id="mattsystem-operational-compact">
+#page-modulos{--ops-bg:#fff;--ops-border:#dce6ee;--ops-fg:#20364b;--ops-muted:#596e80;--ops-accent:#176b78;--ops-icon:#e8f3f4}
+html[data-mattsystem-theme="dark"] #page-modulos{--ops-bg:#192635;--ops-border:#3d5065;--ops-fg:#e2ebf3;--ops-muted:#b6c7d7;--ops-accent:#8ee0d7;--ops-icon:#223246}
+#page-modulos #opsToolbar{display:flex;align-items:end;flex-wrap:wrap;gap:12px;padding:14px;margin-bottom:14px;border:1px solid var(--ops-border);background:var(--ops-bg);border-radius:12px}
+#page-modulos #opsToolbar[hidden],#page-modulos #opsNoMatches[hidden],#page-modulos #licensedModulesGrid .module-category[hidden],#page-modulos #licensedModulesGrid .licensed-module-card[hidden]{display:none!important}
+#page-modulos .ops-field{flex:1 1 210px;min-width:0}
+#page-modulos .ops-field label{display:block;color:var(--ops-fg);font-size:12px;font-weight:700;margin-bottom:5px}
+#page-modulos .ops-field input,#page-modulos .ops-field select{display:block;width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--ops-border);border-radius:9px;background:var(--ops-bg);color:var(--ops-fg);font:inherit;font-size:16px}
+#page-modulos #opsCount{flex:1 0 100%;margin:0;color:var(--ops-muted);font-size:12px}
+#page-modulos #licensedModulesGrid{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))!important;align-items:start;gap:14px!important}
+#page-modulos #licensedModulesGrid .module-category{padding:12px;border:1px solid var(--ops-border);background:var(--ops-bg);border-radius:12px}
+#page-modulos #licensedModulesGrid .module-category-heading{margin:0 0 10px!important;gap:8px!important}
+#page-modulos #licensedModulesGrid .module-category-heading h2{font-size:14px!important;color:var(--ops-fg)}
+#page-modulos #licensedModulesGrid .module-category-heading p{display:none}
+#page-modulos #licensedModulesGrid .module-category-icon{width:32px;height:32px;flex:0 0 32px;border-radius:8px;font-size:15px;background:var(--ops-icon);color:var(--ops-accent)}
+#page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:minmax(0,1fr)!important;gap:6px!important}
+#page-modulos #licensedModulesGrid .licensed-module-card{min-height:66px!important;padding:10px!important;gap:10px!important;border-radius:9px!important;background:var(--ops-bg)!important;border:1px solid var(--ops-border)!important;box-shadow:none!important;transform:none!important;text-align:left!important}
+#page-modulos #licensedModulesGrid .licensed-module-card:hover,#page-modulos #licensedModulesGrid .licensed-module-card.is-current{border-color:var(--ops-accent)!important}
+#page-modulos #licensedModulesGrid .licensed-module-card-icon{width:36px!important;height:36px!important;flex:0 0 36px!important;border-radius:9px!important;font-size:16px!important;background:var(--ops-icon)!important;color:var(--ops-accent)!important}
+#page-modulos #licensedModulesGrid .licensed-module-card-copy strong{font-size:14px!important;color:var(--ops-fg)!important}
+#page-modulos #licensedModulesGrid .licensed-module-card-copy small{font-size:12px!important;color:var(--ops-muted)!important;margin-top:2px!important}
+#page-modulos #licensedModulesGrid .licensed-module-card-status{display:none!important}
+@media(max-width:680px){#page-modulos #licensedModulesGrid{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}#page-modulos #opsToolbar{padding:10px;gap:9px}#page-modulos .ops-field{flex:1 1 100%}}
+</style>
 </head>
 <body>
 <dialog id="mattsystemLegalDialog" aria-labelledby="mattsystemLegalTitle"><header class="legal-dialog-header"><div><small>MATTSYSTEM · Información legal</small><h2 id="mattsystemLegalTitle">Información legal</h2></div><button type="button" id="mattsystemLegalClose" aria-label="Cerrar ventana" autofocus>&times;</button></header><div id="mattsystemLegalBody" class="legal-dialog-body"></div><footer class="legal-dialog-footer"><button type="button" id="mattsystemLegalDone">Cerrar</button></footer></dialog>
@@ -3307,7 +3331,9 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         <!-- CENTRO DE MÓDULOS -->
         <section class="page-view" id="page-modulos" data-page="modulos">
           <div class="page-heading"><div><p class="eyebrow">HERRAMIENTAS DE TU NEGOCIO</p><h1><i class="bi bi-grid-3x3-gap heading-page-icon"></i> Gestión operativa</h1><p class="page-subtitle">Elegí un módulo para abrirlo aquí mismo, sin salir de esta pantalla.</p></div></div>
+          <div id="opsToolbar" hidden><div class="ops-field"><label for="opsSearch">Buscar herramienta</label><input id="opsSearch" type="search" placeholder="Nombre o función" autocomplete="off"></div><div class="ops-field"><label for="opsCategory">Categoría</label><select id="opsCategory"><option value="">Todas las categorías</option></select></div><p id="opsCount" role="status" aria-live="polite"></p></div>
           <div id="licensedModulesGrid" class="licensed-modules-grid" aria-label="Módulos disponibles"></div>
+          <div id="opsNoMatches" class="empty-state compact" hidden><strong>No encontramos herramientas</strong><span>Probá otra búsqueda o categoría.</span><button type="button" class="btn btn-outline-bakery btn-sm" id="opsReset">Limpiar filtros</button></div>
           <section id="licensedModulePanel" class="licensed-module-panel panel mt-3" hidden aria-live="polite">
             <div class="licensed-module-panel-heading"><div><p class="eyebrow mb-1">APARTADO ABIERTO</p><h2 id="licensedModuleTitle" class="mb-1"></h2><p id="licensedModuleDescription" class="page-subtitle mb-0"></p></div><button type="button" class="btn btn-outline-bakery btn-sm" id="closeLicensedModule"><i class="bi bi-x-lg"></i> Cerrar apartado</button></div>
             <div id="licensedModuleContent" class="licensed-module-content mt-3"></div>
@@ -4587,6 +4613,41 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     setText('#breadcrumbCurrent',meta[0]);
     $('#closeLicensedModule')?.focus();
   }
+  let opsScope=null;
+  const opsNormalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  function opsApply(){
+    const host=$('#licensedModulesGrid'),toolbar=$('#opsToolbar');
+    if(!host||!toolbar)return;
+    const query=opsNormalize($('#opsSearch')?.value),category=$('#opsCategory')?.value||'';
+    let total=0,shown=0;
+    Array.from(host.querySelectorAll('.module-category')).forEach(group=>{
+      let visible=0;
+      Array.from(group.querySelectorAll('.licensed-module-card')).forEach(card=>{
+        total++;
+        card.hidden=!!((category&&group.dataset.opsCategory!==category)||(query&&!opsNormalize(card.querySelector('.licensed-module-card-copy')?.textContent).includes(query)));
+        if(!card.hidden){visible++;shown++;}
+      });
+      group.hidden=!visible;
+    });
+    const count=$('#opsCount'),empty=$('#opsNoMatches');
+    if(count)count.textContent=shown===total?total+(total===1?' herramienta habilitada':' herramientas habilitadas'):shown+' de '+total+' herramientas';
+    if(empty)empty.hidden=toolbar.hidden||!total||!!shown;
+  }
+  function opsSync(host,visible,user){
+    const toolbar=$('#opsToolbar'),search=$('#opsSearch'),select=$('#opsCategory');
+    if(!toolbar||!search||!select)return;
+    const scope=JSON.stringify([user?.id||'',user?.businessId||'',window.PanaderiaAuth?.selectedBusinessId||'']);
+    if(opsScope!==scope){opsScope=scope;search.value='';select.value='';}
+    const prior=select.value;
+    select.replaceChildren(new Option('Todas las categorías',''));
+    Array.from(host.querySelectorAll('.module-category')).forEach(group=>select.add(new Option(group.dataset.opsCategory,group.dataset.opsCategory)));
+    if(Array.from(select.options).some(option=>option.value===prior))select.value=prior;
+    toolbar.hidden=!visible||!host.children.length;
+    opsApply();
+  }
+  $('#opsSearch')?.addEventListener('input',opsApply);
+  $('#opsCategory')?.addEventListener('change',opsApply);
+  $('#opsReset')?.addEventListener('click',()=>{const search=$('#opsSearch'),select=$('#opsCategory');if(search)search.value='';if(select)select.value='';opsApply();search?.focus();});
   function renderLicensedBusinessModules(){
     const user=window.PanaderiaAuth?.user,host=$('#licensedModulesGrid'),toggle=$('#businessToolsNav'),empty=$('#licensedModulesEmpty');
     if(!host||!toggle)return;
@@ -4607,7 +4668,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     moduleGroups.forEach(group=>{
       const keys=group.keys.filter(key=>BUSINESS_MODULE_META[key]&&entitled(key));
       if(!keys.length)return;
-      const section=document.createElement('section');section.className='module-category';
+      const section=document.createElement('section');section.className='module-category';section.dataset.opsCategory=group.title;
       const heading=document.createElement('div');heading.className='module-category-heading';
       heading.innerHTML='<span class="module-category-icon"><i class="bi bi-'+group.icon+'"></i></span><div><h2>'+group.title+'</h2><p>'+group.description+'</p></div>';
       const grid=document.createElement('div');grid.className='module-category-grid';
@@ -4624,6 +4685,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     toggle.hidden=!visible;
     toggle.setAttribute('aria-hidden',String(!visible));
     if(empty)empty.hidden=!(visible&&host.children.length===0);
+    opsSync(host,visible,user);
     if(!visible)closeLicensedModule();
     const legacyGroup=document.getElementById('licensedModuleNavGroup');if(legacyGroup)legacyGroup.remove();
   }
