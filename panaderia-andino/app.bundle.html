@@ -5361,6 +5361,22 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const key=msExperienceScope(user);if(!key)return 'simple';
     try{const value=localStorage.getItem(key);return msExperienceLevels[value]?value:'simple';}catch(_){return 'simple';}
   }
+  function msExperienceModuleDetails(level){
+    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate']];
+    for(const [selector,label,threshold] of targets){
+      const node=document.querySelector(selector);if(!node)continue;
+      const target=selector==='#employeePaymentsTableBody'?node.closest('section'):node;if(!target)continue;
+      let wrap=target.parentElement;
+      if(!wrap?.classList.contains('ms-experience-details')){
+        wrap=document.createElement('details');wrap.className='ms-experience-details';
+        const summary=document.createElement('summary');summary.textContent=label;wrap.appendChild(summary);
+        target.before(wrap);wrap.appendChild(target);
+      }
+      const collapsed=level==='simple'||(level==='intermediate'&&threshold==='intermediate');
+      wrap.open=!collapsed;
+      wrap.classList.toggle('ms-experience-expanded',!collapsed);
+    }
+  }
   function msExperienceApply(){
     const user=window.PanaderiaAuth?.user,level=msExperienceGet(user),config=msExperienceLevels[level];
     if(user?.isPlatformAdmin===true||user?.is_platform_admin===true||!user)delete document.body.dataset.msExperience;else document.body.dataset.msExperience=level;
@@ -5368,6 +5384,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const welcome=$('#msExperienceWelcome');if(welcome){let chosen=false;try{chosen=!!localStorage.getItem(msExperienceScope(user));}catch(_){} if(!eligible||chosen){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
     const select=$('#msExperienceLevel'),hint=$('#msExperienceLevelHint');
     if(select)select.value=level;if(hint){hint.hidden=!eligible;hint.textContent=config.hint+' No modifica permisos ni licencia.';}
+    if(user&&!user.isPlatformAdmin&&!user.is_platform_admin)msExperienceModuleDetails(level);
     if(typeof msRenderClientDaily==='function')msRenderClientDaily();
   }
   $('#msExperienceLevel')?.addEventListener('change',event=>{
@@ -9844,6 +9861,7 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 </style>
 
 <style id="ms-easy-experience-style">
+.ms-experience-details{min-width:0;margin:4px 0}.ms-experience-details>summary{cursor:pointer;font-size:12px;font-weight:600;padding:7px 4px}.ms-experience-details.ms-experience-expanded>summary{display:none}.ms-experience-details.ms-experience-expanded{display:contents}
 .ms-experience-setting{display:flex;flex-direction:column;gap:7px;padding:9px 10px;border:1px solid var(--line);border-radius:9px;background:var(--surface,#fff);font-size:11px;font-weight:650;color:var(--ink)}
 .ms-experience-setting[hidden],#msExperienceLevelHint[hidden]{display:none!important}
 .ms-experience-setting>span{display:flex;align-items:center;gap:7px}
