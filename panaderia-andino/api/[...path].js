@@ -154,6 +154,63 @@ async function getVercelDeploymentHealth() {
     return {status:'unknown',configured:true,reason:error.name==='TimeoutError'?'timeout':'provider_unavailable',latest:null};
   }
 }
+
+/* Real deployment history is independent of the commercial HTML package registry.
+ * Never infer that the latest READY build is the one serving the production domain. */
+async function getVersionDeployments() {
+  const domain='mattsystem.vercel.app';
+  const token=String(process.env.VERCEL_API_TOKEN||'').trim();
+  const projectId=String(process.env.VERCEL_PROJECT_ID||process.env.VERCEL_PROJECT_NAME||'').trim();
+  const teamId=String(process.env.VERCEL_TEAM_ID||'').trim();
+  const running={
+    environment:process.env.VERCEL_ENV||process.env.NODE_ENV||'unknown',
+    id:process.env.VERCEL_DEPLOYMENT_ID||null,
+    commit:process.env.VERCEL_GIT_COMMIT_SHA||null,
+    branch:process.env.VERCEL_GIT_COMMIT_REF||null
+  };
+  const result={domain,running,configured:!!(token&&projectId),active:null,history:[],activeVerified:false,historyAvailable:false};
+  if(!result.configured)return {...result,reason:'missing_credentials'};
+  const clean=d=>{
+    if(!d||d.target!=='production')return null;
+    const id=String(d.uid||d.id||'');
+    if(!id)return null;
+    const timestamp=d.createdAt||d.created;
+    const createdAt=timestamp&&Number.isFinite(new Date(timestamp).getTime())?new Date(timestamp).toISOString():null;
+    return {id,readyState:String(d.readyState||d.state||'UNKNOWN').toUpperCase(),createdAt,
+      commit:d.meta?.githubCommitSha||d.meta?.gitCommitSha||null,
+      branch:d.meta?.githubCommitRef||d.meta?.gitCommitRef||null,
+      message:d.meta?.githubCommitMessage||d.meta?.gitCommitMessage||null};
+  };
+  const request=async endpoint=>{
+    try{
+      if(teamId)endpoint.searchParams.set('teamId',teamId);
+      const response=await fetch(endpoint.toString(),{method:'GET',headers:{Authorization:'Bearer '+token,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(5000)});
+      return response.ok?await response.json():null;
+    }catch(_){return null;}
+  };
+  const aliasEndpoint=new URL('https://api.vercel.com/v13/deployments/'+encodeURIComponent(domain));
+  const listEndpoint=new URL('https://api.vercel.com/v6/deployments');
+  listEndpoint.searchParams.set('projectId',projectId);
+  listEndpoint.searchParams.set('target','production');
+  listEndpoint.searchParams.set('limit','20');
+  const [alias,history]=await Promise.all([request(aliasEndpoint),request(listEndpoint)]);
+  if(Array.isArray(history?.deployments)){
+    result.history=history.deployments.map(clean).filter(Boolean);
+    result.historyAvailable=true;
+  }
+  const active=clean(alias);
+  const sameProject=alias&&(
+    String(alias.projectId||alias.project?.id||'')===projectId||
+    String(alias.name||alias.project?.name||'')===projectId
+  );
+  if(active&&sameProject&&active.readyState==='READY'){
+    result.active=active;
+    result.activeVerified=true;
+    if(!result.history.some(d=>d.id===active.id))result.history.unshift(active);
+  }
+  return result;
+}
+
 function parseMoney(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   let raw = String(value ?? '').trim().replace(/[^0-9,.-]/g, '');
@@ -4158,6 +4215,11 @@ module.exports = async function handler(req, res) {
       res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');res.setHeader('Cache-Control','no-store, max-age=0');
       res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin-when-cross-origin');
       res.end(rows[0].artifact_content);return;
+    }
+    if (path === '/api/admin/version-deployments') {
+      const admin=await authenticated(req,res,true); if(!admin)return;
+      if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
+      return send(res,200,await getVersionDeployments());
     }
     if (path === '/api/admin/releases') {
       const admin=await authenticated(req,res,true); if(!admin)return;
