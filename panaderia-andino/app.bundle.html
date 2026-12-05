@@ -3169,6 +3169,32 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
  html .account-topbar #accountMenuPanel{width:min(266px,calc(100vw - 20px));padding:8px!important}
 }
 </style>
+<style id="mattsystem-client-daily-v1">
+#msClientDaily[hidden],#msClientDailyEmpty[hidden]{display:none!important}
+#msClientDaily{padding:15px!important}
+.ms-daily-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
+.ms-daily-head h3{font-size:16px;margin:0 0 4px;font-weight:750}
+.ms-daily-head p{font-size:12px;margin:0;color:var(--muted,#607589);line-height:1.45}
+.ms-daily-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:9px}
+#msClientDaily .ms-daily-action{display:flex;align-items:center;text-align:left;gap:9px;min-height:53px!important;min-width:0;padding:9px!important;border:1px solid var(--line,#dce6ee)!important;border-radius:10px!important;background:transparent!important;color:inherit!important;font-size:12px!important;line-height:1.25}
+.ms-daily-action i{width:29px;height:29px;flex:0 0 29px;display:grid;place-items:center;background:rgba(45,151,146,.13);color:#16877e;border-radius:8px;font-size:17px}
+.ms-daily-action span{min-width:0;overflow-wrap:anywhere}
+.ms-daily-action strong,.ms-daily-action small{display:block}
+.ms-daily-action small{font-size:10px;opacity:.8;font-weight:500;margin-top:3px}
+#msClientDaily .ms-daily-action:hover{border-color:#58aca6!important;background:rgba(45,151,146,.08)!important}
+.ms-onboard-summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none}
+.ms-onboard-summary small{display:block;font-size:11px;margin-top:4px;color:var(--muted,#607589)}
+.ms-onboard-summary>strong{font-size:14px;color:#16877e}
+#readinessOnboardingProgress{width:100%;height:7px;accent-color:#16877e;margin-top:9px}
+#msOnboardingDetails:not([open]) summary>span::after{content:' · Ver pasos';font-size:10px;opacity:.7}
+.ms-periods{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 0 12px;font-size:11px}
+#msMovementPeriods button{min-height:36px!important;padding:6px 9px!important;font-size:11px!important}
+#msMovementPeriods button[aria-pressed="true"]{background:#176b78!important;color:#fff!important;border-color:#176b78!important}
+html[data-mattsystem-theme="dark"] .ms-daily-action i,html[data-mattsystem-theme="dark"] .ms-onboard-summary>strong{color:#8ee0d7}
+html[data-mattsystem-theme="dark"] .ms-daily-head p,html[data-mattsystem-theme="dark"] .ms-onboard-summary small{color:#b6c7d7}
+@media(max-width:520px){#msClientDaily{padding:12px!important}.ms-daily-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-daily-head h3{font-size:14px}.ms-daily-head p{font-size:11px}.ms-daily-action i{width:26px;height:26px;flex-basis:26px;font-size:15px}#msClientDaily .ms-daily-action{padding:7px!important;gap:6px}}
+@media(max-width:330px){.ms-daily-grid{grid-template-columns:1fr}}
+</style>
 <style id="mattsystem-operational-compact">
 #page-modulos{--ops-bg:#fff;--ops-border:#dce6ee;--ops-fg:#20364b;--ops-muted:#596e80;--ops-accent:#176b78;--ops-icon:#e8f3f4}
 html[data-mattsystem-theme="dark"] #page-modulos{--ops-bg:#192635;--ops-border:#3d5065;--ops-fg:#e2ebf3;--ops-muted:#b6c7d7;--ops-accent:#8ee0d7;--ops-icon:#223246}
@@ -3441,16 +3467,20 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <!-- DASHBOARD -->
         <section class="page-view active" id="page-dashboard" data-page="dashboard">
           <div class="page-heading">
-            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Resumen de movimientos generales. Consultá Informes para los resultados por sucursal.</p></div>
+            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
             <button class="btn btn-bakery" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo movimiento</button>
           </div>
 
           <section id="readinessBusinessIdentity" class="panel settings-card mb-3" hidden><div class="d-flex gap-3 align-items-center flex-wrap"><img id="readinessBusinessLogo" alt="Logo del negocio" width="48" height="48" style="object-fit:contain" hidden><div><small class="text-muted">Tu negocio</small><h2 id="readinessBusinessTitle" class="h5 mb-0"></h2></div></div></section>
-          <section id="readinessOnboarding" class="panel settings-card mb-3" hidden><div class="panel-heading"><div><h3>Primeros pasos</h3><p>Completá la configuración de los módulos habilitados del panel general.</p></div><strong id="readinessOnboardingPercent">0%</strong></div><progress id="readinessOnboardingProgress" max="100" value="0" style="width:100%" aria-label="Progreso de configuración"></progress><div id="readinessOnboardingSteps" class="d-grid gap-2 mt-2"></div></section>
+          <section id="msClientDaily" class="panel settings-card mb-3" hidden>
+ <div class="ms-daily-head"><div><h3>¿Qué necesitás hacer?</h3><p>Accesos a las tareas de todos los días, según tu licencia y permisos.</p></div><button type="button" id="msClientDailyHelp" class="btn btn-sm btn-outline-bakery"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
+ <div id="msClientDailyActions" class="ms-daily-grid"></div><p id="msClientDailyEmpty" class="small text-muted mb-0 mt-2" hidden>Usá el buscador para encontrar los apartados disponibles en tu cuenta.</p>
+ </section>
+          <section id="readinessOnboarding" class="panel settings-card mb-3" hidden><details id="msOnboardingDetails" open><summary class="ms-onboard-summary"><span><strong>Primeros pasos</strong><small id="msOnboardingHint">Configurá tu negocio a tu ritmo.</small></span><strong id="readinessOnboardingPercent">0%</strong></summary><progress id="readinessOnboardingProgress" max="100" value="0" aria-label="Progreso de configuración"></progress><div id="readinessOnboardingSteps" class="d-grid gap-2 mt-2"></div></details></section>
           <div class="summary-grid" aria-label="Resumen financiero mensual">
             <article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="summary-tag">INGRESOS</span></div><p class="summary-label">Ingresos del mes</p><h2 id="incomeTotal">Gs. 0</h2><div class="summary-foot"><span class="trend positive"><i class="bi bi-arrow-up-right"></i> Registrados</span><span>este mes</span></div></article>
             <article class="summary-card expense-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-down-arrow"></i></span><span class="summary-tag">GASTOS</span></div><p class="summary-label">Gastos del mes</p><h2 id="expenseTotal">Gs. 0</h2><div class="summary-foot"><span class="trend negative"><i class="bi bi-arrow-down-right"></i> Registrados</span><span>este mes</span></div></article>
-            <article class="summary-card profit-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-wallet2"></i></span><span class="summary-tag">BENEFICIO</span></div><p class="summary-label">Resultado del mes</p><h2 id="profitTotal">Gs. 0</h2><div class="summary-foot"><span class="trend positive" id="profitStatus"><i class="bi bi-check-circle"></i> Positivo</span><span>ingresos − gastos</span></div></article>
+            <article class="summary-card profit-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-wallet2"></i></span><span class="summary-tag">BALANCE</span></div><p class="summary-label">Balance general del mes</p><h2 id="profitTotal">Gs. 0</h2><div class="summary-foot"><span class="trend positive" id="profitStatus"><i class="bi bi-check-circle"></i> Positivo</span><span>movimientos generales</span></div></article>
             <article class="summary-card pending-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-clock-history"></i></span><span class="summary-tag">PENDIENTE</span></div><p class="summary-label">Notas pendientes</p><h2 id="pendingTotal">Gs. 0</h2><div class="summary-foot"><span class="pending-note"><i class="bi bi-info-circle"></i> Por cobrar o pagar</span></div></article>
           </div>
 
@@ -3466,11 +3496,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 
         <!-- MOVIMIENTOS -->
         <section class="page-view" id="page-movimientos" data-page="movimientos">
-          <div class="page-heading"><div><p class="eyebrow">CONTROL FINANCIERO</p><h1><i class="bi bi-arrow-left-right heading-page-icon"></i> Movimientos</h1><p class="page-subtitle">Historial general sin sucursal. Los nuevos gastos se registran en Gestión operativa.</p></div><div class="heading-actions"><button class="btn btn-income" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo ingreso</button><button class="btn btn-expense" type="button" data-open-movement="expense"><i class="bi bi-plus-lg"></i> Nuevo gasto</button></div></div>
+          <div class="page-heading"><div><p class="eyebrow">CONTROL FINANCIERO</p><h1><i class="bi bi-arrow-left-right heading-page-icon"></i> Movimientos</h1><p class="page-subtitle">Consultá los movimientos generales. Para registrar gastos por sucursal, usá Nuevo gasto.</p></div><div class="heading-actions"><button class="btn btn-income" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo ingreso</button><button class="btn btn-expense" type="button" data-open-movement="expense"><i class="bi bi-plus-lg"></i> Nuevo gasto</button></div></div>
 
           <div class="summary-grid three-cards"><article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="summary-tag">TOTAL INGRESOS</span></div><p class="summary-label">Ingresos del período</p><h2 id="movementIncomeTotal">Gs. 0</h2></article><article class="summary-card expense-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-down-arrow"></i></span><span class="summary-tag">TOTAL GASTOS</span></div><p class="summary-label">Gastos del período</p><h2 id="movementExpenseTotal">Gs. 0</h2></article><article class="summary-card profit-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-calculator"></i></span><span class="summary-tag">DIFERENCIA</span></div><p class="summary-label">Balance del período</p><h2 id="movementBalanceTotal">Gs. 0</h2></article></div>
           <section class="panel table-panel"><div class="filter-bar"><div class="search-field"><i class="bi bi-search"></i><input type="search" id="movementSearch" placeholder="Buscar por descripción..." aria-label="Buscar movimientos"></div><select id="movementTypeFilter" class="form-select filter-select" aria-label="Filtrar por tipo"><option value="all">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option></select><select id="movementCategoryFilter" class="form-select filter-select" aria-label="Filtrar por categoría"><option value="all">Todas las categorías</option></select><div class="date-range"><i class="bi bi-calendar3"></i><label class="date-field"><span>Desde</span><input type="date" id="movementStartDate" lang="es-PY" aria-label="Fecha desde"></label><label class="date-field"><span>Hasta</span><input type="date" id="movementEndDate" lang="es-PY" aria-label="Fecha hasta"></label></div><button class="btn btn-bakery btn-filter" type="button" id="clearMovementFilters"><i class="bi bi-arrow-counterclockwise"></i><span>Limpiar</span></button></div>
-            <div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>CATEGORÍA</th><th>TIPO</th><th>MÉTODO</th><th class="text-end">IMPORTE</th><th class="text-center">ACCIONES</th></tr></thead><tbody id="movementsTableBody"></tbody></table></div><div class="table-bottom"><span id="movementResultCount">Mostrando 0 registros</span><div class="table-bottom-actions"><button class="btn btn-light btn-sm" type="button" id="exportMovements"><i class="bi bi-download"></i> Exportar CSV</button></div></div><div class="empty-state d-none" id="movementsEmpty"><i class="bi bi-inbox"></i><strong>No se encontraron movimientos</strong><span>Probá cambiar los filtros o registrá un movimiento nuevo.</span></div>
+            <div class="ms-periods" id="msMovementPeriods" aria-label="Filtros rápidos de fecha"><span>Período:</span><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="today" aria-pressed="false">Hoy</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="week" aria-pressed="false">Últimos 7 días</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="month" aria-pressed="false">Este mes</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="all" aria-pressed="true">Todo</button></div><div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>CATEGORÍA</th><th>TIPO</th><th>MÉTODO</th><th class="text-end">IMPORTE</th><th class="text-center">ACCIONES</th></tr></thead><tbody id="movementsTableBody"></tbody></table></div><div class="table-bottom"><span id="movementResultCount">Mostrando 0 registros</span><div class="table-bottom-actions"><button class="btn btn-light btn-sm" type="button" id="exportMovements"><i class="bi bi-download"></i> Exportar CSV</button></div></div><div class="empty-state d-none" id="movementsEmpty"><i class="bi bi-inbox"></i><strong>No se encontraron movimientos</strong><span>Probá cambiar los filtros o registrá un movimiento nuevo.</span></div>
           </section>
         </section>
 
@@ -5050,6 +5080,9 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const steps=readinessOwnerSteps(state,u.businessConfig?.modules);
     const percent=Math.round(100*steps.filter(s=>s.done).length/steps.length);
     setText('#readinessOnboardingPercent',percent+'%');
+    const details=$('#msOnboardingDetails');
+    setText('#msOnboardingHint',percent===100?'Configuración completada':steps.filter(s=>s.done).length+' de '+steps.length+' pasos completados');
+    if(percent===100&&details?.dataset.completed!=='true'){details.open=false;details.dataset.completed='true';}else if(percent!==100&&details){delete details.dataset.completed;}
     $('#readinessOnboardingProgress').value=percent;
     const root=$('#readinessOnboardingSteps');root.replaceChildren();
     for(const step of steps){
@@ -5199,8 +5232,62 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     try{localStorage.setItem(scope.key,JSON.stringify({favorites,indicators}));$('#msFavoriteOptions').hidden=true;msEditingScope=null;msRenderDashboardExtras(monthFilter.value||monthISO());setText('#msFavoriteStatus','Preferencias guardadas en este dispositivo.');}catch(_){setText('#msFavoriteStatus','No se pudieron guardar las preferencias.');}
   });
   window.addEventListener('panaderia:authenticated',()=>{msEditingScope=null;$('#msFavoriteOptions').hidden=true;setText('#msFavoriteStatus','');});
+  // BEGIN CLIENT_DAILY_HELPERS
+  function msClientTaskDefinitions(user,keys){
+    if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true||!['admin','supervisor','employee'].includes(user.role))return [];
+    const enabled=new Set(Array.isArray(keys)?keys:[]),p=user.permissions||{},owner=user.role==='admin';
+    const can=(...names)=>owner||names.some(key=>p[key]===true);
+    const tasks=[];
+    if(enabled.has('movements')&&can('cash.manage'))tasks.push(['income','Registrar ingreso','Movimiento general','plus-circle']);
+    if(enabled.has('cash')&&can('cash.manage'))tasks.push(['expense','Registrar gasto','Por sucursal','dash-circle']);
+    if(enabled.has('invoices')&&can('sales.create'))tasks.push(['note','Nueva nota','Comprobante interno','receipt']);
+    if(enabled.has('sales')&&can('sales.view','sales.create'))tasks.push(['sales','Ventas','Consultar o registrar','cart']);
+    if(enabled.has('inventory')&&can('inventory.view','inventory.manage'))tasks.push(['inventory','Inventario','Consultar existencias','boxes']);
+    if(enabled.has('receivables')&&can('receivables.view','receivables.manage'))tasks.push(['receivables','Cuentas por cobrar','Consultar deudas y pagos','wallet2']);
+    if(enabled.has('reports')&&can('reports.view','reports.export'))tasks.push(['reports','Informes','Resultados por sucursal','bar-chart']);
+    if(enabled.has('employees')&&owner)tasks.push(['employees','Empleados','Personal y pagos','people']);
+    return tasks;
+  }
+  function msMovementPeriodRange(period,today){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(String(today)))return ['',''];
+    if(period==='today')return [today,today];
+    if(period==='month')return [today.slice(0,7)+'-01',today];
+    if(period==='week'){const start=new Date(today+'T12:00:00Z');start.setUTCDate(start.getUTCDate()-6);return [start.toISOString().slice(0,10),today];}
+    return ['',''];
+  }
+  // END CLIENT_DAILY_HELPERS
+  function msRenderClientDaily(){
+    const root=$('#msClientDaily'),list=$('#msClientDailyActions');if(!root||!list)return;
+    const user=window.PanaderiaAuth?.user;
+    const visible=!!(cloudReady&&user&&user.isPlatformAdmin!==true&&user.is_platform_admin!==true);
+    root.hidden=!visible;list.replaceChildren();if(!visible)return;
+    const tasks=msClientTaskDefinitions(user,licensedModuleKeys(user));
+    for(const [key,label,description,icon] of tasks){
+      const button=document.createElement('button'),symbol=document.createElement('i'),copy=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small');
+      button.type='button';button.className='ms-daily-action';symbol.className='bi bi-'+icon;symbol.setAttribute('aria-hidden','true');title.textContent=label;hint.textContent=description;copy.append(title,hint);button.append(symbol,copy);
+      button.addEventListener('click',()=>{
+        const current=window.PanaderiaAuth?.user;
+        if(!cloudReady||!msClientTaskDefinitions(current,licensedModuleKeys(current)).some(item=>item[0]===key))return;
+        if(key==='income'||key==='expense'){openMovementModal(key);return;}
+        if(key==='note'){pageNavigate('notas');openInvoiceModal('','issued');return;}
+        if(key==='employees'){pageNavigate('empleados');return;}
+        pageNavigate('modulos');openLicensedModule(key);
+      });
+      list.append(button);
+    }
+    $('#msClientDailyEmpty').hidden=tasks.length>0;
+  }
+  $('#msClientDailyHelp')?.addEventListener('click',()=>$('#mattsystemGuideButton')?.click());
+  $('#msMovementPeriods')?.addEventListener('click',event=>{
+    const button=event.target.closest('[data-ms-period]');if(!button)return;
+    const [start,end]=msMovementPeriodRange(button.dataset.msPeriod,todayISO());
+    $('#movementStartDate').value=start;$('#movementEndDate').value=end;
+    renderMovements();
+  });
+
   function renderDashboard() {
     readinessRenderBusiness();
+    try{msRenderClientDaily();}catch(error){console.warn('No se pudieron preparar los accesos cotidianos:',error);}
     updateGreeting();
     const monthKey = monthFilter.value || monthISO();
     const monthMovements = getMonthMovements(monthKey);
@@ -5315,6 +5402,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     setText('#movementBalanceTotal', money(income - expense));
     setText('#movementResultCount', `Mostrando ${rows.length} de ${state.movements.length} registros`);
     $('#movementsEmpty').classList.toggle('d-none', rows.length > 0);
+    document.querySelectorAll('#msMovementPeriods [data-ms-period]').forEach(button=>{const [start,end]=msMovementPeriodRange(button.dataset.msPeriod,todayISO());button.setAttribute('aria-pressed',String(start===from&&end===to));});
   }
 
   function openBranchExpenseForm(item=null) {

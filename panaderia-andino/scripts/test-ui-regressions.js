@@ -646,3 +646,36 @@ test('Matt AI separates the administrator account chat from the advanced control
   assert.match(html,/src="\/matt-ai-admin\.js\?v=66"/);
   assert.match(html,/id="maiGlobal"/);assert.match(html,/id="maiFreeToggle"/);assert.match(html,/id="maiCost"/);
 });
+
+
+test('Accesos cotidianos respetan licencia, rol y permisos; períodos cruzan meses sin errores',()=>{
+  const ctx=vm.createContext({});
+  vm.runInContext(sourceBetween(html,'  // BEGIN CLIENT_DAILY_HELPERS','  // END CLIENT_DAILY_HELPERS')+'\nthis.tasks=msClientTaskDefinitions;this.period=msMovementPeriodRange;',ctx);
+  const keys=['movements','cash','invoices','sales','inventory','receivables','reports','employees'];
+  const list=(user,modules=keys)=>Array.from(ctx.tasks(user,modules),x=>x[0]);
+  assert.deepEqual(list({role:'admin'}),['income','expense','note','sales','inventory','receivables','reports','employees']);
+  assert.deepEqual(list({role:'admin'},['invoices']),['note']);
+  assert.deepEqual(list({role:'employee',permissions:{'cash.view':true,'sales.view':true,'inventory.view':true}}),['sales','inventory']);
+  assert.deepEqual(list({role:'employee',permissions:{'cash.manage':true,'sales.create':true}}),['income','expense','note','sales']);
+  assert.deepEqual(list({role:'supervisor',permissions:{'reports.view':true}}),['reports']);
+  assert.deepEqual(list({role:'admin',isPlatformAdmin:true}),[]);
+  assert.deepEqual(list(null),[]);
+  assert.deepEqual(Array.from(ctx.period('today','2026-12-05')),['2026-12-05','2026-12-05']);
+  assert.deepEqual(Array.from(ctx.period('week','2026-12-05')),['2026-11-29','2026-12-05']);
+  assert.deepEqual(Array.from(ctx.period('month','2026-12-05')),['2026-12-01','2026-12-05']);
+  assert.deepEqual(Array.from(ctx.period('all','2026-12-05')),['','']);
+});
+test('Buscador acepta sinónimos y búsquedas de varias palabras, sin alterar los permisos',()=>{
+  const guide=fs.readFileSync(path.join(root,'quick-guide.js'),'utf8');
+  const code=sourceBetween(guide,'const norm=','const key=')+'\nthis.matches=matchesSearch;this.visible=visible;';
+  const ctx=vm.createContext({document:{body:{}},getComputedStyle:n=>({display:n.hidden?'none':'block',visibility:'visible'})});
+  vm.runInContext(code,ctx);
+  assert.equal(ctx.matches('Movimientos','movimientos','registrar gasto'),true);
+  assert.equal(ctx.matches('Gestión operativa','modulos','fiado'),true);
+  assert.equal(ctx.matches('Notas','notas','inventario'),false);
+  const node=(classes=[],hidden=false,parentElement=ctx.document.body)=>({classList:{contains:c=>classes.includes(c)},hidden,parentElement,getAttribute:()=>null});
+  const group=node(),collapsed=node(['admin-nav-group__items'],true,group),link=node([],false,collapsed);
+  assert.equal(ctx.visible(link),true);
+  link.hidden=true;assert.equal(ctx.visible(link),false);link.hidden=false;
+  group.hidden=true;assert.equal(ctx.visible(link),false);
+});
