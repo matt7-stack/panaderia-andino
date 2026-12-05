@@ -49,6 +49,13 @@ function load(options = {}) {
       const comparesSnapshot=text.includes('AND password_hash=')&&text.includes('AND COALESCE(session_version,0)=');
       return options.passwordChanged&&comparesSnapshot?[]:[{...user,session_version:1}];
     }
+    if (text.includes('auth.other_sessions_revoked') && text.includes('UPDATE app_users SET session_version')) {
+      assert.match(text,/WHERE id=\? AND active=TRUE AND password_setup_pending=FALSE/);
+      assert.match(text,/AND password_hash=\? AND COALESCE\(session_version,0\)=\?/);
+      assert.equal(query.values[0],USER_ID);
+      assert.equal(query.values[2],0);
+      return options.passwordChanged?[]:[{id:USER_ID,session_version:1}];
+    }
     if (text.includes('app_platform_maintenance')) return [{active:false}];
     if (text.includes('AS allowed') && text.includes('app_device_registrations')) {
       // Fixture reflects deployed RLS: a tenant may read, but may not lock a license FOR UPDATE.
@@ -118,6 +125,35 @@ async function request(instance, route, method='GET', input={}, extra={}) {
 }
 const cases=[];
 function test(name,run){cases.push({name,run});}
+test('closing other sessions requires current credentials and rotates only the authenticated account',async()=>{
+  for(const user of [{role:'admin'},{role:'supervisor'},{role:'employee'},{role:'admin',is_platform_admin:true,business_id:null}]){
+    const app=load({deviceLimit:null,user});
+    const res=await request(app,'/api/auth/revoke-other-sessions','POST',{currentPassword:TEST_PASSWORD,userId:EMPLOYEE_ID});
+    assert.equal(res.statusCode,200);assert.equal(res.body.ok,true);
+    const cookie=String(res.headers['Set-Cookie']).match(/pa_session=([^;]+)/)[1];
+    const claims=JSON.parse(Buffer.from(decodeURIComponent(cookie).split('.')[0],'base64url').toString('utf8'));
+    assert.equal(claims.sub,USER_ID);assert.equal(claims.sv,1);
+    assert(app.queries.some(q=>q.includes('auth.other_sessions_revoked')));
+  }
+});
+test('closing other sessions rejects cross-origin requests, missing sessions and wrong passwords',async()=>{
+  for(const [method,input,headers,status] of [
+    ['GET',{}, {},405],
+    ['POST',{currentPassword:TEST_PASSWORD},{origin:'https://untrusted.example'},403],
+    ['POST',{currentPassword:TEST_PASSWORD},{cookie:''},401],
+    ['POST',{}, {},400],
+    ['POST',{currentPassword:'wrong-password'}, {},403]
+  ]){
+    const app=load({deviceLimit:null});const response=await request(app,'/api/auth/revoke-other-sessions',method,input,headers);
+    assert.equal(response.statusCode,status);
+    assert(!app.queries.some(q=>q.includes('auth.other_sessions_revoked')));
+  }
+});
+test('session revocation refuses a concurrently changed account and does not issue a new cookie',async()=>{
+  const app=load({deviceLimit:null,passwordChanged:true});
+  const response=await request(app,'/api/auth/revoke-other-sessions','POST',{currentPassword:TEST_PASSWORD});
+  assert.equal(response.statusCode,409);assert.equal(response.headers['Set-Cookie'],undefined);
+});
 test('logout clears the cookie while the database is unavailable',async()=>{
   const app=load({offline:true}); const response=await request(app,'/api/auth/logout','POST');
   assert.equal(response.statusCode,200); assert.match(response.headers['Set-Cookie'].join(';'),/Max-Age=0/); assert.equal(app.queries.length,0);
