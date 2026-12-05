@@ -398,7 +398,7 @@ module.exports = async function handler(req, res) {
   }
   const routeParam = req.query && req.query.path;
   const routeSegments = Array.isArray(routeParam) ? routeParam : (routeParam ? [routeParam] : []);
-  const path = routeSegments.length
+  let path = routeSegments.length
     ? '/api/' + routeSegments.map(segment => String(segment).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')
     : new URL(req.url, `https://${req.headers.host || 'localhost'}`).pathname;
   try {
@@ -453,6 +453,39 @@ module.exports = async function handler(req, res) {
         sql`SELECT whatsapp_phone,enabled FROM app_platform_settings WHERE setting_key='support' LIMIT 1`
       ]);
       return send(res,200,require('../lib/commercial-portal').publicCatalog(plans,modules,support[0]));
+    }
+
+
+    if(path==='/api/matt-ai'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      const sql=db(),assistant=require('../lib/matt-ai');
+      const admin=user.is_platform_admin===true;
+      const config=await sql`SELECT enabled FROM app_platform_settings WHERE setting_key='matt_ai' LIMIT 1`;
+      const globalEnabled=config[0]?.enabled===true;
+      if(requestMethod==='PUT'){
+        if(!admin)return send(res,403,{error:'Solo el administrador principal puede cambiar Matt AI.'});
+        const input=body(req);if(typeof input.enabled!=='boolean')return send(res,400,{error:'Indicá si el asistente debe estar habilitado.'});
+        const rows=await sql`WITH changed AS (INSERT INTO app_platform_settings(setting_key,enabled,display_name,updated_by,updated_at) VALUES('matt_ai',${input.enabled},'Matt AI',${user.id},NOW()) ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING enabled), audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${user.id},'assistant.global_status','platform_settings','matt_ai',jsonb_build_object('enabled',enabled) FROM changed RETURNING id) SELECT enabled FROM changed`;
+        return send(res,200,{enabled:rows[0]?.enabled===true});
+      }
+      const addon=admin?[]:await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${user.business_id} AND a.module_key='matt_ai' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`;
+      const capability=assistant.allowed(user,globalEnabled,addon.length>0);
+      if(requestMethod==='GET'){
+        let branches=[],summary=null;
+        if(capability.expense)branches=user.role==='admin'?await sql`SELECT id,name FROM app_branches WHERE business_id=${user.business_id} AND active ORDER BY is_main DESC,name`:await sql`SELECT b.id,b.name FROM app_branches b JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} WHERE b.business_id=${user.business_id} AND b.active AND a.can_view AND a.can_operate ORDER BY b.is_main DESC,b.name`;
+        if(admin&&globalEnabled){
+          const rows=await sql`SELECT (SELECT count(*)::int FROM businesses WHERE active) AS businesses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) AS licenses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30) AS expiring,(SELECT count(*)::int FROM app_business_backups) AS backups,(SELECT count(*)::int FROM app_business_addons WHERE module_key='matt_ai' AND contracted AND enabled AND status='active') AS assistant_businesses`;
+          summary=rows[0]||null;
+        }
+        return send(res,200,{...capability,globalEnabled,branches,summary,mode:'local_guided',externalEnabled:false,provider:'Vercel AI Gateway',model:'openai/gpt-5-nano',externalStatus:'pending_cost_verification'});
+      }
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      if(!capability.available)return send(res,403,{code:'MATT_AI_DISABLED',error:'Matt AI está suspendido o no está contratado en tu licencia.'});
+      const operation=assistant.operation(user,capability,body(req));
+      if(!operation)return send(res,400,{error:'Acción no disponible o sin confirmación válida.'});
+      // Reuse the original authenticated handlers: they re-check permissions,
+      // business scope, branch, licence quotas, idempotency and persistence.
+      path=operation.path;req.body=operation.body;
     }
 
     if (path === '/api/health/ready' && req.method === 'GET') {
