@@ -5331,7 +5331,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     // Prioridad de las cinco tareas cotidianas. Solo se muestran acciones habilitadas
     // por licencia y permisos; las demás siguen disponibles en sus módulos habituales.
     if(enabled.has('movements')&&can('cash.manage'))tasks.push(['income','Registrar ingreso','Movimiento general','plus-circle']);
-    if(enabled.has('cash')&&can('cash.manage'))tasks.push(['expense','Registrar gasto','Por sucursal','dash-circle']);
+    if(enabled.has('cash')&&can('cash.manage'))tasks.push(['expense','Registrar gasto','Movimiento general','dash-circle']);
     if(enabled.has('invoices')&&can('sales.create'))tasks.push(['note','Nueva nota','Comprobante interno','receipt']);
     if(enabled.has('inventory')&&can('inventory.view','inventory.manage'))tasks.push(['inventory','Inventario','Consultar existencias','boxes']);
     if(enabled.has('employees')&&owner)tasks.push(['employees','Empleados','Personal y pagos','people']);
