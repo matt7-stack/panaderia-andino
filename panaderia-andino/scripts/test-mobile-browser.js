@@ -384,7 +384,11 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert(geometry.date&&geometry.panel&&geometry.trigger&&!geometry.dateTitleOverlap&&geometry.overflow<=2,'Header geometry '+width+' '+JSON.stringify(geometry));
     await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     assert.equal(await page.evaluate(()=>document.activeElement.id),'accountMenuToggle');
-    await toggle.click();await page.locator('#outside').click();assert.equal(await panel.isVisible(),false);
+    await toggle.click();
+    // The taller menu may cover the fixture's content button on narrow screens.
+    // Click the visible date in the header, outside the menu, without forcing the click.
+    assert(await date.evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return !!hit&&el.contains(hit)&&!document.getElementById('accountMenu').contains(hit);}),'Outside-click target must actually be exposed outside the account menu');
+    await date.click();assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
     await toggle.click();await page.locator('#accountProfileButton').click();
     const dialog=page.locator('#accountDetailsDialog');
     assert.equal(await dialog.isVisible(),true);
