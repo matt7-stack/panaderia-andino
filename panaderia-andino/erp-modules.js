@@ -292,6 +292,23 @@
     if(module==='delivery')return renderDelivery(data);
     return '<p class="text-muted">Módulo no disponible.</p>';
   }
+  function applyExperience(content=$('#erpContent')){
+    if(!content)return;
+    const u=user(),level=u?.isPlatformAdmin||u?.is_platform_admin?'complete':document.body.dataset.msExperience||'complete';
+    const secondary=new Map([['Historial de pagos','simple'],['Mayores saldos pendientes','intermediate'],['Auditoría de cuentas por cobrar','intermediate'],['Historial de movimientos de entrega','simple'],['Sesiones de caja','simple']]);
+    for(const heading of content.querySelectorAll('article > h3')){
+      const threshold=secondary.get(heading.textContent.trim());if(!threshold)continue;
+      const target=heading.parentElement;let wrap=target.parentElement;
+      if(!wrap.classList.contains('ms-experience-details')){
+        wrap=document.createElement('details');wrap.className='ms-experience-details';
+        const summary=document.createElement('summary');summary.textContent=heading.textContent;wrap.appendChild(summary);target.before(wrap);wrap.appendChild(target);
+      }
+      const collapsed=level==='simple'||(level==='intermediate'&&threshold==='intermediate');
+      if(wrap.dataset.level!==level){wrap.open=!collapsed;wrap.dataset.level=level;}
+      wrap.classList.toggle('ms-experience-expanded',!collapsed);
+    }
+  }
+  window.addEventListener('mattsystem:experience-changed',()=>applyExperience());
   async function loadModule(module){
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
@@ -303,7 +320,7 @@
       if(['sales','purchases'].includes(module)&&canModule('customers')&&!cache.customers)jobs.push(api('customers').then(result=>{cache.customers=result;}));
       if(module==='purchases'&&canModule('suppliers')&&!cache.suppliers)jobs.push(api('suppliers').then(result=>{cache.suppliers=result;}));
       await Promise.all(jobs);
-      content.innerHTML=renderModule(module,cache[module]||{});
+      content.innerHTML=renderModule(module,cache[module]||{});applyExperience(content);
     }catch(error){content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>';}
   }
   async function activate(user){
