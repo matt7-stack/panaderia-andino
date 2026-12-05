@@ -86,6 +86,17 @@ function load(options = {}) {
     if (text.includes('SELECT id,name,email,role,active,permissions,created_at')) {
       return text.includes('WHERE id=') ? (options.targetMissing?[]:[{...employee,...options.target}]) : [];
     }
+    if (text.includes('app_platform_team_owner_command')) {
+      const [command,payload]=query.values;
+      if(options.teamForbidden)return [{result:{error:'forbidden'}}];
+      if(options.teamMissing)return [{result:{error:'not_found'}}];
+      assert.ok(['delete','reinvite'].includes(command));
+      const input=JSON.parse(payload);
+      assert.equal(input.memberId,EMPLOYEE_ID);
+      if(command==='reinvite')assert.match(input.invitationHash,/^[a-f0-9]{64}$/);
+      else assert.deepEqual(Object.keys(input),['memberId']);
+      return [{result:{member:{id:EMPLOYEE_ID,active:command!=='delete',passwordReady:false}}}];
+    }
     if (text.includes('app_manage_user_access_link')) return options.linkDenied?[]:[{kind:options.linkKind||'invitation',expires_at:'2030-01-02T00:00:00.000Z',revoked_count:1}];
     if (text.includes('app_redeem_user_access_link')) return options.linkDenied?[]:[{email:'employee@example.invalid'}];
     if (text.includes('SELECT id FROM businesses')) return [{id:BUSINESS_ID}];
@@ -153,6 +164,41 @@ test('session revocation refuses a concurrently changed account and does not iss
   const app=load({deviceLimit:null,passwordChanged:true});
   const response=await request(app,'/api/auth/revoke-other-sessions','POST',{currentPassword:TEST_PASSWORD});
   assert.equal(response.statusCode,409);assert.equal(response.headers['Set-Cookie'],undefined);
+});
+test('team offboarding requires an authenticated platform owner and a valid member ID',async()=>{
+  const route='/api/platform-team/owner';
+  const input={command:'delete',memberId:EMPLOYEE_ID};
+  for(const [options,body,headers,status] of [
+    [{deviceLimit:null},input,{},403],
+    [{user:{is_platform_admin:true,business_id:null}},input,{cookie:''},401],
+    [{user:{is_platform_admin:true,business_id:null}},input,{origin:'https://untrusted.example'},403],
+    [{user:{is_platform_admin:true,business_id:null}},{command:'delete',memberId:'invalid'}, {},400]
+  ]){
+    const app=load(options);const result=await request(app,route,'POST',body,headers);
+    assert.equal(result.statusCode,status);
+    assert(!app.queries.some(q=>q.includes('app_platform_team_owner_command')));
+  }
+  const owner={is_platform_admin:true,business_id:null};
+  for(const [options,status] of [[{},200],[{teamForbidden:true},403],[{teamMissing:true},404]]){
+    const app=load({user:owner,...options});
+    const result=await request(app,route,'POST',input);
+    assert.equal(result.statusCode,status);
+    assert(app.queries.some(q=>q.includes('app_platform_team_owner_command')));
+  }
+  const member=load();
+  const denied=await request(member,'/api/platform-team/member','POST',input);
+  assert.equal(denied.statusCode,400);
+  assert(!member.queries.some(q=>q.includes('app_platform_team_owner_command')));
+});
+test('team recovery returns a private invitation without exposing stored credentials',async()=>{
+  const app=load({user:{is_platform_admin:true,business_id:null}});
+  const result=await request(app,'/api/platform-team/owner','POST',{command:'reinvite',memberId:EMPLOYEE_ID});
+  assert.equal(result.statusCode,200);
+  assert.match(result.body.invitationPath,/^\/equipo\.html#invite=[A-Za-z0-9_-]{43}$/);
+  const token=result.body.invitationPath.split('=')[1];
+  const i=app.queries.findIndex(q=>q.includes('app_platform_team_owner_command'));
+  assert.equal(JSON.parse(app.queryValues[i][1]).invitationHash,crypto.createHash('sha256').update(token).digest('hex'));
+  assert(!JSON.stringify(result.body).includes('passwordHash'));
 });
 test('logout clears the cookie while the database is unavailable',async()=>{
   const app=load({offline:true}); const response=await request(app,'/api/auth/logout','POST');
