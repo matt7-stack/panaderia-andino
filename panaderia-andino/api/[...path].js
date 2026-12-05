@@ -498,6 +498,96 @@ module.exports = async function handler(req, res) {
       }
     }
 
+
+    // Team identities use a distinct opaque cookie; they never receive pa_session
+    // and never become app_users or platform administrators.
+    if(path==='/api/platform-team/owner'||path==='/api/platform-team/member'){
+      if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const input=requestMethod==='GET'?{}:body(req);
+      if(!input||typeof input!=='object'||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),'utf8')>14000)return send(res,400,{error:'Datos inválidos.'});
+      const cmd=requestMethod==='GET'?'list':String(input.command||'');
+      const digest=token=>crypto.createHash('sha256').update(token).digest('hex');
+      const tokenValid=token=>typeof token==='string'&&/^[A-Za-z0-9_-]{43}$/.test(token);
+      const uuid=id=>typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+      const cleanPermissions=p=>{
+        if(!p||typeof p!=='object'||Array.isArray(p))return null;
+        const out={};
+        for(const key of Object.keys(p)){
+          if(!['businesses','users','licenses','prices','commercial','support','technical'].includes(key)||!['none','read','request'].includes(p[key]))return null;
+          out[key]=p[key];
+        }
+        return out;
+      };
+      const response=(value,headers={})=>{
+        if(!value||typeof value!=='object')return send(res,503,{error:'Equipo de trabajo no disponible.'});
+        const errors={forbidden:[403,'No tenés permiso para esta operación.'],unauthenticated:[401,'Iniciá sesión en el equipo.'],invalid_credentials:[401,'Correo o contraseña incorrectos.'],rate_limited:[429,'Demasiados intentos. Volvé a intentar más tarde.'],invalid_link:[400,'El enlace venció o ya fue utilizado.'],invalid_input:[400,'Revisá los datos ingresados.'],email_in_use:[409,'Este correo ya está registrado.'],not_found:[404,'No se encontró el registro.'],conflict:[409,'El registro ya cambió. Actualizá la lista.'],expired:[409,'La solicitud venció.'],revoked:[409,'El acceso o permiso fue revocado.'],too_many_pending:[409,'Hay demasiadas solicitudes pendientes.'],unsupported:[400,'Operación no disponible.']};
+        if(value.error){const [status,error]=errors[value.error]||[400,'No se pudo completar la operación.'];return send(res,status,{error,code:value.error});}
+        // Never pass the login-candidate result into this response.
+        return send(res,200,value,headers);
+      };
+      if(path.endsWith('/owner')){
+        const owner=await authenticated(req,res,true);
+        if(!owner)return;
+        if(!['list','invite','update','reinvite','suspend','reactivate','decide','mark_applied'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+        let payload={},invitation=null;
+        if(['invite','update'].includes(cmd)){
+          const permissions=cleanPermissions(input.permissions);
+          if(!permissions||!['administrator','commercial','support','technical'].includes(input.role))return send(res,400,{error:'Rol o permisos inválidos.'});
+          payload={role:input.role,permissions};
+          if(cmd==='invite'){
+            const name=String(input.name||'').trim(),email=String(input.email||'').trim().toLowerCase();
+            if(name.length<1||name.length>100||!validEmail(email))return send(res,400,{error:'Completá nombre y correo válidos.'});
+            invitation=crypto.randomBytes(32).toString('base64url');
+            Object.assign(payload,{name,email,invitationHash:digest(invitation)});
+          }
+        }
+        if(['update','reinvite','suspend','reactivate'].includes(cmd)){
+          if(!uuid(input.memberId))return send(res,400,{error:'Integrante inválido.'});
+          payload.memberId=input.memberId;
+          if(cmd==='reinvite'){invitation=crypto.randomBytes(32).toString('base64url');payload.invitationHash=digest(invitation);}
+        }
+        if(['decide','mark_applied'].includes(cmd)){
+          if(!uuid(input.requestId)||cmd==='decide'&&!['authorized','rejected'].includes(input.decision))return send(res,400,{error:'Solicitud inválida.'});
+          payload={requestId:input.requestId,decision:input.decision,note:String(input.note||'').slice(0,1000)};
+        }
+        const rows=await db()`SELECT public.app_platform_team_owner_command(${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
+        const value=rows[0]?.result;
+        if(invitation&&value&&!value.error){value.invitationPath='/equipo.html#invite='+invitation;}
+        return response(value);
+      }
+      if(!['list','read','submit','login','activate','logout'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+      // Only a signed, non-admin bootstrap context can call member RPCs.
+      setRequestContext({bootstrapMode:true,isPlatformAdmin:false,userId:'',businessId:'',loginEmail:''});
+      const setSession=token=>({'Set-Cookie':'ms_team_session='+token+'; Path=/api/platform-team; HttpOnly; Secure; SameSite=Strict; Max-Age=43200'});
+      const clearSession={'Set-Cookie':'ms_team_session=; Path=/api/platform-team; HttpOnly; Secure; SameSite=Strict; Max-Age=0'};
+      if(cmd==='activate'||cmd==='login'){
+        const password=input.password;
+        if(!validPassword(password))return send(res,400,{error:'La contraseña debe tener de 12 a 200 caracteres.'});
+        const token=crypto.randomBytes(32).toString('base64url');
+        if(cmd==='activate'){
+          if(!tokenValid(input.token))return send(res,400,{error:'Enlace inválido.'});
+          const passwordHash=await hashPassword(password);
+          const rows=await db()`SELECT public.app_platform_team_activate(${digest(input.token)},${digest(token)},${passwordHash}) AS result`;
+          return response(rows[0]?.result,setSession(token));
+        }
+        const email=String(input.email||'').trim().toLowerCase();
+        if(!validEmail(email))return send(res,400,{error:'Correo inválido.'});
+        setRequestContext({loginEmail:email});
+        const candidates=await db()`SELECT public.app_platform_team_login_candidate(${email}) AS result`;
+        const candidate=candidates[0]?.result;
+        if(candidate?.error==='rate_limited')return response(candidate);
+        if(!candidate?.passwordHash||!(await verifyPassword(password,candidate.passwordHash)))return response({error:'invalid_credentials'});
+        const rows=await db()`SELECT public.app_platform_team_login_finish(${email},${Number(candidate.revision)}::integer,${candidate.passwordHash},${digest(token)}) AS result`;
+        return response(rows[0]?.result,setSession(token));
+      }
+      const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ms_team_session='))?.slice('ms_team_session='.length);
+      if(!tokenValid(token))return send(res,401,{error:'Iniciá sesión en el equipo.'},clearSession);
+      const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:{};
+      const rows=await db()`SELECT public.app_platform_team_member_command(${digest(token)},${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
+      return response(rows[0]?.result,cmd==='logout'?clearSession:{});
+    }
+
     if (path === '/api/public/commercial-catalog') {
       if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
       // Fixed signed, read-only platform projection. No caller-defined identifiers,
