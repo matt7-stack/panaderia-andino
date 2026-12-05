@@ -3509,10 +3509,10 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           <div id="releaseNotesList" class="d-grid gap-3"><div class="panel p-3">Cargando novedades…</div></div>
         </section>
         <section class="page-view" id="page-admin-version-published" data-page="admin-version-published">
-          <div class="page-heading"><div><p class="eyebrow">ACTUALIZACIONES DEL SISTEMA</p><h1><i class="bi bi-cloud-check heading-page-icon"></i> Versión publicada</h1><p class="page-subtitle">Consultá y publicá versiones comerciales.</p></div><button class="btn btn-outline-bakery" type="button" id="refreshVersionCenter"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
+          <div class="page-heading"><div><p class="eyebrow">ACTUALIZACIONES DEL SISTEMA</p><h1><i class="bi bi-cloud-check heading-page-icon"></i> Versión publicada</h1><p class="page-subtitle">Consultá y publicá versiones comerciales. Las publicaciones reales se sincronizan automáticamente.</p></div><button class="btn btn-outline-bakery" type="button" id="refreshVersionCenter"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
           <article class="panel settings-card" id="adminVersionCenter">
             <section id="versionLiveDeployments" class="border rounded-3 p-3 mb-3" aria-label="Estado de las versiones">
-              <div class="row g-3"><div class="col-md-6"><strong>Producción activa</strong><div id="versionActiveDeployment" class="small mt-1" aria-live="polite">Consultando…</div></div><div class="col-md-6"><strong>Última versión comercial publicada</strong><div id="versionLatestCommercial" class="small mt-1" aria-live="polite">Consultando…</div></div></div>
+              <div class="row g-3"><div class="col-md-6"><strong>Producción activa</strong><div id="versionActiveDeployment" class="small mt-1" aria-live="polite">Consultando…</div></div><div class="col-md-6"><strong>Última versión comercial publicada</strong><div id="versionLatestCommercial" class="small mt-1" aria-live="polite">Consultando…</div></div></div><small id="versionSyncStatus" class="text-muted d-block mt-2">Actualización automática cada minuto mientras esta pantalla está abierta.</small>
             </section>
             <form id="releaseCreateForm" class="border rounded-3 p-3 mb-3">
               <h3 class="h6 mb-2">Nueva versión comercial</h3>
@@ -7189,20 +7189,28 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       throw error;
     }
   }
-  async function loadVersionDeployments(){
+  let versionDeploymentLoad=null;
+  function loadVersionDeployments(){
+    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return Promise.resolve();
+    if(versionDeploymentLoad)return versionDeploymentLoad;
+    versionDeploymentLoad=readVersionDeployments().finally(()=>{versionDeploymentLoad=null;});
+    return versionDeploymentLoad;
+  }
+  async function readVersionDeployments(){
     const active=$('#versionActiveDeployment'),running=$('#versionRunningDeployment'),history=$('#versionDeploymentHistory');
     if(!active||!running||!history||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
     const buildDate=value=>{const d=new Date(value||'');return Number.isFinite(d.getTime())?d.toLocaleString('es-PY',{timeZone:'America/Asuncion'}):'Fecha no disponible';};
     const shortCommit=value=>String(value||'').slice(0,12)||'Sin identificador';
     const detail=d=>escapeHTML(shortCommit(d?.commit))+' · '+escapeHTML(d?.branch||'Rama no informada');
-    active.textContent='Consultando…';running.textContent='Consultando…';history.textContent='Consultando historial…';
+    const sync=$('#versionSyncStatus');
     try{
       const data=await window.PanaderiaAuth.api('/api/admin/version-deployments');
       const current=data.running||{};
       running.innerHTML='<div class="fw-semibold">'+escapeHTML(({production:'Producción',preview:'Preview',development:'Desarrollo'})[current.environment]||'Entorno no informado')+'</div><div style="overflow-wrap:anywhere">'+detail(current)+'</div>';
       if(data.activeVerified===true&&data.active){
-        active.innerHTML='<div class="fw-semibold text-success">Activa y verificada</div><div>'+escapeHTML(shortCommit(data.active.commit))+' · '+escapeHTML(buildDate(data.active.createdAt))+'</div>';
+        active.innerHTML='<div class="fw-semibold text-success">Activa y verificada</div><div style="overflow-wrap:anywhere">'+escapeHTML(data.active.message||'Publicación técnica')+'</div><small>'+escapeHTML(shortCommit(data.active.commit))+' · '+escapeHTML(buildDate(data.active.createdAt))+'</small>';
       }else active.textContent=data.configured?'No se pudo verificar el dominio activo.':'Vercel no está conectado; no se puede verificar producción.';
+      if(sync)sync.textContent=(data.activeVerified===true?'Producción verificada: ':'Última consulta (sin verificar producción): ')+buildDate(new Date())+' · Actualización automática cada minuto.';
       const rows=Array.isArray(data.history)?data.history:[];
       if(!rows.length){history.textContent=data.historyAvailable?'No hay despliegues de producción registrados.':'Historial de Vercel no disponible.';return;}
       history.innerHTML='<table class="table table-sm align-middle"><thead><tr><th>Publicación</th><th>Estado</th><th>Fecha</th></tr></thead><tbody>'+rows.map(d=>{
@@ -7210,9 +7218,16 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         const label=verified?'Activa':(({READY:'Lista, no confirmada activa',ERROR:'Fallida',BUILDING:'Compilando',QUEUED:'En cola',CANCELED:'Cancelada',INITIALIZING:'Iniciando'})[d.readyState]||'Estado desconocido');
         return '<tr><td style="overflow-wrap:anywhere"><strong>'+escapeHTML(d.message||'Publicación técnica')+'</strong><small class="d-block text-muted">'+detail(d)+'</small></td><td>'+escapeHTML(label)+'</td><td>'+escapeHTML(buildDate(d.createdAt))+'</td></tr>';
       }).join('')+'</tbody></table>';
-    }catch(_){active.textContent='No se pudo verificar producción.';running.textContent='No disponible.';history.textContent='No se pudo cargar el historial. Usá Actualizar para reintentar.';}
+    }catch(_){active.textContent='No se pudo verificar producción.';running.textContent='No disponible.';history.textContent='No se pudo cargar el historial. Usá Actualizar para reintentar.';if(sync)sync.textContent='Sin conexión para verificar producción. Se reintentará mientras esta pantalla esté abierta.';}
   }
-  async function loadAdminVersionCenter(){
+  let versionCenterLoad=null;
+  function loadAdminVersionCenter(){
+    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return Promise.resolve();
+    if(versionCenterLoad)return versionCenterLoad;
+    versionCenterLoad=readAdminVersionCenter().finally(()=>{versionCenterLoad=null;});
+    return versionCenterLoad;
+  }
+  async function readAdminVersionCenter(){
     if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
     void loadVersionDeployments();
     const releaseRoot=$('#releaseRegistryList'),assignmentRoot=$('#versionAssignmentsList'),upgradeRoot=$('#permanentUpgradeList');
@@ -7224,7 +7239,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       ]);
       const releases=releaseData.releases||[],businesses=businessData.businesses||[],requests=upgradeData.requests||[];
       const latestCommercial=$('#versionLatestCommercial'),published=releases.find(r=>r.status==='published');
-      if(latestCommercial)latestCommercial.textContent=published?'v'+published.version+' · '+(published.delivery_ready===true?'Paquete disponible':'Paquete no instalable'):'Sin versiones publicadas';
+      if(latestCommercial)latestCommercial.textContent=published?'v'+published.version+' · '+(published.delivery_ready===true?'Paquete disponible':'Paquete no instalable')+' · '+Number(published.installed_businesses||0)+' instalados / '+Number(published.pending_businesses||0)+' pendientes':'Sin versiones publicadas';
       window.__mattsystemReleaseCache=releases;window.__mattsystemVersionBusinesses=businesses;
       if(releaseRoot)releaseRoot.innerHTML=releases.map(r=>{
         const status=r.delivery_ready?'Paquete listo':(r.runtime_compatible?'Falta paquete':'Falta runtime compatible');
@@ -7247,6 +7262,19 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     }
   }
   $('#refreshVersionCenter')?.addEventListener('click',()=>loadAdminVersionCenter());
+  // Consultas de solo lectura: no crear versiones comerciales, modificar precios ni autorizar mejoras por un despliegue técnico.
+  let lastVersionAutoRefresh=0;
+  function refreshVisibleVersionCenter(){
+    if(selectedPage!=='admin-version-published'||document.hidden||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+    if(Date.now()-lastVersionAutoRefresh<60000)return;
+    lastVersionAutoRefresh=Date.now();
+    // No reemplazar los selectores de asignación mientras el administrador está trabajando con ellos.
+    if($('#versionCommercialDetails')?.open){void loadVersionDeployments();return;}
+    void loadAdminVersionCenter();
+  }
+  window.setInterval(refreshVisibleVersionCenter,60000);
+  window.addEventListener('focus',refreshVisibleVersionCenter);
+  document.addEventListener('visibilitychange',refreshVisibleVersionCenter);
   $('#releaseRegistryList')?.addEventListener('click',async event=>{
     const button=event.target.closest('[data-publish-release]');if(!button)return;
     if(!confirm('Al publicar esta versión, todos los negocios con licencia mensual recibirán la actualización automáticamente. ¿Publicar?'))return;
