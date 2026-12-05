@@ -5325,7 +5325,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   });
   window.addEventListener('panaderia:authenticated',()=>{msEditingScope=null;$('#msFavoriteOptions').hidden=true;setText('#msFavoriteStatus','');});
   // BEGIN CLIENT_DAILY_HELPERS
-  function msClientTaskDefinitions(user,keys){
+  function msClientTaskDefinitions(user,keys,limit=5){
     if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true||!['admin','supervisor','employee'].includes(user.role))return [];
     const enabled=new Set(Array.isArray(keys)?keys:[]),p=user.permissions||{},owner=user.role==='admin';
     const can=(...names)=>owner||names.some(key=>p[key]===true);
@@ -5340,7 +5340,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     if(enabled.has('sales')&&can('sales.view','sales.create'))tasks.push(['sales','Ventas','Consultar o registrar','cart']);
     if(enabled.has('receivables')&&can('receivables.view','receivables.manage'))tasks.push(['receivables','Cuentas por cobrar','Consultar deudas y pagos','wallet2']);
     if(enabled.has('reports')&&can('reports.view','reports.export'))tasks.push(['reports','Informes','Resultados por sucursal','bar-chart']);
-    return tasks.slice(0,(msExperienceLevels[msExperienceGet(user)]||msExperienceLevels.simple).limit);
+    return tasks.slice(0,limit);
   }
   function msMovementPeriodRange(period,today){
     if(!/^\d{4}-\d{2}-\d{2}$/.test(String(today)))return ['',''];
@@ -5384,13 +5384,13 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const user=window.PanaderiaAuth?.user;
     const visible=!!(cloudReady&&user&&user.isPlatformAdmin!==true&&user.is_platform_admin!==true);
     root.hidden=!visible;list.replaceChildren();if(!visible)return;
-    const tasks=msClientTaskDefinitions(user,licensedModuleKeys(user));
+    const tasks=msClientTaskDefinitions(user,licensedModuleKeys(user),msExperienceLevels[msExperienceGet(user)].limit);
     for(const [key,label,description,icon] of tasks){
       const button=document.createElement('button'),symbol=document.createElement('i'),copy=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small');
       button.type='button';button.className='ms-daily-action';symbol.className='bi bi-'+icon;symbol.setAttribute('aria-hidden','true');title.textContent=label;hint.textContent=description;copy.append(title,hint);button.append(symbol,copy);
       button.addEventListener('click',()=>{
         const current=window.PanaderiaAuth?.user;
-        if(!cloudReady||!msClientTaskDefinitions(current,licensedModuleKeys(current)).some(item=>item[0]===key))return;
+        if(!cloudReady||!msClientTaskDefinitions(current,licensedModuleKeys(current),msExperienceLevels[msExperienceGet(current)].limit).some(item=>item[0]===key))return;
         if(key==='income'||key==='expense'){openMovementModal(key);return;}
         if(key==='note'){pageNavigate('notas');openInvoiceModal('','issued');return;}
         if(key==='employees'){pageNavigate('empleados');return;}
