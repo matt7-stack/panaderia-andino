@@ -9577,5 +9577,152 @@ syncPage();
 <script src="/matt-ai.js?v=66" defer></script>
 <script src="/matt-ai-admin.js?v=66" defer></script>
 <script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",location.origin).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
+
+<style id="ms-ui-premium-v1">
+/* MATTSYSTEM UI Premium. Shared visual tokens; no changes to navigation, authorization or business logic. */
+:root {
+  --ms-ui-bg:#f4f7fa;
+  --ms-ui-surface:#ffffff;
+  --ms-ui-subtle:#f7f9fc;
+  --ms-ui-ink:#172d42;
+  --ms-ui-muted:#50647a;
+  --ms-ui-border:#dce5ed;
+  --ms-ui-field:#c8d5e0;
+  --ms-ui-accent:#176b78;
+  --ms-ui-focus:#157e86;
+  --ms-ui-accent-soft:#e7f4f3;
+  --ms-ui-accent-ink:#125a63;
+  --ms-ui-radius:14px;
+  --ms-ui-control:9px;
+  --ms-ui-shadow:0 2px 5px rgba(20,43,69,.035),0 9px 24px rgba(20,43,69,.035);
+}
+html[data-mattsystem-theme="dark"] {
+  --ms-ui-bg:#101b29;
+  --ms-ui-surface:#192635;
+  --ms-ui-subtle:#223246;
+  --ms-ui-ink:#e6edf5;
+  --ms-ui-muted:#b9cadb;
+  --ms-ui-border:#394c60;
+  --ms-ui-field:#60758b;
+  --ms-ui-focus:#8ee0d7;
+  --ms-ui-accent-soft:#24444d;
+  --ms-ui-accent-ink:#b4eee5;
+  --ms-ui-shadow:0 5px 18px rgba(0,0,0,.15);
+}
+/* Calm navigation and a consistent visual hierarchy. */
+body .sidebar .nav-menu .nav-link {border-radius:var(--ms-ui-control)!important;font-size:13px!important;line-height:1.35}
+body .sidebar .nav-menu .nav-link i {flex:0 0 19px;width:19px;text-align:center}
+body .sidebar .nav-menu .nav-link.active {background:#204b60!important;box-shadow:inset 3px 0 #65d0c7!important}
+body .sidebar .nav-menu .nav-link:not(.active):hover {background:#243e55!important;box-shadow:none!important}
+body .sidebar .sidebar-label {font-size:10px!important;letter-spacing:.11em!important}
+body .page-content .page-heading {gap:16px;margin-bottom:22px!important}
+body .page-content .page-heading h1 {font-size:clamp(24px,2.5vw,32px)!important;letter-spacing:-.035em!important;line-height:1.18;color:var(--ms-ui-ink)!important}
+body .page-content :is(.page-subtitle,.panel-heading p,.chart-footnote) {font-size:13px!important;line-height:1.55;color:var(--ms-ui-muted)!important}
+body .page-content :is(.panel-heading h3,.section-title h3) {font-size:16px!important;line-height:1.35;letter-spacing:-.015em;color:var(--ms-ui-ink)!important;font-weight:700!important}
+body .page-content .eyebrow {font-size:10px!important;letter-spacing:.09em!important;font-weight:700;color:var(--ms-ui-accent-ink)!important}
+body .page-content .panel-heading {gap:12px;min-width:0}
+body .page-content .panel-heading>div {min-width:0}
+body .page-content .panel-heading p {margin-bottom:0}
+body .page-content :is(.panel,.summary-card,.invoice-summary-card,.settings-card,.licensed-module-panel) {
+  border-color:var(--ms-ui-border)!important;border-radius:var(--ms-ui-radius)!important;
+  background-color:var(--ms-ui-surface)!important;box-shadow:var(--ms-ui-shadow)!important;
+}
+body .page-content :is(.panel,.settings-card) {min-width:0}
+body .page-content .summary-grid {gap:14px!important}
+body .page-content .summary-card {min-width:0;min-height:112px!important;padding:17px 18px!important}
+body .page-content .summary-card :is(.summary-label,.summary-tag,.summary-foot) {
+  color:var(--ms-ui-muted)!important;line-height:1.4
+}
+body .page-content .summary-card .summary-label {font-size:12px!important;font-weight:600!important;margin-top:7px!important}
+body .page-content .summary-card h2 {
+  color:var(--ms-ui-ink)!important;font-size:clamp(19px,1.8vw,26px)!important;font-weight:800!important;
+  letter-spacing:-.035em!important;font-variant-numeric:tabular-nums;line-height:1.18;overflow-wrap:anywhere;white-space:normal
+}
+body .page-content .summary-icon {width:38px!important;height:38px!important;border-radius:10px!important}
+body .page-content .summary-card:before {width:3px}
+body .page-content .admin-welcome {
+  border-radius:var(--ms-ui-radius)!important;background:linear-gradient(110deg,#152f49,#1e5365)!important;
+  box-shadow:var(--ms-ui-shadow)!important;color:#fff!important
+}
+body .page-content .admin-welcome h1 {font-family:'DM Sans',system-ui,sans-serif!important;color:#fff!important;letter-spacing:-.035em}
+body .page-content .admin-welcome :is(p,.admin-welcome-kicker,.admin-welcome-art) {color:#d4e9ee!important}
+body .page-content .admin-overview-heading {gap:12px;flex-wrap:wrap}
+body .page-content .quick-action {border-radius:var(--ms-ui-radius)!important;border-color:var(--ms-ui-border)!important;box-shadow:none!important;background:var(--ms-ui-surface)!important}
+body .page-content .quick-action strong {color:var(--ms-ui-ink)!important;font-size:13px!important}
+body .page-content .quick-action small {color:var(--ms-ui-muted)!important;font-size:12px!important;line-height:1.4}
+body .page-content .quick-action:hover {border-color:var(--ms-ui-focus)!important;box-shadow:var(--ms-ui-shadow)!important;transform:none!important}
+/* One compact control and table language. Preserve disabled, invalid, read-only and role states. */
+body .page-content :is(.btn-bakery,.btn-income,.btn-expense,.btn-outline-bakery,.settings-tab) {
+  border-radius:var(--ms-ui-control)!important;font-size:12px!important;font-weight:650!important;line-height:1.35
+}
+body .page-content :is(.btn-bakery,.btn-income,.btn-expense) {box-shadow:none!important}
+body .page-content .btn-outline-bakery:not(.active):not(:hover):not(:focus):not(.disabled):not(:disabled) {
+  color:var(--ms-ui-accent-ink)!important;border-color:var(--ms-ui-field)!important;background:var(--ms-ui-surface)!important
+}
+body .page-content :is(.form-label,.settings-form label,.contract-field label) {color:var(--ms-ui-ink)!important;font-size:13px!important;font-weight:600}
+body .page-content :is(.form-control,.form-select) {
+  min-height:40px;border-radius:var(--ms-ui-control)!important;color:var(--ms-ui-ink);
+  background-color:var(--ms-ui-surface);border-color:var(--ms-ui-field)
+}
+body .page-content :is(.form-control,.form-select):focus {border-color:var(--ms-ui-focus)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ms-ui-focus) 16%,transparent)!important}
+body .page-content :is(.data-table,.recent-table,.table) {font-variant-numeric:tabular-nums}
+body .page-content :is(.data-table,.recent-table,.table) thead th {
+  background:var(--ms-ui-subtle)!important;color:var(--ms-ui-muted)!important;
+  border-bottom-color:var(--ms-ui-border)!important;font-size:11px!important;font-weight:700!important
+}
+body .page-content :is(.data-table,.recent-table,.table) tbody td {
+  border-bottom-color:var(--ms-ui-border)!important;line-height:1.45
+}
+body .page-content :is(.data-table,.recent-table) tbody tr:hover td {background-color:var(--ms-ui-subtle)}
+body .page-content .status-pill {border-radius:999px!important;font-weight:650!important;line-height:1.35;padding:5px 9px}
+/* Priority admin and customer pages. Grid rules never reveal hidden modules. */
+body .page-content #salesPipelineSummary {grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))!important;align-items:stretch}
+body .page-content #salesPipelineSummary .summary-card {height:100%;min-height:105px!important}
+body .page-content #page-admin-support .admin-support-uniform {gap:14px!important;align-items:stretch}
+body .page-content #page-admin-support .admin-support-uniform>.panel {height:100%}
+body .page-content #page-modulos #opsToolbar {border-radius:var(--ms-ui-radius);border-color:var(--ms-ui-border);box-shadow:none}
+body .page-content #page-modulos #licensedModulesGrid .module-category {border-radius:var(--ms-ui-radius);border-color:var(--ms-ui-border);padding:14px}
+body .page-content #page-modulos #licensedModulesGrid .licensed-module-card {border-radius:var(--ms-ui-control)!important}
+body .page-content #page-modulos #licensedModulesGrid .licensed-module-card-copy strong {font-size:14px!important;line-height:1.3}
+body .page-content #page-modulos #licensedModulesGrid .licensed-module-card-copy small {color:var(--ms-ui-muted)!important;line-height:1.4}
+body .page-content #page-salud-sistema .health-deploy-section {border-radius:var(--ms-ui-control);border-color:var(--ms-ui-border)}
+body .page-content #msTeamNative :is(input,select,textarea) {border-color:var(--ms-ui-field);border-radius:var(--ms-ui-control);background:var(--ms-ui-surface);color:var(--ms-ui-ink)}
+body .page-content #msTeamNative .record {border-color:var(--ms-ui-border)}
+body .page-content #msTeamNative .pill {background:var(--ms-ui-accent-soft);color:var(--ms-ui-accent-ink)}
+body .page-content #msTeamNative .muted {opacity:1;color:var(--ms-ui-muted)}
+body .account-topbar .account-menu-panel,#accountDetailsDialog,#msFirstLoginTour,#msBusinessProfile {
+  border-radius:var(--ms-ui-radius);border-color:var(--ms-ui-border);box-shadow:var(--ms-ui-shadow)
+}
+body .account-topbar .account-menu-panel {background:var(--ms-ui-surface)!important;color:var(--ms-ui-ink)}
+body .page-content .empty-state {border-radius:var(--ms-ui-radius);color:var(--ms-ui-muted)}
+body .page-content .empty-state strong {color:var(--ms-ui-ink)}
+/* Preserve dark-theme semantic statuses and accessible contrast. */
+html[data-mattsystem-theme="dark"] body .page-content :is(.data-table,.recent-table) tbody td {color:var(--ms-ui-ink)!important}
+html[data-mattsystem-theme="dark"] body .page-content :is(.form-control,.form-select) {background-color:var(--ms-ui-surface)!important;color:var(--ms-ui-ink)!important;border-color:var(--ms-ui-field)!important}
+body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) :is(button,a,input,select,textarea,summary):focus-visible {
+  outline:2px solid var(--ms-ui-focus)!important;outline-offset:3px
+}
+@media (max-width:767.98px) {
+  body .page-content .page-heading {gap:12px;margin-bottom:17px!important}
+  body .page-content .page-heading h1 {font-size:25px!important}
+  body .page-content .page-heading :is(.page-subtitle,.panel-heading p) {font-size:13px!important}
+  body .page-content .summary-grid {gap:10px!important}
+  body .page-content .summary-card {padding:13px!important;min-height:105px!important}
+  body .page-content .summary-card h2 {font-size:20px!important}
+  body .page-content .summary-card .summary-label {font-size:11px!important}
+  body .page-content :is(.panel,.settings-card) {border-radius:12px!important}
+  body .page-content :is(.btn-bakery,.btn-income,.btn-expense,.btn-outline-bakery):not(.btn-sm) {min-height:44px!important}
+  body .page-content :is(.form-control,.form-select) {min-height:44px!important;font-size:16px!important}
+  body .page-content .quick-action {min-height:64px!important}
+  body .page-content #salesPipelineSummary {grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  body .page-content #page-admin-support .admin-support-uniform>.panel {height:auto}
+}
+@media (max-width:359px) {
+  body .page-content #salesPipelineSummary,body .page-content .summary-grid {grid-template-columns:minmax(0,1fr)!important}
+}
+@media(prefers-reduced-motion:reduce) {
+  body .page-content :is(.quick-action,.licensed-module-card),body .sidebar .nav-link {transition:none!important;transform:none!important}
+}
+</style>
 </body>
 </html>
