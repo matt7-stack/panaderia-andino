@@ -529,7 +529,7 @@ module.exports = async function handler(req, res) {
       if(path.endsWith('/owner')){
         const owner=await authenticated(req,res,true);
         if(!owner)return;
-        if(!['list','invite','update','reinvite','suspend','reactivate','decide','mark_applied'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+        if(!['list','invite','update','reinvite','suspend','reactivate','delete','decide','mark_applied'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
         let payload={},invitation=null;
         if(['invite','update'].includes(cmd)){
           const permissions=cleanPermissions(input.permissions);
@@ -542,7 +542,7 @@ module.exports = async function handler(req, res) {
             Object.assign(payload,{name,email,invitationHash:digest(invitation)});
           }
         }
-        if(['update','reinvite','suspend','reactivate'].includes(cmd)){
+        if(['update','reinvite','suspend','reactivate','delete'].includes(cmd)){
           if(!uuid(input.memberId))return send(res,400,{error:'Integrante inválido.'});
           payload.memberId=input.memberId;
           if(cmd==='reinvite'){invitation=crypto.randomBytes(32).toString('base64url');payload.invitationHash=digest(invitation);}
