@@ -4962,15 +4962,15 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
       const normalizedName=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
       const normalizedRuc=value=>normalizedName(value).replace(/[^a-z0-9]/g,'');
       const checkDuplicate=()=>{
-        const name=normalizedName(fields.querySelector('#simpleName')?.value),ruc=normalizedRuc(fields.querySelector('#simpleRuc')?.value);
+        const name=normalizedName(identityStep.querySelector('#simpleName')?.value),ruc=normalizedRuc(identityStep.querySelector('#simpleRuc')?.value);
         const match=(existingBusinesses||[]).some(item=>(name&&normalizedName(item.name)===name)||(ruc&&normalizedRuc(item.ruc)===ruc));
         duplicateNotice.hidden=!match&&!(duplicateCheckFailed&&(name||ruc));
         duplicateNotice.textContent=match?'Atención: ya existe un negocio con este nombre o RUC. Revisá el registro existente antes de continuar.':'No se pudo consultar la lista de negocios. Revisá manualmente que no exista un registro duplicado.';
         return match;
       };
       window.PanaderiaAuth.api('/api/admin/businesses').then(result=>{existingBusinesses=Array.isArray(result.businesses)?result.businesses:[];checkDuplicate();}).catch(()=>{duplicateCheckFailed=true;checkDuplicate();});
-      fields.querySelector('#simpleName').addEventListener('input',checkDuplicate);
-      fields.querySelector('#simpleRuc').addEventListener('input',checkDuplicate);
+      identityStep.querySelector('#simpleName').addEventListener('input',checkDuplicate);
+      identityStep.querySelector('#simpleRuc').addEventListener('input',checkDuplicate);
       const renderPlanCards=()=>{
         planCards.replaceChildren();
         if(!trialPlanCatalog.length){planCards.textContent='Cargando precios del catálogo…';return;}
@@ -5042,7 +5042,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
         if(wizardStep<4){wizardStep++;showWizard();}
       });
       controls.querySelector('#businessWizardBack').addEventListener('click',()=>{if(wizardStep>0){wizardStep--;showWizard();}});
-      wizardHeader.querySelector('#businessWizardToggle').addEventListener('click',()=>{fullForm=!fullForm;showWizard();});
+      wizardHeader.querySelector('#businessWizardToggle').addEventListener('click',()=>{if(fullForm){const invalid=[...identityStep.querySelectorAll('input,select')].find(input=>!input.checkValidity());if(invalid)wizardStep=0;}fullForm=!fullForm;showWizard();});
       trialPlanSelect.addEventListener('change',()=>loadTrialPlans().then(()=>{if(!fullForm&&wizardStep===4)refreshReview();}).catch(()=>{}));
       showWizard();
 
