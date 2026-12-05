@@ -132,6 +132,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
         if(path==='/api/admin/module-catalog')return{modules};
         if(path==='/api/admin/license-settings')return{settings:{trialEnabled:true,trialDays:7,deviceLimit:3}};
         if(path==='/api/admin/releases')return{releases:[]};
+        if(path==='/api/admin/businesses'&&!opts)return{businesses:[{name:'Negocio QA existente',ruc:'12345-6'}]};
         if(path==='/api/admin/businesses'){const payload=JSON.parse(opts.body);window.qaCalls.push(payload);return payload.activationMode==='commercial'?{license:{id:'synthetic'}}:payload.activationMode==='trial'?{trialLicense:{trialDays:7}}:{};}
         throw Error('Unexpected mock endpoint '+path);
       }};
@@ -147,6 +148,43 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     },{body,submit});
     await page.waitForFunction(()=>document.querySelector('#businessLicensePricingSummary')?.textContent.includes('Total mensual'));
     assert.equal(await page.locator('#simpleModalTitle').textContent(),'Crear negocio y contratar licencia');
+    assert.equal(await page.locator('#businessWizardProgress').textContent(),'Paso 1 de 5 · Datos del negocio');
+    assert.equal(await page.locator('#businessActivationMode').isVisible(),false);
+    assert.equal(await page.locator('#simpleForm button[type="submit"]').isVisible(),false);
+    await page.locator('#businessWizardNext').click();
+    assert.match(await page.locator('#businessWizardProgress').textContent(),/Paso 1 de 5/);
+    await page.locator('#simpleName').fill('Negocio QA existente');
+    await page.waitForFunction(()=>!document.querySelector('#businessWizardDuplicateNotice').hidden);
+    await page.locator('#simpleName').fill('Nuevo QA');
+    await page.locator('#simpleRuc').fill('12345-6');
+    assert.equal(await page.locator('#businessWizardDuplicateNotice').isVisible(),true);
+    await page.locator('#simpleRuc').fill('');
+    assert.equal(await page.locator('#businessWizardDuplicateNotice').isVisible(),false);
+    await page.locator('#businessWizardNext').click();
+    assert.match(await page.locator('#businessWizardProgress').textContent(),/Paso 2 de 5/);
+    assert.equal(await page.locator('[data-business-wizard-plan="basic"]').isVisible(),true);
+    assert.match(await page.locator('[data-business-wizard-plan="basic"]').textContent(),/120[. ]?000/);
+    await page.locator('[data-business-wizard-plan="professional"]').click();
+    assert.equal(await page.locator('#businessLicensePlan').inputValue(),'professional');
+    await page.locator('[data-business-wizard-plan="basic"]').click();
+    await page.locator('#businessWizardNext').click();
+    assert.equal(await page.locator('#businessCoreExtraPicker').isVisible(),true);
+    await page.locator('[data-business-core-extra="reports"]').check();
+    await page.locator('#businessWizardNext').click();
+    assert.equal(await page.locator('#businessLicensePricingSummary').isVisible(),true);
+    await page.locator('#businessWizardNext').click();
+    assert.match(await page.locator('#businessWizardProgress').textContent(),/Paso 5 de 5/);
+    assert.equal(await page.locator('#simpleForm button[type="submit"]').isVisible(),true);
+    assert.match(await page.locator('#businessWizardReview').textContent(),/Nuevo QA/);
+    await page.locator('#businessWizardBack').click();
+    await page.locator('#businessWizardToggle').click();
+    assert.equal(await page.locator('#simpleName').isVisible(),true);
+    assert.equal(await page.locator('#businessActivationMode').isVisible(),true);
+    assert.equal(await page.locator('[data-business-core-extra="reports"]').isChecked(),true);
+    await page.locator('[data-business-core-extra="reports"]').uncheck();
+    await page.locator('#simpleName').fill('');
+    console.log('PASS five-step wizard, live catalog cards, duplicate warning, full form and preserved selection');
+
     for(const width of [320,360,390,430,575,767]){
       await page.setViewportSize({width,height:844});
       const metrics=await page.evaluate(()=>{

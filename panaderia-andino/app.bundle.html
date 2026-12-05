@@ -4935,6 +4935,117 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
           console.error('Error al generar cotización MATTSYSTEM:',error);
         }finally{button.disabled=false;button.textContent=previousLabel;}
       });
+
+      // Progressive enhancement: move the existing controls, retaining their IDs, listeners and server validations.
+      const wizardGroups=Array.from({length:5},()=>{const section=document.createElement('section');section.className='business-wizard-step';return section;});
+      const [identityStep,planStep,modulesStep,pricingStep,reviewStep]=wizardGroups;
+      const originalLicenseWrap=fields.querySelector('#businessLicenseSetupWrap');
+      const licenseChildren=[...originalLicenseWrap.children];
+      const identityHeading=fields.firstElementChild;
+      identityHeading.textContent='Datos del negocio';
+      const contactFields=fields.querySelector('#simpleAddress').closest('.row');
+      identityStep.append(identityHeading,fields.querySelector('#simpleName').closest('.simple-modal-field'),fields.querySelector('#businessInitialVersion').closest('.simple-modal-field'),contactFields);
+      licenseChildren[0].textContent='Modalidad de activación';
+      licenseChildren[3].textContent='Tipo de licencia';
+      const planCards=document.createElement('div');planCards.id='businessWizardPlanCards';planCards.className='mt-3 mb-3';planCards.setAttribute('aria-label','Comparar precios de licencias');
+      planCards.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px';
+      planStep.append(originalLicenseWrap);
+      originalLicenseWrap.insertBefore(planCards,licenseChildren[5]);
+      modulesStep.append(licenseChildren[5],licenseChildren[6],picker.closest('.simple-modal-field'));
+      const commercialConfirmation=fields.querySelector('#businessCommercialConfirmWrap');
+      pricingStep.append(summarySection,quoteWrap);
+      const review=document.createElement('div');review.id='businessWizardReview';review.className='border rounded p-3 mb-3';review.setAttribute('aria-live','polite');
+      reviewStep.append(review,trialWrap,commercialConfirmation);
+      const duplicateNotice=document.createElement('div');duplicateNotice.id='businessWizardDuplicateNotice';duplicateNotice.className='alert alert-warning small mt-2 mb-2';duplicateNotice.setAttribute('role','status');duplicateNotice.hidden=true;
+      identityStep.append(duplicateNotice);
+      let existingBusinesses=null,duplicateCheckFailed=false;
+      const normalizedName=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+      const normalizedRuc=value=>normalizedName(value).replace(/[^a-z0-9]/g,'');
+      const checkDuplicate=()=>{
+        const name=normalizedName(fields.querySelector('#simpleName')?.value),ruc=normalizedRuc(fields.querySelector('#simpleRuc')?.value);
+        const match=(existingBusinesses||[]).some(item=>(name&&normalizedName(item.name)===name)||(ruc&&normalizedRuc(item.ruc)===ruc));
+        duplicateNotice.hidden=!match&&!(duplicateCheckFailed&&(name||ruc));
+        duplicateNotice.textContent=match?'Atención: ya existe un negocio con este nombre o RUC. Revisá el registro existente antes de continuar.':'No se pudo consultar la lista de negocios. Revisá manualmente que no exista un registro duplicado.';
+        return match;
+      };
+      window.PanaderiaAuth.api('/api/admin/businesses').then(result=>{existingBusinesses=Array.isArray(result.businesses)?result.businesses:[];checkDuplicate();}).catch(()=>{duplicateCheckFailed=true;checkDuplicate();});
+      fields.querySelector('#simpleName').addEventListener('input',checkDuplicate);
+      fields.querySelector('#simpleRuc').addEventListener('input',checkDuplicate);
+      const renderPlanCards=()=>{
+        planCards.replaceChildren();
+        if(!trialPlanCatalog.length){planCards.textContent='Cargando precios del catálogo…';return;}
+        const showMoney=value=>value===null||value===undefined||!Number.isFinite(Number(value))?'No configurado':money(value);
+        for(const plan of trialPlanCatalog){
+          const card=document.createElement('button');card.type='button';card.dataset.businessWizardPlan=plan.plan_key;card.className='btn btn-outline-bakery text-start';card.style.cssText='white-space:normal;min-width:0;overflow-wrap:anywhere;display:flex;flex-direction:column;gap:4px;padding:12px';
+          const selected=plan.plan_key===licensePlanSelect.value;card.setAttribute('aria-pressed',String(selected));card.classList.toggle('active',selected);
+          const title=document.createElement('strong');title.textContent=(selected?'✓ ':'')+(plan.display_name||plan.plan_key);
+          const details=document.createElement('small');details.style.whiteSpace='pre-line';
+          const discount=Math.min(100,Math.max(0,Number(plan.annual_discount_percent||0)));
+          const annual=plan.monthly_amount===null||plan.monthly_amount===undefined?null:Math.round(Number(plan.monthly_amount)*12*(1-discount/100));
+          details.textContent='Alta: '+showMoney(plan.setup_amount)+'\nMensual: '+showMoney(plan.monthly_amount)+'\nAnual: '+showMoney(annual)+'\nPermanente: '+showMoney(plan.permanent_price)+'\n'+(Array.isArray(plan.modules)?plan.modules.length:0)+' módulos incluidos';
+          card.append(title,details);
+          card.addEventListener('click',()=>{licensePlanSelect.value=plan.plan_key;licensePlanSelect.dispatchEvent(new Event('change',{bubbles:true}));});
+          planCards.append(card);
+        }
+        const note=document.createElement('small');note.className='text-muted';note.style.gridColumn='1 / -1';note.textContent='Precios base del catálogo vigente, sin módulos extra ni configuración. La prueba gratuita no tiene costo durante su vigencia.';planCards.append(note);
+      };
+      licensePlanSelect.addEventListener('change',renderPlanCards);
+      trialPlanSelect.addEventListener('change',()=>loadTrialPlans().then(renderPlanCards).catch(()=>{}));
+      loadTrialPlans().then(renderPlanCards).catch(()=>{planCards.textContent='No se pudo cargar la comparación de precios.';});
+      const stepNames=['Datos del negocio','Licencia y activación','Módulos adicionales','Cotización','Revisión y confirmación'];
+      const wizardHeader=document.createElement('div');wizardHeader.className='border rounded p-3 mb-3';wizardHeader.innerHTML='<div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><strong id="businessWizardProgress" aria-live="polite"></strong><button type="button" class="btn btn-outline-bakery btn-sm" id="businessWizardToggle">Ver formulario completo</button></div><progress id="businessWizardBar" max="5" value="1" style="width:100%;margin-top:10px" aria-label="Progreso del asistente"></progress>';
+      const controls=document.createElement('div');controls.className='d-flex flex-wrap justify-content-between gap-2 mt-3';controls.innerHTML='<button type="button" class="btn btn-outline-bakery" id="businessWizardBack">Anterior</button><button type="button" class="btn btn-bakery" id="businessWizardNext">Siguiente</button>';
+      fields.prepend(wizardHeader);fields.append(...wizardGroups,controls);
+      let wizardStep=0,fullForm=false;
+      const submitButton=fields.closest('form')?.querySelector('button[type="submit"]');
+      const refreshReview=()=>{
+        review.replaceChildren();
+        const heading=document.createElement('strong');heading.className='d-block mb-2';heading.textContent='Resumen antes de registrar';review.append(heading);
+        const totals=updateBusinessPricingSummary();
+        const entries=[
+          ['Negocio',fields.querySelector('#simpleName').value.trim()||'Sin nombre'],
+          ['Responsable',fields.querySelector('#simpleOwner').value.trim()||'No indicado'],
+          ['Licencia',licensePlanSelect.selectedOptions[0]?.textContent||'Sin plan'],
+          ['Activación',activationSelect.selectedOptions[0]?.textContent||'Sin modalidad'],
+          ['Contratación',activationSelect.value==='commercial'?commercialDuration.selectedOptions[0]?.textContent||'':activationSelect.value==='trial'?'Prueba gratuita':'Pendiente'],
+          ['Módulos adicionales',[...selectedCoreExtraKeys(),...selectedAddonKeys()].map(key=>(businessPriceCatalog?.modules||[]).find(item=>item.module_key===key)?.title||key).join(', ')||'Ninguno']
+        ];
+        if(totals){
+          entries.push(['Activación única',money(totals.initial)],['Mensualidad',money(totals.monthly)]);
+          if(activationSelect.value==='commercial'&&commercialDuration.value==='year_1')entries.push(['Pago anual',money(totals.annual)]);
+          entries.push(['Total inicial a cobrar',money(totals.payable??0)]);
+        }else entries.push(['Cotización','No disponible; verificá el catálogo antes de registrar.']);
+        for(const [label,value] of entries){const row=document.createElement('div');row.className='d-flex flex-wrap justify-content-between gap-2 py-1 border-bottom small';const left=document.createElement('span'),right=document.createElement('strong');left.textContent=label;right.textContent=value;right.style.overflowWrap='anywhere';row.append(left,right);review.append(row);}
+        const note=document.createElement('small');note.className='text-muted d-block mt-2';note.textContent=activationSelect.value==='pending'?'Los importes son estimados. No se activa una licencia ni se registra un pago.':'El registro no contabiliza ningún pago.';review.append(note);
+      };
+      const showWizard=()=>{
+        wizardGroups.forEach((section,index)=>{section.hidden=!fullForm&&index!==wizardStep;});
+        controls.hidden=fullForm;controls.style.display=fullForm?'none':'';
+        review.hidden=fullForm;
+        wizardHeader.querySelector('#businessWizardToggle').textContent=fullForm?'Volver al asistente':'Ver formulario completo';
+        wizardHeader.querySelector('#businessWizardProgress').textContent=fullForm?'Formulario completo':'Paso '+(wizardStep+1)+' de 5 · '+stepNames[wizardStep];
+        const progress=wizardHeader.querySelector('#businessWizardBar');progress.hidden=fullForm;progress.value=wizardStep+1;
+        controls.querySelector('#businessWizardBack').disabled=wizardStep===0;
+        controls.querySelector('#businessWizardNext').hidden=wizardStep===4;
+        fields.dataset.businessWizardMode=fullForm?'full':'guided';fields.dataset.businessWizardStep=String(wizardStep+1);
+        if(submitButton){submitButton.hidden=!fullForm&&wizardStep!==4;submitButton.textContent='Registrar negocio';}
+        if(!fullForm&&wizardStep===4)refreshReview();
+        fields.scrollTop=0;
+      };
+      controls.querySelector('#businessWizardNext').addEventListener('click',()=>{
+        if(wizardStep===0){
+          const invalid=[...identityStep.querySelectorAll('input,select')].find(input=>!input.checkValidity());
+          if(invalid){invalid.reportValidity();return;}
+          checkDuplicate();
+        }
+        if(wizardStep>=1&&!businessPriceCatalog){notify('Esperá a que se cargue el catálogo comercial o volvé a abrir el formulario.');return;}
+        if(wizardStep<4){wizardStep++;showWizard();}
+      });
+      controls.querySelector('#businessWizardBack').addEventListener('click',()=>{if(wizardStep>0){wizardStep--;showWizard();}});
+      wizardHeader.querySelector('#businessWizardToggle').addEventListener('click',()=>{fullForm=!fullForm;showWizard();});
+      trialPlanSelect.addEventListener('change',()=>loadTrialPlans().then(()=>{if(!fullForm&&wizardStep===4)refreshReview();}).catch(()=>{}));
+      showWizard();
+
     } else if (mode === 'business-config') {
       setText('#simpleModalTitle','Configurar módulos del negocio');
       fields.innerHTML='<p class="text-muted">Cargando configuración del negocio…</p>';
@@ -6175,6 +6286,8 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
     } else if (simpleModalMode === 'business') {
       const button = $('#simpleForm').querySelector('button[type="submit"]');
       if (window.PanaderiaAuth?.user?.isPlatformAdmin !== true) { notify('Solo el administrador principal puede crear negocios.'); return; }
+      if (button?.disabled) return;
+      if ($('#simpleModalFields').dataset.businessWizardMode==='guided'&&$('#simpleModalFields').dataset.businessWizardStep!=='5') { notify('Completá los pasos del asistente antes de registrar.'); return; }
       if (button) { button.disabled = true; button.textContent = 'Registrando…'; }
       try {
         const modules=[...$('#businessModulesPicker').querySelectorAll('[data-business-module]:checked')].map(item=>item.dataset.businessModule);
