@@ -705,3 +705,23 @@ test('Invitación del equipo abre el formulario sin borrar el enlace, valida con
  activated.form.elements.password.value=activated.form.elements.confirmPassword.value='test-password-1';await activated.submit();
  assert.equal(activated.replacements.length,1);assert.equal(activated.replacements[0][2],'/equipo.html');assert.equal(activated.node('emailField').hidden,false);assert.equal(activated.node('teamConfirmField').hidden,true);assert.match(activated.node('loginError').textContent,/Cuenta activada/);
 });
+
+
+test('Equipo: secciones y solicitudes respetan los niveles, y acceso completo prioriza operaciones directas',()=>{
+ const source=fs.readFileSync(path.join(root,'equipo.html'),'utf8');
+ const head=sourceBetween(source,'const sections=','const stateNames=');
+ const code=sourceBetween(source,'// BEGIN TEAM_ACCESS_PRESENTATION','// END TEAM_ACCESS_PRESENTATION');
+ const ctx=vm.createContext({});vm.runInContext(head+code+'\nthis.visible=teamVisibleSections;this.initial=teamDefaultTab;this.allowed=teamRequestActions;this.copy=teamAccessText;',ctx);
+ assert.deepEqual(Array.from(ctx.visible({businesses:'none',users:'read',licenses:'request',prices:'direct'})),['users','licenses','prices']);
+ assert.equal(ctx.initial({businesses:'direct',users:'direct'}),'businesses');
+ assert.equal(ctx.initial({businesses:'none',users:'read'}),'users');
+ assert.equal(ctx.initial({}),'requests');
+ assert.equal(ctx.allowed({businesses:'read'}).length,0);
+ assert.ok(ctx.allowed({businesses:'request'}).some(x=>x[0]==='business.create'));
+ assert.ok(!ctx.allowed({businesses:'direct'}).some(x=>x[0]==='business.create'));
+ assert.ok(ctx.allowed({businesses:'direct'}).some(x=>x[0]==='business.delete'));
+ assert.match(ctx.copy('direct','businesses'),/Crear un negocio pendiente de licencia/);
+ assert.match(source,/api\('execute',\{action:'business.create'/);
+ assert.match(source,/direct&&section==='businesses'/);
+ assert.match(source,/id="navToggle"/);
+});

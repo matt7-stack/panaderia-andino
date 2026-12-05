@@ -583,7 +583,13 @@ module.exports = async function handler(req, res) {
       }
       const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ms_team_session='))?.slice('ms_team_session='.length);
       if(!tokenValid(token))return send(res,401,{error:'Iniciá sesión en el equipo.'},clearSession);
-      if(cmd==='execute'&&(!['business.rename','user.set_active','license.reference','price.monthly','commercial.stage','support.status','technical.draft_title'].includes(input.action)||typeof input.target!=='string'||input.target.length>80||typeof input.value!=='string'||input.value.length>500||typeof input.expected!=='string'||input.expected.length>500))return send(res,400,{error:'Datos de operación inválidos.'});
+      if(cmd==='execute'&&(!['business.create','business.rename','user.set_active','license.reference','price.monthly','commercial.stage','support.status','technical.draft_title'].includes(input.action)||typeof input.target!=='string'||input.target.length>80||typeof input.value!=='string'||input.value.length>(input.action==='business.create'?1500:500)||typeof input.expected!=='string'||input.expected.length>500))return send(res,400,{error:'Datos de operación inválidos.'});
+      if(cmd==='execute'&&input.action==='business.create'){
+        let form;try{form=JSON.parse(input.value);}catch(_){return send(res,400,{error:'Datos de negocio inválidos.'});}
+        if(!form||typeof form!=='object'||Array.isArray(form)||typeof form.name!=='string'||!form.name.trim()||input.expected!==''||form.email&&(!validEmail(String(form.email))))return send(res,400,{error:'Completá un nombre y correo válidos.'});
+        input.target=form.name.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80).replace(/-$/,'');
+        if(!input.target)return send(res,400,{error:'Ingresá un nombre válido para el negocio.'});
+      }
       const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:cmd==='execute'?{action:input.action,target:input.target,value:input.value,expected:input.expected}:{};
       const rows=await db()`SELECT public.app_platform_team_member_command(${digest(token)},${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
       return response(rows[0]?.result,cmd==='logout'?clearSession:{});
