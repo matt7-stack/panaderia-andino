@@ -5,7 +5,7 @@ const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefine
 const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const money=v=>'Gs. '+new Intl.NumberFormat('es-PY',{maximumFractionDigits:0}).format(Number(v)||0);
 const usd=(v,d=2)=>'USD '+Number(v||0).toFixed(d);
-const admin=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true;
+const admin=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true||window.PanaderiaAuth?.user?.is_platform_admin===true;
 const api=(path,method,body)=>window.PanaderiaAuth.api(path,method?{method,body:JSON.stringify(body)}:{});
 const ask=body=>api('/api/matt-ai','POST',body);
 const dash='/api/admin/matt-ai-dashboard';
@@ -40,7 +40,7 @@ function init(){
  if(mode.value==='free'&&!data.freeAvailable){mode.value='guided';input.maxLength=500;reset();}
  const topics=$('maiTopics');topics.replaceChildren();for(const r of data.topics||[]){const row=el('div',undefined,'d-flex justify-content-between gap-2 py-2 border-bottom');row.append(el('span',r.topic),el('strong',r.count));topics.append(row);}if(!topics.children.length)topics.append(el('p','Todavía no hay consultas registradas.','text-muted'));rows();if(!draft)shortcuts();controls();window.MattsystemReadiness?.refreshRecommendations?.(data.enabled===true);
  }
- async function load(){if(!admin()||loading)return;loading=true;const run=epoch;$('maiRefresh').disabled=true;controls();try{const result=await api(dash);if(run===epoch&&admin()){data=result;render();}}catch(e){if(run===epoch){data=null;$('maiState').textContent=e.message||'No se pudo cargar el centro de control.';controls();}}finally{loading=false;$('maiRefresh').disabled=false;controls();}}
+ async function load(){if(!admin()||loading)return;loading=true;const run=epoch;$('maiRefresh').disabled=true;controls();try{const result=await api(dash);if(run===epoch&&admin()){data=result;render();}}catch(e){if(run===epoch){data=null;$('maiState').textContent=e.message||'No se pudo cargar el centro de control.';controls();}}finally{loading=false;$('maiRefresh').disabled=false;controls();if(run!==epoch&&admin()&&$('page-admin-matt-ai').classList.contains('active'))void load();}}
  function answer(result){const t=result.topic,r=result.data;
  if(t==='business_create'){draft={step:0,requestId:crypto.randomUUID()};line('assistant','¿Cómo se llama el negocio? Se creará con licencia pendiente, sin cobro ni prueba gratuita.');actions.replaceChildren();button(actions,'Abrir asistente comercial completo',wizard);button(actions,'Cancelar',reset);return;}
  if((t==='businesses'||t==='licenses')&&r)line('assistant','Negocios activos: '+r.businesses+'\nLicencias vigentes: '+r.licenses+'\nVencimientos en 30 días: '+r.expiring+(r.upcoming?.length?'\n'+r.upcoming.map(x=>x.name+' · '+x.plan+' · '+String(x.expires_at).slice(0,10)).join('\n'):''));
@@ -68,8 +68,9 @@ function init(){
  global.addEventListener('click',()=>toggle(false));free.addEventListener('click',()=>toggle(true));
  for(const [n,p] of [['Crear negocio con licencia','wizard'],['Contratar / renovar licencia','admin-licencias'],['Crear cotización','admin-cotizador'],['Crear contrato','admin-contracts'],['Usuarios y permisos','admin-usuarios'],['Notificaciones','admin-notificaciones']])button($('maiLinks'),n,()=>p==='wizard'?wizard():navigate(p));
  window.addEventListener('panaderia:pagenavigate',e=>{if(e.detail?.page==='admin-matt-ai'&&admin()){if(!chat.children.length)reset();load();}});
- window.addEventListener('panaderia:authenticated',()=>{epoch++;data=null;draft=null;history=[];chat.replaceChildren();actions.replaceChildren();$('maiActivity').replaceChildren();$('maiTopics').replaceChildren();controls();});
+ window.addEventListener('panaderia:authenticated',()=>{epoch++;data=null;draft=null;history=[];chat.replaceChildren();actions.replaceChildren();$('maiActivity').replaceChildren();$('maiTopics').replaceChildren();controls();if(admin()&&$('page-admin-matt-ai').classList.contains('active'))queueMicrotask(()=>{if(!chat.children.length)reset();void load();});});
  controls();
+ if(admin()&&$('page-admin-matt-ai').classList.contains('active')){reset();void load();}
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();

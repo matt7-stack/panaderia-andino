@@ -624,3 +624,25 @@ test('readiness helpers suggest versions, honor enabled modules, validate brandi
   assert.doesNotMatch(demo,/\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage|PanaderiaAuth)\b/);
   assert.match(demo,/Datos ficticios/);
 });
+
+
+test('Matt AI routes platform administrators exclusively to the advanced control center',()=>{
+  const source=sourceBetween(html,'  // BEGIN MATT_AI_ADMIN_ROUTING','  // END MATT_AI_ADMIN_ROUTING');
+  const calls=[],listeners={},user={isPlatformAdmin:true};
+  const dialog={open:true,close(){this.open=false;}},account={hidden:false},toggle={setAttribute(k,v){this[k]=v;}};
+  const nodes={'page-admin-matt-ai':{},maiGlobal:{},maiFreeToggle:{},mattAiDialog:dialog,accountMenuPanel:account,accountMenuToggle:toggle};
+  const location={pathname:'/app.bundle.html',search:'',hash:'',replace:path=>calls.push(path)};
+  const ctx=vm.createContext({location,document:{getElementById:id=>nodes[id],addEventListener:(name,fn,capture)=>{assert.equal(capture,true);listeners[name]=fn;}},window:{PanaderiaAuth:{user},alert:()=>calls.push('alert')},pageNavigate:page=>calls.push(page)});
+  vm.runInContext(source,ctx);
+  function click(id){let blocked=false;listeners.click({target:{closest:()=>({id})},preventDefault(){blocked=true;},stopImmediatePropagation(){}});return blocked;}
+  for(const id of ['mattAiButton','mattAiAdminOpen','adminMattAiNav'])assert.equal(click(id),true);
+  assert.deepEqual(calls,['admin-matt-ai','admin-matt-ai','admin-matt-ai']);
+  assert.equal(dialog.open,false);assert.equal(account.hidden,true);
+  user.isPlatformAdmin=false;user.is_platform_admin=true;assert.equal(click('mattAiButton'),true);
+  user.is_platform_admin=false;user.role='admin';assert.equal(click('mattAiButton'),false);
+  const before=calls.length;assert.equal(click('mattAiAdminOpen'),true);assert.equal(calls.length,before);
+  user.isPlatformAdmin=true;delete nodes.maiGlobal;click('mattAiButton');assert.equal(calls.at(-1),'/app.bundle.html?mattai=65#admin-matt-ai');
+  location.search='?mattai=65';location.hash='#admin-matt-ai';click('mattAiButton');assert.equal(calls.at(-1),'alert');
+  assert.match(html,/src="\/matt-ai-admin\.js\?v=65"/);
+  assert.match(html,/id="maiGlobal"/);assert.match(html,/id="maiFreeToggle"/);assert.match(html,/id="maiCost"/);
+});

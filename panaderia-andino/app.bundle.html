@@ -3260,7 +3260,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
               <p class="account-group-label">Preferencias y herramientas</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
-              <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span>Matt AI</span></button>
+              <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">Matt AI</span></button>
               <div class="account-legal-divider" aria-hidden="true"></div>
               <p class="account-group-label">Información legal</p>
               <a class="account-action account-legal-link" id="accountTermsLink" href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Términos y condiciones</span></a>
@@ -3450,7 +3450,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
         </section>
 
         <section class="page-view" id="page-admin-matt-ai" data-page="admin-matt-ai">
-          <div class="page-heading"><div><p class="eyebrow">INTELIGENCIA DE PLATAFORMA</p><h1><i class="bi bi-stars"></i> Matt AI</h1><p class="page-subtitle">Asistente privado del administrador, consumo y actividad.</p></div><button type="button" id="maiRefresh" class="btn btn-outline-bakery">Actualizar</button></div>
+          <div class="page-heading"><div><p class="eyebrow">INTELIGENCIA DE PLATAFORMA</p><h1><i class="bi bi-stars"></i> Matt AI · Centro de control</h1><p class="page-subtitle">Asistente privado del administrador, consumo y actividad.</p></div><button type="button" id="maiRefresh" class="btn btn-outline-bakery">Actualizar</button></div>
           <article class="panel settings-card mb-3"><div class="panel-heading"><div><h3>Control general</h3><p id="maiState" role="status">Consultando…</p></div><button class="btn btn-outline-danger" id="maiGlobal" type="button" disabled>Suspender para todos</button></div><div class="mai-kpis"><div><small>Consultas de hoy</small><strong id="maiToday">—</strong></div><div><small>Consultas del administrador</small><strong id="maiAdmin">—</strong></div><div><small>Consultas de clientes</small><strong id="maiClients">—</strong></div><div><small>Operaciones solicitadas</small><strong id="maiOps">—</strong></div></div></article>
           <article class="panel settings-card mb-3"><div class="panel-heading"><div><h3>Consumo y presupuesto</h3><p>Vercel AI Gateway · GPT-5 nano · mes UTC</p></div><button class="btn btn-outline-bakery" id="maiFreeToggle" type="button" disabled>Activar chat libre</button></div>
             <div class="mai-kpis"><div><small>Consumo de IA del administrador (estimado)</small><strong id="maiCost">—</strong><small id="maiTokens">Tokens: —</small></div><div><small>Solicitudes externas del administrador</small><strong id="maiAttempts">—</strong><small id="maiCompleted">Respuestas registradas: —</small></div><div><small>Consumo externo de clientes</small><strong>USD 0,00</strong><small>Solo asistente guiado local</small></div><div><small>Última lectura del proveedor</small><strong id="maiProvider">—</strong><small id="maiProviderDate">Sin lectura verificada</small></div></div>
@@ -4135,7 +4135,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           document.documentElement.classList.remove('auth-locked');
           document.body.classList.toggle('platform-admin', isPlatformAdmin);
           gate.classList.add('auth-gate-hidden');
-          window.location.hash = isPlatformAdmin ? '#administracion' : '#dashboard';
+          if(!isPlatformAdmin||window.location.hash!=='#admin-matt-ai')window.location.hash = isPlatformAdmin ? '#administracion' : '#dashboard';
           window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: authenticatedUser }));
         }
       } catch (error) {
@@ -4218,6 +4218,8 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (adminNav) adminNav.hidden = user.isPlatformAdmin !== true;
     // El administrador de plataforma gestiona la plataforma completa; no necesita los módulos operativos de un negocio.
     const platformAdmin = user.isPlatformAdmin === true;
+    const aiAccountLabel=document.getElementById('mattAiAccountLabel');
+    if(aiAccountLabel)aiAccountLabel.textContent=platformAdmin?'Matt AI · Centro de control':'Matt AI';
     const customModuleRequestPanel = document.getElementById('customModuleRequestPanel');
     if (customModuleRequestPanel) customModuleRequestPanel.hidden = platformAdmin;
     // Una sesión principal nunca debe heredar el negocio seleccionado en una sesión anterior.
@@ -4251,7 +4253,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     if (usersPanel) usersPanel.hidden = user.isPlatformAdmin === true;
     window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: user }));
     // La navegación se ejecuta desde el segundo módulo cuando ya está inicializado.
-    if (platformAdmin) window.location.hash = '#administracion';
+    if (platformAdmin && window.location.hash !== '#admin-matt-ai') window.location.hash = '#administracion';
     else if (user.role !== 'admin' && window.location.hash === '#configuracion') window.location.hash = '#dashboard';
   }
 
@@ -4322,7 +4324,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
           const healthNav = document.getElementById('adminHealthNav');
           if (healthNav) healthNav.hidden = !(current.user.isPlatformAdmin === true || current.user.is_platform_admin === true);
           gate.classList.add('auth-gate-hidden');
-          window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#administracion' : '#dashboard';
+          if(!current.user.isPlatformAdmin||window.location.hash!=='#admin-matt-ai')window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#administracion' : '#dashboard';
         }
         return current.user;
       }
@@ -4729,12 +4731,39 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     window.dispatchEvent(new CustomEvent('panaderia:pagenavigate', { detail: { page } }));
   }
 
+  // BEGIN MATT_AI_ADMIN_ROUTING
+  function openMattAiAdminControl(user){
+    if(!(user?.isPlatformAdmin===true||user?.is_platform_admin===true))return false;
+    if(location.pathname!=='/app.bundle.html'||!document.getElementById('page-admin-matt-ai')||!document.getElementById('maiGlobal')||!document.getElementById('maiFreeToggle')){
+      const destination='/app.bundle.html?mattai=65#admin-matt-ai';
+      if(location.pathname+location.search+location.hash!==destination)location.replace(destination);
+      else window.alert('No se pudo cargar el centro de control de Matt AI. Actualizá MATTSYSTEM.');
+      return true;
+    }
+    const dialog=document.getElementById('mattAiDialog');if(dialog?.open)dialog.close();
+    const account=document.getElementById('accountMenuPanel'),toggle=document.getElementById('accountMenuToggle');
+    if(account)account.hidden=true;if(toggle)toggle.setAttribute('aria-expanded','false');
+    pageNavigate('admin-matt-ai');
+    return true;
+  }
+  document.addEventListener('click',event=>{
+    const link=event.target.closest?.('#mattAiButton,#mattAiAdminOpen,#adminMattAiNav');
+    if(!link)return;
+    const user=window.PanaderiaAuth?.user;
+    const isPlatformAdmin=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
+    if(!isPlatformAdmin&&link.id==='mattAiButton')return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(isPlatformAdmin)openMattAiAdminControl(user);
+  },true);
+  // END MATT_AI_ADMIN_ROUTING
+
   // Al iniciar sesión como administrador de plataforma, activar Administración
   // inmediatamente: el Dashboard operativo queda oculto para este rol.
   window.addEventListener('panaderia:authenticated', event => {
     const user = event.detail || window.PanaderiaAuth?.user;
     if (user?.isPlatformAdmin === true || user?.is_platform_admin === true) {
-      pageNavigate('administracion');
+      if(location.hash==='#admin-matt-ai')openMattAiAdminControl(user);
+      else pageNavigate('administracion');
     }
   });
 
@@ -7776,7 +7805,7 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
       }
       // La navegación completa puede ejecutar cargas auxiliares; si alguna falla,
       // la vista principal ya está activa y permanece visible.
-      try { pageNavigate('administracion'); }
+      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else pageNavigate('administracion'); }
       catch (error) { console.error('Error al preparar el panel de administración:', error); }
       try { renderAdminPanel(); }
       catch (error) { console.error('Error al actualizar el resumen administrativo:', error); }
@@ -7814,7 +7843,8 @@ html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--acce
     window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();installPrompt=event;});
     window.addEventListener('appinstalled',()=>{installPrompt=null;const el=document.getElementById('mattsystemPwaBanner');if(el)el.style.display='none';});
     if(!('serviceWorker'in navigator))return;
-    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloadOnControllerChange)window.location.reload();});
+    const hadController=!!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange',()=>{if(reloadOnControllerChange)window.location.reload();else if(hadController)showBanner('Nueva versión de MATTSYSTEM disponible. Guardá tus cambios antes de actualizar.','Actualizar ahora',()=>window.location.reload());});
     window.addEventListener('load',async()=>{try{registration=await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});await registration.update();const checkWaiting=()=>{if(registration.waiting&&navigator.serviceWorker.controller)showBanner('Hay una nueva versión de MATTSYSTEM lista. Tus datos guardados en línea se mantienen.','Actualizar ahora',()=>{reloadOnControllerChange=true;registration.waiting.postMessage({type:'SKIP_WAITING'});});};checkWaiting();registration.addEventListener('updatefound',()=>{const worker=registration.installing;if(!worker)return;worker.addEventListener('statechange',()=>{if(worker.state==='installed')checkWaiting();});});}catch(error){console.warn('No se pudo activar o actualizar MATTSYSTEM:',error);}});
   })();
   </script>
@@ -8907,8 +8937,8 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
 })();
 </script>
 <script src="/quick-guide.js" defer></script>
-<script src="/matt-ai.js" defer></script>
-<script src="/matt-ai-admin.js" defer></script>
+<script src="/matt-ai.js?v=65" defer></script>
+<script src="/matt-ai-admin.js?v=65" defer></script>
 <script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",location.origin).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
 </body>
 </html>
