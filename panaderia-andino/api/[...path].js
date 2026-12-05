@@ -514,7 +514,7 @@ module.exports = async function handler(req, res) {
         if(!p||typeof p!=='object'||Array.isArray(p))return null;
         const out={};
         for(const key of Object.keys(p)){
-          if(!['businesses','users','licenses','prices','commercial','support','technical'].includes(key)||!['none','read','request'].includes(p[key]))return null;
+          if(!['businesses','users','licenses','prices','commercial','support','technical'].includes(key)||!['none','read','request','direct'].includes(p[key]))return null;
           out[key]=p[key];
         }
         return out;
@@ -556,7 +556,7 @@ module.exports = async function handler(req, res) {
         if(invitation&&value&&!value.error){value.invitationPath='/equipo.html#invite='+invitation;}
         return response(value);
       }
-      if(!['list','read','submit','login','activate','logout'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+      if(!['list','read','submit','execute','login','activate','logout'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
       // Only a signed, non-admin bootstrap context can call member RPCs.
       setRequestContext({bootstrapMode:true,isPlatformAdmin:false,userId:'',businessId:'',loginEmail:''});
       const setSession=token=>({'Set-Cookie':'ms_team_session='+token+'; Path=/api/platform-team; HttpOnly; Secure; SameSite=Strict; Max-Age=43200'});
@@ -583,7 +583,8 @@ module.exports = async function handler(req, res) {
       }
       const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ms_team_session='))?.slice('ms_team_session='.length);
       if(!tokenValid(token))return send(res,401,{error:'Iniciá sesión en el equipo.'},clearSession);
-      const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:{};
+      if(cmd==='execute'&&(!['business.rename','user.set_active','license.reference','price.monthly','commercial.stage','support.status','technical.draft_title'].includes(input.action)||typeof input.target!=='string'||input.target.length>80||typeof input.value!=='string'||input.value.length>500||typeof input.expected!=='string'||input.expected.length>500))return send(res,400,{error:'Datos de operación inválidos.'});
+      const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:cmd==='execute'?{action:input.action,target:input.target,value:input.value,expected:input.expected}:{};
       const rows=await db()`SELECT public.app_platform_team_member_command(${digest(token)},${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
       return response(rows[0]?.result,cmd==='logout'?clearSession:{});
     }
