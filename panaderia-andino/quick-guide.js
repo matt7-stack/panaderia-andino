@@ -1,0 +1,22 @@
+(function(){
+'use strict';
+const allowedBusiness=new Set(['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','configuracion','guia-uso','contacto-soporte','erp']);
+const allowedAdmin=new Set(['administracion','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-panaderias','admin-usuarios','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','guia-uso','accesos-rapidos','actividad','seguridad','salud-sistema','reportes-globales']);
+const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const visible=el=>{for(let n=el;n&&n!==document.body;n=n.parentElement){if(n.hidden||n.getAttribute('aria-hidden')==='true'||n.classList.contains('d-none')||getComputedStyle(n).display==='none'||getComputedStyle(n).visibility==='hidden')return false;}return true;};
+const getUser=()=>window.PanaderiaAuth?.user;
+function links(){const user=getUser();if(!user)return [];const keys=user.isPlatformAdmin===true?allowedAdmin:allowedBusiness;
+ return [...document.querySelectorAll('.nav-menu a[data-page-link]')].filter(a=>keys.has(a.dataset.pageLink)&&visible(a)).filter((a,i,arr)=>arr.findIndex(x=>x.dataset.pageLink===a.dataset.pageLink)===i);}
+const key=()=>{const u=getUser();const id=u?.id||u?.userId||u?.user_id,business=u?.businessId||u?.business_id||u?.business?.id||'';return id?'mattsystem_welcome_v1:'+id+':'+business:null;};
+const read=()=>{try{const k=key();return k?JSON.parse(localStorage.getItem(k)||'[]'):[];}catch(_){return [];}};
+const mark=page=>{try{const k=key();if(k)localStorage.setItem(k,JSON.stringify([...new Set([...read(),page])]));}catch(_){}};
+const make=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
+function init(){const trigger=document.getElementById('mattsystemGuideButton');if(!trigger||document.getElementById('mattsystemGuideDialog'))return;
+ const dialog=make('dialog');dialog.id='mattsystemGuideDialog';dialog.setAttribute('aria-labelledby','mattsystemGuideTitle');
+ const heading=make('div',undefined,'guide-heading'),title=make('h2','Accesos y bienvenida');title.id='mattsystemGuideTitle';title.style.fontSize='18px';const close=make('button','Cerrar','btn btn-outline-bakery');close.type='button';close.addEventListener('click',()=>dialog.close());heading.append(title,close);const description=make('p','Buscá un apartado disponible para tu cuenta.','text-muted');const input=make('input',undefined,'form-control');input.type='search';input.placeholder='Ej.: ventas, licencias, empleados';input.setAttribute('aria-label','Buscar apartados');const results=make('div',undefined,'guide-actions');const notice=make('p',undefined,'text-muted small');dialog.append(heading,description,input,results,notice);document.body.append(dialog);
+ const draw=()=>{results.replaceChildren();const user=getUser();if(!user){notice.textContent='Iniciá sesión para ver tus accesos.';return;}const visited=read(),query=norm(input.value).trim(),all=links();const filtered=all.filter(a=>norm(a.textContent+' '+a.dataset.pageLink).includes(query));for(const a of filtered){const page=a.dataset.pageLink;const label=a.querySelector('span')?.textContent?.trim()||a.textContent.trim();const button=make('button',(visited.includes(page)?'✓ ':'')+label,'btn btn-outline-bakery');button.type='button';button.addEventListener('click',()=>{dialog.close();mark(page);a.click();});results.append(button);}notice.textContent=filtered.length?visited.filter(k=>all.some(a=>a.dataset.pageLink===k)).length+' apartados visitados desde esta guía.':'No encontramos apartados disponibles con esa búsqueda.';};
+ trigger.addEventListener('click',()=>{if(!getUser())return;const panel=document.getElementById('accountMenuPanel'),toggle=document.getElementById('accountMenuToggle');if(panel&&!panel.hidden)toggle?.click();input.value='';draw();dialog.showModal();input.focus();});input.addEventListener('input',draw);
+ window.addEventListener('panaderia:authenticated',()=>{if(dialog.open)dialog.close();});
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();

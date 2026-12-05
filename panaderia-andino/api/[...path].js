@@ -440,6 +440,21 @@ module.exports = async function handler(req, res) {
         }
       }
     }
+
+    if (path === '/api/public/commercial-catalog') {
+      if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
+      // Fixed signed, read-only platform projection. No caller-defined identifiers,
+      // business records, internal commercial notes or private price history.
+      setRequestContext({bootstrapMode:true,isPlatformAdmin:true});
+      const sql=db();
+      const [plans,modules,support]=await Promise.all([
+        sql`SELECT plan_key,display_name,setup_amount,configuration_amount,monthly_amount,permanent_price,user_limit,device_limit,modules,annual_discount_percent,module_prices FROM app_license_plan_settings WHERE plan_key IN ('basic','professional','enterprise') ORDER BY CASE plan_key WHEN 'basic' THEN 1 WHEN 'professional' THEN 2 ELSE 3 END`,
+        sql`SELECT module_key,title,description,category,commercial_mode,setup_price,monthly_price,active,implemented FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode IN ('core','addon') ORDER BY sort_order,title`,
+        sql`SELECT whatsapp_phone,enabled FROM app_platform_settings WHERE setting_key='support' LIMIT 1`
+      ]);
+      return send(res,200,require('../lib/commercial-portal').publicCatalog(plans,modules,support[0]));
+    }
+
     if (path === '/api/health/ready' && req.method === 'GET') {
       // Exercise the same signed application role and database as real requests.
       // Return only readiness flags: no connection strings, users or tenant data.
