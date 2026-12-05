@@ -610,3 +610,28 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   console.log('PASS optional dark mode: admin and client, mobile, form contrast, persistence, automatic scheme and login synchronization');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+ const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
+ const login=html.match(/function showLogin\(message = ''\) \{[\s\S]*?content\.innerHTML = `([\s\S]*?)`;/)?.[1];
+ assert(gate&&login);
+ const markup=gate.replace('<div id="authContent"></div>','<div id="authContent">'+login+'</div>');
+ const page=await browser.newPage();
+ for(const width of [320,390,1024])for(const theme of ['light','dark']){
+  await page.setViewportSize({width,height:width===320?600:800});
+  await page.setContent('<!doctype html><html data-mattsystem-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div id="authGate" class="auth-gate">'+markup+'</div></body></html>');
+  await page.locator('#authEmail').waitFor();
+  const actual=await page.evaluate(()=>{const card=document.querySelector('.auth-card'),field=document.querySelector('#authEmail'),submit=document.querySelector('#authLoginButton'),appearance=document.querySelector('.auth-card .mattsystem-appearance'),r=card.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,fieldHeight:field.getBoundingClientRect().height,font:parseFloat(getComputedStyle(field).fontSize),buttonHeight:submit.getBoundingClientRect().height,appearanceOverflow:appearance.scrollWidth-appearance.clientWidth,legal:document.querySelectorAll('.auth-legal-links a').length};});
+  assert(actual.left>=-1&&actual.right<=actual.viewport+1,JSON.stringify(actual));
+  assert(actual.fieldHeight>=44&&actual.font>=16&&actual.buttonHeight>=44&&actual.appearanceOverflow<=1&&actual.legal===3,JSON.stringify(actual));
+  await page.locator('#authEmail').fill('synthetic@example.invalid');
+  await page.locator('#authPassword').fill('synthetic-password');
+  assert.equal(await page.locator('#authPassword').getAttribute('type'),'password');
+  await page.locator('.auth-legal-links a').last().scrollIntoViewIfNeeded();
+  assert(await page.locator('.auth-legal-links a').last().isVisible());
+ }
+ console.log('PASS polished access screens, light/dark, compact mobile and desktop fields and legal links');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mattsystem-pwa-v62';
+const CACHE_NAME = 'mattsystem-pwa-v63';
 const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/admin-contracts.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js', '/matt-ai-admin.js', '/operations-tools.js?v=2', '/manifest.webmanifest', '/icons/icon.svg?v=3'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
 
