@@ -27,7 +27,7 @@
   <meta name="theme-color" content="#142b45">
   <meta name="application-name" content="MATTSYSTEM">
   <meta name="mattsystem-version" content="2.0.1">
-  <meta name="mattsystem-build" content="2026.12.05-r6">
+  <meta name="mattsystem-build" content="2026.12.05-r7">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MATTSYSTEM">
@@ -1451,7 +1451,7 @@ body:not(.platform-admin) #page-admin-maintenance{display:none!important}
 </style>
 <style id="health-panel-platform-admin-only">
 body:not(.platform-admin) #adminHealthNav,body:not(.platform-admin) #page-salud-sistema{display:none!important;visibility:hidden!important}
-body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important;min-height:52px!important}
+body.platform-admin #adminHealthNav{display:flex!important;visibility:visible!important;opacity:1!important;position:relative!important}
 body.platform-admin #adminHealthNav[aria-hidden="false"]{display:flex!important;visibility:visible!important}
 body.platform-admin .nav-menu{overflow-y:auto!important;overscroll-behavior:contain}
 body:not(.platform-admin) #adminNavLink,
@@ -3332,8 +3332,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <a class="nav-link" href="#info" data-page-link="info" id="licenseInfoNav"><i class="bi bi-info-circle"></i><span>Info</span></a>
         <a class="nav-link" href="#productos" data-page-link="productos"><i class="bi bi-box-seam"></i><span>Disponibilidad</span></a>
         <a class="nav-link" href="#empleados" data-page-link="empleados"><i class="bi bi-people-fill"></i><span>Empleados</span></a>
-        <a class="nav-link admin-menu-primary" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock-fill"></i><span>Administrador</span></a>
-        <a class="nav-link health-nav-visible" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
+        <a class="nav-link admin-menu-primary admin-only-menu" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock"></i><span>Administrador</span></a>
+        <a class="nav-link health-nav-visible admin-only-menu" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
         <a class="nav-link admin-only-menu" href="#admin-matt-ai" data-page-link="admin-matt-ai" id="adminMattAiNav" hidden><i class="bi bi-stars"></i><span>Matt AI</span></a>
         <a class="nav-link admin-only-menu" href="#admin-licencias" data-page-link="admin-licencias" id="adminLicensesNav" hidden><i class="bi bi-file-earmark-lock"></i><span>Licencias y ventas</span></a>
         <a class="nav-link admin-only-menu" href="#admin-cotizador" data-page-link="admin-cotizador" id="adminQuoteNav" hidden><i class="bi bi-calculator"></i><span>Cotizador comercial</span></a>
@@ -3384,7 +3384,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
               <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
               <p class="account-group-label">Preferencias y herramientas</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
-              <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" class="small text-muted px-2">Compilación 2026.12.05-r6</div>
+              <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2">Compilación 2026.12.05-r7</div>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
               <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">Matt AI</span></button>
               <div class="account-legal-divider" aria-hidden="true"></div>
@@ -3990,7 +3990,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 
 <section class="page-view" id="page-contacto-soporte" data-page="contacto-soporte" data-page-title="Contactar a soporte"><div class="page-heading"><div><h1><i class="bi bi-headset"></i> Contactar a soporte</h1><p class="page-subtitle">Enviá una solicitud al equipo de soporte y consultá el seguimiento de tus consultas.</p></div></div><article class="panel settings-card mt-3" id="clientSupportCenter"><div class="panel-heading"><div><h3>Enviar una solicitud</h3><p>Enviá una consulta identificada con el nombre de tu negocio y seguí las respuestas.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshClientSupportTickets">Actualizar</button></div><form id="clientSupportTicketForm" class="settings-form"><label class="form-label" for="supportTicketSubject">Asunto</label><input class="form-control" id="supportTicketSubject" maxlength="120" required><label class="form-label" for="supportTicketMessage">¿En qué podemos ayudarte?</label><textarea class="form-control" id="supportTicketMessage" rows="4" maxlength="3000" required></textarea><button class="btn btn-bakery" type="submit">Enviar solicitud</button></form><div id="clientSupportTickets" class="mt-3"></div></article><div class="panel settings-card mt-3"><div class="panel-heading"><div><h3>¿Preferís comunicarte por WhatsApp?</h3><p>También podés contactar directamente al equipo de soporte.</p></div></div><a class="btn btn-outline-bakery" id="supportWhatsappContactButton" href="#" target="_blank" rel="noopener noreferrer" hidden><i class="bi bi-whatsapp"></i> Contactar por WhatsApp</a></div></section>
 
-        <footer class="page-footer"><span>© 2026 MATTSYSTEM · <span id="msInstalledBuild">2026.12.05-r6</span></span><nav class="mattsystem-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav></footer>
+        <footer class="page-footer"><span>© 2026 MATTSYSTEM · <span id="msInstalledBuild">2026.12.05-r7</span></span><nav class="mattsystem-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav></footer>
       </div>
     </main>
   </div>
@@ -8134,22 +8134,36 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     window.addEventListener('appinstalled',()=>{installPrompt=null;const el=document.getElementById('mattsystemPwaBanner');if(el)el.style.display='none';});
     const build=document.querySelector('meta[name="mattsystem-build"]')?.content||'No identificado';
     const updateButton=document.getElementById('msCheckUpdate'),buildStatus=document.getElementById('msBuildStatus');
-    let lastUpdateCheck=0,checkingUpdate=false;
+    let lastUpdateCheck=0,checkingUpdate=false,manualRequested=false,availableBuild=null;
+    const updateLabel=updateButton?.querySelector('span');
+    function setUpdateLabel(value){if(updateLabel)updateLabel.textContent=value;}
+    function applyBuild(){
+      if(!navigator.onLine){if(buildStatus)buildStatus.textContent='Sin conexión. Volvé a intentar.';return;}
+      if(!window.confirm('¿Guardaste tus cambios? La aplicación se actualizará.'))return;
+      const destination=new URL(location.href);
+      destination.searchParams.set('msbuild',availableBuild||String(Date.now()));
+      location.assign(destination.href);
+    }
     const checkBuild=async(manual=false)=>{
-      if(checkingUpdate||(!manual&&(document.hidden||Date.now()-lastUpdateCheck<120000)))return;
-      if(!navigator.onLine){if(manual&&buildStatus)buildStatus.textContent='Sin conexión · compilación '+build;return;}
-      checkingUpdate=true;lastUpdateCheck=Date.now();if(manual&&updateButton)updateButton.disabled=true;
+      if(manual){manualRequested=true;setUpdateLabel('Comprobando…');if(updateButton){updateButton.disabled=true;updateButton.setAttribute('aria-busy','true');}if(buildStatus)buildStatus.textContent='Consultando la compilación publicada…';}
+      if(checkingUpdate)return;
+      if(!manual&&(document.hidden||Date.now()-lastUpdateCheck<120000))return;
+      if(!navigator.onLine){if(manualRequested){if(buildStatus)buildStatus.textContent='Sin conexión · compilación '+build;setUpdateLabel('Comprobar actualización');if(updateButton){updateButton.disabled=false;updateButton.removeAttribute('aria-busy');}}manualRequested=false;return;}
+      checkingUpdate=true;lastUpdateCheck=Date.now();
+      const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),12000);
       try{
-        const response=await fetch('/sw.js',{cache:'no-store',credentials:'same-origin'});if(!response.ok)throw Error('No disponible');
+        const response=await fetch('/sw.js?ms-check='+Date.now(),{cache:'no-store',credentials:'same-origin',signal:controller.signal});
+        if(!response.ok)throw Error('No disponible');
         const source=await response.text(),remote=source.match(/const MATTSYSTEM_BUILD = '([0-9.\-a-z]+)'/i)?.[1];
         if(!remote)throw Error('Compilación no identificada');
-        if(buildStatus)buildStatus.textContent=remote===build?'Compilación '+build+' · actualizada':'Compilación '+build+' · disponible '+remote;
-        if(remote!==build)showBanner('Hay una actualización de MATTSYSTEM. Guardá tus cambios antes de continuar.','Actualizar ahora',()=>{if(navigator.onLine&&window.confirm('¿Guardaste tus cambios? La página se recargará.'))window.location.reload();});
-        if(manual&&registration)await registration.update();
-      }catch(_){if(manual&&buildStatus)buildStatus.textContent='No se pudo comprobar · compilación '+build;}
-      finally{checkingUpdate=false;if(updateButton)updateButton.disabled=false;}
+        availableBuild=remote===build?null:remote;
+        if(buildStatus)buildStatus.textContent=availableBuild?'Nueva compilación disponible: '+remote:'Compilación '+build+' · actualizada'+(manualRequested?' · comprobación '+new Date().toLocaleTimeString('es-PY',{hour:'2-digit',minute:'2-digit'}):'');
+        if(availableBuild)showBanner('Hay una actualización de MATTSYSTEM. Guardá tus cambios antes de continuar.','Actualizar ahora',applyBuild);
+        if(manualRequested&&registration)registration.update().catch(error=>console.warn('No se pudo actualizar la caché PWA:',error));
+      }catch(_){availableBuild=null;if(manualRequested&&buildStatus)buildStatus.textContent='No se pudo comprobar. Revisá la conexión y reintentá.';}
+      finally{clearTimeout(timeout);checkingUpdate=false;manualRequested=false;setUpdateLabel(availableBuild?'Actualizar ahora':'Comprobar actualización');if(updateButton){updateButton.disabled=false;updateButton.removeAttribute('aria-busy');}}
     };
-    updateButton?.addEventListener('click',()=>checkBuild(true));
+    updateButton?.addEventListener('click',()=>{if(availableBuild)applyBuild();else void checkBuild(true);});
     window.addEventListener('focus',()=>checkBuild());
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkBuild();});
     setInterval(()=>checkBuild(),300000);

@@ -10,7 +10,7 @@
     "web-push": "^3.6.7"
   },
   "scripts": {
-    "build": "npm test",
+    "build": "npm test && node scripts/stamp-build.js",
     "test": "node scripts/validate-source.js && node scripts/test-auth-regressions.js && node scripts/test-operations-regressions.js && node --test scripts/test-business-backup.js && node --test scripts/test-ui-regressions.js && node --test scripts/test-admin-license-regressions.js && node --test scripts/test-business-improvements-branches.js && node --test scripts/test-trial-lifecycle.js && node --test scripts/test-business-expenses.js && node --test scripts/test-admin-contracts.js && node --test scripts/test-commercial-portal.js && node --test scripts/test-matt-ai.js && node --test scripts/test-matt-ai-admin.js",
     "test:browser": "node scripts/test-expense-browser.js",
     "bootstrap:tenant-context-secret": "node scripts/bootstrap-tenant-context-secret.js"
