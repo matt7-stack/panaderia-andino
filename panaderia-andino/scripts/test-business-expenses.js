@@ -111,13 +111,13 @@ test('cash without branch addon returns only the authorized operational branch c
 });
 
 test('ERP initializes the principal branch from cash when the branch addon is not licensed',async()=>{
-  const source=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),select={value:'',innerHTML:'',hidden:false},requests=[],loaded=[];
+  const source=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),select={value:'',innerHTML:'',hidden:false,replaceChildren(){this.innerHTML='';}},requests=[],loaded=[];
   const user={id:USER,businessId:BUSINESS,role:'admin'};
   const context=vm.createContext({branchChoices:[],activeBranchId:'stale-branch',receivablesEnabled:false,cache:{},currentModule:'cash',
     ensureUi:()=>true,api:async module=>{requests.push(module);throw Object.assign(new Error('Module not licensed'),{status:403});},canModule:module=>module==='cash',manager:()=>true,$:()=>select,esc:String,
     syncNavigation:()=>{},renderTabs:()=>{},syncRequestControls:()=>{},loadModule:module=>loaded.push(module),
-    CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}},window:{dispatchEvent:()=>{},PanaderiaAuth:{api:async endpoint=>{requests.push(endpoint);return{activeBranchId:BRANCH,branches:[{id:BRANCH,name:'Principal',code:'MAIN'}]};}}}});
-  vm.runInContext(between(source,'  async function activate(user){','  async function submitForm(event){')+'\nthis.activateCash=activate;',context);
+    CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}},window:{dispatchEvent:()=>{},PanaderiaAuth:{user,api:async endpoint=>{requests.push(endpoint);return{activeBranchId:BRANCH,branches:[{id:BRANCH,name:'Principal',code:'MAIN'}]};}}}});
+  vm.runInContext(between(source,'  let erpLoadRevision=','  function manager()')+'\n'+between(source,'  async function activate(user){','  async function submitForm(event){')+'\nthis.activateCash=activate;',context);
   await context.activateCash(user);assert.equal(select.value,BRANCH);assert.equal(context.activeBranchId,BRANCH);assert.match(select.innerHTML,/Principal/);
   assert(requests.includes('/api/business/erp?module=cash'));assert.deepEqual(loaded,['cash']);assert(!requests.some(value=>String(value).includes('stale-branch')));
 });
