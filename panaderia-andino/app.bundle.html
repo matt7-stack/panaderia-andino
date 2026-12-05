@@ -3626,10 +3626,6 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
             <div class="admin-welcome-copy"><span class="admin-welcome-kicker"><i class="bi bi-shield-check"></i> CENTRO DE CONTROL</span><h1>Administrador</h1><p>Gestioná todas los negocios, usuarios, comunicaciones y actividad desde el menú lateral.</p></div>
             <div class="admin-welcome-art"><i class="bi bi-buildings"></i><span>ADMINISTRADOR PRINCIPAL</span></div>
           </section>
-          <section class="panel settings-card mb-3" id="msEasyAdminTasks" hidden aria-labelledby="msEasyAdminTasksTitle">
-            <div class="panel-heading"><div><h3 id="msEasyAdminTasksTitle">Pendientes de atención</h3><p id="msEasyAdminTasksStatus" role="status">Consultando negocios…</p></div><button type="button" class="btn btn-outline-bakery btn-sm" id="msEasyAdminAll"><i class="bi bi-shop-window" aria-hidden="true"></i> Ver negocios</button></div>
-            <div class="ms-easy-grid" id="msEasyAdminTaskList"></div>
-          </section>
           <section class="admin-finance-overview mt-3" aria-label="Resumen financiero mensual de MATTSYSTEM">
             <div class="admin-overview-heading"><div><h2>Balance de MATTSYSTEM</h2><p>Ingresos y gastos propios de la plataforma durante el mes actual.</p></div><span class="admin-overview-period">MES ACTUAL</span></div>
             <div class="summary-grid admin-private-kpis">
@@ -4626,7 +4622,6 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   let cloudUsers = [];
   // Debe inicializarse antes de cualquier render o modal que consulte el catálogo.
   let cloudBusinesses = [];
-  let msEasyBusinessOwner = null;
   let cloudReady = false;
   let cloudSaveTimer = null;
   let cloudUpdatedAt = null;
@@ -5516,28 +5511,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     pageNavigate('movimientos');if(selectedPage!=='movimientos')return;
     const day=msEasyParaguayDate();$('#movementStartDate').value=day;$('#movementEndDate').value=day;renderMovements();
   });
-  function msEasyOpenBusinessFilter(filter){
-    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true||window.PanaderiaAuth.selectedBusinessId)return;
-    pageNavigate('admin-panaderias');if(selectedPage!=='admin-panaderias')return;
-    $('#businessSearch').value='';$('#businessStatusFilter').value=filter;renderCloudBusinesses();
-  }
-  function msEasyRenderAdminTasks(){
-    const panel=$('#msEasyAdminTasks'),root=$('#msEasyAdminTaskList'),user=window.PanaderiaAuth?.user;
-    if(!panel||!root)return;
-    const allowed=user?.isPlatformAdmin===true&&!window.PanaderiaAuth.selectedBusinessId;
-    panel.hidden=!allowed;root.replaceChildren();if(!allowed)return;
-    if(msEasyBusinessOwner!==user){setText('#msEasyAdminTasksStatus','Lista de negocios pendiente de confirmar.');return;}
-    const day=msEasyParaguayDate();
-    setText('#msEasyAdminTasksStatus','Revisá los casos registrados; un negocio puede aparecer en más de una categoría.');
-    for(const [filter,label,hint] of [['license_pending','Sin licencia vigente','Activación o renovación'],['license_expiring','Vencen en 7 días','Contactar y renovar'],['setup_pending','Sin usuario activo','Completar acceso inicial']]){
-      const count=cloudBusinesses.filter(b=>msEasyBusinessMatches(b,filter,day)).length,button=document.createElement('button'),name=document.createElement('small'),value=document.createElement('strong'),detail=document.createElement('span');
-      button.type='button';button.className='ms-easy-task';name.textContent=label;value.textContent=String(count);detail.textContent=hint+' · Ver lista →';button.append(name,value,detail);button.addEventListener('click',()=>{if(window.PanaderiaAuth?.user===user)msEasyOpenBusinessFilter(filter);});root.append(button);
-    }
-  }
-  $('#msEasyAdminAll')?.addEventListener('click',()=>msEasyOpenBusinessFilter('all'));
   $('#msEasyClearBusinessFilters')?.addEventListener('click',()=>{if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;$('#businessSearch').value='';$('#businessStatusFilter').value='all';renderCloudBusinesses();});
-  window.addEventListener('panaderia:pagenavigate',msEasyRenderAdminTasks);
-  window.addEventListener('panaderia:authenticated',()=>{msEasyRenderToday();msEasyRenderAdminTasks();});
+  window.addEventListener('panaderia:authenticated',()=>{msEasyRenderToday();});
   function renderDashboard() {
     readinessRenderBusiness();
     try{msRenderClientDaily();}catch(error){console.warn('No se pudieron preparar los accesos cotidianos:',error);}
@@ -8016,11 +7991,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   async function refreshCloudBusinesses() {
     if (window.PanaderiaAuth?.user?.isPlatformAdmin !== true) return;
     try {
-      const user=window.PanaderiaAuth.user;msEasyBusinessOwner=null;msEasyRenderAdminTasks();
+      const user=window.PanaderiaAuth.user;
       const result = await window.PanaderiaAuth.api('/api/admin/businesses');
       if(window.PanaderiaAuth?.user!==user||user.isPlatformAdmin!==true)return;
       if(!Array.isArray(result.businesses))throw new Error('El servidor no confirmó la lista de negocios.');
-      cloudBusinesses=result.businesses;msEasyBusinessOwner=user;msEasyRenderAdminTasks();
+      cloudBusinesses=result.businesses;
       // No seleccionar automáticamente el primer negocio: la cuenta principal permanece en Administración.
       const selected = cloudBusinesses.find((b) => b.id === window.PanaderiaAuth.selectedBusinessId && b.active);
       if (!selected && window.PanaderiaAuth.selectedBusinessId) window.PanaderiaAuth.selectBusiness('');
@@ -8028,7 +8003,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       const target=$('#adminNotificationTarget');
       if(target){const selected=target.value;target.innerHTML='<option value="all">Todas los negocios y sus usuarios</option>'+cloudBusinesses.filter(b=>b.active).map(b=>'<option value="'+escapeHTML(b.id)+'">'+escapeHTML(b.name)+'</option>').join('');if([...target.options].some(o=>o.value===selected))target.value=selected;}
     } catch (error) {
-      msEasyBusinessOwner=null;msEasyRenderAdminTasks();
+      
       console.error('No se pudieron cargar los negocios:', error);
       const body = $('#businessesTableBody');
       if (body) body.innerHTML = '<tr><td colspan="8" class="text-center text-danger py-4">No se pudieron cargar los negocios. ' + escapeHTML(error.message || 'Error de conexión.') + ' <button class="btn btn-outline-bakery btn-sm ms-2" type="button" data-retry-businesses>Reintentar</button></td></tr>';
@@ -9941,16 +9916,15 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 .ms-experience-setting>span{display:flex;align-items:center;gap:7px}
 .ms-experience-setting select{width:100%;min-height:34px;border:1px solid var(--line);border-radius:7px;padding:5px 8px;background:var(--surface,#fff);color:var(--ink);font:inherit}
 /* Secondary dashboard tools are disclosed, not hidden by experience. */
-#msEasyToday[hidden],#msEasyAdminTasks[hidden],.ms-easy-help[hidden]{display:none!important}
+#msEasyToday[hidden],.ms-easy-help[hidden]{display:none!important}
 .ms-easy-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
-.ms-easy-metric,.ms-easy-task{min-width:0;text-align:left;display:flex;flex-direction:column;gap:5px;padding:13px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-subtle,#f7f9fc);color:var(--ms-ui-ink,var(--ink));overflow-wrap:anywhere}
-.ms-easy-metric small,.ms-easy-task small,.ms-easy-task span{color:var(--ms-ui-muted,var(--muted));font-size:12px;font-weight:600}
-.ms-easy-metric strong,.ms-easy-task strong{font-size:clamp(18px,2vw,23px);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
-.ms-easy-task:hover{border-color:var(--ms-ui-focus,#176b78);background:var(--ms-ui-accent-soft,#e7f4f3)}
+.ms-easy-metric{min-width:0;text-align:left;display:flex;flex-direction:column;gap:5px;padding:13px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-subtle,#f7f9fc);color:var(--ms-ui-ink,var(--ink));overflow-wrap:anywhere}
+.ms-easy-metric small{color:var(--ms-ui-muted,var(--muted));font-size:12px;font-weight:600}
+.ms-easy-metric strong{font-size:clamp(18px,2vw,23px);font-variant-numeric:tabular-nums;letter-spacing:-.035em}
 .ms-easy-help{margin:0 0 14px;border:1px solid var(--ms-ui-border,var(--line));border-radius:var(--ms-ui-control,9px);background:var(--ms-ui-surface,#fff);padding:10px 14px;color:var(--ms-ui-ink,var(--ink))}
 .ms-easy-help summary{font-size:12px;font-weight:650;cursor:pointer;color:var(--ms-ui-accent-ink,#176b78)}
 .ms-easy-help p{margin:8px 0 0;font-size:13px;line-height:1.55;color:var(--ms-ui-muted,var(--muted))}
-@media(max-width:575px){.ms-easy-grid{grid-template-columns:1fr;gap:8px}.ms-easy-metric{padding:11px 13px}.ms-easy-task{min-height:44px}}
+@media(max-width:575px){.ms-easy-grid{grid-template-columns:1fr;gap:8px}.ms-easy-metric{padding:11px 13px}}
 </style>
 <script id="ms-easy-context-help">
 (()=>{
