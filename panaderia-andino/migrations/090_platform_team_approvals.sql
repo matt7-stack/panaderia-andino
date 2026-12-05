@@ -76,8 +76,8 @@ CREATE TABLE IF NOT EXISTS app_private.platform_team_audit (
 );
 -- A staff session never creates an app_users row or an app-level admin session.
 -- No runtime role has direct access to these private tables.
-REVOKE ALL ON TABLE app_private.platform_team_owner,app_private.platform_team_members,app_private.platform_team_sessions,app_private.platform_team_requests,app_private.platform_team_audit FROM PUBLIC,mattsystem_app,mattsystem_runtime;
-REVOKE ALL ON SEQUENCE app_private.platform_team_audit_id_seq FROM PUBLIC,mattsystem_app,mattsystem_runtime;
+REVOKE ALL ON TABLE app_private.platform_team_owner,app_private.platform_team_members,app_private.platform_team_sessions,app_private.platform_team_requests,app_private.platform_team_audit FROM PUBLIC,mattsystem_app;
+REVOKE ALL ON SEQUENCE app_private.platform_team_audit_id_seq FROM PUBLIC,mattsystem_app;
 CREATE OR REPLACE FUNCTION app_private.team_is_owner()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog
 AS $f$
@@ -244,9 +244,9 @@ BEGIN
  END IF;
 END
 $f$;
-REVOKE ALL ON FUNCTION app_private.team_valid_permissions(jsonb),app_private.team_is_owner(),app_private.team_section(text),app_private.team_can_request(jsonb,text),app_private.team_public_member(app_private.platform_team_members) FROM PUBLIC,mattsystem_app,mattsystem_runtime;
+REVOKE ALL ON FUNCTION app_private.team_valid_permissions(jsonb),app_private.team_is_owner(),app_private.team_section(text),app_private.team_can_request(jsonb,text),app_private.team_public_member(app_private.platform_team_members) FROM PUBLIC,mattsystem_app;
 REVOKE ALL ON FUNCTION public.app_platform_team_owner_command(text,jsonb),public.app_platform_team_redeem(text,text),public.app_platform_team_member_command(text,text,jsonb) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.app_platform_team_owner_command(text,jsonb),public.app_platform_team_redeem(text,text),public.app_platform_team_member_command(text,text,jsonb) TO mattsystem_app,mattsystem_runtime;
+GRANT EXECUTE ON FUNCTION public.app_platform_team_owner_command(text,jsonb),public.app_platform_team_redeem(text,text),public.app_platform_team_member_command(text,text,jsonb) TO mattsystem_app;
 DO $guard$
 BEGIN
  IF EXISTS(SELECT 1 FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_roles r ON r.oid=p.proowner
