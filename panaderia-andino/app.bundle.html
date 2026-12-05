@@ -3341,6 +3341,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <a class="nav-link admin-only-menu" href="#admin-contracts" data-page-link="admin-contracts" id="adminContractsNav" hidden><i class="bi bi-file-earmark-text"></i><span>Contratos</span></a>
         <a class="nav-link admin-only-menu" href="#admin-panaderias" data-page-link="admin-panaderias" id="adminBusinessesNav" hidden><i class="bi bi-shop-window"></i><span>Negocios</span></a>
         <a class="nav-link admin-only-menu" href="#admin-usuarios" data-page-link="admin-usuarios" id="adminUsersNav" hidden><i class="bi bi-people"></i><span>Usuarios y permisos</span></a>
+        <a class="nav-link admin-only-menu" href="/equipo.html#admin" id="msPlatformTeamNav" hidden><i class="bi bi-person-gear"></i><span>Equipo de trabajo</span></a>
         <a class="nav-link admin-only-menu" href="#admin-notificaciones" data-page-link="admin-notificaciones" id="adminNotificationsNav" hidden><i class="bi bi-send"></i><span>Notificaciones</span></a>
         <a class="nav-link" href="#actividad" data-page-link="actividad" id="adminActivityNav" hidden><i class="bi bi-activity"></i><span>Actividad y alertas</span><span class="nav-count" id="adminActivityCount">0</span></a>
         <a class="nav-link" href="#seguridad" data-page-link="seguridad" id="adminSecurityNav" hidden><i class="bi bi-shield-lock"></i><span>Centro de seguridad</span></a>
@@ -9302,6 +9303,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
   Promise.resolve(window.PanaderiaAuthReady).then(schedule).catch(()=>{});
 })();
 </script>
+<script id="ms-platform-team-menu">(()=>{const link=document.getElementById('msPlatformTeamNav');function sync(){const u=window.PanaderiaAuth?.user;const isAdmin=u?.isPlatformAdmin===true||u?.is_platform_admin===true;if(link){link.hidden=!isAdmin;link.setAttribute('aria-hidden',String(!isAdmin));}}window.addEventListener('panaderia:authenticated',sync);window.addEventListener('panaderia:pagenavigate',sync);Promise.resolve(window.PanaderiaAuthReady).then(sync).catch(()=>{});sync();})();</script>
 <script src="/quick-guide.js" defer></script>
 <script src="/matt-ai.js?v=66" defer></script>
 <script src="/matt-ai-admin.js?v=66" defer></script>
