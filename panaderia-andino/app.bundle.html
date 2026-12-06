@@ -10307,7 +10307,7 @@ body .sidebar .nav-menu a.nav-link[hidden],body:not(.platform-admin) .sidebar .n
 /* Single palette for both roles. Presentation only: no visibility or entitlement changes. */
 :root {
  --ms-brand-night:#0B1220;--ms-brand-navy:#172438;--ms-brand-teal:#2DD4BF;--ms-brand-champagne:#D4B483;--ms-brand-white:#F1F5F9;
- --ms-ui-bg:#F8FAFC;--ms-ui-surface:#FFFFFF;--ms-ui-subtle:#F1F5F9;--ms-ui-ink:#0F172A;--ms-ui-muted:#475569;--ms-ui-border:#E2E8F0;--ms-ui-field:#94A3B8;--ms-ui-accent:#0F766E;--ms-ui-focus:#0F766E;--ms-ui-accent-soft:#CCFBF1;--ms-ui-accent-ink:#115E59;
+ --ms-ui-bg:#F8FAFC;--ms-ui-surface:#FFFFFF;--ms-ui-subtle:#F1F5F9;--ms-ui-ink:#0F172A;--ms-ui-muted:#475569;--ms-ui-border:#E2E8F0;--ms-ui-field:#718096;--ms-ui-accent:#0F766E;--ms-ui-focus:#0F766E;--ms-ui-accent-soft:#CCFBF1;--ms-ui-accent-ink:#115E59;
  --ms-brand-button:#0F766E;--ms-brand-button-ink:#FFFFFF;--ms-brand-button-hover:#115E59;
  --ms-ui-radius:14px;--ms-ui-control:10px;--ms-ui-shadow:0 1px 2px rgba(15,23,42,.04),0 6px 18px rgba(15,23,42,.045);
 }
@@ -10366,6 +10366,45 @@ html .auth-card .auth-form input:not(.is-invalid):not([aria-invalid="true"]){bor
 html body #maiAdminChatDialog #maiForm{background:var(--ms-ui-surface);border-top-color:var(--ms-ui-border)}
 @media(max-width:480px){html body .page-content .ms-service-mark{width:28px;height:28px;vertical-align:-5px}html body .page-content .panel-heading{flex-wrap:wrap}html body .page-content .panel-heading>div{max-width:100%}}
 @media(prefers-reduced-motion:reduce){html body .auth-card,html body .page-content .summary-card{animation:none!important;transition:none!important}}
+</style>
+<style id="ms-premium-finishing">
+/* Semantic colors remain independent of the brand color. */
+:root{
+ --ms-state-ok-bg:#DCFCE7;--ms-state-ok-ink:#166534;
+ --ms-state-warn-bg:#FEF3C7;--ms-state-warn-ink:#854D0E;
+ --ms-state-error-bg:#FEE2E2;--ms-state-error-ink:#991B1B;
+ --ms-state-info-bg:#DBEAFE;--ms-state-info-ink:#1E40AF;
+ --ms-state-neutral-bg:#E2E8F0;--ms-state-neutral-ink:#334155;
+}
+html[data-mattsystem-theme="dark"]{
+ --ms-state-ok-bg:#15382B;--ms-state-ok-ink:#86EFAC;
+ --ms-state-warn-bg:#392F1C;--ms-state-warn-ink:#FDE68A;
+ --ms-state-error-bg:#49282E;--ms-state-error-ink:#FECACA;
+ --ms-state-info-bg:#233956;--ms-state-info-ink:#BFDBFE;
+ --ms-state-neutral-bg:#334155;--ms-state-neutral-ink:#F1F5F9;
+}
+html body .page-content .status-pill{font-size:11px!important;line-height:1.35!important;padding:4px 8px!important;white-space:normal;text-align:center;max-width:100%;overflow-wrap:anywhere}
+html body .page-content .status-pill:is(.status-paid,.status-income),html body #msTeamNative .ms-member-badge[data-state="active"],html body .page-content .ms-sec-state[data-tone="ok"]{background:var(--ms-state-ok-bg)!important;color:var(--ms-state-ok-ink)!important}
+html body .page-content .status-pill.status-pending,html body #msTeamNative .ms-member-badge[data-state="pending"],html body .page-content .ms-sec-state[data-tone="warning"]{background:var(--ms-state-warn-bg)!important;color:var(--ms-state-warn-ink)!important}
+html body .page-content .status-pill:is(.status-expense,.status-cancelled),html body #msTeamNative .ms-member-badge[data-state="inactive"],html body .page-content .ms-sec-state[data-tone="critical"]{background:var(--ms-state-error-bg)!important;color:var(--ms-state-error-ink)!important}
+html body .page-content .status-pill.status-partial{background:var(--ms-state-info-bg)!important;color:var(--ms-state-info-ink)!important}
+html body .page-content .status-pill.status-draft{background:var(--ms-state-neutral-bg)!important;color:var(--ms-state-neutral-ink)!important}
+html body .page-content .amount-income{color:var(--ms-state-ok-ink)!important}
+html body .page-content .amount-expense{color:var(--ms-state-error-ink)!important}
+html body .page-content .data-table :is(th,td){vertical-align:middle}
+html body .page-content .data-table td small{font-size:11px;line-height:1.45}
+html body .page-content .table-responsive{scrollbar-width:thin;scrollbar-color:var(--ms-ui-field) transparent}
+html body .bakery-modal{background-color:var(--ms-ui-surface)!important;border-color:var(--ms-ui-border)!important;color:var(--ms-ui-ink)!important;border-radius:var(--ms-ui-radius)!important}
+html body .bakery-modal :is(.modal-header,.modal-footer){background-color:var(--ms-ui-surface)!important;border-color:var(--ms-ui-border)!important;color:var(--ms-ui-ink)!important}
+html body .bakery-modal .modal-title{color:var(--ms-ui-ink)!important}
+html body .bakery-modal :is(input.form-control,select.form-select,textarea.form-control):not(.is-invalid):not(.is-valid):not([aria-invalid="true"]):not(:disabled){background-color:var(--ms-ui-surface);border-color:var(--ms-ui-field);color:var(--ms-ui-ink)}
+html body .bakery-modal .btn-bakery:not(:disabled):not(.disabled){background:var(--ms-brand-button)!important;border-color:var(--ms-brand-button)!important;color:var(--ms-brand-button-ink)!important}
+html body .bakery-modal :is(button,a,input,select,textarea):focus-visible{outline:2px solid var(--ms-ui-focus)!important;outline-offset:2px}
+@media(max-width:480px){
+ html body .page-content .ms-member-badge{white-space:normal;text-align:center;max-width:42%;overflow-wrap:anywhere}
+ html body .page-content #msTeamNative .ms-team-filters :is(input,select){font-size:16px}
+ html body .page-content .ms-sec-card .ms-sec-state{font-size:11px}
+}
 </style>
 <script src="/security-overview.js" defer></script>
 </body>

@@ -91,8 +91,33 @@ async function main(){
       }
       await visual.evaluate(()=>document.documentElement.setAttribute('data-mattsystem-theme','dark'));
       const dark=await visual.locator('.summary-card').first().evaluate(card=>({background:getComputedStyle(card).backgroundColor,heading:getComputedStyle(card.querySelector('h2')).color}));
-      assert.equal(dark.background,'rgb(25, 38, 53)');assert.equal(dark.heading,'rgb(230, 237, 245)');
+      assert.equal(dark.background,'rgb(23, 36, 56)');assert.equal(dark.heading,'rgb(241, 245, 249)');
       record('premium dark theme keeps readable summary cards');
+      await visual.locator('#qaHidden').evaluate(el=>{
+        const wrap=document.createElement('div');wrap.id='qaStatuses';
+        for(const [cls,label] of [['paid','Activo'],['pending','Pendiente'],['cancelled','Cancelado'],['partial','Parcial'],['draft','Borrador']]){
+          const badge=document.createElement('span');badge.className='status-pill status-'+cls;badge.textContent=label;wrap.append(badge);
+        }
+        el.before(wrap);
+      });
+      const luminance=color=>{const rgb=color.match(/[0-9.]+/g).slice(0,3).map(n=>Number(n)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;};
+      const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+      for(const theme of ['light','dark']){
+        await visual.evaluate(t=>document.documentElement.setAttribute('data-mattsystem-theme',t),theme);
+        for(const width of [320,390,768,1440]){
+          await visual.setViewportSize({width,height:900});
+          const pairs=await visual.evaluate(()=>{
+            const button=document.getElementById('qaSave'),card=document.querySelector('.summary-card'),field=document.getElementById('qaName'),status=[...document.querySelectorAll('#qaStatuses .status-pill')];
+            const pair=e=>{const s=getComputedStyle(e);return {fg:s.color,bg:s.backgroundColor,font:parseFloat(s.fontSize)};};
+            const heading={fg:getComputedStyle(card.querySelector('h2')).color,bg:getComputedStyle(card).backgroundColor};
+            return {button:pair(button),heading,status:status.map(pair),field:{border:getComputedStyle(field).borderTopColor,bg:getComputedStyle(field).backgroundColor}};
+          });
+          for(const pair of [pairs.button,pairs.heading,...pairs.status])assert(contrast(pair.fg,pair.bg)>=4.5,theme+' '+width+'px '+JSON.stringify(pair));
+          assert(pairs.status.every(pair=>pair.font>=11),'unreadable status text');
+          assert(contrast(pairs.field.border,pairs.field.bg)>=3,'insufficient field border contrast: '+JSON.stringify(pairs.field));
+        }
+        record('premium '+theme+' theme: button, totals, five states and field boundary contrast at four widths');
+      }
       await visual.evaluate(()=>document.body.classList.remove('platform-admin'));
       assert(await visual.locator('#page-admin-commercial').isHidden());
       record('premium styling preserves administrator-only visibility');

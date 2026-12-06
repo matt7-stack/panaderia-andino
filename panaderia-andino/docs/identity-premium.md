@@ -16,3 +16,6 @@ Se conserva DM Sans con fallback local system-ui para evitar una descarga de tip
 Ejecutar npm test, las pruebas de Chromium, build y revisar 320/390/768/1280 px con administrador, dueño y empleado. Comprobar inicio de sesión, permisos, navegación, formularios, licencias, equipo, salud, chat, PWA offline y contraste real. La meta es un diseño coherente y accesible; no se certifica una puntuación 10/10 sin revisión de usuarios y visual en producción.
 
 No cambiar credenciales, roles, licencias, precios, datos ni lógica del backend en esta revisión.
+
+## Pulido de accesibilidad
+Estados semánticos independientes del turquesa de marca: positivo, pendiente, negativo, información y neutro. Los estados conservan sus etiquetas y contraste en claro y oscuro. Objetivo de contraste: 4.5:1 en texto y 3:1 en límites de campos. Pruebas de estilos calculados en Chromium a 320, 390, 768 y 1440 px; no equivalen a una auditoría WCAG completa.
