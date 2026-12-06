@@ -10305,7 +10305,7 @@ body .sidebar .nav-menu a.nav-link[hidden],body:not(.platform-admin) .sidebar .n
 </style>
 <style id="ms-brand-premium-2026">
 /* Single palette for both roles. Presentation only: no visibility or entitlement changes. */
-:root {
+:root,html[data-mattsystem-theme="light"] {
  --ms-brand-night:#0B1220;--ms-brand-navy:#172438;--ms-brand-teal:#2DD4BF;--ms-brand-champagne:#D4B483;--ms-brand-white:#F1F5F9;
  --ms-ui-bg:#F8FAFC;--ms-ui-surface:#FFFFFF;--ms-ui-subtle:#F1F5F9;--ms-ui-ink:#0F172A;--ms-ui-muted:#475569;--ms-ui-border:#E2E8F0;--ms-ui-field:#718096;--ms-ui-accent:#0F766E;--ms-ui-focus:#0F766E;--ms-ui-accent-soft:#CCFBF1;--ms-ui-accent-ink:#115E59;
  --ms-brand-button:#0F766E;--ms-brand-button-ink:#FFFFFF;--ms-brand-button-hover:#115E59;
@@ -10338,13 +10338,13 @@ html body .page-content .ms-service-mark{width:32px;height:32px;vertical-align:-
 html body .page-content :is(.admin-welcome,.ms-sec-hero){background:linear-gradient(125deg,#172438,#1A3A48)!important;color:#F1F5F9!important;border-color:#38515E}
 html body .page-content :is(.admin-welcome,.ms-sec-hero) .eyebrow{color:#99F6E4!important}
 html body .page-content .summary-card{border-width:1px!important}
-html body .page-content .summary-card h2{font-variant-numeric:tabular-nums}
+html body .page-content .summary-card h2{font-variant-numeric:tabular-nums;color:var(--ms-ui-ink)!important;transition:none!important}
 html body .page-content .btn-bakery:not(.disabled):not(:disabled),html body #maiAdminChatDialog .btn-bakery:not(.disabled):not(:disabled){
  background:var(--ms-brand-button)!important;border-color:var(--ms-brand-button)!important;color:var(--ms-brand-button-ink)!important;box-shadow:none!important
 }
 html body .page-content .btn-bakery:not(.disabled):not(:disabled):hover,html body #maiAdminChatDialog .btn-bakery:not(.disabled):not(:disabled):hover{background:var(--ms-brand-button-hover)!important;border-color:var(--ms-brand-button-hover)!important}
 html body .page-content .btn-outline-bakery:not(.active):not(.disabled):not(:disabled):hover{background:var(--ms-ui-accent-soft)!important;color:var(--ms-ui-accent-ink)!important;border-color:var(--ms-ui-focus)!important}
-html body .page-content :is(.form-control,.form-select):not(.is-invalid):not(.is-valid):not(:disabled){border-color:var(--ms-ui-field)}
+html body .page-content :is(.form-control,.form-select):not(.is-invalid):not(.is-valid):not([aria-invalid="true"]):not(:disabled){border-color:var(--ms-ui-field)!important}
 html body .page-content .form-control::placeholder{color:var(--ms-ui-muted);opacity:.9}
 html body .page-content .empty-state{background:var(--ms-ui-subtle);border-color:var(--ms-ui-border)}
 html body .page-content #msTeamNative .ms-member-card,html body .page-content #msTeamNative .ms-team-stat{border-color:var(--ms-ui-border);background:var(--ms-ui-subtle)}
@@ -10365,7 +10365,7 @@ html .auth-card .auth-submit:not(:disabled):hover{background:var(--ms-brand-butt
 html .auth-card .auth-form input:not(.is-invalid):not([aria-invalid="true"]){border-color:var(--ms-ui-field)!important}
 html body #maiAdminChatDialog #maiForm{background:var(--ms-ui-surface);border-top-color:var(--ms-ui-border)}
 @media(max-width:480px){html body .page-content .ms-service-mark{width:28px;height:28px;vertical-align:-5px}html body .page-content .panel-heading{flex-wrap:wrap}html body .page-content .panel-heading>div{max-width:100%}}
-@media(prefers-reduced-motion:reduce){html body .auth-card,html body .page-content .summary-card{animation:none!important;transition:none!important}}
+@media(prefers-reduced-motion:reduce){html body .auth-card,html body .page-content :is(.summary-card,.summary-card h2,.btn,.status-pill,.form-control,.form-select){animation:none!important;transition:none!important}}
 </style>
 <style id="ms-premium-finishing">
 /* Semantic colors remain independent of the brand color. */

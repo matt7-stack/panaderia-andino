@@ -103,13 +103,15 @@ async function main(){
       const luminance=color=>{const rgb=color.match(/[0-9.]+/g).slice(0,3).map(n=>Number(n)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return rgb[0]*.2126+rgb[1]*.7152+rgb[2]*.0722;};
       const contrast=(a,b)=>{const x=luminance(a),y=luminance(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
       for(const theme of ['light','dark']){
-        await visual.evaluate(t=>document.documentElement.setAttribute('data-mattsystem-theme',t),theme);
+        await visual.evaluate(t=>{document.documentElement.setAttribute('data-mattsystem-theme',t);if(t==='dark')document.documentElement.setAttribute('data-bs-theme','dark');else document.documentElement.removeAttribute('data-bs-theme');},theme);
+        await visual.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        const palette=await visual.evaluate(()=>getComputedStyle(document.documentElement).getPropertyValue('--ms-ui-ink').trim().toUpperCase());assert.equal(palette,theme==='dark'?'#F1F5F9':'#0F172A');
         for(const width of [320,390,768,1440]){
           await visual.setViewportSize({width,height:900});
           const pairs=await visual.evaluate(()=>{
             const button=document.getElementById('qaSave'),card=document.querySelector('.summary-card'),field=document.getElementById('qaName'),status=[...document.querySelectorAll('#qaStatuses .status-pill')];
-            const pair=e=>{const s=getComputedStyle(e);return {fg:s.color,bg:s.backgroundColor,font:parseFloat(s.fontSize)};};
-            const heading={fg:getComputedStyle(card.querySelector('h2')).color,bg:getComputedStyle(card).backgroundColor};
+            const pair=e=>{const s=getComputedStyle(e);return {element:e.id||e.className,fg:s.color,bg:s.backgroundColor,font:parseFloat(s.fontSize)};};
+            const heading={element:'summary heading',fg:getComputedStyle(card.querySelector('h2')).color,bg:getComputedStyle(card).backgroundColor};
             return {button:pair(button),heading,status:status.map(pair),field:{border:getComputedStyle(field).borderTopColor,bg:getComputedStyle(field).backgroundColor}};
           });
           for(const pair of [pairs.button,pairs.heading,...pairs.status])assert(contrast(pair.fg,pair.bg)>=4.5,theme+' '+width+'px '+JSON.stringify(pair));

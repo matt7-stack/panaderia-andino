@@ -19,3 +19,6 @@ No cambiar credenciales, roles, licencias, precios, datos ni lógica del backend
 
 ## Pulido de accesibilidad
 Estados semánticos independientes del turquesa de marca: positivo, pendiente, negativo, información y neutro. Los estados conservan sus etiquetas y contraste en claro y oscuro. Objetivo de contraste: 4.5:1 en texto y 3:1 en límites de campos. Pruebas de estilos calculados en Chromium a 320, 390, 768 y 1440 px; no equivalen a una auditoría WCAG completa.
+
+## Páginas complementarias
+Portal comercial, acceso del equipo y recuperación local de respaldos adoptan la paleta Premium. La recuperación conserva su CSP restrictiva y no carga imágenes ni recursos de red nuevos. La preferencia de apariencia de estas páginas independientes sigue el sistema operativo. Se conserva la lógica de autenticación, precios y descifrado.

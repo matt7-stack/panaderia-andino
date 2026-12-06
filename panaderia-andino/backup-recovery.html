@@ -8,6 +8,15 @@
 <title>MATTSYSTEM · Recuperar respaldo cifrado</title>
 <style>
 *{box-sizing:border-box}body{font:16px system-ui,sans-serif;margin:0;padding:24px;background:#f4f7f8;color:#162c38}main{max-width:500px;margin:30px auto;background:white;border:1px solid #dce4e7;border-radius:16px;padding:24px}h1{font-size:24px;margin:8px 0 12px}label{display:block;font-weight:600;margin:16px 0 6px}input{width:100%;padding:12px;border:1px solid #aebdc4;border-radius:8px;font:inherit}button{margin-top:20px;border:0;border-radius:8px;padding:13px 20px;background:#176b65;color:white;font:inherit;font-weight:600}button:disabled{opacity:.5}p{line-height:1.5}.brand{font-size:12px;letter-spacing:1.5px;color:#176b65;font-weight:700}.muted{font-size:14px;color:#52626b}@media(prefers-color-scheme:dark){body{background:#111d28;color:#f2f6f7}main{background:#1b2b38;border-color:#40515e}input{background:#111d28;color:white;border-color:#6b7e87}.muted,.brand{color:#b3cfcd}}
+/* Local-only recovery: preserve the strict content security policy. */
+:root{color-scheme:light dark;--bg:#F8FAFC;--card:#FFFFFF;--ink:#0F172A;--muted:#475569;--line:#E2E8F0;--field:#718096;--accent:#0F766E;--button-ink:#FFFFFF}
+@media(prefers-color-scheme:dark){:root{--bg:#0B1220;--card:#172438;--ink:#F1F5F9;--muted:#CBD5E1;--line:#334155;--field:#64748B;--accent:#2DD4BF;--button-ink:#0B1220}}
+body{background:var(--bg);color:var(--ink);padding:clamp(12px,4vw,24px)}
+main{background:var(--card);border-color:var(--line);padding:clamp(16px,5vw,24px)}
+input{background:var(--card);border-color:var(--field);color:var(--ink);min-width:0}
+button{background:var(--accent);color:var(--button-ink);min-height:44px;max-width:100%;white-space:normal}
+.brand{color:var(--accent)}.muted{color:var(--muted)}
+:where(input,button):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 </style>
 <script src="/backup-crypto.js" defer></script>
 <script src="/backup-recovery.js" defer></script>
