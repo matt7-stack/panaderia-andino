@@ -42,6 +42,7 @@ function load(options = {}) {
     if(text.includes('public.app_personal_session_list('))return [{sessions:[{id:EMPLOYEE_ID,label:'Synthetic other session',is_current:false},{id:USER_ID,label:'Synthetic current session',is_current:true}]}];
     if(text.includes('public.app_personal_session_revoke(')){assert.equal(query.values[0],EMPLOYEE_ID);assert.match(query.values[1],/^[a-f0-9]{64}$/);return [{revoked:!options.sessionTargetMissing}];}
     if(text.includes('public.app_personal_session_end('))return [{revoked:true}];
+    if(text.includes('SELECT public.app_admin_ops(')){assert.equal(query.values[0],options.opsCommand||'directory');assert(!Object.hasOwn(JSON.parse(query.values[1]),'currentPassword'));return [{result:options.opsResult||{businesses:[]}}];}
     if(text.includes('SELECT current_database() AS database, current_user AS database_role'))return [{database:'synthetic',database_role:'mattsystem_app'}];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
     if (text.includes('FROM app_users u') && text.includes('SELECT u.id')) {
@@ -440,6 +441,16 @@ test('database diagnostics enforce the same individual revocation and platform-o
  assert(app.queries.some(q=>q.includes('app_personal_session_touch')));
  assert.equal((await request(load({deviceLimit:null,user:owner,sessionRevoked:true}),'/api/admin/database-info')).statusCode,401);
  assert.equal((await request(load({deviceLimit:null}),'/api/admin/database-info')).statusCode,403);
+});
+test('additional administrator operations authenticate owner and confirm critical changes',async()=>{
+ const owner={is_platform_admin:true,business_id:null};
+ assert.equal((await request(load({deviceLimit:null}),'/api/admin/operations','POST',{command:'directory'})).statusCode,403);
+ const app=load({deviceLimit:null,user:owner});
+ assert.equal((await request(app,'/api/admin/operations','POST',{command:'directory'})).statusCode,200);
+ assert.equal((await request(app,'/api/admin/operations','POST',{command:'unknown'})).statusCode,400);
+ assert.equal((await request(app,'/api/admin/operations','POST',{command:'scope_save',currentPassword:'wrong-password'})).statusCode,403);
+ const allowed=load({deviceLimit:null,user:owner,opsCommand:'scope_save',opsResult:{ok:true}});
+ assert.equal((await request(allowed,'/api/admin/operations','POST',{command:'scope_save',currentPassword:TEST_PASSWORD,memberId:EMPLOYEE_ID,mode:'assigned',businessIds:[],approvalHours:24})).statusCode,200);
 });
 test('password change rejects incorrect credentials without changing the session',async()=>{
   for(const user of [{},{role:'supervisor'},{role:'employee'},{is_platform_admin:true,business_id:null}]){
