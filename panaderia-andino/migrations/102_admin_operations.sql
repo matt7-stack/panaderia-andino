@@ -103,7 +103,7 @@ $f$;
 
 CREATE OR REPLACE FUNCTION public.app_admin_ops(p_command text,p_input jsonb)
  RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $f$
- DECLARE actor uuid:=public.app_context_user_id(); mid uuid; bid uuid; rid uuid; mode text; hours int; result jsonb; task app_private.admin_ops_tasks%ROWTYPE; ids uuid[]; target_status text; prio text; kind text; due date; query text;
+ DECLARE actor uuid:=public.app_context_user_id(); mid uuid; bid uuid; rid uuid; scope_mode_value text; hours int; result jsonb; task app_private.admin_ops_tasks%ROWTYPE; ids uuid[]; target_status text; prio text; kind text; due date; query text;
  BEGIN
  IF NOT app_private.team_is_owner() THEN RETURN jsonb_build_object('error','forbidden'); END IF;
  IF p_input IS NULL OR jsonb_typeof(p_input)<>'object' OR octet_length(p_input::text)>20000 THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
@@ -120,20 +120,20 @@ CREATE OR REPLACE FUNCTION public.app_admin_ops(p_command text,p_input jsonb)
  FROM app_private.platform_team_members m LEFT JOIN app_private.admin_ops_team_scope s ON s.member_id=m.id WHERE m.deleted_at IS NULL ORDER BY m.name LIMIT 200)x),'[]'::jsonb),
  'tasks',COALESCE((SELECT jsonb_agg(to_jsonb(x)) FROM (SELECT t.*,m.name AS member,b.name AS business FROM app_private.admin_ops_tasks t LEFT JOIN app_private.platform_team_members m ON m.id=t.member_id LEFT JOIN public.businesses b ON b.id=t.business_id ORDER BY t.due_date NULLS LAST,t.created_at DESC LIMIT 250)x),'[]'::jsonb));
  ELSIF p_command='scope_save' THEN
- mid:=(p_input->>'memberId')::uuid; mode:=p_input->>'mode'; hours:=(p_input->>'approvalHours')::int;
- IF mid IS NULL OR mode IS NULL OR mode NOT IN ('all','assigned') OR hours IS NULL OR hours NOT BETWEEN 1 AND 168 OR jsonb_typeof(p_input->'businessIds') IS DISTINCT FROM 'array' OR jsonb_array_length(p_input->'businessIds')>500 THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
+ mid:=(p_input->>'memberId')::uuid; scope_mode_value:=p_input->>'mode'; hours:=(p_input->>'approvalHours')::int;
+ IF mid IS NULL OR scope_mode_value IS NULL OR scope_mode_value NOT IN ('all','assigned') OR hours IS NULL OR hours NOT BETWEEN 1 AND 168 OR jsonb_typeof(p_input->'businessIds') IS DISTINCT FROM 'array' OR jsonb_array_length(p_input->'businessIds')>500 THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
  PERFORM 1 FROM app_private.platform_team_members WHERE id=mid AND deleted_at IS NULL FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('error','not_found'); END IF;
  SELECT COALESCE(array_agg(DISTINCT value::uuid),'{}'::uuid[]) INTO ids FROM jsonb_array_elements_text(p_input->'businessIds');
- IF mode='all' AND cardinality(ids)>0 THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
+ IF scope_mode_value='all' AND cardinality(ids)>0 THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
  IF EXISTS(SELECT 1 FROM unnest(ids) i WHERE NOT EXISTS(SELECT 1 FROM public.businesses b WHERE b.id=i AND NOT EXISTS(SELECT 1 FROM public.app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL))) THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
- INSERT INTO app_private.admin_ops_team_scope(member_id,mode,approval_hours) VALUES(mid,mode,hours) ON CONFLICT(member_id) DO UPDATE SET mode=EXCLUDED.mode,approval_hours=EXCLUDED.approval_hours,updated_at=now();
+ INSERT INTO app_private.admin_ops_team_scope(member_id,mode,approval_hours) VALUES(mid,scope_mode_value,hours) ON CONFLICT(member_id) DO UPDATE SET mode=EXCLUDED.mode,approval_hours=EXCLUDED.approval_hours,updated_at=now();
  DELETE FROM app_private.admin_ops_business_scope WHERE member_id=mid;
  INSERT INTO app_private.admin_ops_business_scope(member_id,business_id) SELECT mid,i FROM unnest(ids)i;
  UPDATE app_private.platform_team_members SET revision=revision+1,updated_at=now() WHERE id=mid;
  DELETE FROM app_private.platform_team_sessions WHERE member_id=mid;
  UPDATE app_private.platform_team_requests SET status='revoked',decided_at=now(),decided_by=actor,decision_note='Alcance o vigencia modificados' WHERE member_id=mid AND (status='pending' OR (status='authorized' AND applied_at IS NULL));
- INSERT INTO app_private.platform_team_audit(actor_kind,actor_id,action,entity_id,details) VALUES('owner',actor,'member.scope',mid,jsonb_build_object('mode',mode,'business_count',cardinality(ids),'approval_hours',hours));
+ INSERT INTO app_private.platform_team_audit(actor_kind,actor_id,action,entity_id,details) VALUES('owner',actor,'member.scope',mid,jsonb_build_object('mode',scope_mode_value,'business_count',cardinality(ids),'approval_hours',hours));
  RETURN jsonb_build_object('ok',TRUE);
  ELSIF p_command='task_create' THEN
  mid:=NULLIF(p_input->>'memberId','')::uuid; bid:=NULLIF(p_input->>'businessId','')::uuid; prio:=p_input->>'priority'; kind:=p_input->>'kind'; due:=NULLIF(p_input->>'dueDate','')::date;
