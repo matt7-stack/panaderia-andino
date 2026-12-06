@@ -12,6 +12,8 @@ const SESSION_SECRET = 'test-session-key-not-a-real-credential-000000';
 const USER_ID = '00000000-0000-4000-8000-000000000001';
 const BUSINESS_ID = '00000000-0000-4000-8000-000000000002';
 const EMPLOYEE_ID = '00000000-0000-4000-8000-000000000003';
+const OTHER_BUSINESS = '00000000-0000-4000-8000-000000000004';
+const BACKUP_ID = '00000000-0000-4000-8000-000000000005';
 const TEST_PASSWORD = 'synthetic-test-password';
 const salt = Buffer.alloc(16, 2);
 const passwordHash = 'scrypt$32768$' + salt.toString('hex') + '$' + crypto.scryptSync(TEST_PASSWORD, salt, 64, { N:32768, r:8, p:1, maxmem:64*1024*1024 }).toString('hex');
@@ -100,6 +102,21 @@ function load(options = {}) {
     }
     if (text.includes('app_manage_user_access_link')) return options.linkDenied?[]:[{kind:options.linkKind||'invitation',expires_at:'2030-01-02T00:00:00.000Z',revoked_count:1}];
     if (text.includes('app_redeem_user_access_link')) return options.linkDenied?[]:[{email:'employee@example.invalid'}];
+    if (text.includes('FROM app_business_backups WHERE id=')) {
+      assert.match(text,/WHERE id=\?::uuid AND business_id=\?::uuid/);
+      assert.equal(query.values[2],BACKUP_ID);
+      assert.equal(query.values[3],BUSINESS_ID);
+      return []; // The fixture contains no copy belonging to this tenant.
+    }
+    if (text.includes('public.app_restore_operational_backup(')) {
+      assert.equal(query.values[0],BUSINESS_ID);
+      assert.equal(query.values[1],BACKUP_ID);
+      throw new Error('BACKUP_NOT_FOUND');
+    }
+    if (text.includes('FROM app_business_backups WHERE business_id=')) {
+      assert.equal(query.values[0],BUSINESS_ID);
+      return [];
+    }
     if (text.includes('SELECT id FROM businesses')) return [{id:BUSINESS_ID}];
     if (text.includes('FROM app_employee_offboarding_events')) return [];
     if (text.includes('INSERT INTO app_users(id,name,email,password_hash')) return [{...employee,active:true}];
@@ -466,6 +483,50 @@ test('login audit uses verified edge IP instead of caller-supplied forwarded add
   assert(i>=0);
   assert(app.queryValues[i].includes('203.0.113.42'));
   assert(!app.queryValues[i].includes('198.51.100.15'));
+});
+test('SQL wrapper rejects ordinary strings and fabricated mutable templates',async()=>{
+  const app=load({deviceLimit:null});
+  const sql=app.handler._internal.db();
+  assert.throws(()=>sql('SELECT 1'),/tagged SQL template/);
+  assert.throws(()=>sql(['SELECT 1']),/tagged SQL template/);
+  const fabricated=['SELECT ',''];
+  fabricated.raw=['SELECT ',''];
+  assert.throws(()=>sql(fabricated,1),/tagged SQL template/);
+  assert.equal(app.queries.length,0);
+  const result=await request(app,'/api/auth/me','GET',{});
+  assert.equal(result.statusCode,200);
+});
+test('backup list ignores an attempted tenant override from a client owner',async()=>{
+  const app=load({deviceLimit:null});
+  const result=await request(app,'/api/business/backups','GET',{}, {'x-business-id':OTHER_BUSINESS});
+  assert.equal(result.statusCode,200);
+  assert.deepEqual(result.body.backups,[]);
+  const i=app.queries.findIndex(q=>q.includes('FROM app_business_backups WHERE business_id='));
+  assert(i>=0);
+  assert.equal(app.queryValues[i][0],BUSINESS_ID);
+});
+test('backup download and restore cannot switch the authenticated business using request headers',async()=>{
+  for(const [route,method,input] of [
+    ['/api/business/backups?download='+BACKUP_ID,'GET',{}],
+    ['/api/business/backups','POST',{action:'restore',backupId:BACKUP_ID,businessId:OTHER_BUSINESS}]
+  ]){
+    const app=load({deviceLimit:null});
+    const result=await request(app,route,method,input,{'x-business-id':OTHER_BUSINESS});
+    assert.equal(result.statusCode,404);
+    assert.equal(result.body.code,'BACKUP_NOT_FOUND');
+  }
+});
+test('backup endpoints reject unauthenticated accounts and restricted client roles',async()=>{
+  for(const role of ['supervisor','employee']){
+    const app=load({deviceLimit:null,user:{role}});
+    const result=await request(app,'/api/business/backups','GET',{}, {'x-business-id':OTHER_BUSINESS});
+    assert.equal(result.statusCode,403);
+    assert(!app.queries.some(q=>q.includes('app_business_backups')));
+  }
+  const app=load({deviceLimit:null});
+  const result=await request(app,'/api/business/backups','GET',{}, {cookie:''});
+  assert.equal(result.statusCode,401);
+  assert(!app.queries.some(q=>q.includes('app_business_backups')));
 });
 (async()=>{
   let failed=0;
