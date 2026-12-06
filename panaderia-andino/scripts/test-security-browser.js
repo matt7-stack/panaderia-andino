@@ -15,6 +15,7 @@ const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; c
 async function fixture(browser,role){
  const context=await browser.newContext({acceptDownloads:true,serviceWorkers:'block',viewport:{width:390,height:844}});
  const page=await context.newPage();
+ const teamMembers=[{id:'30000000-0000-4000-8000-000000000001',name:'QA Activo',email:'active@example.invalid',role:'administrator',active:true,passwordReady:true,permissions:{users:'read'}},{id:'30000000-0000-4000-8000-000000000002',name:'QA Pendiente',email:'pending@example.invalid',role:'support',active:true,passwordReady:false,permissions:{}},{id:'30000000-0000-4000-8000-000000000003',name:'QA Desactivado',email:'inactive@example.invalid',role:'technical',active:false,passwordReady:true,permissions:{}}];
  page.setDefaultTimeout(15000);
  await page.addInitScript(()=>{
   window.__qaCsp=[];
@@ -30,6 +31,17 @@ async function fixture(browser,role){
    let response={ok:true,businesses:[],users:[],licenses:[],settings:{},branches:[],items:[],modules:[],tickets:[],addons:[],notifications:[],data:{},state:{},enabled:false,active:false},status=200;
    if(u.pathname==='/api/auth/me'){response=role?{authenticated:true,user:user(role)}:{authenticated:false};status=role?200:401;}
    else if(u.pathname==='/api/auth/status')response={adminExists:true};
+   else if(u.pathname==='/api/platform-team/owner'){
+    if(role!=='admin'){status=403;response={error:'No autorizado'};}
+    else if(route.request().method()==='GET')response={members:teamMembers,requests:[],history:[]};
+    else {const body=route.request().postDataJSON(),m=teamMembers.find(x=>x.id===body.memberId);
+     if(!m){status=404;response={error:'Integrante no encontrado'};}
+     else if(body.command==='suspend')m.active=false;
+     else if(body.command==='reactivate')m.active=true;
+     else if(body.command==='reinvite'){m.passwordReady=false;response={ok:true,invitationPath:'/equipo.html#invite='+'A'.repeat(43)};}
+     else if(body.command==='delete')teamMembers.splice(teamMembers.indexOf(m),1);
+    }
+   }
    else if(u.pathname==='/api/admin/security'){
     if(role!=='admin'){status=403;response={error:'No autorizado'};}
     else response={summary:{active_users:2,successful_24h:5,failed_24h:1,locked_accounts:0},attempts:[],events:[],users:[],signals:{available:true,windowMinutes:60,activeConnectionBlocks:1,repeatedConnections:2,multiAccountConnections:1,recordedFailures:12}};
@@ -102,6 +114,29 @@ async function main(){
      pass('group headings have no lateral accent; subitem links keep uniform brand accent');
      assert.equal(await p.locator('.ms-easy-help').count(),0);
      pass('administrator security overview and contextual help suppression');
+     await p.setViewportSize({width:390,height:844});
+     await p.locator('[data-page-link="admin-equipo-integrantes"]').evaluate(el=>el.click());
+     const cards=p.locator('#msTeam-content .ms-member-card');
+     await cards.first().waitFor({state:'visible'});assert.equal(await cards.count(),3);
+     assert.equal(await p.locator('.ms-team-stat[data-state="active"] strong').textContent(),'1');
+     const toolbar=await p.locator('.ms-team-toolbar').evaluate(el=>{const a=el.querySelector('h2').getBoundingClientRect(),b=el.querySelector('#msTeam-refresh').getBoundingClientRect();return [a.top<b.bottom,b.top<a.bottom,el.scrollWidth<=el.clientWidth+1]});assert.deepEqual(toolbar,[true,true,true]);
+     await p.locator('#msTeam-memberSearch').fill('pending@example.invalid');assert.equal(await cards.count(),1);
+     await p.locator('#msTeam-memberSearch').fill('');
+     await p.locator('#msTeam-memberFilter').selectOption('inactive');assert.equal(await cards.count(),1);
+     await p.locator('#msTeam-memberFilter').selectOption('all');
+     const activeCard=p.locator('[data-member-id="30000000-0000-4000-8000-000000000001"]');
+     p.on('dialog',d=>d.accept());
+     await activeCard.locator('[data-team-action="suspend"]').click();
+     await activeCard.locator('[data-state="inactive"]').waitFor({state:'visible'});
+     await activeCard.locator('[data-team-action="reactivate"]').click();
+     await activeCard.locator('[data-state="active"]').waitFor({state:'visible'});
+     await activeCard.locator('[data-team-action="reinvite"]').click();
+     await activeCard.locator('[data-state="pending"]').waitFor({state:'visible'});
+     await p.locator('#msTeam-linkPanel').waitFor({state:'visible'});
+     await activeCard.locator('[data-team-action="delete"]').click();
+     await activeCard.waitFor({state:'detached'});assert.equal(await cards.count(),2);
+     assert.equal(await p.locator('.ms-team-stat[data-state="all"] strong').textContent(),'2');
+     pass('team member search, status filters, mobile toolbar, suspend, reactivate, recovery and delete use owner commands');
     }else{
      assert(await p.locator('#page-admin-security-overview').isHidden());
      assert(await p.locator('#adminSecurityOverviewNav').isHidden());
