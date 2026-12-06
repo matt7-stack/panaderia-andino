@@ -85,6 +85,18 @@ async function main(){
      await p.locator('#page-admin-security-overview').waitFor({state:'visible'});
      await p.waitForFunction(()=>document.getElementById('msSec-data-value')?.textContent==='4/4 controles');
      assert.equal(await p.locator('#msSec-backups-value').textContent(),'2/2 válidos');
+     // Compare actual computed visual properties, including the legacy security link.
+     for(const width of [390,1280]){
+      await p.setViewportSize({width,height:844});
+      const styles=await p.evaluate(()=>['adminSecurityNav','adminSecurityOverviewNav','adminActivityNav','adminMattAiNav','adminBusinessesNav'].map(id=>{
+       const el=document.getElementById(id),s=getComputedStyle(el),i=getComputedStyle(el.querySelector('i'));
+       return [s.minHeight,s.fontSize,s.paddingLeft,s.paddingRight,s.borderLeftWidth,s.borderLeftStyle,s.borderRadius,s.gap,i.width,i.fontSize];
+      }));
+      for(const style of styles)assert.deepEqual(style,styles[0]);
+      assert.equal(styles[0][0],width===390?'44px':'35px');
+      assert.equal(styles[0][4],'2px');
+     }
+     pass('all administrative menu links have uniform sizing and brand accent');
      assert.equal(await p.locator('.ms-easy-help').count(),0);
      pass('administrator security overview and contextual help suppression');
     }else{

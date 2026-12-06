@@ -668,18 +668,8 @@ img,svg,canvas,video{max-width:100%}
 
 
 /* Mantener compacto el acceso al Centro de seguridad en la navegación lateral. */
-#adminSecurityNav {
-  min-height: 38px;
-  padding: 0 10px;
-  gap: 9px;
-  font-size: 11px;
-  line-height: 1.15;
-}
-#adminSecurityNav i {
-  width: 16px;
-  font-size: 15px;
-  flex: 0 0 16px;
-}
+/* Shared sidebar link styling below. */
+/* Shared sidebar link styling below. */
 
 /* Compactar el acceso rápido Centro de seguridad, no solo el enlace lateral. */
 #page-accesos-rapidos [data-admin-go="seguridad"],
@@ -709,12 +699,7 @@ img,svg,canvas,video{max-width:100%}
 #page-accesos-rapidos .admin-quick-card[data-admin-go="seguridad"] .quick-arrow {
   font-size: 12px !important;
 }
-#adminSecurityNav {
-  min-height: 34px !important;
-  padding: 0 8px !important;
-  gap: 7px !important;
-  font-size: 10px !important;
-}
+/* Shared sidebar link styling below. */
 
 #page-accesos-rapidos [data-admin-go="seguridad"] .quick-icon { width:28px!important;height:28px!important;flex:0 0 28px!important;font-size:14px!important; }
 #page-accesos-rapidos [data-admin-go="seguridad"] .quick-copy strong { font-size:11px!important; }
@@ -10211,6 +10196,43 @@ body.platform-admin .ms-easy-help,body:not(.platform-admin) #page-admin-security
 .ms-sec-card h3{font-size:14px;font-weight:700;color:var(--ms-ui-ink);margin:0}.ms-sec-card p{font-size:12px;line-height:1.45;color:var(--ms-ui-muted);margin:0;overflow-wrap:anywhere}.ms-sec-card strong{font-size:20px;color:var(--ms-ui-ink);overflow-wrap:anywhere}.ms-sec-action{display:flex;align-items:center;justify-content:space-between;gap:8px;border:0;border-top:1px solid var(--ms-ui-border);padding:10px 0 0;margin-top:auto;background:none;color:var(--ms-ui-accent-ink);font-weight:650;font-size:12px;text-align:left;min-height:40px}.ms-sec-note{font-size:12px;color:var(--ms-ui-muted);margin:14px 0}
 @media(max-width:540px){.ms-sec-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ms-sec-card{padding:11px}.ms-sec-head{flex-wrap:wrap}.ms-sec-card strong{font-size:16px}.ms-sec-card h3{font-size:13px}.ms-sec-action{min-height:44px}.ms-sec-hero{padding:14px;gap:12px}.ms-sec-emblem{flex-basis:42px;height:42px;font-size:21px}.ms-sec-hero h2{font-size:18px}}
 @media(max-width:350px){.ms-sec-grid{grid-template-columns:1fr}}
+</style>
+<style id="ms-uniform-menu-items">
+/* One visual system for all menu links, including MATTSYSTEM Security.
+   Keep the existing lateral brand accent, with identical alignment and sizing. */
+body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle){
+  box-sizing:border-box!important;
+  width:100%!important;
+  min-height:35px!important;
+  padding:6px 9px!important;
+  margin:0!important;
+  gap:9px!important;
+  border:0!important;
+  border-left:2px solid rgba(221,184,143,.35)!important;
+  border-radius:7px!important;
+  display:flex;
+  align-items:center!important;
+  font-size:12px!important;
+  font-weight:600!important;
+  line-height:1.3!important;
+  letter-spacing:0!important;
+  text-transform:none!important;
+  white-space:normal!important;
+  text-align:left!important;
+}
+body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle)>i:first-child{
+  width:17px!important;
+  flex:0 0 17px!important;
+  font-size:15px!important;
+  text-align:center!important;
+  color:#83cbd0!important;
+}
+body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle)>span:not(.nav-count){min-width:0;overflow-wrap:anywhere}
+body .sidebar .nav-menu a.nav-link.active{border-left-color:#65d0c7!important}
+body .sidebar .nav-menu button.admin-nav-group__toggle[aria-expanded="true"]{border-left-color:#65d0c7!important;background:#243e55!important}
+body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle):focus-visible{outline:2px solid #65d0c7!important;outline-offset:-2px!important}
+body .sidebar .nav-menu a.nav-link[hidden],body:not(.platform-admin) .sidebar .nav-menu :is(.admin-only-menu,#adminSecurityOverviewNav,#adminSecurityNav,#adminActivityNav,#adminHealthNav){display:none!important}
+@media(max-width:767.98px){body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle){min-height:44px!important}}
 </style>
 <script src="/security-overview.js" defer></script>
 </body>
