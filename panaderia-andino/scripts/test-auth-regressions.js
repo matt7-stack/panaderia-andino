@@ -46,6 +46,17 @@ function load(options = {}) {
       if (selected.includes('lic.device_limit')) result.device_limit = options.deviceLimit === undefined ? 2 : options.deviceLimit;
       return options.accountMissing ? [] : [result];
     }
+    if (text.includes('WITH recent_failed_sources AS')) {
+      assert.match(text,/action='auth.login_failed'/);
+      assert.match(text,/INTERVAL '1 hour'/);
+      assert.match(text,/COUNT\(DISTINCT NULLIF\(LOWER\(BTRIM\(details->>'email'\)\)/);
+      if(options.signalsUnavailable)throw new Error('Synthetic security aggregate unavailable');
+      return [{active_ip_blocks:2,active_account_blocks:3,repeated_sources:4,multi_account_sources:1,recorded_failed_1h:30,ip_address:'must-not-expose',email:'must-not-expose'}];
+    }
+    if(text.includes('AS total_users')&&text.includes('FROM app_users'))return [{total_users:1,active_users:1,inactive_users:0}];
+    if(text.includes('AS successful_24h')&&text.includes('FROM app_audit_logs'))return [{successful_24h:8,failed_24h:30}];
+    if(text.includes('FROM app_audit_logs l LEFT JOIN'))return [];
+    if(text.includes('SELECT u.id,u.name,u.email,u.role,u.active,b.name AS business_name'))return [];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('SELECT password_hash FROM app_users')) return [{password_hash:passwordHash}];
     if (text.includes('UPDATE app_users SET password_hash') && text.includes('WHERE id=')) {
@@ -140,7 +151,7 @@ function load(options = {}) {
   }
   const module = {exports:{}};
   const context = {
-    module,exports:module.exports,Buffer,URL,console:{error:()=>{}},setTimeout,clearTimeout,
+    module,exports:module.exports,Buffer,URL,console:{error:()=>{},warn:()=>{}},setTimeout,clearTimeout,
     process:{env:{DATABASE_URL_RUNTIME:'postgres://synthetic-only',VERCEL_ENV:'preview',SESSION_SECRET,TENANT_CONTEXT_SECRET:'ab'.repeat(32)}},
     require:name=>name==='@neondatabase/serverless'?{neon}:name==='node:crypto'?{...crypto,scrypt:(...args)=>{passwordChecks++;return crypto.scrypt(...args);}}:require(name)
   };
@@ -527,6 +538,34 @@ test('backup endpoints reject unauthenticated accounts and restricted client rol
   const result=await request(app,'/api/business/backups','GET',{}, {cookie:''});
   assert.equal(result.statusCode,401);
   assert(!app.queries.some(q=>q.includes('app_business_backups')));
+});
+test('suspicious access aggregates are restricted to the platform administrator',async()=>{
+  for(const user of [{role:'admin'},{role:'supervisor'},{role:'employee'}]){
+    const app=load({deviceLimit:null,user});
+    const res=await request(app,'/api/admin/security');
+    assert.equal(res.statusCode,403);
+    assert(!app.queries.some(q=>q.includes('recent_failed_sources')));
+  }
+  const guest=load({deviceLimit:null});
+  assert.equal((await request(guest,'/api/admin/security','GET',{}, {cookie:''})).statusCode,401);
+  assert(!guest.queries.some(q=>q.includes('recent_failed_sources')));
+});
+test('security indicators return only numeric aggregates and show unavailable on query failure',async()=>{
+  for(const unavailable of [false,true]){
+    const app=load({deviceLimit:null,user:{is_platform_admin:true,business_id:null},signalsUnavailable:unavailable});
+    const res=await request(app,'/api/admin/security');
+    assert.equal(res.statusCode,200);
+    assert.equal(res.body.signals.available,!unavailable);
+    if(!unavailable){
+      assert.equal(res.body.signals.activeConnectionBlocks,2);
+      assert.equal(res.body.signals.multiAccountConnections,1);
+      assert.equal(res.body.signals.repeatedConnections,4);
+      assert.equal(res.body.signals.recordedFailures,30);
+      assert.equal(res.body.summary.locked_accounts,3);
+    }
+    assert(!JSON.stringify(res.body.signals).includes('must-not-expose'));
+    assert(!JSON.stringify(res.body.signals).includes('Synthetic security aggregate unavailable'));
+  }
 });
 (async()=>{
   let failed=0;

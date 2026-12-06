@@ -871,3 +871,19 @@ test('notificaciones descartan respuestas atrasadas al cambiar de negocio, cuent
   h.requests[4].resolve(h.result(h.item('3','Lectura antigua')));await stale;
   assert.match(h.nodes['#notificationsList'].innerHTML,/Lectura nueva/);assert.doesNotMatch(h.nodes['#notificationsList'].innerHTML,/Lectura antigua/);
 });
+
+test('security monitoring distinguishes unavailable metrics from verified zero',()=>{
+  const values=new Map(),ctx=vm.createContext({setText:(key,value)=>values.set(key,value)});
+  vm.runInContext(sourceBetween(html,'  function renderAdminSecuritySignals(', '\n  async function refreshAdminSecurity(')+'\nthis.render=renderAdminSecuritySignals;',ctx);
+  ctx.render({available:true,windowMinutes:60,activeConnectionBlocks:0,repeatedConnections:0,multiAccountConnections:0,recordedFailures:0});
+  assert.equal(values.get('#securitySignalRepeated'),'0');
+  assert.match(values.get('#securitySignalStatus'),/No se detectaron estos patrones/);
+  ctx.render({available:true,windowMinutes:60,activeConnectionBlocks:1,repeatedConnections:2,multiAccountConnections:1,recordedFailures:12});
+  assert.equal(values.get('#securitySignalMultiAccount'),'1');
+  assert.match(values.get('#securitySignalStatus'),/requieren revisión/);
+  ctx.render({available:false});
+  assert.equal(values.get('#securitySignalRepeated'),'—');
+  assert.match(values.get('#securitySignalStatus'),/No se pudieron verificar/);
+  ctx.render({available:true,windowMinutes:60,activeConnectionBlocks:0,repeatedConnections:0,multiAccountConnections:-1,recordedFailures:0});
+  assert.equal(values.get('#securitySignalMultiAccount'),'—');
+});

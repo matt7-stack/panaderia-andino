@@ -2148,7 +2148,30 @@ module.exports = async function handler(req, res) {
           sql`SELECT u.id,u.name,u.email,u.role,u.active,b.name AS business_name FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id WHERE u.is_platform_admin=FALSE ORDER BY u.active DESC,u.name`
         ]);
         const totals=await sql`SELECT COUNT(*) FILTER(WHERE action='auth.login_success' AND created_at>NOW()-INTERVAL '24 hours')::int AS successful_24h,COUNT(*) FILTER(WHERE action IN ('auth.login_failed','auth.login_blocked') AND created_at>NOW()-INTERVAL '24 hours')::int AS failed_24h FROM app_audit_logs WHERE action IN ('auth.login_success','auth.login_failed','auth.login_blocked')`;
-        return send(res,200,{summary:{...(counts[0]||{}),...(totals[0]||{}),locked_accounts:attempts.filter(x=>x.locked_until&&new Date(x.locked_until).getTime()>Date.now()).length},attempts,events,users});
+        // Aggregate only; no new IP addresses, e-mails or request payloads are returned.
+        // Shared connections can legitimately serve several accounts, so these are
+        // review signals, never automatic new bans or proof of an attack.
+        let signals={available:false};
+        try {
+          const rows=await sql`WITH recent_failed_sources AS (
+            SELECT ip_address,COUNT(*)::int AS failures,
+              COUNT(DISTINCT NULLIF(LOWER(BTRIM(details->>'email')),''))::int AS accounts
+            FROM app_audit_logs
+            WHERE action='auth.login_failed' AND created_at>NOW()-INTERVAL '1 hour'
+              AND ip_address IS NOT NULL AND BTRIM(ip_address::text)<>''
+            GROUP BY ip_address
+          ) SELECT
+            (SELECT COUNT(*)::int FROM app_login_ip_attempts WHERE locked_until>NOW()) AS active_ip_blocks,
+            (SELECT COUNT(*)::int FROM app_login_attempts WHERE locked_until>NOW()) AS active_account_blocks,
+            COUNT(*) FILTER(WHERE failures>=10)::int AS repeated_sources,
+            COUNT(*) FILTER(WHERE failures>=8 AND accounts>=5)::int AS multi_account_sources,
+            COALESCE(SUM(failures),0)::int AS recorded_failed_1h
+            FROM recent_failed_sources`;
+          const row=rows[0]||{};
+          const metric=key=>{const value=Number(row[key]);if(!Number.isSafeInteger(value)||value<0)throw new Error('Invalid security aggregate');return value;};
+          signals={available:true,windowMinutes:60,activeConnectionBlocks:metric('active_ip_blocks'),activeAccountBlocks:metric('active_account_blocks'),repeatedConnections:metric('repeated_sources'),multiAccountConnections:metric('multi_account_sources'),recordedFailures:metric('recorded_failed_1h'),checkedAt:new Date().toISOString()};
+        }catch(error){console.warn('Security signals unavailable',{code:String(error?.code||'unavailable').slice(0,20)});}
+        return send(res,200,{summary:{...(counts[0]||{}),...(totals[0]||{}),locked_accounts:signals.available?signals.activeAccountBlocks:attempts.filter(x=>x.locked_until&&new Date(x.locked_until).getTime()>Date.now()).length},attempts,events,users,signals});
       }
       if(req.method==='POST'){
         const input=body(req),userId=String(input.userId||'');
