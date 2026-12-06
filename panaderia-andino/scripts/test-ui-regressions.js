@@ -736,6 +736,12 @@ test('Equipo: secciones y solicitudes respetan los niveles, y acceso completo pr
  assert.ok(!ctx.allowed({businesses:'direct'}).some(x=>x[0]==='business.create'));
  assert.ok(ctx.allowed({businesses:'direct'}).some(x=>x[0]==='business.delete'));
  assert.match(ctx.copy('direct','businesses'),/Crear un negocio pendiente de licencia/);
+ assert.deepEqual(Array.from(ctx.visible({quotes:'read',contracts:'request',finance:'none',health:'direct',ai:'request'})),['quotes','contracts','ai']);
+ assert.ok(ctx.allowed({quotes:'request'}).some(x=>x[0]==='quote.create'));
+ assert.ok(!ctx.allowed({commercial:'request'}).some(x=>x[0]==='quote.create'||x[0]==='contract.create'));
+ assert.ok(!ctx.allowed({finance:'read'}).some(x=>x[0]==='finance.entry'));
+ assert.ok(!ctx.allowed({ai:'direct'}).some(x=>x[0]==='ai.review'));
+ assert.ok(ctx.allowed({backups:'request'}).some(x=>x[0]==='backup.restore'));
  assert.match(source,/api\('execute',\{action:'business.create'/);
  assert.match(source,/direct&&section==='businesses'/);
  assert.match(source,/id="navToggle"/);

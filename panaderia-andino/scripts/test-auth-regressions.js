@@ -573,3 +573,17 @@ test('security indicators return only numeric aggregates and show unavailable on
   console.log(JSON.stringify({passed:cases.length-failed,failed,total:cases.length}));
   if(failed)process.exitCode=1;
 })();
+
+test('expanded team permissions reject unimplemented direct access and unknown areas before database',async()=>{
+ const owner={is_platform_admin:true,business_id:null};
+ for(const permissions of [{finance:'direct'},{ai:'direct'},{security:'read'},{analytics:'superuser'}]){
+  const app=load({user:owner});
+  const result=await request(app,'/api/platform-team/owner','POST',{command:'update',memberId:EMPLOYEE_ID,role:'administrator',permissions});
+  assert.equal(result.statusCode,400);
+  assert(!app.queries.some(q=>q.includes('app_platform_team_owner_command')));
+ }
+ const app=load({user:owner});
+ const result=await request(app,'/api/platform-team/owner','POST',{command:'update',memberId:EMPLOYEE_ID,role:'administrator',permissions:{finance:'read',contracts:'request',users:'direct',ai:'none'}});
+ assert.equal(result.statusCode,200);
+ assert(app.queries.some(q=>q.includes('app_platform_team_owner_command')));
+});
