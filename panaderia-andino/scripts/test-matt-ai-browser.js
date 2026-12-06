@@ -58,13 +58,14 @@ const script=fs.readFileSync(path.join(__dirname,'../matt-ai.js'),'utf8');
  const page=await browser.newPage({viewport:{width,height:800}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('https://matt-ai-admin-test.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:fixture}));
  await page.addInitScript(()=>{
- window.qa={enabled:true,failStatus:false,failMetrics:true,freeAvailable:false,sent:[],metricsCalls:0};
+ window.qa={enabled:true,failStatus:false,failMetrics:true,freeAvailable:false,sent:[],metricsCalls:0,hold:false,fail:false,waiting:[],external:[]};
  window.PanaderiaAuth={user:{id:'qa',isPlatformAdmin:true},api:async(path,options={})=>{
  const q=window.qa;
  if(path==='/api/admin/matt-ai-status'){if(q.failStatus)throw Error('QA red');return {enabled:q.enabled,globalConfigured:true,freeEnabled:q.freeAvailable,freeReady:q.freeAvailable,freeAvailable:q.enabled&&q.freeAvailable,monthlyMax:1500,reserveUsd:.002};}
  if(path==='/api/admin/matt-ai-dashboard'){q.metricsCalls++;if(q.failMetrics)throw Error('QA indicadores');return {counts:{},activity:[],topics:[]};}
  if(path==='/api/matt-ai'&&options.method==='PUT'){q.enabled=JSON.parse(options.body).enabled;return {enabled:q.enabled};}
- if(path==='/api/matt-ai'&&options.method==='POST'){q.sent.push(JSON.parse(options.body));return {topic:'businesses',data:{businesses:7,licenses:2,expiring:1}};}
+ if(path==='/api/matt-ai'&&options.method==='POST'){q.sent.push(JSON.parse(options.body));if(q.hold)return new Promise((resolve,reject)=>q.waiting.push({resolve,reject}));if(q.fail)throw Error('QA consulta interrumpida');return {topic:'businesses',data:{businesses:7,licenses:2,expiring:1}};}
+ if(path==='/api/admin/matt-ai-free'&&options.method==='POST'){q.external.push(JSON.parse(options.body));throw Error('QA proveedor interrumpido');}
  throw Error('Unexpected request '+path);
  }};
  });
@@ -101,9 +102,38 @@ const script=fs.readFileSync(path.join(__dirname,'../matt-ai.js'),'utf8');
  page.once('dialog',d=>d.dismiss());await send.click();
  assert.equal(await input.inputValue(),'Consulta sin enviar');
  assert.equal(await page.evaluate(()=>window.qa.sent.length),1);
+ // Explicit consent is required even on a retry; a failed provider call must preserve the text.
+ page.once('dialog',d=>d.accept());await send.click();
+ await page.waitForFunction(()=>document.getElementById('maiInput').value==='Consulta sin enviar'&&!document.getElementById('maiSend').disabled);
+ assert.equal(await page.evaluate(()=>window.qa.external.length),1);
+ assert.equal(await page.evaluate(()=>window.qa.external[0].externalConsent),true);
+ await page.locator('#maiMode').selectOption('guided');
+ await page.evaluate(()=>{window.qa.fail=true;});
+ await input.fill('Consulta de prueba fallida');await send.click();
+ await page.waitForFunction(()=>document.getElementById('maiInput').value==='Consulta de prueba fallida'&&!document.getElementById('maiSend').disabled);
+ assert.match(await page.locator('#maiChat').textContent(),/QA consulta interrumpida/);
+ await page.evaluate(()=>{window.qa.fail=false;window.qa.hold=true;});
+ await send.click();
+ await page.waitForFunction(()=>window.qa.waiting.length===1);
+ await page.locator('#maiOperationStatus').waitFor({state:'visible'});
+ assert(await send.isDisabled());
+ // Simulate a fresh administrator session while the previous request is outstanding.
+ await page.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-new',isPlatformAdmin:true};window.dispatchEvent(new CustomEvent('panaderia:authenticated',{detail:window.PanaderiaAuth.user}));window.MattsystemAdminAiChat.open();});
+ await page.waitForFunction(()=>!document.getElementById('maiSend').disabled);
+ if(await page.locator('#maiMode').inputValue()!=='guided')await page.locator('#maiMode').selectOption('guided');
+ await input.fill('Nueva sesión');await send.click();
+ await page.waitForFunction(()=>window.qa.waiting.length===2);
+ await page.evaluate(()=>window.qa.waiting[0].resolve({topic:'businesses',data:{businesses:999,licenses:0,expiring:0}}));
+ // An old response must neither render private information nor unlock the current send.
+ assert(await send.isDisabled());
+ assert.doesNotMatch(await page.locator('#maiChat').textContent(),/999/);
+ await page.evaluate(()=>window.qa.waiting[1].resolve({topic:'businesses',data:{businesses:8,licenses:2,expiring:1}}));
+ await page.waitForFunction(()=>document.getElementById('maiChat').textContent.includes('Negocios activos: 8')&&!document.getElementById('maiSend').disabled);
+ assert.doesNotMatch(await page.locator('#maiChat').textContent(),/999|Consulta de prueba fallida/);
+ assert.equal(await page.locator('#maiOperationStatus').isVisible(),false);
  assert.deepEqual(errors,[]);
  await page.close();
- console.log('PASS Matt AI admin chat '+width+'px: metrics failure, send, reconnect, reactivation, cancelled external consent');
+ console.log('PASS Matt AI admin chat '+width+'px: metrics failure, send, reconnect, reactivation, consent, preserved input, session isolation');
  }
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
