@@ -3085,8 +3085,12 @@ body:not(.platform-admin) #adminMattAiNav,body:not(.platform-admin) #page-admin-
 #maiAdminChatDialog #maiAssistantPanel{margin:0;box-shadow:none;min-width:0;padding:12px}
 #maiAdminChatDialog .mai-chat{min-height:140px;max-height:38dvh}
 #maiAdminChatDialog #maiInput,#maiAdminChatDialog button,#maiAdminChatDialog select{min-height:44px}
+#maiAdminChatDialog #maiForm{display:flex;align-items:stretch;gap:8px;min-width:0;position:sticky;bottom:0;padding:8px 0;background:var(--cream-50);z-index:1}
+#maiAdminChatDialog #maiInput{flex:1 1 0;min-width:0;font-size:16px;width:100%}
+#maiAdminChatDialog #maiSend{flex:0 0 auto;white-space:nowrap}
+#maiAdminChatDialog [hidden]{display:none!important}
 body:not(.platform-admin) #maiAdminChatDialog{display:none!important}
-@media(max-width:480px){#maiAdminChatDialog{width:calc(100vw - 16px);padding:10px}#maiAdminChatDialog #maiAssistantPanel{padding:8px}#maiAdminChatDialog .panel-heading{flex-wrap:wrap}}
+@media(max-width:480px){#maiAdminChatDialog{width:calc(100vw - 16px);padding:10px}#maiAdminChatDialog #maiAssistantPanel{padding:8px}#maiAdminChatDialog .panel-heading{flex-wrap:wrap}#maiAdminChatDialog .mai-chat{max-height:30dvh;min-height:100px}#maiAdminChatDialog #maiActions{max-height:24dvh;overflow:auto}#maiAdminChatDialog #maiForm{gap:6px}}
 </style>
 <style id="mattsystem-access-polish">
 /* A scoped access palette: no changes to operational screens or authentication logic. */
@@ -4110,6 +4114,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   let recoveryToken = '';
   let accessToken = '';
   const currentUrl = new URL(window.location.href);
+  window.__mattAiOpenRequested=currentUrl.searchParams.get('chat')==='1'&&currentUrl.searchParams.has('mattai');
   const hash = window.location.hash || '';
   activationToken = currentUrl.searchParams.get('activar') || '';
   if (!activationToken && hash.startsWith('#activar=')) activationToken = decodeURIComponent(hash.slice('#activar='.length));
@@ -9824,7 +9829,7 @@ syncPage();
 </script>
 <script src="/quick-guide.js" defer></script>
 <script src="/matt-ai.js?v=66" defer></script>
-<script src="/matt-ai-admin.js?v=66" defer></script>
+<script src="/matt-ai-admin.js?v=67" defer></script>
 <script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",location.origin).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
 
 <style id="ms-ui-premium-v1">
