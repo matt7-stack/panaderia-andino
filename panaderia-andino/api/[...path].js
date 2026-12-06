@@ -551,6 +551,26 @@ module.exports = async function handler(req, res) {
     }
 
 
+    if(path==='/api/admin/operations'){
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const input=body(req);
+      if(!input||typeof input!=='object'||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),'utf8')>23000)return send(res,400,{error:'Datos inválidos.'});
+      const command=String(input.command||'');
+      if(!['directory','team','scope_save','task_create','task_status','billing','business','contracts','contract_link','support','support_assign','template_create','template_delete','security','health'].includes(command))return send(res,400,{error:'Operación no disponible.'});
+      const sql=db(),{command:ignored,currentPassword,...payload}=input;
+      if(['scope_save','contract_link'].includes(command)){
+        if(typeof currentPassword!=='string'||!currentPassword||currentPassword.length>200)return send(res,400,{error:'Confirmá tu contraseña actual.'});
+        const credentials=await sql`SELECT password_hash FROM app_users WHERE id=${admin.id} AND active=TRUE LIMIT 1`;
+        if(!credentials.length||!(await verifyPassword(currentPassword,credentials[0].password_hash)))return send(res,403,{error:'La contraseña actual no coincide.'});
+      }
+      const rows=await sql`SELECT public.app_admin_ops(${command},${JSON.stringify(payload)}::jsonb) AS result`;
+      const result=rows[0]?.result;
+      if(!result||typeof result!=='object')return send(res,503,{error:'Administración no disponible.'});
+      if(result.error){const status={forbidden:403,not_found:404,conflict:409,invalid_input:400,unsupported:400}[result.error]||400;return send(res,status,{code:result.error,error:{forbidden:'Operación reservada al administrador principal.',not_found:'Registro no encontrado.',conflict:'El registro cambió. Actualizá la información.',invalid_input:'Revisá los datos ingresados.',unsupported:'Operación no disponible.'}[result.error]||'No se pudo completar la operación.'});}
+      return send(res,200,result);
+    }
+
     // Team identities use a distinct opaque cookie; they never receive pa_session
     // and never become app_users or platform administrators.
     if(path==='/api/platform-team/owner'||path==='/api/platform-team/member'){
@@ -608,7 +628,7 @@ module.exports = async function handler(req, res) {
         if(invitation&&value&&!value.error){value.invitationPath='/equipo.html#invite='+invitation;}
         return response(value);
       }
-      if(!['list','read','submit','execute','login','activate','logout'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+      if(!['list','read','submit','execute','login','activate','logout','work_list','work_update'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
       // Only a signed, non-admin bootstrap context can call member RPCs.
       setRequestContext({bootstrapMode:true,isPlatformAdmin:false,userId:'',businessId:'',loginEmail:''});
       const setSession=token=>({'Set-Cookie':'ms_team_session='+token+'; Path=/api/platform-team; HttpOnly; Secure; SameSite=Strict; Max-Age=43200'});
@@ -642,7 +662,8 @@ module.exports = async function handler(req, res) {
         input.target=form.name.trim().normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80).replace(/-$/,'');
         if(!input.target)return send(res,400,{error:'Ingresá un nombre válido para el negocio.'});
       }
-      const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:cmd==='execute'?{action:input.action,target:input.target,value:input.value,expected:input.expected}:{};
+      if(cmd==='work_update'&&(!uuid(input.id)||!Number.isSafeInteger(input.revision)||input.revision<1||input.revision>999999999||!['open','in_progress','done'].includes(input.status)))return send(res,400,{error:'Tarea inválida.'});
+      const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:cmd==='execute'?{action:input.action,target:input.target,value:input.value,expected:input.expected}:cmd==='work_update'?{id:input.id,revision:input.revision,status:input.status}:{};
       const rows=await db()`SELECT public.app_platform_team_member_command(${digest(token)},${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
       return response(rows[0]?.result,cmd==='logout'?clearSession:{});
     }
@@ -805,6 +826,11 @@ module.exports = async function handler(req, res) {
       const backupBusinesses = await sql`SELECT b.id FROM businesses b WHERE b.active=TRUE
         AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business'
           AND t.entity_id=b.id::text AND t.restored_at IS NULL) ORDER BY b.id`;
+      let billingReminderStatus='not_checked';
+      try{
+        const reminders=await sql`SELECT public.app_admin_ops_daily() AS result`;
+        billingReminderStatus=reminders[0]?.result?.ok===true?'completed':'failed';
+      }catch(error){billingReminderStatus='failed';console.warn('Daily administrative reminders unavailable',{code:String(error?.code||'unavailable').slice(0,20)});}
       const {created,failed,loggingFailed} = await businessBackup.createDailyBackups(sql,backupBusinesses);
       const successfulBusinessIds = created.map(item=>item.businessId);
       await sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
@@ -878,6 +904,7 @@ module.exports = async function handler(req, res) {
       const healthStatus=healthCritical?'critical':healthWarning?'warning':'healthy';
       await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${healthStatus},${JSON.stringify(healthMetrics)}::jsonb)`;
       const healthAlerts=[];
+      if(billingReminderStatus==='failed')healthAlerts.push({title:'Seguimiento de cobros: revisar',message:'No se pudo completar la comprobación diaria de cobros y renovaciones. Revisá Licencias.'});
       if(invalidBackups)healthAlerts.push({title:'Integridad de respaldos: revisar',message:'El diagnóstico diario detectó respaldos con checksum inválido.'});
       if(failed.length)healthAlerts.push({title:'Respaldos diarios incompletos',message:'No se pudo crear el respaldo de '+failed.length+' negocio(s). Se completaron '+created.length+' respaldo(s) y se conservaron las copias anteriores de los negocios afectados. Revisá el registro de respaldos.'});
       if(healthMetrics.checks.backups.total===0)healthAlerts.push({title:'No hay respaldos internos registrados',message:'El diagnóstico diario no encontró respaldos internos de negocios para verificar.'});
@@ -894,7 +921,7 @@ module.exports = async function handler(req, res) {
       // Mantener tendencias de salud durante 13 meses y telemetría operativa por 90 días.
       await sql`DELETE FROM app_health_snapshots WHERE captured_at<NOW()-INTERVAL '13 months'`;
       await sql`DELETE FROM app_health_events WHERE created_at<NOW()-INTERVAL '90 days'`;
-      return send(res,failed.length?500:200,{ok:failed.length===0,created:created.length,failed:failed.length,loggingFailed:loggingFailed.length,pruned:pruned.length,expiryAlertsCreated,healthSnapshot:healthStatus,healthAlerts:healthAlerts.length,source:'daily_cron'});
+      return send(res,failed.length?500:200,{ok:failed.length===0,created:created.length,failed:failed.length,loggingFailed:loggingFailed.length,pruned:pruned.length,expiryAlertsCreated,healthSnapshot:healthStatus,healthAlerts:healthAlerts.length,billingReminderStatus,source:'daily_cron'});
     }
 
     if (path === '/api/maintenance/status' && req.method === 'GET') {
