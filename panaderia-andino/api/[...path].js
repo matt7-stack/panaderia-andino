@@ -751,9 +751,7 @@ module.exports = async function handler(req, res) {
       }
     }
     if (path === '/api/internal/backup' && req.method === 'GET') {
-      const expected = process.env.CRON_SECRET || '';
-      const supplied = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
-      if (!expected || !safeEqual(supplied, expected)) return send(res, 401, { error: 'No autorizado.' });
+      if(!backupCronAuthorized)return send(res,401,{error:'No autorizado.'});
       setRequestContext({ isPlatformAdmin: true });
       const sql = db();
       const backupBusinesses = await sql`SELECT b.id FROM businesses b WHERE b.active=TRUE
