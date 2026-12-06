@@ -168,6 +168,36 @@ async function main(){
     }
    }finally{await context.close();}
   }
+  // Independent pages must share the brand without changing their access or recovery behavior.
+  const standalone=await fixture(browser,null);
+  try{
+   const p=standalone.page;
+   const contrast=(a,b)=>{
+    const lum=value=>{const c=value.match(/[0-9.]+/g).slice(0,3).map(n=>Number(n)/255).map(n=>n<=.04045?n/12.92:((n+.055)/1.055)**2.4);return .2126*c[0]+.7152*c[1]+.0722*c[2];};
+    const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+   };
+   for(const [url,control,logo] of [
+    ['/comercial.html','.hero .button:not(.secondary)','.brand img'],
+    ['/equipo.html','#loginSubmit','header .brand-mark img'],
+    ['/backup-recovery.html','#recoverButton',null]
+   ]){
+    await p.goto(origin+url,{waitUntil:'domcontentloaded'});
+    await p.locator(control).waitFor({state:'visible'});
+    if(logo){await p.locator(logo).waitFor({state:'visible'});await p.waitForFunction(selector=>{const i=document.querySelector(selector);return i?.complete&&i.naturalWidth>0;},logo);assert.equal(await p.locator(logo).getAttribute('src'),'/icons/icon.svg?v=4');}
+    for(const theme of ['light','dark']){
+     await p.emulateMedia({colorScheme:theme});
+     for(const width of [320,390,768,1280]){
+      await p.setViewportSize({width,height:850});
+      const style=await p.locator(control).evaluate(el=>{const s=getComputedStyle(el);return {fg:s.color,bg:s.backgroundColor,height:el.getBoundingClientRect().height,overflow:document.documentElement.scrollWidth-innerWidth,bodyBg:getComputedStyle(document.body).backgroundColor};});
+      assert(contrast(style.fg,style.bg)>=4.5,url+' '+theme+' '+width+' contrast: '+JSON.stringify(style));
+      assert(style.overflow<=2,url+' '+theme+' '+width+' page overflow: '+JSON.stringify(style));
+      if(width<=390)assert(style.height>=44,url+' '+theme+' '+width+' touch target: '+JSON.stringify(style));
+      assert.equal(style.bodyBg,theme==='dark'?'rgb(11, 18, 32)':'rgb(248, 250, 252)');
+     }
+    }
+    pass('premium standalone '+url+' in light/dark at four widths');
+   }
+  }finally{await standalone.context.close();}
   const recovery=await fixture(browser,null);
   try{
    const p=recovery.page,phrase='Synthetic QA recovery phrase 2026',bytes=new TextEncoder().encode('{"test":true,"amount":12345}');

@@ -22,3 +22,6 @@ Estados semánticos independientes del turquesa de marca: positivo, pendiente, n
 
 ## Páginas complementarias
 Portal comercial, acceso del equipo y recuperación local de respaldos adoptan la paleta Premium. La recuperación conserva su CSP restrictiva y no carga imágenes ni recursos de red nuevos. La preferencia de apariencia de estas páginas independientes sigue el sistema operativo. Se conserva la lógica de autenticación, precios y descifrado.
+
+## Control final de legibilidad
+Acciones principales de formularios: mínimo 13 px y 44 px de altura hasta 767.98 px, sin ampliar botones pequeños de tablas ni categorías de navegación. El navegador comprueba también el portal comercial, acceso independiente del equipo y recuperación local en claro/oscuro y cuatro tamaños de pantalla.

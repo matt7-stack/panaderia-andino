@@ -3306,6 +3306,14 @@ html[data-mattsystem-theme="dark"] .ms-enhanced-item small{color:#b6c7d7}
 html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e2ebf3;border-color:#3d5065}html[data-mattsystem-theme="dark"] #msFirstLoginTour .ms-tour-icon{background:#223b49;color:#8ee0d7}
 @media(max-width:480px){#msFirstLoginTour{padding:16px}}
 </style>
+<style id="ms-premium-touch-actions">
+/* Main form actions must remain readable through the entire mobile breakpoint. */
+@media(max-width:767.98px){
+ html body .page-content :is(.form-actions,.heading-actions)>.btn:not(.btn-sm){
+  font-size:13px!important;min-height:44px!important;line-height:1.35!important;white-space:normal!important;max-width:100%;overflow-wrap:anywhere;
+ }
+}
+</style>
 </head>
 <body>
 <dialog id="mattsystemLegalDialog" aria-labelledby="mattsystemLegalTitle"><header class="legal-dialog-header"><div><small>MATTSYSTEM · Información legal</small><h2 id="mattsystemLegalTitle">Información legal</h2></div><button type="button" id="mattsystemLegalClose" aria-label="Cerrar ventana" autofocus>&times;</button></header><div id="mattsystemLegalBody" class="legal-dialog-body"></div><footer class="legal-dialog-footer"><button type="button" id="mattsystemLegalDone">Cerrar</button></footer></dialog>

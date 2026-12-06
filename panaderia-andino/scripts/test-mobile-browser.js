@@ -72,7 +72,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
         assert(metrics.bodyFont >= 14, `Body too small at ${width}px`);
         assert(metrics.inputFont >= 16, `Input triggers browser zoom at ${width}px`);
         assert(metrics.inputHeight >= 44, `Input touch size too small at ${width}px`);
-        assert(metrics.buttonFont >= 13 && metrics.buttonHeight >= 44, `Button unreadable at ${width}px`);
+        assert(metrics.buttonFont >= 13 && metrics.buttonHeight >= 44, `Button unreadable at ${width}px: ${JSON.stringify({font:metrics.buttonFont,height:metrics.buttonHeight})}`);
         assert(metrics.labelFont >= 13, `Label too small at ${width}px`);
         if(width <= 575) assert(metrics.wrapperScrollWidth > metrics.wrapperWidth, `Table not independently scrollable at ${width}px`);
       }
