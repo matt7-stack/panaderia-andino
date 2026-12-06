@@ -4648,13 +4648,18 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (syncCloud && cloudReady && !cloudConflict && window.PanaderiaAuth?.user) {
         clearTimeout(cloudSaveTimer);
+        const auth=window.PanaderiaAuth,user=auth.user,business=auth.selectedBusinessId||'';
+        const current=()=>window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business;
         cloudSaveTimer = setTimeout(async () => {
-          cloudSaveTimer = null; cloudSaving = true;
+          cloudSaveTimer = null;
+          if(!current()||!cloudReady||cloudConflict)return;
+          cloudSaving = true;
           try {
-            const endpoint = window.PanaderiaAuth.user?.role === 'employee' ? '/api/business/employee-data' : '/api/data';
-            const saved = await window.PanaderiaAuth.api(endpoint, { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) });
-            cloudUpdatedAt = saved.updatedAt || cloudUpdatedAt;
+            const endpoint = user.role === 'employee' ? '/api/business/employee-data' : '/api/data';
+            const saved = await auth.api(endpoint, { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) });
+            if(current())cloudUpdatedAt = saved.updatedAt || cloudUpdatedAt;
           } catch (error) {
+            if(!current())return;
             console.error('No se pudo sincronizar la información.', error);
             if (error.code !== 'DATA_VERSION_CONFLICT') notify('No se pudo sincronizar con el servidor. Revisá tu conexión.');
           } finally { cloudSaving = false; }
@@ -4919,6 +4924,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
     // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
     if(currentUser?.isPlatformAdmin===true && platformAdminPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
+      if(cloudSaveTimer||cloudSaving){notify('Esperá a que termine la sincronización antes de salir del negocio.');return;}
+      if(cloudConflict){notify('Hay cambios en conflicto. Revisalos antes de salir del negocio.');return;}
       window.PanaderiaAuth.selectBusiness('');
       document.body.classList.remove('admin-support-mode');
       cloudReady=false;
@@ -8204,9 +8211,12 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     return task.promise;
   }
 
+  let cloudHydrationSequence=0;
   async function hydrateCloudData(loadSelectedBusiness = false, userOverride = null) {
-    const user = userOverride || window.PanaderiaAuth?.user;
-    if (!user) return;
+    const auth=window.PanaderiaAuth,user=userOverride||auth?.user,business=auth?.selectedBusinessId||'';
+    if(!user||auth?.user!==user)return;
+    const sequence=++cloudHydrationSequence;
+    const current=()=>cloudHydrationSequence===sequence&&window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business;
     if (user.isPlatformAdmin === true && loadSelectedBusiness) {
       if (!window.PanaderiaAuth.selectedBusinessId) throw new Error('Seleccioná un negocio antes de abrirla.');
       if (cloudSyncInterval) clearInterval(cloudSyncInterval);
@@ -8221,6 +8231,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       try {
         // Cargar el catálogo y las cuentas en paralelo: son consultas independientes.
         await Promise.all([refreshCloudBusinesses(), refreshCloudUsers(), refreshPlatformActivity()]);
+        if(!current())return;
         // El historial y las notificaciones no deben bloquear la apertura del panel.
         window.refreshNotifications();
         if(location.hash==='#actividad')refreshAdminActivity(true);
@@ -8234,6 +8245,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
           if(location.hash==='#admin-notificaciones')refreshAdminNotifications();
         }, 60000);
       } catch (error) {
+        if(!current())return;
         console.error('No se pudo cargar la administración.', error);
         notify('No se pudo cargar la administración: ' + (error.message || 'Error de conexión.'));
         throw error;
@@ -8246,18 +8258,24 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         await refreshCloudBusinesses();
       }
       const endpoint = user.role === 'employee' ? '/api/business/employee-data' : '/api/data';
-      const result = await window.PanaderiaAuth.api(endpoint);
+      if(!current())return;
+      const result = await auth.api(endpoint);
+      if(!current())return;
       if (result.data) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; cloudUpdatedAt = result.updatedAt || null; }
       else if (user.role === 'employee') { state = createEmptyState(); cloudUpdatedAt = null; }
       else {
         if (user.isPlatformAdmin === true && loadSelectedBusiness) throw new Error('No se encontraron datos guardados para este negocio. Por seguridad, no se creó información nueva.');
-        const saved = await window.PanaderiaAuth.api('/api/data', { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) }); cloudUpdatedAt = saved.updatedAt || null;
+        const saved = await auth.api('/api/data', { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) });
+        if(!current())return;
+        cloudUpdatedAt = saved.updatedAt || null;
       }
       delete state.users; cloudReady = true; saveState(false); renderAll(); msExperienceSync();
       if (user.isPlatformAdmin === true) {
         await refreshCloudUsers();
+        if(!current())return;
         await refreshAdminActivity(true);
       }
+      if(!current())return;
       if (cloudSyncInterval) clearInterval(cloudSyncInterval);
       cloudSyncInterval = setInterval(() => {
         if(document.hidden||navigator.onLine===false||window.PanaderiaAuth?.user!==user)return;
@@ -8266,6 +8284,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       }, 15000);
       await window.refreshNotifications();
     } catch (error) {
+      if(!current())return;
       console.error('No se pudo cargar el espacio compartido.', error);
       if (user.isPlatformAdmin === true && loadSelectedBusiness) throw error;
       notify('No se pudieron cargar los datos compartidos: ' + (error.message || 'Error de conexión.'));
@@ -8293,22 +8312,28 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     if(visible)setText('#adminSupportBusinessName',business.name);
   }
 
+  let supportOpening=false;
   async function openBusinessForSupport(button) {
+    if(supportOpening||cloudSaving||cloudSaveTimer||cloudConflict){notify('Terminá la operación actual antes de abrir otro negocio.');return;}
+    const auth=window.PanaderiaAuth,user=auth?.user;
     const businessId=button?.dataset.openBusiness;
     const business=cloudBusinesses.find(item=>item.id===businessId&&item.active);
     if(!business){notify('El negocio no está disponible o se encuentra desactivado.');return;}
     if(button.disabled)return;
     const original=button.innerHTML;
+    supportOpening=true;
     button.disabled=true;
     button.innerHTML='<i class="bi bi-arrow-repeat"></i> Abriendo…';
     try{
       window.PanaderiaAuth.selectBusiness(business.id);
       await hydrateCloudData(true);
+      if(auth.user!==user||auth.selectedBusinessId!==business.id)return;
       if(!cloudReady)throw new Error('No se pudo confirmar la carga de los datos del negocio.');
       updateAdminSupportBanner();
       pageNavigate('dashboard');
       notify('Entraste al espacio de '+business.name+' en modo de asistencia.');
     }catch(error){
+      if(auth.user!==user||auth.selectedBusinessId!==business.id)return;
       window.PanaderiaAuth.selectBusiness('');
       cloudReady=false;
       state=createEmptyState();
@@ -8317,11 +8342,13 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       pageNavigate('administracion');
       notify('No se pudo abrir '+business.name+': '+(error.message||'Error de conexión')+'. No se abrió información anterior.');
     }finally{
+      supportOpening=false;
       if(button.isConnected){button.disabled=false;button.innerHTML=original;}
     }
   }
 
   async function returnToAdministration() {
+    if(cloudSaveTimer||cloudSaving||cloudConflict){notify('Terminá la sincronización o revisá el conflicto antes de salir del negocio.');return;}
     const button=$('#returnToAdministration');
     if(button)button.disabled=true;
     try{
@@ -8347,14 +8374,16 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     event.preventDefault();
     openBusinessForSupport(open);
   });
-  let authenticatedUserHydrated = '';
+  let authenticatedUserHydrated = null;
   async function startAuthenticatedHydration(user) {
-    if (!user || !user.id || authenticatedUserHydrated === user.id) return;
-    authenticatedUserHydrated = user.id;
+    if (!user || !user.id || authenticatedUserHydrated === user) return;
+    authenticatedUserHydrated = user;
     try { await hydrateCloudData(false,user); }
-    catch (error) { authenticatedUserHydrated = ''; throw error; }
+    catch (error) { if(authenticatedUserHydrated===user)authenticatedUserHydrated=null; throw error; }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshCloudData(); });
+  // Recuperar lecturas al volver la conexión; no reintentar escrituras automáticamente.
+  window.addEventListener('online',()=>{void refreshCloudData();});
   window.addEventListener('panaderia:authenticated', (event) => {
     startAuthenticatedHydration(event.detail || window.PanaderiaAuth?.user).catch(error => console.error('Error al cargar la sesión:',error));
   });
