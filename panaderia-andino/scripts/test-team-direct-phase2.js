@@ -21,3 +21,22 @@ test('all three changes can be requested without direct permission',()=>{const k
 test('API and DB use explicit action allowlists; contract mutation is draft-only and revision checked',()=>{for(const a of ['commercial.estimate','contract.title','addon.description']){assert(api.includes("'"+a+"'"));assert(migration.includes("WHEN '"+a+"'"));}assert(migration.includes("status='draft' AND revision=p_expected::integer"));assert(migration.includes("commercial_mode='addon' AND description=p_expected"));assert(migration.includes("m.permissions->>sec IS DISTINCT FROM 'direct'"));});
 
 test('native administrator and member portal share the same 17 permission areas and restricted options',()=>{const bundle=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');const native=bundle.match(/<script id="ms-platform-team-native">([\s\S]*?)<\/script>/)[1];assert.equal(native.match(/const sections=([^;]+);/)[1],sections);assert.equal(native.match(/const actions=([^;]+);/)[1],actions);assert(native.includes("!limitedSections.has(key)"));for(const word of ['Licencias','Estadísticas','Soporte','Nube','Respaldos'])assert(bundle.includes('>'+word+'<'));});
+
+test('team sidebar renders only authorized sections, respects assigned scope and isolates owner navigation',()=>{
+ const sidebar=source.match(/\/\/ BEGIN TEAM_SIDEBAR\n([\s\S]*?)\/\/ END TEAM_SIDEBAR/)[1];
+ const context=vm.createContext({});
+ vm.runInContext('const sections='+sections+';const actions='+actions+';'+presentation+';'+sidebar+';globalThis.side={teamSidebarItems,teamSidebarGroups};',context);
+ const {teamSidebarItems:items,teamSidebarGroups:groups}=context.side;
+ assert.deepEqual(Object.keys(items({businesses:'none',users:'read',licenses:'request',support:'direct',ai:'none'},false,false)),['users','licenses','support','requests']);
+ assert.deepEqual(Object.keys(items({businesses:'direct',users:'read',contracts:'direct',finance:'read',support:'request'},true,false)),['businesses','users','support','requests']);
+ assert.deepEqual(Object.keys(items({},false,false)),['requests']);
+ assert.deepEqual(Object.keys(items({businesses:'direct'},false,true,2)),['members','requests','history']);
+ const flattened=Array.from(groups).flatMap(g=>Array.from(g[1]));for(const key of Object.keys(rules.sections))assert.equal(flattened.filter(x=>x===key).length,1);
+ assert(source.includes("link.setAttribute('aria-current','page')"));
+ assert(source.includes('position:fixed;inset:0 auto 0 0;'));
+ assert(source.includes('#nav.mobile-open{transform:translateX(0);visibility:visible}'));
+ assert(source.includes("teamNavBackdrop').addEventListener('click'"));
+ assert(source.includes("e.key==='Escape'"));
+ assert(source.includes("teamMobile.addEventListener('change'"));
+ new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
+});
