@@ -25,6 +25,7 @@ function init(){
  const assistant=$('maiAssistantPanel')||chat?.closest('article');
  if(!assistant)return;
  const home=document.createComment('matt-ai-assistant-home');assistant.before(home);
+ const form=$('maiForm'),composerHome=document.createComment('matt-ai-composer-home');progress.before(composerHome);
  const dialog=el('dialog');dialog.id='maiAdminChatDialog';dialog.setAttribute('aria-labelledby','maiAdminChatTitle');
  const heading=el('div',undefined,'mai-dialog-heading'),title=el('h2','Matt AI');title.id='maiAdminChatTitle';
  const close=el('button','Cerrar','btn btn-outline-bakery');close.type='button';close.addEventListener('click',()=>closeChat());heading.append(title,close);
@@ -32,8 +33,34 @@ function init(){
  const toolsRow=el('div',undefined,'d-flex flex-wrap gap-2 mb-3');
  const retry=el('button','Actualizar disponibilidad','btn btn-outline-bakery btn-sm');retry.type='button';retry.addEventListener('click',()=>{if(admin()&&!busy)void load();});
  const control=el('button','Centro de control','btn btn-outline-bakery btn-sm');control.type='button';control.addEventListener('click',()=>navigate('admin-matt-ai'));const reactivate=el('button','Reactivar Matt AI','btn btn-bakery btn-sm');reactivate.type='button';reactivate.hidden=true;reactivate.addEventListener('click',()=>toggle(false));toolsRow.append(retry,reactivate,control);
- dialog.append(heading,dialogStatus,toolsRow);document.body.append(dialog);
- function restoreAssistant(){if(assistant.parentElement===dialog&&home.parentNode)home.after(assistant);}
+ const dialogBody=el('div',undefined,'mai-dialog-content'),composer=el('div',undefined,'mai-dialog-composer');
+ dialogBody.append(dialogStatus,toolsRow);dialog.append(heading,dialogBody,composer);document.body.append(dialog);
+ function updateViewport(){
+  const viewport=window.visualViewport;
+  dialog.style.setProperty('--mai-vv-width',Math.floor(viewport?.width||window.innerWidth)+'px');
+  dialog.style.setProperty('--mai-vv-height',Math.floor(viewport?.height||window.innerHeight)+'px');
+  dialog.style.setProperty('--mai-vv-left',Math.round(viewport?.offsetLeft||0)+'px');
+  dialog.style.setProperty('--mai-vv-top',Math.round(viewport?.offsetTop||0)+'px');
+ }
+ let viewportListening=false;
+ function listenViewport(){
+  updateViewport();
+  if(viewportListening)return;
+  viewportListening=true;window.addEventListener('resize',updateViewport);
+  window.visualViewport?.addEventListener('resize',updateViewport);
+  window.visualViewport?.addEventListener('scroll',updateViewport);
+ }
+ function stopViewport(){
+  if(!viewportListening)return;
+  viewportListening=false;window.removeEventListener('resize',updateViewport);
+  window.visualViewport?.removeEventListener('resize',updateViewport);
+  window.visualViewport?.removeEventListener('scroll',updateViewport);
+ }
+ function restoreAssistant(){
+  stopViewport();
+  if(form.parentElement===composer&&composerHome.parentNode)composerHome.after(progress,form);
+  if(assistant.parentElement===dialogBody&&home.parentNode)home.after(assistant);
+ }
  function closeChat(){preferFreeOnOpen=false;if(dialog.open)dialog.close();restoreAssistant();}
  dialog.addEventListener('close',()=>{if(!dialog.open){preferFreeOnOpen=false;restoreAssistant();}});
  function openChat(){
@@ -43,8 +70,10 @@ function init(){
   const account=$('accountMenuPanel'),toggle=$('accountMenuToggle');if(account)account.hidden=true;if(toggle)toggle.setAttribute('aria-expanded','false');
   preferFreeOnOpen=!busy&&!draft&&!input.value.trim()&&!chat.querySelector('.matt-ai-message.user');
   if(!chat.children.length)reset();
-  dialog.append(assistant);
+  dialogBody.append(assistant);composer.append(progress,form);
+  listenViewport();
   try{dialog.showModal();}catch(error){preferFreeOnOpen=false;restoreAssistant();return false;}
+  dialogBody.scrollTop=0;
   dialogStatus.textContent='Consultando disponibilidad y límites…';
   void load();return true;
  }
@@ -55,7 +84,7 @@ function init(){
   if(url.pathname!=='/app.bundle.html'||(url.searchParams.get('chat')!=='1'&&!window.__mattAiOpenRequested))return;
   if(openChat()){window.__mattAiOpenRequested=false;url.searchParams.delete('chat');window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);}
  }
- function line(role,text){chat.append(el('div',text,'matt-ai-message '+role));chat.scrollTop=chat.scrollHeight;}
+ function line(role,text){chat.append(el('div',text,'matt-ai-message '+role));chat.scrollTop=chat.scrollHeight;if(dialog.open&&dialogBody.contains(chat))dialogBody.scrollTop=dialogBody.scrollHeight;}
  function button(parent,text,fn,primary=false){const b=el('button',text,primary?'btn btn-bakery':'btn btn-outline-bakery');b.type='button';b.addEventListener('click',()=>{if(admin()&&!busy)fn();});parent.append(b);return b;}
  function controls(){
  const allowed=admin()&&data?.enabled===true,available=mode.value==='free'?data?.freeAvailable===true:allowed;
