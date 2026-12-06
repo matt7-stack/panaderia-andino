@@ -89,12 +89,17 @@ const operationsToolsSource = fs.readFileSync(path.join(root, 'operations-tools.
 const serviceWorkerSource = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 if (!html.includes('<script src="/operations-tools.js?v=2" defer></script>') ||
     !serviceWorkerSource.includes("'/operations-tools.js?v=2'") ||
-    !serviceWorkerSource.includes("mattsystem-pwa-v69")) {
+    !serviceWorkerSource.includes("mattsystem-pwa-v70")) {
   throw new Error('Las herramientas del negocio deben cargarse y quedar disponibles en la caché PWA sin conexión.');
 }
 for (const marker of ["task_create","task_status","attachment_add","import_rows","mattsystem_tools_cache_v2:","mattsystem-offline-tools","addEventListener('online',syncQueue)","nav.hidden=!currentUser","scopeKey:scope","idb.all(scope)","xlsx-0.20.3","file.size>5*1024*1024","window.PanaderiaAuth?window.PanaderiaAuth.user:currentUser","cache=emptyCache();throw error","canViewAttachments()","canAddAttachment()","importTargets()"]) {
   if (!operationsToolsSource.includes(marker)) throw new Error('Falta una función de herramientas del negocio o sincronización: ' + marker);
 }
+// Keep the offline shell and the displayed build in sync, including Matt AI.
+const displayedBuild=html.match(/<meta name="mattsystem-build" content="([^"]+)"/)?.[1];
+const workerBuild=serviceWorkerSource.match(/const MATTSYSTEM_BUILD = '([^']+)'/)?.[1];
+const mattAiAsset=html.match(/<script src="(\/matt-ai-admin\.js\?v=\d+)" defer><\/script>/)?.[1];
+if(!displayedBuild||displayedBuild!==workerBuild||!mattAiAsset||!serviceWorkerSource.includes("'"+mattAiAsset+"'"))throw Error('La compilación PWA y el script de Matt AI deben estar sincronizados.');
 const inlineScripts = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)]
   .filter(match => !/\bsrc\s*=/i.test(match[1]))
   .map(match => match[2]);
@@ -506,7 +511,7 @@ for (const marker of [
 }
 if (!pushServiceWorkerSource.includes('const APP_SHELL_PATHS = new Set(') ||
     !pushServiceWorkerSource.includes('if (APP_SHELL_PATHS.has(url.pathname))') ||
-    !pushServiceWorkerSource.includes("mattsystem-pwa-v69")) {
+    !pushServiceWorkerSource.includes("mattsystem-pwa-v70")) {
   throw new Error('La caché PWA debe reconocer recursos con parámetros de consulta y renovar su versión.');
 }
 
