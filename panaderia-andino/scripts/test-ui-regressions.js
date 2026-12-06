@@ -654,7 +654,9 @@ test('Matt AI separates the administrator account chat from the advanced control
   const before=calls.length;assert.equal(click('mattAiAdminOpen'),true);assert.equal(calls.length,before);
   user.isPlatformAdmin=true;delete nodes.maiGlobal;click('adminMattAiNav');assert.equal(calls.at(-1),'/app.bundle.html?mattai=66#admin-matt-ai');
   location.search='?mattai=66';location.hash='#admin-matt-ai';click('adminMattAiNav');assert.equal(calls.at(-1),'alert');
-  assert.match(html,/src="\/matt-ai-admin\.js\?v=67"/);
+  const adminChatAsset=html.match(/src="(\/matt-ai-admin\.js\?v=\d+)"/)?.[1];
+  assert.ok(adminChatAsset);
+  assert.ok(fs.readFileSync(path.join(root,'sw.js'),'utf8').includes("'"+adminChatAsset+"'"));
   assert.match(html,/id="maiGlobal"/);assert.match(html,/id="maiFreeToggle"/);assert.match(html,/id="maiCost"/);
 });
 
