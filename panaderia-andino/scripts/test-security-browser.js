@@ -95,8 +95,11 @@ async function main(){
       for(const style of styles)assert.deepEqual(style,styles[0]);
       assert.equal(styles[0][0],width===390?'44px':'35px');
       assert.equal(styles[0][4],'2px');
+      const headings=await p.locator('.nav-menu button.admin-nav-group__toggle').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderLeftWidth));
+      assert(headings.length>0);
+      for(const border of headings)assert.equal(border,'0px');
      }
-     pass('all administrative menu links have uniform sizing and brand accent');
+     pass('group headings have no lateral accent; subitem links keep uniform brand accent');
      assert.equal(await p.locator('.ms-easy-help').count(),0);
      pass('administrator security overview and contextual help suppression');
     }else{

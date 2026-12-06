@@ -10198,8 +10198,7 @@ body.platform-admin .ms-easy-help,body:not(.platform-admin) #page-admin-security
 @media(max-width:350px){.ms-sec-grid{grid-template-columns:1fr}}
 </style>
 <style id="ms-uniform-menu-items">
-/* One visual system for all menu links, including MATTSYSTEM Security.
-   Keep the existing lateral brand accent, with identical alignment and sizing. */
+/* Shared sizing for the sidebar; lateral accents belong to links, not group headings. */
 body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle){
   box-sizing:border-box!important;
   width:100%!important;
@@ -10208,7 +10207,6 @@ body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle){
   margin:0!important;
   gap:9px!important;
   border:0!important;
-  border-left:2px solid rgba(221,184,143,.35)!important;
   border-radius:7px!important;
   display:flex;
   align-items:center!important;
@@ -10228,8 +10226,10 @@ body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle)>i:first-c
   color:#83cbd0!important;
 }
 body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle)>span:not(.nav-count){min-width:0;overflow-wrap:anywhere}
+body .sidebar .nav-menu a.nav-link{border-left:2px solid rgba(221,184,143,.35)!important}
 body .sidebar .nav-menu a.nav-link.active{border-left-color:#65d0c7!important}
-body .sidebar .nav-menu button.admin-nav-group__toggle[aria-expanded="true"]{border-left-color:#65d0c7!important;background:#243e55!important}
+body .sidebar .nav-menu button.admin-nav-group__toggle{border-left:0!important}
+body .sidebar .nav-menu button.admin-nav-group__toggle[aria-expanded="true"]{border-left:0!important;background:#243e55!important}
 body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle):focus-visible{outline:2px solid #65d0c7!important;outline-offset:-2px!important}
 body .sidebar .nav-menu a.nav-link[hidden],body:not(.platform-admin) .sidebar .nav-menu :is(.admin-only-menu,#adminSecurityOverviewNav,#adminSecurityNav,#adminActivityNav,#adminHealthNav){display:none!important}
 @media(max-width:767.98px){body .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle){min-height:44px!important}}
