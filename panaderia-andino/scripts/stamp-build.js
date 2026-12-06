@@ -4,7 +4,7 @@ const path=require('node:path');
 const crypto=require('node:crypto');
 const root=path.resolve(__dirname,'..');
 // Stable public identifier for this deployed source revision, not a license version.
-const marker='2026.12.05-r7';
+const marker='2026.12.06-r8';
 const sources=['app.bundle.html','sw.js','admin-nav.js','package.json'];
 const commit=String(process.env.VERCEL_GIT_COMMIT_SHA||'').toLowerCase();
 function sourceDigest(){
@@ -22,10 +22,10 @@ function sourceDigest(){
 }
 const revision=/^[a-f0-9]{40,64}$/.test(commit)?commit.slice(0,12):sourceDigest().slice(0,12);
 const build=marker+'-'+revision;
-const markerPattern=/2026\.12\.05-r7(?:-[a-f0-9]{12})?/g;
+const markerPattern=/2026\.12\.06-r8(?:-[a-f0-9]{12})?/g;
 const html=fs.readFileSync(path.join(root,sources[0]),'utf8');
 const sw=fs.readFileSync(path.join(root,sources[1]),'utf8');
 if(!html.includes('name="mattsystem-build" content="'+marker)||!sw.includes("const MATTSYSTEM_BUILD = '"+marker))throw new Error('Build markers missing or inconsistent');
 fs.writeFileSync(path.join(root,sources[0]),html.replace(markerPattern,build));
-fs.writeFileSync(path.join(root,sources[1]),sw.replace(markerPattern,build).replace(/mattsystem-pwa-v69(?:-[a-f0-9]{12})?/g,'mattsystem-pwa-v69-'+revision));
+fs.writeFileSync(path.join(root,sources[1]),sw.replace(markerPattern,build).replace(/mattsystem-pwa-v70(?:-[a-f0-9]{12})?/g,'mattsystem-pwa-v70-'+revision));
 console.log('MATTSYSTEM deployment build: '+build);
