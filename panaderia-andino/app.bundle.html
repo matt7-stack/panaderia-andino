@@ -4630,6 +4630,45 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   let cloudSyncInterval = null;
   let cloudRefreshRequest = null;
   let cloudEditRevision = 0;
+  let cloudPendingWrite=null;
+  function cloudWriteIsCurrent(task){
+    return !!task&&window.PanaderiaAuth===task.auth&&task.auth.user===task.user&&(task.auth.selectedBusinessId||'')===task.business;
+  }
+  function cloudHasPendingWrite(){return cloudWriteIsCurrent(cloudPendingWrite);}
+  function scheduleCloudWrite(){
+    clearTimeout(cloudSaveTimer);
+    cloudSaveTimer=setTimeout(flushCloudWrite,500);
+  }
+  async function flushCloudWrite(){
+    cloudSaveTimer=null;
+    const task=cloudPendingWrite;
+    if(!cloudWriteIsCurrent(task)||!cloudReady||cloudConflict)return;
+    if(cloudSaving){scheduleCloudWrite();return;}
+    if(navigator.onLine===false){task.retryOnReconnect=true;return;}
+    const revision=cloudEditRevision;
+    cloudSaving=true;
+    try{
+      const endpoint=task.user.role==='employee'?'/api/business/employee-data':'/api/data';
+      const saved=await task.auth.api(endpoint,{method:'PUT',body:JSON.stringify({data:cloudPayload(),expectedUpdatedAt:cloudUpdatedAt})});
+      if(!cloudWriteIsCurrent(task))return;
+      if(!saved?.updatedAt)throw new Error('El servidor no confirmó el guardado.');
+      cloudUpdatedAt=saved.updatedAt;
+      if(cloudPendingWrite===task&&cloudEditRevision===revision)cloudPendingWrite=null;
+    }catch(error){
+      if(!cloudWriteIsCurrent(task))return;
+      task.retryOnReconnect=(!error.status||error.status>=500)&&error.code!=='DATA_VERSION_CONFLICT';
+      console.error('No se pudo sincronizar la información.',error);
+      if(error.code!=='DATA_VERSION_CONFLICT')notify('Hay cambios locales pendientes de sincronizar. No cierres la página hasta recuperar la conexión.');
+    }finally{
+      cloudSaving=false;
+    }
+  }
+  function retryCloudWriteOnReconnect(){
+    if(cloudHasPendingWrite()&&cloudPendingWrite.retryOnReconnect&&!cloudConflict&&!cloudSaving&&!cloudSaveTimer){
+      cloudPendingWrite.retryOnReconnect=false;
+      scheduleCloudWrite();
+    }
+  }
   window.addEventListener('mattsystem:data-conflict', event => {
     cloudConflict = true;
     try {
@@ -4647,23 +4686,9 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       if (syncCloud && cloudReady && !cloudConflict && window.PanaderiaAuth?.user) {
-        clearTimeout(cloudSaveTimer);
         const auth=window.PanaderiaAuth,user=auth.user,business=auth.selectedBusinessId||'';
-        const current=()=>window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business;
-        cloudSaveTimer = setTimeout(async () => {
-          cloudSaveTimer = null;
-          if(!current()||!cloudReady||cloudConflict)return;
-          cloudSaving = true;
-          try {
-            const endpoint = user.role === 'employee' ? '/api/business/employee-data' : '/api/data';
-            const saved = await auth.api(endpoint, { method: 'PUT', body: JSON.stringify({ data: cloudPayload(), expectedUpdatedAt: cloudUpdatedAt }) });
-            if(current())cloudUpdatedAt = saved.updatedAt || cloudUpdatedAt;
-          } catch (error) {
-            if(!current())return;
-            console.error('No se pudo sincronizar la información.', error);
-            if (error.code !== 'DATA_VERSION_CONFLICT') notify('No se pudo sincronizar con el servidor. Revisá tu conexión.');
-          } finally { cloudSaving = false; }
-        }, 500);
+        cloudPendingWrite={auth,user,business,retryOnReconnect:false};
+        scheduleCloudWrite();
       }
       return true;
     } catch (error) {
@@ -4924,7 +4949,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
     // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
     if(currentUser?.isPlatformAdmin===true && platformAdminPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
-      if(cloudSaveTimer||cloudSaving){notify('Esperá a que termine la sincronización antes de salir del negocio.');return;}
+      if(cloudSaveTimer||cloudSaving||cloudHasPendingWrite()){notify('Hay cambios pendientes. Recuperá la conexión y esperá la sincronización antes de salir del negocio.');return;}
       if(cloudConflict){notify('Hay cambios en conflicto. Revisalos antes de salir del negocio.');return;}
       window.PanaderiaAuth.selectBusiness('');
       document.body.classList.remove('admin-support-mode');
@@ -6920,6 +6945,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     logoutTopButton.addEventListener('click', (event) => {
       event.preventDefault();
       event.stopPropagation();
+      if(cloudHasPendingWrite()&&!window.confirm('Hay cambios pendientes de sincronizar. Si cerrás sesión podrías perder esos cambios. ¿Cerrar sesión igualmente?'))return;
       logoutTopButton.innerHTML = '<i class="bi bi-arrow-repeat"></i><span>Cerrando sesión…</span>';
       window.PanaderiaAuth.logout();
     });
@@ -7066,7 +7092,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     event.preventDefault();
     const form=event.currentTarget,button=form.querySelector('button[type="submit"]');
     const currentUser=window.PanaderiaAuth?.user;
-    if(!currentUser||!(currentUser.role==='admin'||(currentUser.isPlatformAdmin===true&&window.PanaderiaAuth.selectedBusinessId))||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer){notify('Esperá la sincronización y accedé con una cuenta autorizada antes de guardar.');return;}
+    if(!currentUser||!(currentUser.role==='admin'||(currentUser.isPlatformAdmin===true&&window.PanaderiaAuth.selectedBusinessId))||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer||cloudHasPendingWrite()){notify('Esperá la sincronización y accedé con una cuenta autorizada antes de guardar.');return;}
     const previous={...state.business};
     const brandName=$('#readinessBrandName').value.trim().slice(0,80),brandColor=$('#readinessBrandColor').value;
     state.business = { ...state.business, brandName,brandColor:readinessColors.includes(brandColor)?brandColor:readinessColors[0], name: $('#businessName').value.trim(), address: $('#businessAddress').value.trim(), phone: $('#businessPhone').value.trim(), email: $('#businessEmail').value.trim(), ruc: $('#businessRuc').value.trim(), owner: $('#businessOwner').value.trim() };
@@ -7997,10 +8023,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   }
   async function refreshCloudBusinesses() {
     if (window.PanaderiaAuth?.user?.isPlatformAdmin !== true) return;
+    const auth=window.PanaderiaAuth,user=auth.user,business=auth.selectedBusinessId||'';
+    const current=()=>window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business&&user.isPlatformAdmin===true;
     try {
-      const user=window.PanaderiaAuth.user;
-      const result = await window.PanaderiaAuth.api('/api/admin/businesses');
-      if(window.PanaderiaAuth?.user!==user||user.isPlatformAdmin!==true)return;
+      const result=await auth.api('/api/admin/businesses');
+      if(!current())return;
       if(!Array.isArray(result.businesses))throw new Error('El servidor no confirmó la lista de negocios.');
       cloudBusinesses=result.businesses;
       // No seleccionar automáticamente el primer negocio: la cuenta principal permanece en Administración.
@@ -8010,7 +8037,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       const target=$('#adminNotificationTarget');
       if(target){const selected=target.value;target.innerHTML='<option value="all">Todas los negocios y sus usuarios</option>'+cloudBusinesses.filter(b=>b.active).map(b=>'<option value="'+escapeHTML(b.id)+'">'+escapeHTML(b.name)+'</option>').join('');if([...target.options].some(o=>o.value===selected))target.value=selected;}
     } catch (error) {
-      
+      if(!current())return;
       console.error('No se pudieron cargar los negocios:', error);
       const body = $('#businessesTableBody');
       if (body) body.innerHTML = '<tr><td colspan="8" class="text-center text-danger py-4">No se pudieron cargar los negocios. ' + escapeHTML(error.message || 'Error de conexión.') + ' <button class="btn btn-outline-bakery btn-sm ms-2" type="button" data-retry-businesses>Reintentar</button></td></tr>';
@@ -8187,22 +8214,28 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     finally{assign.disabled=false;}
   });
   async function refreshCloudUsers() {
-    if (window.PanaderiaAuth?.user?.isPlatformAdmin !== true) { cloudUsers = []; renderSettings(); return; }
-    const result = await window.PanaderiaAuth.api('/api/admin/users');
-    cloudUsers = result.users || [];
-    renderSettings(); renderAdminPanel();
+    const auth=window.PanaderiaAuth,user=auth?.user,business=auth?.selectedBusinessId||'';
+    if(user?.isPlatformAdmin!==true){cloudUsers=[];renderSettings();return;}
+    const current=()=>window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business&&user.isPlatformAdmin===true;
+    try{
+      const result=await auth.api('/api/admin/users');
+      if(!current())return;
+      if(!Array.isArray(result.users))throw new Error('El servidor no confirmó la lista de usuarios.');
+      cloudUsers=result.users;
+      renderSettings();renderAdminPanel();
+    }catch(error){if(current())throw error;}
   }
 
   async function refreshCloudData() {
     const auth=window.PanaderiaAuth,user=auth?.user,business=auth?.selectedBusinessId||'';
-    if (!user || !cloudReady || cloudConflict || cloudSaving || cloudSaveTimer || document.hidden || navigator.onLine===false) return;
+    if (!user || !cloudReady || cloudConflict || cloudSaving || cloudSaveTimer || cloudHasPendingWrite() || document.hidden || navigator.onLine===false) return;
     if(cloudRefreshRequest?.user===user&&cloudRefreshRequest.business===business)return cloudRefreshRequest.promise;
     const task={user,business,revision:cloudEditRevision,version:cloudUpdatedAt};
     task.promise=(async()=>{
       try{
         const endpoint=user.role==='employee'?'/api/business/employee-data':'/api/data';
         const result=await auth.api(endpoint);
-        if(auth.user!==user||(auth.selectedBusinessId||'')!==business||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer||cloudEditRevision!==task.revision||cloudUpdatedAt!==task.version)return;
+        if(auth.user!==user||(auth.selectedBusinessId||'')!==business||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer||cloudHasPendingWrite()||cloudEditRevision!==task.revision||cloudUpdatedAt!==task.version)return;
       if (result.data && result.updatedAt && result.updatedAt !== cloudUpdatedAt) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; delete state.users; cloudUpdatedAt = result.updatedAt; saveState(false); renderAll(); }
       }catch(error){console.warn('Sincronización pendiente:',error.message);}
       finally{if(cloudRefreshRequest===task)cloudRefreshRequest=null;}
@@ -8314,7 +8347,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 
   let supportOpening=false;
   async function openBusinessForSupport(button) {
-    if(supportOpening||cloudSaving||cloudSaveTimer||cloudConflict){notify('Terminá la operación actual antes de abrir otro negocio.');return;}
+    if(supportOpening||cloudSaving||cloudSaveTimer||cloudConflict||cloudHasPendingWrite()){notify('Terminá la operación actual antes de abrir otro negocio.');return;}
     const auth=window.PanaderiaAuth,user=auth?.user;
     const businessId=button?.dataset.openBusiness;
     const business=cloudBusinesses.find(item=>item.id===businessId&&item.active);
@@ -8348,7 +8381,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   }
 
   async function returnToAdministration() {
-    if(cloudSaveTimer||cloudSaving||cloudConflict){notify('Terminá la sincronización o revisá el conflicto antes de salir del negocio.');return;}
+    if(cloudSaveTimer||cloudSaving||cloudConflict||cloudHasPendingWrite()){notify('Terminá la sincronización o revisá el conflicto antes de salir del negocio.');return;}
     const button=$('#returnToAdministration');
     if(button)button.disabled=true;
     try{
@@ -8382,8 +8415,12 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     catch (error) { if(authenticatedUserHydrated===user)authenticatedUserHydrated=null; throw error; }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') refreshCloudData(); });
-  // Recuperar lecturas al volver la conexión; no reintentar escrituras automáticamente.
-  window.addEventListener('online',()=>{void refreshCloudData();});
+  // Reintentar una escritura pendiente únicamente con su versión original
+  // (compare-and-set del servidor); nunca sustituirla por una lectura remota.
+  window.addEventListener('online',()=>{retryCloudWriteOnReconnect();void refreshCloudData();});
+  window.addEventListener('beforeunload',event=>{
+    if(cloudHasPendingWrite()){event.preventDefault();event.returnValue='';}
+  });
   window.addEventListener('panaderia:authenticated', (event) => {
     startAuthenticatedHydration(event.detail || window.PanaderiaAuth?.user).catch(error => console.error('Error al cargar la sesión:',error));
   });
