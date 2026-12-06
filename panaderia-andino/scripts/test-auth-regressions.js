@@ -21,6 +21,7 @@ function sessionCookie() {
 }
 function load(options = {}) {
   const queries = [], transactions = [], queryValues = [];
+  let passwordChecks = 0;
   const user = {
     id:USER_ID, business_id:BUSINESS_ID, name:'Synthetic owner', email:'owner@example.invalid', role:'admin',
     active:true, is_platform_admin:false, session_version:0, license_is_valid:true, license_status:'active',
@@ -41,7 +42,7 @@ function load(options = {}) {
       const result = {...user};
       // Match the server's actual projection, so a missing limit is observable.
       if (selected.includes('lic.device_limit')) result.device_limit = options.deviceLimit === undefined ? 2 : options.deviceLimit;
-      return [result];
+      return options.accountMissing ? [] : [result];
     }
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('SELECT password_hash FROM app_users')) return [{password_hash:passwordHash}];
@@ -124,10 +125,10 @@ function load(options = {}) {
   const context = {
     module,exports:module.exports,Buffer,URL,console:{error:()=>{}},setTimeout,clearTimeout,
     process:{env:{DATABASE_URL_RUNTIME:'postgres://synthetic-only',VERCEL_ENV:'preview',SESSION_SECRET,TENANT_CONTEXT_SECRET:'ab'.repeat(32)}},
-    require:name=>name==='@neondatabase/serverless'?{neon}:require(name)
+    require:name=>name==='@neondatabase/serverless'?{neon}:name==='node:crypto'?{...crypto,scrypt:(...args)=>{passwordChecks++;return crypto.scrypt(...args);}}:require(name)
   };
   vm.runInNewContext(source + '\nmodule.exports.__audit = {currentUser};', context, {filename:sourcePath});
-  return {handler:module.exports,queries,transactions,queryValues};
+  return {handler:module.exports,queries,transactions,queryValues,passwordChecks:()=>passwordChecks};
 }
 async function request(instance, route, method='GET', input={}, extra={}) {
   const res={headers:{},setHeader(key,value){this.headers[key]=value;},end(text){this.body=JSON.parse(text);}};
@@ -410,6 +411,61 @@ test('a stale password-change request cannot overwrite a concurrent recovery',as
 test('an unchanged credential snapshot can still change its password normally',async()=>{
   const response=await request(load({deviceLimit:null}),'/api/auth/change-password','POST',{currentPassword:TEST_PASSWORD,newPassword:'another-synthetic-password'});
   assert.equal(response.statusCode,200);assert.match(response.headers['Set-Cookie'],/pa_session=/);
+});
+test('all login failures use a password check and the same generic response',async()=>{
+  for(const opts of [{accountMissing:true},{user:{active:false}},{user:{password_setup_pending:true}},{user:{password_hash:'malformed'}},{}]){
+    const app=load(opts);
+    const result=await request(app,'/api/auth/login','POST',{email:'owner@example.invalid',password:'wrong-synthetic-password'});
+    assert.equal(result.statusCode,401);
+    assert.equal(result.body.error,'Correo o contraseña incorrectos.');
+    assert.equal(app.passwordChecks(),1);
+    assert.equal(result.headers['Set-Cookie'],undefined);
+  }
+});
+test('new platform sessions expire after 12 hours without shortening client sessions',async()=>{
+  for(const privileged of [true,false]){
+    const app=load({deviceLimit:null,user:{is_platform_admin:privileged,business_id:privileged?null:BUSINESS_ID}});
+    for(const [route,input] of [['/api/auth/login',{email:'owner@example.invalid',password:TEST_PASSWORD}],['/api/auth/revoke-other-sessions',{currentPassword:TEST_PASSWORD}],['/api/auth/change-password',{currentPassword:TEST_PASSWORD,newPassword:'synthetic-new-password-2026'}]]){
+      const before=Date.now();
+      const res=await request(app,route,'POST',input);
+      assert.equal(res.statusCode,200);
+      const seconds=privileged?43200:2592000, cookie=String(res.headers['Set-Cookie']);
+      assert.match(cookie,new RegExp('Max-Age='+seconds+'(?:;|$)'));
+      const token=cookie.match(/pa_session=([^;]+)/)[1];
+      const claims=JSON.parse(Buffer.from(decodeURIComponent(token).split('.')[0],'base64url').toString('utf8'));
+      assert(claims.exp>=before+seconds*1000&&claims.exp<=Date.now()+seconds*1000);
+    }
+  }
+});
+test('cross-origin and sibling-site requests are rejected, with isolated JSON responses',async()=>{
+  for(const headers of [{'sec-fetch-site':'same-site'},{'sec-fetch-site':'cross-site'},{origin:'https://other.example'},{origin:'https://preview.example/path'}]){
+    const app=load({deviceLimit:null});
+    const res=await request(app,'/api/auth/me','GET',{},headers);
+    assert.equal(res.statusCode,403);
+    assert.equal(res.headers['Cross-Origin-Resource-Policy'],'same-origin');
+    assert.match(res.headers['Content-Security-Policy'],/default-src 'none'/);
+    assert.match(res.headers['X-Robots-Tag'],/noindex/);
+  }
+  const app=load({deviceLimit:null});
+  const res=await request(app,'/api/auth/me','GET',{}, {'sec-fetch-site':'same-origin'});
+  assert.equal(res.statusCode,200);
+});
+test('malformed and oversized session cookies cannot reach user authentication',async()=>{
+  for(const cookie of ['pa_session=abc.invalid','pa_session='+ 'a'.repeat(401)+'.'+'b'.repeat(43),'pa_session=%FF','pa_session='+sessionCookie().slice('pa_session='.length)+'.extra']){
+    const app=load({deviceLimit:null});
+    const res=await request(app,'/api/auth/me','GET',{}, {cookie});
+    assert.equal(res.statusCode,401);
+    assert(!app.queries.some(q=>q.includes('FROM app_users u')));
+  }
+});
+test('login audit uses verified edge IP instead of caller-supplied forwarded addresses',async()=>{
+  const app=load({deviceLimit:null});
+  const res=await request(app,'/api/auth/login','POST',{email:'owner@example.invalid',password:'wrong-synthetic-password'},{'x-forwarded-for':'198.51.100.15'});
+  assert.equal(res.statusCode,401);
+  const i=app.queries.findIndex(q=>q.includes('auth.login_failed'));
+  assert(i>=0);
+  assert(app.queryValues[i].includes('203.0.113.42'));
+  assert(!app.queryValues[i].includes('198.51.100.15'));
 });
 (async()=>{
   let failed=0;
