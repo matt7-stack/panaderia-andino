@@ -101,6 +101,9 @@ function send(res, status, data, headers = {}) {
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store, max-age=0');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; sandbox");
+  res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
@@ -251,7 +254,8 @@ function sameOrigin(req) {
   const method = String(req.method || 'GET').toUpperCase();
   const safeMethods = new Set(['GET', 'HEAD', 'OPTIONS']);
   const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
-  if (fetchSite === 'cross-site') return false;
+  // Sibling subdomains are not trusted as same-origin applications.
+  if (fetchSite === 'cross-site' || fetchSite === 'same-site') return false;
   const origin = req.headers.origin;
   // Browser mutations must carry a verifiable Origin. Safe reads may omit it
   // for health checks and non-browser clients.
@@ -261,7 +265,7 @@ function sameOrigin(req) {
   try {
     const parsed = new URL(origin);
     return (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-      parsed.host.toLowerCase() === host;
+      parsed.origin === origin && parsed.host.toLowerCase() === host;
   } catch (_) {
     return false;
   }
@@ -270,7 +274,10 @@ function cookie(req) {
   for (const part of String(req.headers.cookie || '').split(';')) {
     const i = part.indexOf('=');
     if (i > -1 && part.slice(0, i).trim() === 'pa_session') {
-      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch (_) { return ''; }
+      try {
+        const token=decodeURIComponent(part.slice(i + 1).trim());
+        return /^[A-Za-z0-9_-]{1,400}\.[A-Za-z0-9_-]{43}$/.test(token) ? token : '';
+      } catch (_) { return ''; }
     }
   }
   return '';
@@ -310,12 +317,20 @@ async function verifyPassword(password, stored) {
     return expected.length === 64 && crypto.timingSafeEqual(actual, expected);
   } catch (_) { return false; }
 }
-function sessionCookie(id, sessionVersion = 0) {
-  // Sesión persistente, con vencimiento absoluto a los 30 días.
-  const lifetimeMs = 30 * 24 * 60 * 60 * 1000;
+// An absent/disabled account still incurs the same scrypt cost as an existing one.
+// This constant is synthetic and is never a valid account credential.
+const LOGIN_DUMMY_HASH='scrypt$32768$'+'0'.repeat(32)+'$'+'0'.repeat(128);
+async function verifyLoginPassword(password, stored, eligible) {
+  const usable=eligible===true && typeof stored==='string' && /^scrypt\$32768\$[a-f0-9]{32}\$[a-f0-9]{128}$/i.test(stored);
+  const matches=await verifyPassword(password,usable?stored:LOGIN_DUMMY_HASH);
+  return usable && matches;
+}
+function sessionCookie(id, sessionVersion = 0, privileged = false) {
+  // New platform-administrator sessions expire after 12h. Client sessions retain 30 days.
+  const lifetimeMs = (privileged ? 12 * 60 * 60 : 30 * 24 * 60 * 60) * 1000;
   const payload = Buffer.from(JSON.stringify({ sub: id, sv: sessionVersion || 0, exp: Date.now() + lifetimeMs })).toString('base64url');
   const sig = crypto.createHmac('sha256', secret('SESSION_SECRET')).update(payload).digest('base64url');
-  return `pa_session=${encodeURIComponent(payload + '.' + sig)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=2592000`;
+  return `pa_session=${encodeURIComponent(payload + '.' + sig)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${lifetimeMs / 1000}`;
 }
 const clearCookie = 'pa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
 async function currentUser(req) {
@@ -586,7 +601,7 @@ module.exports = async function handler(req, res) {
         const candidates=await db()`SELECT public.app_platform_team_login_candidate(${email}) AS result`;
         const candidate=candidates[0]?.result;
         if(candidate?.error==='rate_limited')return response(candidate);
-        if(!candidate?.passwordHash||!(await verifyPassword(password,candidate.passwordHash)))return response({error:'invalid_credentials'});
+        if(!(await verifyLoginPassword(password,candidate?.passwordHash,Boolean(candidate?.passwordHash))))return response({error:'invalid_credentials'});
         const rows=await db()`SELECT public.app_platform_team_login_finish(${email},${Number(candidate.revision)}::integer,${candidate.passwordHash},${digest(token)}) AS result`;
         return response(rows[0]?.result,setSession(token));
       }
@@ -1711,6 +1726,7 @@ module.exports = async function handler(req, res) {
       return send(res, 200, { adminExists: rows[0]?.admin_exists === true });
     }
     if (path === '/api/auth/me' && req.method === 'GET') {
+      if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
       await ensureSchema(); const user = await currentUser(req);
       return user ? send(res,200,{authenticated:true,user:publicUser(user)}) : send(res,401,{authenticated:false});
     }
@@ -1729,7 +1745,7 @@ module.exports = async function handler(req, res) {
       if (!claimed.length) return send(res,403,{error:'El enlace venció o ya fue utilizado. Solicitá uno nuevo.'});
       const id = crypto.randomUUID(); const passwordHash = await hashPassword(password);
       const rows = await sql`INSERT INTO app_users (id,name,email,password_hash,role,active,business_id,is_platform_admin) VALUES (${id},${name},${email},${passwordHash},'admin',TRUE,NULL,TRUE) RETURNING id,name,email,role,active,business_id,is_platform_admin`;
-      return send(res,201,{user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(id,0)});
+      return send(res,201,{user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(id,0,true)});
     }
     if (path === '/api/auth/admin-recovery' && req.method === 'POST') {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
@@ -1762,7 +1778,7 @@ module.exports = async function handler(req, res) {
         RETURNING id,name,email,role,active,business_id,is_platform_admin,session_version`;
       if(!rows.length)return send(res,403,{error:'No se pudo recuperar esta cuenta administradora.'});
       try { await sql`DELETE FROM app_login_attempts WHERE lower(email)=lower(${email})`; } catch (e) { console.error('No se pudieron limpiar intentos tras recuperación:',e.message); }
-      return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
+      return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version,rows[0].is_platform_admin===true)});
     }
     if (path === '/api/auth/access-link' && req.method === 'POST') {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
@@ -1796,7 +1812,7 @@ module.exports = async function handler(req, res) {
           RETURNING id
       ) SELECT id,session_version FROM changed`;
       if(!rows.length)return send(res,409,{code:'ACCOUNT_ACCESS_CHANGED',error:'Tu cuenta cambió. Volvé a iniciar sesión.'});
-      return send(res,200,{ok:true,message:'Las demás sesiones quedaron cerradas.'},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
+      return send(res,200,{ok:true,message:'Las demás sesiones quedaron cerradas.'},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version,user.is_platform_admin===true)});
     }
     if (path === '/api/auth/change-password' && req.method === 'POST') {
       const user=await authenticated(req,res,false,true);
@@ -1819,7 +1835,7 @@ module.exports = async function handler(req, res) {
           AND COALESCE(session_version,0)=${Number(user.session_version||0)}
         RETURNING id,name,email,role,active,business_id,is_platform_admin,session_version`;
       if(!rows.length)return send(res,409,{code:'ACCOUNT_ACCESS_CHANGED',error:'El acceso de esta cuenta cambió mientras actualizabas la contraseña. Iniciá sesión nuevamente para continuar.'});
-      return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version)});
+      return send(res,200,{ok:true,user:publicUser(rows[0])},{'Set-Cookie':sessionCookie(rows[0].id,rows[0].session_version,rows[0].is_platform_admin===true)});
     }
     if (path === '/api/auth/login' && req.method === 'POST') {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
@@ -1838,7 +1854,7 @@ module.exports = async function handler(req, res) {
       }
       const attempts = await sql`SELECT failures,locked_until FROM app_login_attempts WHERE email=${email} LIMIT 1`;
       if (attempts[0]?.locked_until && new Date(attempts[0].locked_until).getTime()>Date.now()) {
-        try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(NULL,NULL,'auth.login_blocked','authentication',NULL,${JSON.stringify({email,failures:Number(attempts[0].failures||0)})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`; } catch (logError) { console.error('No se pudo registrar el bloqueo de acceso:',logError); }
+        try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(NULL,NULL,'auth.login_blocked','authentication',NULL,${JSON.stringify({email,failures:Number(attempts[0].failures||0)})}::jsonb,${requestIp(req)})`; } catch (logError) { console.error('No se pudo registrar el bloqueo de acceso:',logError); }
         return send(res,429,{error:'Demasiados intentos. Probá nuevamente dentro de unos minutos.'});
       }
       const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
@@ -1863,10 +1879,10 @@ module.exports = async function handler(req, res) {
           LIMIT 1
         ) lic ON TRUE
         WHERE lower(u.email)=${email} LIMIT 1`; const u = rows[0];
-      if (!u || !u.active || u.password_setup_pending===true || !(await verifyPassword(password,u.password_hash))) {
+      if (!(await verifyLoginPassword(password,u?.password_hash,Boolean(u?.active && u.password_setup_pending!==true)))) {
         await sql`INSERT INTO app_login_attempts(email,failures,locked_until,updated_at) VALUES(${email},1,NULL,NOW()) ON CONFLICT(email) DO UPDATE SET failures=CASE WHEN app_login_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_attempts.failures+1 END, locked_until=CASE WHEN (CASE WHEN app_login_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_attempts.failures+1 END)>=6 THEN NOW()+INTERVAL '15 minutes' ELSE NULL END, updated_at=NOW()`;
         if (ipHash) await sql`INSERT INTO app_login_ip_attempts(ip_hash,failures,locked_until,updated_at) VALUES(${ipHash},1,NULL,NOW()) ON CONFLICT(ip_hash) DO UPDATE SET failures=CASE WHEN app_login_ip_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_ip_attempts.failures+1 END, locked_until=CASE WHEN (CASE WHEN app_login_ip_attempts.updated_at<NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_login_ip_attempts.failures+1 END)>=12 THEN NOW()+INTERVAL '15 minutes' ELSE NULL END, updated_at=NOW()`;
-        try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(NULL,NULL,'auth.login_failed','authentication',NULL,${JSON.stringify({email})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`; } catch (logError) { console.error('No se pudo registrar el intento fallido:',logError); }
+        try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(NULL,NULL,'auth.login_failed','authentication',NULL,${JSON.stringify({email})}::jsonb,${requestIp(req)})`; } catch (logError) { console.error('No se pudo registrar el intento fallido:',logError); }
         return send(res,401,{error:'Correo o contraseña incorrectos.'});
       }
       if(u.is_platform_admin!==true && u.business_active===false){
@@ -1941,10 +1957,10 @@ module.exports = async function handler(req, res) {
         issuedDeviceToken = rawDeviceToken;
       }
       // Generar la cookie antes de registrar el acceso como exitoso.
-      const issuedCookie = sessionCookie(u.id,u.session_version);
+      const issuedCookie = sessionCookie(u.id,u.session_version,u.is_platform_admin===true);
       await sql`DELETE FROM app_login_attempts WHERE email=${email}`;
       if (ipHash) await sql`DELETE FROM app_login_ip_attempts WHERE ip_hash=${ipHash}`;
-      try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(${u.business_id||null},${u.id},'auth.login_success','authentication',${u.id},${JSON.stringify({email:u.email})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`; } catch (logError) { console.error('No se pudo registrar el acceso:',logError); }
+      try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(${u.business_id||null},${u.id},'auth.login_success','authentication',${u.id},${JSON.stringify({email:u.email})}::jsonb,${requestIp(req)})`; } catch (logError) { console.error('No se pudo registrar el acceso:',logError); }
       return send(res,200,{user:publicUser(u)},{'Set-Cookie':issuedDeviceToken ? [issuedCookie,deviceTokenCookieHeader(issuedDeviceToken)] : issuedCookie});
     }
     if (path === '/api/admin/database-info' && req.method === 'GET') {
@@ -4174,7 +4190,7 @@ module.exports = async function handler(req, res) {
           return send(res,409,{error:'Otro usuario modificó los datos de este negocio. Actualizá la información antes de volver a guardar para evitar sobrescribir sus cambios.',code:'DATA_VERSION_CONFLICT',serverUpdatedAt:latest[0]?.updated_at||null},{'Cache-Control':'no-store, max-age=0'});
         }
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
-          VALUES(${user.business_id},${user.id},'employee.data_updated','business_data',${user.business_id},${JSON.stringify({savedFields})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`;
+          VALUES(${user.business_id},${user.id},'employee.data_updated','business_data',${user.business_id},${JSON.stringify({savedFields})}::jsonb,${requestIp(req)})`;
         return send(res,200,{ok:true,savedFields,updatedAt:saved[0]?.updated_at||null});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -4674,7 +4690,7 @@ module.exports = async function handler(req, res) {
           const biz=await sql`SELECT name FROM businesses WHERE id=${businessId} LIMIT 1`;
           const title='Actividad en '+(biz[0]?.name||'un negocio');
           const message=user.name+' ('+user.email+') modificó información operativa. Revisá el historial para ver cuándo ocurrió.';
-          await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(${businessId},${user.id},'business.data_updated','business_data',${businessId},${JSON.stringify({businessName:biz[0]?.name||'',updatedAt:saved[0]?.updated_at||null})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null})`;
+          await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(${businessId},${user.id},'business.data_updated','business_data',${businessId},${JSON.stringify({businessName:biz[0]?.name||'',updatedAt:saved[0]?.updated_at||null})}::jsonb,${requestIp(req)})`;
           await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT ${businessId},u.id,'system_activity',${title},${message} FROM app_users u WHERE u.is_platform_admin=TRUE AND u.active=TRUE AND NOT EXISTS (SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.type='system_activity' AND n.title=${title} AND n.message=${message} AND n.created_at>NOW()-INTERVAL '2 minutes')`;
         }
         return send(res,200,{ok:true,updatedAt:saved[0]?.updated_at||null});
@@ -4812,7 +4828,7 @@ module.exports = async function handler(req, res) {
           WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt}::timestamptz RETURNING updated_at::text AS updated_at
         ), audited AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
-          SELECT ${user.business_id},${user.id},'business.tools.import_rows','business_tools',${operationId},${JSON.stringify({target,rowsAdded:added.length})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null} FROM saved RETURNING id
+          SELECT ${user.business_id},${user.id},'business.tools.import_rows','business_tools',${operationId},${JSON.stringify({target,rowsAdded:added.length})}::jsonb,${requestIp(req)} FROM saved RETURNING id
         ) SELECT saved.updated_at FROM saved CROSS JOIN (SELECT COUNT(*) FROM audited) audit`;
         if(!saved.length)return send(res,409,{error:'Los datos del negocio cambiaron durante la importación. Recargá e intentá nuevamente.'});
         return send(res,200,{ok:true,rowsAdded:added.length,updatedAt:saved[0]?.updated_at||null});
@@ -4829,7 +4845,7 @@ module.exports = async function handler(req, res) {
         WHERE app_state.updated_at IS NOT DISTINCT FROM ${expectedUpdatedAt}::timestamptz RETURNING updated_at::text AS updated_at
       ), audited AS (
         INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address)
-        SELECT ${user.business_id},${user.id},${'business.tools.'+auditAction},'business_tools',${operationId},${JSON.stringify({action:auditAction})}::jsonb,${req.headers['x-forwarded-for']?.split(',')[0]?.trim()||null} FROM saved RETURNING id
+        SELECT ${user.business_id},${user.id},${'business.tools.'+auditAction},'business_tools',${operationId},${JSON.stringify({action:auditAction})}::jsonb,${requestIp(req)} FROM saved RETURNING id
       ) SELECT saved.updated_at FROM saved CROSS JOIN (SELECT COUNT(*) FROM audited) audit`;
       if(!saved.length)return send(res,409,{error:'Los datos del negocio cambiaron mientras trabajabas. Recargá e intentá nuevamente.'});
       return send(res,200,{ok:true,updatedAt:saved[0]?.updated_at||null});
