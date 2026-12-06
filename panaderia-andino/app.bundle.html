@@ -27,7 +27,7 @@
   <meta name="theme-color" content="#142b45">
   <meta name="application-name" content="MATTSYSTEM">
   <meta name="mattsystem-version" content="2.0.1">
-  <meta name="mattsystem-build" content="2026.12.05-r7">
+  <meta name="mattsystem-build" content="2026.12.06-r8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MATTSYSTEM">
@@ -9859,7 +9859,7 @@ syncPage();
 </script>
 <script src="/quick-guide.js" defer></script>
 <script src="/matt-ai.js?v=66" defer></script>
-<script src="/matt-ai-admin.js?v=67" defer></script>
+<script src="/matt-ai-admin.js?v=68" defer></script>
 <script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",location.origin).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
 
 <style id="ms-ui-premium-v1">
@@ -10047,6 +10047,38 @@ body #adminBackupList .btn {white-space:normal;text-align:center;overflow-wrap:a
   body #maiAdminChatDialog .mai-chat {padding:8px}
   body #maiAdminChatDialog .mai-chat .matt-ai-message {max-width:96%;font-size:13px}
   body #maiAdminChatDialog #maiActions button {min-height:40px}
+}
+
+/* Matt AI: header and composer are outside the only scrolling dialog body.
+   The visual viewport also shrinks when the on-screen keyboard opens. */
+body #maiAdminChatDialog[open] {
+  display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;position:fixed;
+  inset:auto;top:calc(var(--mai-vv-top,0px) + var(--mai-vv-height,100dvh)/2);
+  left:calc(var(--mai-vv-left,0px) + var(--mai-vv-width,100vw)/2);
+  transform:translate(-50%,-50%);margin:0;
+  width:min(760px,calc(var(--mai-vv-width,100vw) - 16px));max-width:none;
+  height:min(780px,calc(var(--mai-vv-height,100dvh) - 16px));max-height:none;
+  padding:12px;overflow:hidden;
+}
+body #maiAdminChatDialog .mai-dialog-heading {margin:0;min-width:0;gap:8px}
+body #maiAdminChatDialog .mai-dialog-content {min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;padding:2px 2px 8px;scrollbar-width:thin}
+body #maiAdminChatDialog .mai-dialog-composer {min-width:0;align-self:end;background:var(--ms-ui-surface);border-top:1px solid var(--ms-ui-border);padding-top:8px;padding-bottom:env(safe-area-inset-bottom,0px)}
+body #maiAdminChatDialog .mai-dialog-composer #maiForm {position:static;inset:auto;border:0;padding:0;margin:0;display:flex;gap:8px;align-items:stretch;width:100%}
+body #maiAdminChatDialog .mai-dialog-composer #maiInput {min-width:0;flex:1 1 0;width:0;font-size:16px;min-height:44px;max-width:100%}
+body #maiAdminChatDialog .mai-dialog-composer #maiSend {flex:0 0 auto;min-height:44px;white-space:nowrap;padding:8px 12px}
+body #maiAdminChatDialog .mai-chat .matt-ai-message {flex-shrink:0}
+body #maiAdminChatDialog .mai-dialog-composer #maiOperationStatus {margin:0 0 4px;padding:0 2px}
+@media(max-width:575.98px) {
+  body #maiAdminChatDialog[open] {padding:10px;gap:6px}
+  body #maiAdminChatDialog #maiAssistantPanel {padding:10px}
+  body #maiAdminChatDialog .mai-dialog-content #maiAdminChatStatus {margin:0 0 8px;line-height:1.4}
+  body #maiAdminChatDialog .mai-dialog-content #maiActions {max-height:24dvh;overflow:auto}
+  body #maiAdminChatDialog .mai-dialog-composer #maiForm {gap:6px}
+}
+@media(max-height:420px) {
+  body #maiAdminChatDialog[open] {padding:8px;gap:4px}
+  body #maiAdminChatDialog .mai-dialog-heading button {min-height:36px}
+  body #maiAdminChatDialog .mai-dialog-composer {padding-top:5px}
 }
 </style>
 
