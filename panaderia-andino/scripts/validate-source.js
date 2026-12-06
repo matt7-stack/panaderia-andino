@@ -473,8 +473,22 @@ for (const policyName of [
 if (!securityApi.includes("if (!email || email.length > 254 || !password || password.length > 200)")) {
   throw new Error('El login debe limitar la longitud de correo y contraseña para evitar entradas excesivas.');
 }
-if (!securityApi.includes('Number(users[0].session_version || 0) !== Number(session.sv || 0)')) {
-  throw new Error('El diagnóstico de base de datos debe respetar la revocación de sesiones.');
+// The diagnostic now shares the real authentication path, including individual revocation.
+const diagnosticStart=securityApi.indexOf("if (path === '/api/admin/database-info'");
+const diagnosticEnd=securityApi.indexOf("if (path === '/api/admin/health')",diagnosticStart);
+const diagnosticBlock=securityApi.slice(diagnosticStart,diagnosticEnd);
+const currentUserStart=securityApi.indexOf('async function currentUser(req)');
+const currentUserEnd=securityApi.indexOf('async function authenticated(',currentUserStart);
+const currentUserBlock=securityApi.slice(currentUserStart,currentUserEnd);
+const personalSessionsMigration=fs.readFileSync(path.join(root,'migrations/101_personal_login_sessions.sql'),'utf8');
+if(diagnosticStart<0||diagnosticEnd<0||
+ !diagnosticBlock.includes('await authenticated(req,res,true);if(!admin)return;')||
+ !currentUserBlock.includes('Number(user.session_version || 0) !== Number(data.sv || 0)')||
+ !currentUserBlock.includes('AND public.app_personal_session_touch(u.id,')||
+ !personalSessionsMigration.includes('s.revoked_at IS NOT NULL')||
+ !personalSessionsMigration.includes('FORCE ROW LEVEL SECURITY')||
+ !personalSessionsMigration.includes('REVOKE ALL ON TABLE app_private.personal_login_sessions FROM PUBLIC,mattsystem_app')) {
+  throw new Error('El diagnóstico debe respetar la revocación global e individual y el registro privado de sesiones.');
 }
 if (!securityEmployeeAccess.includes('await promptEvent.prompt()')) {
   throw new Error('La instalación PWA manual debe esperar el resultado del navegador.');

@@ -42,6 +42,7 @@ function load(options = {}) {
     if(text.includes('public.app_personal_session_list('))return [{sessions:[{id:EMPLOYEE_ID,label:'Synthetic other session',is_current:false},{id:USER_ID,label:'Synthetic current session',is_current:true}]}];
     if(text.includes('public.app_personal_session_revoke(')){assert.equal(query.values[0],EMPLOYEE_ID);assert.match(query.values[1],/^[a-f0-9]{64}$/);return [{revoked:!options.sessionTargetMissing}];}
     if(text.includes('public.app_personal_session_end('))return [{revoked:true}];
+    if(text.includes('SELECT current_database() AS database, current_user AS database_role'))return [{database:'synthetic',database_role:'mattsystem_app'}];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
     if (text.includes('FROM app_users u') && text.includes('SELECT u.id')) {
       const selected = text.split('FROM app_users u')[0];
@@ -431,6 +432,14 @@ test('individual revocation rejects wrong password, missing session and revoked 
  assert(!app.queries.some(q=>q.includes('app_personal_session_revoke')));
  assert.equal((await request(load({deviceLimit:null,sessionTargetMissing:true}),'/api/auth/revoke-session','POST',{sessionId:EMPLOYEE_ID,currentPassword:TEST_PASSWORD})).statusCode,409);
  assert.equal((await request(load({deviceLimit:null,sessionRevoked:true}),'/api/auth/me','GET')).statusCode,401);
+});
+test('database diagnostics enforce the same individual revocation and platform-owner permission',async()=>{
+ const owner={is_platform_admin:true,business_id:null};
+ const app=load({deviceLimit:null,user:owner});
+ assert.equal((await request(app,'/api/admin/database-info')).statusCode,200);
+ assert(app.queries.some(q=>q.includes('app_personal_session_touch')));
+ assert.equal((await request(load({deviceLimit:null,user:owner,sessionRevoked:true}),'/api/admin/database-info')).statusCode,401);
+ assert.equal((await request(load({deviceLimit:null}),'/api/admin/database-info')).statusCode,403);
 });
 test('password change rejects incorrect credentials without changing the session',async()=>{
   for(const user of [{},{role:'supervisor'},{role:'employee'},{is_platform_admin:true,business_id:null}]){
