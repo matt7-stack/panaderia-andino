@@ -26,6 +26,7 @@ function section(start, end, offset = 0) {
 function compileRoute(body, globals) {
   const context = vm.createContext({
     Buffer, Date, console, process: {env: {}},
+    requestIp: vm.runInNewContext('('+section('function requestIp(req) {','function sameOrigin(req) {').trim()+')',{net:require('node:net')}),
     send: (res, status, payload, headers = {}) => {
       Object.assign(res, {status, payload: copy(payload), headers});
       return res;
