@@ -887,3 +887,16 @@ test('security monitoring distinguishes unavailable metrics from verified zero',
   ctx.render({available:true,windowMinutes:60,activeConnectionBlocks:0,repeatedConnections:0,multiAccountConnections:-1,recordedFailures:0});
   assert.equal(values.get('#securitySignalMultiAccount'),'—');
 });
+
+
+test('premium brand palette uses accessible text pairs and a versioned offline icon',()=>{
+ const premium=sourceBetween(html,'<style id="ms-brand-premium-2026">','</style>');
+ function lum(hex){const v=hex.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*v[0]+.7152*v[1]+.0722*v[2];}
+ for(const [a,b] of [['#0F172A','#F8FAFC'],['#475569','#FFFFFF'],['#FFFFFF','#0F766E'],['#F1F5F9','#172438'],['#CBD5E1','#172438'],['#0B1220','#2DD4BF'],['#115E59','#CCFBF1'],['#99F6E4','#163B3C']]){
+  assert(premium.includes(a)&&premium.includes(b));const x=lum(a),y=lum(b);assert((Math.max(x,y)+.05)/(Math.min(x,y)+.05)>=4.5,a+' / '+b);
+ }
+ const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
+ assert.equal(manifest.icons[0].src,'/icons/icon.svg?v=4');assert.equal(manifest.theme_color,'#172438');
+ const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');assert(sw.includes(manifest.icons[0].src));
+ for(const name of ['security','ai','cloud','analytics','support','license']){const url='/icons/brand-'+name+'.svg?v=1';assert(html.includes(url)&&sw.includes(url));assert(fs.existsSync(path.join(root,'icons','brand-'+name+'.svg')));}
+});

@@ -71,6 +71,17 @@ async function main(){
    await p.waitForFunction(()=>!!window.MattsystemBackupCrypto);
    assert.deepEqual(await p.evaluate(()=>window.__qaCsp.filter(v=>v.directive.startsWith('script-src')&&v.blocked==='inline')),[]);
    pass('stamped login renders and approved scripts execute');
+   for(const theme of ['light','dark']){
+    await p.locator('.auth-card [data-mattsystem-appearance]').selectOption(theme);
+    await p.waitForFunction(t=>document.documentElement.dataset.mattsystemTheme===t,theme);
+    const visual=await p.locator('.auth-card').evaluate(card=>({background:getComputedStyle(card).backgroundColor,logo:card.querySelector('.auth-brand-icon img').getAttribute('src'),loaded:card.querySelector('.auth-brand-icon img').complete&&card.querySelector('.auth-brand-icon img').naturalWidth>0,button:getComputedStyle(card.querySelector('.auth-submit')).backgroundColor}));
+    assert.equal(visual.background,theme==='dark'?'rgb(23, 36, 56)':'rgb(255, 255, 255)');
+    assert.equal(visual.logo,'/icons/icon.svg?v=4');
+    assert.equal(visual.loaded,true);
+    assert.equal(visual.button,theme==='dark'?'rgb(45, 212, 191)':'rgb(15, 118, 110)');
+   }
+   await p.locator('.auth-card [data-mattsystem-appearance]').selectOption('light');
+   pass('premium identity, versioned logo and light/dark login colors');
    await p.evaluate(()=>{
     window.__qaUnauthorized=false;
     const s=document.createElement('script');s.textContent='window.__qaUnauthorized=true';document.body.append(s);

@@ -7,11 +7,19 @@
   "start_url": "/app.bundle.html",
   "scope": "/",
   "display": "standalone",
-  "display_override": ["standalone", "minimal-ui"],
+  "display_override": [
+    "standalone",
+    "minimal-ui"
+  ],
   "orientation": "any",
-  "background_color": "#f3f7fa",
-  "theme_color": "#142b45",
+  "background_color": "#F8FAFC",
+  "theme_color": "#172438",
   "icons": [
-    { "src": "/icons/icon.svg?v=3", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+    {
+      "src": "/icons/icon.svg?v=4",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
   ]
 }

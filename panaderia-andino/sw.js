@@ -1,6 +1,6 @@
 const MATTSYSTEM_BUILD = '2026.12.06-r8';
 const CACHE_NAME = 'mattsystem-pwa-v70';
-const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/admin-contracts.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js?v=66', '/matt-ai-admin.js?v=68', '/operations-tools.js?v=2', '/security-overview.js', '/backup-crypto.js', '/backup-recovery.html', '/backup-recovery.js', '/manifest.webmanifest', '/icons/icon.svg?v=3'];
+const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/admin-contracts.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js?v=66', '/matt-ai-admin.js?v=68', '/operations-tools.js?v=2', '/security-overview.js', '/backup-crypto.js', '/backup-recovery.html', '/backup-recovery.js', '/manifest.webmanifest', '/icons/icon.svg?v=4', '/icons/brand-security.svg?v=1', '/icons/brand-ai.svg?v=1', '/icons/brand-cloud.svg?v=1', '/icons/brand-analytics.svg?v=1', '/icons/brand-support.svg?v=1', '/icons/brand-license.svg?v=1'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
 
 self.addEventListener('install', (event) => {
@@ -76,8 +76,8 @@ self.addEventListener('push', (event) => {
   const title = String(payload.title || 'MATTSYSTEM');
   const options = {
     body: String(payload.body || 'Tenés una nueva notificación.'),
-    icon: '/icons/icon.svg?v=3',
-    badge: '/icons/icon.svg?v=3',
+    icon: '/icons/icon.svg?v=4',
+    badge: '/icons/icon.svg?v=4',
     tag: String(payload.tag || 'mattsystem-push'),
     data: { url: String(payload.url || '/app.bundle.html#notificaciones') },
     renotify: false
