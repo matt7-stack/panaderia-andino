@@ -1,6 +1,7 @@
 'use strict';
 (() => {
  function init() {
+  if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
   const nav = document.querySelector('.nav-menu');
   if (!nav || nav.dataset.adminGrouped === 'true') return;
   const groups = [
@@ -10,7 +11,7 @@
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
-    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['actividad','seguridad'], open: false },
+    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['actividad','seguridad','admin-security-overview'], open: false },
     { title: 'Soporte y comunicación', icon: 'bi-headset', pages: ['admin-notificaciones','admin-support'], open: false },
     { title: 'Preferencias y ayuda', icon: 'bi-sliders', pages: ['configuracion','guia-uso','contacto-soporte','novedades','admin-version-published'], open: false }
   ];
@@ -18,7 +19,7 @@
   const byPage = new Map(links.map(link => [link.dataset.pageLink, link]));
   const style = document.createElement('style');
   style.textContent = `
-    .nav-menu{gap:10px!important}
+    .nav-menu{gap:4px!important}
     #adminQuickActionsMount .quick-actions-section{margin:0 0 18px}
     #adminQuickActionsMount .quick-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     @media(max-width:680px){#adminQuickActionsMount .quick-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#adminQuickActionsMount .quick-action{padding:9px 8px;gap:7px}#adminQuickActionsMount .quick-action-icon{width:30px;height:30px;flex:0 0 30px}#adminQuickActionsMount .quick-action>i{display:none}}
@@ -121,5 +122,6 @@
   syncVisibility();
   syncQuickActionsVisibility();
  }
+ window.addEventListener('panaderia:authenticated',init);
  Promise.resolve(window.PanaderiaAuthReady).then(init,init);
 })();

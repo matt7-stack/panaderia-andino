@@ -10,7 +10,7 @@ const root=path.resolve(__dirname,'..');
 const origin='https://mattsystem-browser-qa.invalid';
 const roles=['admin','owner','employee'];
 const business='10000000-0000-4000-8000-000000000001';
-const user=role=>({id:'20000000-0000-4000-8000-00000000000'+(roles.indexOf(role)+1),name:'Synthetic QA '+role,email:role+'@example.invalid',role:role==='employee'?'employee':'admin',isPlatformAdmin:role==='admin',is_platform_admin:role==='admin',businessId:role==='admin'?null:business,business_id:role==='admin'?null:business,active:true,permissions:{},license:{valid:true,status:'active',modules:['cash','employees','users','matt_ai']},businessConfig:{modules:['cash','employees','users','matt_ai'],industryKey:'general'}});
+const user=role=>({id:'20000000-0000-4000-8000-00000000000'+(roles.indexOf(role)+1),name:'Synthetic QA '+role,email:role+'@example.invalid',role:role==='employee'?'employee':'admin',isPlatformAdmin:role==='admin',is_platform_admin:role==='admin',businessId:role==='admin'?null:business,business_id:role==='admin'?null:business,active:true,permissions:{},license:{valid:true,status:'active',modules:['cash','employees','users','matt_ai']},businessConfig:{modules:['dashboard','movements','invoices','products','cash','employees','users','matt_ai'],industryKey:'general'}});
 const types={'.html':'text/html; charset=utf-8','.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json','.webmanifest':'application/manifest+json','.svg':'image/svg+xml','.png':'image/png','.ico':'image/x-icon'};
 async function fixture(browser,role){
  const context=await browser.newContext({acceptDownloads:true,serviceWorkers:'block',viewport:{width:390,height:844}});
@@ -34,6 +34,8 @@ async function fixture(browser,role){
     if(role!=='admin'){status=403;response={error:'No autorizado'};}
     else response={summary:{active_users:2,successful_24h:5,failed_24h:1,locked_accounts:0},attempts:[],events:[],users:[],signals:{available:true,windowMinutes:60,activeConnectionBlocks:1,repeatedConnections:2,multiAccountConnections:1,recordedFailures:12}};
    }else if(u.pathname==='/api/admin/matt-ai-status')response={enabled:true,freeAvailable:false,freeReady:false,globalConfigured:true,freeEnabled:false};
+   else if(u.pathname==='/api/health/ready')response={ok:true,checks:{database:true,signedContext:true,applicationRole:true,schema:true}};
+   else if(u.pathname==='/api/admin/health')response={metrics:{totals:{auditEvents24h:10},checks:{backups:{status:'operational',valid:2,total:2,cronFailures30h:0,businessesMissingBackup:0}}}};
    return route.fulfill({status,contentType:'application/json',body:JSON.stringify(response)});
   }
   const file=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
@@ -76,6 +78,33 @@ async function main(){
     assert.equal(await p.locator('#adminMattAiNav').evaluate(e=>e.hidden),role!=='admin');
     assert.deepEqual(await p.evaluate(()=>window.__qaCsp.filter(v=>v.directive.startsWith('script-src')&&v.blocked==='inline')),[]);
     pass('synthetic '+role+' session preserves role visibility and CSP');
+    await p.waitForFunction(role=>role==='admin'?document.querySelector('.nav-menu')?.dataset.adminGrouped==='true':!!document.querySelector('.client-nav-section'),role);
+    assert.equal(await p.locator('#adminSecurityOverviewNav').evaluate(e=>e.hidden),role!=='admin');
+    if(role==='admin'){
+     await p.locator('#adminSecurityOverviewNav').evaluate(el=>el.click());
+     await p.locator('#page-admin-security-overview').waitFor({state:'visible'});
+     await p.waitForFunction(()=>document.getElementById('msSec-data-value')?.textContent==='4/4 controles');
+     assert.equal(await p.locator('#msSec-backups-value').textContent(),'2/2 válidos');
+     assert.equal(await p.locator('.ms-easy-help').count(),0);
+     pass('administrator security overview and contextual help suppression');
+    }else{
+     assert(await p.locator('#page-admin-security-overview').isHidden());
+     assert(await p.locator('#adminSecurityOverviewNav').isHidden());
+     assert.equal(await p.locator('[data-admin-nav-group]').count(),0);
+     await p.locator('#adminSecurityOverviewNav').evaluate(el=>{el.hidden=false;el.click();el.hidden=true;});
+     assert(await p.locator('#page-admin-security-overview').isHidden());
+     pass('client cannot navigate to the platform security overview');
+     if(role==='owner'){
+      await p.locator('[data-page-link="movimientos"]').evaluate(el=>el.click());
+      await p.locator('#page-movimientos > .ms-easy-help').waitFor({state:'visible'});
+      pass('client contextual help is preserved');
+     }
+    }
+    for(const width of [390,1280]){
+     await p.setViewportSize({width,height:844});
+     const actual=await p.locator('#sidebar').evaluate(el=>el.getBoundingClientRect().width);
+     assert(actual<=258&&actual>150);
+    }
    }finally{await context.close();}
   }
   const recovery=await fixture(browser,null);
