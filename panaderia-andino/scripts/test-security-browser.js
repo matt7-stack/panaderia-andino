@@ -106,9 +106,11 @@ async function main(){
     if(role==='admin'){
      await p.locator('#adminSecurityOverviewNav').evaluate(el=>el.click());
      await p.locator('#page-admin-security-overview').waitFor({state:'visible'});
-     assert.equal((await p.locator('#adminSecurityOverviewNav span').textContent()).trim(),'Resumen de seguridad');
-     assert.equal((await p.locator('#page-admin-security-overview h1').textContent()).trim(),'Resumen de seguridad');
-     assert.equal((await p.locator('#adminMattAiNav span').textContent()).trim(),'Matt AI');
+     assert.equal((await p.locator('#adminSecurityOverviewNav span').textContent()).trim(),'MATTSYSTEM Security');
+     assert.equal((await p.locator('#page-admin-security-overview h1').textContent()).trim(),'MATTSYSTEM Security');
+     assert.equal((await p.locator('#adminMattAiNav span').textContent()).trim(),'MATT AI');
+     for(const [id,name] of [['adminLicensesNav','Licenses'],['adminReportsNav','Analytics'],['adminSupportSettingsNav','Support'],['adminVersionPublishedNav','Cloud']])assert.equal((await p.locator('#'+id+' span').textContent()).trim(),name);
+     assert.equal((await p.locator('#msBackupBrand').textContent()).trim(),'Backup');
      await p.waitForFunction(()=>document.getElementById('msSec-data-value')?.textContent==='4/4 controles');
      assert.equal(await p.locator('#msSec-backups-value').textContent(),'2/2 válidos');
      // Compare actual computed visual properties, including the legacy security link.

@@ -898,5 +898,5 @@ test('premium brand palette uses accessible text pairs and a versioned offline i
  const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
  assert.equal(manifest.icons[0].src,'/icons/icon.svg?v=4');assert.equal(manifest.theme_color,'#172438');
  const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');assert(sw.includes(manifest.icons[0].src));
- for(const name of ['security','ai','cloud','analytics','support','license']){const url='/icons/brand-'+name+'.svg?v=1';assert(html.includes(url)&&sw.includes(url));assert(fs.existsSync(path.join(root,'icons','brand-'+name+'.svg')));}
+ for(const name of ['security','ai','cloud','analytics','support','license','backup']){const url='/icons/brand-'+name+'.svg?v=1';assert(html.includes(url)&&sw.includes(url));assert(fs.existsSync(path.join(root,'icons','brand-'+name+'.svg')));}
 });

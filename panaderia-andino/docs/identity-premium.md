@@ -7,7 +7,7 @@ Azul nocturno #0B1220 y azul profundo #172438; turquesa #2DD4BF para acciones y 
 - icons/icon.svg: isotipo M, favicon y PWA, versión v4.
 - icons/brand-wordmark-light.svg / brand-wordmark-dark.svg: firma horizontal para materiales claros y oscuros.
 - icons/brand-monochrome.svg: versión de una tinta.
-- icons/brand-{security,ai,cloud,analytics,support,license}.svg: iconografía de las herramientas existentes. Matt AI es la única submarca; las demás herramientas conservan nombres descriptivos en español (Resumen de seguridad, Centro de seguridad, Reportes globales, Configuración de soporte, Licencias y ventas, Versión publicada y respaldos). No son módulos comerciales nuevos.
+- icons/brand-{security,ai,cloud,analytics,support,license,backup}.svg: siete nombres aprobados: MATTSYSTEM Security, MATT AI, Cloud, Analytics, Support, Licenses y Backup. Los encabezados incorporan explicaciones en español. Backup permanece en el apartado de respaldos existente; Cloud identifica la conexión/sincronización y versión publicada. No se crean nuevas rutas ni módulos comerciales; se conservan permisos y licencias.
 
 ## Componentes
 Se conserva DM Sans con fallback local system-ui para evitar una descarga de tipografías adicional. Títulos compactos, tarjetas de 14 px, controles de 10 px de radio; acciones principales turquesa con contraste y estados críticos sin recolorear. Menú de 35 px en escritorio y 44 px en móvil; marcas laterales solo en enlaces, no en encabezados de grupos. El usuario mantiene su selector claro/oscuro/automático y el logo comercial propio del negocio si lo tiene configurado.
