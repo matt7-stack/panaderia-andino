@@ -91,7 +91,9 @@ function dailyCronHarness(failed = false) {
   const source = fs.readFileSync(path.join(__dirname, '../api/[...path].js'), 'utf8');
   const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
   const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
-  assert.ok(start > 0 && end > start);
+  const gateStart = source.indexOf('  // Authenticate internal cron before touching the database or public IP rate limiter.');
+  const gateEnd = source.indexOf('  try {', gateStart);
+  assert.ok(gateStart > 0 && gateEnd > gateStart && start > gateEnd && end > start);
   const calls = [];
   const sql = async (parts, ...values) => {
     const statement = parts.join('?').replace(/\s+/g, ' ').trim();
@@ -115,10 +117,10 @@ function dailyCronHarness(failed = false) {
       failed: failed ? [{businessId: BUSINESS, code: 'BACKUP_TOO_LARGE'}] : [], loggingFailed: []
     })}
   });
-  const handler = new vm.Script('(async function(req,res) {' + source.slice(start, end) + '})').runInContext(context);
-  return {calls, request: async (authorization = 'Bearer isolated-cron-test') => {
+  const handler = new vm.Script('(async function(req,res) {const requestMethod=String(req.method||\'GET\').toUpperCase();' + source.slice(gateStart, gateEnd) + source.slice(start, end) + '})').runInContext(context);
+  return {calls, request: async (authorization = 'Bearer isolated-cron-test', method='GET') => {
     const response = {};
-    await handler({method: 'GET', headers: {authorization}}, response);
+    await handler({method, headers: {authorization}}, response);
     return response;
   }};
 }
@@ -154,6 +156,12 @@ test('daily cron rejects missing and incorrect authorization without database wo
     assert.equal((await h.request(authorization)).status, 401);
     assert.equal(h.calls.length, 0);
   }
+});
+
+test('daily cron rejects other HTTP methods before database work', async () => {
+  const h = dailyCronHarness();
+  assert.equal((await h.request('Bearer isolated-cron-test','POST')).status,405);
+  assert.equal(h.calls.length,0);
 });
 
 test('restore uses only selected backup and tenant and preserves the microsecond version token', async () => {
