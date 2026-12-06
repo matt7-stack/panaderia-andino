@@ -806,3 +806,66 @@ test('una respuesta de guardado fallida conserva el cambio y reintenta con la ve
   ctx.edit();await ctx.flush();assert.equal(ctx.pending(),true);ctx.retry();await ctx.flush();assert.equal(ctx.pending(),false);
   assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
 });
+
+
+function notificationFixture(){
+  const requests=[],renders=[];
+  const nodes={
+    '#notificationsList':{get innerHTML(){return renders.at(-1)||'';},set innerHTML(value){renders.push(value);}},
+    '#notificationSyncStatus':{textContent:'',hidden:true},
+    '#notificationNavCount':{textContent:'0',classList:{add(){},toggle(){}}}
+  };
+  const auth={user:{id:'QA-A'},selectedBusinessId:'business-A',api(path){
+    assert.equal(path,'/api/notifications');
+    return new Promise((resolve,reject)=>requests.push({resolve,reject,business:auth.selectedBusinessId,user:auth.user}));
+  }};
+  const window={PanaderiaAuth:auth};
+  const context=vm.createContext({window,navigator:{},console:{warn(){}},$:id=>nodes[id],escapeHTML:value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;')});
+  vm.runInContext(sourceBetween(html,'// BEGIN SCOPED_NOTIFICATION_REFRESH','// END SCOPED_NOTIFICATION_REFRESH'),context);
+  const item=(id,title,read_at=null)=>({id,title,message:'Aviso QA',created_at:'2026-12-06T10:00:00Z',read_at});
+  const result=(...notifications)=>({notifications});
+  const refresh=force=>window.refreshNotifications(force);
+  const tick=async()=>{await Promise.resolve();await Promise.resolve();};
+  return {requests,renders,nodes,auth,item,result,refresh,tick};
+}
+test('notificaciones comparten lecturas simultaneas y evitan redibujar si no cambiaron',async()=>{
+  const h=notificationFixture();
+  const first=h.refresh(),second=h.refresh();
+  await h.tick();assert.equal(h.requests.length,1);
+  const unread=h.item('1','Primer aviso');
+  h.requests[0].resolve(h.result(unread));await Promise.all([first,second]);
+  assert.match(h.nodes['#notificationsList'].innerHTML,/Primer aviso/);
+  assert.equal(String(h.nodes['#notificationNavCount'].textContent),'1');
+  const rendered=h.renders.length;
+  const third=h.refresh();await h.tick();h.requests[1].resolve(h.result(unread));await third;
+  assert.equal(h.renders.length,rendered);
+  const read=h.refresh(true);await h.tick();h.requests[2].resolve(h.result({...unread,read_at:'2026-12-06T10:01:00Z'}));await read;
+  assert.equal(h.renders.length,rendered+1);assert.equal(String(h.nodes['#notificationNavCount'].textContent),'0');
+});
+test('notificaciones preservan la ultima lectura valida ante un fallo y recuperan el estado al reintentar',async()=>{
+  const h=notificationFixture();
+  const first=h.refresh();await h.tick();h.requests[0].resolve(h.result(h.item('1','Aviso conservado')));await first;
+  const saved=h.nodes['#notificationsList'].innerHTML,count=h.renders.length;
+  const failed=h.refresh();await h.tick();h.requests[1].reject(Error('network'));await failed;
+  assert.equal(h.nodes['#notificationsList'].innerHTML,saved);assert.equal(h.renders.length,count);
+  assert.equal(h.nodes['#notificationSyncStatus'].hidden,false);
+  const retry=h.refresh(true);await h.tick();h.requests[2].resolve(h.result(h.item('2','Aviso recuperado')));await retry;
+  assert.match(h.nodes['#notificationsList'].innerHTML,/Aviso recuperado/);
+  assert.equal(h.nodes['#notificationSyncStatus'].hidden,true);
+});
+test('notificaciones descartan respuestas atrasadas al cambiar de negocio, cuenta o refrescar manualmente',async()=>{
+  const h=notificationFixture();
+  const old=h.refresh();await h.tick();
+  h.auth.selectedBusinessId='business-B';
+  const b=h.refresh();await h.tick();h.requests[1].resolve(h.result(h.item('2','Negocio B')));await b;
+  h.requests[0].resolve(h.result(h.item('1','Privado A')));await old;
+  assert.match(h.nodes['#notificationsList'].innerHTML,/Negocio B/);assert.doesNotMatch(h.nodes['#notificationsList'].innerHTML,/Privado A/);
+  const bOld=h.refresh();await h.tick();h.auth.user={id:'QA-C'};
+  const c=h.refresh();await h.tick();h.requests[3].resolve(h.result(h.item('3','Cuenta C')));await c;
+  h.requests[2].reject(Error('late failure'));await bOld;
+  assert.match(h.nodes['#notificationsList'].innerHTML,/Cuenta C/);assert.equal(h.nodes['#notificationSyncStatus'].hidden,true);
+  const stale=h.refresh();await h.tick();const manual=h.refresh(true);await h.tick();
+  h.requests[5].resolve(h.result(h.item('4','Lectura nueva')));await manual;
+  h.requests[4].resolve(h.result(h.item('3','Lectura antigua')));await stale;
+  assert.match(h.nodes['#notificationsList'].innerHTML,/Lectura nueva/);assert.doesNotMatch(h.nodes['#notificationsList'].innerHTML,/Lectura antigua/);
+});
