@@ -4004,7 +4004,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         </section>
         <section class="page-view" id="page-notificaciones" data-page="notificaciones">
           <div class="page-heading"><div><p class="eyebrow">AVISOS DEL SISTEMA</p><h1><i class="bi bi-bell heading-page-icon"></i> Notificaciones</h1><p class="page-subtitle">Mensajes y avisos enviados por el administrador.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshNotificationsButton"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div>
-          <div id="notificationsList" class="d-grid gap-3"><article class="panel settings-card"><p class="text-muted mb-0">Cargando notificaciones…</p></article></div>
+          <p id="notificationSyncStatus" class="small text-muted mb-2" role="status" hidden></p><div id="notificationsList" class="d-grid gap-3"><article class="panel settings-card"><p class="text-muted mb-0">Cargando notificaciones…</p></article></div>
         </section>
         <section class="page-view" id="page-info" data-page="info">
           <div class="page-heading"><div><p class="eyebrow">INFORMACIÓN DE TU SERVICIO</p><h1><i class="bi bi-info-circle heading-page-icon"></i> Info</h1><p class="page-subtitle">Consultá el plan de licencia asociado a tu negocio y las condiciones de tu servicio.</p></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshLicenseInfo"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div></div>
@@ -7697,27 +7697,57 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   document.addEventListener('click',event=>{const button=event.target.closest('#refreshAdminHealth');if(!button||button.disabled)return;event.preventDefault();button.disabled=true;const original=button.innerHTML;button.innerHTML='<span class="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>Ejecutando diagnóstico…';Promise.resolve(refreshAdminHealth(false)).finally(()=>{button.disabled=false;button.innerHTML=original;});});
   $('#refreshAdminActivity')?.addEventListener('click',()=>refreshAdminActivity(false));
   $('#refreshGlobalReports')?.addEventListener('click',refreshGlobalReports);
-    window.refreshNotifications = async function refreshNotifications(){
-    window.__mattsystemNotificationIds=window.__mattsystemNotificationIds||null;
-    if(!window.PanaderiaAuth?.user)return;
-    try{
-      const result=await window.PanaderiaAuth.api('/api/notifications');
-      const items=result.notifications||[];
-      const unread=items.filter(n=>!n.read_at).length;
-      const badge=$('#notificationNavCount');if(badge){badge.textContent=unread;badge.classList.toggle('d-none',unread===0);}
-      const currentIds=new Set(items.map(n=>String(n.id)));
-      if(window.__mattsystemNotificationIds===null){window.__mattsystemNotificationIds=currentIds;}
-      else {
-        const fresh=items.filter(n=>!n.read_at&&!window.__mattsystemNotificationIds.has(String(n.id)));
+  // BEGIN SCOPED_NOTIFICATION_REFRESH
+  let notificationRefreshState=null;
+  window.refreshNotifications = function refreshNotifications(force=false){
+    const auth=window.PanaderiaAuth,user=auth?.user,business=auth?.selectedBusinessId||'';
+    const list=$('#notificationsList'),status=$('#notificationSyncStatus'),badge=$('#notificationNavCount');
+    if(!user)return Promise.resolve();
+    if(notificationRefreshState?.user!==user||notificationRefreshState.business!==business){
+      notificationRefreshState={user,business,ids:null,signature:null,pending:null,sequence:0};
+      if(list)list.innerHTML='<article class="panel settings-card"><p class="text-muted mb-0">Cargando notificaciones…</p></article>';
+      if(badge){badge.textContent='0';badge.classList.add('d-none');}
+      if(status){status.textContent='';status.hidden=true;}
+    }
+    const scope=notificationRefreshState;
+    if(scope.pending&&force!==true)return scope.pending;
+    const sequence=++scope.sequence;
+    const current=()=>notificationRefreshState===scope&&scope.sequence===sequence&&window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business;
+    const task=Promise.resolve().then(async()=>{
+      try{
+        if(!current())return;
+        const result=await auth.api('/api/notifications');
+        if(!current())return;
+        if(!Array.isArray(result.notifications))throw Error('Respuesta de notificaciones no válida.');
+        const items=result.notifications;
+        const unread=items.filter(n=>!n.read_at).length;
+        if(badge&&String(badge.textContent)!==String(unread)){badge.textContent=unread;badge.classList.toggle('d-none',unread===0);}
+        const currentIds=new Set(items.map(n=>String(n.id)));
+        const fresh=scope.ids===null?[]:items.filter(n=>!n.read_at&&!scope.ids.has(String(n.id)));
+        scope.ids=currentIds;
         if(window.__mattsystemDesktopNotificationsEnabled===true&&'Notification'in window&&Notification.permission==='granted'&&fresh.length&&'serviceWorker'in navigator){
-          navigator.serviceWorker.ready.then(reg=>fresh.slice(0,5).forEach(n=>reg.showNotification(String(n.title||'MATTSYSTEM'),{body:String(n.message||'Tenés una nueva notificación.'),icon:'/icons/icon.svg?v=3',badge:'/icons/icon.svg?v=3',tag:'mattsystem-'+String(n.id),data:{url:'/app.bundle.html#notificaciones'}}))).catch(error=>console.warn('No se pudo mostrar la notificación de escritorio:',error));
+          navigator.serviceWorker.ready.then(reg=>{
+            if(!current()||window.__mattsystemDesktopNotificationsEnabled!==true||Notification.permission!=='granted')return;
+            return Promise.allSettled(fresh.slice(0,5).map(n=>reg.showNotification(String(n.title||'MATTSYSTEM'),{body:String(n.message||'Tenés una nueva notificación.'),icon:'/icons/icon.svg?v=3',badge:'/icons/icon.svg?v=3',tag:'mattsystem-'+String(n.id),data:{url:'/app.bundle.html#notificaciones'}})));
+          }).catch(()=>{});
         }
-        window.__mattsystemNotificationIds=currentIds;
-      }
-      const list=$('#notificationsList');if(!list)return;
+        const signature=JSON.stringify(items.map(n=>[n.id,n.title,n.message,n.created_at,n.read_at]));
+        if(list&&scope.signature!==signature){
       list.innerHTML=items.map(n=>'<article class="panel settings-card"><div class="d-flex justify-content-between align-items-start gap-3"><div><h3 class="mt-0">'+escapeHTML(n.title)+'</h3><p class="mb-2" style="white-space:pre-wrap">'+escapeHTML(n.message)+'</p><small class="text-muted">'+escapeHTML(new Date(n.created_at).toLocaleString('es-PY'))+'</small></div>'+(!n.read_at?'<button class="btn btn-outline-bakery btn-sm" type="button" data-read-notification="'+escapeHTML(n.id)+'">Marcar leída</button>':'<span class="text-success small">Leída</span>')+'</div></article>').join('')||'<article class="panel settings-card"><p class="text-muted mb-0">Todavía no tenés notificaciones.</p></article>';
-    }catch(error){console.warn('No se pudieron cargar notificaciones:',error.message);const list=$('#notificationsList');if(list)list.innerHTML='<article class="panel settings-card"><p class="text-danger mb-0">No se pudieron cargar las notificaciones. Usá Actualizar para volver a intentar.</p></article>';}
-  }
+          scope.signature=signature;
+        }
+        if(status){status.textContent='';status.hidden=true;}
+      }catch(error){
+        if(!current())return;
+        console.warn('No se pudieron cargar notificaciones:',error.message);
+        if(status){status.textContent='No se pudo actualizar. Usá Actualizar para reintentar.';status.hidden=false;}
+        if(list&&scope.signature===null)list.innerHTML='<article class="panel settings-card"><p class="text-muted mb-0">Notificaciones no disponibles por el momento.</p></article>';
+      }
+    });
+    scope.pending=task;
+    return task.finally(()=>{if(scope.pending===task)scope.pending=null;});
+  };
+  // END SCOPED_NOTIFICATION_REFRESH
 
   const defaultSupportSettings = { phone: '595987426497', enabled: true, message: 'Hola, necesito ayuda con el sistema.', displayName: 'Soporte técnico' };
   function updateSupportContactLink(settings) {
@@ -7805,10 +7835,10 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   }, true);
   $('#notificationsList')?.addEventListener('click',async(event)=>{
     const button=event.target.closest('[data-read-notification]');if(!button)return;
-    try{await window.PanaderiaAuth.api('/api/notifications',{method:'PATCH',body:JSON.stringify({id:button.dataset.readNotification})});await window.refreshNotifications();}
+    try{await window.PanaderiaAuth.api('/api/notifications',{method:'PATCH',body:JSON.stringify({id:button.dataset.readNotification})});await window.refreshNotifications(true);}
     catch(error){notify(error.message);}
   });
-  $('#refreshNotificationsButton')?.addEventListener('click',window.refreshNotifications);
+  $('#refreshNotificationsButton')?.addEventListener('click',()=>window.refreshNotifications(true));
     $('#simpleForm')?.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = $('#simpleName')?.value.trim();
