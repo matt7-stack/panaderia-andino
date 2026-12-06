@@ -366,7 +366,10 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
    for(const width of [320,375,390,575,767,768,1024,1440]){
     await page.setViewportSize({width,height:850});await page.setContent(fixture(admin));
     await page.evaluate(admin=>{document.querySelector('#globalMonthPicker').classList.toggle('d-none',admin);document.querySelector('#topUserName').textContent='Usuario ficticio de nombre largo';window.qaLogouts=0;window.qaPasswordCalls=0;window.PanaderiaAuth={user:{name:'Usuario ficticio',email:'test@example.invalid',role:admin?'admin':'employee',isPlatformAdmin:admin,businessName:'Negocio de pruebas',permissions:{'cash.view':true}},logout:()=>{window.qaLogouts++;},api:async(path,options)=>{if(path==='/api/auth/devices'){if(window.qaDevicesFail)throw new Error('Synthetic device error');return admin?{devices:[],tracking:'platform',limit:null}:{devices:[{label:'Synthetic shared browser',is_current:true,active:true,last_seen_at:'2026-12-04T10:00:00Z'},{label:'Synthetic old browser',active:false,revoked_at:'2026-12-03T10:00:00Z'}],tracking:'limited',limit:2};}if(path!=='/api/auth/change-password'||options.method!=='POST')throw new Error('Unexpected request');window.qaPasswordCalls++;const input=JSON.parse(options.body);if(input.currentPassword!=='synthetic-current-password')throw Object.assign(new Error('La contraseña actual no coincide.'),{code:'CURRENT_PASSWORD_INCORRECT'});if(input.newPassword!=='synthetic-new-password')throw new Error('Unexpected password');return {ok:true,user:{}};}};},admin);
-    await page.evaluate(src=>new Function(src)(),html.slice(logoutStart,logoutEnd));
+    await page.evaluate(src=>{
+      window.qaPendingWrite=false;
+      new Function('cloudHasPendingWrite',src)(()=>window.qaPendingWrite);
+    },html.slice(logoutStart,logoutEnd));
     const toggle=page.locator('#accountMenuToggle'),panel=page.locator('#accountMenuPanel'),logout=page.locator('#logoutTopButton'),date=page.locator('#topbarCurrentDate');
     await date.waitFor({state:'visible'});
     assert.match(await date.textContent(),/^\d{2}\/\d{2}\/\d{4}$/);
@@ -436,7 +439,18 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       await page.locator('#accountDevicesList .account-device-current').waitFor();
       await page.locator('#accountDetailsClose').click();
     }
-    await toggle.click();await logout.click();assert.equal(await page.evaluate(()=>window.qaLogouts),1);
+    if(width===320){
+      await page.evaluate(()=>{window.qaPendingWrite=true;});
+      await toggle.click();
+      page.once('dialog',dialog=>dialog.dismiss());
+      await logout.click();
+      assert.equal(await page.evaluate(()=>window.qaLogouts),0,'Cancelar debe conservar la sesion');
+      // La confirmacion no debe dejar el boton bloqueado.
+      assert.equal(await logout.isEnabled(),true);
+      await page.evaluate(()=>{window.qaPendingWrite=false;});
+      if(!await logout.isVisible())await toggle.click();
+    }else await toggle.click();
+    await logout.click();assert.equal(await page.evaluate(()=>window.qaLogouts),1);
     assert.equal(await page.locator('#globalMonthPicker').isVisible(),!admin);
     console.log('PASS account menu '+(admin?'admin':'client')+' '+width+'px');
    }
