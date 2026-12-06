@@ -672,18 +672,18 @@ module.exports = async function handler(req, res) {
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       if(!ai.externalAllowed(admin,enabled,freeEnabled))return send(res,403,{error:'Chat libre no habilitado para esta cuenta o facturación sin verificar.'});
       const input=body(req),messages=ai.messages(input);
-      if(!messages||input.externalConsent!==true)return send(res,400,{error:'Confirmá el envío al proveedor y escribí una consulta válida.'});
+      if(!messages||input?.externalConsent!==true)return send(res,400,{error:'Confirmá el envío al proveedor y revisá la consulta y el historial. No incluyas contraseñas, claves, enlaces privados ni credenciales.'});
       // Reserve a conservative allowance before every request; serialize concurrent reservations.
       const id=crypto.randomUUID();
       const [,reserved]=await sql.transaction([
         sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-ai-budget',0))`,
-        sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${admin.id},'assistant.free_reserved','assistant',${id},jsonb_build_object('topic','free','reserveUsd',${ai.RESERVE_USD}::numeric) WHERE (SELECT COUNT(*) FROM app_audit_logs WHERE action='assistant.free_reserved' AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')<${ai.MONTHLY_MAX} AND EXISTS(SELECT 1 FROM app_platform_settings WHERE setting_key='matt_ai' AND enabled) AND EXISTS(SELECT 1 FROM app_platform_settings WHERE setting_key='matt_ai_free' AND enabled) RETURNING id`
+        sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${admin.id},'assistant.free_reserved','assistant',${id},jsonb_build_object('topic','free','reserveUsd',${ai.RESERVE_USD}::numeric) WHERE (SELECT COUNT(*) FROM app_audit_logs WHERE action='assistant.free_reserved' AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC')<${ai.MONTHLY_MAX} AND (SELECT COUNT(*) FROM app_audit_logs WHERE action='assistant.free_reserved' AND actor_user_id=${admin.id} AND created_at>NOW()-INTERVAL '1 minute')<6 AND (SELECT COUNT(*) FROM app_audit_logs WHERE action='assistant.free_reserved' AND actor_user_id=${admin.id} AND created_at>NOW()-INTERVAL '24 hours')<150 AND EXISTS(SELECT 1 FROM app_platform_settings WHERE setting_key='matt_ai' AND enabled) AND EXISTS(SELECT 1 FROM app_platform_settings WHERE setting_key='matt_ai_free' AND enabled) RETURNING id`
       ]);
-      if(!reserved.length)return send(res,429,{error:'Matt AI está suspendido o alcanzó su límite mensual preventivo.'});
+      if(!reserved.length)return send(res,429,{error:'Matt AI está suspendido o alcanzó un límite preventivo de frecuencia o consumo. No se envió ninguna consulta.'});
       try{
         const response=await fetch('https://ai-gateway.vercel.sh/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+process.env.VERCEL_OIDC_TOKEN,'Content-Type':'application/json'},body:JSON.stringify({model:ai.MODEL,messages,max_tokens:768,stream:false,reasoning:{effort:'minimal'}}),signal:AbortSignal.timeout(10000)});
         if(!response.ok){if([402,403].includes(response.status)){await sql`UPDATE app_platform_settings SET enabled=FALSE,updated_at=NOW(),updated_by=${admin.id} WHERE setting_key='matt_ai_free'`;}return send(res,response.status===402?429:503,{error:response.status===402?'Límite o saldo de Vercel agotado. Chat libre suspendido.':response.status===403?'Vercel requiere verificar la cuenta. Chat libre suspendido.':'El proveedor no está disponible. No se realizará ningún reintento automático.'});}
-        const result=await response.json(),answer=result.choices?.[0]?.message?.content,usage=ai.estimate(result.usage);
+        const result=await response.json(),answer=ai.safeAnswer(result),usage=ai.estimate(result.usage);
         if(usage)await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(NULL,${admin.id},'assistant.free_completed','assistant',${id},jsonb_build_object('inputTokens',${usage.input}::numeric,'outputTokens',${usage.output}::numeric,'estimatedUsd',${usage.usd}::numeric))`;
         if(typeof answer!=='string'||!answer.trim())return send(res,503,{error:'El modelo no devolvió una respuesta de texto. No se realizará otro intento.'});
         return send(res,200,{answer:answer.slice(0,8000),usage,model:ai.MODEL});
@@ -717,6 +717,7 @@ module.exports = async function handler(req, res) {
       if(!capability.available)return send(res,403,{code:'MATT_AI_DISABLED',error:'Matt AI está suspendido o no está contratado en tu licencia.'});
 
       const input=body(req),ai=require('../lib/matt-ai-admin');
+      if(!input||typeof input!=='object'||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),'utf8')>16000)return send(res,400,{error:'Solicitud de Matt AI inválida.'});
       if(input.action==='question'){
         if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500)return send(res,400,{error:'Escribí una consulta de hasta 500 caracteres.'});
         const topic=ai.topic(input.question);
@@ -738,7 +739,11 @@ module.exports = async function handler(req, res) {
       // Reuse the original authenticated handlers: they re-check permissions,
       // business scope, branch, licence quotas, idempotency and persistence.
       const operationTopic=input.action==='business'?'business_create':input.action;
-      await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,details) VALUES(${admin?null:user.business_id},${user.id},'assistant.operation_requested','assistant',jsonb_build_object('topic',${operationTopic}::text))`;
+      if(input.action==='business'||input.action==='employee'){
+        if(!(await assistant.reserveCreation(sql,user,input.requestId.toLowerCase(),operationTopic)))return send(res,409,{code:'MATT_AI_CREATION_NOT_RESERVED',error:'Esta operación ya fue solicitada o Matt AI está suspendido. Revisá los registros antes de crear otra.'});
+      }else{
+        await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,details) VALUES(${admin?null:user.business_id},${user.id},'assistant.operation_requested','assistant',jsonb_build_object('topic',${operationTopic}::text))`;
+      }
       path=operation.path;req.body=operation.body;
     }
 
