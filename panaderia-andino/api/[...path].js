@@ -545,7 +545,7 @@ module.exports = async function handler(req, res) {
         if(!p||typeof p!=='object'||Array.isArray(p))return null;
         const out={};
         for(const key of Object.keys(p)){
-          if(!['businesses','users','licenses','prices','commercial','support','technical'].includes(key)||!['none','read','request','direct'].includes(p[key]))return null;
+          if(!['businesses','users','licenses','prices','commercial','support','technical','quotes','contracts','finance','notifications','analytics','backups','cloud','health','addons','ai'].includes(key)||!['none','read','request','direct'].includes(p[key])||p[key]==='direct'&&['quotes','finance','notifications','analytics','backups','cloud','health','ai'].includes(key))return null;
           out[key]=p[key];
         }
         return out;
@@ -614,7 +614,7 @@ module.exports = async function handler(req, res) {
       }
       const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ms_team_session='))?.slice('ms_team_session='.length);
       if(!tokenValid(token))return send(res,401,{error:'Iniciá sesión en el equipo.'},clearSession);
-      if(cmd==='execute'&&(!['business.create','business.rename','user.set_active','license.reference','price.monthly','commercial.stage','support.status','technical.draft_title'].includes(input.action)||typeof input.target!=='string'||input.target.length>80||typeof input.value!=='string'||input.value.length>(input.action==='business.create'?1500:500)||typeof input.expected!=='string'||input.expected.length>500))return send(res,400,{error:'Datos de operación inválidos.'});
+      if(cmd==='execute'&&(!['business.create','business.rename','user.set_active','license.reference','price.monthly','commercial.stage','commercial.estimate','support.status','technical.draft_title','contract.title','addon.description'].includes(input.action)||typeof input.target!=='string'||input.target.length>80||typeof input.value!=='string'||input.value.length>(input.action==='business.create'?1500:500)||typeof input.expected!=='string'||input.expected.length>500))return send(res,400,{error:'Datos de operación inválidos.'});
       if(cmd==='execute'&&input.action==='business.create'){
         let form;try{form=JSON.parse(input.value);}catch(_){return send(res,400,{error:'Datos de negocio inválidos.'});}
         if(!form||typeof form!=='object'||Array.isArray(form)||typeof form.name!=='string'||!form.name.trim()||input.expected!==''||form.email&&(!validEmail(String(form.email))))return send(res,400,{error:'Completá un nombre y correo válidos.'});
