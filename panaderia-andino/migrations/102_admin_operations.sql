@@ -205,7 +205,7 @@ CREATE OR REPLACE FUNCTION public.app_admin_ops(p_command text,p_input jsonb)
  IF length(btrim(COALESCE(p_input->>'title',''))) NOT BETWEEN 1 AND 100 OR length(btrim(COALESCE(p_input->>'message',''))) NOT BETWEEN 1 AND 1500 OR (SELECT count(*) FROM app_private.admin_ops_templates)>=100 THEN RETURN jsonb_build_object('error','invalid_input'); END IF;
  INSERT INTO app_private.admin_ops_templates(title,message) VALUES(btrim(p_input->>'title'),btrim(p_input->>'message')) RETURNING id INTO rid;
  INSERT INTO public.app_audit_logs(actor_user_id,action,entity_type,entity_id) VALUES(actor,'support.template_created','support_template',rid::text);
- RETURN jsonb_build_object('ok',TRUE);
+ RETURN jsonb_build_object('ok',TRUE,'id',rid);
  ELSIF p_command='template_delete' THEN
  rid:=(p_input->>'id')::uuid; DELETE FROM app_private.admin_ops_templates WHERE id=rid;
  IF NOT FOUND THEN RETURN jsonb_build_object('error','not_found'); END IF;
