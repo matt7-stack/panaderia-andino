@@ -458,6 +458,15 @@ module.exports = async function handler(req, res) {
   let path = routeSegments.length
     ? '/api/' + routeSegments.map(segment => String(segment).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')
     : new URL(req.url, `https://${req.headers.host || 'localhost'}`).pathname;
+  // Authenticate internal cron before touching the database or public IP rate limiter.
+  let backupCronAuthorized=false;
+  if(path==='/api/internal/backup'){
+    if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
+    const expected=process.env.CRON_SECRET||'';
+    const supplied=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
+    if(!expected||!safeEqual(supplied,expected))return send(res,401,{error:'No autorizado.'});
+    backupCronAuthorized=true;
+  }
   try {
     if (path === '/api/auth/logout' && requestMethod === 'POST') {
       if (!sameOrigin(req)) return send(res, 403, { error: 'Solicitud no permitida.' });
@@ -470,7 +479,7 @@ module.exports = async function handler(req, res) {
     }
     // Límite global de API por IP (300 solicitudes cada 5 minutos).
     // La IP se HMAC-hashea antes de persistirla; nunca se guarda en texto plano.
-    if (requestMethod !== 'OPTIONS') {
+    if (requestMethod !== 'OPTIONS' && !backupCronAuthorized) {
       const clientIp = requestIp(req);
       if (clientIp) {
         const ipHash = crypto.createHmac('sha256', secret('SESSION_SECRET')).update(clientIp).digest('hex');
@@ -4829,14 +4838,13 @@ module.exports = async function handler(req, res) {
     }
     return send(res,404,{error:'Ruta no encontrada.'});
   } catch (err) {
-    const failedPath=String(req.url||'').split('?')[0];
-    if(failedPath.endsWith('/api/internal/backup')){
+    if(backupCronAuthorized){
       try{
         setRequestContext({isPlatformAdmin:true});
         const failureDb=db();
         await failureDb`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
-          VALUES(NULL,'failed',NULL,${JSON.stringify({source:'daily_cron',code:String(err?.code||'BACKUP_FAILED').slice(0,80),message:String(err?.message||'').slice(0,500),detail:String(err?.detail||'').slice(0,300),hint:String(err?.hint||'').slice(0,300),where:String(err?.where||'').slice(0,500)})}::jsonb)`;
-      }catch(logFailure){console.error('No se pudo registrar el fallo del respaldo:',logFailure?.message||logFailure);}
+          VALUES(NULL,'failed',NULL,${JSON.stringify({source:'daily_cron',scope:'global',code:businessBackup.publicFailure(err)?.body.code||'BACKUP_UNAVAILABLE'})}::jsonb)`;
+      }catch(_){console.error('No se pudo registrar el fallo del respaldo.');}
     }
     if (err && err.code==='23505') {
       const constraint=String(err.constraint||'');
@@ -4844,7 +4852,8 @@ module.exports = async function handler(req, res) {
       if (constraint.includes('app_users_email')) return send(res,409,{error:'Ya existe un usuario con ese correo.'});
       return send(res,409,{error:'Ya existe un registro con esos datos. Revisá los campos e intentá nuevamente.'});
     }
-    console.error('API error:',err);
+    if(backupCronAuthorized)console.error('Backup cron error:',businessBackup.publicFailure(err)?.body.code||'BACKUP_UNAVAILABLE');
+    else console.error('API error:',err);
     return send(res,500,{error:'No se pudo completar la solicitud. Verificá la conexión de la base de datos.'});
   }
   });
