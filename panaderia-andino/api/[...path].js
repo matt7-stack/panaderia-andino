@@ -67,6 +67,13 @@ function db() {
             set_config('app.context_signature', ${contextSignature}, true)`;
     };
     const scoped = (strings, ...values) => {
+      // Accept only tagged template queries; all input must be bound as parameters.
+      // This guards against accidentally introducing concatenated SQL later.
+      if (!Array.isArray(strings) || !Array.isArray(strings.raw) ||
+          !Object.isFrozen(strings) || !Object.isFrozen(strings.raw) ||
+          strings.length !== values.length + 1) {
+        throw new TypeError('Database queries require a tagged SQL template.');
+      }
       const query = raw(strings, ...values);
       const execute = () => {
         const context = requestContext.getStore() || {};
