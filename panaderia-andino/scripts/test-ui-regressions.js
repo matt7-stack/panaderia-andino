@@ -770,3 +770,39 @@ test('ERP descarta respuestas lentas de otra sucursal y no reemplaza el contenid
   const first=ctx.load('cash');ctx.activeBranchId='b';ctx.cache={};const second=ctx.load('cash');pending[1]({value:'Sucursal B'});await second;pending[0]({value:'Sucursal A'});await first;
   assert.equal(content.innerHTML,'Sucursal B');assert.equal(ctx.cache.cash.value,'Sucursal B');
 });
+
+
+test('autosave serializa escrituras y mantiene la version confirmada por el primer guardado', async () => {
+  const user={id:'test',role:'admin'},calls=[],timers=new Map();let next=0;
+  let resolveFirst;
+  const auth={user,selectedBusinessId:'A',api:async(path,opts)=>{
+    calls.push(JSON.parse(opts.body));
+    if(calls.length===1)return new Promise(resolve=>{resolveFirst=resolve;});
+    return {updatedAt:'v3'};
+  }};
+  const ctx=vm.createContext({window:{PanaderiaAuth:auth,addEventListener(){}},navigator:{onLine:true},localStorage:{setItem(){}},console,notify(){},createEmptyState:()=>({movements:[]}),STORAGE_KEY:'qa',setTimeout(fn){timers.set(++next,fn);return next;},clearTimeout(id){timers.delete(id);}});
+  const code=sourceBetween(html,'  let state = createEmptyState();','  const movementModalEl');
+  vm.runInContext(code+'\ncloudReady=true;cloudUpdatedAt="v1";this.edit=(id)=>{state.movements.push(id);saveState();};this.pending=cloudHasPendingWrite;this.flush=flushCloudWrite;',ctx);
+  ctx.edit('one');let first=ctx.flush();ctx.edit('two');await ctx.flush();
+  assert.equal(calls.length,1);
+  resolveFirst({updatedAt:'v2'});await first;assert.equal(ctx.pending(),true);
+  await ctx.flush();assert.equal(calls.length,2);assert.equal(calls[1].expectedUpdatedAt,'v2');
+  assert.deepEqual(calls[1].data.movements,['one','two']);assert.equal(ctx.pending(),false);
+});
+test('autosave conserva cambios al quedar offline y no escribe en otro negocio', async () => {
+  const calls=[],user={id:'test',role:'admin'},timers=[];
+  const auth={user,selectedBusinessId:'A',api:async(path,opts)=>{calls.push(JSON.parse(opts.body));return {updatedAt:'v2'};}};
+  const ctx=vm.createContext({window:{PanaderiaAuth:auth,addEventListener(){}},navigator:{onLine:false},localStorage:{setItem(){}},console,notify(){},createEmptyState:()=>({movements:[]}),STORAGE_KEY:'qa',setTimeout(fn){timers.push(fn);return timers.length;},clearTimeout(){}});
+  vm.runInContext(sourceBetween(html,'  let state = createEmptyState();','  const movementModalEl')+'\ncloudReady=true;cloudUpdatedAt="v1";this.edit=()=>{state.movements.push("local");saveState();};this.pending=cloudHasPendingWrite;this.flush=flushCloudWrite;this.retry=retryCloudWriteOnReconnect;',ctx);
+  ctx.edit();await ctx.flush();assert.equal(calls.length,0);assert.equal(ctx.pending(),true);
+  ctx.navigator.onLine=true;auth.selectedBusinessId='B';ctx.retry();await ctx.flush();assert.equal(calls.length,0);
+  auth.selectedBusinessId='A';ctx.retry();await ctx.flush();assert.equal(calls.length,1);assert.equal(calls[0].expectedUpdatedAt,'v1');assert.equal(ctx.pending(),false);
+});
+test('una respuesta de guardado fallida conserva el cambio y reintenta con la version original', async () => {
+  const calls=[],user={id:'test',role:'admin'};
+  const auth={user,selectedBusinessId:'A',api:async(path,opts)=>{calls.push(JSON.parse(opts.body));if(calls.length===1)throw Error('network');return {updatedAt:'v2'};}};
+  const ctx=vm.createContext({window:{PanaderiaAuth:auth,addEventListener(){}},navigator:{onLine:true},localStorage:{setItem(){}},console:{error(){}},notify(){},createEmptyState:()=>({movements:[]}),STORAGE_KEY:'qa',setTimeout(){return 1;},clearTimeout(){}});
+  vm.runInContext(sourceBetween(html,'  let state = createEmptyState();','  const movementModalEl')+'\ncloudReady=true;cloudUpdatedAt="v1";this.edit=()=>{state.movements.push("local");saveState();};this.pending=cloudHasPendingWrite;this.flush=flushCloudWrite;this.retry=retryCloudWriteOnReconnect;',ctx);
+  ctx.edit();await ctx.flush();assert.equal(ctx.pending(),true);ctx.retry();await ctx.flush();assert.equal(ctx.pending(),false);
+  assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);
+});
