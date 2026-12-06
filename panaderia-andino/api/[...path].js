@@ -611,11 +611,16 @@ module.exports = async function handler(req, res) {
 
 
 
-    if(path==='/api/admin/matt-ai-dashboard'||path==='/api/admin/matt-ai-free'){
+    if(path==='/api/admin/matt-ai-status'||path==='/api/admin/matt-ai-dashboard'||path==='/api/admin/matt-ai-free'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db(),ai=require('../lib/matt-ai-admin');
       const settings=await sql`SELECT setting_key,enabled FROM app_platform_settings WHERE setting_key IN ('matt_ai','matt_ai_free')`;
       const enabled=settings.some(x=>x.setting_key==='matt_ai'&&x.enabled===true),freeEnabled=settings.some(x=>x.setting_key==='matt_ai_free'&&x.enabled===true);
+      // Availability must not depend on audit counters, metrics, or external billing.
+      if(path==='/api/admin/matt-ai-status'){
+        if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
+        return send(res,200,{enabled,globalConfigured:settings.some(x=>x.setting_key==='matt_ai'),freeEnabled,freeReady:ai.ready(),freeAvailable:ai.externalAllowed(admin,enabled,freeEnabled),monthlyMax:ai.MONTHLY_MAX,reserveUsd:ai.RESERVE_USD});
+      }
       if(path==='/api/admin/matt-ai-dashboard'){
         if(requestMethod==='PUT'){
           const input=body(req);if(typeof input.freeEnabled!=='boolean')return send(res,400,{error:'Estado inválido.'});
