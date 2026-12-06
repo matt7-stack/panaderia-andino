@@ -10007,6 +10007,47 @@ body :is(.page-content,.account-topbar,#accountDetailsDialog,#msFirstLoginTour) 
 @media(prefers-reduced-motion:reduce) {
   body .page-content :is(.quick-action,.licensed-module-card),body .sidebar .nav-link {transition:none!important;transform:none!important}
 }
+
+/* Consistent chat, notifications and backup presentation. No permission or feature changes. */
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-kpis {gap:12px;align-items:stretch}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-kpis>div {background:var(--ms-ui-subtle);border-color:var(--ms-ui-border);border-radius:var(--ms-ui-radius);padding:14px;display:flex;flex-direction:column;gap:5px}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-kpis strong {color:var(--ms-ui-ink);font-size:clamp(18px,2vw,23px);font-variant-numeric:tabular-nums;line-height:1.2;letter-spacing:-.025em}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-kpis small {color:var(--ms-ui-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+body #maiAdminChatDialog {box-sizing:border-box;background:var(--ms-ui-surface)!important;color:var(--ms-ui-ink)!important;border-color:var(--ms-ui-border);border-radius:var(--ms-ui-radius);box-shadow:0 14px 50px rgba(0,0,0,.2)}
+body #maiAdminChatDialog #maiAssistantPanel {background:var(--ms-ui-surface)!important;border-color:var(--ms-ui-border);border-radius:var(--ms-ui-radius)}
+body #maiAdminChatDialog :is(h2,h3,label) {color:var(--ms-ui-ink)!important}
+body #maiAdminChatDialog :is(.small,.text-muted) {color:var(--ms-ui-muted)!important}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-chat {background:var(--ms-ui-subtle);border-color:var(--ms-ui-border);border-radius:var(--ms-ui-radius);gap:10px;padding:12px;overscroll-behavior:contain}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-chat .matt-ai-message {box-sizing:border-box;max-width:92%;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap;line-height:1.55;font-size:13px;border-radius:12px;padding:10px 12px}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-chat .matt-ai-message.assistant {background:var(--ms-ui-surface)!important;color:var(--ms-ui-ink)!important;border:1px solid var(--ms-ui-border)}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) .mai-chat .matt-ai-message.user {background:var(--ms-ui-accent-soft)!important;color:var(--ms-ui-accent-ink)!important;border:1px solid var(--ms-ui-border)}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) #maiOperationStatus {font-size:12px;color:var(--ms-ui-muted);padding:6px 2px;line-height:1.45}
+body :is(#page-admin-matt-ai,#maiAdminChatDialog) #maiOperationStatus[hidden]{display:none!important}
+body #maiAdminChatDialog #maiForm {background:var(--ms-ui-surface);border-top:1px solid var(--ms-ui-border);padding-top:10px}
+body #maiAdminChatDialog :is(.form-control,.form-select) {min-width:0;background:var(--ms-ui-surface)!important;border-color:var(--ms-ui-field)!important;color:var(--ms-ui-ink)!important;border-radius:var(--ms-ui-control)!important}
+body #maiAdminChatDialog .form-control::placeholder {color:var(--ms-ui-muted);opacity:.85}
+body #maiAdminChatDialog :is(button,input,select):focus-visible {outline:2px solid var(--ms-ui-focus)!important;outline-offset:2px}
+body #maiAdminChatDialog .btn-outline-bakery:not(:disabled):not(:hover):not(:focus) {background:var(--ms-ui-surface);color:var(--ms-ui-accent-ink);border-color:var(--ms-ui-field)}
+body #page-notificaciones #notificationsList .panel>div {min-width:0;align-items:flex-start!important}
+body #page-notificaciones #notificationsList .panel>div>div {min-width:0;flex:1 1 0;overflow-wrap:anywhere}
+body #page-notificaciones #notificationsList .panel :is(h3,p,small) {overflow-wrap:anywhere}
+body #page-notificaciones #notificationsList .panel h3 {font-size:15px;line-height:1.4}
+body #page-notificaciones #notificationsList .panel .btn {flex:0 0 auto}
+body #notificationSyncStatus:not([hidden]) {padding:10px 12px;border:1px solid var(--ms-ui-border);border-radius:var(--ms-ui-control);background:var(--ms-ui-subtle);color:var(--ms-ui-muted)!important;line-height:1.5}
+body #notificationSyncStatus[hidden] {display:none!important}
+body #adminBackupList>div {border-color:var(--ms-ui-border)!important;border-radius:var(--ms-ui-control)!important;min-width:0;gap:12px!important}
+body #adminBackupList>div>div {min-width:0;overflow-wrap:anywhere}
+body #adminBackupList .btn {white-space:normal;text-align:center;overflow-wrap:anywhere;max-width:100%}
+@media(max-width:575.98px) {
+  body #page-notificaciones #notificationsList .panel>div {flex-wrap:wrap}
+  body #page-notificaciones #notificationsList .panel>div>div {flex:1 1 100%}
+  body #page-notificaciones #notificationsList .panel .btn {min-height:40px!important}
+  body #adminBackupList>div>div {flex:1 1 100%}
+  body #adminBackupList .btn {min-height:40px!important}
+  body #maiAdminChatDialog .mai-chat {padding:8px}
+  body #maiAdminChatDialog .mai-chat .matt-ai-message {max-width:96%;font-size:13px}
+  body #maiAdminChatDialog #maiActions button {min-height:40px}
+}
 </style>
 
 <style id="ms-easy-experience-style">
