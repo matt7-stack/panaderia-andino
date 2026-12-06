@@ -104,10 +104,11 @@ function load(options = {}) {
       const [command,payload]=query.values;
       if(options.teamForbidden)return [{result:{error:'forbidden'}}];
       if(options.teamMissing)return [{result:{error:'not_found'}}];
-      assert.ok(['delete','reinvite'].includes(command));
+      assert.ok(['delete','reinvite','update'].includes(command));
       const input=JSON.parse(payload);
       assert.equal(input.memberId,EMPLOYEE_ID);
       if(command==='reinvite')assert.match(input.invitationHash,/^[a-f0-9]{64}$/);
+      else if(command==='update'){assert.equal(input.role,'administrator');assert.deepEqual(input.permissions,{finance:'read',contracts:'request',users:'direct',ai:'none'});}
       else assert.deepEqual(Object.keys(input),['memberId']);
       return [{result:{member:{id:EMPLOYEE_ID,active:command!=='delete',passwordReady:false}}}];
     }
