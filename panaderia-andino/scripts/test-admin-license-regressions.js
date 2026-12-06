@@ -47,6 +47,7 @@ function load(options = {}) {
       if (text.includes('AS business_active')) result.business_active = options.businessActive !== false;
       return [result];
     }
+    if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('app_platform_maintenance')) return [{active:false}];
     if (text.includes('SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices FROM app_license_plan_settings')) {

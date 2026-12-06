@@ -335,11 +335,24 @@ async function verifyLoginPassword(password, stored, eligible) {
 function sessionCookie(id, sessionVersion = 0, privileged = false) {
   // New platform-administrator sessions expire after 12h. Client sessions retain 30 days.
   const lifetimeMs = (privileged ? 12 * 60 * 60 : 30 * 24 * 60 * 60) * 1000;
-  const payload = Buffer.from(JSON.stringify({ sub: id, sv: sessionVersion || 0, exp: Date.now() + lifetimeMs })).toString('base64url');
+  const payload = Buffer.from(JSON.stringify({ sub: id, sv: sessionVersion || 0, exp: Date.now() + lifetimeMs, jti: crypto.randomBytes(16).toString('base64url') })).toString('base64url');
   const sig = crypto.createHmac('sha256', secret('SESSION_SECRET')).update(payload).digest('base64url');
   return `pa_session=${encodeURIComponent(payload + '.' + sig)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${lifetimeMs / 1000}`;
 }
 const clearCookie = 'pa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0';
+function personalSessionLabel(req){
+ const ua=String(req.headers['user-agent']||'').slice(0,512);
+ const os=/Android/i.test(ua)?'Android':/iPhone|iPad|iPod/i.test(ua)?'iOS / iPadOS':/Windows/i.test(ua)?'Windows':/Macintosh|Mac OS/i.test(ua)?'macOS':/Linux/i.test(ua)?'Linux':'Dispositivo';
+ const browser=/Edg/i.test(ua)?'Edge':/OPR|Opera/i.test(ua)?'Opera':/Firefox|FxiOS/i.test(ua)?'Firefox':/Chrome|CriOS/i.test(ua)?'Chrome':/Safari/i.test(ua)?'Safari':'Navegador';
+ return os+' · '+browser;
+}
+const personalSessionHash=token=>crypto.createHash('sha256').update(token).digest('hex');
+async function registerIssuedSession(req,user,issuedCookie){
+ const token=decodeURIComponent(issuedCookie.split(';')[0].slice('pa_session='.length));
+ const claims=JSON.parse(Buffer.from(token.split('.')[0],'base64url').toString('utf8'));
+ const rows=await db()`SELECT public.app_personal_session_touch(${user.id}::uuid,${personalSessionHash(token)},${Number(user.session_version||0)}::integer,to_timestamp(${claims.exp}::double precision/1000.0),${personalSessionLabel(req)}) AS allowed`;
+ if(rows[0]?.allowed!==true)throw new Error('No se pudo registrar la sesión personal.');
+}
 async function currentUser(req) {
   const token = cookie(req); if (!token) return null;
   const [payload, sig, extra] = token.split('.'); if (!payload || !sig || extra) return null;
@@ -347,6 +360,8 @@ async function currentUser(req) {
   if (!safeEqual(sig, expected)) return null;
   let data; try { data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')); } catch (_) { return null; }
   if (!data.sub || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(data.sub)) || !Number.isFinite(data.exp) || data.exp < Date.now()) return null;
+  const version=Number(data.sv||0);
+  if(!Number.isInteger(version)||version<0||version>2147483647||data.exp>Date.now()+30*24*60*60*1000+120000)return null;
   setRequestContext({ userId: String(data.sub) });
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
   const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
@@ -363,7 +378,8 @@ async function currentUser(req) {
       ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at >= CURRENT_DATE)) DESC, l.created_at DESC
       LIMIT 1
     ) lic ON TRUE
-    WHERE u.id = ${data.sub} AND (u.is_platform_admin=TRUE OR b.active=TRUE) LIMIT 1`;
+    WHERE u.id = ${data.sub} AND (u.is_platform_admin=TRUE OR b.active=TRUE)
+      AND public.app_personal_session_touch(u.id,${personalSessionHash(token)},${version}::integer,to_timestamp(${data.exp}::double precision/1000.0),${personalSessionLabel(req)}) LIMIT 1`;
   const user = rows[0];
   if (!user || !user.active || user.password_setup_pending === true || Number(user.session_version || 0) !== Number(data.sv || 0)) return null;
   // Revalidar el dispositivo en cada petición: revocar un equipo invalida también
@@ -492,8 +508,13 @@ module.exports = async function handler(req, res) {
   try {
     if (path === '/api/auth/logout' && requestMethod === 'POST') {
       if (!sameOrigin(req)) return send(res, 403, { error: 'Solicitud no permitida.' });
-      // El cierre debe borrar la cookie inmediatamente y no depender de Neon.
-      return send(res, 200, { ok: true, authenticated: false }, {
+      // Always clear the local cookie, even if Neon cannot confirm server-side logout.
+      let serverRevoked=false;
+      try{
+        const user=await currentUser(req);
+        if(user){const rows=await db()`SELECT public.app_personal_session_end(${personalSessionHash(cookie(req))},${Number(user.session_version||0)}::integer) AS revoked`;serverRevoked=rows[0]?.revoked===true;}
+      }catch(_){/* local logout must still work during a database outage */}
+      return send(res, 200, { ok: true, authenticated: false, serverRevoked }, {
         'Set-Cookie': [clearCookie, 'pa_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Expires=Thu, 01 Jan 1970 00:00:00 GMT'],
         'Clear-Site-Data': '"cache"',
         'Pragma': 'no-cache'
@@ -956,6 +977,25 @@ module.exports = async function handler(req, res) {
       const rows=await sql`INSERT INTO app_support_replies(ticket_id,author_user_id,message,is_admin) VALUES(${ticketId},${user.id},${message},${user.is_platform_admin===true}) RETURNING *`;
       await sql`UPDATE app_support_tickets SET updated_at=NOW(),status=CASE WHEN ${user.is_platform_admin===true}::boolean AND status='open' THEN 'in_progress' ELSE status END WHERE id=${ticketId}`;
       return send(res,201,{reply:rows[0]});
+    }
+    // Personal sessions are independent of business device-license registrations.
+    if(path==='/api/auth/sessions'){
+      if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false,true);if(!user)return;
+      const rows=await db()`SELECT public.app_personal_session_list(${personalSessionHash(cookie(req))},${Number(user.session_version||0)}::integer) AS sessions`;
+      if(!Array.isArray(rows[0]?.sessions))return send(res,401,{error:'La sesión ya no está activa.'});
+      return send(res,200,{sessions:rows[0].sessions});
+    }
+    if(path==='/api/auth/revoke-session'){
+      if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false,true);if(!user)return;
+      const input=body(req),id=String(input.sessionId||''),password=input.currentPassword;
+      if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)||typeof password!=='string'||!password||password.length>200)return send(res,400,{error:'Seleccioná una sesión válida y confirmá tu contraseña.'});
+      const sql=db(),current=await sql`SELECT password_hash FROM app_users WHERE id=${user.id} AND active=TRUE LIMIT 1`;
+      if(!current.length||!(await verifyPassword(password,current[0].password_hash)))return send(res,403,{code:'CURRENT_PASSWORD_INCORRECT',error:'La contraseña actual no coincide.'});
+      const rows=await sql`SELECT public.app_personal_session_revoke(${id}::uuid,${personalSessionHash(cookie(req))},${Number(user.session_version||0)}::integer) AS revoked`;
+      if(rows[0]?.revoked!==true)return send(res,409,{error:'No se encontró otra sesión activa de tu cuenta. Actualizá la lista.'});
+      return send(res,200,{ok:true,message:'Sesión seleccionada cerrada.'});
     }
     // Personal device history uses the existing business-license registry. No
     // account may enumerate another account's devices through this endpoint.
@@ -1970,34 +2010,16 @@ module.exports = async function handler(req, res) {
       }
       // Generar la cookie antes de registrar el acceso como exitoso.
       const issuedCookie = sessionCookie(u.id,u.session_version,u.is_platform_admin===true);
+      await registerIssuedSession(req,u,issuedCookie);
       await sql`DELETE FROM app_login_attempts WHERE email=${email}`;
       if (ipHash) await sql`DELETE FROM app_login_ip_attempts WHERE ip_hash=${ipHash}`;
       try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(${u.business_id||null},${u.id},'auth.login_success','authentication',${u.id},${JSON.stringify({email:u.email})}::jsonb,${requestIp(req)})`; } catch (logError) { console.error('No se pudo registrar el acceso:',logError); }
       return send(res,200,{user:publicUser(u)},{'Set-Cookie':issuedDeviceToken ? [issuedCookie,deviceTokenCookieHeader(issuedDeviceToken)] : issuedCookie});
     }
     if (path === '/api/admin/database-info' && req.method === 'GET') {
-      // Diagnóstico de solo lectura: autentica sin ensureSchema para evitar DDL.
-      if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
-      const token = cookie(req);
-      const [payload, signature, extra] = token.split('.');
-      if (!payload || !signature || extra) return send(res,401,{error:'Iniciá sesión para continuar.'});
-      const expected = crypto.createHmac('sha256', secret('SESSION_SECRET')).update(payload).digest('base64url');
-      if (!safeEqual(signature, expected)) return send(res,401,{error:'Iniciá sesión para continuar.'});
-      let session;
-      try { session = JSON.parse(Buffer.from(payload,'base64url').toString('utf8')); } catch (_) {
-        return send(res,401,{error:'Iniciá sesión para continuar.'});
-      }
-      if (!session.sub || !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(session.sub)) || !Number.isFinite(session.exp) || session.exp < Date.now()) {
-        return send(res,401,{error:'Iniciá sesión para continuar.'});
-      }
-      setRequestContext({ userId: String(session.sub) });
-      const sql = db();
-      const users = await sql`SELECT id,role,active,is_platform_admin,session_version FROM app_users WHERE id = ${session.sub} LIMIT 1`;
-      if (!users[0] || !users[0].active || users[0].is_platform_admin !== true ||
-          Number(users[0].session_version || 0) !== Number(session.sv || 0)) {
-        return send(res,403,{error:'Solo el administrador puede acceder a este diagnóstico.'});
-      }
-      setRequestContext({ isPlatformAdmin: true });
+      // Use the same revocation and account checks as every other admin route.
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db();
       const rows = await sql`SELECT current_database() AS database, current_user AS database_role, inet_server_addr()::text AS server_address, inet_server_port() AS server_port, version() AS server_version`;
       let configuredHost = null;
       try { const activeDatabaseUrl = process.env.DATABASE_URL_RUNTIME || process.env.DATABASE_URL; configuredHost = activeDatabaseUrl ? new URL(activeDatabaseUrl).hostname : (process.env.PGHOST || process.env.POSTGRES_HOST || null); } catch (_) {}

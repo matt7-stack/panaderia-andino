@@ -38,13 +38,17 @@ function load(options = {}) {
     if (options.offline) throw new Error('Synthetic database unavailable');
     if (text.includes("set_config('app.user_id'")) return [{}];
     if (text.includes('app_api_rate_limits')) return [{request_count:1,retry_after:300}];
+    if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
+    if(text.includes('public.app_personal_session_list('))return [{sessions:[{id:EMPLOYEE_ID,label:'Synthetic other session',is_current:false},{id:USER_ID,label:'Synthetic current session',is_current:true}]}];
+    if(text.includes('public.app_personal_session_revoke(')){assert.equal(query.values[0],EMPLOYEE_ID);assert.match(query.values[1],/^[a-f0-9]{64}$/);return [{revoked:!options.sessionTargetMissing}];}
+    if(text.includes('public.app_personal_session_end('))return [{revoked:true}];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
     if (text.includes('FROM app_users u') && text.includes('SELECT u.id')) {
       const selected = text.split('FROM app_users u')[0];
       const result = {...user};
       // Match the server's actual projection, so a missing limit is observable.
       if (selected.includes('lic.device_limit')) result.device_limit = options.deviceLimit === undefined ? 2 : options.deviceLimit;
-      return options.accountMissing ? [] : [result];
+      return options.accountMissing||options.sessionRevoked&&text.includes('app_personal_session_touch') ? [] : [result];
     }
     if (text.includes('WITH recent_failed_sources AS')) {
       assert.match(text,/action='auth.login_failed'/);
@@ -231,7 +235,7 @@ test('team recovery returns a private invitation without exposing stored credent
 });
 test('logout clears the cookie while the database is unavailable',async()=>{
   const app=load({offline:true}); const response=await request(app,'/api/auth/logout','POST');
-  assert.equal(response.statusCode,200); assert.match(response.headers['Set-Cookie'].join(';'),/Max-Age=0/); assert.equal(app.queries.length,0);
+  assert.equal(response.statusCode,200); assert.match(response.headers['Set-Cookie'].join(';'),/Max-Age=0/); assert.equal(response.body.serverRevoked,false);
 });
 test('logout still rejects cross-origin requests before reaching data',async()=>{
   const app=load({offline:true});const response=await request(app,'/api/auth/logout','POST',{}, {origin:'https://untrusted.example'});
@@ -411,6 +415,22 @@ test('personal devices reject unauthenticated and mutation requests',async()=>{
   const app=load({deviceLimit:null});
   assert.equal((await request(app,'/api/auth/devices','GET',{}, {cookie:''})).statusCode,401);
   assert.equal((await request(app,'/api/auth/devices','POST',{deviceId:'synthetic-device'})).statusCode,405);
+});
+test('personal sessions are listed and individually revoked without rotating other sessions',async()=>{
+ const app=load({deviceLimit:null,user:{is_platform_admin:true,business_id:null}});
+ const list=await request(app,'/api/auth/sessions','GET');
+ assert.equal(list.statusCode,200);assert.equal(list.body.sessions.length,2);
+ const revoked=await request(app,'/api/auth/revoke-session','POST',{sessionId:EMPLOYEE_ID,currentPassword:TEST_PASSWORD});
+ assert.equal(revoked.statusCode,200);assert.equal(revoked.body.ok,true);assert.equal(revoked.headers['Set-Cookie'],undefined);
+ assert(app.queries.some(q=>q.includes('app_personal_session_revoke')));
+ assert(!app.queries.some(q=>q.includes('auth.other_sessions_revoked')));
+});
+test('individual revocation rejects wrong password, missing session and revoked cookie',async()=>{
+ const app=load({deviceLimit:null});
+ assert.equal((await request(app,'/api/auth/revoke-session','POST',{sessionId:EMPLOYEE_ID,currentPassword:'wrong-password'})).statusCode,403);
+ assert(!app.queries.some(q=>q.includes('app_personal_session_revoke')));
+ assert.equal((await request(load({deviceLimit:null,sessionTargetMissing:true}),'/api/auth/revoke-session','POST',{sessionId:EMPLOYEE_ID,currentPassword:TEST_PASSWORD})).statusCode,409);
+ assert.equal((await request(load({deviceLimit:null,sessionRevoked:true}),'/api/auth/me','GET')).statusCode,401);
 });
 test('password change rejects incorrect credentials without changing the session',async()=>{
   for(const user of [{},{role:'supervisor'},{role:'employee'},{is_platform_admin:true,business_id:null}]){

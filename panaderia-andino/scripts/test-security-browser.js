@@ -109,8 +109,8 @@ async function main(){
      assert.equal((await p.locator('#adminSecurityOverviewNav span').textContent()).trim(),'MATTSYSTEM Security');
      assert.equal((await p.locator('#page-admin-security-overview h1').textContent()).trim(),'MATTSYSTEM Security');
      assert.equal((await p.locator('#adminMattAiNav span').textContent()).trim(),'MATT AI');
-     for(const [id,name] of [['adminLicensesNav','Licenses'],['adminReportsNav','Analytics'],['adminSupportSettingsNav','Support'],['adminVersionPublishedNav','Cloud']])assert.equal((await p.locator('#'+id+' span').textContent()).trim(),name);
-     assert.equal((await p.locator('#msBackupBrand').textContent()).trim(),'Backup');
+     for(const [id,name] of [['adminLicensesNav','Licencias'],['adminReportsNav','Estadísticas'],['adminSupportSettingsNav','Soporte'],['adminVersionPublishedNav','Nube']])assert.equal((await p.locator('#'+id+' span').textContent()).trim(),name);
+     assert.equal((await p.locator('#msBackupBrand').textContent()).trim(),'Respaldos');
      await p.waitForFunction(()=>document.getElementById('msSec-data-value')?.textContent==='4/4 controles');
      assert.equal(await p.locator('#msSec-backups-value').textContent(),'2/2 válidos');
      // Compare actual computed visual properties, including the legacy security link.
