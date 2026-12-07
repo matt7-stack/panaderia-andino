@@ -702,10 +702,10 @@ test('Invitación del equipo abre el formulario sin borrar el enlace, valida con
  const fakeToken='A'.repeat(43);
  function setup(hash,response){
   const nodes=new Map(),calls=[],replacements=[];
-  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,disabled:false,textContent:'',value:'',listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},classList:{toggle(){}},reset(){this.elements.password.value='';this.elements.confirmPassword.value='';}});return nodes.get(id);};
+  const node=id=>{if(!nodes.has(id))nodes.set(id,{hidden:true,disabled:false,textContent:'',value:'',listeners:{},addEventListener(event,fn){this.listeners[event]=fn;},classList:{toggle(){},contains(){return false;},remove(){}},setAttribute(){},replaceChildren(){},reset(){this.elements.password.value='';this.elements.confirmPassword.value='';}});return nodes.get(id);};
   const form=node('loginForm');form.elements={email:{value:'test@example.invalid'},password:{value:''},confirmPassword:{value:''}};
   const location={hash,pathname:'/equipo.html',search:'',origin:'https://example.invalid'};
-  const context=vm.createContext({document:{getElementById:node},location,window:{history:{replaceState(...args){replacements.push(args);}}},fetch:async(url,options)=>{calls.push(options.body?JSON.parse(options.body):{});return response(calls.length);}});
+  const context=vm.createContext({document:{getElementById:node,body:{classList:{remove(){}}},addEventListener(){}},location,window:{matchMedia:()=>({matches:true,addEventListener(){}}),history:{replaceState(...args){replacements.push(args);}}},fetch:async(url,options)=>{calls.push(options.body?JSON.parse(options.body):{});return response(calls.length);}});
   vm.runInContext(script,context);
   const submit=()=>form.listeners.submit({preventDefault(){},currentTarget:form});
   return {node,form,calls,replacements,submit};

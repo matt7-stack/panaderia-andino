@@ -607,6 +607,11 @@ module.exports = async function handler(req, res) {
           const permissions=cleanPermissions(input.permissions);
           if(!permissions||!['administrator','commercial','support','technical'].includes(input.role))return send(res,400,{error:'Rol o permisos inválidos.'});
           payload={role:input.role,permissions};
+          if(Object.hasOwn(input,'moduleViews')){
+            const views=input.moduleViews;
+            if(!views||typeof views!=='object'||Array.isArray(views)||Object.entries(views).some(([key,value])=>key==='ai'||!Object.hasOwn(permissions,key)||!['read','request','direct'].includes(permissions[key])||value!=='full'))return send(res,400,{error:'Presentación del módulo inválida.'});
+            payload.moduleViews=views;
+          }
           if(cmd==='invite'){
             const name=String(input.name||'').trim(),email=String(input.email||'').trim().toLowerCase();
             if(name.length<1||name.length>100||!validEmail(email))return send(res,400,{error:'Completá nombre y correo válidos.'});
