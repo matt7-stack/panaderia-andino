@@ -270,6 +270,59 @@ html[data-mattsystem-theme="dark"] .msbd-state.is-active{color:#86efac}
 .msops-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:7px 0}
 body.platform-admin.ms-admin-compact .nav-link.admin-only-menu{padding-top:6px!important;padding-bottom:6px!important;min-height:32px!important;font-size:12px!important}
 @media(max-width:600px){.ms-admin-ops{padding:10px}.msops-card{padding:9px}.msops-grid{grid-template-columns:1fr}.msops-facts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Visual reference: navy navigation, turquoise selection, compact business directory. */
+html body.platform-admin .app-shell .sidebar{background:linear-gradient(160deg,#08283b,#061b2a 85%)!important}
+html body.platform-admin .sidebar .nav-menu a.nav-link.active{background:linear-gradient(100deg,#087b78,#079e9f)!important;color:#fff!important;border-left-color:#5eead4!important}
+html body.platform-admin .sidebar .nav-menu a.nav-link.active>i:first-child{color:#fff!important}
+html body.platform-admin .sidebar .nav-menu button.admin-nav-group__toggle[aria-expanded="true"]{background:#10374b!important}
+html body.platform-admin .topbar .account-menu-toggle .avatar{background:#087c80!important;color:#fff!important}
+#msBusinessDirectory{--bd-surface:var(--ms-ui-surface,#fff);--bd-border:var(--ms-ui-border,#e2e8f0);--bd-ink:var(--ms-ui-ink,#0f172a);--bd-muted:var(--ms-ui-muted,#475569);--bd-accent:var(--ms-ui-accent,#0f766e);--bd-soft:var(--ms-ui-accent-soft,#ccfbf1);color:var(--bd-ink);gap:14px}
+#msBusinessDirectory .msbd-list{gap:10px;padding:2px;max-height:76vh}
+#msBusinessDirectory .msbd-list-item{background:var(--bd-surface);border:1px solid var(--bd-border);border-radius:12px;padding:12px;min-height:78px;gap:10px;box-shadow:0 2px 6px #0f172a08}
+#msBusinessDirectory .msbd-list-item:hover,#msBusinessDirectory .msbd-list-item.is-selected{border-color:var(--bd-accent);background:var(--bd-soft)}
+#msBusinessDirectory .msbd-list-avatar,#msBusinessDirectory .msbd-avatar{background:linear-gradient(145deg,#0e7779,#07536b);color:#fff;border:1px solid #ffffff22;border-radius:12px}
+#msBusinessDirectory .msbd-list-avatar{width:44px;height:44px;font-size:15px}
+#msBusinessDirectory .msbd-list-label strong{font-size:13px;line-height:1.35;font-weight:750}
+#msBusinessDirectory .msbd-list-label small{font-size:11px;color:var(--bd-muted);opacity:1}
+#msBusinessDirectory .msbd-state{display:inline-flex;align-items:center;gap:5px;font-size:10px;padding:4px 7px}
+#msBusinessDirectory .msbd-state::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%;flex:0 0 6px}
+#msBusinessDirectory .msbd-profile{background:var(--bd-surface);border-color:var(--bd-border);border-radius:16px;padding:10px;box-shadow:var(--ms-ui-shadow,0 2px 12px #0f172a0a)}
+#msBusinessDirectory .msbd-heading{background:radial-gradient(ellipse at 105% -25%,#0aabbf55 0%,#0aabbf18 40%,transparent 65%),linear-gradient(115deg,var(--bd-surface),var(--bd-soft));border:1px solid var(--bd-border);border-radius:12px;padding:17px;gap:13px}
+#msBusinessDirectory .msbd-avatar{width:66px;height:66px;font-size:24px}
+#msBusinessDirectory .msbd-title h2{font-weight:800;letter-spacing:-.035em;color:var(--bd-ink);line-height:1.2}
+#msBusinessDirectory .msbd-title small,#msBusinessDirectory .msbd-title p{color:var(--bd-muted)}
+#msBusinessDirectory .msbd-tabs{background:var(--bd-surface);border-bottom:1px solid var(--bd-border);padding:10px 0;gap:5px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+#msBusinessDirectory .msbd-tabs button{background:var(--bd-surface);border-color:var(--bd-border);border-radius:9px;min-width:0;min-height:42px;font-weight:700;font-size:11px;white-space:normal;line-height:1.25;padding:7px 4px;color:var(--bd-ink)}
+#msBusinessDirectory .msbd-tabs button[aria-selected="true"]{background:linear-gradient(140deg,#0f766e,#079a9a)!important;border-color:#0f766e!important;color:#fff!important;box-shadow:0 3px 8px #0f766e22}
+#msBusinessDirectory .msbd-tabs button:focus-visible,#msBusinessDirectory .msbd-list-item:focus-visible{outline:2px solid var(--bd-accent);outline-offset:2px}
+#msBusinessDirectory .msbd-content{padding:10px 0 0}
+#msBusinessDirectory .msbd-kpis{gap:8px;grid-template-columns:repeat(4,minmax(0,1fr))}
+#msBusinessDirectory .msbd-stat{border:1px solid var(--bd-border);border-radius:11px;padding:12px 10px;align-content:start;min-height:87px}
+#msBusinessDirectory .msbd-stat small{font-size:11px;color:var(--bd-ink);font-weight:600}
+#msBusinessDirectory .msbd-stat strong{font-size:clamp(13px,1.22vw,18px);font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums}
+#msBusinessDirectory .msbd-stat::before{content:"";width:23px;height:4px;border-radius:4px;background:currentColor}
+#msBusinessDirectory .msbd-stat.income{background:#16a34a12;color:#16803f}
+#msBusinessDirectory .msbd-stat.expense{background:#ef444412;color:#b91c1c}
+#msBusinessDirectory .msbd-stat.balance{background:#7c3aed12;color:#6d28d9}
+#msBusinessDirectory .msbd-stat.users{background:#0284c712;color:#0369a1}
+#msBusinessDirectory .msbd-stat strong{color:var(--bd-ink)}
+#msBusinessDirectory .msbd-summary-grid{gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#msBusinessDirectory .msops-card{background:var(--bd-surface);border-color:var(--bd-border);border-radius:12px;padding:14px;margin:4px 0 8px;box-shadow:0 2px 6px #0f172a06}
+#msBusinessDirectory .msops-card h4{font-size:14px;font-weight:750;color:var(--bd-ink)}
+#msBusinessDirectory .msops-facts{border-color:var(--bd-border);gap:8px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#msBusinessDirectory .msops-facts dt{font-size:11px;color:var(--bd-muted);opacity:1}
+#msBusinessDirectory .msops-facts dd{font-size:12px;font-weight:650}
+#msBusinessDirectory .msbd-actions{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#msBusinessDirectory .msbd-actions button{font-size:11px;line-height:1.25;border-radius:9px;padding:8px 6px;min-height:42px}
+html[data-mattsystem-theme="dark"] #msBusinessDirectory .msbd-stat.income{color:#86efac}
+html[data-mattsystem-theme="dark"] #msBusinessDirectory .msbd-stat.expense{color:#fca5a5}
+html[data-mattsystem-theme="dark"] #msBusinessDirectory .msbd-stat.balance{color:#c4b5fd}
+html[data-mattsystem-theme="dark"] #msBusinessDirectory .msbd-stat.users{color:#7dd3fc}
+@media(min-width:1101px){#msBusinessDirectory{grid-template-columns:minmax(220px,33%) minmax(0,1fr)}}
+@media(min-width:1500px){#msBusinessDirectory .msbd-tabs{grid-template-columns:repeat(8,minmax(0,1fr))}}
+@media(max-width:767px){#msBusinessDirectory{gap:10px}#msBusinessDirectory .msbd-profile{padding:8px}#msBusinessDirectory .msbd-list{max-height:320px}#msBusinessDirectory .msbd-list-item{min-height:66px;padding:9px}#msBusinessDirectory .msbd-heading{padding:11px;gap:9px}#msBusinessDirectory .msbd-avatar{width:46px;height:46px;font-size:17px}#msBusinessDirectory .msbd-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}#msBusinessDirectory .msbd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}#msBusinessDirectory .msbd-summary-grid{grid-template-columns:minmax(0,1fr)}#msBusinessDirectory .msbd-actions button,#msBusinessDirectory .msbd-tabs button{min-height:44px}#msBusinessDirectory .msops-card{padding:11px}}
+@media(max-width:350px){#msBusinessDirectory .msbd-kpis,#msBusinessDirectory .msbd-actions,#msBusinessDirectory .msops-facts{grid-template-columns:minmax(0,1fr)}}
 `);style.id='ms-admin-ops-style';document.head.append(style);
  for(const args of [['team','admin-equipo','Equipo · alcance y responsabilidades'],['billing','admin-licencias','Seguimiento de cobros y renovaciones'],['business','admin-panaderias','Ficha integral de negocios'],['support','admin-support','Asignación y plantillas'],['security','admin-security-overview','Registro de sesiones'],['health','salud-sistema','Mantenimiento preventivo'],['personal','admin-centro','Personalizar administración']])mount(...args);
  sync();window.addEventListener('panaderia:authenticated',sync);window.addEventListener('panaderia:pagenavigate',()=>{sync();directoryNavigation();});window.addEventListener('panaderia:logout',sync);new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});document.addEventListener('keydown',e=>{if(!owner()||!(e.ctrlKey||e.metaKey)||e.key.toLowerCase()!=='k')return;e.preventDefault();navigate('admin-centro');const p=panels.get('personal');if(p){p.node.open=true;refresh('personal').then(()=>p.content.querySelector('input[type=search]')?.focus());}});Promise.resolve(window.PanaderiaAuthReady).then(()=>{sync();directoryNavigation();}).catch(()=>{});
