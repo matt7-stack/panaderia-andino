@@ -79,7 +79,7 @@ function directoryAction(id,attribute){
 }
 function directoryActions(b){
  const result=text('div','','msbd-actions');
- const actions=[['Abrir negocio','data-open-business',true],['Editar negocio','data-edit-business'],['Gestionar licencia',b.license_status?'data-update-business-license':'data-activate-business-license'],['Configurar módulos','data-configure-business'],['Ver cargos','data-manage-business-charges'],[b.active?'Desactivar':'Reactivar','data-toggle-business'],['Enviar a papelera','data-permanent-delete-business']];
+ const actions=[['Abrir negocio','data-open-business',true],['Editar negocio','data-edit-business'],[(b.license_is_trial===true||b.license_mode==='trial')?'Convertir prueba':'Activar licencia','data-activate-business-license'],['Prueba gratuita','data-activate-business-trial'],['Actualizar licencia','data-update-business-license'],['Configurar módulos','data-configure-business'],['Ver cargos','data-manage-business-charges'],[b.active?'Desactivar':'Reactivar','data-toggle-business'],['Enviar a papelera','data-permanent-delete-business']];
  for(const [label,attribute,primary] of actions){
   if(!Array.from($('businessesTableBody')?.querySelectorAll('['+attribute+']')||[]).some(n=>n.getAttribute(attribute)===String(b.id)))continue;
   result.append(btn(label,()=>{if(!directoryAction(b.id,attribute))window.alert('Actualizá la lista de negocios antes de continuar.');},primary));
@@ -193,7 +193,7 @@ function directoryNavigation(){
  if(directoryMount()&&directory.user!==auth())$('refreshBusinessesButton')?.click();
  else if(directory.rows.length)directoryDraw();
 }
-window.MattsystemBusinessDirectory={render:directorySync,open:b=>directoryOpen(b,true),error:directoryError};
+window.MattsystemBusinessDirectory={render:directorySync,open:b=>directory.tableMode?false:directoryOpen(b,true),error:directoryError};
 
 async function business(root){
  const dir=await api('directory'),p=box('Ficha integral','Consultá datos vinculados sin entrar al espacio operativo del cliente.');const b=businessSelect(dir.businesses||[]),out=text('div','','msops-stack');let seq=0;

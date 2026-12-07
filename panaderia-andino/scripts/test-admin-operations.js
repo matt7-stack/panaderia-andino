@@ -26,3 +26,14 @@ test('owner business directory retains real filters and actions, honest recorded
  assert(ui.includes("await api('contract_link'"));
  assert(ui.includes('Totales de los registros generales disponibles'));
 });
+
+
+test('business cards retain the original trial, license and classic table profile actions',()=>{
+ assert(ui.includes("['Prueba gratuita','data-activate-business-trial']"));
+ assert(ui.includes("['Actualizar licencia','data-update-business-license']"));
+ assert(ui.includes("'Convertir prueba':'Activar licencia','data-activate-business-license'"));
+ assert(ui.includes('open:b=>directory.tableMode?false:directoryOpen(b,true)'));
+ assert(ui.includes('original.click();return true;'));
+ assert(html.includes('data-activate-business-trial'));
+ assert(html.includes('data-ms-business-profile'));
+});
