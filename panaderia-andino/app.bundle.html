@@ -3899,7 +3899,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 <div class="col-12"><section class="panel p-3"><strong class="d-block mb-2">Resumen de costos</strong><div id="licensePriceSummary" class="small text-muted">Seleccioná un plan para calcular.</div></section></div>
 <div class="col-12 col-md-6"><label class="form-label">Referencia de contrato</label><input class="form-control" id="licenseContract" maxlength="120"></div>
 <div class="col-12 col-md-6"><label class="form-label">Observaciones</label><input class="form-control" id="licenseNotes" maxlength="1000"></div>
-<div class="col-12"><button class="btn btn-bakery" type="submit" id="licenseCreateSubmit">Crear licencia independiente</button></div></div></form></article></article>
+<div class="col-12"><button class="btn btn-bakery" type="submit" id="licenseCreateSubmit">Crear licencia independiente</button></div></div></form></article>
 <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Licencias comerciales registradas</h3><p>Estado, pagos y negocio asociado. Las pruebas se muestran aparte.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshLicenses" type="button">Actualizar</button></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>CÓDIGO</th><th>NEGOCIO</th><th>SISTEMA</th><th>PLAN</th><th>ESTADO</th><th>CREADA</th><th>VENCE</th><th>INICIAL</th><th>MENSUAL</th><th>PAGADO</th><th>ACCIONES</th></tr></thead><tbody id="licensesTableBody"><tr><td colspan="11">Cargando…</td></tr></tbody></table></div></article>
 <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Pruebas gratuitas</h3><p>Accesos temporales sin contrato, sin deuda y sin mensualidad. Convertí una prueba cuando el cliente confirme la compra.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>PLAN DE PRUEBA</th><th>ESTADO</th><th>INICIO</th><th>VENCE</th><th>ACCIONES</th></tr></thead><tbody id="trialAccessTableBody"><tr><td colspan="6">Cargando…</td></tr></tbody></table></div></article></section>
 
@@ -10708,14 +10708,14 @@ html body.platform-admin:not(.admin-support-mode) #accountDetailsDialog .account
 html body.platform-admin:not(.admin-support-mode) #accountDetailsDialog .account-device-current{border-color:var(--ms-ui-accent)!important}
 html body.platform-admin:not(.admin-support-mode) #accountDetailsDialog .account-save{background:#0b9499!important;color:white!important}
 @media(min-width:1400px){
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias.active{display:grid!important;grid-template-columns:minmax(0,1.8fr) minmax(0,1fr);grid-template-rows:auto auto auto auto auto;align-items:start;gap:12px}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias.active>:is(.page-heading,.summary-grid,.ms-admin-ops){grid-column:1/-1;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias.active>.panel:has(#licensePlanSettingsForm){grid-column:1;grid-row:3;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias.active>.panel:has(#licenseCreateForm){grid-column:2;grid-row:3/5;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias.active>.panel:has(#licensesTableBody){grid-column:1;grid-row:4;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias.active>.panel:has(#trialAccessTableBody){grid-column:1/-1;grid-row:5;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias #licensePlanSettingsList>[class*="col-"]{width:100%;max-width:100%}
- html body.platform-admin:not(.admin-support-mode) #page-admin-licencias #licenseCreateForm .license-create-grid>div:not(.col-12){width:50%;max-width:50%}
+
+
+
+
+
+
+
+
  html body.platform-admin:not(.admin-support-mode) #page-admin-notificaciones.active,html body.platform-admin:not(.admin-support-mode) #page-actividad.active{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1.55fr);gap:12px;align-items:start}
  html body.platform-admin:not(.admin-support-mode) :is(#page-admin-notificaciones,#page-actividad).active>:is(.page-heading,.summary-grid,.ms-admin-ops){grid-column:1/-1;margin:0!important}
  html body.platform-admin:not(.admin-support-mode) :is(#page-admin-notificaciones,#page-actividad).active>.panel{margin:0!important}
@@ -10819,14 +10819,14 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-secu
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-security-overview[data-admin-reference] .ms-sec-grid{gap:10px!important}
 html body.platform-admin:not(.admin-support-mode) .page-content #page-guia-uso[data-admin-reference] .page-heading{margin-bottom:14px!important}
 @media(min-width:1200px){
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference].active{display:grid!important;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);grid-template-rows:auto auto auto auto auto;align-items:start;gap:11px!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference].active>:is(.page-heading,.summary-grid,.ms-admin-ops){grid-column:1/-1;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference].active>.panel:has(#licensePlanSettingsForm){grid-column:1;grid-row:3;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference].active>.panel:has(#licenseCreateForm){grid-column:2;grid-row:3/5;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference].active>.panel:has(#licensesTableBody){grid-column:1;grid-row:4;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference].active>.panel:has(#trialAccessTableBody){grid-column:1/-1;grid-row:5;margin:0!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference] #licensePlanSettingsList>[class*="col-"]{width:100%;max-width:100%}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference] #licenseCreateForm .license-create-grid>div:not(.col-12){width:50%;max-width:50%}
+
+
+
+
+
+
+
+
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-commercial[data-admin-reference] #salesPipelineForm{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px!important;margin:0!important;align-items:start}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-commercial[data-admin-reference] #salesPipelineForm>div{width:100%!important;max-width:none!important;margin:0!important;padding:0!important;grid-column:span 1}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-commercial[data-admin-reference] #salesPipelineForm>div:has(#pipelineQuote){grid-column:3/5;grid-row:1/6}
@@ -10951,5 +10951,66 @@ html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-release-badge{bac
 /* END ADMIN_HOME_STYLE */
 </style>
 <script src="/security-overview.js" defer></script>
+
+<style id="ms-license-desktop-layout">
+/* Dedicated owner-only desktop license layout. */
+@media(min-width:992px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active{display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:none;gap:16px!important;align-items:start;width:100%;max-width:none;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0;max-width:100%;margin:0!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.panel{width:100%;min-width:0;max-width:none;padding:18px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .panel-heading{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .panel-heading>div{flex:1 1 260px;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .panel-heading>.btn{flex:0 0 auto;white-space:normal;max-width:100%}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card{min-width:0;min-height:96px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card h2{overflow-wrap:anywhere;line-height:1.2}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePlanSettingsList{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px!important;margin:0!important;align-items:stretch}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePlanSettingsList>div{width:100%!important;max-width:none!important;padding:0!important;margin:0!important;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePlanSettingsList>div:only-child{grid-column:1/-1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .license-plan-card{height:100%;min-width:0;display:flex;flex-direction:column;gap:4px;border-radius:11px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .license-plan-card h4{font-size:17px!important;margin:0 0 10px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .license-plan-card label.form-label{display:block;min-height:0;border:0!important;background:transparent!important;padding:0!important;line-height:1.35;font-size:12px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .license-plan-card label.d-flex{white-space:normal;overflow-wrap:anywhere;align-items:flex-start!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .license-plan-card label.d-flex>span{min-width:0;flex:1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px!important;margin:0!important;align-items:start}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div{width:100%!important;max-width:none!important;min-width:0!important;flex:none!important;padding:0!important;margin:0!important;grid-column:span 1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div.col-12:not(:has(#licenseContract,#licenseNotes,#licenseDurationType,#licenseBusiness,#licenseIncludeConfiguration,#licenseConfigurationTier)){grid-column:1/-1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div[hidden]{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid .form-label{min-height:0!important;display:block;line-height:1.4;font-size:12px!important;margin-bottom:6px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm :is(.form-control,.form-select){min-height:42px!important;width:100%;min-width:0;max-width:100%;font-size:13px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option{height:auto!important;min-height:76px!important;overflow:visible!important;padding:10px!important;align-items:flex-start!important;margin:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option strong{font-size:13px!important;line-height:1.35}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option small{display:block!important;font-size:11px!important;line-height:1.35;margin-top:3px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm #licenseConfigurationPrice{font-size:11px!important;line-height:1.4;overflow-wrap:anywhere;min-height:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseAdditionalModules{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px!important;margin:0!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseAdditionalModules>div{width:100%!important;max-width:none!important;min-width:0;padding:0!important;margin:0!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseAdditionalModules>div:only-child{grid-column:1/-1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseAdditionalModules label{overflow-wrap:anywhere;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseAdditionalModules label>span{min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div{gap:12px;flex-wrap:wrap;align-items:baseline}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div>span{flex:1 1 220px;min-width:0;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div>strong{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateSubmit{width:auto;max-width:100%;min-height:42px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .table-responsive{width:100%!important;max-width:100%!important;min-width:0;overflow-x:auto!important;overscroll-behavior-x:contain}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] table:has(#licensesTableBody){width:100%;min-width:1170px!important;table-layout:auto!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] table:has(#trialAccessTableBody){width:100%;min-width:700px!important;table-layout:auto!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table th,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table td{padding:10px 9px!important;vertical-align:middle;white-space:normal}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table th{font-size:11px!important;white-space:nowrap}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table .license-status{min-width:120px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table code{white-space:normal;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table td:last-child{min-width:160px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .data-table td:last-child .btn{white-space:normal}
+}
+@media(min-width:1200px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePlanSettingsList{grid-template-columns:repeat(3,minmax(0,1fr))}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div:has(#licenseBusiness,#licenseIncludeConfiguration,#licenseConfigurationTier,#licenseContract,#licenseNotes){grid-column:span 2}
+}
+@media(min-width:992px){
+ html[data-mattsystem-theme="dark"] body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] :is(#licenseAdditionalModules label,.license-create-grid section.bg-light){background:var(--ms-adm-surface,#14283a)!important;color:var(--ms-adm-ink,#edf6fd)!important;border-color:var(--ms-adm-line,#304b60)!important}
+}
+</style>
+
 </body>
 </html>

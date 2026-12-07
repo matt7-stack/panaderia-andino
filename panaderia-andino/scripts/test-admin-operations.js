@@ -93,3 +93,22 @@ test('owner administration group starts collapsed and opens on deliberate naviga
  vm.runInContext(expand[1],context);assert.equal(content.hidden,true);assert.equal(toggle.attrs['aria-expanded'],'false');
  assert(source.includes('.admin-nav-group__items[hidden]{display:none!important}'));
 });
+
+test('owner license desktop layout uses full-width sections and leaves commercial fields intact',()=>{
+ const start=html.indexOf('<section class="page-view" id="page-admin-licencias"');
+ const end=html.indexOf('<section class="page-view" id="page-admin-notificaciones"',start);
+ const section=html.slice(start,end);
+ assert.equal((section.match(/<article\b/g)||[]).length,(section.match(/<\/article>/g)||[]).length);
+ const css=html.match(/<style id="ms-license-desktop-layout">([\s\S]*?)<\/style>/)[1];
+ assert(css.includes('@media(min-width:992px)'));
+ assert(css.includes('grid-template-columns:minmax(0,1fr)'));
+ assert(css.includes('grid-row:auto!important'));
+ assert(css.includes('grid-template-columns:repeat(3,minmax(0,1fr))'));
+ assert(css.includes('grid-template-columns:repeat(4,minmax(0,1fr))'));
+ assert(css.includes('height:auto!important;min-height:76px!important;overflow:visible!important'));
+ assert(css.includes('overflow-x:auto!important'));
+ assert(css.includes('div[hidden]{display:none!important}'));
+ assert(css.includes('body.platform-admin:not(.admin-support-mode)'));
+ assert(!/page-admin-licencias[^{}\n]*\{[^{}\n]*grid-row:3\/5/.test(html));
+ for(const id of ['licensePlanSettingsForm','licenseCreateForm','licenseBusiness','licenseSetup','licenseMonthlyInput','licenseIncludeConfiguration','licenseConfigurationTier','licenseAdditionalModules','licensePriceSummary','licensesTableBody','trialAccessTableBody'])assert(section.includes('id="'+id+'"'));
+});
