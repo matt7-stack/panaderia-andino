@@ -52,3 +52,25 @@ test('reference layout is in the shipped HTML and provides real administration n
 
 
 test('admin home is separate, first in owner navigation, has no quick access section and starts on login',()=>{const page=html.match(/<section class="page-view" id="page-admin-inicio"[\s\S]*?<\/section>/)[0];assert(page.includes('msHomeActivity'));assert(page.includes('msHomePublished'));assert(!/Accesos rápidos|ms-ref-access/.test(page));const nav=read('admin-nav.js');assert(nav.indexOf("title: 'Inicio'")<nav.indexOf("title: 'Administración'"));assert(html.includes("const platformAdminPages=['admin-inicio','administracion'"));const initial=html.slice(html.indexOf('const applyInitialRoute = async'),html.indexOf('const applyInitialRoute = async')+3500);assert(initial.includes("selectedPage = 'admin-inicio'"));assert(initial.includes("else pageNavigate('admin-inicio')"));assert(html.includes('body:not(.platform-admin) #page-admin-inicio'));assert(html.includes("window.PanaderiaAuth.api('/api/admin/home')"));const block=api.slice(api.indexOf("if(path==='/api/admin/home')"),api.indexOf("if(path==='/api/admin/overview')"));assert(block.includes('authenticated(req,res,true)'));assert(block.includes("req.method!=='GET'"));assert(!/\b(INSERT INTO|UPDATE\s+app_|DELETE FROM)\b/i.test(block));assert(block.includes('app_business_addons'));assert(block.includes('LIMIT 5'));assert(block.includes('octet_length(bb.payload::text)'));assert(block.includes("status='published'"));});
+
+test('actual initial routing activates Inicio for the owner and keeps the client dashboard',async()=>{
+ const start=html.indexOf('  const applyInitialRoute = async (user) => {');
+ const end=html.indexOf("  window.addEventListener('panaderia:authenticated',()=>{",start);
+ const source=html.slice(start,end);
+ const makeNode=page=>({dataset:{pageLink:page},active:false,attrs:{},classList:{toggle(name,on){this.owner.active=on},add(){}},setAttribute(name,value){this.attrs[name]=value},removeAttribute(name){delete this.attrs[name]}});
+ const home=makeNode('admin-inicio'),admin=makeNode('administracion'),dashboard=makeNode('dashboard'),links=['admin-inicio','administracion','dashboard'].map(makeNode);
+ const nodes=[home,admin,dashboard,...links];for(const node of nodes)node.classList.owner=node;
+ const navigation=[],hashes=[],labels=[];
+ const context=vm.createContext({
+   document:{body:{classList:{add(){}}},querySelectorAll(selector){if(selector==='.page-view')return [home,admin,dashboard];if(selector==='.nav-menu [data-page-link]')return links;throw Error('Unexpected selector '+selector)}},
+   window:{location:{hash:''},history:{replaceState(...args){hashes.push(args[2])}}},
+   $:selector=>selector==='[data-page="admin-inicio"]'?home:null,selectedPage:'dashboard',
+   setText:(id,value)=>labels.push(value),pageNavigate:page=>navigation.push(page),renderAdminPanel(){},startAuthenticatedHydration:async()=>{},ensureBusinessRuntimeVersion:async()=>false,console:{error(...args){throw Error(args.join(' '))},warn(){}}
+ });
+ vm.runInContext(source+';globalThis.initialRoute=applyInitialRoute;',context);
+ await context.initialRoute({isPlatformAdmin:true});
+ assert.equal(home.active,true);assert.equal(admin.active,false);assert.equal(dashboard.active,false);assert.equal(links[0].attrs['aria-current'],'page');
+ assert.equal(context.selectedPage,'admin-inicio');assert.deepEqual(navigation,['admin-inicio']);assert.deepEqual(hashes,['#admin-inicio']);assert.deepEqual(labels,['Inicio']);
+ navigation.length=0;await context.initialRoute({isPlatformAdmin:false});assert.deepEqual(navigation,['dashboard']);
+ assert(!/(?<!\$)\$\([^\n;]*?\)\.forEach\s*\(/g.test(html));
+});

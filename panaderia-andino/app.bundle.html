@@ -8665,8 +8665,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       // vista operativa que el CSS oculta para el administrador de plataforma.
       const adminPage = $('[data-page="admin-inicio"]');
       if (adminPage) {
-        $( '.page-view' ).forEach(view => view.classList.toggle('active', view === adminPage));
-        $('.nav-menu [data-page-link]').forEach(link => {
+        document.querySelectorAll('.page-view').forEach(view => view.classList.toggle('active', view === adminPage));
+        document.querySelectorAll('.nav-menu [data-page-link]').forEach(link => {
           const active = link.dataset.pageLink === 'admin-inicio';
           link.classList.toggle('active', active);
           if (active) link.setAttribute('aria-current', 'page');
