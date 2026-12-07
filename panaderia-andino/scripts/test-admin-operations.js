@@ -83,7 +83,7 @@ test('owner administration group starts collapsed and opens on deliberate naviga
  const groups=vm.runInNewContext(config[1]);
  const group=groups.find(item=>item.title==='Administración');
  assert(group);assert.equal(group.open,false);
- assert.deepEqual(Array.from(group.pages),['administracion','admin-centro','admin-maintenance']);
+ assert.deepEqual(Array.from(group.pages),['administracion','admin-centro']);
  const expand=source.match(/toggle\.addEventListener\('click', \(\) => \{([\s\S]*?)\n    \}\);/);
  assert(expand,'Group toggle exists');
  const content={hidden:!group.open},toggle={attrs:{'aria-expanded':String(group.open)},setAttribute(k,v){this.attrs[k]=v}};
@@ -126,4 +126,17 @@ test('license reference design retains real controls and calculates expiry and f
  const rows=[{id:'1',business_name:'Café',plan:'basic',status:'active',expires_at:'2026-12-14'},{id:'2',status:'active',is_trial:true,expires_at:'2026-12-10'},{id:'3',status:'active',expires_at:'2026-12-15'}];
  assert.equal(f.licenseUiExpiring(rows,'2026-12-07'),1);assert.equal(f.licenseUiFilter(rows,'cafe','active').length,1);assert.equal(f.licenseUiFilter(rows,'','active').length,2);
  assert.equal(f.licenseUiCsvCell('=1+1'),'"\'=1+1"');assert.equal(f.licenseUiCsvCell('A"B'),'"A""B"');
+});
+
+
+test('security center exposes one owner sidebar entry and six internal destinations with a selected tab',()=>{
+ const source=read('admin-nav.js');const groups=vm.runInNewContext(source.match(/const groups = (\[[\s\S]*?\]);/)[1]);
+ const security=groups.find(g=>g.title==='Control y seguridad');assert.equal(security.direct,true);assert.deepEqual(Array.from(security.pages),['seguridad']);
+ const pages=['admin-security-overview','actividad','seguridad','salud-sistema','admin-maintenance','admin-backups'];
+ const sidebar=html.match(/<nav class="nav-menu"[^>]*>[\s\S]*?<\/nav>/)[0];
+ assert(sidebar.includes('data-page-link="seguridad"'));for(const p of pages.filter(p=>p!=='seguridad'))assert(!sidebar.includes('data-page-link="'+p+'"'));
+ for(const p of pages){const i=html.indexOf('id="page-'+p+'" data-page="'+p+'"');assert(i>=0,p);const start=html.indexOf('<nav class="ms-ref-routes ms-ref-security-routes"',i);assert(start>=i&&start-i<4500,p);const end=html.indexOf('</nav>',start);const tabs=html.slice(start,end);for(const dest of pages)assert(tabs.includes('data-admin-go="'+dest+'"'),p+' -> '+dest);assert.equal((tabs.match(/aria-current="page"/g)||[]).length,1);assert(tabs.includes('data-admin-go="'+p+'" aria-current="page"'));}
+ assert(html.includes("securityWorkspace ? 'seguridad' : page"));assert(html.includes("securityWorkspace ? 'Centro de seguridad' : titles[page]"));assert(html.includes("if (page === 'admin-backups') void loadAdminBackups();"));
+ const backup=html.slice(html.indexOf('id="page-admin-backups"'),html.indexOf('id="page-admin-security-overview"'));for(const id of ['adminBackupBusiness','adminBackupButton','refreshAdminBackups','adminBackupList']){assert(backup.includes('id="'+id+'"'));assert.equal(html.split('id="'+id+'"').length,2);}
+ assert(!backup.includes('adminResetSystemButton'));assert(html.includes("currentUser?.isPlatformAdmin!==true&&(page.startsWith('admin-')"));assert(html.includes('body:not(.platform-admin) #page-admin-backups'));
 });
