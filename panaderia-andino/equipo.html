@@ -545,7 +545,7 @@ function moduleRowRequest(section,row,level){
  const form=el('form','stack team-full-request'),action=select(Object.fromEntries(keys.map(([k,v])=>[k,teamRequestLabel(k,v[1],data.member.permissions)]))),description=el('textarea');
  description.required=true;description.maxLength=2000;description.rows=3;
  const send=el('button','primary','Enviar solicitud');send.type='submit';form.append(field('Operación a autorizar',action),field('Motivo y modificación',description),send);
- form.addEventListener('submit',e=>{e.preventDefault();const desc=description.value.trim();if(!desc)return;perform(async()=>{await api('submit',{action:action.value,target:String(target),description:desc});description.value='';info('Solicitud enviada al administrador principal.')},send);});return form;
+ form.addEventListener('submit',e=>{e.preventDefault();const desc=description.value.trim();if(!desc)return;perform(async()=>{const sent=await api('submit',{action:action.value,target:String(target),description:desc});if(sent?.request&&data?.member){data.requests=[sent.request,...(data.requests||[]).filter(r=>r.id!==sent.request.id)];}description.value='';info('Solicitud enviada al administrador principal.')},send);});return form;
 }
 function moduleBusinessCreate(level){
  if(level!=='direct'||data.scopeMode==='assigned')return null;
@@ -684,7 +684,7 @@ function openTeamBusiness(result,row,level){
  body.append(add(el('div','team-business-identity'),add(el('span','team-business-mark'),teamIcon('businesses')),add(el('div'),el('h2','',row.name||'Negocio'),state)));
  const facts=add(el('section','team-business-section'),el('h3','','Información general'),moduleFacts('businesses',result,row));
  body.append(facts);
- const who=accountIdentity(data.member),access=add(el('section','team-business-section'),el('h3','','Permisos de tu cuenta'),el('strong','',who.name+' · '+who.role),el('p','muted',accessLabels[level]),el('p','muted',teamAccessText(level,'businesses')));
+ const who=accountIdentity(data.member),access=add(el('section','team-business-section'),el('h3','','Permisos de tu cuenta'),el('strong','',who.name+' · '+who.role),el('p','muted',accessLabels[level]),el('p','muted',data.scopeMode==='assigned'&&level==='direct'?'Podés cambiar el nombre de los negocios asignados. Las demás operaciones requieren autorización.':teamAccessText(level,'businesses')));
  body.append(access);
  const actionsPanel=add(el('section','team-business-section'),el('h3','','Acciones rápidas')),quick=el('div','team-business-quick');
  for(const key of memberQuickSections(data.member.permissions,data.scopeMode==='assigned',result)){
