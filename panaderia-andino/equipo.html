@@ -135,6 +135,25 @@ body.team-authenticated>footer{margin-left:var(--team-sidebar-width)}
 .ms-module-view-card .field{font-size:12px;margin:0}
 .ms-module-view-card select{width:100%;min-width:0;font-size:13px}
 
+
+.team-full-overview{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px;margin:0 0 14px}
+.team-full-stat{background:var(--paper);border:1px solid var(--line);border-radius:12px;padding:15px;display:grid;gap:5px;min-width:0}
+.team-full-stat small{font-size:11px}.team-full-stat strong{font-size:24px;letter-spacing:-.5px}
+.team-full-filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:9px;align-items:end;margin:12px 0}
+.team-full-filters button{justify-self:start;font-size:12px}
+.team-full-table{width:100%;border:1px solid var(--line);border-radius:10px}
+.team-full-table table{min-width:560px}
+.team-full-table th{background:var(--soft);font-size:10px;text-transform:uppercase;letter-spacing:.035em;white-space:nowrap}
+.team-full-table td{font-size:12px;min-width:100px}
+.team-full-table td:last-child{min-width:95px}.team-full-table td button{min-height:32px;padding:5px 9px;font-size:11px;white-space:nowrap}
+.team-full-detail{margin-top:14px;border:1px solid var(--line);border-radius:12px;padding:15px;background:var(--paper)}
+.team-full-detail h2{margin:0}.team-full-detail h3{margin:15px 0 8px}
+.team-full-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:14px 0}
+.team-full-facts dt{font-size:11px;color:var(--muted)}.team-full-facts dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+.team-full-create{margin-top:12px}.team-full-create>summary{font-size:12px;font-weight:650;cursor:pointer;margin-bottom:10px}
+.team-full-request{max-width:700px}
+@media(max-width:767px){.team-full-overview{grid-template-columns:repeat(2,minmax(0,1fr))}.team-full-stat{padding:12px}.team-full-stat strong{font-size:20px}.team-full-filters{grid-template-columns:1fr}.team-full-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.team-full-detail{padding:11px}}
+
 </style></head>
 <body><header><div class="brand"><span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="" width="33" height="33"></span><div><strong>MATTSYSTEM</strong><small>Equipo de trabajo</small></div></div><div class="header-actions"><button id="navToggle" type="button" aria-controls="nav" aria-expanded="false" hidden>☰ Menú</button><a class="btn" href="/app.bundle.html" id="backApp">Panel principal</a><button type="button" id="logout" hidden>Cerrar sesión</button></div></header>
 <section class="panel" id="teamStartup" role="status" aria-live="polite"><h2>Preparando tu acceso</h2><p class="muted">Estamos cargando el formulario. Si no aparece, recargá la página o solicitá ayuda al administrador.</p><noscript><p class="error">Activá JavaScript en tu navegador para ingresar o activar tu cuenta.</p></noscript></section>
@@ -262,7 +281,7 @@ function renderNav(){
   for(const key of visible){
    const link=button('',()=>{tab=key;closeTeamNav();info('');renderNav();render().catch(e=>info(e.message,true));},'team-side-link'+(key===tab?' active':''));
    const caption=add(el('div','team-side-label'),el('span','',items[key]));
-   if(!owner&&key!=='requests')caption.append(el('small','',accessLabels[permissions[key]]));
+   if(!owner&&key!=='requests')caption.append(el('small','',accessLabels[permissions[key]]+(data.member.moduleViews?.[key]==='full'?' · Completo':'')));
    link.append(teamIcon(key),caption);link.dataset.teamSection=key;
    if(key===tab)link.setAttribute('aria-current','page');
    group.append(link);
@@ -348,6 +367,116 @@ function pendingBusinessForm(){
  form.addEventListener('submit',event=>{event.preventDefault();if(data?.member?.permissions?.businesses!=='direct')return;const values=Object.fromEntries(Object.entries(inputs).map(([key,node])=>[key,node.value.trim()]));if(!values.name){info('Ingresá el nombre del negocio.',true);return;}if(!confirm('¿Crear el negocio con licencia pendiente? No se activará ningún plan de pago.'))return;perform(async()=>{await api('execute',{action:'business.create',target:'',value:JSON.stringify(values),expected:''});await load();info('Negocio creado. Licencia pendiente; acción registrada.')},submit)});
  return p;
 }
+// BEGIN TEAM_FULL_PRESENTATION
+const moduleColumns={
+ businesses:['name','ruc','email','active_users','license_state','active','updated_at'],
+ users:['name','business','role','active'],
+ licenses:['business','plan','status','expires_at','is_trial','contract_reference'],
+ prices:['display_name','monthly_amount','setup_amount','permanent_price'],
+ commercial:['business_name','stage','estimated_value','next_follow_up_at'],
+ support:['business','subject','status','created_at'],
+ technical:['version','title','status','published_at'],
+ quotes:['stage','records_count','estimated_value'],
+ contracts:['title','status','signed_on','revision','created_at'],
+ finance:['period','entry_type','total_amount','records_count'],
+ notifications:['type','records_count','read_count','updated_at'],
+ analytics:['active_businesses','active_licenses','active_users'],
+ backups:['records_count','latest_backup_at','restored_count'],
+ cloud:['captured_at','overall_status'],
+ health:['category','records_count','avg_duration_ms','updated_at'],
+ addons:['title','category','monthly_price','setup_price','active','implemented']
+};
+const moduleFieldNames={ruc:'RUC',email:'Correo',phone:'Teléfono',owner_name:'Responsable',address:'Dirección',active_users:'Usuarios activos',license_state:'Licencia',open_tickets:'Solicitudes abiertas'};
+const moduleStateWords={active:'Activo',pending:'Pendiente',expiring:'Vence en 7 días',inactive:'Desactivado',suspended:'Suspendido',expired:'Vencido',open:'Abierto',in_progress:'En curso',resolved:'Resuelto',closed:'Cerrado',draft:'Borrador',signed:'Firmado',published:'Publicado',archived:'Archivado',new:'Nuevo',contacted:'Contactado',meeting:'Reunión',proposal:'Propuesta',negotiation:'Negociación',won:'Ganado',lost:'Perdido',basic:'Básico',professional:'Profesional',enterprise:'Empresarial',admin:'Administrador',supervisor:'Supervisor',employee:'Empleado'};
+const stateText=v=>Object.hasOwn(moduleStateWords,String(v))?moduleStateWords[String(v)]:String(v??'—');
+const rowStatus=row=>typeof row.active==='boolean'?(row.active?'active':'inactive'):String(row.status??row.stage??row.overall_status??'');
+const normalizeTeamValue=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+function moduleVisibleColumns(section,result){
+ return (moduleColumns[section]||[]).filter(key=>section!=='businesses'||key!=='active_users'&&key!=='license_state'||key==='active_users'&&result.usersVisible===true||key==='license_state'&&result.licenseVisible===true);
+}
+function moduleFilteredRows(rows,query,status,license){
+ const q=normalizeTeamValue(query).trim();
+ return rows.filter(row=>(!q||Object.entries(row).some(([k,v])=>!['id','module_key','plan_key'].includes(k)&&normalizeTeamValue(v).includes(q)))&&(status==='all'||rowStatus(row)===status)&&(license==='all'||String(row.license_state??'pending')===license));
+}
+// END TEAM_FULL_PRESENTATION
+function moduleDisplay(key,value){
+ if(value==null)return '—';
+ if(key==='active')return value?'Activo':'Desactivado';
+ if(['status','stage','license_state','overall_status','role','plan'].includes(key))return stateText(value);
+ return renderValue(key,value);
+}
+function moduleStat(label,value){return add(el('article','team-full-stat'),el('small','muted',label),el('strong','',value));}
+function moduleFacts(section,result,row){
+ const d=el('dl','team-full-facts');
+ const extra=section==='businesses'?['owner_name','phone','address','created_at','open_tickets']:[];
+ for(const key of [...new Set([...moduleVisibleColumns(section,result),...extra,...Object.keys(row)])]){
+  if(['id','module_key','plan_key'].includes(key)||!Object.hasOwn(row,key))continue;
+  if(section==='businesses'&&((key==='license_state'&&!result.licenseVisible)||(key==='active_users'&&!result.usersVisible)||(key==='open_tickets'&&!result.supportVisible)))continue;
+  d.append(add(el('div'),el('dt','',moduleFieldNames[key]||labels[key]||key.replaceAll('_',' ')),el('dd','',moduleDisplay(key,row[key]))));
+ }
+ return d;
+}
+function moduleRowRequest(section,row,level){
+ if(!['request','direct'].includes(level))return null;
+ const allowedActions={businesses:['business.update','business.deactivate','business.delete'],users:['user.update'],licenses:['license.change'],prices:['price.change'],commercial:['commercial.estimate'],support:['support.reply'],technical:['release.propose','release.publish'],contracts:['contract.title'],addons:['addon.change','addon.description']};
+ const keys=teamRequestActions(data.member.permissions).filter(([key,value])=>value[0]===section&&(allowedActions[section]||[]).includes(key));
+ const target=section==='prices'?row.plan_key:section==='addons'?row.module_key:row.id;
+ if(!target||!keys.length)return null;
+ const form=el('form','stack team-full-request'),action=select(Object.fromEntries(keys.map(([k,v])=>[k,teamRequestLabel(k,v[1],data.member.permissions)]))),description=el('textarea');
+ description.required=true;description.maxLength=2000;description.rows=3;
+ const send=el('button','primary','Enviar solicitud');send.type='submit';form.append(field('Operación a autorizar',action),field('Motivo y modificación',description),send);
+ form.addEventListener('submit',e=>{e.preventDefault();const desc=description.value.trim();if(!desc)return;perform(async()=>{await api('submit',{action:action.value,target:String(target),description:desc});description.value='';info('Solicitud enviada al administrador principal.')},send);});return form;
+}
+function moduleBusinessCreate(level){
+ if(level!=='direct'||data.scopeMode==='assigned')return null;
+ const p=panel('Asistente de creación de negocios','Alta comercial · Registrá un negocio con licencia pendiente. Activar una licencia, contratar módulos o iniciar una prueba requiere la intervención del administrador.');
+ const open=button('Crear negocio',()=>{details.open=!details.open;if(details.open)details.querySelector('input')?.focus()},'primary'),details=el('details','team-full-create');
+ details.append(el('summary','','Licencia pendiente · formulario de alta'),pendingBusinessForm());
+ p.append(open,details);return p;
+}
+function renderFullModule(content,section,result,level){
+ const rows=Array.isArray(result.rows)?result.rows:[],columns=moduleVisibleColumns(section,result);
+ const overview=el('div','team-full-overview');
+ overview.append(moduleStat('Registros disponibles',rows.length));
+ if(section==='businesses'){
+  overview.append(moduleStat('Negocios activos',rows.filter(x=>x.active===true).length),moduleStat('Desactivados',rows.filter(x=>x.active===false).length));
+  if(result.licenseVisible)overview.append(moduleStat('Licencias por revisar',rows.filter(x=>x.active&&['pending','expiring'].includes(x.license_state??'pending')).length));
+  if(result.supportVisible)overview.append(moduleStat('Solicitudes abiertas',rows.reduce((sum,x)=>sum+Number(x.open_tickets||0),0)));
+  const create=moduleBusinessCreate(level);if(create)content.append(create);
+ }else{
+  const states=Object.entries(rows.reduce((m,row)=>{const st=rowStatus(row);if(st)m[st]=(m[st]||0)+1;return m},Object.create(null))).sort((a,b)=>b[1]-a[1]).slice(0,4);
+  for(const [status,n] of states)overview.append(moduleStat(stateText(status),n));
+ }
+ content.append(overview);
+ const p=panel(section==='businesses'?'Negocios registrados':sections[section]+' · Gestión','Vista administrativa adaptada a tus permisos. Los registros, estadísticas y filtros corresponden exclusivamente a los datos disponibles para tu cuenta.');
+ const filters=el('div','team-full-filters'),search=el('input'),state=select({all:'Todos los estados',...Object.fromEntries([...new Set(rows.map(rowStatus).filter(Boolean))].map(v=>[v,stateText(v)]))},'all');
+ search.type='search';search.placeholder=section==='businesses'?'Buscar nombre, RUC o correo':'Buscar registros';search.maxLength=120;search.setAttribute('aria-label','Buscar registros');
+ filters.append(field('Buscar',search),field('Estado',state));
+ const license=section==='businesses'&&result.licenseVisible?select({all:'Todas las licencias',active:'Vigentes',pending:'Pendientes',expiring:'Vencen en 7 días'},'all'):null;
+ if(license)filters.append(field('Licencia',license));
+ filters.append(button('Limpiar filtros',()=>{search.value='';state.value='all';if(license)license.value='all';draw()}));
+ const count=el('p','team-data-summary'),tablewrap=el('div','tablewrap team-full-table'),table=el('table'),head=el('thead'),header=el('tr'),body=el('tbody'),details=el('div','team-full-detail');details.hidden=true;details.setAttribute('aria-live','polite');
+ for(const key of columns)header.append(el('th','',moduleFieldNames[key]||labels[key]||key.replaceAll('_',' ')));
+ header.append(el('th','','Acciones'));head.append(header);table.append(head,body);tablewrap.append(table);
+ function openRow(row){
+  details.replaceChildren();details.hidden=false;
+  const title=row.name||row.business||row.business_name||row.title||row.subject||row.display_name||sections[section];
+  const header=add(el('div','row'),el('h2','',title),button('Cerrar ficha',()=>{details.hidden=true;details.replaceChildren()}));
+  details.append(header,moduleFacts(section,result,row));
+  if(level==='direct'){const editor=directEditor(section,row);if(editor)details.append(el('h3','','Operaciones directas autorizadas'),editor);}
+  const request=moduleRowRequest(section,row,level);if(request)details.append(el('h3','','Solicitar autorización'),request);
+  if(!request&&level!=='direct')details.append(el('p','muted',level==='read'?'Solo lectura.':'Consultá las solicitudes especiales en Mi trabajo.'));
+  details.scrollIntoView({block:'nearest',behavior:'auto'});
+ }
+ function draw(){
+  const filtered=moduleFilteredRows(rows,search.value,state.value||'all',license?.value||'all');count.textContent=filtered.length+' de '+rows.length+' registros disponibles';body.replaceChildren();details.hidden=true;details.replaceChildren();
+  for(const row of filtered){const tr=el('tr');for(const key of columns){const value=key==='license_state'&&result.licenseVisible?(row[key]??'pending'):row[key];tr.append(el('td','',moduleDisplay(key,value)));}tr.append(add(el('td'),button('Ver ficha',()=>openRow(row))));body.append(tr);}
+  if(!filtered.length){const td=el('td','muted','No hay registros para estos filtros.');td.colSpan=columns.length+1;body.append(add(el('tr'),td));}
+ }
+ search.addEventListener('input',draw);state.addEventListener('change',draw);license?.addEventListener('change',draw);
+ p.append(filters,count,tablewrap,details);content.append(p);draw();
+}
+
 async function render(){
  const seq=++navSequence,content=$('content');content.replaceChildren();
  $('title').textContent=owner?({members:'Equipo de trabajo',requests:'Autorizaciones',history:'Historial de acciones'}[tab]||'Equipo de trabajo'):tab==='requests'?'Mis tareas y solicitudes':sections[tab]||'Consultas';
@@ -361,8 +490,10 @@ async function render(){
   const result=await api('read',{section});if(seq!==navSequence)return;content.replaceChildren();
   const direct=level==='direct';
   const access=el('p','team-access-note',data.scopeMode==='assigned'&&section==='businesses'&&direct?'Cambios directos: editar el nombre de los negocios asignados. Las demás operaciones requieren autorización.':teamAccessText(level,section));content.append(access);
-  if(direct&&section==='businesses'&&data.scopeMode!=='assigned')content.append(pendingBusinessForm());
+  const full=data.member.moduleViews?.[section]==='full'&&section!=='ai'&&(section!=='businesses'||result.view==='full');
+  if(!full&&direct&&section==='businesses'&&data.scopeMode!=='assigned')content.append(pendingBusinessForm());
   if(level==='request'||direct){const special=button(level==='request'?'Solicitar cambio':'Ver solicitudes especiales',()=>{tab='requests';renderNav();render().catch(e=>info(e.message,true));});access.append(document.createElement('br'),special);}
+  if(full){renderFullModule(content,section,result,level);return;}
   const p=panel(sections[section]+' · Registros');const rows=Array.isArray(result.rows)?result.rows:[];
   p.append(el('p','team-data-summary',rows.length+' registros disponibles'));
   if(!rows.length)p.append(el('p','muted','Todavía no hay registros disponibles.'));
