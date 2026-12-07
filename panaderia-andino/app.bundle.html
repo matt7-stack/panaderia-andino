@@ -9887,6 +9887,11 @@ body:not(.platform-admin) #page-admin-equipo{display:none!important}
 .ms-module-view-card .field{font-size:12px;margin:0}
 .ms-module-view-card select{width:100%;min-width:0;font-size:13px}
 </style>
+<style id="ms-team-permission-responsive">
+#msTeamNative .ms-module-view-card{min-width:0;overflow-wrap:anywhere}
+#msTeamNative .ms-module-view-card select{max-width:100%;min-height:44px}
+@media(max-width:767.98px){#msTeamNative .ms-module-view-grid{grid-template-columns:minmax(0,1fr)!important}#msTeamNative .ms-module-view-card select{font-size:16px!important;min-height:44px}#msTeamNative .ms-module-view-card .field{min-width:0}}
+</style>
 <script id="ms-platform-team-native">
 (()=>{'use strict';
 const $=id=>document.getElementById('msTeam-'+id);
@@ -9924,7 +9929,7 @@ for(const [key,label] of Object.entries(sections)){
  const choice=select({none:'Sin acceso',read:'Solo lectura',request:'Con autorización',...(!limitedSections.has(key)?{direct:'Acceso completo'}:{})},current[key]||'none');
  inputs[key]=choice;const cell=el('div','ms-module-view-card');cell.append(el('strong','',label),field('Nivel de acceso',choice));
  if(key!=='ai'){
-  const view=select({simple:'Vista simplificada',full:'Módulo completo (vista administrativa)'},member?.moduleViews?.[key]==='full'?'full':'simple');views[key]=view;
+  const view=select({simple:'Vista simplificada',full:'Módulo completo'},member?.moduleViews?.[key]==='full'?'full':'simple');views[key]=view;
   const refreshView=()=>{view.disabled=choice.value==='none';if(view.disabled)view.value='simple';};choice.addEventListener('change',refreshView);refreshView();cell.append(field('Presentación del módulo',view));
  }
  grid.append(cell);

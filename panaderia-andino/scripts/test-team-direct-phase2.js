@@ -40,3 +40,20 @@ test('team sidebar renders only authorized sections, respects assigned scope and
  assert(source.includes("teamMobile.addEventListener('change'"));
  new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
 });
+
+test('team responsive records preserve labelled columns and touch-friendly actions without changing permissions',()=>{
+ const bundle=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+ assert(source.includes("td.dataset.field=key;td.dataset.label="));
+ assert(source.includes("action.dataset.field='actions'"));
+ assert(source.includes("th.scope='col'"));
+ assert(source.includes('content:attr(data-label)'));
+ assert(source.includes('.team-full-table table{display:block;width:100%;min-width:0}'));
+ assert(source.includes('body.team-authenticated>header #logout,body.team-authenticated>header #backApp{display:none!important}'));
+ assert(source.includes('#nav .team-side-exit{min-height:44px}'));
+ assert(source.includes('#workspace input,#workspace select,#workspace textarea,#login input,#login select{min-height:44px;font-size:16px}'));
+ assert(source.includes("full:'Módulo completo'"));
+ assert(bundle.includes("full:'Módulo completo'"));
+ assert(bundle.includes('ms-team-permission-responsive'));
+ assert(!source.includes("full:'Módulo completo (vista administrativa)'"));
+ new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
+});
