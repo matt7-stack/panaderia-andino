@@ -7,7 +7,7 @@
   const groups = [
     { title: 'Inicio', icon: 'bi-house-door', pages: ['admin-inicio'], direct: true },
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
-    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro','admin-maintenance'], open: false },
+    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro'], open: false },
     { title: 'Negocios', icon: 'bi-shop-window', pages: ['admin-panaderias'], direct: true },
     { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], open: false },
@@ -15,7 +15,7 @@
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
     { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
-    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['actividad','seguridad','admin-security-overview','salud-sistema'], open: false },
+    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['seguridad'], direct: true },
     { title: 'Soporte y comunicación', icon: 'bi-headset', pages: ['admin-notificaciones','admin-support'], open: false },
     { title: 'Preferencias y ayuda', icon: 'bi-sliders', pages: ['configuracion','guia-uso','contacto-soporte','novedades','admin-version-published'], open: false }
   ];
