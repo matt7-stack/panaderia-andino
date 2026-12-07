@@ -57,3 +57,25 @@ test('team responsive records preserve labelled columns and touch-friendly actio
  assert(!source.includes("full:'Módulo completo (vista administrativa)'"));
  new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
 });
+
+test('business profile and personal account are scoped, responsive and independent of owner access',()=>{
+ const sidebar=source.match(/\/\/ BEGIN TEAM_SIDEBAR\n([\s\S]*?)\/\/ END TEAM_SIDEBAR/)[1];
+ const personal=source.match(/\/\/ BEGIN TEAM_PERSONAL_ACCOUNT\n([\s\S]*?)\/\/ END TEAM_PERSONAL_ACCOUNT/)[1];
+ const context=vm.createContext({});
+ vm.runInContext('const sections='+sections+';const actions='+actions+';const roleNames={administrator:"Administrador secundario"};'+presentation+';'+sidebar+';'+personal+';globalThis.profile={accountIdentity,memberQuickSections};',context);
+ const {accountIdentity,memberQuickSections}=context.profile;
+ assert.equal(accountIdentity({name:'Integrante Demo',role:'administrator'}).initials,'ID');
+ const flags={usersVisible:true,licenseVisible:true,supportVisible:true};
+ assert.deepEqual(Array.from(memberQuickSections({businesses:'direct',users:'read',licenses:'none'},false,flags)),['users']);
+ assert.deepEqual(Array.from(memberQuickSections({businesses:'read',licenses:'read'},true,{licenseVisible:false})),[]);
+ assert.deepEqual(Array.from(memberQuickSections({},false,flags)),[]);
+ assert(source.includes('if(owner||!data?.member)return;'));
+ assert(source.includes("data.member.permissions.businesses!==level"));
+ assert(source.includes("if(section==='businesses'){openTeamBusiness(result,row,level);return;}"));
+ assert(source.includes("const request=moduleRowRequest('businesses',row,level)"));
+ assert(source.includes('id="teamAccountToggle"'));
+ assert(source.includes('aria-labelledby="teamBusinessTitle"'));
+ assert(source.includes('teamAccountControl:not([hidden])~#logout'));
+ assert(!source.includes('/api/auth/change-password'));
+ new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
+});

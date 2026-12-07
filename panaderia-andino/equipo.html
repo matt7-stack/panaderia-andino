@@ -206,11 +206,78 @@ body.team-authenticated>footer{margin-left:var(--team-sidebar-width)}
  .team-full-table tbody tr{padding:10px;gap:8px}
 }
 
+
+/* Secondary administrator: personal account and authorized business profile. */
+#teamAccountControl{position:relative;flex:0 0 auto;min-width:0;max-width:100%;padding:0}
+#teamAccountToggle{display:flex;align-items:center;gap:7px;min-height:44px;padding:5px 9px;font-size:12px;white-space:nowrap}
+.team-account-avatar{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:10px;background:#255363;color:white;font-size:12px;font-weight:800;letter-spacing:0}
+#teamAccountToggle .team-account-chevron{font-size:10px;color:var(--muted)}
+#teamAccountMenu{position:absolute;right:0;top:calc(100% + 9px);width:min(274px,calc(100vw - 24px));max-height:calc(100dvh - 80px);overflow:auto;background:var(--paper);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 38px #07132140;padding:9px;z-index:30;white-space:normal}
+.team-account-person{display:flex;gap:9px;align-items:center;padding:10px 7px;border-bottom:1px solid var(--line);min-width:0;margin-bottom:5px}
+.team-account-person div{min-width:0;overflow-wrap:anywhere}.team-account-person strong{display:block;letter-spacing:0;font-size:13px}.team-account-person small{font-size:11px;white-space:normal}
+#teamAccountMenu>button{display:flex;justify-content:flex-start;width:100%;min-height:44px;border:0;background:transparent;font-size:13px;padding:8px 9px;text-align:left;white-space:normal}
+#teamAccountMenu>button:hover{background:var(--soft)}
+#teamAccountMenu>button.danger{border-top:1px solid var(--line);border-radius:0;color:var(--danger)}
+body.team-authenticated #teamAccountControl:not([hidden])~#logout{display:none!important}
+.team-overlay{color:var(--ink);background:var(--paper);border:1px solid var(--line);padding:0;box-shadow:0 20px 65px #07132155;box-sizing:border-box;overflow:hidden}
+.team-overlay::backdrop{background:#07132185}
+#teamAccountDialog{width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);margin:auto;border-radius:15px}
+.team-overlay-head{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--paper)}
+.team-overlay-head h2{font-size:16px;margin:0;overflow-wrap:anywhere}
+.team-overlay-close{width:40px;min-width:40px;min-height:40px;padding:0;font-size:23px;line-height:1}
+.team-overlay-body{padding:16px;overflow-y:auto;overscroll-behavior:contain;min-height:0;min-width:0;overflow-wrap:anywhere}
+#teamAccountDialog .team-overlay-body{max-height:calc(100dvh - 100px)}
+#teamAccountBody .team-account-person{margin:0 0 12px;padding:0 0 12px}
+#teamAccountBody .team-account-person .team-account-avatar{width:46px;height:46px;flex-basis:46px;font-size:16px}
+.team-account-facts{display:grid;gap:9px;margin:0 0 14px}
+.team-account-facts div{border-bottom:1px solid var(--line);padding:0 0 8px;min-width:0}
+.team-account-facts dt{font-size:11px;color:var(--muted)}.team-account-facts dd{margin:3px 0 0;font-weight:600;overflow-wrap:anywhere}
+.team-account-permissions{display:grid;gap:6px;margin-top:8px}
+.team-account-permissions .row{border-bottom:1px solid var(--line);padding:7px 0;font-size:12px}
+.team-account-permissions .pill{white-space:normal}
+#teamBusinessDialog{position:fixed;inset:0 0 0 auto;margin:0;width:min(440px,calc(100vw - 24px));max-width:100%;height:100dvh;max-height:100dvh;border-radius:16px 0 0 16px}
+#teamBusinessDialog[open]{display:flex;flex-direction:column}
+#teamBusinessDialog .team-overlay-body{flex:1;overflow:auto;padding-bottom:max(18px,env(safe-area-inset-bottom))}
+.team-business-identity{display:flex;align-items:flex-start;gap:11px;margin:0 0 14px}
+.team-business-identity .team-business-mark{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;background:var(--soft);border-radius:12px}
+.team-business-mark .team-side-icon{width:23px;height:23px;color:var(--primary)}
+.team-business-identity h2{margin:0 0 5px;font-size:19px;line-height:1.25}
+.team-business-state{display:inline-flex;padding:3px 9px;font-size:11px;font-weight:650;border-radius:7px;background:var(--soft)}
+.team-business-state[data-active="true"]{color:var(--primary)}
+.team-business-section{border-top:1px solid var(--line);padding:14px 0 0;margin-top:14px}
+.team-business-section>h3{font-size:14px;margin:0 0 10px}
+.team-business-section .team-full-facts{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0}
+.team-business-section .team-full-facts>div{min-width:0}
+.team-business-quick{display:grid;gap:7px}
+.team-business-quick button{min-height:44px;width:100%;justify-content:flex-start;white-space:normal;text-align:left}
+.team-business-section .team-full-request{margin:10px 0 0}
+#teamBusinessStatus{margin:0 0 10px;overflow-wrap:anywhere}
+html[data-team-theme="light"]{color-scheme:light;--bg:#F8FAFC;--paper:#FFFFFF;--ink:#0F172A;--muted:#475569;--line:#E2E8F0;--primary:#0F766E;--soft:#F1F5F9;--danger:#991B1B;--field:#718096;--primary-ink:#FFFFFF}
+html[data-team-theme="dark"]{color-scheme:dark;--bg:#0B1220;--paper:#172438;--ink:#F1F5F9;--muted:#CBD5E1;--line:#334155;--primary:#2DD4BF;--soft:#1E293B;--danger:#FECACA;--field:#64748B;--primary-ink:#0B1220}
+@media(max-width:767.98px){
+ #teamAccountToggle{padding:5px 6px;min-height:44px;gap:5px}
+ #teamAccountToggle .team-account-avatar{width:28px;height:28px;flex-basis:28px}
+ #teamAccountToggle .team-account-chevron{display:none}
+ #teamAccountMenu{width:min(278px,calc(100vw - 24px))}
+ #teamBusinessDialog{inset:auto 0 0;margin:0;width:100%;max-width:100%;height:calc(100dvh - 20px);max-height:calc(100dvh - 20px);border-radius:16px 16px 0 0}
+ .team-overlay-head{padding:10px 12px}.team-overlay-body{padding:12px}
+ .team-overlay-close,.team-overlay button{min-height:44px}
+ .team-overlay input,.team-overlay select,.team-overlay textarea{font-size:16px;min-height:44px}
+ .team-business-section .team-full-facts{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:360px){
+ #teamAccountToggle .team-account-label{display:none}
+ #teamAccountToggle{min-width:44px;justify-content:center}
+ .team-business-section .team-full-facts{grid-template-columns:minmax(0,1fr)}
+}
+
 </style></head>
-<body><header><div class="brand"><span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="" width="33" height="33"></span><div><strong>MATTSYSTEM</strong><small>Equipo de trabajo</small></div></div><div class="header-actions"><button id="navToggle" type="button" aria-controls="nav" aria-expanded="false" hidden>☰ Menú</button><a class="btn" href="/app.bundle.html" id="backApp">Panel principal</a><button type="button" id="logout" hidden>Cerrar sesión</button></div></header>
+<body><header><div class="brand"><span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="" width="33" height="33"></span><div><strong>MATTSYSTEM</strong><small>Equipo de trabajo</small></div></div><div class="header-actions"><button id="navToggle" type="button" aria-controls="nav" aria-expanded="false" hidden>☰ Menú</button><a class="btn" href="/app.bundle.html" id="backApp">Panel principal</a><div id="teamAccountControl" hidden><button id="teamAccountToggle" type="button" aria-label="Mi cuenta" aria-controls="teamAccountMenu" aria-expanded="false"><span id="teamAccountAvatar" class="team-account-avatar" aria-hidden="true">M</span><span class="team-account-label">Mi cuenta</span><span class="team-account-chevron" aria-hidden="true">▾</span></button><div id="teamAccountMenu" hidden><div class="team-account-person"><span id="teamMenuAvatar" class="team-account-avatar" aria-hidden="true">M</span><div><strong id="teamMenuName"></strong><small id="teamMenuRole"></small></div></div><button id="teamOpenProfile" type="button">Mi perfil</button><button id="teamOpenPermissions" type="button">Mis permisos</button><button id="teamOpenPreferences" type="button">Apariencia y preferencias</button><button id="teamOpenSecurity" type="button">Seguridad de mi cuenta</button><button id="teamAccountLogout" type="button" class="danger">Cerrar sesión</button></div></div><button type="button" id="logout" hidden>Cerrar sesión</button></div></header>
 <section class="panel" id="teamStartup" role="status" aria-live="polite"><h2>Preparando tu acceso</h2><p class="muted">Estamos cargando el formulario. Si no aparece, recargá la página o solicitá ayuda al administrador.</p><noscript><p class="error">Activá JavaScript en tu navegador para ingresar o activar tu cuenta.</p></noscript></section>
 <section class="panel" id="login" hidden><h1 id="loginTitle">Acceso del equipo</h1><p class="muted" id="loginHint">Ingresá con tu cuenta de integrante.</p><form class="stack" id="loginForm"><label class="field" id="emailField">Correo electrónico<input type="email" name="email" autocomplete="username" maxlength="254" required></label><label class="field"><span id="teamPasswordLabel">Contraseña</span><input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="200" required></label><label class="field" id="teamConfirmField" hidden>Confirmá tu contraseña<input type="password" name="confirmPassword" autocomplete="new-password" minlength="12" maxlength="200"></label><button class="primary" id="loginSubmit">Ingresar</button><p id="loginError" role="alert" class="error"></p><a id="teamInviteLogin" href="/equipo.html" hidden>Ya tengo una cuenta · Ingresar</a></form></section>
 <button id="teamNavBackdrop" type="button" aria-label="Cerrar menú lateral" tabindex="-1" hidden></button><main id="workspace" hidden><aside id="nav" aria-label="Menú del equipo"></aside><section id="teamMain"><div class="team-toolbar"><div><h1 id="title">Equipo de trabajo</h1><p id="subtitle" class="muted"></p><div id="teamAccess"></div></div><button type="button" id="refresh">↻ Actualizar</button></div><div id="status" role="status" hidden class="notice"></div><div id="linkPanel" class="panel" hidden><h2>Invitación privada</h2><p class="muted">El enlace nuevo vence en 24 horas y se puede usar una sola vez. Compartilo únicamente con la persona invitada.</p><input id="invitationLink" readonly aria-label="Enlace privado"><div class="row" style="margin-top:10px"><button id="copyLink" type="button">Copiar enlace</button><button id="closeLink" type="button">Ocultar</button></div></div><div id="content"></div></section></main>
+<dialog id="teamAccountDialog" class="team-overlay" aria-labelledby="teamAccountTitle"><div class="team-overlay-head"><h2 id="teamAccountTitle">Mi cuenta</h2><button id="teamAccountClose" class="team-overlay-close" type="button" aria-label="Cerrar mi cuenta">×</button></div><div id="teamAccountBody" class="team-overlay-body"></div></dialog>
+<dialog id="teamBusinessDialog" class="team-overlay" aria-labelledby="teamBusinessTitle"><div class="team-overlay-head"><h2 id="teamBusinessTitle">Ficha del negocio</h2><button id="teamBusinessClose" class="team-overlay-close" type="button" aria-label="Cerrar ficha del negocio">×</button></div><div class="team-overlay-body"><p id="teamBusinessStatus" class="notice" role="status" hidden></p><div id="teamBusinessBody"></div></div></dialog>
 <footer>© 2026 MATTSYSTEM</footer>
 <script>
 (()=>{'use strict';
@@ -229,7 +296,7 @@ const add=(p,...children)=>{for(const child of children)p.append(child);return p
 const button=(txt,fn,cls='')=>{const b=el('button',cls,txt);b.type='button';b.addEventListener('click',fn);return b};
 const panel=(title,copy)=>{const p=el('section','panel');add(p,el('h2','',title));if(copy)add(p,el('p','muted',copy));return p};
 const date=v=>v?new Date(v).toLocaleString('es-PY',{dateStyle:'short',timeStyle:'short'}):'—';
-const info=(message,error=false)=>{$('status').textContent=message;$('status').classList.toggle('error',error);$('status').hidden=!message;};
+const info=(message,error=false)=>{const node=$('teamBusinessDialog').open?$('teamBusinessStatus'):$('status');node.textContent=message;node.classList.toggle('error',error);node.hidden=!message;};
 const api=async(command,params={})=>{const response=await fetch('/api/platform-team/'+(owner?'owner':'member'),{method:command==='list'?'GET':'POST',credentials:'same-origin',cache:'no-store',...(command==='list'?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify({command,...params})})});const json=await response.json().catch(()=>({}));if(!response.ok){const err=new Error(json.error||'No se pudo conectar con el sistema.');err.status=response.status;err.code=json.code;throw err}return json};
 const field=(label,input)=>add(el('label','field'),document.createTextNode(label),input);
 const select=(choices,value)=>{const node=el('select');for(const [key,name] of Object.entries(choices)){const o=el('option','',name);o.value=key;node.append(o)}node.value=value in choices?value:Object.keys(choices)[0];return node};
@@ -237,8 +304,8 @@ const clearInvitation=()=>{$('linkPanel').hidden=true;$('invitationLink').value=
 function revealInvite(path){if(typeof path!=='string'||!/^\/equipo\.html#invite=[A-Za-z0-9_-]{43}$/.test(path))return;$('invitationLink').value=location.origin+path;$('linkPanel').hidden=false}
 $('copyLink').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('invitationLink').value);info('Enlace copiado.')}catch(_){$('invitationLink').select();info('Copiá el enlace seleccionado.')}});
 $('closeLink').addEventListener('click',clearInvitation);
-function showLogin(){closeTeamNav(false);navSequence++;$('nav').replaceChildren();$('content').replaceChildren();document.body.classList.remove('team-authenticated');data=null;tab=owner?'members':null;$('navToggle').hidden=true;$('backApp').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('teamStartup').hidden=true;$('emailField').hidden=invitationMode;$('loginForm').elements.email.required=!invitationMode;$('loginForm').elements.password.autocomplete=invitationMode?'new-password':'current-password';$('teamConfirmField').hidden=!invitationMode;$('loginForm').elements.confirmPassword.required=invitationMode;$('teamPasswordLabel').textContent=invitationMode?'Creá tu contraseña':'Contraseña';$('teamInviteLogin').hidden=!invitationMode;$('loginTitle').textContent=invitationMode?'Activá tu cuenta':'Acceso del equipo';$('loginHint').textContent=invitationMode?'Elegí y confirmá una contraseña segura de al menos 12 caracteres. El enlace es privado y de un solo uso.':'Ingresá con tu cuenta de integrante.';$('loginSubmit').textContent=invitationMode?'Activar cuenta':'Ingresar';$('loginSubmit').disabled=invalidInvite;$('loginError').textContent=invalidInvite?'El enlace está incompleto o no es válido. Solicitá una nueva invitación al administrador.':''}
-function showWorkspace(){document.body.classList.add('team-authenticated');$('teamStartup').hidden=true;$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=owner;$('navToggle').hidden=false;$('backApp').hidden=!owner;$('subtitle').textContent=owner?'Administrador principal · control de integrantes y solicitudes':data.member.name+' · '+(roleNames[data.member.role]||'Integrante');renderNav()}
+function showLogin(){closeTeamNav(false);closeTeamAccountMenu(false);closeTeamBusiness();closeTeamAccountDialog();$('teamAccountControl').hidden=true;$('teamMenuName').textContent='';$('teamMenuRole').textContent='';$('teamAccountAvatar').textContent='M';$('teamMenuAvatar').textContent='M';navSequence++;$('nav').replaceChildren();$('content').replaceChildren();document.body.classList.remove('team-authenticated');data=null;tab=owner?'members':null;$('navToggle').hidden=true;$('backApp').hidden=false;$('workspace').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('teamStartup').hidden=true;$('emailField').hidden=invitationMode;$('loginForm').elements.email.required=!invitationMode;$('loginForm').elements.password.autocomplete=invitationMode?'new-password':'current-password';$('teamConfirmField').hidden=!invitationMode;$('loginForm').elements.confirmPassword.required=invitationMode;$('teamPasswordLabel').textContent=invitationMode?'Creá tu contraseña':'Contraseña';$('teamInviteLogin').hidden=!invitationMode;$('loginTitle').textContent=invitationMode?'Activá tu cuenta':'Acceso del equipo';$('loginHint').textContent=invitationMode?'Elegí y confirmá una contraseña segura de al menos 12 caracteres. El enlace es privado y de un solo uso.':'Ingresá con tu cuenta de integrante.';$('loginSubmit').textContent=invitationMode?'Activar cuenta':'Ingresar';$('loginSubmit').disabled=invalidInvite;$('loginError').textContent=invalidInvite?'El enlace está incompleto o no es válido. Solicitá una nueva invitación al administrador.':''}
+function showWorkspace(){document.body.classList.add('team-authenticated');$('teamStartup').hidden=true;$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=owner;$('navToggle').hidden=false;$('backApp').hidden=!owner;$('subtitle').textContent=owner?'Administrador principal · control de integrantes y solicitudes':data.member.name+' · '+(roleNames[data.member.role]||'Integrante');renderNav();refreshTeamAccount()}
 async function load(){data=await api('list');if(!owner&&!data.member)throw Error('Sesión no válida.');showWorkspace();await render()}
 async function perform(fn,source){if(busy)return;busy=true;if(source)source.disabled=true;info('');try{await fn()}catch(e){info(e.message,true);if(e.status===401&&!owner)showLogin()}finally{busy=false;if(source)source.disabled=false}}
 // BEGIN TEAM_ACCESS_PRESENTATION
@@ -301,6 +368,7 @@ function closeTeamNav(restoreFocus=true){
 }
 function openTeamNav(){
  if(!teamMobile.matches||$('workspace').hidden)return;
+ closeTeamAccountMenu(false);
  $('nav').classList.add('mobile-open');$('navToggle').setAttribute('aria-expanded','true');$('teamNavBackdrop').hidden=false;document.body.classList.add('team-nav-open');($('nav').querySelector('[aria-current="page"]')||$('navClose'))?.focus({preventScroll:true});
 }
 $('navToggle').addEventListener('click',()=>{$('nav').classList.contains('mobile-open')?closeTeamNav():openTeamNav()});
@@ -513,6 +581,7 @@ function renderFullModule(content,section,result,level){
  for(const key of columns){const th=el('th','',moduleFieldNames[key]||labels[key]||key.replaceAll('_',' '));th.scope='col';th.setAttribute('role','columnheader');header.append(th);}
  const actionsHead=el('th','','Acciones');actionsHead.scope='col';actionsHead.setAttribute('role','columnheader');header.append(actionsHead);head.append(header);table.append(head,body);tablewrap.append(table);
  function openRow(row){
+  if(section==='businesses'){openTeamBusiness(result,row,level);return;}
   details.replaceChildren();details.hidden=false;
   const title=row.name||row.business||row.business_name||row.title||row.subject||row.display_name||sections[section];
   const header=add(el('div','row'),el('h2','',title),button('Cerrar ficha',()=>{details.hidden=true;details.replaceChildren()}));
@@ -535,8 +604,121 @@ function renderFullModule(content,section,result,level){
  p.append(filters,count,tablewrap,details);content.append(p);draw();
 }
 
+
+// BEGIN TEAM_PERSONAL_ACCOUNT
+function accountIdentity(member){
+ const name=String(member?.name||'Integrante').trim()||'Integrante';
+ return {name,role:roleNames[member?.role]||'Integrante',initials:name.split(/\s+/).slice(0,2).map(x=>x[0]||'').join('').toUpperCase()||'M'};
+}
+function memberQuickSections(permissions,scoped,result){
+ const allowed=teamSidebarItems(permissions,scoped,false);
+ return ['users','licenses','support'].filter(key=>Object.hasOwn(allowed,key)&&result[({users:'usersVisible',licenses:'licenseVisible',support:'supportVisible'})[key]]===true);
+}
+// END TEAM_PERSONAL_ACCOUNT
+function refreshTeamAccount(){
+ const control=$('teamAccountControl');
+ control.hidden=owner||!data?.member;
+ if(control.hidden){closeTeamAccountMenu(false);return;}
+ const who=accountIdentity(data.member);
+ $('teamAccountAvatar').textContent=who.initials;$('teamMenuAvatar').textContent=who.initials;
+ $('teamMenuName').textContent=who.name;$('teamMenuRole').textContent=who.role;
+}
+function closeTeamAccountMenu(focus=true){
+ const menu=$('teamAccountMenu'),wasOpen=!menu.hidden;menu.hidden=true;
+ $('teamAccountToggle').setAttribute('aria-expanded','false');
+ if(focus&&wasOpen&&!$('teamAccountControl').hidden)$('teamAccountToggle').focus({preventScroll:true});
+}
+function closeTeamAccountDialog(){
+ const d=$('teamAccountDialog');if(d.open)d.close();$('teamAccountBody').replaceChildren();
+}
+function teamThemePreference(){
+ try{const saved=localStorage.getItem('mattsystem-team-theme');return ['light','dark'].includes(saved)?saved:'system';}catch(_){return 'system';}
+}
+function setTeamTheme(value){
+ const selected=['light','dark'].includes(value)?value:'system';
+ try{if(selected==='system'){localStorage.removeItem('mattsystem-team-theme');}else{localStorage.setItem('mattsystem-team-theme',selected);}}catch(_){}
+ if(document.documentElement){if(selected==='system')delete document.documentElement.dataset.teamTheme;else document.documentElement.dataset.teamTheme=selected;}
+}
+function teamPersonalFacts(items){
+ const d=el('dl','team-account-facts');
+ for(const [label,value] of items)d.append(add(el('div'),el('dt','',label),el('dd','',value??'—')));
+ return d;
+}
+function openTeamAccount(view){
+ if(owner||!data?.member)return;
+ closeTeamAccountMenu(false);closeTeamNav(false);closeTeamBusiness();
+ const member=data.member,who=accountIdentity(member),body=$('teamAccountBody'),dialog=$('teamAccountDialog');
+ body.replaceChildren();
+ $('teamAccountTitle').textContent=({profile:'Mi perfil',permissions:'Mis permisos',preferences:'Apariencia y preferencias',security:'Seguridad de mi cuenta'})[view]||'Mi cuenta';
+ if(view==='profile'){
+  body.append(add(el('div','team-account-person'),el('span','team-account-avatar',who.initials),add(el('div'),el('strong','',who.name),el('small','',who.role))));
+  body.append(teamPersonalFacts([['Nombre',who.name],['Correo electrónico',member.email],['Rol',who.role],['Estado',member.active?'Activo':'Inactivo'],['Alcance',data.scopeMode==='assigned'?'Negocios asignados':'Negocios autorizados']]));
+  body.append(el('p','muted','El administrador principal gestiona tu rol, los datos de cuenta y los permisos.'));
+ }else if(view==='permissions'){
+  const list=el('div','team-account-permissions');
+  const allowed=teamSidebarItems(member.permissions||{},data.scopeMode==='assigned',false);
+  for(const key of Object.keys(allowed).filter(k=>k!=='requests')){
+   list.append(add(el('div','row'),el('strong','',sections[key]),el('span','pill',accessLabels[member.permissions[key]]+(member.moduleViews?.[key]==='full'?' · Módulo completo':''))));
+  }
+  if(!list.childElementCount)list.append(el('p','muted','No tenés módulos habilitados.'));
+  body.append(el('p','muted','Estos permisos son de tu cuenta. Solo el administrador principal puede modificarlos.'),list);
+ }else if(view==='preferences'){
+  const appearance=select({system:'Según el dispositivo',light:'Modo claro',dark:'Modo oscuro'},teamThemePreference());
+  appearance.addEventListener('change',()=>setTeamTheme(appearance.value));
+  body.append(field('Apariencia',appearance),el('p','muted','La preferencia se conserva en este navegador.'));
+ }else if(view==='security'){
+  body.append(el('h3','','Acceso personal'),el('p','muted','Tu sesión es independiente de la del administrador principal.'),el('h3','','Recuperación de contraseña'),el('p','muted','Si necesitás cambiar o recuperar tu contraseña, solicitá al administrador principal un enlace privado de recuperación. No compartas tu contraseña.'));
+  body.append(button('Cerrar sesión',()=>{closeTeamAccountDialog();$('logout').click()},'danger'));
+ }
+ if(!dialog.open)dialog.showModal();
+ $('teamAccountClose').focus({preventScroll:true});
+}
+function closeTeamBusiness(){
+ const d=$('teamBusinessDialog');if(d.open)d.close();$('teamBusinessBody').replaceChildren();$('teamBusinessStatus').hidden=true;$('teamBusinessStatus').textContent='';
+}
+function openTeamBusiness(result,row,level){
+ if(owner||tab!=='businesses'||data?.member?.moduleViews?.businesses!=='full'||result.view!=='full'||!['read','request','direct'].includes(data.member.permissions?.businesses)||data.member.permissions.businesses!==level||!result.rows.some(x=>x===row))return;
+ closeTeamAccountMenu(false);closeTeamNav(false);closeTeamAccountDialog();closeTeamBusiness();
+ const body=$('teamBusinessBody'),dialog=$('teamBusinessDialog'),state=el('span','team-business-state',row.active?'Activo':'Desactivado');
+ state.dataset.active=String(row.active===true);
+ body.append(add(el('div','team-business-identity'),add(el('span','team-business-mark'),teamIcon('businesses')),add(el('div'),el('h2','',row.name||'Negocio'),state)));
+ const facts=add(el('section','team-business-section'),el('h3','','Información general'),moduleFacts('businesses',result,row));
+ body.append(facts);
+ const who=accountIdentity(data.member),access=add(el('section','team-business-section'),el('h3','','Permisos de tu cuenta'),el('strong','',who.name+' · '+who.role),el('p','muted',accessLabels[level]),el('p','muted',teamAccessText(level,'businesses')));
+ body.append(access);
+ const actionsPanel=add(el('section','team-business-section'),el('h3','','Acciones rápidas')),quick=el('div','team-business-quick');
+ for(const key of memberQuickSections(data.member.permissions,data.scopeMode==='assigned',result)){
+  quick.append(button('Ir a '+sections[key],()=>{closeTeamBusiness();tab=key;renderNav();render().catch(e=>info(e.message,true));}));
+ }
+ if(quick.childElementCount)actionsPanel.append(quick);
+ if(level==='direct'){const editor=directEditor('businesses',row);if(editor)actionsPanel.append(el('h3','','Cambiar nombre'),editor);}
+ const request=moduleRowRequest('businesses',row,level);
+ if(request)actionsPanel.append(el('h3','','Solicitar autorización'),request);
+ if(actionsPanel.childElementCount>1)body.append(actionsPanel);
+ const history=(data.requests||[]).filter(r=>String(r.target)===String(row.id)&&actions[r.action]?.[0]==='businesses');
+ if(history.length){
+  const h=add(el('section','team-business-section'),el('h3','','Mis solicitudes para este negocio'));
+  for(const r of history.slice(0,10))h.append(add(el('div','record'),el('strong','',actions[r.action]?.[1]||r.action),el('small','muted',stateNames[r.status]||r.status),el('small','muted',date(r.created_at))));
+  body.append(h);
+ }
+ dialog.showModal();$('teamBusinessClose').focus({preventScroll:true});
+}
+$('teamAccountToggle').addEventListener('click',()=>{if(owner||!data?.member)return;closeTeamNav(false);const menu=$('teamAccountMenu');if(!menu.hidden){closeTeamAccountMenu();return;}refreshTeamAccount();menu.hidden=false;$('teamAccountToggle').setAttribute('aria-expanded','true');$('teamOpenProfile').focus({preventScroll:true});});
+$('teamOpenProfile').addEventListener('click',()=>openTeamAccount('profile'));
+$('teamOpenPermissions').addEventListener('click',()=>openTeamAccount('permissions'));
+$('teamOpenPreferences').addEventListener('click',()=>openTeamAccount('preferences'));
+$('teamOpenSecurity').addEventListener('click',()=>openTeamAccount('security'));
+$('teamAccountLogout').addEventListener('click',()=>{closeTeamAccountMenu(false);$('logout').click()});
+$('teamAccountClose').addEventListener('click',closeTeamAccountDialog);
+$('teamBusinessClose').addEventListener('click',closeTeamBusiness);
+$('teamAccountDialog').addEventListener('close',()=>{if(!$('teamAccountDialog').open){$('teamAccountBody').replaceChildren();if(!$('teamAccountControl').hidden)$('teamAccountToggle').focus({preventScroll:true});}});
+$('teamBusinessDialog').addEventListener('close',()=>{if(!$('teamBusinessDialog').open){$('teamBusinessBody').replaceChildren();$('teamBusinessStatus').hidden=true;$('teamBusinessStatus').textContent='';}});
+document.addEventListener('click',e=>{if(!$('teamAccountMenu').hidden&&!$('teamAccountControl').contains(e.target))closeTeamAccountMenu(false);});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('teamAccountMenu').hidden){e.preventDefault();closeTeamAccountMenu();}});
+setTeamTheme(teamThemePreference());
+
 async function render(){
- const seq=++navSequence,content=$('content');content.replaceChildren();
+ closeTeamBusiness();closeTeamAccountMenu(false);const seq=++navSequence,content=$('content');content.replaceChildren();
  $('title').textContent=owner?({members:'Equipo de trabajo',requests:'Autorizaciones',history:'Historial de acciones'}[tab]||'Equipo de trabajo'):tab==='requests'?'Mis tareas y solicitudes':sections[tab]||'Consultas';
  const level=owner?null:data.member.permissions?.[tab];
  $('teamAccess').textContent=owner?'':tab==='requests'?'Historial y operaciones que requieren aprobación':accessLabels[level]||'Sin acceso';
