@@ -9880,6 +9880,13 @@ body:not(.platform-admin) #page-admin-equipo{display:none!important}
 .account-session-revoke[hidden]{display:none}
 #accountDetailsDialog{max-height:85dvh;overflow:auto}
 </style>
+<style>
+.ms-module-view-grid{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:10px!important}
+.ms-module-view-card{display:grid;gap:7px;border:1px solid var(--line,#94a3b866);border-radius:10px;padding:11px;min-width:0}
+.ms-module-view-card>strong{font-size:13px}
+.ms-module-view-card .field{font-size:12px;margin:0}
+.ms-module-view-card select{width:100%;min-width:0;font-size:13px}
+</style>
 <script id="ms-platform-team-native">
 (()=>{'use strict';
 const $=id=>document.getElementById('msTeam-'+id);
@@ -9912,7 +9919,17 @@ let viewEpoch=0;
 async function load(){const epoch=viewEpoch;const next=await api('list');if(epoch!==viewEpoch||window.PanaderiaAuth?.user?.isPlatformAdmin!==true||!document.getElementById('page-admin-equipo').classList.contains('active'))return;data=next;showWorkspace();await render()}
 async function perform(fn,source){if(busy)return;busy=true;if(source)source.disabled=true;info('');try{await fn()}catch(e){info(e.message,true);if(e.status===401&&!owner)showLogin()}finally{busy=false;if(source)source.disabled=false}}
 function renderNav(){const link=document.querySelector('.nav-menu [data-page-link="admin-equipo-autorizaciones"] span');if(link){const pending=(data?.requests||[]).filter(r=>r.status==='pending'&&Date.parse(r.expires_at)>Date.now()).length;link.textContent='Autorizaciones'+(pending?' ('+pending+')':'')}}
-function permissionEditor(member){const form=el('form','stack');const current=member?.permissions||{};let name,email;if(!member){name=el('input');name.required=true;name.maxLength=100;email=el('input');email.type='email';email.required=true;email.maxLength=254;add(form,add(el('div','grid'),field('Nombre',name),field('Correo',email)))}const role=select(roleNames,member?.role||'administrator');add(form,field('Rol',role));const grid=el('div','grid'),inputs={};for(const [key,label] of Object.entries(sections)){const choice=select({none:'Sin acceso',read:'Solo lectura',request:'Con autorización',...(!limitedSections.has(key)?{direct:'Acceso completo'}:{})},current[key]||'none');inputs[key]=choice;grid.append(field(label,choice))}add(form,grid,el('p','muted','17 áreas independientes. Acceso completo está disponible solo en los apartados con operaciones directas verificadas. Las acciones críticas y los cambios no habilitados siguen requiriendo tu autorización.'),el('button','primary',member?'Guardar permisos':'Crear invitación'));form.addEventListener('submit',e=>{e.preventDefault();const source=form.querySelector('button');if(member&&!confirm('¿Guardar permisos? Se cerrarán las sesiones y se revocarán las solicitudes pendientes del integrante.'))return;perform(async()=>{const permissions=Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.value]));const r=await api(member?'update':'invite',{role:role.value,permissions,...(member?{memberId:member.id}:{name:name.value.trim(),email:email.value.trim()})});await load();if(r.invitationPath)revealInvite(r.invitationPath);info(member?'Permisos guardados.':'Invitación creada. Compartí el enlace privado.')},source)});return form}
+function permissionEditor(member){const form=el('form','stack');const current=member?.permissions||{};let name,email;if(!member){name=el('input');name.required=true;name.maxLength=100;email=el('input');email.type='email';email.required=true;email.maxLength=254;add(form,add(el('div','grid'),field('Nombre',name),field('Correo',email)))}const role=select(roleNames,member?.role||'administrator');add(form,field('Rol',role));const grid=el('div','grid ms-module-view-grid'),inputs={},views={};
+for(const [key,label] of Object.entries(sections)){
+ const choice=select({none:'Sin acceso',read:'Solo lectura',request:'Con autorización',...(!limitedSections.has(key)?{direct:'Acceso completo'}:{})},current[key]||'none');
+ inputs[key]=choice;const cell=el('div','ms-module-view-card');cell.append(el('strong','',label),field('Nivel de acceso',choice));
+ if(key!=='ai'){
+  const view=select({simple:'Vista simplificada',full:'Módulo completo (vista administrativa)'},member?.moduleViews?.[key]==='full'?'full':'simple');views[key]=view;
+  const refreshView=()=>{view.disabled=choice.value==='none';if(view.disabled)view.value='simple';};choice.addEventListener('change',refreshView);refreshView();cell.append(field('Presentación del módulo',view));
+ }
+ grid.append(cell);
+}
+form.append(el('p','muted','La presentación completa muestra un espacio de gestión ampliado, pero no cambia los permisos ni habilita operaciones reservadas al administrador principal.'));add(form,grid,el('p','muted','17 áreas independientes. Acceso completo está disponible solo en los apartados con operaciones directas verificadas. Las acciones críticas y los cambios no habilitados siguen requiriendo tu autorización.'),el('button','primary',member?'Guardar permisos':'Crear invitación'));form.addEventListener('submit',e=>{e.preventDefault();const source=form.querySelector('button');if(member&&!confirm('¿Guardar permisos? Se cerrarán las sesiones y se revocarán las solicitudes pendientes del integrante.'))return;perform(async()=>{const permissions=Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.value]));const moduleViews=Object.fromEntries(Object.entries(views).filter(([key,v])=>permissions[key]!=='none'&&v.value==='full').map(([key])=>[key,'full']));const r=await api(member?'update':'invite',{role:role.value,permissions,moduleViews,...(member?{memberId:member.id}:{name:name.value.trim(),email:email.value.trim()})});await load();if(r.invitationPath)revealInvite(r.invitationPath);info(member?'Permisos guardados.':'Invitación creada. Compartí el enlace privado.')},source)});return form}
 function invitePanel(){const p=panel('Invitar integrante','Definí el rol y los permisos por apartado. Por defecto no tendrá acceso a información de negocios.');p.append(permissionEditor(null));return[p]}
 function memberState(m){return !m.active?'inactive':m.passwordReady?'active':'pending'}
 const memberStateNames={active:'Activo',pending:'Pendiente',inactive:'Desactivado'};
