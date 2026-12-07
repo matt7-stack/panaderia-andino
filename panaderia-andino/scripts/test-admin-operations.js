@@ -74,3 +74,22 @@ test('actual initial routing activates Inicio for the owner and keeps the client
  navigation.length=0;await context.initialRoute({isPlatformAdmin:false});assert.deepEqual(navigation,['dashboard']);
  assert(!/(?<!\$)\$\([^\n;]*?\)\.forEach\s*\(/g.test(html));
 });
+
+
+test('owner administration group starts collapsed and opens on deliberate navigation',()=>{
+ const source=read('admin-nav.js');new vm.Script(source);
+ const config=source.match(/const groups = (\[[\s\S]*?\]);/);
+ assert(config,'Navigation groups exist');
+ const groups=vm.runInNewContext(config[1]);
+ const group=groups.find(item=>item.title==='Administración');
+ assert(group);assert.equal(group.open,false);
+ assert.deepEqual(Array.from(group.pages),['administracion','admin-centro','admin-maintenance']);
+ const expand=source.match(/toggle\.addEventListener\('click', \(\) => \{([\s\S]*?)\n    \}\);/);
+ assert(expand,'Group toggle exists');
+ const content={hidden:!group.open},toggle={attrs:{'aria-expanded':String(group.open)},setAttribute(k,v){this.attrs[k]=v}};
+ const context=vm.createContext({content,toggle});
+ assert.equal(content.hidden,true);assert.equal(toggle.attrs['aria-expanded'],'false');
+ vm.runInContext(expand[1],context);assert.equal(content.hidden,false);assert.equal(toggle.attrs['aria-expanded'],'true');
+ vm.runInContext(expand[1],context);assert.equal(content.hidden,true);assert.equal(toggle.attrs['aria-expanded'],'false');
+ assert(source.includes('.admin-nav-group__items[hidden]{display:none!important}'));
+});

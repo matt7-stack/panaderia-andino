@@ -7,7 +7,7 @@
   const groups = [
     { title: 'Inicio', icon: 'bi-house-door', pages: ['admin-inicio'], direct: true },
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
-    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro','admin-maintenance'], open: true },
+    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro','admin-maintenance'], open: false },
     { title: 'Negocios', icon: 'bi-shop-window', pages: ['admin-panaderias'], direct: true },
     { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], open: false },
