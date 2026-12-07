@@ -1668,6 +1668,39 @@ module.exports = async function handler(req, res) {
       const rows=await sql`INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *`;
       return send(res,201,{payment:rows[0]});
     }
+
+    // Read-only overview for the platform administrator's landing page.
+    if(path==='/api/admin/home'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
+      const sql=db();
+      const [summaryRows,activityRows,backupRows,healthRows,releaseRows]=await Promise.all([
+        sql`WITH visible_businesses AS (SELECT b.id FROM businesses b WHERE NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL))
+          SELECT (SELECT COUNT(*)::int FROM visible_businesses) AS businesses,
+            (SELECT COUNT(*)::int FROM app_users u WHERE u.is_platform_admin=TRUE OR u.business_id IN(SELECT id FROM visible_businesses)) AS users,
+            (SELECT COUNT(*)::int FROM app_licenses l WHERE l.business_id IN(SELECT id FROM visible_businesses) AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) AS licenses,
+            (SELECT COUNT(*)::int FROM app_business_addons a WHERE a.contracted=TRUE AND a.business_id IN(SELECT id FROM visible_businesses)) AS modules`,
+        sql`SELECT l.action,l.created_at,u.name AS actor_name,b.name AS business_name FROM app_audit_logs l LEFT JOIN app_users u ON u.id=l.actor_user_id LEFT JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 5`,
+        sql`WITH visible_businesses AS (SELECT b.id,b.name,b.active,b.created_at FROM businesses b WHERE NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)),
+          latest AS (SELECT bb.created_at,octet_length(bb.payload::text) AS bytes,b.name FROM app_business_backups bb JOIN visible_businesses b ON b.id=bb.business_id ORDER BY bb.created_at DESC,bb.id DESC LIMIT 1)
+          SELECT (SELECT created_at FROM latest) AS latest_at,(SELECT bytes FROM latest) AS bytes,(SELECT name FROM latest) AS business_name,
+            (SELECT COUNT(*)::int FROM visible_businesses b WHERE b.active=TRUE) AS active_businesses,
+            (SELECT COUNT(*)::int FROM visible_businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS missing_businesses,
+            (SELECT COUNT(*)::int FROM app_backup_log WHERE status<>'completed' AND created_at>NOW()-INTERVAL '30 hours') AS failures_30h`,
+        sql`SELECT (SELECT COUNT(*)::int FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%') AS errors_24h,
+          (SELECT COUNT(*)::int FROM app_health_events WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000) AS slow_24h,
+          (SELECT COUNT(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7) AS expiring_7d`,
+        sql`SELECT version,title,published_at,delivery_ready FROM app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1`
+      ]);
+      const s=summaryRows[0]||{},b=backupRows[0]||{},h=healthRows[0]||{},v=releaseRows[0]||{};
+      return send(res,200,{ok:true,checkedAt:new Date().toISOString(),
+        summary:{businesses:Number(s.businesses),users:Number(s.users),licenses:Number(s.licenses),modules:Number(s.modules)},
+        activity:activityRows.map(x=>({action:x.action,createdAt:x.created_at,actorName:x.actor_name,businessName:x.business_name})),
+        backup:{latestAt:b.latest_at||null,bytes:b.bytes==null?null:Number(b.bytes),businessName:b.business_name||null,activeBusinesses:Number(b.active_businesses),missingBusinesses:Number(b.missing_businesses),failures30h:Number(b.failures_30h)},
+        health:{errors24h:Number(h.errors_24h),slow24h:Number(h.slow_24h),expiring7d:Number(h.expiring_7d)},
+        version:{version:v.version||null,title:v.title||null,publishedAt:v.published_at||null,deliveryReady:v.delivery_ready===true}});
+    }
+
     if(path==='/api/admin/overview'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});

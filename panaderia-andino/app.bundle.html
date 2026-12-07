@@ -3380,6 +3380,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <a class="nav-link" href="#info" data-page-link="info" id="licenseInfoNav"><i class="bi bi-info-circle"></i><span>Info</span></a>
         <a class="nav-link" href="#productos" data-page-link="productos"><i class="bi bi-box-seam"></i><span>Disponibilidad</span></a>
         <a class="nav-link" href="#empleados" data-page-link="empleados"><i class="bi bi-people-fill"></i><span>Empleados</span></a>
+        <a class="nav-link admin-only-menu" href="#admin-inicio" data-page-link="admin-inicio" id="adminHomeNav" hidden><i class="bi bi-house-door-fill"></i><span>Inicio</span></a>
         <a class="nav-link admin-menu-primary admin-only-menu" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock"></i><span>Administrador</span></a>
         <a class="nav-link health-nav-visible admin-only-menu" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
         <a class="nav-link admin-only-menu" href="#admin-matt-ai" data-page-link="admin-matt-ai" id="adminMattAiNav" hidden><i class="bi bi-stars"></i><span>MATT AI</span></a>
@@ -3624,6 +3625,28 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         </section>
 
         <!-- ADMINISTRACIÓN -->
+        <section class="page-view" id="page-admin-inicio" data-page="admin-inicio" data-admin-reference="1">
+          <div class="ms-home-hero"><div><p class="ms-home-kicker">PANEL DEL ADMINISTRADOR</p><h1>¡Bienvenido, <span id="msHomeName">Administrador</span>!</h1><p>Administrador principal de MATTSYSTEM</p><small>Gestioná la plataforma, los negocios, usuarios, licencias y la operación general del sistema.</small></div><div class="ms-home-hero-side"><span class="ms-home-version"><img src="/icons/icon.svg?v=4" alt="" width="27" height="27"> MATTSYSTEM <strong id="msHomeBuildVersion">—</strong></span><button class="btn btn-outline-bakery btn-sm" type="button" id="msHomeRefresh"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualizar</button></div></div>
+          <div class="ms-home-kpis" aria-label="Resumen de la plataforma">
+            <article class="ms-home-kpi" data-tone="teal"><div class="ms-home-kpi-icon"><i class="bi bi-shop-window" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Negocios registrados</h2><strong id="msHomeBusinesses">—</strong><small>Sin incluir papelera</small></div></article>
+            <article class="ms-home-kpi" data-tone="blue"><div class="ms-home-kpi-icon"><i class="bi bi-people" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Usuarios totales</h2><strong id="msHomeUsers">—</strong><small>Cuentas registradas</small></div></article>
+            <article class="ms-home-kpi" data-tone="purple"><div class="ms-home-kpi-icon"><i class="bi bi-credit-card" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Licencias activas</h2><strong id="msHomeLicenses">—</strong><small>Vigentes, incluidas pruebas</small></div></article>
+            <article class="ms-home-kpi" data-tone="blue"><div class="ms-home-kpi-icon"><i class="bi bi-layers" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Módulos contratados</h2><strong id="msHomeModules">—</strong><small>Complementos por negocio</small></div></article>
+          </div>
+          <p class="ms-home-sync" id="msHomeSync" role="status" aria-live="polite">Consultando datos de la plataforma…</p>
+          <div class="ms-home-panels">
+            <article class="ms-home-panel ms-home-activity"><header><i class="bi bi-clock-history" aria-hidden="true"></i><div><h2>Actividad reciente</h2><p>Últimas acciones en la plataforma</p></div><button class="ms-home-link" type="button" data-admin-go="actividad">Ver historial <i class="bi bi-arrow-right" aria-hidden="true"></i></button></header><div id="msHomeActivity" class="ms-home-list"><p class="ms-home-empty">Consultando actividad…</p></div></article>
+            <article class="ms-home-panel ms-home-health"><header><i class="bi bi-shield-check" aria-hidden="true"></i><div><h2>Estado del sistema</h2><p>Comprobaciones disponibles</p></div><span id="msHomeHealth" class="ms-home-state" data-state="unknown">Sin verificar</span></header><div class="ms-home-health-list">
+              <div><i class="bi bi-code-slash" aria-hidden="true"></i><span>Plataforma (API)</span><span class="ms-home-state" id="msHomeApi" data-state="unknown">Sin verificar</span></div>
+              <div><i class="bi bi-database" aria-hidden="true"></i><span>Base de datos</span><span class="ms-home-state" id="msHomeDatabase" data-state="unknown">Sin verificar</span></div>
+              <div><i class="bi bi-activity" aria-hidden="true"></i><span>Aplicación · 24 h</span><span class="ms-home-state" id="msHomeApplication" data-state="unknown">Sin verificar</span></div>
+              <div><i class="bi bi-key" aria-hidden="true"></i><span>Licencias</span><span class="ms-home-state" id="msHomeLicenseHealth" data-state="unknown">Sin verificar</span></div>
+              <div><i class="bi bi-cloud-arrow-down" aria-hidden="true"></i><span>Respaldos</span><span class="ms-home-state" id="msHomeBackupHealth" data-state="unknown">Sin verificar</span></div>
+            </div><p class="ms-home-panel-note">Resumen de comprobaciones registradas; el diagnóstico completo está en Panel de salud.</p><button class="ms-home-link ms-home-full" type="button" data-admin-go="salud-sistema">Ver panel de salud <i class="bi bi-arrow-right" aria-hidden="true"></i></button></article>
+            <div class="ms-home-right"><article class="ms-home-panel"><header><i class="bi bi-database-down" aria-hidden="true"></i><div><h2>Copias de seguridad</h2><p>Respaldos operativos de negocios</p></div><span class="ms-home-state" id="msHomeBackupState" data-state="unknown">Sin verificar</span></header><div class="ms-home-backup-grid"><div><small><i class="bi bi-calendar3" aria-hidden="true"></i> Última copia registrada</small><strong id="msHomeBackupDate">—</strong></div><div><small><i class="bi bi-device-ssd" aria-hidden="true"></i> Tamaño de datos</small><strong id="msHomeBackupBytes">—</strong></div></div><p class="ms-home-panel-note" id="msHomeBackupBusiness">—</p><button class="ms-home-link ms-home-full" type="button" data-admin-focus="msBackupBrand"><i class="bi bi-box-arrow-up-right" aria-hidden="true"></i> Gestionar copias de seguridad</button></article>
+            <article class="ms-home-panel ms-home-release"><header><i class="bi bi-box" aria-hidden="true"></i><div><h2>Versión publicada</h2><p>Registro de versiones del sistema</p></div><span class="ms-home-release-badge" id="msHomePublished">—</span></header><dl class="ms-home-release-info"><div><dt>Publicada</dt><dd id="msHomePublishedDate">—</dd></div><div><dt>Estado de entrega</dt><dd id="msHomePublishedState">—</dd></div><div><dt>Actualización</dt><dd id="msHomePublishedTitle">—</dd></div></dl><button class="ms-home-link ms-home-full" type="button" data-admin-go="admin-version-published">Ver detalles de la versión <i class="bi bi-arrow-right" aria-hidden="true"></i></button></article></div>
+          </div>
+        </section>
         <section class="page-view" id="page-administracion" data-page="administracion" data-admin-reference="1"><div id="adminQuickActionsMount"><section class="quick-actions-section"><div class="section-title"><div><p class="eyebrow">HERRAMIENTAS</p><h3>Accesos rápidos</h3></div><span>Operaciones frecuentes</span></div><div class="quick-actions-grid">
             <button class="quick-action quick-income" type="button" data-open-movement="income"><span class="quick-action-icon"><i class="bi bi-plus-lg"></i></span><span><strong>Registrar ingreso</strong><small>Agregar dinero recibido</small></span><i class="bi bi-arrow-up-right ms-auto"></i></button>
             <button class="quick-action quick-expense" type="button" data-open-movement="expense"><span class="quick-action-icon"><i class="bi bi-dash-lg"></i></span><span><strong>Registrar gasto</strong><small>Agregar un pago realizado</small></span><i class="bi bi-arrow-up-right ms-auto"></i></button>
@@ -3641,7 +3664,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
               <article class="summary-card profit-card"><p class="summary-label">Balance mensual</p><h2 id="adminPrivateBalanceTotal">Gs. 0</h2></article>
             </div>
           </section>
-          <section class="ms-ref-access" aria-label="Accesos de administración"><div class="ms-ref-section-head"><i class="bi bi-lightning-charge" aria-hidden="true"></i><h2>Accesos rápidos</h2><span>Herramientas de administración</span></div><div class="ms-ref-shortcuts"><button type="button" class="ms-ref-shortcut" data-admin-go="admin-panaderias"><i class="bi bi-shop-window" aria-hidden="true"></i><span><strong>Negocios</strong><small>Gestionar negocios</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="admin-usuarios"><i class="bi bi-people" aria-hidden="true"></i><span><strong>Usuarios</strong><small>Cuentas y permisos</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="admin-licencias"><i class="bi bi-patch-check" aria-hidden="true"></i><span><strong>Licencias</strong><small>Planes y activaciones</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="admin-equipo"><i class="bi bi-person-gear" aria-hidden="true"></i><span><strong>Equipo</strong><small>Integrantes y accesos</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="admin-cotizador"><i class="bi bi-calculator" aria-hidden="true"></i><span><strong>Cotizador</strong><small>Propuestas comerciales</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="admin-contracts"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span><strong>Contratos</strong><small>Modelos e historial</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="admin-precios"><i class="bi bi-tags" aria-hidden="true"></i><span><strong>Precios</strong><small>Catálogo vigente</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button><button type="button" class="ms-ref-shortcut" data-admin-go="salud-sistema"><i class="bi bi-heart-pulse" aria-hidden="true"></i><span><strong>Panel de salud</strong><small>Diagnóstico</small></span><i class="bi bi-chevron-right" aria-hidden="true"></i></button></div></section>
+          
 <section class="admin-system-overview mt-4" aria-label="Actividad y sincronización del sistema">
             <div class="admin-overview-heading"><div><h2><img class="ms-service-mark" src="/icons/brand-cloud.svg?v=1" alt="" aria-hidden="true" width="32" height="32"> Nube</h2><p>Actividad del sistema · Indicadores generales y estado de conexión con la nube.</p></div></div>
             <div class="summary-grid"><article class="summary-card income-card"><p class="summary-label">Usuarios del sistema</p><h2 id="adminUserCount">0</h2></article><article class="summary-card profit-card"><p class="summary-label">Empleados activos</p><h2 id="adminEmployeeCount">0</h2></article><article class="summary-card pending-card"><p class="summary-label">Movimientos registrados</p><h2 id="adminMovementCount">0</h2></article><article class="summary-card expense-card"><p class="summary-label">Última conexión confirmada</p><h2 id="adminLastSync" style="font-size:12px">Pendiente</h2><small class="admin-sync-help">Fecha y hora de la última consulta confirmada al servidor (hora de Paraguay).</small></article></div>
@@ -4473,7 +4496,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     if (platformAdmin) window.PanaderiaAuth.selectBusiness('');
     document.querySelectorAll('.nav-menu [data-page-link]').forEach(link => {
       const page = link.dataset.pageLink;
-      const adminPages = ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','guia-uso','accesos-rapidos','actividad','seguridad','admin-security-overview','salud-sistema','reportes-globales'];
+      const adminPages = ['admin-inicio','administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','guia-uso','accesos-rapidos','actividad','seguridad','admin-security-overview','salud-sistema','reportes-globales'];
       const businessPages = ['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso'];
       const employeePermissions = user.permissions && typeof user.permissions === 'object' ? user.permissions : {};
       const employeePageAllowed = page === 'dashboard' || (page === 'modulos' && Array.isArray(user.businessConfig?.modules) && user.businessConfig.modules.length > 0) || page === 'notificaciones' || page === 'info' || page === 'guia-uso' ||
@@ -4481,11 +4504,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         (page === 'notas' && ['sales.view','sales.create','sales.cancel'].some(key => employeePermissions[key] === true)) ||
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => employeePermissions[key] === true)) ||
         (page === 'erp' && Object.values(employeePermissions).some(value => value === true));
-      link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-version-published','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','actividad','seguridad','admin-security-overview','reportes-globales'].includes(page));
+      link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['admin-inicio','administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-version-published','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','actividad','seguridad','admin-security-overview','reportes-globales'].includes(page));
       if (!platformAdmin && user.role !== 'admin' && page === 'configuracion') link.hidden = true;
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
-    ['adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','msPlatformTeamNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminSecurityOverviewNav','adminHealthNav','adminReportsNav','adminCenterNav','adminMattAiNav','adminVersionPublishedNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
+    ['adminHomeNav','adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','msPlatformTeamNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminSecurityOverviewNav','adminHealthNav','adminReportsNav','adminCenterNav','adminMattAiNav','adminVersionPublishedNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
     const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = !platformAdmin; healthNav.style.setProperty('display', platformAdmin ? 'flex' : 'none', 'important'); healthNav.style.setProperty('visibility', platformAdmin ? 'visible' : 'hidden', 'important'); healthNav.setAttribute('aria-hidden', platformAdmin ? 'false' : 'true'); healthNav.tabIndex = platformAdmin ? 0 : -1; }
     const supportLink=document.getElementById('supportContactNav');if(supportLink)supportLink.hidden=platformAdmin;
     const sidebarLabel = document.querySelector('.sidebar-label');
@@ -4962,12 +4985,78 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)syncBusinessModuleNavigation();}).catch(()=>{});
   document.addEventListener('keydown',event=>{if(event.key==='Escape'&&activeLicensedModule)closeLicensedModule();});
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
+
+  // BEGIN ADMIN_HOME: read-only platform summary, no client data or mutations.
+  let adminHomePending=null;
+  const adminHomeText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value??'—');};
+  const adminHomeState=(id,state,label)=>{const el=document.getElementById(id);if(el){el.dataset.state=state;el.textContent=label;}};
+  const adminHomeDate=value=>{const d=value?new Date(value):null;return d&&Number.isFinite(d.getTime())?d.toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'}):'No registrado';};
+  const adminHomeCount=value=>Number.isSafeInteger(value)&&value>=0?value.toLocaleString('es-PY'):'—';
+  function adminHomeSize(value){if(value===null||value===undefined||!Number.isFinite(Number(value))||Number(value)<0)return '—';const n=Number(value);if(n<1024)return n.toLocaleString('es-PY')+' B';if(n<1048576)return (n/1024).toLocaleString('es-PY',{maximumFractionDigits:1})+' KiB';return (n/1048576).toLocaleString('es-PY',{maximumFractionDigits:1})+' MiB';}
+  function clearAdminHome(message='Consultando datos de la plataforma…'){
+    ['msHomeBusinesses','msHomeUsers','msHomeLicenses','msHomeModules','msHomeBackupDate','msHomeBackupBytes','msHomeBackupBusiness','msHomePublished','msHomePublishedDate','msHomePublishedState','msHomePublishedTitle'].forEach(id=>adminHomeText(id,'—'));
+    ['msHomeHealth','msHomeApi','msHomeDatabase','msHomeApplication','msHomeLicenseHealth','msHomeBackupHealth','msHomeBackupState'].forEach(id=>adminHomeState(id,'unknown','Sin verificar'));
+    const list=document.getElementById('msHomeActivity');if(list){const p=document.createElement('p');p.className='ms-home-empty';p.textContent=message;list.replaceChildren(p);}adminHomeText('msHomeSync',message);
+  }
+  function renderAdminHome(result){
+    const s=result.summary||{},h=result.health||{},b=result.backup||{},v=result.version||{};
+    adminHomeText('msHomeBusinesses',adminHomeCount(s.businesses));
+    adminHomeText('msHomeUsers',adminHomeCount(s.users));
+    adminHomeText('msHomeLicenses',adminHomeCount(s.licenses));
+    adminHomeText('msHomeModules',adminHomeCount(s.modules));
+    adminHomeState('msHomeApi','ok','Responde');adminHomeState('msHomeDatabase','ok','Conectada');
+    const appWarning=h.errors24h>0||h.slow24h>0,licenseWarning=h.expiring7d>0,backupWarning=b.failures30h>0||b.missingBusinesses>0||(b.latestAt&&Date.now()-Date.parse(b.latestAt)>30*3600000);
+    adminHomeState('msHomeApplication',appWarning?'warning':'ok',appWarning?adminHomeCount(h.errors24h)+' errores · '+adminHomeCount(h.slow24h)+' lentas':'Sin alertas');
+    adminHomeState('msHomeLicenseHealth',licenseWarning?'warning':'ok',licenseWarning?adminHomeCount(h.expiring7d)+' por vencer':'Consultadas');
+    const backupState=backupWarning?'warning':b.latestAt?'ok':b.activeBusinesses===0?'unknown':'warning';
+    const backupLabel=backupWarning?'Revisar':b.latestAt?'Reciente':b.activeBusinesses===0?'Sin negocios':'Sin copias';
+    adminHomeState('msHomeBackupHealth',backupState,backupLabel);adminHomeState('msHomeBackupState',backupState,backupLabel);
+    adminHomeState('msHomeHealth',appWarning||licenseWarning||backupState==='warning'?'warning':'ok',appWarning||licenseWarning||backupState==='warning'?'Revisar':'Sin alertas registradas');
+    adminHomeText('msHomeBackupDate',adminHomeDate(b.latestAt));adminHomeText('msHomeBackupBytes',adminHomeSize(b.bytes));
+    adminHomeText('msHomeBackupBusiness',b.businessName?'Negocio: '+b.businessName+' · Revisá la integridad en Respaldos.':'No hay una copia operativa registrada.');
+    adminHomeText('msHomePublished',v.version?'v'+v.version:'No registrada');
+    adminHomeText('msHomePublishedDate',adminHomeDate(v.publishedAt));adminHomeText('msHomePublishedState',v.version?(v.deliveryReady===true?'Lista para entrega':'Pendiente de entrega'):'No registrada');adminHomeText('msHomePublishedTitle',v.title||'—');
+    const list=document.getElementById('msHomeActivity');if(list){
+      list.replaceChildren();
+      const rows=Array.isArray(result.activity)?result.activity.slice(0,5):[];
+      const actionLabels={create:'Creación de registro',update:'Actualización de registro',delete:'Eliminación de registro',login:'Inicio de sesión',logout:'Cierre de sesión'};
+      for(const row of rows){
+        const item=document.createElement('div');item.className='ms-home-event';
+        const icon=document.createElement('i');icon.className='bi bi-clock-history ms-home-event-icon';icon.setAttribute('aria-hidden','true');
+        const copy=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),time=document.createElement('time');
+        const action=String(row.action||'Actividad registrada');title.textContent=actionLabels[action]||action.replace(/[_-]+/g,' ');
+        meta.textContent=[row.actorName||'Sistema',row.businessName].filter(Boolean).join(' · ');time.textContent=adminHomeDate(row.createdAt);
+        copy.append(title,meta);item.append(icon,copy,time);list.append(item);
+      }
+      if(!rows.length){const p=document.createElement('p');p.className='ms-home-empty';p.textContent='Todavía no hay actividad registrada.';list.append(p);}
+    }
+    adminHomeText('msHomeSync','Última consulta confirmada: '+adminHomeDate(result.checkedAt));
+  }
+  async function refreshAdminHome(){
+    const user=window.PanaderiaAuth?.user;
+    const current=()=>window.PanaderiaAuth?.user===user&&user?.isPlatformAdmin===true&&!window.PanaderiaAuth?.selectedBusinessId;
+    if(!current())return;
+    if(adminHomePending?.user===user)return adminHomePending.promise;
+    const request={user,promise:null};adminHomePending=request;
+    adminHomeText('msHomeName',user.name||'Administrador');
+    adminHomeText('msHomeBuildVersion','v'+(document.querySelector('meta[name="mattsystem-version"]')?.content||'—'));
+    clearAdminHome();const button=document.getElementById('msHomeRefresh');if(button)button.disabled=true;
+    request.promise=(async()=>{
+      try{const result=await window.PanaderiaAuth.api('/api/admin/home');if(current()&&adminHomePending===request){if(result?.ok!==true)throw Error('Resumen no disponible');renderAdminHome(result);}}
+      catch(error){if(current()&&adminHomePending===request)clearAdminHome('No se pudo consultar el resumen. Usá Actualizar para volver a intentar.');}
+      finally{if(adminHomePending===request){adminHomePending=null;if(button)button.disabled=false;}}
+    })();return request.promise;
+  }
+  document.getElementById('msHomeRefresh')?.addEventListener('click',()=>void refreshAdminHome());
+  window.addEventListener('panaderia:logout',()=>{adminHomePending=null;adminHomeText('msHomeName','Administrador');clearAdminHome();const button=document.getElementById('msHomeRefresh');if(button)button.disabled=false;});
+  // END ADMIN_HOME
+
   function pageNavigate(page) {
-    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-matt-ai', 'admin-usuarios', 'admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'admin-version-published', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'admin-security-overview', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
+    if (!['dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'empleados', 'erp', 'admin-inicio', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-matt-ai', 'admin-usuarios', 'admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance', 'novedades', 'admin-version-published', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'admin-security-overview', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
     if (currentUser) currentUser.isPlatformAdmin = currentUser.isPlatformAdmin === true || currentUser.is_platform_admin === true;
     if(currentUser?.isPlatformAdmin!==true&&(page.startsWith('admin-')||['administracion','salud-sistema','actividad','seguridad','reportes-globales','accesos-rapidos'].includes(page)))return;
-    const platformAdminPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','accesos-rapidos','actividad','seguridad','admin-security-overview','reportes-globales'];
+    const platformAdminPages=['admin-inicio','administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','accesos-rapidos','actividad','seguridad','admin-security-overview','reportes-globales'];
     // Al volver desde la cuenta/espacio de un negocio, salir primero del contexto de asistencia.
     // Así ninguna pantalla administrativa queda montada sobre los datos operativos del negocio.
     if(currentUser?.isPlatformAdmin===true && platformAdminPages.includes(page) && window.PanaderiaAuth?.selectedBusinessId){
@@ -5009,9 +5098,9 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         (page === 'erp' && Object.values(p).some(value => value === true));
       if (!allowed) return;
     }
-    const platformPages=['administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','guia-uso','accesos-rapidos','actividad','seguridad','admin-security-overview','reportes-globales'];
+    const platformPages=['admin-inicio','administracion','salud-sistema','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','admin-centro','admin-maintenance','novedades','admin-version-published','guia-uso','accesos-rapidos','actividad','seguridad','admin-security-overview','reportes-globales'];
     const businessPages=['dashboard','modulos','movimientos','notas','notificaciones','info','productos','empleados','erp','configuracion','guia-uso','contacto-soporte'];
-    if (currentUser?.isPlatformAdmin === true && !platformPages.includes(page) && !(window.PanaderiaAuth.selectedBusinessId && businessPages.includes(page))) page = 'administracion';
+    if (currentUser?.isPlatformAdmin === true && !platformPages.includes(page) && !(window.PanaderiaAuth.selectedBusinessId && businessPages.includes(page))) page = 'admin-inicio';
     if (currentUser?.isPlatformAdmin === true) document.body.classList.add('platform-admin');
     if (currentUser?.isPlatformAdmin !== true && ['actividad','seguridad','admin-security-overview','reportes-globales'].includes(page)) return;
     selectedPage = page;
@@ -5023,7 +5112,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    const titles = { 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'MATT AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-equipo': 'Crear integrante', 'admin-equipo-integrantes': 'Integrantes', 'admin-equipo-autorizaciones': 'Autorizaciones', 'admin-equipo-historial': 'Historial de acciones', 'admin-equipo-permisos': 'Roles y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'admin-version-published': 'Nube', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'admin-security-overview': 'MATTSYSTEM Security', 'reportes-globales': 'Estadísticas', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
+    const titles = { 'admin-inicio':'Inicio', 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'MATT AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-equipo': 'Crear integrante', 'admin-equipo-integrantes': 'Integrantes', 'admin-equipo-autorizaciones': 'Autorizaciones', 'admin-equipo-historial': 'Historial de acciones', 'admin-equipo-permisos': 'Roles y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'admin-version-published': 'Nube', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de seguridad', 'admin-security-overview': 'MATTSYSTEM Security', 'reportes-globales': 'Estadísticas', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
     setText('#breadcrumbCurrent', titles[page]);
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
@@ -5037,6 +5126,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     if (page === 'admin-support') loadAdminSupportSettings();
     if (page === 'admin-precios') window.loadMattsystemPriceCatalog?.();
     if (page === 'admin-centro') loadAdminCenter();
+    if (page === 'admin-inicio') void refreshAdminHome();
     if (page === 'administracion') { loadAdminPrivateFinance(); refreshPlatformActivity(); }
     if (page === 'admin-maintenance') loadPlatformMaintenance();
     if (page === 'novedades') loadReleaseNotes();
@@ -5087,13 +5177,13 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   },true);
   // END MATT_AI_ADMIN_ROUTING
 
-  // Al iniciar sesión como administrador de plataforma, activar Administración
+  // Al iniciar sesión como administrador de plataforma, activar Inicio
   // inmediatamente: el Dashboard operativo queda oculto para este rol.
   window.addEventListener('panaderia:authenticated', event => {
     const user = event.detail || window.PanaderiaAuth?.user;
     if (user?.isPlatformAdmin === true || user?.is_platform_admin === true) {
       if(location.hash==='#admin-matt-ai')openMattAiAdminControl(user);
-      else pageNavigate('administracion');
+      else pageNavigate('admin-inicio');
     }
   });
 
@@ -8573,26 +8663,26 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       document.body.classList.add('platform-admin');
       // Activar primero el panel principal de forma directa: nunca dejar activa una
       // vista operativa que el CSS oculta para el administrador de plataforma.
-      const adminPage = $('[data-page="administracion"]');
+      const adminPage = $('[data-page="admin-inicio"]');
       if (adminPage) {
-        $$( '.page-view' ).forEach(view => view.classList.toggle('active', view === adminPage));
-        $$('.nav-menu [data-page-link]').forEach(link => {
-          const active = link.dataset.pageLink === 'administracion';
+        $( '.page-view' ).forEach(view => view.classList.toggle('active', view === adminPage));
+        $('.nav-menu [data-page-link]').forEach(link => {
+          const active = link.dataset.pageLink === 'admin-inicio';
           link.classList.toggle('active', active);
           if (active) link.setAttribute('aria-current', 'page');
           else link.removeAttribute('aria-current');
         });
-        selectedPage = 'administracion';
-        setText('#breadcrumbCurrent', 'Administrador');
+        selectedPage = 'admin-inicio';
+        setText('#breadcrumbCurrent', 'Inicio');
         const monthPicker = $('#globalMonthPicker');
         if (monthPicker) monthPicker.classList.add('d-none');
-        window.history.replaceState(null, '', '#administracion');
+        window.history.replaceState(null, '', '#admin-inicio');
       } else {
         console.error('No se encontró la vista principal de administración.');
       }
       // La navegación completa puede ejecutar cargas auxiliares; si alguna falla,
       // la vista principal ya está activa y permanece visible.
-      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else if(['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'].includes(hashPage))pageNavigate(hashPage);else pageNavigate('administracion'); }
+      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else if(['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'].includes(hashPage))pageNavigate(hashPage);else pageNavigate('admin-inicio'); }
       catch (error) { console.error('Error al preparar el panel de administración:', error); }
       try { renderAdminPanel(); }
       catch (error) { console.error('Error al actualizar el resumen administrativo:', error); }
@@ -10746,6 +10836,89 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-guia-uso[d
 }
 @media(max-width:360px){html body.platform-admin:not(.admin-support-mode) .page-content :is(#page-administracion,#page-admin-centro,#page-admin-maintenance,#page-admin-usuarios,#page-admin-equipo,#page-admin-licencias,#page-admin-cotizador,#page-admin-commercial,#page-admin-contracts,#page-admin-precios,#page-reportes-globales,#page-admin-matt-ai,#page-admin-security-overview,#page-actividad,#page-seguridad,#page-salud-sistema,#page-admin-notificaciones,#page-admin-support,#page-novedades,#page-admin-version-published,#page-accesos-rapidos,#page-guia-uso)[data-admin-reference="1"] .ms-ref-shortcuts{grid-template-columns:1fr}}
 
+</style>
+
+<style id="ms-admin-home-design">
+/* BEGIN ADMIN_HOME_STYLE: isolated platform-only landing page. */
+#page-admin-inicio,#adminHomeNav{display:none}
+html body.platform-admin:not(.admin-support-mode) #page-admin-inicio.active{display:block!important}
+html body.platform-admin:not(.admin-support-mode) #adminHomeNav:not([hidden]){display:flex!important}
+html body:not(.platform-admin) #page-admin-inicio,html body:not(.platform-admin) #adminHomeNav,html body.admin-support-mode #page-admin-inicio{display:none!important}
+#page-admin-inicio{--home-bg:#f2f7fa;--home-panel:#fff;--home-ink:#173249;--home-muted:#536f82;--home-line:#c7dbe7;--home-accent:#087d8a;--home-row:#e9f2f6;--home-shadow:0 2px 8px #19374b0c;min-width:0;color:var(--home-ink)}
+html[data-mattsystem-theme="dark"] #page-admin-inicio{--home-bg:#061522;--home-panel:#092034;--home-ink:#f0f7fc;--home-muted:#b2c9db;--home-line:#2b526c;--home-accent:#18e1e2;--home-row:#0d2a40;--home-shadow:none}
+#page-admin-inicio .ms-home-hero{position:relative;isolation:isolate;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:115px;padding:19px 22px 19px 33px;margin-bottom:13px;border:1px solid #168a9f;border-radius:12px;background:linear-gradient(110deg,#071e34,#093347 55%,#066b76);color:#fff}
+#page-admin-inicio .ms-home-hero::before{content:"";position:absolute;left:15px;top:21px;bottom:21px;width:4px;border-radius:4px;background:#13e3e7}
+#page-admin-inicio .ms-home-hero::after{content:"";position:absolute;z-index:-1;right:-5%;top:-110%;height:260%;width:45%;background:linear-gradient(145deg,#07879b35 30%,#0be4e3 61%,#086172 62%,#12c5cc 86%);border-radius:50%;transform:rotate(-24deg);pointer-events:none}
+#page-admin-inicio .ms-home-hero>div{position:relative;min-width:0}
+#page-admin-inicio .ms-home-kicker{font-size:10px;color:#b5e2eb;letter-spacing:.07em;margin:0 0 4px;font-weight:650}
+#page-admin-inicio .ms-home-hero h1{font-size:clamp(23px,2.2vw,31px);line-height:1.2;font-weight:820;letter-spacing:-.025em;color:#fff;margin:0 0 5px;overflow-wrap:anywhere}
+#page-admin-inicio .ms-home-hero h1 span{color:#54edf0}
+#page-admin-inicio .ms-home-hero p:not(.ms-home-kicker){font-size:15px;font-weight:650;color:#eef8fc;margin:0 0 3px}
+#page-admin-inicio .ms-home-hero small{color:#dbecf4;font-size:12px}
+#page-admin-inicio .ms-home-hero-side{display:grid;gap:8px;justify-items:end;flex-shrink:0}
+#page-admin-inicio .ms-home-version{display:flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid #1bd8d9;border-radius:9px;background:#062b3e;color:#fff;font-size:12px;font-weight:750;white-space:nowrap}
+#page-admin-inicio #msHomeRefresh{background:#102c40!important;border:1px solid #72a0b1!important;color:#fff!important;border-radius:8px!important;font-size:12px}
+#page-admin-inicio .ms-home-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+#page-admin-inicio .ms-home-kpi{--kpi:#0f9ca5;--kpi-bg:#e4f7f6;display:flex;align-items:flex-start;gap:14px;min-width:0;min-height:113px;padding:16px 14px;border:1px solid var(--kpi);border-radius:11px;background:linear-gradient(112deg,var(--kpi-bg),var(--home-panel));box-shadow:var(--home-shadow)}
+#page-admin-inicio .ms-home-kpi[data-tone="blue"]{--kpi:#249fcf;--kpi-bg:#e7f3fd}
+#page-admin-inicio .ms-home-kpi[data-tone="purple"]{--kpi:#9570d8;--kpi-bg:#f2ebff}
+html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-kpi{--kpi:#11d7d9;--kpi-bg:#073d45}
+html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-kpi[data-tone="blue"]{--kpi:#48bfee;--kpi-bg:#0b2f53}
+html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-kpi[data-tone="purple"]{--kpi:#b38bf5;--kpi-bg:#2e235b}
+#page-admin-inicio .ms-home-kpi-icon{font-size:34px;line-height:1.15;color:var(--kpi);flex:0 0 auto}
+#page-admin-inicio .ms-home-kpi-copy{min-width:0;display:grid;gap:5px}
+#page-admin-inicio .ms-home-kpi h2{font-size:14px;font-weight:750;line-height:1.3;color:var(--home-ink);margin:0}
+#page-admin-inicio .ms-home-kpi strong{font-size:clamp(24px,2.7vw,34px);font-weight:820;line-height:1.12;color:var(--home-ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#page-admin-inicio .ms-home-kpi small{font-size:10px;color:var(--home-muted);line-height:1.3}
+#page-admin-inicio .ms-home-sync{font-size:11px;color:var(--home-muted);margin:10px 0 11px}
+#page-admin-inicio .ms-home-panels{display:grid;grid-template-columns:minmax(0,1.18fr) minmax(0,.95fr) minmax(0,1.1fr);gap:12px;align-items:stretch}
+#page-admin-inicio .ms-home-right{min-width:0;display:grid;grid-template-rows:auto 1fr;gap:11px}
+#page-admin-inicio .ms-home-panel{min-width:0;display:flex;flex-direction:column;gap:10px;border:1px solid var(--home-line);border-radius:11px;padding:12px;background:var(--home-panel);color:var(--home-ink);box-shadow:var(--home-shadow)}
+#page-admin-inicio .ms-home-panel header{display:flex;align-items:flex-start;gap:8px;padding:0 0 10px;border-bottom:1px solid var(--home-line);min-width:0}
+#page-admin-inicio .ms-home-panel header>i{color:var(--home-accent);font-size:27px;line-height:1.1;flex-shrink:0}
+#page-admin-inicio .ms-home-release header>i{color:#ad88ed}
+#page-admin-inicio .ms-home-panel header>div{min-width:0;flex:1}
+#page-admin-inicio .ms-home-panel h2{font-size:15px;font-weight:800;line-height:1.3;color:var(--home-ink);margin:0 0 2px}
+#page-admin-inicio .ms-home-panel header p{color:var(--home-muted);font-size:11px;line-height:1.3;margin:0}
+#page-admin-inicio .ms-home-link{display:flex;justify-content:center;align-items:center;gap:6px;min-height:34px;border:1px solid var(--home-line);border-radius:7px;padding:6px 8px;background:var(--home-row);color:var(--home-ink);font-size:11px;font-weight:650;line-height:1.3;text-align:center;cursor:pointer;white-space:normal}
+#page-admin-inicio .ms-home-link:hover,#page-admin-inicio .ms-home-link:focus-visible{border-color:var(--home-accent);outline-color:var(--home-accent)}
+#page-admin-inicio .ms-home-full{width:100%;margin-top:auto}
+#page-admin-inicio .ms-home-list{display:grid;gap:0;align-content:start}
+#page-admin-inicio .ms-home-event{display:grid;grid-template-columns:35px minmax(0,1fr) auto;gap:8px;align-items:center;min-height:64px;padding:8px 0;border-bottom:1px solid var(--home-line)}
+#page-admin-inicio .ms-home-event:last-child{border-bottom:0}
+#page-admin-inicio .ms-home-event-icon{display:grid;place-items:center;width:35px;height:35px;border-radius:10px;background:var(--home-row);color:var(--home-accent);font-size:17px}
+#page-admin-inicio .ms-home-event:nth-child(3n+2) .ms-home-event-icon{color:#42b8ef}
+#page-admin-inicio .ms-home-event:nth-child(3n+3) .ms-home-event-icon{color:#ac86ef}
+#page-admin-inicio .ms-home-event>div{min-width:0;display:grid;gap:4px}
+#page-admin-inicio .ms-home-event strong{font-size:12px;color:var(--home-ink);font-weight:700;overflow-wrap:anywhere;text-transform:capitalize}
+#page-admin-inicio .ms-home-event :is(small,time){color:var(--home-muted);font-size:10px;overflow-wrap:anywhere;line-height:1.3}
+#page-admin-inicio .ms-home-event time{text-align:right;max-width:85px}
+#page-admin-inicio .ms-home-empty,#page-admin-inicio .ms-home-panel-note{color:var(--home-muted);font-size:11px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+#page-admin-inicio .ms-home-health-list>div{display:flex;align-items:center;gap:7px;min-height:48px;padding:9px 0;border-bottom:1px solid var(--home-line);font-size:12px;font-weight:650}
+#page-admin-inicio .ms-home-health-list>div>i{font-size:19px;color:var(--home-accent)}
+#page-admin-inicio .ms-home-health-list>div>span:nth-child(2){flex:1;min-width:0}
+#page-admin-inicio .ms-home-state{font-size:10px;font-weight:720;line-height:1.3;padding:4px 7px;border:1px solid var(--home-line);border-radius:99px;background:var(--home-row);color:var(--home-muted);max-width:48%;text-align:center;overflow-wrap:anywhere}
+#page-admin-inicio .ms-home-state[data-state="ok"]{background:#dcfce7;color:#166534;border-color:#86d5a8}
+#page-admin-inicio .ms-home-state[data-state="warning"]{background:#fff2d9;color:#8c5410;border-color:#e9c57e}
+html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-state[data-state="ok"]{background:#0b442e;color:#9af5b2;border-color:#247c4b}
+html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-state[data-state="warning"]{background:#46351b;color:#ffe2a2;border-color:#88652a}
+#page-admin-inicio .ms-home-backup-grid{display:grid;grid-template-columns:1.35fr 1fr;gap:8px}
+#page-admin-inicio .ms-home-backup-grid>div{display:grid;gap:5px;min-width:0}
+#page-admin-inicio .ms-home-backup-grid>div+div{border-left:1px solid var(--home-line);padding-left:9px}
+#page-admin-inicio .ms-home-backup-grid small{font-size:11px;color:var(--home-muted)}
+#page-admin-inicio .ms-home-backup-grid strong{font-size:13px;font-weight:750;color:var(--home-ink);overflow-wrap:anywhere}
+#page-admin-inicio #msHomeBackupBytes{color:var(--home-accent)}
+#page-admin-inicio .ms-home-release-badge{padding:5px 9px;border-radius:99px;font-size:11px;color:#7545a9;background:#ede6ff;border:1px solid #b899e2;font-weight:750;max-width:45%;overflow-wrap:anywhere}
+html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-release-badge{background:#2d2256;color:#e1cdff;border-color:#7850cc}
+#page-admin-inicio .ms-home-release-info{display:grid;gap:6px;margin:0}
+#page-admin-inicio .ms-home-release-info>div{display:grid;grid-template-columns:105px minmax(0,1fr);gap:7px;font-size:11px}
+#page-admin-inicio .ms-home-release-info dt{color:var(--home-muted);font-weight:500}
+#page-admin-inicio .ms-home-release-info dd{margin:0;color:var(--home-ink);font-weight:650;overflow-wrap:anywhere}
+@media(max-width:1350px){#page-admin-inicio .ms-home-panels{grid-template-columns:repeat(2,minmax(0,1fr))}#page-admin-inicio .ms-home-right{grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto}#page-admin-inicio .ms-home-kpi{gap:9px;padding:12px 10px}#page-admin-inicio .ms-home-kpi-icon{font-size:29px}}
+@media(max-width:1050px){#page-admin-inicio .ms-home-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:767px){#page-admin-inicio .ms-home-hero{align-items:flex-start;flex-direction:column;padding:14px 14px 14px 25px;min-height:0}#page-admin-inicio .ms-home-hero::before{left:10px;top:15px;bottom:15px}#page-admin-inicio .ms-home-hero-side{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;width:100%}#page-admin-inicio .ms-home-hero h1{font-size:23px}#page-admin-inicio .ms-home-kpis{gap:7px}#page-admin-inicio .ms-home-kpi{min-height:100px;gap:8px;padding:10px 8px}#page-admin-inicio .ms-home-kpi-icon{font-size:23px}#page-admin-inicio .ms-home-kpi h2{font-size:12px}#page-admin-inicio .ms-home-kpi strong{font-size:25px}#page-admin-inicio .ms-home-panels,#page-admin-inicio .ms-home-right{grid-template-columns:minmax(0,1fr);gap:9px}#page-admin-inicio .ms-home-right{grid-column:auto}#page-admin-inicio .ms-home-link,#page-admin-inicio #msHomeRefresh{min-height:44px}#page-admin-inicio .ms-home-event{grid-template-columns:35px minmax(0,1fr) auto}}
+@media(max-width:350px){#page-admin-inicio .ms-home-kpis{grid-template-columns:1fr}#page-admin-inicio .ms-home-panel header{flex-wrap:wrap}#page-admin-inicio .ms-home-release-info>div{grid-template-columns:1fr}}
+/* END ADMIN_HOME_STYLE */
 </style>
 <script src="/security-overview.js" defer></script>
 </body>

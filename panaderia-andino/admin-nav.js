@@ -5,6 +5,7 @@
   const nav = document.querySelector('.nav-menu');
   if (!nav || nav.dataset.adminGrouped === 'true') return;
   const groups = [
+    { title: 'Inicio', icon: 'bi-house-door', pages: ['admin-inicio'], direct: true },
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
     { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro','admin-maintenance'], open: true },
     { title: 'Negocios', icon: 'bi-shop-window', pages: ['admin-panaderias'], direct: true },
@@ -80,7 +81,7 @@
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
-    const platformGroups=new Set(['Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
+    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
     for (const group of groupNodes) {
       const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
