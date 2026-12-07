@@ -433,26 +433,63 @@ async function authenticated(req, res, adminOnly = false, allowInactiveLicense =
   if (adminOnly && user.is_platform_admin !== true) { send(res, 403, { error: 'Solo el administrador puede acceder a estos datos.' }); return null; }
   return user;
 }
-async function sendWebPush(sql, userIds, title, message, tag) {
+// Limit Web Push to HTTPS endpoints of known browser push services.
+function isBrowserPushEndpoint(value){
+  try{
+    const u=new URL(value);
+    return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&
+      ['fcm.googleapis.com','android.googleapis.com','push.services.mozilla.com','push.apple.com','notify.windows.com','wns.windows.com','push.microsoft.com'].some(domain=>u.hostname===domain||u.hostname.endsWith('.'+domain));
+  }catch(_){return false;}
+}
+async function sendWebPush(sql, userIds, title, message, tag, options={}) {
   const publicKey=process.env.VAPID_PUBLIC_KEY||'',privateKey=process.env.VAPID_PRIVATE_KEY||'';
   if(!publicKey||!privateKey||!Array.isArray(userIds)||!userIds.length)return {sent:0,failed:0};
   let webpush;
   try { webpush=require('web-push'); webpush.setVapidDetails(process.env.VAPID_SUBJECT||'mailto:soporte@mattsystem.app',publicKey,privateKey); }
   catch(error){ console.error('Web Push no configurado:',error.message); return {sent:0,failed:0}; }
-  const subscriptions=await sql`SELECT id,user_id,subscription FROM app_push_subscriptions WHERE user_id=ANY(${userIds}::uuid[])`;
-  let sent=0,failed=0;
-  for(const item of subscriptions){
-    try {
-      await webpush.sendNotification(item.subscription,JSON.stringify({title:String(title||'MATTSYSTEM'),body:String(message||'Tenés una nueva notificación.'),tag:String(tag||'mattsystem-alert'),url:'/app.bundle.html#notificaciones'}),{TTL:86400,urgency:'high'});
-      await sql`UPDATE app_push_subscriptions SET last_success_at=NOW(),updated_at=NOW() WHERE id=${item.id}`;
-      sent++;
-    } catch(error) {
-      failed++;
-      if(error.statusCode===404||error.statusCode===410)await sql`DELETE FROM app_push_subscriptions WHERE id=${item.id}`;
-      else console.error('Error al enviar Web Push:',error.statusCode||error.message);
-    }
+  const subscriptions=await sql`SELECT s.id,s.user_id,s.subscription FROM app_push_subscriptions s JOIN app_users u ON u.id=s.user_id AND u.active=TRUE WHERE s.user_id=ANY(${userIds}::uuid[]) AND (${options.endpoint||null}::text IS NULL OR s.endpoint=${options.endpoint||null})`;
+  // Parallelize a small batch, reuse the payload, and group database writes.
+  const payload=JSON.stringify({title:options.admin?'MATTSYSTEM · Administración':String(title||'MATTSYSTEM'),body:options.admin?'Tenés un nuevo aviso. Abrí MATTSYSTEM para consultar el detalle.':String(message||'Tenés una nueva notificación.'),tag:String(tag||'mattsystem-alert'),url:options.admin?'/app.bundle.html?msNotice=1#admin-notificaciones':'/app.bundle.html#notificaciones'});
+  const delivered=[],expired=[];let failed=0;
+  for(let offset=0;offset<subscriptions.length;offset+=5){
+    await Promise.all(subscriptions.slice(offset,offset+5).map(async item=>{
+      try{
+        if(!isBrowserPushEndpoint(item.subscription?.endpoint)){failed++;return;}
+        await webpush.sendNotification(item.subscription,payload,{TTL:86400,urgency:'high',timeout:4000});
+        delivered.push(item.id);
+      }catch(error){
+        failed++;
+        if(error.statusCode===404||error.statusCode===410)expired.push(item.id);
+        else console.warn('Web Push delivery failed',Number(error.statusCode)||'unavailable');
+      }
+    }));
   }
+  // A provider acceptance stays an acceptance even if the last-seen write fails.
+  try{
+    if(delivered.length)await sql`UPDATE app_push_subscriptions SET last_success_at=NOW(),updated_at=NOW() WHERE id=ANY(${delivered}::uuid[])`;
+    if(expired.length)await sql`DELETE FROM app_push_subscriptions WHERE id=ANY(${expired}::uuid[])`;
+  }catch(error){console.warn('Push subscription maintenance unavailable',String(error?.code||'unavailable').slice(0,30));}
+  const sent=delivered.length;
   return {sent,failed};
+}
+// Internal, server-selected notification only. Never grant the caller's request
+// an elevated context; use a separate AsyncLocalStorage scope for this operation.
+async function notifyPlatformAdmins(businessId,type,title,message,dedupeMinutes=0){
+  return requestContext.run({isPlatformAdmin:true},async()=>{
+    const sql=db();
+    const rows=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
+      SELECT ${businessId},u.id,${type},${title},${message} FROM app_users u
+      WHERE u.is_platform_admin=TRUE AND u.active=TRUE AND NOT EXISTS(
+        SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.business_id IS NOT DISTINCT FROM ${businessId}::uuid
+        AND n.type=${type} AND n.title=${title} AND n.message=${message}
+        AND n.created_at>NOW()-make_interval(mins=>${dedupeMinutes}::int))
+      RETURNING id,user_id`;
+    if(rows.length){
+      try{await sendWebPush(sql,rows.map(row=>row.user_id),title,message,'mattsystem-admin-'+String(rows[0].id),{admin:true});}
+      catch(error){console.warn('Admin notification push unavailable',String(error?.code||'push_failed').slice(0,30));}
+    }
+    return rows.length;
+  });
 }
 const validEmail = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const validPassword = value => typeof value === 'string' && value.length >= 12 && value.length <= 200;
@@ -875,7 +912,7 @@ module.exports = async function handler(req, res) {
           const message=item.entity_type==='license'?(daysLeft===0?'La licencia de '+item.item_name+' vence HOY ('+due+'). Avisá al cliente y gestioná la renovación para evitar la interrupción del servicio.':'La licencia de '+item.item_name+' vence el '+due+'. Restan '+daysLeft+' día(s).'):(daysLeft===0?'El servicio '+item.item_name+' ('+item.item_group+') se renueva HOY ('+due+').':'El servicio '+item.item_name+' ('+item.item_group+') se renueva el '+due+'. Restan '+daysLeft+' día(s).');
           const sent=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT NULL,u.id,'system_activity',${title},${message} FROM app_users u WHERE u.active=TRUE AND u.is_platform_admin=TRUE RETURNING id,user_id`;
           expiryAlertsCreated+=sent.length;
-          await sendWebPush(sql,sent.map(row=>row.user_id),title,message,'mattsystem-expiry-'+item.entity_type+'-'+item.id+'-'+due+'-'+daysLeft);
+          await sendWebPush(sql,sent.map(row=>row.user_id),title,message,'mattsystem-expiry-'+item.entity_type+'-'+item.id+'-'+due+'-'+daysLeft,{admin:true});
           if(item.entity_type==='license'&&item.business_id){
             const customerTitle=daysLeft===0?'Tu licencia vence hoy':'Tu licencia está próxima a vencer';
             const customerMessage=daysLeft===0?'Tu licencia vence HOY ('+due+'). Contactá al administrador de MATTSYSTEM hoy mismo para renovar y evitar la interrupción del acceso.':'Tu licencia vence el '+due+'. Restan '+daysLeft+' día(s). Para mantener el acceso a MATTSYSTEM, contactá al administrador o realizá la renovación antes del vencimiento.';
@@ -921,7 +958,7 @@ module.exports = async function handler(req, res) {
           WHERE u.active=TRUE AND u.is_platform_admin=TRUE
           AND NOT EXISTS(SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.type='system_activity' AND n.title=${alert.title} AND n.message=${alert.message} AND n.created_at>NOW()-INTERVAL '24 hours')
           RETURNING id,user_id`;
-        if(createdAlerts.length)await sendWebPush(sql,createdAlerts.map(x=>x.user_id),alert.title,alert.message,'mattsystem-health-'+crypto.createHash('sha1').update(alert.title+alert.message).digest('hex').slice(0,20));
+        if(createdAlerts.length)await sendWebPush(sql,createdAlerts.map(x=>x.user_id),alert.title,alert.message,'mattsystem-health-'+crypto.createHash('sha1').update(alert.title+alert.message).digest('hex').slice(0,20),{admin:true});
       }
       // Mantener tendencias de salud durante 13 meses y telemetría operativa por 90 días.
       await sql`DELETE FROM app_health_snapshots WHERE captured_at<NOW()-INTERVAL '13 months'`;
@@ -983,7 +1020,7 @@ module.exports = async function handler(req, res) {
         const input=body(req),subject=String(input.subject||'').trim().slice(0,120),message=String(input.message||'').trim().slice(0,3000);
         if(!subject||!message)return send(res,400,{error:'Completá el asunto y el mensaje.'});
         const rows=await sql`INSERT INTO app_support_tickets(business_id,created_by,subject,message) VALUES(${user.business_id},${user.id},${subject},${message}) RETURNING id`;
-        await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT ${user.business_id},u.id,'system_activity','Nueva solicitud de soporte',${'El negocio '+String(user.business_name||'')+' envió una solicitud: '+subject} FROM app_users u WHERE u.is_platform_admin=TRUE AND u.active=TRUE`;
+        await notifyPlatformAdmins(user.business_id,'system_activity','Nueva solicitud de soporte','El negocio '+String(user.business_name||'')+' envió una solicitud: '+subject);
         return send(res,201,{ticket:rows[0]});
       }
       if(req.method==='PATCH'){
@@ -1137,10 +1174,7 @@ module.exports = async function handler(req, res) {
         WHERE NOT EXISTS(SELECT 1 FROM app_notifications WHERE user_id=${user.id} AND type='license_update' AND title=${clientTitle} AND message=${clientMessage} AND created_at>NOW()-INTERVAL '10 minutes')`;
       const adminTitle='Solicitud de activación de licencia';
       const adminMessage='El negocio '+businessName+' solicitó convertir su prueba gratuita en una licencia contratada. Revisá la solicitud en Soporte.';
-      await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
-        SELECT ${user.business_id},u.id,'system_activity',${adminTitle},${adminMessage}
-        FROM app_users u WHERE u.is_platform_admin=TRUE AND u.active=TRUE
-        AND NOT EXISTS(SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.type='system_activity' AND n.title=${adminTitle} AND n.message=${adminMessage} AND n.created_at>NOW()-INTERVAL '10 minutes')`;
+      await notifyPlatformAdmins(user.business_id,'system_activity',adminTitle,adminMessage,10);
       return send(res,alreadyRequested?200:201,{requested:true,alreadyRequested,ticketId});
     }
     if(path==='/api/admin/license-settings'){
@@ -1675,11 +1709,26 @@ module.exports = async function handler(req, res) {
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
       const sql=db();
       const [summaryRows,activityRows,backupRows,healthRows,releaseRows]=await Promise.all([
-        sql`WITH visible_businesses AS (SELECT b.id FROM businesses b WHERE NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL))
-          SELECT (SELECT COUNT(*)::int FROM visible_businesses) AS businesses,
-            (SELECT COUNT(*)::int FROM app_users u WHERE u.is_platform_admin=TRUE OR u.business_id IN(SELECT id FROM visible_businesses)) AS users,
+        sql`WITH month_bounds AS (
+            SELECT date_trunc('month',NOW() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion' AS current_start,
+            (date_trunc('month',NOW() AT TIME ZONE 'America/Asuncion')-INTERVAL '1 month') AT TIME ZONE 'America/Asuncion' AS previous_start
+          ), visible_businesses AS (
+            SELECT b.id,b.created_at FROM businesses b WHERE NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)
+          ), business_counts AS (
+            SELECT COUNT(*)::int AS businesses,
+              COUNT(*) FILTER(WHERE b.created_at>=m.current_start)::int AS businesses_this,
+              COUNT(*) FILTER(WHERE b.created_at>=m.previous_start AND b.created_at<m.current_start)::int AS businesses_previous
+            FROM visible_businesses b CROSS JOIN month_bounds m
+          ), user_counts AS (
+            SELECT COUNT(*)::int AS users,
+              COUNT(*) FILTER(WHERE u.created_at>=m.current_start)::int AS users_this,
+              COUNT(*) FILTER(WHERE u.created_at>=m.previous_start AND u.created_at<m.current_start)::int AS users_previous
+            FROM app_users u CROSS JOIN month_bounds m WHERE u.is_platform_admin=TRUE OR u.business_id IN(SELECT id FROM visible_businesses)
+          )
+          SELECT bc.*,uc.*,
             (SELECT COUNT(*)::int FROM app_licenses l WHERE l.business_id IN(SELECT id FROM visible_businesses) AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) AS licenses,
-            (SELECT COUNT(*)::int FROM app_business_addons a WHERE a.contracted=TRUE AND a.business_id IN(SELECT id FROM visible_businesses)) AS modules`,
+            (SELECT COUNT(*)::int FROM app_business_addons a WHERE a.contracted=TRUE AND a.business_id IN(SELECT id FROM visible_businesses)) AS modules
+          FROM business_counts bc CROSS JOIN user_counts uc`,
         sql`SELECT l.action,l.created_at,u.name AS actor_name,b.name AS business_name FROM app_audit_logs l LEFT JOIN app_users u ON u.id=l.actor_user_id LEFT JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 5`,
         sql`WITH visible_businesses AS (SELECT b.id,b.name,b.active,b.created_at FROM businesses b WHERE NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)),
           latest AS (SELECT bb.created_at,octet_length(bb.payload::text) AS bytes,b.name FROM app_business_backups bb JOIN visible_businesses b ON b.id=bb.business_id ORDER BY bb.created_at DESC,bb.id DESC LIMIT 1)
@@ -1687,14 +1736,16 @@ module.exports = async function handler(req, res) {
             (SELECT COUNT(*)::int FROM visible_businesses b WHERE b.active=TRUE) AS active_businesses,
             (SELECT COUNT(*)::int FROM visible_businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>NOW()-INTERVAL '30 hours')) AS missing_businesses,
             (SELECT COUNT(*)::int FROM app_backup_log WHERE status<>'completed' AND created_at>NOW()-INTERVAL '30 hours') AS failures_30h`,
-        sql`SELECT (SELECT COUNT(*)::int FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%') AS errors_24h,
-          (SELECT COUNT(*)::int FROM app_health_events WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000) AS slow_24h,
-          (SELECT COUNT(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7) AS expiring_7d`,
+        sql`SELECT COUNT(*) FILTER(WHERE (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
+          COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>=5000)::int AS slow_24h,
+          (SELECT COUNT(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7) AS expiring_7d
+          FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'`,
         sql`SELECT version,title,published_at,delivery_ready FROM app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1`
       ]);
       const s=summaryRows[0]||{},b=backupRows[0]||{},h=healthRows[0]||{},v=releaseRows[0]||{};
       return send(res,200,{ok:true,checkedAt:new Date().toISOString(),
         summary:{businesses:Number(s.businesses),users:Number(s.users),licenses:Number(s.licenses),modules:Number(s.modules)},
+        comparison:{businesses:{current:Number(s.businesses_this),previous:Number(s.businesses_previous)},users:{current:Number(s.users_this),previous:Number(s.users_previous)}},
         activity:activityRows.map(x=>({action:x.action,createdAt:x.created_at,actorName:x.actor_name,businessName:x.business_name})),
         backup:{latestAt:b.latest_at||null,bytes:b.bytes==null?null:Number(b.bytes),businessName:b.business_name||null,activeBusinesses:Number(b.active_businesses),missingBusinesses:Number(b.missing_businesses),failures30h:Number(b.failures_30h)},
         health:{errors24h:Number(h.errors_24h),slow24h:Number(h.slow_24h),expiring7d:Number(h.expiring_7d)},
@@ -1716,15 +1767,32 @@ module.exports = async function handler(req, res) {
       return send(res,200,{businesses,ticketCounts,systemActivity,totals:{businesses:businesses.length,active:businesses.filter(x=>x.active).length,inactive:businesses.filter(x=>!x.active).length,needsAttention:businesses.filter(x=>x.active&&Number.isFinite(new Date(x.last_seen_at||x.created_at).getTime())&&Date.now()-new Date(x.last_seen_at||x.created_at).getTime()>30*86400000).length}});
     }
     if(path==='/api/push/public-key'&&req.method==='GET'){
-      const key=process.env.VAPID_PUBLIC_KEY||'';
-      return send(res,key?200:503,{publicKey:key||null,configured:Boolean(key)});
+      const key=process.env.VAPID_PUBLIC_KEY||'',configured=Boolean(key&&process.env.VAPID_PRIVATE_KEY);
+      return send(res,configured?200:503,{publicKey:configured?key:null,configured});
+    }
+    if(path==='/api/push/admin-device'){
+      const user=await authenticated(req,res,true,true);if(!user)return;
+      if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const input=body(req),endpoint=String(input.endpoint||''),action=String(input.action||'status');
+      if(!isBrowserPushEndpoint(endpoint)||endpoint.length>3000||!['status','test'].includes(action))return send(res,400,{error:'Dispositivo no válido.'});
+      const sql=db();
+      const rows=await sql`SELECT id FROM app_push_subscriptions WHERE user_id=${user.id} AND endpoint=${endpoint}`;
+      const configured=Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY);
+      if(action==='status')return send(res,200,{registered:rows.length>0,configured});
+      if(!configured||!rows.length)return send(res,409,{error:'Activá las notificaciones en este dispositivo antes de probarlas.'});
+      const notices=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
+        SELECT NULL,${user.id},'system_activity','Prueba de notificaciones','Esta es una prueba solicitada desde tu dispositivo.'
+        WHERE NOT EXISTS(SELECT 1 FROM app_notifications WHERE user_id=${user.id} AND title='Prueba de notificaciones' AND created_at>NOW()-INTERVAL '1 minute') RETURNING id`;
+      if(!notices.length)return send(res,429,{error:'Ya se solicitó una prueba durante el último minuto.'});
+      const result=await sendWebPush(sql,[user.id],'MATTSYSTEM','Notificación de prueba','mattsystem-admin-test-'+notices[0].id,{admin:true,endpoint});
+      return send(res,200,{ok:true,accepted:result.sent>0,failed:result.failed});
     }
     if(path==='/api/push/subscriptions'){
       const user=await authenticated(req,res,false,true);if(!user)return;
       const sql=db();
       if(req.method==='POST'){
         const input=body(req),subscription=input.subscription;
-        if(!subscription||typeof subscription.endpoint!=='string'||subscription.endpoint.length>3000||!/^https:\/\//i.test(subscription.endpoint)||!subscription.keys||typeof subscription.keys.p256dh!=='string'||typeof subscription.keys.auth!=='string'||subscription.keys.p256dh.length>200||subscription.keys.auth.length>100)return send(res,400,{error:'Suscripción de dispositivo no válida.'});
+        if(!subscription||typeof subscription.endpoint!=='string'||subscription.endpoint.length>3000||!isBrowserPushEndpoint(subscription.endpoint)||!subscription.keys||typeof subscription.keys.p256dh!=='string'||typeof subscription.keys.auth!=='string'||subscription.keys.p256dh.length>200||subscription.keys.auth.length>100)return send(res,400,{error:'Suscripción de dispositivo no válida.'});
         const rows=await sql`INSERT INTO app_push_subscriptions(user_id,business_id,endpoint,subscription,user_agent,updated_at)
           VALUES(${user.id},${user.business_id||null},${subscription.endpoint},${JSON.stringify(subscription)}::jsonb,${String(req.headers['user-agent']||'').slice(0,300)},NOW())
           ON CONFLICT(endpoint) DO UPDATE SET user_id=EXCLUDED.user_id,business_id=EXCLUDED.business_id,subscription=EXCLUDED.subscription,user_agent=EXCLUDED.user_agent,updated_at=NOW()
@@ -2606,7 +2674,7 @@ module.exports = async function handler(req, res) {
           await sql`UPDATE app_module_requests SET status='rejected',updated_at=NOW() WHERE id=${id} AND business_id=${user.business_id}`;
         }
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${user.business_id},${user.id},${action==='accept'?'business.module_quote_accepted':'business.module_quote_rejected'},'module_request',${id},${JSON.stringify({quotationId:quoteId,moduleKey:requests[0].module_key})}::jsonb)`;
-        await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT ${user.business_id},u.id,'license_update',${action==='accept'?'Cotización aceptada':'Cotización rechazada'},${action==='accept'?'El cliente aceptó una cotización de ampliación. Revisá el pago antes de habilitar el módulo.':'El cliente rechazó una cotización de ampliación.'} FROM app_users u WHERE u.is_platform_admin=TRUE AND u.active=TRUE`;
+        await notifyPlatformAdmins(user.business_id,'license_update',action==='accept'?'Cotización aceptada':'Cotización rechazada',action==='accept'?'El cliente aceptó una cotización de ampliación. Revisá el pago antes de habilitar el módulo.':'El cliente rechazó una cotización de ampliación.');
         return send(res,200,{ok:true,status:action==='accept'?'accepted':'rejected'});
       }
       if(req.method==='POST'){
@@ -2627,7 +2695,7 @@ module.exports = async function handler(req, res) {
         const rows=await sql`INSERT INTO app_module_requests(business_id,module_key,requested_by,notes) VALUES(${user.business_id},${key},${user.id},${notes}) ON CONFLICT(business_id,module_key,status) DO NOTHING RETURNING *`;
         if(!rows.length)return send(res,409,{error:'No se pudo registrar la solicitud.'});
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${user.business_id},${user.id},'business.module_requested','module_request',${rows[0].id},${JSON.stringify({moduleKey:key})}::jsonb)`;
-        await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT ${user.business_id},u.id,'license_update','Solicitud de módulo',${'Un negocio solicitó ampliar su configuración con el módulo '+key+'.'} FROM app_users u WHERE u.is_platform_admin=TRUE AND u.active=TRUE`;
+        await notifyPlatformAdmins(user.business_id,'license_update','Solicitud de módulo','Un negocio solicitó ampliar su configuración con el módulo '+key+'.');
         return send(res,201,{request:rows[0]});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -3090,7 +3158,7 @@ module.exports = async function handler(req, res) {
       const user=await authenticated(req,res,false); if(!user) return;
       const sql=db();
       if(req.method==='GET'){
-        const rows=await sql`SELECT n.id,n.type,n.title,n.message,n.read_at,n.created_at,b.name AS business_name FROM app_notifications n LEFT JOIN businesses b ON b.id=n.business_id WHERE n.user_id=${user.id} AND (${user.is_platform_admin===true} OR n.type<>'system_activity') AND CASE WHEN n.type='system_activity' OR n.type='admin_message' OR n.type='license_expiry' OR n.type='employee_offboarding' THEN COALESCE((SELECT (p.preferences->>'system')::boolean FROM app_notification_preferences p WHERE p.user_id=${user.id}),TRUE) WHEN n.type='financial' THEN COALESCE((SELECT (p.preferences->>'financial')::boolean FROM app_notification_preferences p WHERE p.user_id=${user.id}),TRUE) ELSE COALESCE((SELECT (p.preferences->>'support')::boolean FROM app_notification_preferences p WHERE p.user_id=${user.id}),TRUE) END ORDER BY n.created_at DESC LIMIT 100`;
+        const rows=await sql`SELECT n.id,n.type,n.title,n.message,n.read_at,n.created_at,b.name AS business_name FROM app_notifications n LEFT JOIN businesses b ON b.id=n.business_id LEFT JOIN app_notification_preferences p ON p.user_id=n.user_id WHERE n.user_id=${user.id} AND (${user.is_platform_admin===true} OR n.type<>'system_activity') AND CASE WHEN n.type='system_activity' OR n.type='admin_message' OR n.type='license_expiry' OR n.type='employee_offboarding' THEN COALESCE((p.preferences->>'system')::boolean,TRUE) WHEN n.type='financial' THEN COALESCE((p.preferences->>'financial')::boolean,TRUE) ELSE COALESCE((p.preferences->>'support')::boolean,TRUE) END ORDER BY n.created_at DESC LIMIT 100`;
         return send(res,200,{notifications:rows});
       }
       if(req.method==='PATCH'){

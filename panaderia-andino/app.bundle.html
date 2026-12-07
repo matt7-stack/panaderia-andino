@@ -3423,6 +3423,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <button class="btn icon-button mobile-menu-button" id="menuToggle" type="button" aria-label="Abrir menú" aria-expanded="false"><i class="bi bi-list"></i></button>
         <div class="breadcrumb-label"><strong id="breadcrumbCurrent">Dashboard</strong><span id="topbarCurrentDate" class="topbar-current-date" aria-label="Fecha actual"></span></div>
         <div class="topbar-actions">
+          <div id="msOwnerToolbar" class="ms-owner-toolbar" hidden>
+            <button type="button" id="msOwnerSidebar" class="btn btn-outline-bakery btn-sm ms-owner-fold" aria-label="Plegar menú" aria-expanded="true" title="Plegar menú"><i class="bi bi-layout-sidebar" aria-hidden="true"></i></button>
+            <button type="button" id="msOwnerSearch" class="btn btn-outline-bakery btn-sm" aria-label="Buscar apartados" title="Buscar apartados"><i class="bi bi-search" aria-hidden="true"></i></button>
+            <button type="button" id="msOwnerBell" class="btn btn-outline-bakery btn-sm ms-owner-bell" aria-label="Mis notificaciones" title="Mis notificaciones"><i class="bi bi-bell" aria-hidden="true"></i><span id="msOwnerUnread" hidden></span></button>
+          </div>
           <label class="month-picker" id="globalMonthPicker"><i class="bi bi-calendar3"></i><span class="visually-hidden">Mes del resumen</span><input type="month" id="monthFilter" aria-label="Seleccionar mes"></label>
           <div class="user-menu account-menu" id="accountMenu">
             <button class="account-menu-toggle" id="accountMenuToggle" type="button" aria-label="Mi cuenta" aria-expanded="false" aria-controls="accountMenuPanel"><span class="avatar"><i class="bi bi-person-fill" aria-hidden="true"></i></span><span class="account-trigger-label">Mi cuenta</span><i class="bi bi-chevron-down user-chevron" aria-hidden="true"></i></button>
@@ -3433,6 +3438,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
               <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
               <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
               <p class="account-group-label">Preferencias y herramientas</p>
+              <button class="account-action" type="button" id="msOwnerAccountNotifications" hidden><i class="bi bi-bell" aria-hidden="true"></i><span>Mis notificaciones y dispositivo</span></button>
               <label class="ms-experience-setting" id="msExperienceSetting" hidden><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
               <p id="msExperienceLevelHint" hidden class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
@@ -3626,10 +3632,10 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 
         <!-- ADMINISTRACIÓN -->
         <section class="page-view" id="page-admin-inicio" data-page="admin-inicio" data-admin-reference="1">
-          <div class="ms-home-hero"><div><p class="ms-home-kicker">PANEL DEL ADMINISTRADOR</p><h1>¡Bienvenido, <span id="msHomeName">Administrador</span>!</h1><p>Administrador principal de MATTSYSTEM</p><small>Gestioná la plataforma, los negocios, usuarios, licencias y la operación general del sistema.</small></div><div class="ms-home-hero-side"><span class="ms-home-version"><img src="/icons/icon.svg?v=4" alt="" width="27" height="27"> MATTSYSTEM <strong id="msHomeBuildVersion">—</strong></span><button class="btn btn-outline-bakery btn-sm" type="button" id="msHomeRefresh"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualizar</button></div></div>
+          <div class="ms-home-hero"><div><p class="ms-home-kicker">PANEL DEL ADMINISTRADOR</p><h1>¡Bienvenido, <span id="msHomeName">Administrador</span>!</h1><p>Administrador principal de MATTSYSTEM</p><small>Gestioná la plataforma, los negocios, usuarios, licencias y la operación general del sistema.</small></div><div class="ms-home-hero-side"><span class="ms-home-version"><img src="/icons/icon.svg?v=4" alt="" width="27" height="27"> MATTSYSTEM <strong id="msHomeBuildVersion">—</strong></span><button class="btn btn-outline-bakery btn-sm" type="button" id="msHomeRefresh"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i> Actualizar</button><button class="btn btn-outline-bakery btn-sm ms-owner-customize" type="button" id="msOwnerCustomize"><i class="bi bi-sliders" aria-hidden="true"></i> Personalizar</button></div></div>
           <div class="ms-home-kpis" aria-label="Resumen de la plataforma">
-            <article class="ms-home-kpi" data-tone="teal"><div class="ms-home-kpi-icon"><i class="bi bi-shop-window" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Negocios registrados</h2><strong id="msHomeBusinesses">—</strong><small>Sin incluir papelera</small></div></article>
-            <article class="ms-home-kpi" data-tone="blue"><div class="ms-home-kpi-icon"><i class="bi bi-people" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Usuarios totales</h2><strong id="msHomeUsers">—</strong><small>Cuentas registradas</small></div></article>
+            <article class="ms-home-kpi" data-tone="teal"><div class="ms-home-kpi-icon"><i class="bi bi-shop-window" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Negocios registrados</h2><strong id="msHomeBusinesses">—</strong><small>Sin incluir papelera</small><small id="msHomeCompareBusinesses" class="ms-owner-comparison">—</small></div></article>
+            <article class="ms-home-kpi" data-tone="blue"><div class="ms-home-kpi-icon"><i class="bi bi-people" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Usuarios totales</h2><strong id="msHomeUsers">—</strong><small>Cuentas registradas</small><small id="msHomeCompareUsers" class="ms-owner-comparison">—</small></div></article>
             <article class="ms-home-kpi" data-tone="purple"><div class="ms-home-kpi-icon"><i class="bi bi-credit-card" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Licencias activas</h2><strong id="msHomeLicenses">—</strong><small>Vigentes, incluidas pruebas</small></div></article>
             <article class="ms-home-kpi" data-tone="blue"><div class="ms-home-kpi-icon"><i class="bi bi-layers" aria-hidden="true"></i></div><div class="ms-home-kpi-copy"><h2>Módulos contratados</h2><strong id="msHomeModules">—</strong><small>Complementos por negocio</small></div></article>
           </div>
@@ -3898,7 +3904,17 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Pruebas gratuitas</h3><p>Accesos temporales sin contrato, sin deuda y sin mensualidad. Convertí una prueba cuando el cliente confirme la compra.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>PLAN DE PRUEBA</th><th>ESTADO</th><th>INICIO</th><th>VENCE</th><th>ACCIONES</th></tr></thead><tbody id="trialAccessTableBody"><tr><td colspan="6">Cargando…</td></tr></tbody></table></div></article></section>
 
 <section class="page-view" id="page-admin-notificaciones" data-page="admin-notificaciones" data-admin-reference="1">
-          <div class="page-heading"><div><p class="eyebrow">COMUNICACIÓN DE PLATAFORMA</p><h1><i class="bi bi-send heading-page-icon"></i> Notificaciones</h1><p class="page-subtitle">Enviá comunicados a todas los negocios o a un negocio en particular.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">COMUNICACIÓN DE PLATAFORMA</p><h1><i class="bi bi-bell heading-page-icon"></i> Notificaciones</h1><p class="page-subtitle">Revisá tus avisos personales y enviá comunicados a los negocios.</p></div></div>
+          <article class="panel settings-card mt-3" id="msOwnerPushCard">
+            <div class="panel-heading"><div><h3><i class="bi bi-phone"></i> Notificaciones en este dispositivo</h3><p>Recibí avisos importantes incluso cuando MATTSYSTEM esté cerrado, si tu dispositivo lo permite.</p></div></div>
+            <p id="msOwnerPushStatus" class="small text-muted" role="status" aria-live="polite">Comprobando este dispositivo…</p>
+            <div class="d-flex flex-wrap gap-2"><button type="button" id="msOwnerPushToggle" class="btn btn-bakery btn-sm" disabled>Activar notificaciones</button><button type="button" id="msOwnerPushTest" class="btn btn-outline-bakery btn-sm" disabled>Enviar prueba</button></div>
+            <p class="small text-muted mt-2 mb-0">En iPhone y iPad, agregá MATTSYSTEM a la pantalla de inicio y abrilo desde allí. En otros dispositivos, permití las notificaciones del navegador. Los detalles privados quedan dentro del sistema.</p>
+          </article>
+          <article class="panel settings-card mt-3" id="msOwnerInbox">
+            <div class="panel-heading"><div><h3><i class="bi bi-inbox"></i> Mis avisos recibidos</h3><p>Alertas de la plataforma, solicitudes y actividad.</p></div><button class="btn btn-outline-bakery btn-sm" id="msOwnerInboxRefresh" type="button">Actualizar</button></div>
+            <div id="msOwnerInboxList" class="ms-owner-notice-list" aria-live="polite"><p class="text-muted">Consultando avisos…</p></div>
+          </article>
           <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3><i class="bi bi-megaphone"></i> Enviar notificación</h3><p>Escribí un aviso para todas los negocios o para una en particular.</p></div></div><form id="adminNotificationForm" class="settings-form"><div class="row g-3"><div class="col-md-5"><label class="form-label" for="adminNotificationTarget">Destinatarios</label><select class="form-select" id="adminNotificationTarget" required><option value="all">Todas los negocios y sus usuarios</option></select></div><div class="col-md-7"><label class="form-label" for="adminNotificationTitle">Título</label><input class="form-control" id="adminNotificationTitle" maxlength="100" required placeholder="Ej.: Mantenimiento programado"></div><div class="col-12"><label class="form-label" for="adminNotificationMessage">Mensaje</label><textarea class="form-control" id="adminNotificationMessage" rows="3" maxlength="2000" required placeholder="Escribí el aviso que recibirán los usuarios…"></textarea></div></div><div class="form-actions"><button class="btn btn-bakery" type="submit"><i class="bi bi-send"></i> Enviar notificación</button></div></form><div class="info-note"><i class="bi bi-info-circle"></i> El aviso aparecerá dentro de Notificaciones en las cuentas destinatarias.</div></article>
           <article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Comunicados enviados</h3><p>Modificá o eliminá un comunicado; los cambios se aplicarán a todos sus destinatarios.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshAdminNotifications"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div><div id="adminSentNotifications" class="d-grid gap-2"><p class="text-muted">Cargando comunicados…</p></div></article>
         </section>
@@ -4184,7 +4200,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     const sessionUser=window.PanaderiaAuth?.user;
     const businessScope=selectedBusinessId;
     const method=String(options.method||'GET').toUpperCase();
-    const sharedReads=['/api/admin/overview','/api/admin/activity','/api/admin/notifications','/api/notifications','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/support/tickets','/api/admin/trash','/api/notification-preferences'];
+    const sharedReads=['/api/admin/home','/api/admin/overview','/api/admin/activity','/api/admin/notifications','/api/notifications','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/support/tickets','/api/admin/trash','/api/notification-preferences'];
     // Scope in-flight reads to the actual session object and business. No persistent data cache.
     const registry=api.inflight||(api.inflight=new WeakMap());
     let pending=null,key=null;
@@ -4537,6 +4553,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       if (button) { button.disabled = true; button.setAttribute('aria-busy','true'); }
       let completed = false;
       try {
+        if(this.user?.isPlatformAdmin===true)await window.MattsystemAdminExperience?.disableForLogout?.();
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 12000);
         let response;
@@ -4987,14 +5004,14 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
   $('#closeLicensedModule')?.addEventListener('click',closeLicensedModule);
 
   // BEGIN ADMIN_HOME: read-only platform summary, no client data or mutations.
-  let adminHomePending=null;
+  let adminHomePending=null,adminHomeLast=null;
   const adminHomeText=(id,value)=>{const el=document.getElementById(id);if(el)el.textContent=String(value??'—');};
   const adminHomeState=(id,state,label)=>{const el=document.getElementById(id);if(el){el.dataset.state=state;el.textContent=label;}};
   const adminHomeDate=value=>{const d=value?new Date(value):null;return d&&Number.isFinite(d.getTime())?d.toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'}):'No registrado';};
   const adminHomeCount=value=>Number.isSafeInteger(value)&&value>=0?value.toLocaleString('es-PY'):'—';
   function adminHomeSize(value){if(value===null||value===undefined||!Number.isFinite(Number(value))||Number(value)<0)return '—';const n=Number(value);if(n<1024)return n.toLocaleString('es-PY')+' B';if(n<1048576)return (n/1024).toLocaleString('es-PY',{maximumFractionDigits:1})+' KiB';return (n/1048576).toLocaleString('es-PY',{maximumFractionDigits:1})+' MiB';}
   function clearAdminHome(message='Consultando datos de la plataforma…'){
-    ['msHomeBusinesses','msHomeUsers','msHomeLicenses','msHomeModules','msHomeBackupDate','msHomeBackupBytes','msHomeBackupBusiness','msHomePublished','msHomePublishedDate','msHomePublishedState','msHomePublishedTitle'].forEach(id=>adminHomeText(id,'—'));
+    ['msHomeBusinesses','msHomeUsers','msHomeLicenses','msHomeModules','msHomeCompareBusinesses','msHomeCompareUsers','msHomeBackupDate','msHomeBackupBytes','msHomeBackupBusiness','msHomePublished','msHomePublishedDate','msHomePublishedState','msHomePublishedTitle'].forEach(id=>adminHomeText(id,'—'));
     ['msHomeHealth','msHomeApi','msHomeDatabase','msHomeApplication','msHomeLicenseHealth','msHomeBackupHealth','msHomeBackupState'].forEach(id=>adminHomeState(id,'unknown','Sin verificar'));
     const list=document.getElementById('msHomeActivity');if(list){const p=document.createElement('p');p.className='ms-home-empty';p.textContent=message;list.replaceChildren(p);}adminHomeText('msHomeSync',message);
   }
@@ -5004,6 +5021,9 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     adminHomeText('msHomeUsers',adminHomeCount(s.users));
     adminHomeText('msHomeLicenses',adminHomeCount(s.licenses));
     adminHomeText('msHomeModules',adminHomeCount(s.modules));
+    const comparisonLabel=value=>value&&Number.isSafeInteger(value.current)&&Number.isSafeInteger(value.previous)?'Nuevos: '+adminHomeCount(value.current)+' este mes · '+adminHomeCount(value.previous)+' mes anterior':'—';
+    adminHomeText('msHomeCompareBusinesses',comparisonLabel(result.comparison?.businesses));
+    adminHomeText('msHomeCompareUsers',comparisonLabel(result.comparison?.users));
     adminHomeState('msHomeApi','ok','Responde');adminHomeState('msHomeDatabase','ok','Conectada');
     const appWarning=h.errors24h>0||h.slow24h>0,licenseWarning=h.expiring7d>0,backupWarning=b.failures30h>0||b.missingBusinesses>0||(b.latestAt&&Date.now()-Date.parse(b.latestAt)>30*3600000);
     adminHomeState('msHomeApplication',appWarning?'warning':'ok',appWarning?adminHomeCount(h.errors24h)+' errores · '+adminHomeCount(h.slow24h)+' lentas':'Sin alertas');
@@ -5021,7 +5041,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       const rows=Array.isArray(result.activity)?result.activity.slice(0,5):[];
       const actionLabels={create:'Creación de registro',update:'Actualización de registro',delete:'Eliminación de registro',login:'Inicio de sesión',logout:'Cierre de sesión'};
       for(const row of rows){
-        const item=document.createElement('div');item.className='ms-home-event';
+        const item=document.createElement('button');item.type='button';item.className='ms-home-event ms-owner-activity-link';item.dataset.adminGo='actividad';item.setAttribute('aria-label','Ver historial de esta actividad');
         const icon=document.createElement('i');icon.className='bi bi-clock-history ms-home-event-icon';icon.setAttribute('aria-hidden','true');
         const copy=document.createElement('div'),title=document.createElement('strong'),meta=document.createElement('small'),time=document.createElement('time');
         const action=String(row.action||'Actividad registrada');title.textContent=actionLabels[action]||action.replace(/[_-]+/g,' ');
@@ -5032,23 +5052,27 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     }
     adminHomeText('msHomeSync','Última consulta confirmada: '+adminHomeDate(result.checkedAt));
   }
-  async function refreshAdminHome(){
+  async function refreshAdminHome(force=false){
     const user=window.PanaderiaAuth?.user;
     const current=()=>window.PanaderiaAuth?.user===user&&user?.isPlatformAdmin===true&&!window.PanaderiaAuth?.selectedBusinessId;
     if(!current())return;
     if(adminHomePending?.user===user)return adminHomePending.promise;
+    // Reuse a recently confirmed snapshot only for this authenticated user.
+    if(!force&&adminHomeLast?.user===user&&Date.now()-adminHomeLast.at<15000)return;
     const request={user,promise:null};adminHomePending=request;
     adminHomeText('msHomeName',user.name||'Administrador');
     adminHomeText('msHomeBuildVersion','v'+(document.querySelector('meta[name="mattsystem-version"]')?.content||'—'));
-    clearAdminHome();const button=document.getElementById('msHomeRefresh');if(button)button.disabled=true;
+    if(adminHomeLast?.user!==user)clearAdminHome();
+    else adminHomeText('msHomeSync','Actualizando información…');
+    const button=document.getElementById('msHomeRefresh');if(button)button.disabled=true;
     request.promise=(async()=>{
-      try{const result=await window.PanaderiaAuth.api('/api/admin/home');if(current()&&adminHomePending===request){if(result?.ok!==true)throw Error('Resumen no disponible');renderAdminHome(result);}}
-      catch(error){if(current()&&adminHomePending===request)clearAdminHome('No se pudo consultar el resumen. Usá Actualizar para volver a intentar.');}
+      try{const result=await window.PanaderiaAuth.api('/api/admin/home');if(current()&&adminHomePending===request){if(result?.ok!==true)throw Error('Resumen no disponible');renderAdminHome(result);adminHomeLast={user,at:Date.now()};}}
+      catch(error){if(current()&&adminHomePending===request){if(adminHomeLast?.user===user)adminHomeText('msHomeSync','No se pudo actualizar. Se conserva la última lectura confirmada.');else clearAdminHome('No se pudo consultar el resumen. Usá Actualizar para volver a intentar.');}}
       finally{if(adminHomePending===request){adminHomePending=null;if(button)button.disabled=false;}}
     })();return request.promise;
   }
-  document.getElementById('msHomeRefresh')?.addEventListener('click',()=>void refreshAdminHome());
-  window.addEventListener('panaderia:logout',()=>{adminHomePending=null;adminHomeText('msHomeName','Administrador');clearAdminHome();const button=document.getElementById('msHomeRefresh');if(button)button.disabled=false;});
+  document.getElementById('msHomeRefresh')?.addEventListener('click',()=>void refreshAdminHome(true));
+  window.addEventListener('panaderia:logout',()=>{adminHomePending=null;adminHomeLast=null;adminHomeText('msHomeName','Administrador');clearAdminHome();const button=document.getElementById('msHomeRefresh');if(button)button.disabled=false;});
   // END ADMIN_HOME
 
   function pageNavigate(page) {
@@ -7867,12 +7891,14 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         if(!current())return;
         if(!Array.isArray(result.notifications))throw Error('Respuesta de notificaciones no válida.');
         const items=result.notifications;
+        // The owner inbox and the header bell consume the same authenticated read.
+        if(user.isPlatformAdmin===true)window.MattsystemAdminExperience?.receiveNotices?.(items,user);
         const unread=items.filter(n=>!n.read_at).length;
         if(badge&&String(badge.textContent)!==String(unread)){badge.textContent=unread;badge.classList.toggle('d-none',unread===0);}
         const currentIds=new Set(items.map(n=>String(n.id)));
         const fresh=scope.ids===null?[]:items.filter(n=>!n.read_at&&!scope.ids.has(String(n.id)));
         scope.ids=currentIds;
-        if(window.__mattsystemDesktopNotificationsEnabled===true&&'Notification'in window&&Notification.permission==='granted'&&fresh.length&&'serviceWorker'in navigator){
+        if(user.isPlatformAdmin!==true&&window.__mattsystemDesktopNotificationsEnabled===true&&'Notification'in window&&Notification.permission==='granted'&&fresh.length&&'serviceWorker'in navigator){
           navigator.serviceWorker.ready.then(reg=>{
             if(!current()||window.__mattsystemDesktopNotificationsEnabled!==true||Notification.permission!=='granted')return;
             return Promise.allSettled(fresh.slice(0,5).map(n=>reg.showNotification(String(n.title||'MATTSYSTEM'),{body:String(n.message||'Tenés una nueva notificación.'),icon:'/icons/icon.svg?v=4',badge:'/icons/icon.svg?v=4',tag:'mattsystem-'+String(n.id),data:{url:'/app.bundle.html#notificaciones'}})));
@@ -7886,6 +7912,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         if(status){status.textContent='';status.hidden=true;}
       }catch(error){
         if(!current())return;
+        if(user.isPlatformAdmin===true)window.MattsystemAdminExperience?.noticeError?.(user);
         console.warn('No se pudieron cargar notificaciones:',error.message);
         if(status){status.textContent='No se pudo actualizar. Usá Actualizar para reintentar.';status.hidden=false;}
         if(list&&scope.signature===null)list.innerHTML='<article class="panel settings-card"><p class="text-muted mb-0">Notificaciones no disponibles por el momento.</p></article>';
@@ -8447,11 +8474,12 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     if (user.isPlatformAdmin === true && !loadSelectedBusiness) {
       cloudReady = false;
       try {
-        // Cargar el catálogo y las cuentas en paralelo: son consultas independientes.
-        await Promise.all([refreshCloudBusinesses(), refreshCloudUsers(), refreshPlatformActivity()]);
-        if(!current())return;
-        // El historial y las notificaciones no deben bloquear la apertura del panel.
+        // Start personal notification synchronization independently of other panels.
         window.refreshNotifications();
+        // Each administrative section loads its own data when opened; preserve
+        // catalogue and users for selectors shared by the administrator.
+        const hydration=Promise.allSettled([refreshCloudBusinesses(), refreshCloudUsers(), ...(location.hash==='#administracion'?[refreshPlatformActivity()]:[])]);
+        if(!current())return;
         if(location.hash==='#actividad')refreshAdminActivity(true);
         if(location.hash==='#admin-notificaciones')refreshAdminNotifications();
         if (cloudSyncInterval) clearInterval(cloudSyncInterval);
@@ -8462,6 +8490,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
           window.refreshNotifications();
           if(location.hash==='#admin-notificaciones')refreshAdminNotifications();
         }, 60000);
+        const results=await hydration;
+        if(current()&&results.some(result=>result.status==='rejected'))console.warn('Una consulta administrativa no estuvo disponible; puede reintentarse desde su apartado.');
       } catch (error) {
         if(!current())return;
         console.error('No se pudo cargar la administración.', error);
@@ -8682,7 +8712,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
       }
       // La navegación completa puede ejecutar cargas auxiliares; si alguna falla,
       // la vista principal ya está activa y permanece visible.
-      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else if(['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'].includes(hashPage))pageNavigate(hashPage);else pageNavigate('admin-inicio'); }
+      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else if((hashPage==='admin-notificaciones'&&new URLSearchParams(location.search).get('msNotice')==='1')||['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'].includes(hashPage))pageNavigate(hashPage);else pageNavigate('admin-inicio'); }
       catch (error) { console.error('Error al preparar el panel de administración:', error); }
       try { renderAdminPanel(); }
       catch (error) { console.error('Error al actualizar el resumen administrativo:', error); }
