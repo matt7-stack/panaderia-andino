@@ -112,3 +112,18 @@ test('owner license desktop layout uses full-width sections and leaves commercia
  assert(!/page-admin-licencias[^{}\n]*\{[^{}\n]*grid-row:3\/5/.test(html));
  for(const id of ['licensePlanSettingsForm','licenseCreateForm','licenseBusiness','licenseSetup','licenseMonthlyInput','licenseIncludeConfiguration','licenseConfigurationTier','licenseAdditionalModules','licensePriceSummary','licensesTableBody','trialAccessTableBody'])assert(section.includes('id="'+id+'"'));
 });
+
+test('license reference design retains real controls and calculates expiry and filters from data',()=>{
+ const section=html.slice(html.indexOf('<section class="page-view" id="page-admin-licencias"'),html.indexOf('<section class="page-view" id="page-admin-notificaciones"'));
+ const ids=[...section.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
+ for(const id of ['licenseCreateForm','licensePlanSettingsForm','licenseBusiness','licensePlan','licenseStatus','licenseDurationType','licenseConfigurationTier','licenseAdditionalModules','licensePriceSummary','licenseCreateSubmit','msLicensePlanCards','msLicenseExpiring','msLicenseExport','msLicenseFilter','licensesTableBody','trialAccessTableBody'])assert(ids.includes(id),id);
+ const css=html.match(/<style id="ms-license-reference-design">([\s\S]*?)<\/style>/)[1];
+ assert(css.includes('body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias'));assert(css.includes('@container(min-width:1130px)'));assert(css.includes('@container(max-width:575px)'));
+ const code=html.match(/\/\/ BEGIN OWNER_LICENSE_PRESENTATION([\s\S]*?)\/\/ END OWNER_LICENSE_PRESENTATION/)[1];
+ const ctx=vm.createContext({});vm.runInContext(code+';globalThis.check={licenseUiDays,licenseUiExpiring,licenseUiFilter,licenseUiCsvCell};',ctx);
+ const f=ctx.check;
+ assert.equal(f.licenseUiDays('2026-12-14','2026-12-07'),7);assert.equal(f.licenseUiDays(null,'2026-12-07'),null);
+ const rows=[{id:'1',business_name:'Café',plan:'basic',status:'active',expires_at:'2026-12-14'},{id:'2',status:'active',is_trial:true,expires_at:'2026-12-10'},{id:'3',status:'active',expires_at:'2026-12-15'}];
+ assert.equal(f.licenseUiExpiring(rows,'2026-12-07'),1);assert.equal(f.licenseUiFilter(rows,'cafe','active').length,1);assert.equal(f.licenseUiFilter(rows,'','active').length,2);
+ assert.equal(f.licenseUiCsvCell('=1+1'),'"\'=1+1"');assert.equal(f.licenseUiCsvCell('A"B'),'"A""B"');
+});

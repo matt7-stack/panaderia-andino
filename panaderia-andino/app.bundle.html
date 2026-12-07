@@ -3877,31 +3877,21 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
 </section>
 
 <section class="page-view" id="page-admin-licencias" data-page="admin-licencias" data-admin-reference="1">
-<div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL MATTSYSTEM</p><h1><img class="ms-service-mark" src="/icons/brand-license.svg?v=1" alt="" aria-hidden="true" width="32" height="32"> Licencias</h1><p class="page-subtitle">Licencias y ventas · Cada negocio tiene su licencia, contrato, plan y pagos independientes.</p></div></div>
-<div class="summary-grid admin-business-overview"><article class="summary-card"><p class="summary-label">Licencias comerciales</p><h2 id="licenseCount">—</h2></article><article class="summary-card"><p class="summary-label">Comerciales activas</p><h2 id="licenseActive">—</h2></article><article class="summary-card"><p class="summary-label">Ingreso mensual contratado</p><h2 id="licenseMonthly">—</h2></article><article class="summary-card"><p class="summary-label">Pruebas gratuitas activas</p><h2 id="licenseTrialActive">—</h2></article></div>
-<article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Condiciones de los tipos de licencia</h3><p>Configurá precios, límite de usuarios y módulos incluidos para las nuevas licencias. Los cambios no modifican licencias ya emitidas.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshLicensePlanSettings" type="button">Actualizar planes</button></div><form id="licensePlanSettingsForm" class="settings-form"><div id="licensePlanSettingsList" class="row g-3"><div class="col-12 text-muted">Cargando condiciones…</div></div><div class="form-actions mt-3"><button class="btn btn-bakery" type="submit">Guardar condiciones de licencias</button></div></form></article>
-<article class="panel settings-card mt-3"><div class="panel-heading"><div><h3 id="licenseFormTitle">Registrar licencia</h3><p>Una licencia independiente por negocio contratado.</p></div></div><form id="licenseCreateForm" class="settings-form"><div id="licenseConversionNotice" class="alert alert-info" hidden><strong>Convertir prueba a licencia comercial</strong><p id="licenseConversionDetails" class="mb-2"></p><label class="form-check"><input type="checkbox" id="licenseConversionConfirmed" class="form-check-input"><span class="form-check-label">Confirmo activar las condiciones comerciales indicadas en este formulario.</span></label></div><div class="row g-2 license-create-grid">
-<div class="col-12 col-lg-4"><label class="form-label">Negocio</label><select class="form-select" id="licenseBusiness" required><option value="">Seleccionar negocio</option></select></div>
-<div class="col-6 col-lg-3"><label class="form-label">Sistema o producto</label><input class="form-control" id="licenseSystem" maxlength="100" value="Mattsystem" required></div>
-<div class="col-6 col-lg-2"><label class="form-label">Plan</label><select class="form-select" id="licensePlan"><option value="basic">Básica</option><option value="professional">Profesional</option><option value="enterprise">Empresarial</option></select></div>
-<div class="col-6 col-lg-3"><label class="form-label">Estado</label><select class="form-select" id="licenseStatus"><option value="pending">Pendiente</option><option value="active">Activa</option><option value="suspended">Suspendida</option></select></div>
-<div class="col-6 col-md-4 col-lg-3"><label class="form-label">Precio de licencia y altas de módulos (Gs.)</label><input class="form-control" id="licenseSetup" type="number" min="0" value="1000000" readonly></div><div class="col-12 col-md-6 col-lg-3"><label class="form-check license-configuration-option d-flex align-items-center gap-2 border rounded p-2 h-100"><input class="form-check-input mt-0" id="licenseIncludeConfiguration" type="checkbox"><span><strong class="d-block">Contratar configuración inicial</strong><small class="text-muted">Servicio opcional, independiente del tipo de licencia.</small></span></label><small class="text-muted d-block mt-1" id="licenseConfigurationPrice">Marcá la casilla para elegir el servicio.</small></div>
-<div class="col-12 col-md-6 col-lg-4 license-configuration-tier-wrap" id="licenseConfigurationTierWrap" hidden><label class="form-label" for="licenseConfigurationTier">Nivel de configuración inicial</label><select class="form-select" id="licenseConfigurationTier"><option value="">Elegí un nivel de configuración</option><option value="basic">Básica — Gs. 250.000</option><option value="professional">Profesional — Gs. 400.000</option><option value="enterprise">Empresarial — Gs. 600.000</option></select><div class="form-text" id="licenseConfigurationDescription">Seleccioná un nivel para ver qué incluye.</div></div>
+<div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL MATTSYSTEM</p><h1><img class="ms-service-mark" src="/icons/brand-license.svg?v=1" alt="" aria-hidden="true" width="32" height="32"> Licencias</h1><p class="page-subtitle">Gestioná planes, pruebas y activaciones de forma clara y ordenada.</p></div></div>
+<div class="summary-grid admin-business-overview ms-lic-kpis"><article class="summary-card ms-lic-kpi" data-accent="green"><span class="ms-lic-kpi-icon"><i class="bi bi-award" aria-hidden="true"></i></span><div><p class="summary-label">Licencias activas</p><h2 id="licenseActive">—</h2><small><span id="licenseCount">—</span> comerciales registradas</small></div></article><article class="summary-card ms-lic-kpi" data-accent="blue"><span class="ms-lic-kpi-icon"><i class="bi bi-hourglass-split" aria-hidden="true"></i></span><div><p class="summary-label">Pruebas activas</p><h2 id="licenseTrialActive">—</h2><small>Accesos gratuitos</small></div></article><article class="summary-card ms-lic-kpi" data-accent="amber"><span class="ms-lic-kpi-icon"><i class="bi bi-calendar-event" aria-hidden="true"></i></span><div><p class="summary-label">Por vencer</p><h2 id="msLicenseExpiring">—</h2><small>Comerciales · próximos 7 días</small></div></article><article class="summary-card ms-lic-kpi" data-accent="purple"><span class="ms-lic-kpi-icon"><i class="bi bi-coin" aria-hidden="true"></i></span><div><p class="summary-label">Ingreso mensual contratado</p><h2 id="licenseMonthly">—</h2><small>Licencias activas</small></div></article></div>
+<div class="ms-lic-plans"><div class="ms-lic-section-heading"><div><h3><i class="bi bi-layers" aria-hidden="true"></i> Planes disponibles</h3><p>Elegí el plan que mejor se adapte a cada negocio.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshLicensePlanSettings" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar planes</button></div><div id="msLicensePlanCards" class="ms-lic-plan-grid" aria-live="polite"><p class="text-muted">Cargando planes…</p></div><details class="ms-lic-expand ms-lic-plan-editor"><summary><i class="bi bi-sliders" aria-hidden="true"></i> Configurar condiciones de los planes <small>Precios, límites y módulos</small></summary><p class="small text-muted mt-2">Los cambios se aplican a las nuevas licencias, sin modificar licencias ya emitidas.</p><form id="licensePlanSettingsForm" class="settings-form"><div id="licensePlanSettingsList" class="row g-3"><div class="col-12 text-muted">Cargando condiciones…</div></div><div class="form-actions mt-3"><button class="btn btn-bakery" type="submit">Guardar condiciones de licencias</button></div></form></details></div>
+<article class="panel settings-card mt-3"><div class="panel-heading"><div><h3><i class="bi bi-plus-circle ms-lic-heading-icon" aria-hidden="true"></i> <span id="licenseFormTitle">Registrar licencia</span></h3><p>Activá una nueva licencia para un negocio, configurá su plan y módulos.</p></div></div><form id="licenseCreateForm" class="settings-form ms-lic-register"><div id="licenseConversionNotice" class="alert alert-info" hidden><strong>Convertir prueba a licencia comercial</strong><p id="licenseConversionDetails" class="mb-2"></p><label class="form-check"><input type="checkbox" id="licenseConversionConfirmed" class="form-check-input"><span class="form-check-label">Confirmo activar las condiciones comerciales indicadas en este formulario.</span></label></div><div class="ms-lic-register-fields"><div class="row g-2 license-create-grid ms-lic-primary-fields"><div class="col-12 col-lg-4"><label class="form-label">Negocio</label><select class="form-select" id="licenseBusiness" required><option value="">Seleccionar negocio</option></select></div><div class="col-6 col-lg-2"><label class="form-label">Plan</label><select class="form-select" id="licensePlan"><option value="basic">Básica</option><option value="professional">Profesional</option><option value="enterprise">Empresarial</option></select></div><div class="col-12 col-md-6 col-lg-3"><label class="form-label" for="licenseDurationType">Duración de licencia</label><select class="form-select" id="licenseDurationType" required><option value="monthly">Mensual</option><option value="year_1" selected>1 año</option><option value="year_2">2 años</option><option value="year_3">3 años</option><option value="year_4">4 años</option><option value="year_5">5 años</option><option value="custom_days">Días personalizados</option><option value="permanent">Permanente</option></select><div id="licenseCustomDaysWrap" class="mt-2" hidden><label class="form-label" for="licenseCustomDays">Cantidad de días</label><input class="form-control" id="licenseCustomDays" type="number" min="1" max="3650" step="1" value="30"></div><small class="text-muted">Duración desde la activación.</small></div><div class="col-6 col-lg-3"><label class="form-label">Estado</label><select class="form-select" id="licenseStatus"><option value="pending">Pendiente</option><option value="active">Activa</option><option value="suspended">Suspendida</option></select></div><div class="col-12 col-md-6 col-lg-3"><label class="form-check license-configuration-option d-flex align-items-center gap-2 border rounded p-2 h-100"><input class="form-check-input mt-0" id="licenseIncludeConfiguration" type="checkbox"><span><strong class="d-block">Contratar configuración inicial</strong><small class="text-muted">Servicio opcional, independiente del tipo de licencia.</small></span></label><small class="text-muted d-block mt-1" id="licenseConfigurationPrice">Marcá la casilla para elegir el servicio.</small></div><div class="col-12 col-md-6 col-lg-4 license-configuration-tier-wrap" id="licenseConfigurationTierWrap" hidden><label class="form-label" for="licenseConfigurationTier">Nivel de configuración inicial</label><select class="form-select" id="licenseConfigurationTier"><option value="">Elegí un nivel de configuración</option><option value="basic">Básica — Gs. 250.000</option><option value="professional">Profesional — Gs. 400.000</option><option value="enterprise">Empresarial — Gs. 600.000</option></select><div class="form-text" id="licenseConfigurationDescription">Seleccioná un nivel para ver qué incluye.</div></div><div class="col-12 col-md-6"><label class="form-label">Observaciones</label><input class="form-control" id="licenseNotes" maxlength="1000"></div><div class="col-12"><div class="info-note" id="licensePlanPreview">Los precios y módulos se completarán según el tipo seleccionado.</div></div></div><details class="ms-lic-expand ms-lic-addons"><summary><i class="bi bi-box-seam" aria-hidden="true"></i> Módulos adicionales <span id="msLicenseAddonCount">—</span></summary><div class="col-12"><section class="border rounded-3 p-3 bg-light"><strong class="d-block mb-1">Módulos adicionales</strong><p class="small text-muted mb-2">Los módulos incluidos en el plan no generan un cobro extra. Seleccioná aquí los que querés agregar; se sumarán sus pagos únicos y mensualidades.</p><div id="licenseAdditionalModules" class="row g-2"><div class="col-12 text-muted small">Cargando módulos…</div></div></section></div></details><details class="ms-lic-expand ms-lic-advanced"><summary><i class="bi bi-gear" aria-hidden="true"></i> Más opciones de la licencia <small>Estado, límites, fechas y contrato</small></summary><div class="row g-2 license-create-grid"><div class="col-6 col-lg-3"><label class="form-label">Sistema o producto</label><input class="form-control" id="licenseSystem" maxlength="100" value="Mattsystem" required></div>
+
+<div class="col-6 col-md-4 col-lg-3"><label class="form-label">Precio de licencia y altas de módulos (Gs.)</label><input class="form-control" id="licenseSetup" type="number" min="0" value="1000000" readonly></div>
 <div class="col-6 col-md-4 col-lg-3"><label class="form-label">Cuota mensual (Gs.)</label><input class="form-control" id="licenseMonthlyInput" type="number" min="0" value="99000" readonly></div>
 <div class="col-6 col-md-4 col-lg-2"><label class="form-label">Día de cobro</label><input class="form-control" id="licenseBillingDay" type="number" min="1" max="28" value="1"></div>
 <div class="col-6 col-md-4 col-lg-2"><label class="form-label" for="licenseUserLimit">Límite de usuarios</label><input class="form-control" id="licenseUserLimit" type="number" min="1" max="500" step="1" placeholder="Sin límite"></div>
 <div class="col-6 col-md-4 col-lg-2"><label class="form-label" for="licenseDeviceLimit">Límite de dispositivos</label><input class="form-control" id="licenseDeviceLimit" type="number" min="1" max="100" step="1" placeholder="Sin límite"></div>
-<div class="col-12 col-md-6 col-lg-3"><label class="form-label" for="licenseDurationType">Duración de licencia</label><select class="form-select" id="licenseDurationType" required><option value="monthly">Mensual</option><option value="year_1" selected>1 año</option><option value="year_2">2 años</option><option value="year_3">3 años</option><option value="year_4">4 años</option><option value="year_5">5 años</option><option value="custom_days">Días personalizados</option><option value="permanent">Permanente</option></select><div id="licenseCustomDaysWrap" class="mt-2" hidden><label class="form-label" for="licenseCustomDays">Cantidad de días</label><input class="form-control" id="licenseCustomDays" type="number" min="1" max="3650" step="1" value="30"></div><small class="text-muted">Duración desde la activación.</small></div>
 <div class="col-6 col-md-3"><label class="form-label">Vencimiento estimado</label><input class="form-control" id="licenseExpiryPreview" value="12 meses desde la activación" readonly></div>
 <div class="col-6 col-md-3"><label class="form-label" for="licenseCreatedAt">Fecha de creación</label><input class="form-control" id="licenseCreatedAt" type="text" readonly value="Automática al registrar"></div>
-<div class="col-12"><div class="info-note" id="licensePlanPreview">Los precios y módulos se completarán según el tipo seleccionado.</div></div>
-<div class="col-12"><section class="border rounded-3 p-3 bg-light"><strong class="d-block mb-1">Módulos adicionales</strong><p class="small text-muted mb-2">Los módulos incluidos en el plan no generan un cobro extra. Seleccioná aquí los que querés agregar; se sumarán sus pagos únicos y mensualidades.</p><div id="licenseAdditionalModules" class="row g-2"><div class="col-12 text-muted small">Cargando módulos…</div></div></section></div>
-<div class="col-12"><section class="panel p-3"><strong class="d-block mb-2">Resumen de costos</strong><div id="licensePriceSummary" class="small text-muted">Seleccioná un plan para calcular.</div></section></div>
-<div class="col-12 col-md-6"><label class="form-label">Referencia de contrato</label><input class="form-control" id="licenseContract" maxlength="120"></div>
-<div class="col-12 col-md-6"><label class="form-label">Observaciones</label><input class="form-control" id="licenseNotes" maxlength="1000"></div>
-<div class="col-12"><button class="btn btn-bakery" type="submit" id="licenseCreateSubmit">Crear licencia independiente</button></div></div></form></article>
-<article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Licencias comerciales registradas</h3><p>Estado, pagos y negocio asociado. Las pruebas se muestran aparte.</p></div><button class="btn btn-outline-bakery btn-sm" id="refreshLicenses" type="button">Actualizar</button></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>CÓDIGO</th><th>NEGOCIO</th><th>SISTEMA</th><th>PLAN</th><th>ESTADO</th><th>CREADA</th><th>VENCE</th><th>INICIAL</th><th>MENSUAL</th><th>PAGADO</th><th>ACCIONES</th></tr></thead><tbody id="licensesTableBody"><tr><td colspan="11">Cargando…</td></tr></tbody></table></div></article>
-<article class="panel settings-card mt-3"><div class="panel-heading"><div><h3>Pruebas gratuitas</h3><p>Accesos temporales sin contrato, sin deuda y sin mensualidad. Convertí una prueba cuando el cliente confirme la compra.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>PLAN DE PRUEBA</th><th>ESTADO</th><th>INICIO</th><th>VENCE</th><th>ACCIONES</th></tr></thead><tbody id="trialAccessTableBody"><tr><td colspan="6">Cargando…</td></tr></tbody></table></div></article></section>
+<div class="col-12 col-md-6"><label class="form-label">Referencia de contrato</label><input class="form-control" id="licenseContract" maxlength="120"></div></div></details></div><aside class="ms-lic-cost"><h4><i class="bi bi-receipt" aria-hidden="true"></i> Resumen de costos</h4><div id="licensePriceSummary" class="small text-muted" aria-live="polite">Seleccioná un plan para calcular.</div><div class="col-12"><button class="btn btn-bakery" type="submit" id="licenseCreateSubmit">Registrar licencia</button></div></aside></form></article>
+<div class="ms-lic-lists"><article class="panel settings-card mt-3 ms-lic-commercial"><div class="panel-heading"><div><h3><i class="bi bi-award ms-lic-heading-icon" aria-hidden="true"></i> Licencias registradas</h3><p>Estado, pagos y negocio asociado. Las pruebas se muestran aparte.</p></div><div class="ms-lic-table-tools"><button class="btn btn-outline-bakery btn-sm" id="msLicenseExport" type="button" disabled><i class="bi bi-download"></i> Exportar</button><button class="btn btn-outline-bakery btn-sm" id="refreshLicenses" type="button"><i class="bi bi-arrow-clockwise"></i> Actualizar</button></div></div><div class="ms-lic-filters"><input class="form-control" id="msLicenseFilter" type="search" placeholder="Buscar negocio, código o plan…" aria-label="Buscar licencias"><select class="form-select" id="msLicenseStatusFilter" aria-label="Filtrar por estado"><option value="">Todos los estados</option><option value="active">Activas</option><option value="pending">Pendientes</option><option value="suspended">Suspendidas</option><option value="cancelled">Canceladas</option><option value="expired">Vencidas</option></select></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>PLAN</th><th>ESTADO</th><th>VENCIMIENTO</th><th>MONTO</th><th>ACCIONES</th></tr></thead><tbody id="licensesTableBody"><tr><td colspan="6">Cargando…</td></tr></tbody></table></div><p class="ms-lic-table-caption" id="msLicenseFilterCount" aria-live="polite"></p></article>
+<article class="panel settings-card mt-3 ms-lic-trials"><div class="panel-heading"><div><h3><i class="bi bi-hourglass-split ms-lic-heading-icon" aria-hidden="true"></i> Pruebas gratuitas</h3><p>Accesos temporales sin contrato, sin deuda y sin mensualidad. Convertí una prueba cuando el cliente confirme la compra.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>NEGOCIO</th><th>PLAN</th><th>ESTADO</th><th>VENCIMIENTO</th><th>DÍAS RESTANTES</th><th>ACCIONES</th></tr></thead><tbody id="trialAccessTableBody"><tr><td colspan="6">Cargando…</td></tr></tbody></table></div></article></div></section>
 
 <section class="page-view" id="page-admin-notificaciones" data-page="admin-notificaciones" data-admin-reference="1">
           <div class="page-heading"><div><p class="eyebrow">COMUNICACIÓN DE PLATAFORMA</p><h1><i class="bi bi-bell heading-page-icon"></i> Notificaciones</h1><p class="page-subtitle">Revisá tus avisos personales y enviá comunicados a los negocios.</p></div></div>
@@ -8871,10 +8861,61 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
    catch(error){button.disabled=false;notify(error.message||'No se pudo revocar el dispositivo.');}
  });
  let licensePlanSettings=[],licensePlanModuleCatalog=[];
+ // BEGIN OWNER_LICENSE_PRESENTATION
+ const licenseUiStatusNames={pending:'Pendiente',active:'Activa',suspended:'Suspendida',cancelled:'Cancelada',expired:'Vencida'};
+ const licenseUiPlanNames={basic:'Básico',professional:'Profesional',enterprise:'Empresa'};
+ const licenseUiMoney=value=>'Gs. '+Number(value||0).toLocaleString('es-PY');
+ const licenseUiDateKey=date=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);const p=Object.fromEntries(parts.map(part=>[part.type,part.value]));return p.year+'-'+p.month+'-'+p.day;};
+ function licenseUiDays(value,today=licenseUiDateKey(new Date())){
+   const date=String(value||'').slice(0,10);
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!/^\d{4}-\d{2}-\d{2}$/.test(today))return null;
+   const end=Date.parse(date+'T00:00:00Z'),start=Date.parse(today+'T00:00:00Z');
+   return Number.isFinite(end)&&Number.isFinite(start)?Math.round((end-start)/86400000):null;
+ }
+ function licenseUiExpiring(rows,today=licenseUiDateKey(new Date())){
+   return rows.filter(row=>{const days=licenseUiDays(row.expires_at,today);return row.is_trial!==true&&(row.effective_status||row.status)==='active'&&days!==null&&days>=0&&days<=7;}).length;
+ }
+ function licenseUiFilter(rows,query,status){
+   const normalize=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+   const q=normalize(query).trim();
+   return rows.filter(row=>row.is_trial!==true&&(!status||(row.effective_status||row.status)===status)&&(!q||normalize([row.business_name,row.license_code,row.system_name,row.plan,licenseUiPlanNames[row.plan]].join(' ')).includes(q)));
+ }
+ const licenseUiCsvCell=value=>{let text=String(value??'');if(/^[\s\u0000-\u001f]*[=+\-@]/.test(text))text="'"+text;return '"'+text.replace(/"/g,'""')+'"';};
+ // END OWNER_LICENSE_PRESENTATION
+ function renderLicensePlanCards(){
+   const container=$('#msLicensePlanCards');if(!container)return;
+   const selected=$('#licensePlan')?.value||'basic';
+   const icons={basic:'bi-shop-window',professional:'bi-stars',enterprise:'bi-buildings'};
+   const descriptions={basic:'Para gestionar tu negocio',professional:'Más herramientas de gestión',enterprise:'Gestión integral del negocio'};
+   const cards=['basic','professional','enterprise'].map(key=>{
+     const plan=licensePlanSettings.find(item=>item.plan_key===key);
+     if(!plan)return '<div class="ms-lic-plan-unavailable"><strong>'+licenseUiPlanNames[key]+'</strong><p>Condiciones no disponibles.</p></div>';
+     const titles=(Array.isArray(plan.modules)?plan.modules:[]).map(k=>licensePlanModuleCatalog.find(m=>m.module_key===k)?.title||k);
+     const count=titles.length;
+     const limits=plan.user_limit==null?'Usuarios sin límite definido':'Hasta '+Number(plan.user_limit)+' usuarios';
+     const benefits=[...titles.slice(0,3),...(count>3?['+'+(count-3)+' módulos incluidos']:[]),limits];
+     return '<button type="button" class="ms-lic-plan-choice" data-ms-license-plan="'+key+'" aria-pressed="'+(selected===key)+'" data-accent="'+(key==='enterprise'?'purple':'blue')+'"><span class="ms-lic-plan-main"><span class="ms-lic-plan-name"><span class="ms-lic-plan-icon"><i class="bi '+icons[key]+'" aria-hidden="true"></i></span><span><strong>'+licenseUiPlanNames[key]+'</strong><small>'+descriptions[key]+'</small></span></span><span class="ms-lic-plan-price">'+esc(licenseUiMoney(plan.monthly_amount))+' <small>/ mes</small></span><small class="ms-lic-plan-setup">Alta: '+esc(licenseUiMoney(plan.setup_amount))+'</small></span><span class="ms-lic-plan-benefits">'+benefits.map(item=>'<span><i class="bi bi-check-lg" aria-hidden="true"></i> '+esc(item)+'</span>').join('')+'</span><span class="ms-lic-selected-label">Seleccionado</span></button>';
+   });
+   container.innerHTML=cards.join('');
+ }
+ function syncLicensePlanCards(){
+   const selected=$('#licensePlan')?.value||'basic';
+   document.querySelectorAll('#msLicensePlanCards [data-ms-license-plan]').forEach(card=>card.setAttribute('aria-pressed',String(card.dataset.msLicensePlan===selected)));
+ }
+ $('#msLicensePlanCards')?.addEventListener('click',event=>{
+   const button=event.target.closest('[data-ms-license-plan]');
+   if(!button||window.PanaderiaAuth?.user?.isPlatformAdmin!==true||!licensePlanSettings.some(p=>p.plan_key===button.dataset.msLicensePlan))return;
+   const select=$('#licensePlan');select.value=button.dataset.msLicensePlan;select.dispatchEvent(new Event('change',{bubbles:true}));
+ });
+ $('#licenseCreateForm')?.addEventListener('invalid',event=>{const details=event.target.closest('details');if(details)details.open=true;},true);
+
  async function loadLicensePlanSettings(){
    const container=$('#licensePlanSettingsList');if(!container)return false;
+   const session=window.PanaderiaAuth?.user;
+   if(!session?.isPlatformAdmin&&!session?.is_platform_admin)return false;
    try{
      const result=await api('/api/admin/license-plan-settings');
+     if(window.PanaderiaAuth?.user!==session)return false;
      licensePlanSettings=Array.isArray(result.plans)?result.plans:[];
      licensePlanModuleCatalog=Array.isArray(result.modules)?result.modules:[];
      const labels={basic:'Básico',professional:'Profesional',enterprise:'Empresa'};
@@ -8883,11 +8924,11 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
        const selected=Array.isArray(plan.modules)?plan.modules:[];
        return '<div class="col-12 col-xl-4"><section class="panel h-100 p-3 license-plan-card" data-plan="'+key+'"><h4>'+labels[key]+'</h4><div class="mb-2"><label class="form-label">Precio de licencia (Gs.)</label><input class="form-control" type="number" min="0" step="1" data-field="setup" value="'+Number(plan.setup_amount||0)+'" required></div><div class="mb-2"><label class="form-label">Precio del paquete de configuración de este nivel (Gs.)</label><input class="form-control" type="number" min="0" step="1" data-field="configuration" value="'+Number(plan.configuration_amount||0)+'" required></div><div class="mb-2"><label class="form-label">Mensualidad (Gs.)</label><input class="form-control" type="number" min="0" step="1" data-field="monthly" value="'+Number(plan.monthly_amount||0)+'" required></div><div class="mb-3"><label class="form-label">Límite de usuarios</label><input class="form-control" type="number" min="1" max="500" step="1" data-field="users" value="'+(plan.user_limit??'')+'" placeholder="Sin límite definido"></div><div class="mb-3"><label class="form-label">Límite de dispositivos</label><input class="form-control" type="number" min="1" max="100" step="1" data-field="devices" value="'+(plan.device_limit??'')+'" placeholder="Sin límite definido"><small class="text-muted">Cantidad máxima de dispositivos que podrán usar este plan.</small></div><div><strong class="d-block mb-2">Módulos incluidos</strong><div class="d-grid gap-2">'+licensePlanModuleCatalog.filter(m=>m.commercial_mode==='core').map(m=>'<label class="d-flex align-items-center gap-2"><input type="checkbox" class="form-check-input mt-0" data-module="'+esc(m.module_key)+'" '+(selected.includes(m.module_key)?'checked':'')+'> <span>'+esc(m.title)+'</span></label>').join('')+'</div></div></section></div>';
      }).join('');
-     updateLicensePlanPreview();return true;
-   }catch(error){container.innerHTML='<div class="col-12 text-danger">No se pudieron cargar las condiciones: '+esc(error.message)+'</div>';return false;}
+     renderLicensePlanCards();updateLicensePlanPreview();updateLicenseCreateMode();return true;
+   }catch(error){if(window.PanaderiaAuth?.user!==session)return false;licensePlanSettings=[];licensePlanModuleCatalog=[];renderLicensePlanCards();if($('#licensePriceSummary'))$('#licensePriceSummary').textContent='No se pudieron consultar los precios. Actualizá los planes.';if($('#licenseCreateSubmit'))$('#licenseCreateSubmit').disabled=true;container.innerHTML='<div class="col-12 text-danger">No se pudieron cargar las condiciones: '+esc(error.message)+'</div>';return false;}
  }
  function updateLicensePlanPreview(){
-   const key=$('#licensePlan')?.value||'basic',plan=licensePlanSettings.find(x=>x.plan_key===key);if(!plan)return;
+   const key=$('#licensePlan')?.value||'basic',plan=licensePlanSettings.find(x=>x.plan_key===key);syncLicensePlanCards();if($('#licenseCreateSubmit'))$('#licenseCreateSubmit').disabled=!licenseContextReady||!plan;if(!plan)return;
    const included=Array.isArray(plan.modules)?plan.modules:[];
    const extraBox=$('#licenseAdditionalModules');
    if(extraBox){
@@ -8900,6 +8941,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
      extraBox.querySelectorAll('[data-license-addon]').forEach(x=>x.addEventListener('change',updateLicensePlanPreview));
    }
    const extras=[...(extraBox?.querySelectorAll('[data-license-addon]:checked')||[])].map(x=>licensePlanModuleCatalog.find(m=>m.module_key===x.dataset.licenseAddon)).filter(Boolean);
+   if($('#msLicenseAddonCount'))$('#msLicenseAddonCount').textContent=extras.length+' seleccionados';
    const setup=Number(plan.setup_amount||0)+extras.reduce((n,m)=>n+Number(m.setup_price||0),0);
    const includeConfiguration=$('#licenseIncludeConfiguration')?.checked===true;
    const configurationTier=$('#licenseConfigurationTier')?.value||'';
@@ -8936,6 +8978,59 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
  });
  $('#refreshLicensePlanSettings')?.addEventListener('click',loadLicensePlanSettings);
  let platformLicenseRows=[],licenseContextReady=false;
+ let licensePresentationUser=null;
+ function licenseUiDate(value,withTime=false){
+   if(!value)return '—';const raw=String(value).trim();let d;
+   if(/^\d{4}-\d{2}-\d{2}$/.test(raw)){const [y,m,day]=raw.split('-').map(Number);d=new Date(y,m-1,day,12);}
+   else{d=new Date(raw);if(Number.isNaN(d.getTime())&&/^\d{4}-\d{2}-\d{2}T/.test(raw))d=new Date(raw.slice(0,10)+'T12:00:00');}
+   return Number.isNaN(d.getTime())?'—':new Intl.DateTimeFormat('es-PY',withTime?{dateStyle:'short',timeStyle:'short'}:{dateStyle:'short'}).format(d);
+ }
+ function licenseUiStatusSelect(row,trial=false){
+   const state=row.effective_status||row.status,states=trial?['active','suspended','cancelled','expired']:['pending','active','suspended','cancelled','expired'];
+   return '<select aria-label="'+(trial?'Estado de prueba':'Estado de licencia')+'" class="form-select form-select-sm license-status ms-lic-status" data-state="'+esc(state)+'" data-id="'+esc(row.id)+'" data-is-trial="'+trial+'">'+states.map(s=>'<option value="'+s+'" '+(state===s?'selected':'')+'>'+licenseUiStatusNames[s]+'</option>').join('')+'</select>';
+ }
+ const licenseUiRows=()=>licenseUiFilter(platformLicenseRows,$('#msLicenseFilter')?.value||'',$('#msLicenseStatusFilter')?.value||'');
+ function renderLicenseTables(){
+   if(!licenseContextReady||!licensePresentationUser||window.PanaderiaAuth?.user!==licensePresentationUser)return;
+   const table=$('#licensesTableBody'),trialTable=$('#trialAccessTableBody'),commercial=licenseUiRows(),trial=platformLicenseRows.filter(x=>x.is_trial===true);
+   const date=x=>x.expires_at?licenseUiDate(x.expires_at):((x.effective_status||x.status)==='active'?'Permanente':'—');
+   const name=x=>esc(licenseUiPlanNames[x.plan]||x.plan);
+   const cycle=x=>({annual:'Anual',monthly:'Mensual',permanent:'Permanente'}[x.billing_cycle]||'');
+   const amount=x=>x.billing_cycle==='annual'?licenseUiMoney(x.annual_amount)+' / año':licenseUiMoney(x.monthly_amount)+' / mes';
+   const shop=x=>'<div class="ms-lic-business"><i class="bi bi-shop" aria-hidden="true"></i><strong>'+esc(x.business_name||'—')+'</strong></div>';
+   if(table)table.innerHTML=commercial.map(x=>{
+     const days=licenseUiDays(x.expires_at),due=(x.effective_status||x.status)==='active'&&days!==null&&days>=0&&days<=7;
+     return '<tr><td>'+shop(x)+'<details class="ms-lic-row-details"><summary>Detalles</summary><div><small>Sistema: '+esc(x.system_name||'Mattsystem')+'</small><small>Creada: '+esc(licenseUiDate(x.created_at||x.sold_at,true))+'</small><code>'+esc(x.license_code)+'</code><button type="button" class="btn btn-sm btn-outline-bakery license-copy-code" data-code="'+esc(x.license_code)+'" aria-label="Copiar código de licencia"><i class="bi bi-clipboard"></i> Copiar código</button><small>Licencia: '+esc(licenseUiMoney(x.setup_amount))+'</small><small>Configuración: '+esc(licenseUiMoney(x.configuration_amount))+'</small><small>Pagado: '+esc(licenseUiMoney(x.paid_total))+'</small></div></details></td><td>'+name(x)+'<small class="ms-lic-cell-sub">'+esc(cycle(x))+'</small></td><td>'+licenseUiStatusSelect(x)+(due?'<small class="ms-lic-due">Por vencer</small>':'')+'</td><td>'+esc(date(x))+'</td><td><strong>'+esc(amount(x))+'</strong></td><td><details class="ms-lic-row-actions"><summary aria-label="Acciones de licencia"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i> Acciones</summary><div><button type="button" class="btn btn-sm btn-outline-bakery license-renew" data-id="'+esc(x.id)+'">Renovar</button><button type="button" class="btn btn-sm btn-outline-bakery license-payment" data-id="'+esc(x.id)+'">Registrar pago</button><button type="button" class="btn btn-sm btn-outline-danger license-delete" data-id="'+esc(x.id)+'">Eliminar</button></div></details></td></tr>';
+   }).join('')||'<tr><td colspan="6" class="text-center">No hay licencias que coincidan.</td></tr>';
+   if(trialTable)trialTable.innerHTML=trial.map(x=>{
+     const days=licenseUiDays(x.expires_at),state=x.effective_status||x.status;
+     const daysLabel=days===null?'—':state!=='active'?licenseUiStatusNames[state]||'No activa':days<0?'Vencida':days===0?'Hoy':days+' días';
+     return '<tr><td>'+shop(x)+'<small class="ms-lic-cell-sub">Inicio: '+esc(licenseUiDate(x.trial_started_at||x.created_at,true))+'</small></td><td>'+name(x)+'</td><td>'+licenseUiStatusSelect(x,true)+'</td><td>'+esc(licenseUiDate(x.expires_at))+'</td><td><span class="ms-lic-days">'+esc(daysLabel)+'</span></td><td><button type="button" class="btn btn-sm btn-outline-bakery license-convert" data-id="'+esc(x.id)+'"><i class="bi bi-play-fill" aria-hidden="true"></i> Convertir</button></td></tr>';
+   }).join('')||'<tr><td colspan="6" class="text-center">Sin pruebas gratuitas.</td></tr>';
+   const count=$('#msLicenseFilterCount');if(count)count.textContent=commercial.length+' de '+platformLicenseRows.filter(x=>x.is_trial!==true).length+' licencias comerciales';
+   const exp=$('#msLicenseExport');if(exp)exp.disabled=!commercial.length;
+ }
+ $('#msLicenseFilter')?.addEventListener('input',renderLicenseTables);
+ $('#msLicenseStatusFilter')?.addEventListener('change',renderLicenseTables);
+ $('#msLicenseExport')?.addEventListener('click',()=>{
+   if(!licenseContextReady||!licensePresentationUser||window.PanaderiaAuth?.user!==licensePresentationUser||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+   const rows=licenseUiRows();if(!rows.length)return;
+   const headings=['Negocio','Plan','Estado','Vencimiento','Ciclo','Precio inicial','Configuración','Mensualidad','Importe anual','Pagado'];
+   const lines=[headings,...rows.map(x=>[x.business_name,licenseUiPlanNames[x.plan]||x.plan,licenseUiStatusNames[x.effective_status||x.status]||x.status,x.expires_at||'',x.billing_cycle,x.setup_amount,x.configuration_amount,x.monthly_amount,x.annual_amount,x.paid_total])].map(row=>row.map(licenseUiCsvCell).join(';')).join('\r\n');
+   const blob=new Blob(['\uFEFF',lines],{type:'text/csv;charset=utf-8'}),url=URL.createObjectURL(blob),link=document.createElement('a');
+   link.href=url;link.download='MATTSYSTEM-licencias-'+licenseUiDateKey(new Date())+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ });
+ window.addEventListener('panaderia:logout',()=>{
+   licensePresentationUser=null;licenseContextReady=false;platformLicenseRows=[];licensePlanSettings=[];licensePlanModuleCatalog=[];
+   for(const id of ['licenseCount','licenseActive','licenseTrialActive','licenseMonthly','msLicenseExpiring']){const el=$('#'+id);if(el)el.textContent='—';}
+   for(const id of ['licensesTableBody','trialAccessTableBody','msLicensePlanCards','licensePlanSettingsList','licenseAdditionalModules','licensePriceSummary']){const el=$('#'+id);if(el)el.replaceChildren();}
+   if($('#msLicenseExport'))$('#msLicenseExport').disabled=true;
+   if($('#msLicenseFilterCount'))$('#msLicenseFilterCount').textContent='';
+   if($('#msLicenseFilter'))$('#msLicenseFilter').value='';if($('#msLicenseStatusFilter'))$('#msLicenseStatusFilter').value='';
+   if($('#licenseBusiness')){$('#licenseBusiness').replaceChildren(new Option('Seleccionar negocio',''));$('#licenseBusiness').disabled=true;}
+   if($('#licenseCreateSubmit'))$('#licenseCreateSubmit').disabled=true;
+ });
+
  function updateLicenseCreateMode(){
    const form=$('#licenseCreateForm'),businessId=$('#licenseBusiness')?.value,system=String($('#licenseSystem')?.value||'Mattsystem').trim().toLowerCase();if(!form)return;
    const rows=platformLicenseRows.filter(row=>row.business_id===businessId&&String(row.system_name||'Mattsystem').trim().toLowerCase()===system);
@@ -8948,8 +9043,8 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
    const status=$('#licenseStatus');if(trial)status.value='active';else if(status.disabled)status.value='pending';status.disabled=!!trial;
    $('#licenseSystem').readOnly=!!trial;
    $('#licenseFormTitle').textContent=trial?'Convertir prueba a licencia comercial':'Registrar licencia';
-   $('#licenseCreateSubmit').textContent=trial?'Convertir prueba y activar licencia':'Crear licencia independiente';
-   $('#licenseCreateSubmit').disabled=!licenseContextReady;
+   $('#licenseCreateSubmit').textContent=trial?'Convertir prueba y activar licencia':'Registrar licencia';
+   $('#licenseCreateSubmit').disabled=!licenseContextReady||!licensePlanSettings.some(plan=>plan.plan_key===$('#licensePlan').value);
    if(trial){
      $('#licenseConversionDetails').textContent='Se actualizará la prueba '+trial.license_code+' de este negocio. Se conservarán usuarios, sucursales, movimientos y demás datos; se emitirá un código comercial y la duración comenzará hoy.';
      if(changed){$('#licensePlan').value=trial.plan||'basic';updateLicensePlanPreview();}
@@ -8968,9 +9063,14 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
  async function loadLicenses(){
    const table=$('#licensesTableBody'),trialTable=$('#trialAccessTableBody'),businessSelect=$('#licenseBusiness');
    if(!table||!businessSelect)return false;
-   licenseContextReady=false;
+   const session=window.PanaderiaAuth?.user;if(!session?.isPlatformAdmin&&!session?.is_platform_admin)return false;
+   licenseContextReady=false;licensePresentationUser=null;
+   if($('#licenseCreateSubmit'))$('#licenseCreateSubmit').disabled=true;
+   if($('#msLicenseExport'))$('#msLicenseExport').disabled=true;
+   if($('#msLicenseFilterCount'))$('#msLicenseFilterCount').textContent='';
    await loadLicensePlanSettings();
-   table.innerHTML='<tr><td colspan="11" class="text-center">Cargando licencias…</td></tr>';
+   if(window.PanaderiaAuth?.user!==session)return false;
+   table.innerHTML='<tr><td colspan="6" class="text-center">Cargando licencias…</td></tr>';
    if(trialTable)trialTable.innerHTML='<tr><td colspan="6" class="text-center">Cargando pruebas…</td></tr>';
    businessSelect.disabled=true;
    try{
@@ -8979,6 +9079,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
      if(!(user?.isPlatformAdmin===true||user?.is_platform_admin===true))throw new Error('La sesión de administrador no está confirmada. Cerrá sesión y volvé a ingresar.');
      // Cargar los negocios primero: un fallo al consultar licencias no debe vaciar el selector.
      const b=await api('/api/admin/businesses');
+     if(window.PanaderiaAuth?.user!==session)return false;
      const allBusinesses=Array.isArray(b.businesses)?b.businesses:(Array.isArray(b.items)?b.items:[]);
      const list=allBusinesses.filter(x=>x&&x.active===true);
      const previous=window.__mattsystemPendingLicenseBusinessId||businessSelect.value;
@@ -8987,6 +9088,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
      if(!list.length)businessSelect.innerHTML='<option value="">No hay negocios activos disponibles</option>';
      businessSelect.disabled=list.length===0;
      const r=await api('/api/admin/licenses');
+     if(window.PanaderiaAuth?.user!==session)return false;
      $('#licenseCount').textContent=Number(r.totals?.count||0);
      $('#licenseActive').textContent=Number(r.totals?.active||0);
      $('#licenseMonthly').textContent='Gs. '+Number(r.totals?.monthly||0).toLocaleString('es-PY');
@@ -8996,18 +9098,19 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
      $('#licenseMonthly').textContent='Gs. '+commercialRows.filter(x=>(x.effective_status||x.status)==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0).toLocaleString('es-PY');
      if($('#licenseTrialActive'))$('#licenseTrialActive').textContent=trialRows.filter(x=>(x.effective_status||x.status)==='active').length;
      platformLicenseRows=licenses;licenseContextReady=true;updateLicenseCreateMode();updateLicensePlanPreview();
-     const formatLicenseDate=(value,withTime=false)=>{if(!value)return '—';const raw=String(value).trim();let d;if(/^\d{4}-\d{2}-\d{2}$/.test(raw)){const [y,m,day]=raw.split('-').map(Number);d=new Date(y,m-1,day,12);}else{d=new Date(raw);if(Number.isNaN(d.getTime())&&/^\d{4}-\d{2}-\d{2}T/.test(raw))d=new Date(raw.slice(0,10)+'T12:00:00');}if(Number.isNaN(d.getTime()))return '—';return new Intl.DateTimeFormat('es-PY',withTime?{dateStyle:'short',timeStyle:'short'}:{dateStyle:'short'}).format(d);};
-     const createdInput=$('#licenseCreatedAt');if(createdInput)createdInput.value='Se registrará: '+formatLicenseDate(new Date().toISOString(),true);
-     table.innerHTML=commercialRows.map(x=>{const effectiveStatus=x.effective_status||x.status;return '<tr><td><div class="d-flex align-items-center gap-2 flex-wrap"><code>'+esc(x.license_code)+'</code><button type="button" class="btn btn-sm btn-outline-bakery license-copy-code" data-code="'+esc(x.license_code)+'" aria-label="Copiar código de licencia" title="Copiar código"><i class="bi bi-clipboard"></i> Copiar</button></div></td><td>'+esc(x.business_name)+'</td><td>'+esc(x.system_name||'Mattsystem')+'</td><td>'+esc(x.plan)+(x.billing_cycle==='annual'?' · Anual':x.billing_cycle==='permanent'?' · Permanente':x.billing_cycle==='monthly'?' · Mensual':'')+'</td><td><select class="form-select form-select-sm license-status" data-id="'+esc(x.id)+'" data-is-trial="'+(x.is_trial===true)+'">'+['pending','active','suspended','cancelled','expired'].map(s=>'<option value="'+s+'" '+(effectiveStatus===s?'selected':'')+'>'+s+'</option>').join('')+'</select></td><td>'+formatLicenseDate(x.created_at||x.sold_at,true)+'</td><td>'+(x.expires_at?formatLicenseDate(x.expires_at):(x.status==='active'?'Permanente':'—'))+'</td><td>Licencia: Gs. '+Number(x.setup_amount||0).toLocaleString('es-PY')+'<br>Configuración: Gs. '+Number(x.configuration_amount||0).toLocaleString('es-PY')+'</td><td>'+(x.billing_cycle==='annual'?'Anual: Gs. '+Number(x.annual_amount||0).toLocaleString('es-PY'):'Gs. '+Number(x.monthly_amount||0).toLocaleString('es-PY'))+'</td><td>Gs. '+Number(x.paid_total||0).toLocaleString('es-PY')+'</td><td><div class="d-flex flex-wrap gap-1">'+(x.is_trial===true?'<button class="btn btn-sm btn-primary license-convert" data-id="'+esc(x.id)+'">Convertir prueba</button>':'<button class="btn btn-sm btn-outline-bakery license-renew" data-id="'+esc(x.id)+'">Renovar</button><button class="btn btn-sm btn-outline-bakery license-payment" data-id="'+esc(x.id)+'">Registrar pago</button>')+'<button class="btn btn-sm btn-outline-danger license-delete" data-id="'+esc(x.id)+'">Eliminar</button></div></td></tr>';}).join('')||'<tr><td colspan="11" class="text-center">Sin licencias comerciales registradas.</td></tr>';
-     if(trialTable)trialTable.innerHTML=trialRows.map(x=>{const state=x.effective_status||x.status;return '<tr><td>'+esc(x.business_name)+'</td><td>'+esc(x.plan)+'</td><td><select class="form-select form-select-sm license-status" data-id="'+esc(x.id)+'" data-is-trial="true" aria-label="Estado de prueba">'+['active','suspended','cancelled','expired'].map(s=>'<option value="'+s+'" '+(state===s?'selected':'')+'>'+s+'</option>').join('')+'</select></td><td>'+formatLicenseDate(x.trial_started_at||x.created_at,true)+'</td><td>'+formatLicenseDate(x.expires_at)+'</td><td><button class="btn btn-sm btn-primary license-convert" data-id="'+esc(x.id)+'">Convertir a licencia</button></td></tr>';}).join('')||'<tr><td colspan="6" class="text-center">Sin pruebas gratuitas.</td></tr>';
+     const createdInput=$('#licenseCreatedAt');if(createdInput)createdInput.value='Se registrará: '+licenseUiDate(new Date().toISOString(),true);
+     licensePresentationUser=session;
+     if($('#msLicenseExpiring'))$('#msLicenseExpiring').textContent=licenseUiExpiring(commercialRows);
+     renderLicenseTables();
      return true;
    }catch(e){
+     if(window.PanaderiaAuth?.user!==session)return false;
      if(businessSelect.options.length<=1){businessSelect.innerHTML='<option value="">No se pudieron cargar los negocios</option>';businessSelect.disabled=true;}
-     table.innerHTML='<tr><td colspan="11" class="text-danger">No se pudieron cargar las licencias: '+esc(e.message)+'</td></tr>';
+     table.innerHTML='<tr><td colspan="6" class="text-danger">No se pudieron cargar las licencias: '+esc(e.message)+'</td></tr>';
      if(trialTable)trialTable.innerHTML='<tr><td colspan="6" class="text-danger">No se pudieron cargar las pruebas: '+esc(e.message)+'</td></tr>';
      console.error('Error al cargar licencias:',e);
      return false;
-   }finally{if(businessSelect.options.length>1)businessSelect.disabled=false;}
+   }finally{if(window.PanaderiaAuth?.user===session&&businessSelect.options.length>1)businessSelect.disabled=false;}
  }
  window.MattsystemLicenses={refresh:loadLicenses};
  async function copyLicenseCode(code){const value=String(code||'').trim();if(!value)throw new Error('El código de licencia no está disponible.');if(navigator.clipboard?.writeText){await navigator.clipboard.writeText(value);return;}const field=document.createElement('textarea');field.value=value;field.setAttribute('readonly','');field.style.position='fixed';field.style.opacity='0';document.body.appendChild(field);field.select();const copied=document.execCommand('copy');field.remove();if(!copied)throw new Error('No se pudo copiar automáticamente. Seleccioná el código y copialo manualmente.');}
@@ -9021,7 +9124,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
    event.preventDefault();const form=event.target,button=$('#licenseCreateSubmit');if(button.disabled)return;
    button.disabled=true;
    try{
-     if(!licenseContextReady)throw new Error('Actualizá las licencias antes de guardar.');
+     if(!licenseContextReady||!licensePlanSettings.some(plan=>plan.plan_key===$('#licensePlan').value))throw new Error('Actualizá las licencias y los planes antes de guardar.');
      const trialId=form.dataset.trialId||'',converting=!!trialId,durationType=$('#licenseDurationType').value,durationDays=Number($('#licenseCustomDays')?.value||0),includeConfiguration=$('#licenseIncludeConfiguration')?.checked===true,configurationPlan=$('#licenseConfigurationTier')?.value||'';
      if(converting&&!$('#licenseConversionConfirmed').checked)throw new Error('Confirmá las condiciones comerciales para convertir la prueba.');
      if(licenseTermMonths(durationType)===undefined)throw new Error('Seleccioná una duración válida.');
@@ -9044,7 +9147,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
      if(!refreshed)message+=' La operación se guardó, pero la lista no pudo actualizarse. Usá Actualizar antes de otra operación.';
      alert(message);
    }catch(error){alert(error.message||'No se pudo guardar la licencia.');}
-   finally{button.disabled=!licenseContextReady;}
+   finally{button.disabled=!licenseContextReady||!licensePlanSettings.some(plan=>plan.plan_key===$('#licensePlan').value);}
  });
 
  $('#refreshLicenses')?.addEventListener('click',loadLicenses);
@@ -11009,6 +11112,144 @@ html[data-mattsystem-theme="dark"] #page-admin-inicio .ms-home-release-badge{bac
 }
 @media(min-width:992px){
  html[data-mattsystem-theme="dark"] body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] :is(#licenseAdditionalModules label,.license-create-grid section.bg-light){background:var(--ms-adm-surface,#14283a)!important;color:var(--ms-adm-ink,#edf6fd)!important;border-color:var(--ms-adm-line,#304b60)!important}
+}
+</style>
+
+
+<style id="ms-license-reference-design">
+/* Reference layout: exclusively scoped to the real owner license screen. */
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"]{--lic-blue:#0769b5;--lic-blue-soft:#e8f3ff;--lic-shadow:0 2px 7px #18344c0a;--lic-card:var(--ms-adm-surface,#fff);--lic-line:var(--ms-adm-line,#dce3ee);--lic-ink:var(--ms-adm-ink,#132338);--lic-muted:var(--ms-adm-muted,#52677a);color:var(--lic-ink);container-type:inline-size}
+html[data-mattsystem-theme="dark"] body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"]{--lic-blue:#65baff;--lic-blue-soft:#113b5a;--lic-shadow:0 2px 10px #0003}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active{display:grid!important;grid-template-columns:minmax(0,1fr);gap:14px!important;align-items:start}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>*{grid-column:1/-1!important;grid-row:auto!important;min-width:0;max-width:100%;margin:0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.page-heading{background:transparent!important;border:0!important;box-shadow:none!important;min-height:0!important;padding:0 0 2px!important;color:var(--lic-ink)!important;overflow:visible!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.page-heading:before,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.page-heading:after{display:none!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.page-heading h1{color:var(--lic-ink)!important;font-size:clamp(24px,2.4vw,32px)!important;font-weight:800!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.page-heading .eyebrow{display:none}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"].active>.page-heading .page-subtitle{color:var(--lic-muted)!important;margin:0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpis{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi{--lic-icon:#008b53;display:flex!important;flex-direction:row!important;justify-content:flex-start!important;align-items:center!important;gap:12px!important;min-width:0;min-height:84px!important;padding:12px!important;border:1px solid var(--lic-line)!important;border-radius:13px!important;background:var(--lic-card)!important;box-shadow:var(--lic-shadow)!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi::before,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi::after{display:none!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] [data-accent="blue"]{--lic-icon:#126cc3}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] [data-accent="amber"]{--lic-icon:#ad6508}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] [data-accent="purple"]{--lic-icon:#6a42bf}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi[data-accent="blue"]{--lic-icon:#126cc3}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi[data-accent="amber"]{--lic-icon:#ad6508}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi[data-accent="purple"]{--lic-icon:#6a42bf}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpi-icon,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-icon{display:grid;place-items:center;flex:0 0 42px;width:42px;height:42px;border-radius:11px;background:color-mix(in srgb,var(--lic-icon,#126cc3) 13%,var(--lic-card));color:var(--lic-icon,#126cc3);font-size:23px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpi>div{flex:1;min-width:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi .summary-label{font-size:11px!important;line-height:1.25!important;font-weight:750!important;text-transform:none!important;letter-spacing:0!important;color:var(--lic-ink)!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi h2{font-size:clamp(19px,1.6vw,25px)!important;line-height:1.15!important;margin:3px 0!important;color:var(--lic-ink)!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpi small{font-size:10px;color:var(--lic-muted);display:block;line-height:1.25}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpi small span{font-weight:700}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-section-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:11px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-section-heading h3{font-size:18px;font-weight:800;color:var(--lic-ink);margin:0 0 2px;letter-spacing:-.02em}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-section-heading h3 i,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-heading-icon{color:var(--lic-blue)!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-section-heading p{font-size:12px;color:var(--lic-muted);margin:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:12px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-grid>p{grid-column:1/-1}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-choice,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-unavailable{position:relative;display:flex;align-items:stretch;gap:10px;width:100%;min-width:0;text-align:left;padding:17px 13px!important;border:1px solid var(--lic-line);border-radius:12px;background:var(--lic-card);color:var(--lic-ink);box-shadow:var(--lic-shadow);min-height:130px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-choice[aria-pressed="true"]{border:2px solid var(--lic-blue);padding:16px 12px!important;background:color-mix(in srgb,var(--lic-blue-soft) 70%,var(--lic-card))}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-choice:focus-visible{outline:3px solid var(--lic-blue);outline-offset:2px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-main{min-width:0;display:flex;flex-direction:column;flex:1 1 47%;gap:5px;justify-content:center}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-name{display:flex;gap:8px;align-items:center;min-width:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-name>span:last-child{min-width:0;display:block}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-name strong{font-size:16px;font-weight:800;display:block;line-height:1.2}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-name small,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-setup{display:block;color:var(--lic-muted);font-size:10px;line-height:1.3}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-icon{flex-basis:35px;width:35px;height:35px;font-size:20px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-price{display:block;font-size:clamp(17px,1.45vw,23px);font-weight:820;line-height:1.2;letter-spacing:-.035em;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;margin-top:7px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-price small{font-size:11px;font-weight:500;white-space:nowrap;letter-spacing:0;color:var(--lic-muted)}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-benefits{flex:1 1 47%;min-width:0;display:flex;flex-direction:column;justify-content:center;border-left:1px solid var(--lic-line);padding-left:10px;gap:5px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-benefits>span{font-size:11px;line-height:1.25;display:flex;align-items:flex-start;gap:4px;overflow-wrap:anywhere}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-benefits i{color:#16865a;flex-shrink:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-selected-label{position:absolute;right:10px;top:-9px;display:none;border-radius:999px;padding:3px 8px;background:#0769b5;color:#fff;font-size:10px;line-height:1.2;font-weight:700}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-choice[aria-pressed="true"] .ms-lic-selected-label{display:block}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand{min-width:0;border:1px solid var(--lic-line);background:var(--lic-card);border-radius:9px;padding:0 11px;margin-top:10px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand>summary{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;font-weight:750;padding:10px 0;cursor:pointer;color:var(--lic-ink);list-style:none}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand>summary::-webkit-details-marker{display:none}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand>summary::after{content:'+';margin-left:auto;color:var(--lic-blue);font-size:18px;line-height:1}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand[open]>summary::after{content:'−'}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand>summary>small{color:var(--lic-muted);font-weight:400;font-size:11px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-expand[open]{padding-bottom:11px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #msLicenseAddonCount{font-size:10px;line-height:1.5;font-weight:600;color:var(--lic-blue);background:var(--lic-blue-soft);padding:2px 7px;border-radius:99px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-register{display:grid!important;grid-template-columns:minmax(0,1fr);gap:14px;max-width:none!important;width:100%;align-items:start;margin:0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-register>*{min-width:0;max-width:100%}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-register>#licenseConversionNotice{grid-column:1/-1;margin:0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-register>#licenseConversionNotice[hidden]{display:none!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid{grid-template-columns:repeat(2,minmax(0,1fr));display:grid!important;gap:10px!important;margin:0!important;align-items:start}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div{width:100%!important;max-width:none!important;min-width:0!important;flex:none!important;margin:0!important;padding:0!important;grid-column:span 1}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div.col-12:not(:has(#licenseContract,#licenseNotes,#licenseDurationType,#licenseBusiness,#licenseIncludeConfiguration,#licenseConfigurationTier)){grid-column:1/-1}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div:has(#licensePlanPreview,#licenseNotes){grid-column:1/-1}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div[hidden]{display:none!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid .form-label{font-size:12px!important;font-weight:700;line-height:1.3;min-height:0!important;margin-bottom:5px;display:block}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm :is(input.form-control,select.form-select){min-height:36px!important;width:100%;font-size:12px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option{height:auto!important;min-height:76px!important;overflow:visible!important;padding:9px!important;align-items:flex-start!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option small{display:block!important;font-size:10px!important;line-height:1.3}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm #licenseConfigurationPrice{font-size:10px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePlanPreview{font-size:11px!important;line-height:1.4;margin:0!important;overflow-wrap:anywhere}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-addons section{border:0!important;background:transparent!important;padding:0!important;color:var(--lic-ink)}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-addons #licenseAdditionalModules{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:7px!important;margin:0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-addons #licenseAdditionalModules>div{min-width:0;width:100%!important;max-width:none!important;margin:0!important;padding:0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-addons #licenseAdditionalModules label{font-size:11px;min-width:0;overflow-wrap:anywhere;background:var(--lic-card)!important;border-color:var(--lic-line)!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-addons #licenseAdditionalModules label>span{min-width:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-cost{padding:14px;border:1px solid color-mix(in srgb,var(--lic-blue) 22%,var(--lic-line));border-radius:12px;background:color-mix(in srgb,var(--lic-blue-soft) 38%,var(--lic-card));color:var(--lic-ink);display:flex;flex-direction:column;gap:10px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-cost h4{display:flex;gap:7px;font-size:16px;line-height:1.3;align-items:center;font-weight:800;margin:0;color:var(--lic-ink)}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-cost h4 i{color:var(--lic-blue)}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary{font-size:12px!important;color:var(--lic-ink)!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div{align-items:baseline;gap:7px;flex-wrap:wrap;padding:6px 0!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div>span{flex:1 1 125px;min-width:0;overflow-wrap:anywhere}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div>strong{margin-left:auto;white-space:nowrap;font-variant-numeric:tabular-nums}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div:last-child{padding:10px!important;border:0!important;border-radius:7px;background:var(--lic-blue-soft);color:var(--lic-blue);font-weight:800}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licensePriceSummary>div:last-child>strong:first-child{margin-left:0;white-space:normal;flex:1;min-width:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateSubmit{width:100%!important;min-height:40px!important;font-weight:750;background:linear-gradient(100deg,#0878c8,#07548a)!important;color:#fff!important;border:0!important;border-radius:8px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateSubmit:disabled{opacity:.55;cursor:not-allowed}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start;width:100%}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists>.panel{min-width:0;width:100%;max-width:none;margin:0!important;border:1px solid var(--lic-line)!important;box-shadow:var(--lic-shadow)!important;border-radius:12px!important;padding:13px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-table-tools{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(115px,0.6fr);gap:7px;margin:0 0 9px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-filters :is(input,select){min-width:0;min-height:34px!important;font-size:11px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists .table-responsive{overflow-x:auto!important;min-width:0;max-width:100%;width:100%;border:1px solid var(--lic-line);border-radius:8px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists table:has(#licensesTableBody){min-width:565px!important;width:100%;table-layout:auto!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists table:has(#trialAccessTableBody){min-width:490px!important;width:100%;table-layout:auto!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists table :is(th,td){padding:7px 8px!important;font-size:11px!important;vertical-align:middle;white-space:normal}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists table thead th{font-size:10px!important;font-weight:750;white-space:nowrap;background:var(--ms-adm-subtle)!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists table td:last-child{min-width:80px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-business{display:flex;align-items:center;gap:6px;line-height:1.3}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-business i{color:var(--lic-blue);flex-shrink:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-business strong{font-weight:700;overflow-wrap:anywhere}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-cell-sub{display:block;color:var(--lic-muted);font-size:10px;margin-top:3px;line-height:1.3}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-row-details>summary,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-row-actions>summary{cursor:pointer;color:var(--lic-blue);font-weight:650;font-size:11px;padding:3px 0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-row-details>div,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-row-actions>div{display:grid;gap:5px;padding:4px 0;min-width:0}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-row-details code{white-space:normal;overflow-wrap:anywhere;font-size:11px}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-row-actions .btn{min-width:0;width:100%;font-size:10px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists .data-table select.ms-lic-status{min-width:94px!important;width:auto;max-width:100%;min-height:29px!important;border-radius:16px!important;font-size:10px!important;font-weight:700!important;padding:4px 20px 4px 8px!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists select.ms-lic-status[data-state="active"]{background-color:#dff4e9!important;color:#11683d!important;border-color:#b6dfc7!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists select.ms-lic-status[data-state="pending"]{background-color:#fff1d5!important;color:#825005!important;border-color:#ebcf9f!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists select.ms-lic-status[data-state="expired"],html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists select.ms-lic-status[data-state="cancelled"]{background-color:#fde5e5!important;color:#a33030!important;border-color:#e5bbbb!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-days,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-due{display:inline-block;background:var(--lic-blue-soft);color:var(--lic-blue);font-size:10px;font-weight:700;padding:4px 7px;border-radius:6px;white-space:nowrap}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-due{display:block;margin-top:3px;width:max-content;background:#fff0d3;color:#8a4e00}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-table-caption{font-size:10px;color:var(--lic-muted);margin:7px 0 0}
+@container(min-width:830px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-register{grid-template-columns:minmax(0,1.9fr) minmax(250px,1fr)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .ms-lic-primary-fields{grid-template-columns:repeat(3,minmax(0,1fr))}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .ms-lic-primary-fields>div:has(#licenseBusiness,#licenseDurationType,#licensePlan,#licenseStatus,#licenseIncludeConfiguration,#licenseConfigurationTier){grid-column:span 1}
+}
+@container(min-width:1130px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-register{grid-template-columns:minmax(0,2.5fr) minmax(280px,1fr)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-lists{grid-template-columns:minmax(0,1.16fr) minmax(0,1fr)}
+}
+@container(max-width:575px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi{padding:8px!important;gap:6px!important;min-height:80px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-kpi-icon{flex-basis:29px;width:29px;height:29px;font-size:17px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .summary-card.ms-lic-kpi h2{font-size:18px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-grid{grid-template-columns:1fr}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-plan-choice{min-height:110px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid{grid-template-columns:minmax(0,1fr)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-create-grid>div{grid-column:1/-1!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] .ms-lic-filters{grid-template-columns:minmax(0,1fr)}
 }
 </style>
 
