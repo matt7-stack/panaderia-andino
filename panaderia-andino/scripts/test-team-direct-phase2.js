@@ -79,3 +79,6 @@ test('business profile and personal account are scoped, responsive and independe
  assert(!source.includes('/api/auth/change-password'));
  new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);
 });
+
+
+test('full business view shows the scoped profile inline, preserving table access',()=>{assert(source.includes('openTeamBusiness(result,row,level,details)'));assert(source.includes("function openTeamBusiness(result,row,level,inlineBody=null)"));assert(source.includes('data.member.permissions.businesses!==level'));assert(source.includes("data?.member?.moduleViews?.businesses!=='full'"));assert(source.includes('tablewrap.hidden=!tableMode'));assert(source.includes("content.insertBefore(p,anchor)"));new vm.Script(source.match(/<script>([\s\S]*?)<\/script>/)[1]);});

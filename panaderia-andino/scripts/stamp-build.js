@@ -79,5 +79,5 @@ const indexPath=path.join(root,'index.html');
 const hardenedIndex=scriptCsp(fs.readFileSync(indexPath,'utf8'),'index.html');
 fs.writeFileSync(path.join(root,sources[0]),hardenedHtml);
 fs.writeFileSync(indexPath,hardenedIndex);
-fs.writeFileSync(path.join(root,sources[1]),sw.replace(markerPattern,build).replace(/mattsystem-pwa-v70(?:-[a-f0-9]{12})?/g,'mattsystem-pwa-v70-'+revision));
+fs.writeFileSync(path.join(root,sources[1]),sw.replace(markerPattern,build).replace(/mattsystem-pwa-v71(?:-[a-f0-9]{12})?/g,'mattsystem-pwa-v71-'+revision));
 console.log('MATTSYSTEM deployment build: '+build);

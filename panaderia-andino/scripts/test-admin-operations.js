@@ -37,3 +37,6 @@ test('business cards retain the original trial, license and classic table profil
  assert(html.includes('data-activate-business-trial'));
  assert(html.includes('data-ms-business-profile'));
 });
+
+
+test('business directory becomes the primary workspace without changing the original create action',()=>{assert(ui.includes("page.querySelector('.page-heading')?.after(panel)"));assert(ui.includes("$('addBusinessButton')?.click()"));assert(ui.includes("directory.autoSelected=true"));assert(ui.includes('grid-template-columns:minmax(245px,32%) minmax(0,1fr)'));assert(read('scripts/stamp-build.js').includes("'mattsystem-pwa-v71-'+revision"));});

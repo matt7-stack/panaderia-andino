@@ -303,6 +303,31 @@ html[data-team-theme="dark"] #teamBusinessBody .team-business-state[data-active=
 @media(max-width:767px){#teamBusinessBody{grid-template-columns:minmax(0,1fr)}#teamBusinessBody .team-business-identity{padding:12px}#teamBusinessBody .team-business-identity h2{font-size:19px}#teamBusinessBody .team-business-section{padding:12px}#teamBusinessBody .team-business-mark{width:44px;height:44px;flex-basis:44px}}
 @media(max-width:350px){#teamBusinessBody .team-business-quick{grid-template-columns:minmax(0,1fr)}}
 
+/* Full business workspace for authorized team members. */
+.team-business-layout{display:grid;gap:12px;min-width:0;align-items:start}
+.team-business-card-list{display:grid;gap:9px;min-width:0;max-height:68vh;overflow:auto;padding:2px;align-content:start}
+button.team-business-list-card{display:flex;align-items:center;justify-content:flex-start;text-align:left;gap:9px;width:100%;min-height:80px;padding:11px;border-radius:11px;min-width:0;background:var(--paper);color:var(--ink);border:1px solid var(--line)}
+button.team-business-list-card[aria-pressed="true"]{border-color:var(--primary);background:var(--soft);box-shadow:inset 3px 0 var(--primary)}
+.team-business-list-card .team-business-mark{display:grid;place-items:center;background:linear-gradient(145deg,#0e7779,#07536b);border-radius:10px;width:40px;height:40px;flex:0 0 40px}
+.team-business-list-card .team-business-mark .team-side-icon{color:white;width:22px;height:22px}
+.team-business-list-name{display:grid;flex:1;min-width:0;overflow-wrap:anywhere}.team-business-list-name strong{font-size:13px}.team-business-list-name small{font-size:11px}.team-business-arrow{font-size:22px;color:var(--muted)}
+.team-business-list-card .team-business-state{font-size:10px;white-space:nowrap}.team-business-list-card .team-business-state[data-active="true"]{background:#dcfce7;color:#166534}
+html[data-team-theme="dark"] .team-business-list-card .team-business-state[data-active="true"]{background:#14532d;color:#bbf7d0}
+.team-business-inline{position:relative;margin:0;padding:10px;border-radius:14px;background:var(--paper);display:grid;gap:10px;min-width:0;scroll-margin-top:80px}
+.team-business-inline .team-business-inline-close{justify-self:end;min-height:35px;font-size:11px;margin:0}
+.team-business-inline .team-business-identity{grid-column:1/-1;margin:0;padding:15px;align-items:center;border:1px solid var(--line);border-radius:12px;background:radial-gradient(ellipse at 105% -25%,#0aabbf55,transparent 65%),linear-gradient(120deg,var(--paper),var(--soft))}
+.team-business-inline .team-business-mark{width:54px;height:54px;flex-basis:54px;background:linear-gradient(145deg,#0e7779,#07536b);color:#fff}
+.team-business-inline .team-business-mark .team-side-icon{color:white}
+.team-business-inline .team-business-identity h2{font-size:22px;letter-spacing:-.025em;margin:0 0 5px}
+.team-business-inline .team-business-section{margin:0;padding:13px;border:1px solid var(--line);background:var(--paper);border-radius:11px;min-width:0}
+.team-business-inline .team-business-section>h3{margin:0 0 8px;font-size:14px;font-weight:750}
+.team-business-inline .team-business-quick{grid-template-columns:repeat(2,minmax(0,1fr))}
+.team-business-inline .team-business-section .team-full-facts{margin:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))}
+.team-business-layout.is-table{grid-template-columns:minmax(0,1fr)}
+@media(min-width:1101px){.team-business-layout:not(.is-table){grid-template-columns:minmax(245px,33%) minmax(0,1fr)}.team-business-inline{grid-template-columns:repeat(2,minmax(0,1fr))}.team-business-inline-close,.team-business-inline .team-business-section:nth-child(n+5){grid-column:1/-1}.team-business-directory .team-full-filters{grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr))}}
+@media(max-width:767px){.team-business-card-list{max-height:310px}.team-business-inline{padding:8px}.team-business-inline .team-business-identity{padding:11px}.team-business-inline .team-business-identity h2{font-size:19px}.team-business-inline .team-business-section{padding:10px}}
+@media(max-width:350px){.team-business-inline .team-business-quick{grid-template-columns:minmax(0,1fr)}button.team-business-list-card{flex-wrap:wrap}}
+
 </style></head>
 <body><header><div class="brand"><span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="" width="33" height="33"></span><div><strong>MATTSYSTEM</strong><small>Equipo de trabajo</small></div></div><div class="header-actions"><button id="navToggle" type="button" aria-controls="nav" aria-expanded="false" hidden>☰ Menú</button><a class="btn" href="/app.bundle.html" id="backApp">Panel principal</a><div id="teamAccountControl" hidden><button id="teamAccountToggle" type="button" aria-label="Mi cuenta" aria-controls="teamAccountMenu" aria-expanded="false"><span id="teamAccountAvatar" class="team-account-avatar" aria-hidden="true">M</span><span class="team-account-label">Mi cuenta</span><span class="team-account-chevron" aria-hidden="true">▾</span></button><div id="teamAccountMenu" hidden><div class="team-account-person"><span id="teamMenuAvatar" class="team-account-avatar" aria-hidden="true">M</span><div><strong id="teamMenuName"></strong><small id="teamMenuRole"></small></div></div><button id="teamOpenProfile" type="button">Mi perfil</button><button id="teamOpenPermissions" type="button">Mis permisos</button><button id="teamOpenPreferences" type="button">Apariencia y preferencias</button><button id="teamOpenSecurity" type="button">Seguridad de mi cuenta</button><button id="teamAccountLogout" type="button" class="danger">Cerrar sesión</button></div></div><button type="button" id="logout" hidden>Cerrar sesión</button></div></header>
 <section class="panel" id="teamStartup" role="status" aria-live="polite"><h2>Preparando tu acceso</h2><p class="muted">Estamos cargando el formulario. Si no aparece, recargá la página o solicitá ayuda al administrador.</p><noscript><p class="error">Activá JavaScript en tu navegador para ingresar o activar tu cuenta.</p></noscript></section>
@@ -594,12 +619,13 @@ function renderFullModule(content,section,result,level){
   overview.append(moduleStat('Negocios activos',rows.filter(x=>x.active===true).length),moduleStat('Desactivados',rows.filter(x=>x.active===false).length));
   if(result.licenseVisible)overview.append(moduleStat('Licencias por revisar',rows.filter(x=>x.active&&['pending','expiring'].includes(x.license_state??'pending')).length));
   if(result.supportVisible)overview.append(moduleStat('Solicitudes abiertas',rows.reduce((sum,x)=>sum+Number(x.open_tickets||0),0)));
-  const create=moduleBusinessCreate(level);if(create)content.append(create);
+  const create=moduleBusinessCreate(level);if(create){create.classList.add('team-business-create');content.append(create);}
  }else{
   const states=Object.entries(rows.reduce((m,row)=>{const st=rowStatus(row);if(st)m[st]=(m[st]||0)+1;return m},Object.create(null))).sort((a,b)=>b[1]-a[1]).slice(0,4);
   for(const [status,n] of states)overview.append(moduleStat(stateText(status),n));
  }
  content.append(overview);
+ if(section==='businesses')overview.classList.add('team-business-overview');
  const p=panel(section==='businesses'?'Negocios registrados':sections[section]+' · Gestión','Vista administrativa adaptada a tus permisos. Los registros, estadísticas y filtros corresponden exclusivamente a los datos disponibles para tu cuenta.');
  const filters=el('div','team-full-filters'),search=el('input'),state=select({all:'Todos los estados',...Object.fromEntries([...new Set(rows.map(rowStatus).filter(Boolean))].map(v=>[v,stateText(v)]))},'all');
  search.type='search';search.placeholder=section==='businesses'?'Buscar nombre, RUC o correo':'Buscar registros';search.maxLength=120;search.setAttribute('aria-label','Buscar registros');
@@ -612,6 +638,11 @@ function renderFullModule(content,section,result,level){
  head.setAttribute('role','rowgroup');body.setAttribute('role','rowgroup');header.setAttribute('role','row');
  for(const key of columns){const th=el('th','',moduleFieldNames[key]||labels[key]||key.replaceAll('_',' '));th.scope='col';th.setAttribute('role','columnheader');header.append(th);}
  const actionsHead=el('th','','Acciones');actionsHead.scope='col';actionsHead.setAttribute('role','columnheader');header.append(actionsHead);head.append(header);table.append(head,body);tablewrap.append(table);
+ const businessCards=section==='businesses',cards=el('div','team-business-card-list'),layout=el('div','team-business-layout');let tableMode=false,selected=null,initial=true;
+ if(businessCards){p.classList.add('team-business-directory');tablewrap.hidden=true;details.classList.add('team-business-inline');details.setAttribute('aria-label','Ficha del negocio');}
+ function clearInline(){selected=null;details.replaceChildren();details.hidden=true;for(const card of cards.children)card.setAttribute('aria-pressed','false');}
+ function inlineRow(row,scroll){if(tableMode)return;selected=String(row.id);details.replaceChildren();details.hidden=false;const close=button('Cerrar ficha',clearInline);close.classList.add('team-business-inline-close');details.append(close);openTeamBusiness(result,row,level,details);for(const card of cards.children)card.setAttribute('aria-pressed',String(card.dataset.businessId===selected));if(scroll&&matchMedia('(max-width:1100px)').matches)details.scrollIntoView({block:'start',behavior:'auto'});}
+ if(businessCards){const switchView=button('Vista de tabla',()=>{tableMode=!tableMode;switchView.textContent=tableMode?'Vista de fichas':'Vista de tabla';layout.classList.toggle('is-table',tableMode);cards.hidden=tableMode;tablewrap.hidden=!tableMode;draw();});filters.append(switchView);}
  function openRow(row){
   if(section==='businesses'){openTeamBusiness(result,row,level);return;}
   details.replaceChildren();details.hidden=false;
@@ -624,16 +655,18 @@ function renderFullModule(content,section,result,level){
   details.scrollIntoView({block:'nearest',behavior:'auto'});
  }
  function draw(){
-  const filtered=moduleFilteredRows(rows,search.value,state.value||'all',license?.value||'all');count.textContent=filtered.length+' de '+rows.length+' registros disponibles';body.replaceChildren();details.hidden=true;details.replaceChildren();
+  const filtered=moduleFilteredRows(rows,search.value,state.value||'all',license?.value||'all');count.textContent=filtered.length+' de '+rows.length+' registros disponibles';body.replaceChildren();details.hidden=true;details.replaceChildren();if(businessCards)cards.replaceChildren();
   for(const row of filtered){
    const tr=el('tr');tr.setAttribute('role','row');
    for(const key of columns){const value=key==='license_state'&&result.licenseVisible?(row[key]??'pending'):row[key];const td=el('td','',moduleDisplay(key,value));td.setAttribute('role','cell');td.dataset.field=key;td.dataset.label=moduleFieldNames[key]||labels[key]||key.replaceAll('_',' ');tr.append(td);}
    const action=add(el('td'),button('Ver ficha',()=>openRow(row)));action.dataset.field='actions';action.setAttribute('role','cell');tr.append(action);body.append(tr);
+   if(businessCards){const card=button('',()=>inlineRow(row,true));card.classList.add('team-business-list-card');card.dataset.businessId=String(row.id);card.setAttribute('aria-pressed','false');const mark=add(el('span','team-business-mark'),teamIcon('businesses')),caption=add(el('span','team-business-list-name'),el('strong','',row.name||'Negocio'));if(result.licenseVisible)caption.append(el('small','muted',moduleDisplay('license_state',row.license_state??'pending')));const state=el('span','team-business-state',row.active?'Activo':'Desactivado');state.dataset.active=String(row.active===true);card.append(mark,caption,state,el('span','team-business-arrow','›'));cards.append(card);}
   }
-  if(!filtered.length){const td=el('td','muted team-full-empty','No hay registros para estos filtros.');td.colSpan=columns.length+1;td.setAttribute('role','cell');const tr=add(el('tr'),td);tr.setAttribute('role','row');body.append(tr);}
+  if(!filtered.length){const td=el('td','muted team-full-empty','No hay registros para estos filtros.');td.colSpan=columns.length+1;td.setAttribute('role','cell');const tr=add(el('tr'),td);tr.setAttribute('role','row');body.append(tr);if(businessCards)cards.append(el('p','muted','No hay registros para estos filtros.'));}
+  if(businessCards&&!tableMode){const chosen=filtered.find(x=>String(x.id)===selected)||(initial&&matchMedia('(min-width:1101px)').matches?filtered[0]:null);initial=false;if(chosen)inlineRow(chosen,false);else clearInline();}
  }
  search.addEventListener('input',draw);state.addEventListener('change',draw);license?.addEventListener('change',draw);
- p.append(filters,count,tablewrap,details);content.append(p);draw();
+ if(businessCards){layout.append(cards,tablewrap,details);p.append(filters,count,layout);const anchor=content.querySelector('.team-business-create,.team-business-overview');if(anchor)content.insertBefore(p,anchor);else content.append(p);}else{p.append(filters,count,tablewrap,details);content.append(p);}draw();
 }
 
 
@@ -708,10 +741,10 @@ function openTeamAccount(view){
 function closeTeamBusiness(){
  const d=$('teamBusinessDialog');if(d.open)d.close();$('teamBusinessBody').replaceChildren();$('teamBusinessStatus').hidden=true;$('teamBusinessStatus').textContent='';
 }
-function openTeamBusiness(result,row,level){
+function openTeamBusiness(result,row,level,inlineBody=null){
  if(owner||tab!=='businesses'||data?.member?.moduleViews?.businesses!=='full'||result.view!=='full'||!['read','request','direct'].includes(data.member.permissions?.businesses)||data.member.permissions.businesses!==level||!result.rows.some(x=>x===row))return;
- closeTeamAccountMenu(false);closeTeamNav(false);closeTeamAccountDialog();closeTeamBusiness();
- const body=$('teamBusinessBody'),dialog=$('teamBusinessDialog'),state=el('span','team-business-state',row.active?'Activo':'Desactivado');
+ if(!inlineBody){closeTeamAccountMenu(false);closeTeamNav(false);closeTeamAccountDialog();closeTeamBusiness();}
+ const body=inlineBody||$('teamBusinessBody'),dialog=$('teamBusinessDialog'),state=el('span','team-business-state',row.active?'Activo':'Desactivado');
  state.dataset.active=String(row.active===true);
  body.append(add(el('div','team-business-identity'),add(el('span','team-business-mark'),teamIcon('businesses')),add(el('div'),el('h2','',row.name||'Negocio'),state)));
  const facts=add(el('section','team-business-section'),el('h3','','Información general'),moduleFacts('businesses',result,row));
@@ -733,7 +766,7 @@ function openTeamBusiness(result,row,level){
   for(const r of history.slice(0,10))h.append(add(el('div','record'),el('strong','',actions[r.action]?.[1]||r.action),el('small','muted',stateNames[r.status]||r.status),el('small','muted',date(r.created_at))));
   body.append(h);
  }
- dialog.showModal();$('teamBusinessClose').focus({preventScroll:true});
+ if(!inlineBody){dialog.showModal();$('teamBusinessClose').focus({preventScroll:true});}
 }
 $('teamAccountToggle').addEventListener('click',()=>{if(owner||!data?.member)return;closeTeamNav(false);const menu=$('teamAccountMenu');if(!menu.hidden){closeTeamAccountMenu();return;}refreshTeamAccount();menu.hidden=false;$('teamAccountToggle').setAttribute('aria-expanded','true');$('teamOpenProfile').focus({preventScroll:true});});
 $('teamOpenProfile').addEventListener('click',()=>openTeamAccount('profile'));
