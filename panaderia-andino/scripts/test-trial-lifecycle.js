@@ -130,10 +130,12 @@ test('conversion UI changes mode for the selected business and resets consent wi
   const start=html.indexOf(' function updateLicenseCreateMode(){'),end=html.indexOf('\n function prepareTrialConversion(',start);assert.ok(start>=0&&end>start);
   const elements=new Map();const node=id=>{if(!elements.has(id))elements.set(id,{value:'',dataset:{},disabled:false,checked:false});return elements.get(id);};
   node('#licenseBusiness').value=BUSINESS;node('#licenseSystem').value='Mattsystem';node('#licenseStatus').value='pending';node('#licenseCreateForm').dataset.trialId='';
-  const context=vm.createContext({$:node,platformLicenseRows:[{id:LICENSE,business_id:BUSINESS,system_name:'Mattsystem',plan:'professional',status:'active',is_trial:true,license_code:'TRIAL-SYNTHETIC'}],licenseContextReady:true,updateLicensePlanPreview(){}});
+  const context=vm.createContext({$:node,platformLicenseRows:[{id:LICENSE,business_id:BUSINESS,system_name:'Mattsystem',plan:'professional',status:'active',is_trial:true,license_code:'TRIAL-SYNTHETIC'}],licenseContextReady:true,licensePlanSettings:[{plan_key:'basic'},{plan_key:'professional'},{plan_key:'enterprise'}],updateLicensePlanPreview(){}});
   vm.runInContext(html.slice(start,end)+'\nthis.update=updateLicenseCreateMode;',context);context.update();
   assert.equal(node('#licenseCreateForm').dataset.trialId,LICENSE);assert.equal(node('#licenseStatus').value,'active');assert.equal(node('#licenseStatus').disabled,true);assert.equal(node('#licenseConversionConfirmed').required,true);assert.equal(node('#licensePlan').value,'professional');
   node('#licenseConversionConfirmed').checked=true;context.update();assert.equal(node('#licenseConversionConfirmed').checked,true,'A refresh of the same trial must not lose confirmation');
   context.platformLicenseRows=[{id:LICENSE,business_id:BUSINESS,system_name:'Mattsystem',is_trial:false,status:'active'}];context.update();
   assert.equal(node('#licenseCreateForm').dataset.trialId,'');assert.equal(node('#licenseConversionNotice').hidden,true);assert.equal(node('#licenseConversionConfirmed').checked,false);assert.equal(node('#licenseStatus').disabled,false);assert.equal(node('#licenseStatus').value,'pending');
+  assert.equal(node('#licenseCreateSubmit').disabled,false,'A loaded plan permits registration');
+  context.licensePlanSettings=[];context.update();assert.equal(node('#licenseCreateSubmit').disabled,true,'An unavailable plan must not permit registration');
 });
