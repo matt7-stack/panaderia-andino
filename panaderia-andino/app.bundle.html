@@ -3382,7 +3382,6 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <a class="nav-link" href="#empleados" data-page-link="empleados"><i class="bi bi-people-fill"></i><span>Empleados</span></a>
         <a class="nav-link admin-only-menu" href="#admin-inicio" data-page-link="admin-inicio" id="adminHomeNav" hidden><i class="bi bi-house-door-fill"></i><span>Inicio</span></a>
         <a class="nav-link admin-menu-primary admin-only-menu" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock"></i><span>Administrador</span></a>
-        <a class="nav-link health-nav-visible admin-only-menu" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav" data-security-internal="true"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
         <a class="nav-link admin-only-menu" href="#admin-matt-ai" data-page-link="admin-matt-ai" id="adminMattAiNav" hidden><i class="bi bi-stars"></i><span>MATT AI</span></a>
         <a class="nav-link admin-only-menu" href="#admin-licencias" data-page-link="admin-licencias" id="adminLicensesNav" title="Licencias y ventas" hidden><i class="bi bi-file-earmark-lock"></i><span>Licencias</span></a>
         <a class="nav-link admin-only-menu" href="#admin-cotizador" data-page-link="admin-cotizador" id="adminQuoteNav" hidden><i class="bi bi-calculator"></i><span>Cotizador comercial</span></a>
@@ -3397,20 +3396,23 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
         <a class="nav-link admin-only-menu" href="#admin-equipo-historial" data-page-link="admin-equipo-historial" hidden><i class="bi bi-clock-history"></i><span>Historial de acciones</span></a>
         <a class="nav-link admin-only-menu" href="#admin-equipo-permisos" data-page-link="admin-equipo-permisos" hidden><i class="bi bi-shield-lock"></i><span>Roles y permisos</span></a>
         <a class="nav-link admin-only-menu" href="#admin-notificaciones" data-page-link="admin-notificaciones" id="adminNotificationsNav" hidden><i class="bi bi-send"></i><span>Notificaciones</span></a>
-        <a class="nav-link" href="#actividad" data-page-link="actividad" id="adminActivityNav" data-security-internal="true" hidden><i class="bi bi-activity"></i><span>Actividad y alertas</span><span class="nav-count" id="adminActivityCount">0</span></a>
-        <a class="nav-link" href="#seguridad" data-page-link="seguridad" id="adminSecurityNav" hidden><i class="bi bi-shield-lock"></i><span>Centro de seguridad</span></a>
-        <a class="nav-link admin-only-menu" href="#admin-security-overview" data-page-link="admin-security-overview" id="adminSecurityOverviewNav" data-security-internal="true" hidden><i class="bi bi-shield-check"></i><span>MATTSYSTEM Security</span></a>
+        <a class="nav-link admin-only-menu" href="#seguridad" data-page-link="seguridad" id="adminSecurityNav" hidden><i class="bi bi-shield-lock"></i><span>Centro de seguridad</span><span class="nav-count" id="adminActivityCount">0</span></a>
         <a class="nav-link" href="#reportes-globales" data-page-link="reportes-globales" id="adminReportsNav" title="Reportes globales" hidden><i class="bi bi-bar-chart-line"></i><span>Estadísticas</span></a>
         <a class="nav-link" href="#configuracion" data-page-link="configuracion"><i class="bi bi-gear-fill"></i><span>Configuración</span></a>
         <a class="nav-link" href="#guia-uso" data-page-link="guia-uso"><i class="bi bi-book-half"></i><span>Guía de uso</span></a>
         <a class="nav-link" href="#contacto-soporte" id="supportContactNav" data-page-link="contacto-soporte"><i class="bi bi-headset"></i><span>Contactar a soporte</span></a>
         <a class="nav-link admin-only-menu" href="#admin-centro" data-page-link="admin-centro" id="adminCenterNav" hidden><i class="bi bi-grid-1x2"></i><span>Centro de gestión</span></a>
-        <a class="nav-link admin-only-menu" href="#admin-maintenance" data-page-link="admin-maintenance" id="adminMaintenanceNav" data-security-internal="true" hidden><i class="bi bi-cone-striped"></i><span>Modo de mantenimiento</span></a>
         <a class="nav-link" href="#novedades" data-page-link="novedades" id="releaseNotesNav"><i class="bi bi-megaphone"></i><span>Novedades y versiones</span></a>
         <a class="nav-link admin-only-menu" href="#admin-version-published" data-page-link="admin-version-published" id="adminVersionPublishedNav" title="Versión publicada" hidden><i class="bi bi-cloud-check"></i><span>Nube</span></a>
         <a class="nav-link admin-only-menu" href="#admin-support" data-page-link="admin-support" id="adminSupportSettingsNav" title="Configuración de soporte" hidden><i class="bi bi-headset"></i><span>Soporte</span></a>
         <a class="nav-link" href="#modulos" data-page-link="modulos" id="businessToolsNav"><i class="bi bi-grid-3x3-gap"></i><span>Gestión operativa</span></a>
       </nav>
+      <div id="msSecurityLegacyRoutes" hidden aria-hidden="true" inert>
+        <a class="nav-link health-nav-visible admin-only-menu" href="#salud-sistema" data-page-link="salud-sistema" id="adminHealthNav" data-security-internal="true"><i class="bi bi-heart-pulse"></i><span>Panel de salud</span></a>
+        <a class="nav-link" href="#actividad" data-page-link="actividad" id="adminActivityNav" data-security-internal="true" hidden><i class="bi bi-activity"></i><span>Actividad y alertas</span></a>
+        <a class="nav-link admin-only-menu" href="#admin-security-overview" data-page-link="admin-security-overview" id="adminSecurityOverviewNav" data-security-internal="true" hidden><i class="bi bi-shield-check"></i><span>MATTSYSTEM Security</span></a>
+        <a class="nav-link admin-only-menu" href="#admin-maintenance" data-page-link="admin-maintenance" id="adminMaintenanceNav" data-security-internal="true" hidden><i class="bi bi-cone-striped"></i><span>Modo de mantenimiento</span></a>
+      </div>
 
       <div class="sidebar-bottom">
         <div class="sidebar-help"><i class="bi bi-lightbulb-fill"></i><p>Organizá tus ingresos, gastos y notas en un solo lugar.</p></div>
@@ -4520,6 +4522,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
     });
     ['adminHomeNav','adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','msPlatformTeamNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminSecurityOverviewNav','adminHealthNav','adminReportsNav','adminCenterNav','adminMattAiNav','adminVersionPublishedNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
     const healthNav = document.getElementById('adminHealthNav'); if (healthNav) { healthNav.hidden = true; healthNav.setAttribute('aria-hidden','true'); healthNav.tabIndex = -1; }
+    document.querySelectorAll('#msSecurityLegacyRoutes [data-page-link]').forEach(link=>{link.hidden=true;link.tabIndex=-1;link.setAttribute('aria-hidden','true');});
     const supportLink=document.getElementById('supportContactNav');if(supportLink)supportLink.hidden=platformAdmin;
     const sidebarLabel = document.querySelector('.sidebar-label');
     if (sidebarLabel) sidebarLabel.textContent = platformAdmin ? 'GESTIÓN DE PLATAFORMA' : 'MENÚ PRINCIPAL';
@@ -10977,7 +10980,7 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-guia-uso[d
 
 
 /* Security center: one owner-only sidebar entry, six internal views. */
-html body .sidebar .nav-menu a[data-security-internal="true"]{display:none!important;visibility:hidden!important}
+html body #msSecurityLegacyRoutes,html body .sidebar .nav-menu a[data-security-internal="true"]{display:none!important;visibility:hidden!important}
 body:not(.platform-admin) #page-admin-backups{display:none!important;visibility:hidden!important}
 html body.platform-admin:not(.admin-support-mode) .ms-ref-security-routes button[data-admin-go="admin-backups"][aria-current="page"]{background:linear-gradient(110deg,#087e88,#11bdbd)!important;color:#fff!important;border-color:#22d0d2!important}
 html body.platform-admin:not(.admin-support-mode) .ms-ref-security-routes button[data-admin-go="admin-backups"][aria-current="page"]>i{color:white!important}
