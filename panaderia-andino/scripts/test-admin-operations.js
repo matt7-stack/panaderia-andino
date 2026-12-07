@@ -40,3 +40,6 @@ test('business cards retain the original trial, license and classic table profil
 
 
 test('business directory becomes the primary workspace without changing the original create action',()=>{assert(ui.includes("page.querySelector('.page-heading')?.after(panel)"));assert(ui.includes("$('addBusinessButton')?.click()"));assert(ui.includes("directory.autoSelected=true"));assert(ui.includes('grid-template-columns:minmax(245px,32%) minmax(0,1fr)'));assert(read('scripts/stamp-build.js').includes("'mattsystem-pwa-v71-'+revision"));});
+
+
+test('premium workspace keeps the old tools accessible and displays only recorded totals',()=>{assert(ui.includes("text('span','Herramientas adicionales y resumen general')"));assert(ui.includes("more.append(section)"));assert(ui.includes('directoryMovementCard(n)'));assert(ui.includes('Totales de los registros disponibles'));assert(ui.includes("value===null?'No disponible':money(value)"));assert(ui.includes('@container (min-width:620px)'));assert(ui.includes("$('mattsystemGuideButton')?.click()"));new vm.Script(read('admin-nav.js'));});

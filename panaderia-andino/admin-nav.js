@@ -6,12 +6,15 @@
   if (!nav || nav.dataset.adminGrouped === 'true') return;
   const groups = [
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
-    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','salud-sistema','admin-matt-ai','admin-panaderias','admin-usuarios','admin-centro','admin-maintenance'], open: true },
+    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro','admin-maintenance'], open: true },
+    { title: 'Negocios', icon: 'bi-shop-window', pages: ['admin-panaderias'], direct: true },
+    { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], open: false },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
-    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['actividad','seguridad','admin-security-overview'], open: false },
+    { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
+    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['actividad','seguridad','admin-security-overview','salud-sistema'], open: false },
     { title: 'Soporte y comunicación', icon: 'bi-headset', pages: ['admin-notificaciones','admin-support'], open: false },
     { title: 'Preferencias y ayuda', icon: 'bi-sliders', pages: ['configuracion','guia-uso','contacto-soporte','novedades','admin-version-published'], open: false }
   ];
@@ -77,7 +80,7 @@
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
-    const platformGroups=new Set(['Administración','Equipo de trabajo','Comercial','Precios','Operaciones','Control y seguridad','Soporte y comunicación']);
+    const platformGroups=new Set(['Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
     for (const group of groupNodes) {
       const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;

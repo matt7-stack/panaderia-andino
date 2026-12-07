@@ -328,6 +328,23 @@ html[data-team-theme="dark"] .team-business-list-card .team-business-state[data-
 @media(max-width:767px){.team-business-card-list{max-height:310px}.team-business-inline{padding:8px}.team-business-inline .team-business-identity{padding:11px}.team-business-inline .team-business-identity h2{font-size:19px}.team-business-inline .team-business-section{padding:10px}}
 @media(max-width:350px){.team-business-inline .team-business-quick{grid-template-columns:minmax(0,1fr)}button.team-business-list-card{flex-wrap:wrap}}
 
+/* Match the owner's quieter navy surfaces and compact business records. */
+html[data-team-theme="dark"] body.team-authenticated{--bg:#071522;--paper:#0e2030;--ink:#f4f8fc;--muted:#b1c3d4;--line:#294358;--field:#405d72;--primary:#20c9c7;--primary-ink:#06252b;--soft:#103c43}
+body.team-authenticated #nav{background:linear-gradient(170deg,#081d2e,#061522);border-right:1px solid #213b4f}
+body.team-authenticated #nav .team-side-link.active{background:linear-gradient(100deg,#078e94,#08b4b7);box-shadow:inset 0 0 0 1px #22c9cc;color:#fff}
+body.team-authenticated .team-business-directory{padding:12px;border-radius:12px;box-shadow:none!important;background:var(--bg)}
+.team-business-directory button.team-business-list-card{text-align:left;min-height:77px;border-radius:10px;box-shadow:none;padding:9px}
+.team-business-directory button.team-business-list-card[aria-pressed="true"]{box-shadow:inset 0 0 0 1px var(--primary)}
+.team-business-directory .team-business-list-name{text-align:left}
+.team-business-directory .team-business-list-name strong{font-size:14px}
+.team-business-directory .team-business-inline{background:var(--bg);padding:9px;border-radius:11px;gap:8px}
+.team-business-directory .team-business-inline .team-business-identity{min-height:98px;background:radial-gradient(ellipse at 100% 0%,#10b8bd66,transparent 55%),linear-gradient(115deg,var(--paper),var(--soft))}
+.team-business-directory .team-business-inline .team-business-section{padding:11px;border-radius:10px}
+.team-business-directory .team-business-inline .team-business-section>h3{font-size:15px}
+.team-business-directory .team-business-inline .team-business-quick button{font-size:11px;min-height:36px;padding:6px 8px}
+@media(min-width:1101px){body.team-authenticated #workspace{padding:14px 16px}.team-business-directory .team-business-card-list{max-height:65vh}}
+@media(max-width:767px){.team-business-directory .team-business-inline .team-business-quick button{min-height:44px}.team-business-directory .team-business-inline .team-business-identity{min-height:80px}}
+
 </style></head>
 <body><header><div class="brand"><span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="" width="33" height="33"></span><div><strong>MATTSYSTEM</strong><small>Equipo de trabajo</small></div></div><div class="header-actions"><button id="navToggle" type="button" aria-controls="nav" aria-expanded="false" hidden>☰ Menú</button><a class="btn" href="/app.bundle.html" id="backApp">Panel principal</a><div id="teamAccountControl" hidden><button id="teamAccountToggle" type="button" aria-label="Mi cuenta" aria-controls="teamAccountMenu" aria-expanded="false"><span id="teamAccountAvatar" class="team-account-avatar" aria-hidden="true">M</span><span class="team-account-label">Mi cuenta</span><span class="team-account-chevron" aria-hidden="true">▾</span></button><div id="teamAccountMenu" hidden><div class="team-account-person"><span id="teamMenuAvatar" class="team-account-avatar" aria-hidden="true">M</span><div><strong id="teamMenuName"></strong><small id="teamMenuRole"></small></div></div><button id="teamOpenProfile" type="button">Mi perfil</button><button id="teamOpenPermissions" type="button">Mis permisos</button><button id="teamOpenPreferences" type="button">Apariencia y preferencias</button><button id="teamOpenSecurity" type="button">Seguridad de mi cuenta</button><button id="teamAccountLogout" type="button" class="danger">Cerrar sesión</button></div></div><button type="button" id="logout" hidden>Cerrar sesión</button></div></header>
 <section class="panel" id="teamStartup" role="status" aria-live="polite"><h2>Preparando tu acceso</h2><p class="muted">Estamos cargando el formulario. Si no aparece, recargá la página o solicitá ayuda al administrador.</p><noscript><p class="error">Activá JavaScript en tu navegador para ingresar o activar tu cuenta.</p></noscript></section>
