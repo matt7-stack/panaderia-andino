@@ -5,3 +5,24 @@ const ui=read('admin-operations.js'),html=read('app.bundle.html'),api=read('api/
 test('new UI is syntactically valid and mounted in existing administration',()=>{new vm.Script(ui);assert(html.includes('/admin-operations.js?v=1'));assert(read('sw.js').includes('/admin-operations.js?v=1'));assert(ui.includes('auth()?.isPlatformAdmin===true'));assert(!ui.includes('.innerHTML'));});
 test('scoped assignments, approvals and member work are protected at the database',()=>{assert(sql.includes("IF scoped AND section NOT IN ('businesses','users','licenses','support')"));assert(sql.includes('IF scoped AND NOT app_private.admin_ops_target_allowed'));assert(sql.includes('AND member_id=mid AND revision='));assert(sql.includes('r.expires_at<=now()'));assert(team.includes("api('work_list')"));assert(team.includes("api('work_update'"));});
 test('daily reminders do not modify licenses or charge payments',()=>{const daily=sql.slice(sql.indexOf('CREATE OR REPLACE FUNCTION public.app_admin_ops_daily()'),sql.indexOf('CREATE OR REPLACE FUNCTION public.app_admin_ops(p_command'));assert(daily.includes('ON CONFLICT DO NOTHING'));assert(!/UPDATE public\.app_licenses|INSERT INTO public\.app_license_payments/.test(daily));assert(api.includes('public.app_admin_ops_daily()'));});
+
+test('owner business directory retains real filters and actions, honest recorded totals, and an accessible table fallback',()=>{
+ const marker=ui.match(/\/\/ BEGIN OWNER_BUSINESS_DIRECTORY\n([\s\S]*?)\/\/ END OWNER_BUSINESS_DIRECTORY/)[1];
+ const ctx=vm.createContext({words:{active:'Activo'}});
+ vm.runInContext(marker+';globalThis.rules={directoryTabs,directoryNumbers,directorySelection,directoryLicenseState}',ctx);
+ const r=ctx.rules;
+ assert.equal(r.directoryNumbers({recorded_income:10,recorded_expenses:3}).balance,7);
+ assert.equal(r.directoryNumbers({recorded_income:10}).balance,null);
+ assert.equal(r.directorySelection([{id:'b'}],'a'),null);
+ assert.equal(r.directoryLicenseState({}),'Sin licencia');
+ assert.equal(r.directoryTabs.length,8);
+ assert(html.includes('window.MattsystemBusinessDirectory?.render(visible)'));
+ assert(html.includes('if(window.MattsystemBusinessDirectory?.open(b))return;'));
+ assert(ui.includes("if(!directoryActive()||!directorySelection(directory.rows,id))return false;"));
+ assert(ui.includes("const d=await api('business',{businessId:id})"));
+ assert(ui.includes("String(d?.business?.id)!==id"));
+ assert(ui.includes("directory.table.hidden=canViewDirectory()&&!directory.tableMode"));
+ assert(ui.includes("directoryClear();previous=u;"));
+ assert(ui.includes("await api('contract_link'"));
+ assert(ui.includes('Totales de los registros generales disponibles'));
+});
