@@ -99,7 +99,7 @@ test('el diálogo de invitación solo copia por acción del usuario y elimina el
   const source=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
   const nodes={},events={},copies=[],alerts=[];
   const node=selector=>nodes[selector]||(nodes[selector]={textContent:'',value:'',addEventListener(type,handler){this[type]=handler;},focus(){},select(){}});
-  const dialog={style:{},innerHTML:'',setAttribute(){},addEventListener:(type,handler)=>{events[type]=handler;},
+  const dialog={style:{},dataset:{},innerHTML:'',setAttribute(){},addEventListener:(type,handler)=>{events[type]=handler;},
     showModal(){this.open=true;},close(){events.close();},remove(){this.removed=true;}};
   let appended=0;
   const context=vm.createContext({URL,Date,$:selector=>node(selector),
@@ -113,7 +113,7 @@ test('el diálogo de invitación solo copia por acción del usuario y elimina el
   assert.equal(appended,0);assert.equal(alerts.length,1,'El diálogo no debe aceptar enlaces de un origen distinto.');
   const linkPath='/app.bundle.html#acceso='+'c'.repeat(43);
   context.show({path:linkPath,kind:'invitation',expiresAt:'2030-01-02T00:00:00Z'},{name:'<b>Nombre literal</b>',email:'invite@example.invalid'});
-  assert.equal(appended,1);assert.equal(dialog.open,true);assert.deepEqual(copies,[]);
+  assert.equal(appended,1);assert.equal(dialog.open,true);assert.equal(dialog.dataset.msAccessDialog,'1');assert.deepEqual(copies,[]);
   assert.equal(nodes['#userAccessLinkValue'].value,'https://qa.example.invalid'+linkPath);
   assert.equal(nodes['[data-access-account]'].textContent,'<b>Nombre literal</b> · invite@example.invalid');
   await nodes['[data-access-copy]'].click();
@@ -899,4 +899,27 @@ test('premium brand palette uses accessible text pairs and a versioned offline i
  assert.equal(manifest.icons[0].src,'/icons/icon.svg?v=4');assert.equal(manifest.theme_color,'#172438');
  const sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');assert(sw.includes(manifest.icons[0].src));
  for(const name of ['security','ai','cloud','analytics','support','license','backup']){const url='/icons/brand-'+name+'.svg?v=1';assert(html.includes(url)&&sw.includes(url));assert(fs.existsSync(path.join(root,'icons','brand-'+name+'.svg')));}
+});
+
+
+test('las respuestas de empleados no sobreviven a un cambio de sesión y los enlaces privados desaparecen',async()=>{
+ const source=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
+ const oldUser={id:'old'},nextUser={id:'next'};
+ const resolvers=[],fields={},controls={};
+ const node=id=>fields[id]||(fields[id]={value:'private',replaceChildren(){this.cleared=true;},reset(){this.resetCalled=true;},querySelectorAll(){return [controls.checkbox];}});
+ controls.checkbox={checked:true};
+ const dialog={open:true,querySelector:()=>node('private-link'),close(){this.open=false;},remove(){this.removed=true;}};
+ const context=vm.createContext({window:{PanaderiaAuth:{user:oldUser,api:()=>new Promise(resolve=>resolvers.push(resolve))}},document:{getElementById:node,querySelectorAll:()=>[dialog]},$:selector=>node(selector.slice(1))});
+ vm.runInContext(sourceBetween(source,'  let loading = false, sessionEpoch = 0;','  function showAccessLink(')+sourceBetween(source,'  function resetEmployeeSession(){',"  window.addEventListener('panaderia:authenticated'")+"\nthis.api=api;this.reset=resetEmployeeSession;",context);
+ const old=context.api('/api/business/users');
+ const rejected=assert.rejects(old,/Sesión modificada/);
+ context.window.PanaderiaAuth.user=nextUser;context.reset();
+ const current=context.api('/api/business/users');
+ resolvers[0]({employees:['old-private']});resolvers[1]({employees:['new']});
+ await rejected;assert.equal((await current).employees[0],'new');
+ assert.equal(node('businessEmployeeAccountsList').cleared,true);
+ assert.equal(node('businessEmployeeOffboardingHistory').cleared,true);
+ assert.equal(node('businessEmployeeCreateForm').resetCalled,true);
+ assert.equal(controls.checkbox.checked,false);
+ assert.equal(dialog.removed,true);assert.equal(node('private-link').value,'');
 });

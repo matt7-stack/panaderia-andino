@@ -1035,6 +1035,9 @@
  #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  #page-admin-equipo.nine-reference #msTeamNative .tw-table-head{display:none!important}
  }
+ @container(max-width:420px){
+ #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:minmax(0,1fr)!important}
+ }
  `;
  function init(){
    if(!$('ms-nine-approved-layout')){const s=node('style');s.id='ms-nine-approved-layout';s.textContent=css;document.head.append(s);}

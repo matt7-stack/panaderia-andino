@@ -35,3 +35,9 @@ La rama no certifica una restauración ni una auditoría completa. No borrar reg
 - Catálogo: no permite enviar una cotización durante una actualización de precios; rechaza valores monetarios que exceden la precisión entera segura.
 - Ajustes de ancho en catálogo, equipo y MATT AI, conservando los controles existentes.
 - Neon (proyecto gestion-panaderia-nueva, rama main): 2/2 copias operativas con checksum válido y cero fallos en app_backup_log durante las últimas 30 horas al consultar. Es una comprobación de esa rama; falta verificar su vínculo con producción y una restauración integral. No se modificaron los datos.
+
+## Tercera revisión
+- Se corrige el doble envío en el formulario de empleados y se muestra el enlace de invitación antes de actualizar la lista. Se bloquean acciones concurrentes sobre una misma ficha.
+- La prueba de invitación incorpora el atributo de diálogo introducido en la segunda revisión. Se agregan regresiones para respuestas tardías de otra sesión, limpieza de datos y enlaces, y el orden exacto de los 18 resultados SQL agrupados del diagnóstico.
+- El diseño de integrante de una columna en pantallas estrechas prevalece sobre la regla móvil general.
+- Estado de recuperación: Neon conserva una ventana declarada de 6 horas y se observó un snapshot del 21 de noviembre, no una copia reciente de recuperación integral. No confundir ese snapshot con los respaldos operativos por negocio.

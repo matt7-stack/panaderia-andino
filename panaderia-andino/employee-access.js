@@ -206,6 +206,7 @@
     const epoch=sessionEpoch,user=authUser();
     const form = event.currentTarget;
     const button = $('#businessEmployeeCreateButton');
+    if(button?.disabled)return;
     const name = $('#businessEmployeeName')?.value.trim() || '';
     const email = $('#businessEmployeeEmail')?.value.trim() || '';
     const role = $('#businessEmployeeRole')?.value === 'supervisor' ? 'supervisor' : 'employee';
@@ -220,8 +221,8 @@
       form.reset();
       $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
       initializeCreatePermissions();
-      await loadEmployees();
       if(sessionCurrent(epoch,user))showAccessLink(result.accessLink, { name, email });
+      await loadEmployees();
     } catch (error) {
       if(sessionCurrent(epoch,user))window.alert(error.message || 'No se pudo crear la cuenta.');
     } finally {
@@ -237,6 +238,8 @@
     const offboard = event.target.closest('[data-employee-offboarding]');
     const save = event.target.closest('[data-save-business-employee-permissions]');
     const access = event.target.closest('[data-employee-access]');
+    if(card.dataset.pendingOperation==='1')return;
+    card.dataset.pendingOperation='1';
     try {
       if (access) {
         if (!isOwner()) return;
@@ -283,6 +286,7 @@
     } catch (error) {
       if(sessionCurrent(epoch,user))window.alert(error.message || 'No se pudo actualizar la cuenta.');
     } finally {
+      delete card.dataset.pendingOperation;
       if (offboard) offboard.disabled = false;
       if (save) save.disabled = false;
       if (access) access.disabled = false;
