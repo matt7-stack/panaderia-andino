@@ -16,6 +16,33 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
+  // The real menu grouping and the unique business heading must survive navigation.
+  const menu=await browser.newPage({viewport:{width:390,height:900}});
+  await menu.route('**/*',r=>r.abort());
+  await menu.setContent('<!doctype html><html><head></head><body class="platform-admin"><nav class="nav-menu"></nav><main class="page-content"></main></body></html>');
+  await menu.evaluate(html=>{
+   const source=new DOMParser().parseFromString(html,'text/html');
+   for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
+   for(const key of ['admin-precios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-panaderias']){
+    const link=source.querySelector('.nav-menu [data-page-link="'+key+'"]');if(!link)throw Error('Missing nav '+key);link.hidden=false;document.querySelector('.nav-menu').append(link);
+   }
+   const section=source.getElementById('page-admin-panaderias');section.classList.add('active');document.querySelector('main').append(section);
+   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
+  },html);
+  await menu.addScriptTag({content:nav.slice(0,nav.indexOf('/* Owner-only experience:'))});
+  await menu.addScriptTag({content:script});
+  assert.equal(await menu.locator('.nav-menu [data-page-link="admin-precios"]:visible').count(),1);
+  assert.equal(await menu.locator('.nav-menu .admin-nav-group__toggle').filter({hasText:/^Precios$/}).count(),0);
+  assert.equal(await menu.locator('.nav-menu [data-page-link^="admin-equipo-"]:visible').count(),0);
+  assert.equal(await menu.locator('.nav-menu [data-page-link="admin-equipo"]:visible').count(),1);
+  for(const width of [320,390,768,1440]){
+   await menu.setViewportSize({width,height:900});
+   assert.equal(await menu.locator('#page-admin-panaderias > .page-heading:visible').count(),1,'Negocios must retain its unique header');
+   assert.match(await menu.locator('#page-admin-panaderias > .page-heading h1').textContent(),/Negocios/);
+   assert.match(await menu.locator('#page-admin-panaderias > .page-heading').evaluate(n=>getComputedStyle(n).backgroundImage),/linear-gradient/);
+  }
+  await menu.close();
+  console.log('PASS owner navigation and unique Negocios heading');
   for(const id of ids){
    const page=await browser.newPage({viewport:{width:1440,height:900}});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -54,6 +81,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    },id);
    assert.equal(await page.locator('.nine-hero').count(),1,'Repeated navigation '+id);
    assert.equal(await page.locator('.nine-workspace').count(),1);
+   assert.equal(await page.locator('.page-view.active > .page-heading:visible').count(),0,'Duplicate original header '+id);
+   assert.equal(await page.locator('.page-view.active > .nine-hero:visible').count(),1,'Replacement heading missing '+id);
    assert(await page.evaluate(()=>window.originals.every(n=>n.isConnected&&document.getElementById(n.id)===n)),'An original control was removed or duplicated '+id);
    if(id==='admin-equipo'){
      const native=html.match(/<script id="ms-platform-team-native">([\s\S]*?)<\/script>/)[1];
@@ -130,6 +159,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      assert.match(await professional.textContent(),/2[.\s,]160[.\s,]000/);
      await professional.click();assert.equal(await page.locator('#quoteLicensePlan').inputValue(),'professional');
    }
+   if(id==='admin-precios'){
+     await page.evaluate(()=>{document.getElementById('priceCatalogPlans').innerHTML='<tr><td>Básico</td><td><input data-plan-price="basic" data-field="base" value="0"></td><td><input data-field="setup" value="0"></td><td><input data-field="monthly" value="120000"></td><td><input data-field="annual" value="0"></td><td data-plan-annual="basic">1440000</td><td><input data-field="permanent" value="1200000"></td></tr>';});
+     await page.locator('#priceCatalogPlans td[data-price-label]').first().waitFor();
+   }
    for(const width of [320,390,768,1440]){
      await page.setViewportSize({width,height:900});
      await page.evaluate(()=>{document.activeElement?.blur();for(let n=document.querySelector('.nine-workspace');n;n=n.parentElement){n.scrollLeft=0;}window.scrollTo(0,0);});
@@ -137,6 +170,17 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,scrollX:window.scrollX,offenders:[...document.querySelectorAll('.nine-workspace *')].filter(n=>!n.closest('.table-responsive,.nine-kanban')&&n.getBoundingClientRect().right>innerWidth+2&&n.getBoundingClientRect().width>0).slice(0,12).map(n=>({id:n.id,tag:n.tagName,className:String(n.className),right:n.getBoundingClientRect().right}))}));
      assert(overflow.width<=width+2,'Horizontal document overflow '+id+' '+width+' '+JSON.stringify(overflow));
      if(width<=390){
+       if(id==='admin-equipo'){
+        const boxes=await page.locator('#msTeamNative .tw-tabs button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
+        assert(boxes.every((a,i)=>boxes.every((b,j)=>i===j||a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1)),'Overlapping team tabs');
+        const form=await page.locator('#msTeamNative .tw-create').boundingBox(),left=await page.locator('#msTeamNative .tw-left').boundingBox();
+        assert(form&&left&&form.y>=left.y+left.height-2,'Team form overlaps directory on mobile');
+       }
+       if(id==='admin-precios'){
+        const display=await page.locator('#priceCatalogPlans tr').evaluate(n=>getComputedStyle(n).display);
+        assert.equal(display,'grid','Price rows must stack on mobile');
+        assert.equal(await page.locator('#priceCatalogPlans td[data-price-label]').count(),7);
+       }
        const controls=await page.locator(id==='admin-equipo'?'#msTeamNative .tw-tabs button':'.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
        assert(controls.length>0&&controls.every(n=>n.height>=44&&n.width>0),'Mobile action target too small '+id+' '+width+' '+JSON.stringify(controls));
        if(id==='admin-matt-ai'){
