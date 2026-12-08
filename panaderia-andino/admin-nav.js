@@ -344,3 +344,402 @@
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+
+
+/* MATTSYSTEM: nine approved owner reference workspaces, isolated presentation layer.
+   Existing forms, navigation, event handlers, IDs and APIs remain authoritative. */
+(() => {
+ 'use strict';
+ const $=id=>document.getElementById(id);
+ const owner=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true &&
+   document.body.classList.contains('platform-admin') &&
+   !document.body.classList.contains('admin-support-mode');
+ const specs={
+  'admin-matt-ai':{
+   title:'MATT AI',kicker:'INTELIGENCIA ARTIFICIAL DE MATTSYSTEM',icon:'bi-stars',
+   text:'Asistente inteligente para consultar información, analizar datos y obtener ayuda de la plataforma.',
+   checks:['Consultas en lenguaje natural','Análisis y reportes','Operaciones con autorización','Soporte y ayuda contextual'],
+   actions:[['Nueva consulta','maiNew','bi-chat-dots','click'],['Consultar información','maiInput','bi-search'],['Revisar consumo','maiCost','bi-bar-chart'],['Configuración de IA','maiGlobal','bi-gear'],['Ver actividad','maiFilter','bi-clock-history']]},
+  'reportes-globales':{
+   title:'Estadísticas',kicker:'ANÁLISIS GENERAL DE MATTSYSTEM',icon:'bi-bar-chart-line',
+   text:'Visualizá y analizá el rendimiento, los movimientos financieros y la actividad de los negocios registrados.',
+   checks:['Totales registrados','Comparación por negocio','Indicadores operativos','Exportación de informes'],
+   actions:[['Actualizar estadísticas','refreshGlobalReports','bi-arrow-repeat','click'],['Rendimiento por negocio','globalReportsTable','bi-bar-chart'],['Clientes registrados','globalClientsTable','bi-people'],['Exportar negocios','@globalReportsTable','bi-download','click'],['Exportar clientes','@globalClientsTable','bi-file-earmark-spreadsheet','click']]},
+  'admin-equipo':{
+   title:'Equipo de trabajo',kicker:'GESTIÓN COLABORATIVA DE MATTSYSTEM',icon:'bi-people',
+   text:'Administrá integrantes, roles, permisos, autorizaciones y actividad colaborativa.',
+   checks:['Permisos por módulo','Autorizaciones por acción','Control de accesos','Historial del equipo'],
+   actions:[['Agregar integrante','admin-equipo','bi-person-plus','route'],['Integrantes','admin-equipo-integrantes','bi-people','route'],['Revisar permisos','admin-equipo-permisos','bi-shield-check','route'],['Aprobar solicitudes','admin-equipo-autorizaciones','bi-check2-circle','route'],['Ver historial','admin-equipo-historial','bi-clock-history','route']]},
+  'admin-commercial':{
+   title:'Seguimiento de ventas',kicker:'PIPELINE COMERCIAL DE MATTSYSTEM',icon:'bi-bullseye',
+   text:'Gestioná prospectos, oportunidades, propuestas, negociaciones y cierres, con seguimiento comercial.',
+   checks:['Embudo visual','Seguimiento de clientes','Próximos seguimientos','Proyección de ingresos'],
+   actions:[['Nuevo prospecto','pipelineProspectName','bi-person-plus'],['Registrar seguimiento','salesPipelineList','bi-calendar-event'],['Generar cotización','admin-cotizador','bi-file-earmark-text','route'],['Crear contrato','admin-contracts','bi-pencil-square','route'],['Actualizar pipeline','reloadSalesPipeline','bi-arrow-repeat','click']]},
+  'admin-cotizador':{
+   title:'Cotizador comercial',kicker:'COTIZACIÓN Y LICENCIAS',icon:'bi-calculator',
+   text:'Creá propuestas de planes, módulos y licencias con cálculo automático y resumen comercial.',
+   checks:['Planes flexibles','Módulos adicionales','Cálculo automático','Resumen comercial'],
+   actions:[['Datos del cliente','quoteCustomer','bi-shop'],['Seleccionar plan','quoteLicensePlan','bi-layers'],['Agregar módulos','quoteModulesList','bi-puzzle'],['Condiciones y descuentos','quoteConditions','bi-tag'],['Generar cotización','quoteCreateButton','bi-file-earmark-pdf']]},
+  'admin-support':{
+   title:'Soporte',kicker:'ATENCIÓN Y ASISTENCIA',icon:'bi-headset',
+   text:'Gestioná las solicitudes de ayuda y brindá asistencia a los usuarios de MATTSYSTEM.',
+   checks:['Bandeja centralizada','Estados de solicitudes','Seguimiento de casos','Canal de atención'],
+   actions:[['Bandeja de solicitudes','adminSupportTickets','bi-inbox'],['Responder solicitud','adminSupportTickets','bi-chat-dots'],['Actualizar solicitudes','refreshSupportTickets','bi-arrow-repeat','click'],['Canal de contacto','supportWhatsappPhone','bi-whatsapp'],['Papelera','adminTrashList','bi-trash']]},
+  'admin-version-published':{
+   title:'Nube',kicker:'CLOUD Y VERSIONES',icon:'bi-cloud',
+   text:'Consultá versiones, publicaciones y sincronización de la plataforma con Vercel.',
+   checks:['Versionado controlado','Publicaciones verificables','Sincronización de estado','Historial técnico'],
+   actions:[['Nueva versión comercial','releaseNewVersion','bi-rocket-takeoff'],['Comprobación previa','readinessReleaseCheck','bi-check2-circle'],['Actualizar estado de nube','refreshVersionCenter','bi-arrow-repeat','click'],['Ver historial','versionDeploymentHistory','bi-clock-history'],['Copias de seguridad','admin-backups','bi-database','route']]},
+  'admin-contracts':{
+   title:'Contratos',kicker:'GESTIÓN DOCUMENTAL COMERCIAL',icon:'bi-file-earmark-text',
+   text:'Creá y gestioná contratos comerciales, condiciones, plantillas y registros de firma.',
+   checks:['Modelos editables','Estados contractuales','Registro de firmas','Documentación organizada'],
+   actions:[['Crear contrato','contractNew','bi-plus-circle','click'],['Elegir plantilla','contract-category','bi-layers'],['Generar PDF','contractPrint','bi-file-earmark-pdf'],['Buscar contrato','contractSearch','bi-search'],['Actualizar historial','contractRefresh','bi-clock-history','click']]},
+  'admin-precios':{
+   title:'Catálogo de precios',kicker:'PLANES Y PRECIOS',icon:'bi-tags',
+   text:'Administrá los planes, módulos, servicios y condiciones comerciales de MATTSYSTEM.',
+   checks:['Planes actualizables','Módulos opcionales','Servicios adicionales','Control comercial'],
+   actions:[['Editar precios','priceCatalogPlans','bi-pencil'],['Configurar módulos','priceCatalogModules','bi-box'],['Otros conceptos','priceCatalogOther','bi-gear'],['Ver historial','commercialPriceHistoryList','bi-clock-history'],['Recargar catálogo','reloadPriceCatalog','bi-arrow-repeat','click']]}
+ };
+ const node=(tag,cl,txt)=>{const n=document.createElement(tag);if(cl)n.className=cl;if(txt!==undefined)n.textContent=txt;return n;};
+ const icon=name=>{const n=node('i','bi '+name);n.setAttribute('aria-hidden','true');return n;};
+ const clean=n=>n?.textContent?.trim()||'—';
+ const money=n=>'Gs. '+Math.round(n).toLocaleString('es-PY');
+ const ownPage=id=>$('page-'+id);
+ const containerOf=id=>$(id)?.closest('article.panel');
+ function go(id){
+   if(!owner())return;
+   const target=[...document.querySelectorAll('[data-admin-go],[data-page-link]')].find(n=>n.dataset.adminGo===id||n.dataset.pageLink===id);
+   if(target){target.click();return;}
+ }
+ function reveal(n){
+   if(!n)return;
+   for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
+   n.scrollIntoView({block:'nearest',behavior:'auto'});
+   if(n.matches('input,button,select,textarea,a[href]')&&!n.disabled)n.focus({preventScroll:true});
+ }
+ function action(spec){
+   const [label,id,ico,mode]=spec,b=node('button','nine-action');
+   b.type='button';b.append(icon(ico),node('span','',label),icon('bi-arrow-right'));
+   b.addEventListener('click',()=>{
+    if(!owner())return;
+    if(mode==='route'){go(id);return;}
+    const target=id.startsWith('@')?document.querySelector('[data-export-table="'+id.slice(1)+'"]'):$(id);
+    if(mode==='click'&&target&&!target.disabled){target.click();return;}
+    reveal(target);
+   });return b;
+ }
+ function panel(title,ico){
+   const p=node('article','nine-panel'),h=node('h3','nine-panel-title');
+   h.append(icon(ico),node('span','',title));p.append(h);return p;
+ }
+ function hero(s){
+   const banner=node('div','nine-hero'),left=node('div','nine-hero-copy'),heading=node('div','nine-hero-heading');
+   left.append(node('div','nine-hero-kicker',s.kicker));
+   heading.append(icon(s.icon),node('strong','',s.title));
+   left.append(heading,node('p','',s.text));
+   const art=node('div','nine-hero-art');art.setAttribute('aria-hidden','true');
+   art.append(node('div','nine-orbit'),node('div','nine-glass nine-glass-back'),node('div','nine-glass nine-glass-front'));
+   art.querySelector('.nine-glass-front').append(icon(s.icon));
+   art.querySelector('.nine-glass-back').append(icon('bi-check2-square'));
+   const checks=node('div','nine-hero-checks');
+   for(const c of s.checks){const r=node('div');r.append(icon('bi-check-circle'),node('span','',c));checks.append(r);}
+   banner.append(left,art,checks);return banner;
+ }
+ function mountGrid(page){
+   const grid=node('div','nine-workspace'),left=node('aside','nine-rail'),main=node('div','nine-main'),right=node('aside','nine-rail');
+   grid.append(left,main,right);page.append(grid);return {grid,left,main,right};
+ }
+ function move(dst,...nodes){for(const n of nodes)if(n)dst.append(n);}
+ function watch(targets,fn){
+   const observer=new MutationObserver(()=>{if(owner())fn();});
+   for(const t of targets.filter(Boolean))observer.observe(t,{childList:true,subtree:true,characterData:true});
+   if(owner())fn();return observer;
+ }
+ function metricBox(page,defs,sources){
+   const grid=node('div','nine-metrics'),values=[];
+   for(const [label,ico,read] of defs){
+    const c=node('div','nine-metric'),d=node('div'),v=node('strong','','—');
+    c.append(icon(ico),d);d.append(node('span','',label),v);grid.append(c);values.push([v,read]);
+   }
+   page.querySelector('.nine-hero').after(grid);
+   const refresh=()=>{for(const [v,read] of values){const next=String(read()??'—');if(v.textContent!==next)v.textContent=next;}};
+   watch(sources,refresh);
+   page.addEventListener('input',refresh);page.addEventListener('change',refresh);
+   return grid;
+ }
+ function sectionSummary(title,items){
+   const p=panel(title,'bi-layers');for(const [k,v] of items){const r=node('div','nine-summary-line');r.append(node('span','',k),node('strong','',v));p.append(r);}return p;
+ }
+ function linkedSummary(title,items,sources){
+   const p=panel(title,'bi-bar-chart-line'),vals=[];
+   for(const [label,read] of items){const r=node('div','nine-summary-line'),v=node('strong','','—');r.append(node('span','',label),v);p.append(r);vals.push([v,read]);}
+   watch(sources,()=>{for(const [v,read] of vals){const next=String(read()??'—');if(v.textContent!==next)v.textContent=next;}});return p;
+ }
+ const src=id=>()=>clean($(id));
+ function ai(page,L){
+   const ctrl=containerOf('maiToday'),budget=containerOf('maiCost'),recommend=$('readinessAiPanel'),chat=$('maiAssistantPanel'),topics=containerOf('maiTopics'),history=containerOf('maiActivity');
+   const oldCols=chat?.parentElement;
+   metricBox(page,[['Consultas de hoy','bi-chat-dots',src('maiToday')],['Consultas del administrador','bi-person',src('maiAdmin')],['Consultas de clientes','bi-people',src('maiClients')],['Operaciones solicitadas','bi-lightning',src('maiOps')],['Consumo estimado','bi-layers',src('maiCost')]],['maiToday','maiAdmin','maiClients','maiOps','maiCost'].map($));
+   move(L.left,recommend);move(L.main,chat,history);move(L.right,ctrl,budget,topics);
+   if(oldCols&&!oldCols.children.length)oldCols.remove();
+ }
+ function stats(page,L,original){
+   const summary=page.querySelector(':scope > .summary-grid'),reports=containerOf('globalReportsTable'),clients=containerOf('globalClientsTable');
+   if(summary){summary.classList.add('nine-native-metrics');page.querySelector('.nine-hero').after(summary);}
+   const chart=panel('Ingresos y gastos registrados','bi-bar-chart-line'),bars=node('div','nine-bars');chart.append(bars);
+   const amount=id=>{const v=clean($(id));return /^Gs\./i.test(v)?Number(v.replace(/[^\d-]/g,'')):null;};
+   function render(){
+    const a=amount('globalIncomeTotal'),b=amount('globalExpenseTotal');
+    const rows=$('globalReportsTable')?.querySelectorAll('tr')||[];
+    const verified=[...rows].some(r=>r.cells.length>=11)||[...rows].some(r=>r.textContent.includes('No hay negocios registrados'));
+    if(!verified||a===null||b===null){bars.replaceChildren(node('p','small text-muted','Sin datos verificados todavía.'));return;}
+    bars.replaceChildren();
+    for(const [name,val,cl] of [['Ingresos',a,'income'],['Egresos',b,'expense']]){
+      const row=node('div','nine-bar-row'),t=node('div','nine-summary-line'),track=node('div','nine-bar-track'),fill=node('div','nine-bar-fill '+cl);
+      t.append(node('span','',name),node('strong','',money(val)));fill.style.width=(100*Math.max(0,val)/Math.max(1,a,b))+'%';track.append(fill);row.append(t,track);bars.append(row);
+    }
+   }
+   watch(['globalIncomeTotal','globalExpenseTotal','globalReportsTable'].map($),render);
+   move(L.main,chart,reports,clients);
+   move(L.right,linkedSummary('Resumen registrado',[['Ingresos',src('globalIncomeTotal')],['Egresos',src('globalExpenseTotal')],['Resultado',src('globalProfitTotal')],['Negocios activos',src('globalBusinessCount')]],['globalIncomeTotal','globalExpenseTotal','globalProfitTotal','globalBusinessCount'].map($)));
+   move(L.right,sectionSummary('Alcance de los datos',[['Período','Histórico disponible'],['Origen','Negocios registrados'],['Moneda','Guaraníes']]));
+ }
+ function team(page,L){
+   const routes=page.querySelector('.ms-ref-team-routes'),native=$('msTeamNative');
+   move(L.main,routes,native);
+   const p=panel('Roles y permisos','bi-shield-lock');
+   for(const a of [['Integrantes','admin-equipo-integrantes','bi-people','route'],['Permisos por módulo','admin-equipo-permisos','bi-key','route'],['Autorizaciones','admin-equipo-autorizaciones','bi-check2-square','route'],['Actividad reciente','admin-equipo-historial','bi-clock-history','route']])p.append(action(a));
+   move(L.right,p,sectionSummary('Control del equipo',[['Acceso','Según permisos asignados'],['Invitación','Privada, de un solo uso'],['Autorización','Administrador principal']]));
+ }
+ function sales(page,L){
+   const summary=$('salesPipelineSummary'),form=containerOf('salesPipelineForm'),list=containerOf('salesPipelineList'),source=$('salesPipelineList');
+   if(summary){summary.classList.add('nine-native-metrics');page.querySelector('.nine-hero').after(summary);}
+   const board=panel('Pipeline comercial','bi-kanban'),cols=node('div','nine-kanban');board.append(cols);
+   const stageGroups=[['Prospecto',['new']],['Contactado',['contacted','meeting']],['Propuesta enviada',['proposal']],['Negociación',['negotiation']],['Cerrado',['won','lost']]];
+   const render=()=>{
+     if(!source)return;
+     const rows=[...source.querySelectorAll('[data-pipeline-row]')];
+     if(!rows.length){
+      cols.replaceChildren(node('p','small text-muted',clean(source)));return;
+     }
+     const fragment=document.createDocumentFragment();
+     for(const [idx,[label,stages]] of stageGroups.entries()){
+      const col=node('div','nine-kanban-col stage-'+idx),group=rows.filter(r=>stages.includes(r.querySelector('[data-field="stage"]')?.value));
+      const head=node('div','nine-kanban-head'),title=node('div','nine-summary-line');
+      title.append(node('strong','',label),node('span','nine-count',String(group.length)));
+      const total=group.reduce((v,r)=>v+(Number(r.querySelector('[data-field="estimatedValue"]')?.value)||0),0);
+      head.append(title,node('small','',money(total)));col.append(head);
+      for(const r of group){
+       const b=node('button','nine-kanban-card');b.type='button';
+       const stage=r.querySelector('[data-field="stage"]');
+       b.append(node('strong','',clean(r.querySelector('td strong'))),node('small','',r.dataset.businessName||''),node('b','',money(Number(r.querySelector('[data-field="estimatedValue"]')?.value)||0)),node('small','',stage?.selectedOptions[0]?.textContent||''),node('small','',clean(r.querySelector('td:nth-child(5) span'))));
+       b.addEventListener('click',()=>reveal(r.querySelector('[data-field="stage"]')));col.append(b);
+      }
+      if(!group.length)col.append(node('small','nine-empty','Sin oportunidades'));
+      fragment.append(col);
+     }cols.replaceChildren(fragment);
+   };
+   watch([source],render);source?.addEventListener('input',render);source?.addEventListener('change',render);
+   move(L.main,board,list,form);
+   const p=panel('Próximos seguimientos','bi-calendar-event'),items=node('div');p.append(items);
+   watch([source],()=>{
+    items.replaceChildren();
+    const rows=[...(source?.querySelectorAll('[data-pipeline-row]')||[])].filter(r=>r.querySelector('[data-field="nextFollowUpAt"]')?.value).sort((a,b)=>a.querySelector('[data-field="nextFollowUpAt"]').value.localeCompare(b.querySelector('[data-field="nextFollowUpAt"]').value)).slice(0,8);
+    for(const r of rows){const b=node('button','nine-action');b.type='button';b.append(icon('bi-calendar'),node('span','',clean(r.querySelector('td strong'))+' · '+clean(r.querySelector('td:nth-child(5) span'))));b.addEventListener('click',()=>reveal(r.querySelector('[data-field="nextFollowUpAt"]')));items.append(b);}
+    if(!rows.length)items.append(node('p','small text-muted','No hay próximos seguimientos en los datos cargados.'));
+   });
+   move(L.right,p);
+ }
+ function quote(page,L,original){
+   const row=original.find(n=>n.classList.contains('row')),left=row?.querySelector(':scope > .col-xl-8'),right=row?.querySelector(':scope > .col-xl-4');
+   if(left){while(left.firstChild)L.main.append(left.firstChild);}
+   if(right){while(right.firstChild)L.right.append(right.firstChild);}
+   if(row)row.remove();
+   const select=$('quoteLicensePlan'),pricing=$('quotePlanPricing');
+   if(select&&pricing){
+    const cards=node('div','nine-plan-cards'),wrap=select.closest('.row');
+    wrap.after(cards);
+    const render=()=>{
+      const fragment=document.createDocumentFragment();
+      for(const [i,opt] of [...select.options].entries()){
+       if(!opt.value)continue;
+       const active=select.value===opt.value,b=node('button','nine-plan-card'+(active?' selected':''));
+       b.type='button';b.setAttribute('aria-pressed',String(active));
+       const known=active?pricing.querySelector('[data-quote-license="monthly"]')?.value:$('priceCatalogPlans')?.querySelector('[data-plan-price="'+opt.value+'"][data-field="monthly"]')?.value;
+       b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',opt.textContent.trim()),node('b','',known!==undefined&&known!==null&&known!==''?money(Number(known))+' / mes':'Consultar precio'),node('span','nine-plan-select',active?'Seleccionado':'Seleccionar plan'));
+       b.addEventListener('click',()=>{if(!owner())return;select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}));render();});fragment.append(b);
+      }
+      cards.replaceChildren(fragment);
+    };
+    watch([select,pricing,$('priceCatalogPlans')],render);select.addEventListener('change',render);pricing.addEventListener('input',render);
+   }
+   move(L.left,sectionSummary('Planes disponibles',[['Básico','Según catálogo'],['Profesional','Según catálogo'],['Empresa','Según catálogo']]));
+ }
+ function support(page,L){
+   const wrap=page.querySelector(':scope > .admin-support-queues'),contact=containerOf('adminSupportSettingsForm'),tickets=containerOf('adminSupportTickets'),trash=containerOf('adminTrashList'),source=$('adminSupportTickets');
+   const rows=()=>[...(source?.querySelectorAll('.support-ticket')||[])],loaded=()=>rows().length>0||/no hay|sin solicitudes|todavía no/i.test(clean(source));
+   const count=status=>()=>loaded()?rows().filter(r=>r.querySelector('.badge')?.textContent.trim()===status).length:'—';
+   metricBox(page,[['Solicitudes registradas','bi-inbox',()=>loaded()?rows().length:'—'],['Abiertas','bi-envelope-open',count('open')],['En proceso','bi-arrow-repeat',count('in_progress')],['Resueltas','bi-check-circle',count('resolved')]], [source]);
+   move(L.main,tickets);move(L.right,contact,trash);
+   if(wrap&&!wrap.children.length)wrap.remove();
+ }
+ function cloud(page,L){
+   const root=$('adminVersionCenter'),live=$('versionLiveDeployments'),form=$('releaseCreateForm'),commercial=$('versionCommercialDetails'),technical=$('versionTechnicalDetails');
+   if(!root)return;
+   metricBox(page,[['Producción activa','bi-cloud-check',()=>clean($('versionActiveDeployment')?.querySelector('.fw-semibold')||$('versionActiveDeployment'))],['Versión comercial','bi-layers',()=>clean($('versionLatestCommercial')?.querySelector('.fw-semibold')||$('versionLatestCommercial'))],['Entorno actual','bi-hdd-network',()=>clean($('versionRunningDeployment')?.querySelector('.fw-semibold')||$('versionRunningDeployment'))]],['versionActiveDeployment','versionLatestCommercial','versionRunningDeployment'].map($));
+   // Keep all version controls in their existing parent so the release handlers stay intact.
+   if(technical)technical.open=true;
+   move(L.main,root);
+   move(L.right,linkedSummary('Sincronización de la nube',[['Producción',()=>clean($('versionActiveDeployment')?.querySelector('.fw-semibold')||$('versionActiveDeployment'))],['Estado',src('versionSyncStatus')]],['versionActiveDeployment','versionSyncStatus'].map($)));
+   const p=panel('Versiones y despliegues','bi-cloud');for(const a of [['Historial comercial','versionCommercialDetails','bi-layers'],['Historial técnico','versionDeploymentHistory','bi-clock-history'],['Nueva versión','releaseNewVersion','bi-rocket-takeoff']])p.append(action(a));move(L.right,p);
+ }
+ function contracts(page,L){
+   const history=containerOf('contractList'),editor=containerOf('contractForm'),notice=page.querySelector(':scope > .contract-notice');
+   move(L.main,history,notice,editor);
+   const types=panel('Tipos de contrato','bi-layers');
+   const select=$('contract-category');
+   if(select)for(const opt of [...select.options]){
+     const b=node('button','nine-action');b.type='button';b.append(icon('bi-file-earmark-text'),node('span','',opt.textContent),icon('bi-chevron-right'));
+     b.addEventListener('click',()=>{if(!owner()||select.disabled)return;select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}));reveal(select);});types.append(b);
+   }move(L.left,types);
+   move(L.right,linkedSummary('Documento seleccionado',[['Estado del documento',src('contractMeta')],['Editor',src('contractEditorTitle')]],['contractMeta','contractEditorTitle'].map($)));
+ }
+ function prices(page,L){
+   const form=$('priceCatalogForm'),history=containerOf('commercialPriceHistoryList'),status=$('priceCatalogStatus'),plans=$('priceCatalogPlans'),modules=$('priceCatalogModules'),other=$('priceCatalogOther');
+   const rows=()=>[...(plans?.querySelectorAll('tr')||[])].filter(r=>r.querySelector('[data-plan-price]'));
+   const count=el=>()=>{const r=[...(el?.querySelectorAll('tr')||[])].filter(x=>x.querySelector('input,select'));return r.length||'—';};
+   metricBox(page,[['Planes configurados','bi-layers',()=>rows().length||'—'],['Módulos configurados','bi-box',count(modules)],['Otros conceptos','bi-gear',count(other)]],[plans,modules,other]);
+   const cards=node('div','nine-plan-cards');
+   const render=()=>{
+    cards.replaceChildren();
+    for(const [i,row] of rows().entries()){
+     const input=row.querySelector('[data-field="monthly"]'),annual=row.querySelector('[data-plan-annual]');
+     if(!input)continue;
+     const b=node('button','nine-plan-card'+(i===1?' selected':''));b.type='button';b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',clean(row.querySelector('td'))),node('b','',money(Number(input.value)||0)+' / mes'),node('small','',clean(annual)+' / año'),node('span','nine-plan-select','Editar plan'));b.addEventListener('click',()=>reveal(input));cards.append(b);
+    }
+   };
+   watch([plans],render);plans?.addEventListener('input',render);
+   move(L.main,status,cards,form);move(L.right,history);
+   move(L.left,sectionSummary('Condiciones comerciales',[['Moneda','Guaraníes'],['Configuración','Opcional'],['Anualidad','Según descuento configurado']]));
+ }
+ const layouts={'admin-matt-ai':ai,'reportes-globales':stats,'admin-equipo':team,'admin-commercial':sales,'admin-cotizador':quote,'admin-support':support,'admin-version-published':cloud,'admin-contracts':contracts,'admin-precios':prices};
+ function mount(id){
+   if(!owner())return;
+   const page=ownPage(id),s=specs[id];if(!page||!s||page.dataset.nineMounted==='1')return;
+   const heading=page.querySelector(':scope > .page-heading');if(!heading)return;
+   const original=[...page.children].filter(n=>n!==heading);
+   // Mark before moving; navigation can emit repeated events.
+   page.dataset.nineMounted='1';page.classList.add('nine-reference');
+   heading.after(hero(s));
+   const L=mountGrid(page),quick=panel('Acciones rápidas','bi-lightning-charge');
+   for(const a of s.actions)quick.append(action(a));
+   L.left.append(quick);
+   layouts[id](page,L,original);
+   // Preserve all remaining original elements, even when a future release adds a control.
+   for(const n of original)if(n.parentElement===page&&!n.classList.contains('nine-native-metrics'))L.main.append(n);
+ }
+ const css=String.raw`
+ body.platform-admin:not(.admin-support-mode) .page-view.nine-reference{--nine-line:#ccdbea;--nine-text:#10243c;--nine-muted:#53667c;--nine-surface:#f5f9fd;--nine-accent:#00878e;--nine-blue:#008cff;min-width:0;container-type:inline-size}
+ html[data-mattsystem-theme="dark"] body.platform-admin:not(.admin-support-mode) .page-view.nine-reference{--nine-line:#294456;--nine-text:#e9f5fb;--nine-muted:#a4b9c9;--nine-surface:#10293c;--nine-accent:#18c6ca;--nine-blue:#32a9ff}
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference>.page-heading{background:transparent!important;border:0!important;box-shadow:none!important;min-height:0!important;padding:0 2px 8px!important;margin:0 0 6px!important;overflow:visible!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference>.page-heading h1{color:var(--nine-text)!important;font-size:clamp(22px,2.3vw,30px)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference>.page-heading .page-subtitle{color:var(--nine-muted)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference>.page-heading .eyebrow{display:none!important}
+ .nine-reference .nine-hero{min-height:116px;display:grid;grid-template-columns:minmax(0,1.7fr) minmax(130px,.9fr) minmax(150px,.73fr);gap:14px;align-items:center;position:relative;isolation:isolate;overflow:hidden;border:1px solid #0a7990;border-radius:12px;padding:13px 16px 13px 24px;margin:0 0 12px;color:#f6fcff;background:radial-gradient(ellipse at 55% 5%,#167f99 0%,transparent 55%),linear-gradient(105deg,#008b94 0%,#07516c 34%,#052a42 68%,#003e50 100%);box-shadow:inset 0 1px 12px #3cf9f330}
+ .nine-reference .nine-hero:before{content:"";position:absolute;top:13px;bottom:13px;left:11px;width:5px;border-radius:9px;background:#16e9ef;box-shadow:0 0 14px #13eff2}
+ .nine-reference .nine-hero-kicker{font-weight:800;font-size:11px;letter-spacing:.06em}
+ .nine-reference .nine-hero-heading{display:flex;align-items:center;gap:10px;margin:3px 0;color:#fff}
+ .nine-reference .nine-hero-heading i{font-size:27px;color:#31f4f2}
+ .nine-reference .nine-hero-heading strong{font-size:clamp(22px,2.6vw,34px);letter-spacing:-.035em;line-height:1.08}
+ .nine-reference .nine-hero-copy p{font-size:12px;line-height:1.45;margin:4px 0 0;color:#eefaff}
+ .nine-reference .nine-hero-checks{border-left:1px solid #17d0d4;padding-left:14px;display:grid;gap:5px;font-size:12px;line-height:1.35}
+ .nine-reference .nine-hero-checks>div{display:flex;align-items:center;gap:7px}
+ .nine-reference .nine-hero-checks i{color:#19e8e2}
+ .nine-reference .nine-hero-art{height:95px;position:relative;display:grid;place-items:center;perspective:180px}
+ .nine-reference .nine-orbit{position:absolute;left:5%;right:5%;height:36px;bottom:3px;border:2px solid #27edee;border-radius:50%;box-shadow:0 0 18px #04e6f0a0}
+ .nine-reference .nine-glass{display:grid;place-items:center;position:absolute;width:72%;height:74px;bottom:15px;border-radius:10px;border:2px solid #4ae9f2;background:linear-gradient(145deg,#22ebf0b5,#056e9b88 65%,#073f6288);color:#b7ffff;box-shadow:inset 0 0 12px #0decf390,0 0 15px #04d1e588}
+ .nine-reference .nine-glass i{font-size:44px;text-shadow:0 0 14px #06e2ed}
+ .nine-reference .nine-glass-front{transform:rotateY(-13deg) rotateZ(-5deg);z-index:1;left:5%}
+ .nine-reference .nine-glass-back{width:40%;height:58px;right:4%;bottom:12px;transform:rotateY(-12deg) rotateZ(7deg)}
+ .nine-reference .nine-glass-back i{font-size:27px}
+ .nine-reference .nine-metrics,.nine-reference .nine-native-metrics{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(140px,1fr))!important;gap:10px!important;margin:0 0 12px!important}
+ .nine-reference .nine-metric,.nine-reference .nine-native-metrics>.summary-card{min-width:0;min-height:74px;padding:10px!important;border:1px solid var(--nine-line)!important;border-left:3px solid var(--nine-blue)!important;border-radius:11px!important;background:var(--nine-surface)!important;color:var(--nine-text)!important;box-shadow:0 2px 5px #274b6912!important}
+ .nine-reference .nine-metric{display:flex;align-items:flex-start;gap:10px}
+ .nine-reference .nine-metric:nth-child(2),.nine-reference .nine-native-metrics>.summary-card:nth-child(2){border-left-color:#ff9a0d!important}
+ .nine-reference .nine-metric:nth-child(4),.nine-reference .nine-native-metrics>.summary-card:nth-child(4){border-left-color:#8457ff!important}
+ .nine-reference .nine-metric:nth-child(5),.nine-reference .nine-native-metrics>.summary-card:nth-child(5){border-left-color:#11bd7b!important}
+ .nine-reference .nine-metric i{font-size:23px;color:var(--nine-blue);flex:none}
+ .nine-reference .nine-metric div{display:grid;gap:4px;min-width:0}
+ .nine-reference .nine-metric span,.nine-reference .nine-native-metrics .summary-label{color:var(--nine-muted)!important;font-size:11px!important;line-height:1.4;font-weight:700}
+ .nine-reference .nine-metric strong,.nine-reference .nine-native-metrics h2{color:var(--nine-text)!important;font-size:clamp(16px,1.6vw,23px)!important;line-height:1.15;overflow-wrap:anywhere}
+ .nine-reference .nine-workspace{display:grid;grid-template-columns:minmax(145px,1fr) minmax(0,3.2fr) minmax(190px,1.35fr);align-items:start;gap:10px}
+ .nine-reference :is(.nine-rail,.nine-main){display:grid;align-content:start;gap:10px;min-width:0}
+ .nine-reference .nine-rail>* ,.nine-reference .nine-main>*{min-width:0;margin:0!important;max-width:100%}
+ .nine-reference .nine-panel{padding:12px;border:1px solid var(--nine-line);border-radius:12px;background:var(--nine-surface);color:var(--nine-text);box-shadow:0 2px 5px #294f6814;overflow:hidden}
+ .nine-reference .nine-panel-title{font-size:14px!important;font-weight:800!important;display:flex;align-items:center;gap:7px;line-height:1.35;margin:0 0 10px!important;color:var(--nine-text)!important}
+ .nine-reference .nine-panel-title i{font-size:19px;color:var(--nine-blue)}
+ .nine-reference .nine-action{width:100%;display:flex;align-items:center;gap:8px;padding:9px 8px;margin:0 0 6px;min-height:39px;border:1px solid var(--nine-line);border-radius:8px;color:var(--nine-text);background:transparent;text-align:left;font-weight:650;font-size:11px;line-height:1.35}
+ .nine-reference .nine-action i{font-size:16px;color:var(--nine-blue);flex:none}
+ .nine-reference .nine-action span{flex:1;min-width:0;overflow-wrap:anywhere}
+ .nine-reference .nine-action:hover,.nine-reference .nine-action:focus-visible{outline:2px solid var(--nine-accent);outline-offset:0}
+ .nine-reference .nine-summary-line{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--nine-line);font-size:11px;color:var(--nine-text)}
+ .nine-reference .nine-summary-line:last-child{border-bottom:0}
+ .nine-reference .nine-summary-line strong{text-align:right;overflow-wrap:anywhere;min-width:0}
+ .nine-reference .nine-bars{display:grid;gap:14px;padding:6px 0}
+ .nine-reference .nine-bar-track{height:17px;border-radius:6px;background:#a0b5c42c;overflow:hidden}
+ .nine-reference .nine-bar-fill{height:100%;border-radius:6px;background:linear-gradient(90deg,#01a9d4,#0bceb7)}
+ .nine-reference .nine-bar-fill.expense{background:linear-gradient(90deg,#4a74ed,#9957ee)}
+ .nine-reference .nine-kanban{display:grid;grid-template-columns:repeat(5,minmax(108px,1fr));gap:6px;overflow-x:auto;align-items:start;padding-bottom:4px}
+ .nine-reference .nine-kanban-col{min-width:0;border:1px solid #bdd7e5;border-radius:9px;padding:6px;background:#e8f2fb;color:#10243c}
+ .nine-reference .nine-kanban-col.stage-1{background:#e2f5f5;border-color:#a7dfe1}
+ .nine-reference .nine-kanban-col.stage-2{background:#eee9fb;border-color:#d4c7fb}
+ .nine-reference .nine-kanban-col.stage-3{background:#fff4dd;border-color:#eed4a0}
+ .nine-reference .nine-kanban-col.stage-4{background:#e1f5ea;border-color:#b2dec6}
+ .nine-reference .nine-kanban-head{padding:2px 1px 6px;font-size:10px}
+ .nine-reference .nine-kanban-head .nine-summary-line{color:#10243c;align-items:center;gap:4px;padding:2px 0;font-size:10px;border:0}
+ .nine-reference .nine-count{padding:2px 5px;border-radius:20px;background:#fff;font-weight:700}
+ .nine-reference .nine-kanban-card{display:grid;gap:5px;text-align:left;width:100%;padding:8px 6px;margin:0 0 5px;border-radius:8px;background:#f9fcff;border:1px solid #cddce9;color:#10243c;overflow-wrap:anywhere;font-size:10px;line-height:1.3}
+ .nine-reference .nine-kanban-card small{font-size:10px;color:#465d76}
+ .nine-reference .nine-kanban-card:hover,.nine-reference .nine-kanban-card:focus-visible{outline:2px solid #008e98}
+ .nine-reference .nine-empty{display:block;padding:6px;color:#526780}
+ .nine-reference .nine-plan-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+ .nine-reference .nine-plan-card{display:grid;align-content:start;gap:7px;min-width:0;min-height:145px;padding:12px 8px;border-radius:11px;border:1px solid var(--nine-line);background:var(--nine-surface);color:var(--nine-text);text-align:left;overflow-wrap:anywhere;box-shadow:0 2px 4px #31546e12}
+ .nine-reference .nine-plan-card.selected{border:2px solid #10baa5;background:linear-gradient(145deg,#11c5b31c,var(--nine-surface))}
+ .nine-reference .nine-plan-card i{font-size:25px;color:var(--nine-blue)}
+ .nine-reference .nine-plan-card strong{font-size:15px}
+ .nine-reference .nine-plan-card b{font-size:clamp(12px,1.3vw,18px)}
+ .nine-reference .nine-plan-select{display:block;border-radius:6px;padding:7px 5px;font-size:10px;font-weight:700;color:white;background:linear-gradient(120deg,#079b9b,#07576b);text-align:center}
+ .nine-reference .nine-plan-card:focus-visible{outline:2px solid var(--nine-accent)}
+ .nine-reference #maiAssistantPanel{display:flex;flex-direction:column;min-height:450px}
+ .nine-reference #maiChat{flex:1;min-height:230px;max-height:60vh;overflow-y:auto}
+ .nine-reference #maiForm{flex-wrap:wrap}
+ .nine-reference #maiInput{min-width:0;flex:1 1 140px}
+ .nine-reference .nine-rail .mai-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ .nine-reference #msTeamNative{min-width:0}
+ .nine-reference .ms-team-workspace{min-width:0}
+ .nine-reference .nine-workspace .table-responsive{max-width:100%;overflow-x:auto}
+ .nine-reference .nine-workspace article.panel{border-radius:12px!important;min-width:0}
+ .nine-reference .nine-workspace article.panel .panel-heading h3{font-size:14px!important}
+ .nine-reference .nine-workspace .panel-heading{flex-wrap:wrap}
+ .nine-reference .nine-workspace .form-control,.nine-reference .nine-workspace .form-select{max-width:100%;min-width:0}
+ @container(max-width:1080px){.nine-reference .nine-workspace{grid-template-columns:minmax(0,1fr) minmax(180px,.36fr)}.nine-reference .nine-workspace>.nine-rail:first-child{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child h3{width:100%;margin-bottom:3px!important}.nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action{flex:1 1 110px;margin:0}.nine-reference .nine-hero-checks{font-size:11px}}
+ @container(max-width:690px){.nine-reference .nine-workspace{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-workspace>.nine-rail:first-child{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-hero{grid-template-columns:minmax(0,1fr) 100px;min-height:106px;padding:12px 8px 12px 21px;gap:7px}.nine-reference .nine-hero-checks{display:none}.nine-reference .nine-hero-art{height:70px}.nine-reference .nine-glass-front{height:53px}.nine-reference .nine-glass-back{height:42px}.nine-reference .nine-glass i{font-size:27px}.nine-reference .nine-hero-copy p{font-size:11px}.nine-reference .nine-hero-heading strong{font-size:22px}.nine-reference .nine-metrics,.nine-reference .nine-native-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}.nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)}.nine-reference #maiAssistantPanel{min-height:350px}.nine-reference .nine-kanban{grid-template-columns:repeat(5,minmax(135px,1fr))}}
+ `;
+ function init(){
+   if(!$('ms-nine-approved-layout')){const s=node('style');s.id='ms-nine-approved-layout';s.textContent=css;document.head.append(s);}
+   function sync(ev){
+    if(!owner())return;
+    const id=ev?.detail?.page||location.hash.slice(1);
+    if(specs[id])mount(id);
+    const active=document.querySelector('.page-view.active[data-page]');
+    if(active&&specs[active.dataset.page])mount(active.dataset.page);
+   }
+   window.addEventListener('panaderia:authenticated',sync);
+   window.addEventListener('panaderia:pagenavigate',sync);
+   window.addEventListener('hashchange',sync);
+   Promise.resolve(window.PanaderiaAuthReady).then(()=>sync(),()=>{});
+   sync();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
