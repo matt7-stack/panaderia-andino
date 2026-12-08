@@ -74,7 +74,7 @@ async function main(){
     const inlineStyles=[...html.matchAll(/^\s*<style(?:\s[^>]*)?>\s*([\s\S]*?)<\/style>/gm)].map(x=>x[1]).join('\n');
     const visual=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,reducedMotion:'reduce'});
     try {
-      await visual.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+inlineStyles+'</style></head><body class="platform-admin"><div class="app-shell"><main class="main-content"><div class="page-content"><section class="page-view active" id="page-admin-commercial"><div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL</p><h1>Seguimiento de ventas</h1><p class="page-subtitle">Propuestas de clientes</p></div><button class="btn btn-outline-bakery" type="button">Actualizar</button></div><div class="summary-grid admin-business-overview" id="salesPipelineSummary">'+Array.from({length:4},(_,i)=>'<article class="summary-card"><p class="summary-label">'+['Prospectos','En negociación','Ventas ganadas','Valor estimado'][i]+'</p><h2>'+['12','4','3','Gs. 123.456.789.000'][i]+'</h2></article>').join('')+'</div><article class="panel settings-card"><div class="panel-heading"><div><h3>Nuevo prospecto</h3><p>Información de prueba</p></div></div><label class="form-label" for="qaName">Contacto</label><input id="qaName" class="form-control" value="Ejemplo"><button id="qaSave" class="btn btn-bakery" type="button">Guardar</button><div id="qaHidden" hidden>Contenido oculto</div></article></section></div></main></div></body></html>',{waitUntil:'domcontentloaded'});
+      await visual.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+inlineStyles+'</style></head><body class="platform-admin"><div class="app-shell"><main class="main-content"><div class="page-content"><section class="page-view active" id="page-admin-commercial" data-admin-reference="1"><div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL</p><h1>Seguimiento de ventas</h1><p class="page-subtitle">Propuestas de clientes</p></div><button class="btn btn-outline-bakery" type="button">Actualizar</button></div><div class="summary-grid admin-business-overview" id="salesPipelineSummary">'+Array.from({length:4},(_,i)=>'<article class="summary-card"><p class="summary-label">'+['Prospectos','En negociación','Ventas ganadas','Valor estimado'][i]+'</p><h2>'+['12','4','3','Gs. 123.456.789.000'][i]+'</h2></article>').join('')+'</div><article class="panel settings-card"><div class="panel-heading"><div><h3>Nuevo prospecto</h3><p>Información de prueba</p></div></div><label class="form-label" for="qaName">Contacto</label><input id="qaName" class="form-control" value="Ejemplo"><button id="qaSave" class="btn btn-bakery" type="button">Guardar</button><div id="qaHidden" hidden>Contenido oculto</div></article></section></div></main></div></body></html>',{waitUntil:'domcontentloaded'});
       for(const width of [320,390,768,1440]){
         await visual.setViewportSize({width,height:900});
         const dimensions=await visual.evaluate(()=>{
@@ -90,8 +90,24 @@ async function main(){
         record('premium summary cards and accessible controls at '+width+'px');
       }
       await visual.evaluate(()=>document.documentElement.setAttribute('data-mattsystem-theme','dark'));
-      const dark=await visual.locator('.summary-card').first().evaluate(card=>({background:getComputedStyle(card).backgroundColor,heading:getComputedStyle(card.querySelector('h2')).color}));
-      assert.equal(dark.background,'rgb(23, 36, 56)');assert.equal(dark.heading,'rgb(241, 245, 249)');
+      // Owner summary cards intentionally use a gradient. A transparent computed
+      // background-color is not evidence of a transparent rendered card.
+      // Resolve every gradient stop through canvas to compare its actual sRGB color.
+      const resolveBackgrounds=el=>{
+        const style=getComputedStyle(el),canvas=document.createElement('canvas');
+        canvas.width=canvas.height=1;const ctx=canvas.getContext('2d',{willReadFrequently:true});
+        const solid=color=>{ctx.clearRect(0,0,1,1);ctx.fillStyle='#000';ctx.fillStyle=color;ctx.fillRect(0,0,1,1);const p=ctx.getImageData(0,0,1,1).data;const alpha=p[3]/255;if(alpha<1){const base=getComputedStyle(document.documentElement).getPropertyValue('--ms-ui-bg').trim();ctx.clearRect(0,0,1,1);ctx.fillStyle=base;ctx.fillRect(0,0,1,1);ctx.fillStyle=color;ctx.fillRect(0,0,1,1);const b=ctx.getImageData(0,0,1,1).data;if(b[3]!==255)throw Error('Unresolved backdrop: '+color);return 'rgb('+b[0]+', '+b[1]+', '+b[2]+')';}return 'rgb('+p[0]+', '+p[1]+', '+p[2]+')';};
+        if(style.backgroundImage==='none')return [solid(style.backgroundColor)];
+        if(!style.backgroundImage.startsWith('linear-gradient('))throw Error('Unexpected card background: '+style.backgroundImage);
+        const value=style.backgroundImage.slice('linear-gradient('.length,-1);let depth=0,part='',parts=[];
+        for(const ch of value){if(ch==='(')depth++;if(ch===')')depth--;if(ch===','&&depth===0){parts.push(part.trim());part='';}else part+=ch;}parts.push(part.trim());
+        const stops=parts.map(p=>p.replace(/\s+-?\d+(?:\.\d+)?%?(?:px)?(?:\s+-?\d+(?:\.\d+)?%?(?:px)?)?$/,'')).filter(p=>CSS.supports('color',p));
+        if(stops.length<2)throw Error('Cannot resolve gradient: '+style.backgroundImage);
+        return stops.map(solid);
+      };
+      await visual.evaluate(fn=>{window.qaResolveBackgrounds=Function('return ('+fn+')')();},resolveBackgrounds.toString());
+      const dark=await visual.locator('.summary-card').first().evaluate(card=>({backgrounds:window.qaResolveBackgrounds(card),heading:getComputedStyle(card.querySelector('h2')).color}));
+      assert(dark.backgrounds.every(color=>{const rgb=color.match(/\d+/g).map(Number);return Math.max(...rgb)<100;}),'Dark card uses a light background');
       record('premium dark theme keeps readable summary cards');
       await visual.locator('#qaHidden').evaluate(el=>{
         const wrap=document.createElement('div');wrap.id='qaStatuses';
@@ -111,10 +127,10 @@ async function main(){
           const pairs=await visual.evaluate(()=>{
             const button=document.getElementById('qaSave'),card=document.querySelector('.summary-card'),field=document.getElementById('qaName'),status=[...document.querySelectorAll('#qaStatuses .status-pill')];
             const pair=e=>{const s=getComputedStyle(e);return {element:e.id||e.className,fg:s.color,bg:s.backgroundColor,font:parseFloat(s.fontSize)};};
-            const heading={element:'summary heading',fg:getComputedStyle(card.querySelector('h2')).color,bg:getComputedStyle(card).backgroundColor};
+            const heading={element:'summary heading',fg:getComputedStyle(card.querySelector('h2')).color,bgs:window.qaResolveBackgrounds(card)};
             return {button:pair(button),heading,status:status.map(pair),field:{border:getComputedStyle(field).borderTopColor,bg:getComputedStyle(field).backgroundColor}};
           });
-          for(const pair of [pairs.button,pairs.heading,...pairs.status])assert(contrast(pair.fg,pair.bg)>=4.5,theme+' '+width+'px '+JSON.stringify(pair));
+          for(const pair of [pairs.button,pairs.heading,...pairs.status])assert((pair.bgs||[pair.bg]).every(bg=>contrast(pair.fg,bg)>=4.5),theme+' '+width+'px '+JSON.stringify(pair));
           assert(pairs.status.every(pair=>pair.font>=11),'unreadable status text');
           assert(contrast(pairs.field.border,pairs.field.bg)>=3,'insufficient field border contrast: '+JSON.stringify(pairs.field));
         }
