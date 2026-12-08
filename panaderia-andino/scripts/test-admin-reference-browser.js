@@ -106,12 +106,14 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    }
    for(const width of [320,390,768,1440]){
      await page.setViewportSize({width,height:900});
-     await page.evaluate(()=>{window.scrollTo(0,0);});
+     await page.evaluate(()=>{document.activeElement?.blur();for(let n=document.querySelector('.nine-workspace');n;n=n.parentElement){n.scrollLeft=0;}window.scrollTo(0,0);});
+     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,scrollX:window.scrollX,offenders:[...document.querySelectorAll('.nine-workspace *')].filter(n=>!n.closest('.table-responsive,.nine-kanban')&&n.getBoundingClientRect().right>innerWidth+2&&n.getBoundingClientRect().width>0).slice(0,12).map(n=>({id:n.id,tag:n.tagName,className:String(n.className),right:n.getBoundingClientRect().right}))}));
      assert(overflow.width<=width+2,'Horizontal document overflow '+id+' '+width+' '+JSON.stringify(overflow));
      const rect=await page.locator('.nine-workspace').boundingBox();
      const hero=await page.locator('.nine-hero').boundingBox();
-     assert(rect&&rect.width>0&&rect.x>=-1&&rect.x+rect.width<=width+2,'Workspace outside viewport '+id+' '+width+' '+JSON.stringify(rect));
+     const ancestors=await page.evaluate(()=>{const result=[];for(let n=document.querySelector('.nine-workspace');n;n=n.parentElement){const r=n.getBoundingClientRect();result.push({id:n.id,tag:n.tagName,cls:String(n.className),left:r.left,width:r.width,scrollLeft:n.scrollLeft,scrollWidth:n.scrollWidth,clientWidth:n.clientWidth});}return result;});
+     assert(rect&&rect.width>0&&rect.x>=-1&&rect.x+rect.width<=width+2,'Workspace outside viewport '+id+' '+width+' '+JSON.stringify({rect,ancestors,overflow}));
      assert(hero&&hero.width>0&&hero.x>=-1&&hero.x+hero.width<=width+2,'Hero outside viewport '+id+' '+width);
    }
    assert.deepEqual(errors,[],'Browser errors '+id);

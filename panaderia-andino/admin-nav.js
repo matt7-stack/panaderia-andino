@@ -780,6 +780,13 @@
  .nine-reference #quotePlanPricing input,.nine-reference #quotePlanPricing select{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
  .nine-reference #quotePlanPricing>[class*="col-"],.nine-reference #quoteModulesList>[class*="col-"],.nine-reference #quoteServicesList>[class*="col-"]{min-width:0;max-width:100%}
  .nine-reference #quoteLiveSummary strong{min-width:0;overflow-wrap:anywhere;text-align:right}
+ html body.platform-admin:not(.admin-support-mode) #page-admin-cotizador.nine-reference .nine-workspace{width:100%;max-width:100%;box-sizing:border-box}
+ html body.platform-admin:not(.admin-support-mode) #page-admin-cotizador.nine-reference .nine-workspace .row{min-width:0;max-width:100%;width:100%;margin-inline:0!important;box-sizing:border-box}
+ html body.platform-admin:not(.admin-support-mode) #page-admin-cotizador.nine-reference .nine-workspace .row>*{min-width:0;max-width:100%;box-sizing:border-box}
+ html body.platform-admin:not(.admin-support-mode) #page-admin-cotizador.nine-reference .nine-workspace .btn{white-space:normal;max-width:100%;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) #page-admin-cotizador.nine-reference .nine-workspace :is(label,small,p){overflow-wrap:anywhere;min-width:0}
+ @container(max-width:690px){#page-admin-cotizador.nine-reference .nine-workspace :is(.row,.contract-grid){--bs-gutter-x:0!important}#page-admin-cotizador.nine-reference .nine-workspace .row>[class*="col-"]{width:100%!important;flex-basis:100%!important;padding-inline:0!important}}
+
  .nine-reference .nine-plan-select{margin-top:auto}
  .nine-reference .nine-plan-card{grid-template-rows:auto auto auto auto auto auto 1fr;align-content:stretch}
  @container(max-width:690px){.nine-reference .nine-filterbar{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-action{min-height:44px;font-size:13px}.nine-reference .nine-panel-title{font-size:15px!important}.nine-reference .nine-plan-card{grid-template-rows:none}.nine-reference .nine-kanban-card{min-height:44px;font-size:12px}.nine-reference .nine-summary-line{font-size:12px}}
