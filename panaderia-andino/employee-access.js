@@ -20,7 +20,8 @@
     { title: 'Pedidos y entregas', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] }
   ];
   const allPermissionKeys = groups.flatMap(group => group.items.map(item => item[0]));
-  let loading = false;
+  let loading = false, sessionEpoch = 0;
+  const sessionCurrent = (epoch,user) => epoch === sessionEpoch && authUser() === user;
 
   function authUser() { return window.PanaderiaAuth?.user || null; }
   function canManage() {
@@ -30,7 +31,10 @@
   function isOwner() { return authUser()?.role === 'admin' && authUser()?.isPlatformAdmin !== true; }
   async function api(path, options) {
     if (!window.PanaderiaAuth?.api) throw new Error('La sesión todavía no está lista.');
-    return window.PanaderiaAuth.api(path, options || {});
+    const epoch=sessionEpoch,user=authUser();
+    const result=await window.PanaderiaAuth.api(path, options || {});
+    if(!sessionCurrent(epoch,user))throw new Error('Sesión modificada.');
+    return result;
   }
   function showAccessLink(link, account = {}) {
     if (!link || !/^\/app\.bundle\.html#acceso=[A-Za-z0-9_-]{43}$/.test(link.path || '')) {
@@ -38,6 +42,7 @@
       return;
     }
     const dialog = document.createElement('dialog');
+    dialog.dataset.msAccessDialog='1';
     dialog.className = 'border-0 rounded-4 shadow p-4';
     dialog.style.cssText = 'width:min(560px,calc(100vw - 32px));max-height:90vh;overflow:auto';
     dialog.setAttribute('aria-labelledby', 'userAccessLinkTitle');
@@ -159,10 +164,12 @@
     const createForm = $('#businessEmployeeCreateForm');
     if (createForm) createForm.hidden = !owner;
     loading = true;
+    const epoch=sessionEpoch,user=authUser();
     const refresh = $('#refreshBusinessEmployees');
     if (refresh) refresh.disabled = true;
     try {
       const result = await api('/api/business/users');
+      if(!sessionCurrent(epoch,user))return;
       const employees = Array.isArray(result.employees) ? result.employees : [];
       const events = Array.isArray(result.events) ? result.events : [];
       const limits = result.limits || {};
@@ -174,13 +181,16 @@
       renderAccounts(employees, authUser()?.role === 'admin', events);
       renderOffboardingEvents(events);
     } catch (error) {
+      if(!sessionCurrent(epoch,user))return;
       const list = $('#businessEmployeeAccountsList');
       if (list) list.innerHTML = '<p class="text-danger mb-0">' + escapeHtml(error.message || 'No se pudieron cargar las cuentas.') + '</p>';
       const summary = $('#businessEmployeeLimit');
       if (summary) summary.textContent = 'No se pudo consultar el límite de usuarios de la licencia.';
     } finally {
-      loading = false;
-      if (refresh) refresh.disabled = false;
+      if(sessionCurrent(epoch,user)){
+        loading = false;
+        if (refresh) refresh.disabled = false;
+      }
     }
   }
   function initializeCreatePermissions() {
@@ -193,6 +203,7 @@
   async function createEmployee(event) {
     event.preventDefault();
     if (!isOwner()) { window.alert('Solo el Dueño puede crear cuentas.'); return; }
+    const epoch=sessionEpoch,user=authUser();
     const form = event.currentTarget;
     const button = $('#businessEmployeeCreateButton');
     const name = $('#businessEmployeeName')?.value.trim() || '';
@@ -210,17 +221,18 @@
       $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
       initializeCreatePermissions();
       await loadEmployees();
-      showAccessLink(result.accessLink, { name, email });
+      if(sessionCurrent(epoch,user))showAccessLink(result.accessLink, { name, email });
     } catch (error) {
-      window.alert(error.message || 'No se pudo crear la cuenta.');
+      if(sessionCurrent(epoch,user))window.alert(error.message || 'No se pudo crear la cuenta.');
     } finally {
-      if (button) button.disabled = false;
+      if (sessionCurrent(epoch,user)&&button) button.disabled = false;
     }
   }
   async function handleAccountAction(event) {
     const card = event.target.closest('[data-business-employee]');
     if (!card || !canManage()) return;
     if (event.target.closest('[data-save-business-employee-permissions]') && !isOwner()) return;
+    const epoch=sessionEpoch,user=authUser();
     const id = card.dataset.businessEmployee;
     const offboard = event.target.closest('[data-employee-offboarding]');
     const save = event.target.closest('[data-save-business-employee-permissions]');
@@ -266,10 +278,10 @@
         const permissions = readPermissions(card);
         await api('/api/business/users', { method: 'PATCH', body: JSON.stringify({ id, permissions }) });
         await loadEmployees();
-        window.alert('Permisos actualizados. Las sesiones anteriores del empleado fueron revocadas.');
+        if(sessionCurrent(epoch,user))window.alert('Permisos actualizados. Las sesiones anteriores del empleado fueron revocadas.');
       }
     } catch (error) {
-      window.alert(error.message || 'No se pudo actualizar la cuenta.');
+      if(sessionCurrent(epoch,user))window.alert(error.message || 'No se pudo actualizar la cuenta.');
     } finally {
       if (offboard) offboard.disabled = false;
       if (save) save.disabled = false;
@@ -299,7 +311,19 @@
     if (event.target.closest('#refreshBusinessEmployees')) loadEmployees();
     if (event.target.closest('[data-employee-offboarding],[data-save-business-employee-permissions],[data-employee-access]')) handleAccountAction(event);
   });
-  window.addEventListener('panaderia:authenticated', event => activate(event.detail || authUser()));
+  function resetEmployeeSession(){
+    sessionEpoch++;loading=false;
+    for(const id of ['businessEmployeeAccountsList','businessEmployeeOffboardingHistory','businessEmployeeLimit'])document.getElementById(id)?.replaceChildren();
+    const form=$('#businessEmployeeCreateForm');form?.reset();
+    $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input=>{input.checked=false;});
+    for(const id of ['refreshBusinessEmployees','businessEmployeeCreateButton']){const button=document.getElementById(id);if(button)button.disabled=false;}
+    for(const dialog of document.querySelectorAll('dialog[data-ms-access-dialog]')){
+      const value=dialog.querySelector('textarea');if(value)value.value='';
+      if(dialog.open)dialog.close();dialog.remove();
+    }
+  }
+  window.addEventListener('panaderia:authenticated', event => {resetEmployeeSession();activate(event.detail || authUser());});
+  window.addEventListener('panaderia:logout', ()=>{resetEmployeeSession();activate(null);});
   window.addEventListener('panaderia:pagenavigate', event => {
     if (event.detail?.page === 'empleados' && canManage()) loadEmployees();
   });
@@ -383,9 +407,15 @@
       const button = document.getElementById('installAppPwaButton');
       if (button) button.textContent = 'App instalada';
     });
+    let installScanPending=false;
     const observer = new MutationObserver(() => {
-      hideAutomaticInstallMessages();
-      addInstallButton();
+      if(installScanPending)return;
+      installScanPending=true;
+      requestAnimationFrame(()=>{
+        installScanPending=false;
+        hideAutomaticInstallMessages();
+        addInstallButton();
+      });
     });
     function start() {
       hideAutomaticInstallMessages();

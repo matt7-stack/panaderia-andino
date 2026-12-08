@@ -1020,6 +1020,12 @@
  #page-admin-precios.nine-reference #priceCatalogForm td[data-price-label]:before{content:attr(data-price-label);font-size:12px;font-weight:700;overflow-wrap:anywhere}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-precios.nine-reference #priceCatalogForm table :is(input,select){min-width:0!important;min-height:44px;font-size:16px!important}
  }
+ @container(max-width:420px){
+ #page-admin-precios.nine-reference #priceCatalogForm table:has(td[data-price-label]) td{grid-template-columns:minmax(0,1fr)!important;gap:4px}
+ #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:minmax(0,1fr)!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs button{overflow-wrap:normal;hyphens:auto}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-budget-card .mai-kpis{grid-template-columns:minmax(0,1fr)!important}
+ }
  @media(max-width:767px){
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading{padding:14px!important;min-height:90px!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference>.nine-hero{padding:14px!important}

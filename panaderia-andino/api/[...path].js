@@ -2185,7 +2185,7 @@ module.exports = async function handler(req, res) {
       const admin=await authenticated(req,res,true); if(!admin)return;
       const sql=db();
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
-      const [database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,vercelDeployment,moduleStatus,versionStatus]=await Promise.all([
+      const healthQueries=[
         sql`SELECT current_database() AS name,pg_database_size(current_database())::bigint AS bytes,version() AS server_version`,
         sql`SELECT (SELECT COUNT(*)::int FROM businesses) AS businesses,
           (SELECT COUNT(*)::int FROM businesses WHERE active=TRUE) AS active_businesses,
@@ -2217,7 +2217,7 @@ module.exports = async function handler(req, res) {
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours')::int AS events_24h,
           COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
           COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h
-          FROM app_health_events`,
+          FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'`,
         sql`SELECT COALESCE(ROUND(AVG(duration_ms))::int,0) AS avg_ms,
           COALESCE((percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int,0) AS p95_ms
           FROM app_health_events WHERE category IN ('api_request','api_slow','api_error') AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms IS NOT NULL`,
@@ -2227,10 +2227,9 @@ module.exports = async function handler(req, res) {
         sql`SELECT date_trunc('day',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '90 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 90`,
         sql`SELECT date_trunc('week',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '90 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 26`,
         sql`SELECT date_trunc('month',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '12 months' GROUP BY 1 ORDER BY 1 DESC LIMIT 12`,
-        sql`SELECT MAX(created_at) FILTER(WHERE status='completed') AS latest_success,MAX(created_at) AS latest_run,COUNT(*) FILTER(WHERE status<>'completed' AND created_at>NOW()-INTERVAL '30 hours')::int AS failures_30h FROM app_backup_log`,
+        sql`SELECT MAX(created_at) FILTER(WHERE status='completed') AS latest_success,MAX(created_at) AS latest_run,COUNT(*) FILTER(WHERE status<>'completed' AND created_at>NOW()-INTERVAL '30 hours')::int AS failures_30h FROM app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron'`,
         sql`SELECT COUNT(*) FILTER(WHERE locked_until>NOW())::int AS locked_accounts,COUNT(*) FILTER(WHERE updated_at>NOW()-INTERVAL '24 hours' AND failures>0)::int AS accounts_with_failures,COALESCE(MAX(failures),0)::int AS max_failures FROM app_login_attempts`,
         sql`SELECT COUNT(*)::int AS applied_count,MAX(applied_at) AS latest_applied_at,BOOL_OR(version='053_system_health_observability') AS health_migration_applied FROM schema_migrations`,
-        getVercelDeploymentHealth(),
         sql`SELECT COUNT(*) FILTER(WHERE active=TRUE)::int AS active,COUNT(*) FILTER(WHERE implemented=TRUE)::int AS implemented,COUNT(*) FILTER(WHERE active=TRUE AND implemented=FALSE)::int AS active_unimplemented FROM app_module_catalog`,
         sql`SELECT
           (SELECT version FROM app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1) AS latest_version,
@@ -2240,7 +2239,12 @@ module.exports = async function handler(req, res) {
           (SELECT COUNT(*)::int FROM app_releases WHERE status='published' AND artifact_content IS NULL) AS unverifiable_artifacts,
           (SELECT COUNT(*)::int FROM app_business_versions bv JOIN businesses b ON b.id=bv.business_id WHERE b.active=TRUE AND bv.target_release_id IS NOT NULL AND bv.installed_release_id IS DISTINCT FROM bv.target_release_id) AS pending_business_updates,
           (SELECT COUNT(*)::int FROM app_version_upgrade_requests WHERE applied_at IS NULL AND status NOT IN ('applied','rejected','cancelled')) AS pending_upgrade_requests`
+      ];
+      const [healthA,healthB,healthC,vercelDeployment]=await Promise.all([
+        sql.transaction(healthQueries.slice(0,6)),sql.transaction(healthQueries.slice(6,12)),
+        sql.transaction(healthQueries.slice(12)),getVercelDeploymentHealth()
       ]);
+      const [database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus]=[...healthA,...healthB,...healthC];
       const dbPingStarted=Date.now();
       await sql`SELECT 1 AS ok`;
       const dbPingMs=Date.now()-dbPingStarted;
@@ -2248,7 +2252,7 @@ module.exports = async function handler(req, res) {
       const backupAgeHours=backup.latest_at?Math.max(0,Math.round((Date.now()-new Date(backup.latest_at).getTime())/3600000)):null;
       const checks={
         database:{status:schema.health_migration_applied===true?'operational':'warning',name:dbInfo.name,sizeBytes:Number(dbInfo.bytes||0),serverVersion:String(dbInfo.server_version||'').split(' ').slice(0,2).join(' '),pingMs:dbPingMs,appliedMigrations:Number(schema.applied_count||0),latestMigrationAt:schema.latest_applied_at||null,healthMigrationApplied:schema.health_migration_applied===true},
-        backups:{status:Number(totals.active_businesses||0)===0?'not_applicable':Number(backup.total||0)===0?'unknown':Number(backup.valid)<Number(backup.total)?'critical':backupAgeHours!==null&&backupAgeHours>30||Number(backup.businesses_missing_backup||0)>0?'warning':'operational',total:Number(backup.total||0),valid:Number(backup.valid||0),latestAt:backup.latest_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronFailures30h:Number(cron.failures_30h||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
+        backups:{status:Number(totals.active_businesses||0)===0?'not_applicable':Number(backup.total||0)===0?'unknown':Number(backup.valid)<Number(backup.total)||Number(cron.failures_30h||0)>0?'critical':backupAgeHours!==null&&backupAgeHours>30||Number(backup.businesses_missing_backup||0)>0?'warning':'operational',total:Number(backup.total||0),valid:Number(backup.valid||0),latestAt:backup.latest_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronFailures30h:Number(cron.failures_30h||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
         application:{status:Number(ev.errors_24h||0)>0||Number(ev.slow_api_24h||0)>0?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
         security:{status:Number(security.locked_accounts||0)>0?'warning':'operational',lockedAccounts:Number(security.locked_accounts||0),accountsWithFailures:Number(security.accounts_with_failures||0),maxFailures:Number(security.max_failures||0)},
         deviceLimits:{status:Number(lic.device_limits_configured||0)===0?'not_applicable':Number(lic.device_limits_without_devices||0)>0?'warning':'operational',configured:Number(lic.device_limits_configured||0),withoutRegisteredDevices:Number(lic.device_limits_without_devices||0),enforcement:'verified',reason:Number(lic.device_limits_without_devices||0)>0?'Hay negocios con límite de dispositivos sin equipos registrados.':'Los negocios con límite de dispositivos tienen equipos activos registrados.'},

@@ -27,3 +27,11 @@ Base: producción 9ef58591e221d73eabdbe21532f8a89e9c1bee27. No usar main como ba
 6. Solo con autorización de cambio, diseñar un corte reversible y probar su regreso; preservar la base previa y confirmar la conexión del runtime al destino previsto.
 
 La rama no certifica una restauración ni una auditoría completa. No borrar registros históricos para mejorar artificialmente el indicador de salud.
+
+## Segunda revisión
+- El build del primer commit pasó; la suite de navegador falló por un test acoplado al nombre anterior de la función de Vercel. El test se adapta a la función real conservando las aserciones de producción/Preview y el helper de caché.
+- El panel de salud agrupa 18 lecturas SQL en tres transacciones firmadas y la consulta externa independiente. Limita los eventos al período y distingue ejecuciones globales del cron de registros por negocio.
+- Empleados: descarta respuestas de sesiones anteriores y retira enlaces de invitación y recuperación al salir o cambiar de sesión. Agrupa las revisiones del banner PWA por frame.
+- Catálogo: no permite enviar una cotización durante una actualización de precios; rechaza valores monetarios que exceden la precisión entera segura.
+- Ajustes de ancho en catálogo, equipo y MATT AI, conservando los controles existentes.
+- Neon (proyecto gestion-panaderia-nueva, rama main): 2/2 copias operativas con checksum válido y cero fallos en app_backup_log durante las últimas 30 horas al consultar. Es una comprobación de esa rama; falta verificar su vínculo con producción y una restauración integral. No se modificaron los datos.

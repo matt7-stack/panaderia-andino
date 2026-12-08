@@ -1,6 +1,10 @@
 'use strict';
 // Public catalog projection only. Never return a raw database row or private fields.
-const number=value=>value===null||value===undefined||value===''?null:Number.isFinite(Number(value))&&Number(value)>=0?Math.round(Number(value)):null;
+const number=value=>{
+  if(typeof value!=='number'&&(typeof value!=='string'||!/^\d+(?:\.\d+)?$/.test(value.trim())))return null;
+  const n=Number(value),rounded=Math.round(n);
+  return Number.isFinite(n)&&n>=0&&Number.isSafeInteger(rounded)?rounded:null;
+};
 const price=(value,fallback)=>number(value)??number(fallback);
 const list=value=>Array.isArray(value)?value:[];
 function publicCatalog(plans,modules,support){

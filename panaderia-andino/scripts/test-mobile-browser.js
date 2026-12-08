@@ -302,9 +302,10 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     console.log('PASS pipeline estimates: catalog, overrides, configuration, annual discount, permanent, full sale, saved quotes and manual persistence');
     // Production health must not interpret an unrelated preview build as a production failure.
     const apiSource=fs.readFileSync(path.join(__dirname,'..','api','[...path].js'),'utf8');
-    const getDeploymentSource=apiSource.slice(apiSource.indexOf('async function getVercelDeploymentHealth()'),apiSource.indexOf('function parseMoney(value)'));
-    assert.match(getDeploymentSource,/async function getVercelDeploymentHealth/);
-    const makeHealth=(env,deployments)=>new Function('process','fetch',getDeploymentSource+'\nreturn getVercelDeploymentHealth();')({env:{VERCEL_API_TOKEN:'synthetic',VERCEL_PROJECT_ID:'synthetic',...env}},async url=>{if(env.VERCEL_ENV==='production')assert.equal(new URL(url).searchParams.get('target'),'production');return{ok:true,json:async()=>({deployments})};});
+    const getDeploymentSource=apiSource.slice(apiSource.indexOf('async function fetchVercelDeploymentHealth()'),apiSource.indexOf('function parseMoney(value)'));
+    assert.match(getDeploymentSource,/async function fetchVercelDeploymentHealth/);
+    assert.match(getDeploymentSource,/const getVercelDeploymentHealth = singleFlightTtl/);
+    const makeHealth=(env,deployments)=>new Function('process','fetch','singleFlightTtl',getDeploymentSource+'\nreturn getVercelDeploymentHealth();')({env:{VERCEL_API_TOKEN:'synthetic',VERCEL_PROJECT_ID:'synthetic',...env}},async url=>{if(env.VERCEL_ENV==='production')assert.equal(new URL(url).searchParams.get('target'),'production');return{ok:true,json:async()=>({deployments})};},require('../lib/single-flight-ttl').singleFlightTtl);
     const current={uid:'dpl_current',target:'production',readyState:'READY'},preview={uid:'dpl_preview',target:null,readyState:'BUILDING'},failed={uid:'dpl_failed',target:'production',readyState:'ERROR'};
     const health=await makeHealth({VERCEL_ENV:'production',VERCEL_DEPLOYMENT_ID:'dpl_current'},[preview,failed,current]);
     assert.equal(health.status,'operational');assert.equal(health.latest.id,'dpl_current');
