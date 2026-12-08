@@ -2215,7 +2215,7 @@ module.exports = async function handler(req, res) {
           COALESCE((percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int,0) AS p95_ms
           FROM app_health_events WHERE category IN ('api_request','api_slow','api_error') AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms IS NOT NULL`,
         sql`SELECT id,captured_at,overall_status,metrics FROM app_health_snapshots ORDER BY captured_at DESC LIMIT 30`,
-        sql`SELECT COUNT(*)::int AS events_24h FROM app_audit_logs WHERE created_at>NOW()-INTERVAL '24 hours'`,
+        sql`SELECT COUNT(*)::int AS events_24h, COUNT(*) FILTER(WHERE action IN ('auth.login_failed','auth.login_blocked'))::int AS failed_logins_24h FROM app_audit_logs WHERE created_at>NOW()-INTERVAL '24 hours'`,
         sql`SELECT COUNT(*) FILTER(WHERE LOWER(status) NOT IN ('resolved','closed','cancelled'))::int AS open FROM app_support_tickets`,
         sql`SELECT date_trunc('day',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '90 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 90`,
         sql`SELECT date_trunc('week',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '90 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 26`,
@@ -2255,7 +2255,7 @@ module.exports = async function handler(req, res) {
       else if(checks.backups.status==='critical')alerts.push({level:'critical',title:'Hay respaldos con checksum inválido',detail:'Revisá la integridad de los respaldos antes de restaurar.'});
       if(backupAgeHours!==null&&backupAgeHours>30)alerts.push({level:'warning',title:'Respaldo interno desactualizado',detail:'El último respaldo interno tiene '+backupAgeHours+' horas.'});
       if(Number(ev.errors_24h||0)>0)alerts.push({level:'warning',title:'Errores de aplicación detectados',detail:Number(ev.errors_24h)+' errores registrados en las últimas 24 horas.'});
-      if(Number(ev.slow_api_24h||0)>0)alerts.push({level:'warning',title:'Solicitudes lentas detectadas',detail:Number(ev.slow_api_24h)+' solicitudes superaron el umbral de latencia en las últimas 24 horas.'});
+      if(Number(ev.slow_api_24h||0)>0)alerts.push({level:'warning',title:'Solicitudes lentas detectadas',detail:Number(ev.slow_api_24h)===1?'Una solicitud superó los 5 segundos en las últimas 24 horas.':Number(ev.slow_api_24h)+' solicitudes superaron los 5 segundos en las últimas 24 horas.'});
       if(Number(backup.businesses_missing_backup||0)>0)alerts.push({level:'warning',title:'Negocios sin respaldo reciente',detail:Number(backup.businesses_missing_backup)+' negocio(s) activos no tienen un respaldo en las últimas 30 horas.'});
       if(Number(cron.failures_30h||0)>0)alerts.push({level:'critical',title:'Falló una tarea de respaldo',detail:Number(cron.failures_30h)+' ejecución(es) fallidas registradas en las últimas 30 horas.'});
       if(Number(security.locked_accounts||0)>0)alerts.push({level:'warning',title:'Cuentas bloqueadas por seguridad',detail:Number(security.locked_accounts)+' cuenta(s) tienen un bloqueo activo por intentos fallidos.'});
@@ -2276,12 +2276,12 @@ module.exports = async function handler(req, res) {
       if(Number(lic.expired_trials||0)>0)alerts.push({level:'info',title:'Pruebas vencidas',detail:Number(lic.expired_trials)+' prueba(s) gratuita(s) están vencidas.'});
       const critical=alerts.some(a=>a.level==='critical'),warning=alerts.some(a=>a.level==='warning');
       const overall=critical?'critical':warning?'warning':'healthy';
-      const metrics={totals:{businesses:Number(totals.businesses||0),activeBusinesses:Number(totals.active_businesses||0),activeUsers:Number(totals.active_users||0),openTickets:Number(tickets[0]?.open||0),auditEvents24h:Number(audit[0]?.events_24h||0)},checks,alerts};
-      const latest=history[0];
+      const metrics={totals:{businesses:Number(totals.businesses||0),activeBusinesses:Number(totals.active_businesses||0),activeUsers:Number(totals.active_users||0),openTickets:Number(tickets[0]?.open||0),auditEvents24h:Number(audit[0]?.events_24h||0),failedLogins24h:Number(audit[0]?.failed_logins_24h||0)},checks,alerts};
+      const latest=history[0];let freshHistory=history;
       if(!latest||Date.now()-new Date(latest.captured_at).getTime()>15*60*1000){
-        await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${overall},${JSON.stringify(metrics)}::jsonb)`;
+        const inserted=await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${overall},${JSON.stringify(metrics)}::jsonb) RETURNING id,captured_at,overall_status,metrics`;
+        freshHistory=[...inserted,...history].slice(0,30);
       }
-      const freshHistory=await sql`SELECT id,captured_at,overall_status,metrics FROM app_health_snapshots ORDER BY captured_at DESC LIMIT 30`;
       return send(res,200,{capturedAt:new Date().toISOString(),overall,metrics,history:freshHistory,trends:{daily:dailyTrend,weekly:weeklyTrend,monthly:monthlyTrend}});
     }
     if (path === '/api/health/events') {
