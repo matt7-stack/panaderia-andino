@@ -414,6 +414,7 @@
  }
  function reveal(n){
    if(!n)return;
+   if(n.tagName==='DETAILS')n.open=true;
    for(let p=n.parentElement;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
    n.scrollIntoView({block:'nearest',behavior:'auto'});
    if(n.matches('input,button,select,textarea,a[href]')&&!n.disabled)n.focus({preventScroll:true});
@@ -479,10 +480,10 @@
  const src=id=>()=>clean($(id));
  function ai(page,L){
    const ctrl=containerOf('maiToday'),budget=containerOf('maiCost'),recommend=$('readinessAiPanel'),chat=$('maiAssistantPanel'),topics=containerOf('maiTopics'),history=containerOf('maiActivity');
-   const oldCols=chat?.parentElement;
+   const oldCols=page.querySelector(':scope > .mai-columns');
    metricBox(page,[['Consultas de hoy','bi-chat-dots',src('maiToday')],['Consultas del administrador','bi-person',src('maiAdmin')],['Consultas de clientes','bi-people',src('maiClients')],['Operaciones solicitadas','bi-lightning',src('maiOps')],['Consumo estimado','bi-layers',src('maiCost')]],['maiToday','maiAdmin','maiClients','maiOps','maiCost'].map($));
-   move(L.left,recommend);move(L.main,chat,history);move(L.right,ctrl,budget,topics);
-   if(oldCols&&!oldCols.children.length)oldCols.remove();
+   // Keep the original assistant wrapper and its account-dialog restore anchor alive.
+   move(L.left,recommend);move(L.main,oldCols||chat,history);move(L.right,ctrl,budget,topics);
  }
  function stats(page,L,original){
    const summary=page.querySelector(':scope > .summary-grid'),reports=containerOf('globalReportsTable'),clients=containerOf('globalClientsTable');
@@ -711,6 +712,7 @@
  .nine-reference .nine-plan-card b{font-size:clamp(12px,1.3vw,18px)}
  .nine-reference .nine-plan-select{display:block;border-radius:6px;padding:7px 5px;font-size:10px;font-weight:700;color:white;background:linear-gradient(120deg,#079b9b,#07576b);text-align:center}
  .nine-reference .nine-plan-card:focus-visible{outline:2px solid var(--nine-accent)}
+ .nine-reference .mai-columns{display:grid!important;grid-template-columns:minmax(0,1fr)!important;min-width:0}
  .nine-reference #maiAssistantPanel{display:flex;flex-direction:column;min-height:450px}
  .nine-reference #maiChat{flex:1;min-height:230px;max-height:60vh;overflow-y:auto}
  .nine-reference #maiForm{flex-wrap:wrap}
