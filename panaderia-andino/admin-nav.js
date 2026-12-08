@@ -12,7 +12,7 @@
     { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], open: false },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
-    { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
+    { title: 'Catálogo de precios', icon: 'bi-tags', pages: ['admin-precios'], direct: true },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
     { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
     { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['admin-control'], direct: true },
@@ -81,7 +81,7 @@
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
-    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
+    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Catálogo de precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
     for (const group of groupNodes) {
       const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
@@ -945,6 +945,8 @@
  /* Price catalog: reserve full width for editing, not narrow side columns. */
  html body.platform-admin:not(.admin-support-mode) #page-admin-precios.pc-wide-catalog{width:100%;min-width:0;max-width:100%}
  html body.platform-admin:not(.admin-support-mode) #page-admin-precios.pc-wide-catalog .nine-workspace{display:grid;grid-template-columns:minmax(0,1fr)!important;gap:14px;width:100%;min-width:0}
+ #page-admin-precios.pc-wide-catalog .nine-workspace>.nine-main,#page-admin-precios.pc-wide-catalog .nine-workspace>.nine-rail{width:100%;min-width:0;max-width:100%;box-sizing:border-box;grid-column:1/-1;justify-self:stretch}
+ #page-admin-precios.pc-wide-catalog #priceCatalogForm{justify-self:stretch;box-sizing:border-box;max-width:100%!important}
  #page-admin-precios.pc-wide-catalog .nine-workspace>.nine-rail:first-child{grid-column:1;display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
  #page-admin-precios.pc-wide-catalog .nine-workspace>.nine-rail:first-child .nine-panel:first-child{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr))!important;gap:7px;grid-auto-rows:auto}
  #page-admin-precios.pc-wide-catalog .nine-workspace>.nine-rail:first-child .nine-panel:first-child h3{grid-column:1/-1}

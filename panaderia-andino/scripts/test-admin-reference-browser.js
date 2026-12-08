@@ -145,7 +145,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      if(id==='admin-precios'){
        const issues=await page.evaluate(()=>{
          const result=[],page=document.querySelector('#page-admin-precios'),form=document.getElementById('priceCatalogForm'),fr=form.getBoundingClientRect(),pr=page.getBoundingClientRect();
-         if(fr.width<pr.width-3)result.push('form does not use the full workspace');
+         const main=form.closest('.nine-main'),mr=main.getBoundingClientRect(),ms=getComputedStyle(main),available=mr.width-parseFloat(ms.paddingLeft)-parseFloat(ms.paddingRight)-parseFloat(ms.borderLeftWidth)-parseFloat(ms.borderRightWidth);if(fr.width<available-3||fr.width>available+3||mr.width<page.querySelector('.nine-workspace').getBoundingClientRect().width-3)result.push('form does not use the full workspace '+JSON.stringify({form:fr.width,available,main:mr.width,page:pr.width}));
          for(const row of page.querySelectorAll('.pc-card-table tbody>tr:not(.pc-message-row)')){
            const r=row.getBoundingClientRect(),cells=[...row.cells].map(n=>n.getBoundingClientRect());
            for(const cell of cells)if(cell.left<r.left-1||cell.right>r.right+1||cell.width<=0)result.push('cell clipped');
@@ -189,5 +189,15 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
     }
   }
   await headers.close();
+  const menu=await browser.newPage({viewport:{width:390,height:844}});
+  await menu.setContent('<!doctype html><html><body class="platform-admin"><nav class="nav-menu"><a class="nav-link" id="adminPricesNav" data-page-link="admin-precios" href="#admin-precios"><i class="bi bi-tags"></i><span>Catálogo de precios</span></a><a class="nav-link" data-page-link="admin-licencias" href="#admin-licencias"><span>Licencias</span></a></nav></body></html>');
+  await menu.evaluate(()=>{window.PanaderiaAuth={user:{isPlatformAdmin:true}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);window.originalCatalogLink=document.getElementById('adminPricesNav');window.catalogClicks=0;window.originalCatalogLink.addEventListener('click',()=>window.catalogClicks++);});
+  await menu.addScriptTag({content:nav.slice(0,nav.indexOf('/* Owner-only experience:'))});
+  await menu.locator('.nav-menu[data-admin-grouped="true"]').waitFor();
+  assert.equal(await menu.locator('.nav-menu [data-page-link="admin-precios"]').count(),1);
+  assert.equal(await menu.locator('.nav-menu .admin-nav-group__toggle').filter({hasText:/^Precios$/}).count(),0);
+  await menu.locator('#adminPricesNav').click();
+  assert(await menu.evaluate(()=>window.originalCatalogLink===document.getElementById('adminPricesNav')&&window.catalogClicks===1));
+  await menu.close();
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
