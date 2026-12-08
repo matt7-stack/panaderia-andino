@@ -10,7 +10,7 @@
     { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro'], open: false },
     { title: 'Negocios', icon: 'bi-shop-window', pages: ['admin-panaderias'], direct: true },
     { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
-    { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], open: false },
+    { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], direct: true },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
@@ -37,6 +37,8 @@
     .admin-nav-group__items{display:grid;gap:5px;min-width:0}
     .admin-nav-group__items[hidden]{display:none!important}
     .admin-nav-group .nav-link{min-height:41px;font-size:11px}
+    .nav-menu a[data-page-link^="admin-equipo-"]{display:none!important}
+    .nav-menu [data-admin-nav-group="Equipo de trabajo"]:has(a.active[data-page-link^="admin-equipo-"]) a[data-page-link="admin-equipo"]{background:linear-gradient(120deg,#009da2,#006d78);color:white}
   `;
   document.head.appendChild(style);
   const shortcutSection = document.querySelector('.quick-actions-section');
