@@ -630,7 +630,7 @@ module.exports = async function handler(req, res) {
         if(!p||typeof p!=='object'||Array.isArray(p))return null;
         const out={};
         for(const key of Object.keys(p)){
-          if(!['businesses','users','licenses','prices','commercial','support','technical','quotes','contracts','finance','notifications','analytics','backups','cloud','health','addons','ai'].includes(key)||!['none','read','request','direct'].includes(p[key])||p[key]==='direct'&&['quotes','finance','notifications','analytics','backups','cloud','health','ai'].includes(key))return null;
+          if(!['businesses','users','licenses','prices','commercial','support','technical','quotes','contracts','finance','notifications','analytics','backups','cloud','health','addons','ai','security','team'].includes(key)||!['none','read','request','direct'].includes(p[key]))return null;
           out[key]=p[key];
         }
         return out;
