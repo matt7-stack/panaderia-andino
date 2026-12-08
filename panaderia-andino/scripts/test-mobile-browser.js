@@ -365,7 +365,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   for(const admin of [true,false]){
    for(const width of [320,375,390,575,767,768,1024,1440]){
     await page.setViewportSize({width,height:850});await page.setContent(fixture(admin));
-    await page.evaluate(admin=>{document.querySelector('#globalMonthPicker').classList.toggle('d-none',admin);document.querySelector('#topUserName').textContent='Usuario ficticio de nombre largo';window.qaLogouts=0;window.qaPasswordCalls=0;window.PanaderiaAuth={user:{name:'Usuario ficticio',email:'test@example.invalid',role:admin?'admin':'employee',isPlatformAdmin:admin,businessName:'Negocio de pruebas',permissions:{'cash.view':true}},logout:()=>{window.qaLogouts++;},api:async(path,options)=>{if(path==='/api/auth/devices'){if(window.qaDevicesFail)throw new Error('Synthetic device error');return admin?{devices:[],tracking:'platform',limit:null}:{devices:[{label:'Synthetic shared browser',is_current:true,active:true,last_seen_at:'2026-12-04T10:00:00Z'},{label:'Synthetic old browser',active:false,revoked_at:'2026-12-03T10:00:00Z'}],tracking:'limited',limit:2};}if(path!=='/api/auth/change-password'||options.method!=='POST')throw new Error('Unexpected request');window.qaPasswordCalls++;const input=JSON.parse(options.body);if(input.currentPassword!=='synthetic-current-password')throw Object.assign(new Error('La contraseña actual no coincide.'),{code:'CURRENT_PASSWORD_INCORRECT'});if(input.newPassword!=='synthetic-new-password')throw new Error('Unexpected password');return {ok:true,user:{}};}};},admin);
+    await page.evaluate(admin=>{document.querySelector('#globalMonthPicker').classList.toggle('d-none',admin);document.querySelector('#topUserName').textContent='Usuario ficticio de nombre largo';window.qaLogouts=0;window.qaPasswordCalls=0;window.PanaderiaAuth={user:{name:'Usuario ficticio',email:'test@example.invalid',role:admin?'admin':'employee',isPlatformAdmin:admin,businessName:'Negocio de pruebas',permissions:{'cash.view':true}},logout:()=>{window.qaLogouts++;},api:async(path,options)=>{if(path==='/api/auth/sessions'){if(window.qaDevicesFail)throw new Error('Synthetic device error');const current={id:'qa-current',label:'Synthetic shared browser',is_current:true,first_seen_at:'2026-12-03T10:00:00Z',last_seen_at:'2026-12-04T10:00:00Z'};const other={id:'qa-other',label:'Synthetic second browser',is_current:false,first_seen_at:'2026-12-03T10:00:00Z',last_seen_at:'2026-12-04T09:00:00Z'};return {sessions:admin?[current]:[current,other]};}if(path!=='/api/auth/change-password'||options.method!=='POST')throw new Error('Unexpected request');window.qaPasswordCalls++;const input=JSON.parse(options.body);if(input.currentPassword!=='synthetic-current-password')throw Object.assign(new Error('La contraseña actual no coincide.'),{code:'CURRENT_PASSWORD_INCORRECT'});if(input.newPassword!=='synthetic-new-password')throw new Error('Unexpected password');return {ok:true,user:{}};}};},admin);
     await page.evaluate(src=>{
       window.qaPendingWrite=false;
       new Function('cloudHasPendingWrite',src)(()=>window.qaPendingWrite);
@@ -426,8 +426,11 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal(await page.locator('#accountDetailsTitle').textContent(),'Mis dispositivos');
     assert.equal(await page.locator('#accountPasswordForm').isVisible(),false);
     assert.equal(await page.locator('#accountDevicesList .account-device-card').count(),admin?1:2);
-    assert.match(await page.locator('#accountDevicesStatus').textContent(),admin?/cuenta principal/:/Límite de la licencia/);
-    if(!admin)assert.match(await page.locator('#accountDevicesList').textContent(),/Revocado/);
+    assert.match(await page.locator('#accountDevicesStatus').textContent(),admin?/1 sesión activa/:/2 sesiones activas/);
+    assert.match(await page.locator('#accountDevicesList .account-device-current').textContent(),/Este dispositivo/);
+    assert.equal(await page.locator('#accountDevicesList .account-device-current .account-session-revoke').count(),0);
+    assert.equal(await page.locator('#accountDevicesList .account-session-revoke').count(),admin?0:1);
+    if(!admin)assert.match(await page.locator('#accountDevicesList .account-session-revoke').textContent(),/Cerrar esta sesión/);
     assert(await dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
     await page.locator('#accountDetailsClose').click();
     if(width===320){
