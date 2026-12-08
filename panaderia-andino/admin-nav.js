@@ -15,7 +15,7 @@
     { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
     { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
-    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['seguridad'], direct: true },
+    { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['admin-control'], direct: true },
     { title: 'Soporte y comunicación', icon: 'bi-headset', pages: ['admin-notificaciones','admin-support'], open: false },
     { title: 'Preferencias y ayuda', icon: 'bi-sliders', pages: ['configuracion','guia-uso','contacto-soporte','novedades','admin-version-published'], open: false }
   ];
