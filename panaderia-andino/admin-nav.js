@@ -867,6 +867,20 @@
  .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action{font-size:11px;padding:6px}
  }
 
+ /* Viewport fallback also applies inside older mobile browsers. */
+ @media(max-width:767.98px){
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-action{
+ min-height:48px!important;height:auto!important;box-sizing:border-box!important;flex-shrink:0!important;align-self:stretch;white-space:normal
+ }
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child{
+ display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-rows:minmax(48px,auto);align-items:stretch!important;gap:7px
+ }
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child h3{grid-column:1/-1;min-height:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiForm{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:6px!important;align-items:stretch!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiInput{width:100%!important;min-width:0!important;min-height:44px!important;box-sizing:border-box!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiSend{min-width:62px!important;min-height:44px!important;white-space:nowrap}
+ }
+
  `;
  function init(){
    if(!$('ms-nine-approved-layout')){const s=node('style');s.id='ms-nine-approved-layout';s.textContent=css;document.head.append(s);}

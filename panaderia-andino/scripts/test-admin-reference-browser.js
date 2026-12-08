@@ -112,7 +112,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      assert(overflow.width<=width+2,'Horizontal document overflow '+id+' '+width+' '+JSON.stringify(overflow));
      if(width<=390){
        const controls=await page.locator('.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
-       assert(controls.length>0&&controls.every(n=>n.height>=44&&n.width>0),'Mobile action target too small '+id+' '+width);
+       assert(controls.length>0&&controls.every(n=>n.height>=44&&n.width>0),'Mobile action target too small '+id+' '+width+' '+JSON.stringify(controls));
        if(id==='admin-matt-ai'){
          const input=await page.locator('#maiInput').boundingBox(),send=await page.locator('#maiSend').boundingBox();
          assert(input&&send&&input.width>0&&send.width>0&&Math.abs(input.y-send.y)<3&&send.x+send.width<=width+2,'Mobile chat composer misaligned');
