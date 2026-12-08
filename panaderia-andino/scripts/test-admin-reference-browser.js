@@ -111,6 +111,23 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      assert.match(await professional.textContent(),/2[.\s,]160[.\s,]000/);
      await professional.click();assert.equal(await page.locator('#quoteLicensePlan').inputValue(),'professional');
    }
+   if(id==='admin-precios'){
+     await page.evaluate(()=>{
+       const cells=(key,name)=>'<tr><td><strong>'+name+'</strong></td>'+['setup','configuration','monthly','annual'].map(f=>'<td><input type="number" class="form-control" data-plan-price="'+key+'" data-field="'+f+'" value="'+(f==='annual'?15:123456789)+'"></td>').join('')+'<td><strong data-plan-annual="'+key+'">Gs. 1.259.259.248</strong><small>12 cuotas menos descuento</small></td><td><input class="form-control" data-plan-price="'+key+'" data-field="permanent" type="number" value="123456789"></td></tr>';
+       document.getElementById('priceCatalogPlans').innerHTML=cells('basic','Básico')+cells('professional','Profesional')+cells('enterprise','Empresa');
+       document.getElementById('priceCatalogModules').innerHTML='<tr><td><strong>Pedidos y entregas a domicilio</strong><small class="d-block text-muted">Complemento adicional</small></td><td><input type="number" class="form-control" data-module-price="delivery" data-field="monthly" value="150000"></td><td><input type="number" class="form-control" data-module-price="delivery" data-field="setup" value="250000"></td><td>Disponible</td></tr>';
+       document.getElementById('priceCatalogOther').innerHTML='<tr><td><strong>Configuración y personalización del sistema</strong></td><td><select class="form-select" data-other-concept="custom" data-field="mode"><option>Pago único</option><option>A cotizar</option></select></td><td><input class="form-control" type="number" data-other-concept="custom" data-field="price" value="1000000"></td><td><label class="form-check form-switch"><input type="checkbox" class="form-check-input" data-other-concept="custom" data-field="active" checked>Activo</label></td></tr>';
+       document.getElementById('priceCatalogDurations').innerHTML='<div class="col-12 col-lg-4"><div class="border rounded-3"><strong>Profesional · precios por duración</strong><div class="d-flex justify-content-between"><span>5 años</span><strong>Gs. 6.296.296.239</strong></div></div></div>';
+       document.getElementById('commercialPriceHistoryList').innerHTML='<table class="table"><thead><tr><th>Fecha</th><th>Concepto</th><th>Anterior</th><th>Nuevo</th></tr></thead><tbody><tr><td>08/12/2026</td><td>Profesional</td><td>monthly_amount: Gs. 123.456.789</td><td>monthly_amount: Gs. 1.000.000.000</td></tr></tbody></table>';
+       window.qaCatalogInput=document.querySelector('[data-plan-price="professional"][data-field="monthly"]');
+     });
+     await page.locator('#priceCatalogPlans .pc-field-label').first().waitFor();
+     assert.equal(await page.locator('#priceCatalogPlans tr.pc-message-row').count(),0);
+     await page.locator('[data-plan-price="professional"][data-field="monthly"]').fill('200000');
+     assert(await page.evaluate(()=>window.qaCatalogInput===document.querySelector('[data-plan-price="professional"][data-field="monthly"]')));
+     assert.equal(await page.locator('[data-plan-price="professional"][data-field="monthly"]').inputValue(),'200000');
+     assert.equal(await page.locator('#savePriceCatalog').count(),1);
+   }
    for(const width of [320,390,768,1440]){
      await page.setViewportSize({width,height:900});
      await page.evaluate(()=>{document.activeElement?.blur();for(let n=document.querySelector('.nine-workspace');n;n=n.parentElement){n.scrollLeft=0;}window.scrollTo(0,0);});
@@ -124,6 +141,20 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
          const input=await page.locator('#maiInput').boundingBox(),send=await page.locator('#maiSend').boundingBox();
          assert(input&&send&&input.width>0&&send.width>0&&Math.abs(input.y-send.y)<3&&send.x+send.width<=width+2,'Mobile chat composer misaligned');
        }
+     }
+     if(id==='admin-precios'){
+       const issues=await page.evaluate(()=>{
+         const result=[],page=document.querySelector('#page-admin-precios'),form=document.getElementById('priceCatalogForm'),fr=form.getBoundingClientRect(),pr=page.getBoundingClientRect();
+         if(fr.width<pr.width-3)result.push('form does not use the full workspace');
+         for(const row of page.querySelectorAll('.pc-card-table tbody>tr:not(.pc-message-row)')){
+           const r=row.getBoundingClientRect(),cells=[...row.cells].map(n=>n.getBoundingClientRect());
+           for(const cell of cells)if(cell.left<r.left-1||cell.right>r.right+1||cell.width<=0)result.push('cell clipped');
+           for(let i=0;i<cells.length;i++)for(let j=i+1;j<cells.length;j++)if(Math.min(cells[i].right,cells[j].right)-Math.max(cells[i].left,cells[j].left)>1&&Math.min(cells[i].bottom,cells[j].bottom)-Math.max(cells[i].top,cells[j].top)>1)result.push('cells overlap');
+           for(const field of row.querySelectorAll('input:not([type="checkbox"]),select')){const b=field.getBoundingClientRect(),c=field.closest('td').getBoundingClientRect();if(b.left<c.left-1||b.right>c.right+1||b.height<40)result.push('field clipped or too short');}
+         }
+         return result;
+       });
+       assert.deepEqual(issues,[],'Price catalog visual geometry '+width);
      }
      const rect=await page.locator('.nine-workspace').boundingBox();
      const hero=await page.locator('.nine-hero').boundingBox();
