@@ -131,12 +131,28 @@ test('license reference design retains real controls and calculates expiry and f
 
 test('security center exposes one owner sidebar entry and six internal destinations with a selected tab',()=>{
  const source=read('admin-nav.js');const groups=vm.runInNewContext(source.match(/const groups = (\[[\s\S]*?\]);/)[1]);
- const security=groups.find(g=>g.title==='Control y seguridad');assert.equal(security.direct,true);assert.deepEqual(Array.from(security.pages),['seguridad']);
+ const security=groups.find(g=>g.title==='Control y seguridad');assert.equal(security.direct,true);assert.deepEqual(Array.from(security.pages),['admin-control']);
  const pages=['admin-security-overview','actividad','seguridad','salud-sistema','admin-maintenance','admin-backups'];
  const sidebar=html.match(/<nav class="nav-menu"[^>]*>[\s\S]*?<\/nav>/)[0];
- assert(sidebar.includes('data-page-link="seguridad"'));for(const p of pages.filter(p=>p!=='seguridad'))assert(!sidebar.includes('data-page-link="'+p+'"'));
+ assert(sidebar.includes('data-page-link="admin-control"'));for(const p of pages)assert(!sidebar.includes('data-page-link="'+p+'"'));
  for(const p of pages){const i=html.indexOf('id="page-'+p+'" data-page="'+p+'"');assert(i>=0,p);const start=html.indexOf('<nav class="ms-ref-routes ms-ref-security-routes"',i);assert(start>=i&&start-i<4500,p);const end=html.indexOf('</nav>',start);const tabs=html.slice(start,end);for(const dest of pages)assert(tabs.includes('data-admin-go="'+dest+'"'),p+' -> '+dest);assert.equal((tabs.match(/aria-current="page"/g)||[]).length,1);assert(tabs.includes('data-admin-go="'+p+'" aria-current="page"'));}
- assert(html.includes("securityWorkspace ? 'seguridad' : page"));assert(html.includes("securityWorkspace ? 'Centro de control' : titles[page]"));assert(sidebar.includes('>Centro de control</span>'));assert(html.includes("if (page === 'admin-backups') void loadAdminBackups();"));
+ assert(html.includes("securityWorkspace ? 'admin-control' : page"));assert(html.includes("securityWorkspace ? 'Centro de control' : titles[page]"));assert(sidebar.includes('>Centro de control</span>'));assert(html.includes("if (page === 'admin-backups') void loadAdminBackups();"));
  const backup=html.slice(html.indexOf('id="page-admin-backups"'),html.indexOf('id="page-admin-security-overview"'));for(const id of ['adminBackupBusiness','adminBackupButton','refreshAdminBackups','adminBackupList']){assert(backup.includes('id="'+id+'"'));assert.equal(html.split('id="'+id+'"').length,2);}
  assert(!backup.includes('adminResetSystemButton'));assert(html.includes("currentUser?.isPlatformAdmin!==true&&(page.startsWith('admin-')"));assert(html.includes('body:not(.platform-admin) #page-admin-backups'));
+});
+
+test('control dashboard retains six real controls, a single sidebar entry and owner-only routing',()=>{
+ const start=html.indexOf('id="page-admin-control" data-page="admin-control"');
+ const end=html.indexOf('id="page-seguridad" data-page="seguridad"',start);
+ assert(start>=0&&end>start);
+ const view=html.slice(start,end);
+ assert.equal((view.match(/<article class="cc-kpi /g)||[]).length,6);
+ assert.equal((view.match(/<article class="cc-card cc-/g)||[]).length,6);
+ for(const p of ['seguridad','admin-security-overview','actividad','salud-sistema','admin-maintenance','admin-backups'])assert(view.includes('data-admin-go="'+p+'"'),p);
+ assert(view.includes('id="cc-timeline"'));
+ assert(html.includes("const platformAdminPages=['admin-control'"));
+ assert(html.includes("body:not(.platform-admin) #page-admin-control"));
+ const script=read('security-overview.js');
+ assert(script.includes("user?.isPlatformAdmin===true&&!window.PanaderiaAuth?.selectedBusinessId"));
+ for(const endpoint of ['/api/health/ready','/api/admin/security','/api/admin/health','/api/admin/activity','/api/admin/maintenance'])assert(script.includes(endpoint));
 });
