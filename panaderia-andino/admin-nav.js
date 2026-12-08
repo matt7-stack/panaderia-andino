@@ -542,7 +542,7 @@
      f.status.textContent=verified?rows.length+' de '+all.length+' oportunidades':'Sin datos confirmados';
      distribution.replaceChildren();funnelRows.replaceChildren();
      if(verified){
-       const result=sectionSummary('Oportunidades cargadas',[['Total',String(all.length)],['Ganadas',String(all.filter(r=>stageOf(r)==='won').length)],['Perdidas',String(all.filter(r=>stageOf(r)==='lost').length)]);distribution.append(...result.children);
+       const result=sectionSummary('Oportunidades cargadas',[['Total',String(all.length)],['Ganadas',String(all.filter(r=>stageOf(r)==='won').length)],['Perdidas',String(all.filter(r=>stageOf(r)==='lost').length)]]);distribution.append(...result.children);
        for(const [idx,[label,stages]] of stageGroups.entries()){
          const count=all.filter(r=>stages.includes(stageOf(r))).length,percentage=all.length?count/all.length*100:0;
          const row=node('div','nine-funnel-row'),caption=node('div','nine-summary-line'),track=node('div','nine-bar-track'),fill=node('div','nine-stage-fill stage-'+idx);
