@@ -24,7 +24,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await menu.evaluate(html=>{
    const source=new DOMParser().parseFromString(html,'text/html');
    for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
-   for(const key of ['admin-precios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-panaderias']){
+   for(const key of ['admin-precios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-panaderias','admin-control','admin-tecnico']){
     const link=source.querySelector('.nav-menu [data-page-link="'+key+'"]');if(!link)throw Error('Missing nav '+key);link.hidden=false;document.querySelector('.nav-menu').append(link);
    }
    const section=source.getElementById('page-admin-panaderias');section.classList.add('active');document.querySelector('main').append(section);
@@ -42,6 +42,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    assert.match(await menu.locator('#page-admin-panaderias > .page-heading h1').textContent(),/Negocios/);
    assert.match(await menu.locator('#page-admin-panaderias > .page-heading').evaluate(n=>getComputedStyle(n).backgroundImage),/linear-gradient/);
   }
+  assert.equal(await menu.locator('.nav-menu [data-page-link="admin-tecnico"]:visible').count(),1);
+  assert(await menu.evaluate(()=>{const a=document.querySelector('[data-page-link="admin-control"]'),b=document.querySelector('[data-page-link="admin-tecnico"]');return a.closest('.admin-nav-group').nextElementSibling===b.closest('.admin-nav-group');}),'Centro técnico must immediately follow Centro de control');
   await menu.close();
   console.log('PASS owner navigation and unique Negocios heading');
   for(const id of ids){
@@ -120,7 +122,18 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      await page.locator('.tw-left').getByText('Tarea nueva QA',{exact:true}).waitFor();
      await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Integrantes'}).click();
      await page.locator('#msTeamNative .tw-create summary').click();
-     assert.equal(await page.locator('#msTeamNative .tw-create .ms-module-view-card').count(),17);
+     assert.equal(await page.locator('#msTeamNative .tw-create .ms-module-view-card').count(),19);
+     const levels=await page.locator('.tw-create [data-team-module]').evaluateAll(nodes=>nodes.map(n=>Array.from(n.options,x=>x.value)));
+     assert(levels.every(x=>JSON.stringify(x)===JSON.stringify(['none','read','request','direct'])),'All modules must expose four levels');
+     const role=page.locator('.tw-create select').filter({has:page.locator('option[value="commercial"]')});
+     await role.selectOption('commercial');
+     assert.equal(await page.locator('.tw-create [data-team-module="commercial"]').inputValue(),'direct');
+     assert.equal(await page.locator('.tw-create [data-team-module="health"]').inputValue(),'none');
+     await role.selectOption('technical');
+     assert.equal(await page.locator('.tw-create [data-team-module="health"]').inputValue(),'direct');
+     assert.equal(await page.locator('.tw-create [data-team-module="finance"]').inputValue(),'none');
+     await role.selectOption('administrator');
+     assert(await page.locator('.tw-create [data-team-module]').evaluateAll(nodes=>nodes.every(n=>n.value==='none')),'Secondary administrator starts with no automatic grants');
      await page.locator('.tw-create [data-team-module="businesses"]').selectOption('direct');
      await page.locator('.tw-create input').first().fill('Invitado QA');
      await page.locator('.tw-create input[type=email]').fill('invited@example.invalid');
