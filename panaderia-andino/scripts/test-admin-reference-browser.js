@@ -9,6 +9,7 @@ const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
 const nav=fs.readFileSync(path.join(root,'admin-nav.js'),'utf8');
+const contractScript=fs.readFileSync(path.join(root,'admin-contracts.js'),'utf8');
 const start=nav.indexOf('/* MATTSYSTEM: nine approved owner reference workspaces');
 assert(start>=0);
 const script=nav.slice(start);
@@ -88,10 +89,18 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      const native=html.match(/<script id="ms-platform-team-native">([\s\S]*?)<\/script>/)[1];
      await page.evaluate(()=>{
        const member={id:'qa-member',name:'Integrante QA',email:'qa@example.invalid',role:'administrator',active:true,passwordReady:true,permissions:{businesses:'read'}};
-       window.fetch=async()=>({ok:true,json:async()=>({members:[member],requests:[],history:[]})});
+       window.teamCalls=[];window.fixtureMembers=[member];window.fixtureTasks=[{id:'qa-task',title:'Tarea QA',status:'open',revision:1}];
+       window.fetch=async(_url,options)=>{
+         if(options.method==='POST'){
+           const params=JSON.parse(options.body);window.teamCalls.push(params);
+           if(params.command==='invite')window.fixtureMembers.push({id:'qa-invited',name:params.name,email:params.email,role:params.role,active:true,passwordReady:false,permissions:params.permissions,moduleViews:params.moduleViews});
+         }
+         return {ok:true,json:async()=>({members:window.fixtureMembers,requests:[],history:[]})};
+       };
        window.PanaderiaAuth.api=async(_path,options)=>{
-         const {command}=JSON.parse(options.body);
-         return command==='team'?{members:[{...member,open_tasks:1}],tasks:[{id:'qa-task',title:'Tarea QA',status:'open',revision:1}]}:{businesses:[]};
+         const params=JSON.parse(options.body);window.teamCalls.push(params);
+         if(params.command==='task_create'){window.fixtureTasks.push({id:'qa-created-task',title:params.title,status:'open',revision:1});return {ok:true};}
+         return params.command==='team'?{members:window.fixtureMembers,tasks:window.fixtureTasks}:{businesses:[]};
        };
      });
      await page.addScriptTag({content:native});
@@ -105,10 +114,46 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      assert.equal(await page.locator('#msTeamNative .ms-member-card').count(),1);
      await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Tareas'}).click();
      assert.match(await page.locator('#msTeamNative .tw-left').textContent(),/Tarea QA/);
+     await page.locator('.tw-task-editor input[placeholder="Descripción breve de la tarea"]').fill('Tarea nueva QA');
+     await page.locator('.tw-task-editor button[type=submit]').click();
+     await page.waitForFunction(()=>window.teamCalls.some(x=>x.command==='task_create'&&x.title==='Tarea nueva QA'));
+     await page.locator('.tw-left').getByText('Tarea nueva QA',{exact:true}).waitFor();
      await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Integrantes'}).click();
      await page.locator('#msTeamNative .tw-create summary').click();
      assert.equal(await page.locator('#msTeamNative .tw-create .ms-module-view-card').count(),17);
-     await page.locator('#msTeamNative .tw-create summary').click();
+     await page.locator('.tw-create [data-team-module="businesses"]').selectOption('direct');
+     await page.locator('.tw-create input').first().fill('Invitado QA');
+     await page.locator('.tw-create input[type=email]').fill('invited@example.invalid');
+     await page.locator('.tw-create summary').click();
+     await page.locator('.tw-create button[type=submit]').click();
+     await page.waitForFunction(()=>window.teamCalls.some(x=>x.command==='invite'&&x.permissions.businesses==='direct'&&x.name==='Invitado QA'));
+     await page.locator('.ms-member-card').filter({hasText:'Invitado QA'}).waitFor();
+     await page.locator('.tw-bottom .tw-shortcut').filter({hasText:'Asignar tarea'}).click();
+     await page.locator('.tw-task-editor').waitFor();
+     await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Integrantes'}).click();
+   }
+   if(id==='admin-contracts'){
+     await page.evaluate(()=>{
+       if(!crypto.randomUUID)Object.defineProperty(crypto,'randomUUID',{value:()=> 'aa49d293-0585-43f8-9a69-8d690763f0b8'});
+       window.PanaderiaAuth.api=async()=>({items:[]});
+       window.confirm=()=>true;
+     });
+     await page.addScriptTag({content:contractScript});
+     await page.waitForFunction(()=>document.getElementById('contract-title').value.includes('mensual'));
+     await page.locator('#contract-clientName').fill('Cliente QA');
+     await page.locator('.nine-action').filter({hasText:/^Licencia anual$/}).click();
+     assert.match(await page.locator('#contract-title').inputValue(),/anual/);
+     assert.match(await page.locator('#contract-duration').inputValue(),/anual/);
+     assert.equal(await page.locator('#contract-clientName').inputValue(),'Cliente QA');
+     await page.locator('#contract-clauses').fill('Condición particular QA');
+     await page.evaluate(()=>{window.confirm=()=>false;});
+     await page.locator('#contract-category').selectOption('permanent');
+     assert.equal(await page.locator('#contract-category').inputValue(),'annual');
+     assert.equal(await page.locator('#contract-clauses').inputValue(),'Condición particular QA');
+     await page.evaluate(()=>{window.confirm=()=>true;});
+     await page.locator('#contract-category').selectOption('permanent');
+     assert.match(await page.locator('#contract-title').inputValue(),/permanente/);
+     assert.match(await page.locator('#contract-clauses').inputValue(),/derecho de uso/);
    }
    if(id==='admin-matt-ai'){
      assert(await page.evaluate(()=>{
@@ -175,6 +220,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
         assert(boxes.every((a,i)=>boxes.every((b,j)=>i===j||a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1)),'Overlapping team tabs');
         const form=await page.locator('#msTeamNative .tw-create').boundingBox(),left=await page.locator('#msTeamNative .tw-left').boundingBox();
         assert(form&&left&&form.y>=left.y+left.height-2,'Team form overlaps directory on mobile');
+       }
+       if(id==='admin-cotizador'||id==='admin-precios'){
+        const cards=await page.locator('.nine-plan-card').evaluateAll(nodes=>nodes.map(n=>{const css=getComputedStyle(n),r=n.getBoundingClientRect();return {direction:css.flexDirection,width:r.width,children:[...n.children].map(c=>({width:c.getBoundingClientRect().width,scroll:c.scrollWidth,client:c.clientWidth}))};}));
+        assert(cards.length>0&&cards.every(c=>c.direction==='column'&&c.width>=160&&c.children.every(x=>x.scroll<=x.client+2)),'Fragmented mobile plan cards '+JSON.stringify(cards));
        }
        if(id==='admin-precios'){
         const display=await page.locator('#priceCatalogPlans tr').evaluate(n=>getComputedStyle(n).display);
