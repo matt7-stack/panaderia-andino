@@ -353,11 +353,13 @@ body.team-authenticated .team-business-directory{padding:12px;border-radius:12px
 <dialog id="teamAccountDialog" class="team-overlay" aria-labelledby="teamAccountTitle"><div class="team-overlay-head"><h2 id="teamAccountTitle">Mi cuenta</h2><button id="teamAccountClose" class="team-overlay-close" type="button" aria-label="Cerrar mi cuenta">×</button></div><div id="teamAccountBody" class="team-overlay-body"></div></dialog>
 <dialog id="teamBusinessDialog" class="team-overlay" aria-labelledby="teamBusinessTitle"><div class="team-overlay-head"><h2 id="teamBusinessTitle">Ficha del negocio</h2><button id="teamBusinessClose" class="team-overlay-close" type="button" aria-label="Cerrar ficha del negocio">×</button></div><div class="team-overlay-body"><p id="teamBusinessStatus" class="notice" role="status" hidden></p><div id="teamBusinessBody"></div></div></dialog>
 <footer>© 2026 MATTSYSTEM</footer>
+<p style="text-align:center;margin:12px"><a href="/diagnostico.html" target="_blank" rel="noopener noreferrer">¿Problemas de conexión? Diagnóstico de disponibilidad</a></p>
+<script src="/technical-center.js?v=1"></script>
 <script>
 (()=>{'use strict';
 const $=id=>document.getElementById(id);
 const roleNames={administrator:'Administrador secundario',commercial:'Comercial',support:'Soporte',technical:'Técnico'};
-const sections={businesses:'Negocios',users:'Usuarios',licenses:'Licencias',prices:'Catálogo de precios',commercial:'Seguimiento de ventas',support:'Soporte',technical:'Versiones',quotes:'Cotizaciones',contracts:'Contratos',finance:'Finanzas',notifications:'Notificaciones',analytics:'Estadísticas',backups:'Copias de seguridad',cloud:'Nube',health:'Panel de salud',addons:'Complementos',ai:'MATT AI'};
+const sections={businesses:'Negocios',users:'Usuarios',licenses:'Licencias',prices:'Catálogo de precios',commercial:'Seguimiento de ventas',support:'Soporte',technical:'Versiones',quotes:'Cotizaciones',contracts:'Contratos',finance:'Finanzas',notifications:'Notificaciones',analytics:'Estadísticas',backups:'Copias de seguridad',cloud:'Nube',health:'Centro técnico',addons:'Complementos',ai:'MATT AI'};
 const actions={'business.create':['businesses','Crear negocio'],'business.update':['businesses','Modificar negocio'],'business.deactivate':['businesses','Desactivar negocio'],'business.delete':['businesses','Eliminar negocio'],'user.create':['users','Crear usuario'],'user.update':['users','Modificar usuario'],'license.change':['licenses','Modificar licencia'],'price.change':['prices','Cambiar precios'],'quote.create':['quotes','Crear cotización'],'contract.create':['contracts','Crear contrato'],'commercial.estimate':['commercial','Modificar valor estimado'],'contract.title':['contracts','Editar título de borrador'],'addon.description':['addons','Editar descripción de complemento'],'support.reply':['support','Responder soporte'],'release.propose':['technical','Proponer actualización'],'backup.restore':['backups','Restaurar respaldo'],'release.publish':['technical','Publicar actualización'],'finance.entry':['finance','Registrar movimiento'],'notification.send':['notifications','Enviar comunicado'],'analytics.report':['analytics','Solicitar informe'],'backup.review':['backups','Revisar respaldo'],'cloud.review':['cloud','Revisar sincronización'],'health.review':['health','Revisar diagnóstico'],'addon.change':['addons','Modificar complemento'],'ai.review':['ai','Revisar MATT AI']};
 const stateNames={pending:'Pendiente',authorized:'Autorizada (sin ejecutar)',rejected:'Rechazada',revoked:'Revocada',expired:'Vencida'};
 const labels={plan_key:'Código del plan',contract_reference:'Referencia contractual',title:'Título',id:'ID',name:'Nombre',business:'Negocio',business_name:'Negocio',active:'Activo',updated_at:'Actualización',role:'Rol',plan:'Plan',status:'Estado',expires_at:'Vencimiento',is_trial:'Prueba',display_name:'Plan',monthly_amount:'Mensualidad',setup_amount:'Activación',permanent_price:'Permanente',stage:'Etapa',estimated_value:'Valor estimado',next_follow_up_at:'Seguimiento',subject:'Asunto',created_at:'Creación',version:'Versión',published_at:'Publicación',description:'Descripción',category:'Categoría',signed_on:'Firma',revision:'Revisión',period:'Período',entry_type:'Tipo',total_amount:'Importe total',records_count:'Registros',read_count:'Leídos',active_businesses:'Negocios activos',active_licenses:'Licencias activas',active_users:'Usuarios activos',latest_backup_at:'Último respaldo',restored_count:'Restaurados',captured_at:'Captura',overall_status:'Estado general',avg_duration_ms:'Duración promedio (ms)',monthly_price:'Mensualidad',setup_price:'Activación',implemented:'Implementado',setting_key:'Servicio',enabled:'Habilitado',type:'Tipo'};
@@ -810,6 +812,7 @@ async function render(){
  content.append(panel(sections[section],'Cargando información autorizada…'));
  try{
   const result=await api('read',{section});if(seq!==navSequence)return;content.replaceChildren();
+  if(section==='health'&&window.MattsystemTechnicalCenter){content.append(window.MattsystemTechnicalCenter.create({onRequest:level==='request'||level==='direct'?()=>{tab='requests';renderNav();render().catch(e=>info(e.message,true));}:null}));}
   const direct=level==='direct';
   const access=el('p','team-access-note',data.scopeMode==='assigned'&&section==='businesses'&&direct?'Cambios directos: editar el nombre de los negocios asignados. Las demás operaciones requieren autorización.':teamAccessText(level,section));content.append(access);
   const full=data.member.moduleViews?.[section]==='full'&&section!=='ai'&&(section!=='businesses'||result.view==='full');
@@ -828,7 +831,7 @@ async function render(){
    p.append(card);
   }
   content.append(p);
- }catch(e){if(seq===navSequence){content.replaceChildren(panel('No se pudo cargar',e.message));if(e.status===401)showLogin()}}
+ }catch(e){if(seq===navSequence){content.replaceChildren(panel('No se pudo cargar',e.message));if(section==='health'&&e.status!==401){const link=el('a','btn','Abrir diagnóstico público de conexión');link.href='/diagnostico.html';link.target='_blank';link.rel='noopener noreferrer';content.append(link);}if(e.status===401)showLogin()}}
 }
 $('loginForm').addEventListener('submit',async e=>{
  e.preventDefault();if(busy||invalidInvite)return;
