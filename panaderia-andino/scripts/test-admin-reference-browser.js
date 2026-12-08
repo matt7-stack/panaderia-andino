@@ -110,6 +110,14 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
      const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,scrollX:window.scrollX,offenders:[...document.querySelectorAll('.nine-workspace *')].filter(n=>!n.closest('.table-responsive,.nine-kanban')&&n.getBoundingClientRect().right>innerWidth+2&&n.getBoundingClientRect().width>0).slice(0,12).map(n=>({id:n.id,tag:n.tagName,className:String(n.className),right:n.getBoundingClientRect().right}))}));
      assert(overflow.width<=width+2,'Horizontal document overflow '+id+' '+width+' '+JSON.stringify(overflow));
+     if(width<=390){
+       const controls=await page.locator('.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
+       assert(controls.length>0&&controls.every(n=>n.height>=44&&n.width>0),'Mobile action target too small '+id+' '+width);
+       if(id==='admin-matt-ai'){
+         const input=await page.locator('#maiInput').boundingBox(),send=await page.locator('#maiSend').boundingBox();
+         assert(input&&send&&input.width>0&&send.width>0&&Math.abs(input.y-send.y)<3&&send.x+send.width<=width+2,'Mobile chat composer misaligned');
+       }
+     }
      const rect=await page.locator('.nine-workspace').boundingBox();
      const hero=await page.locator('.nine-hero').boundingBox();
      const ancestors=await page.evaluate(()=>{const result=[];for(let n=document.querySelector('.nine-workspace');n;n=n.parentElement){const r=n.getBoundingClientRect();result.push({id:n.id,tag:n.tagName,cls:String(n.className),left:r.left,width:r.width,scrollLeft:n.scrollLeft,scrollWidth:n.scrollWidth,clientWidth:n.clientWidth});}return result;});

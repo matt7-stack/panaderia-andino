@@ -806,6 +806,67 @@
  .nine-reference .nine-workspace .form-control,.nine-reference .nine-workspace .form-select{max-width:100%;min-width:0}
  @container(max-width:1080px){.nine-reference .nine-workspace{grid-template-columns:minmax(0,1fr) minmax(180px,.36fr)}.nine-reference .nine-workspace>.nine-rail:first-child{grid-column:1/-1;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child h3{width:100%;margin-bottom:3px!important}.nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action{flex:1 1 110px;margin:0}.nine-reference .nine-hero-checks{font-size:11px}}
  @container(max-width:690px){.nine-reference .nine-workspace{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-workspace>.nine-rail:first-child{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-hero{grid-template-columns:minmax(0,1fr) 100px;min-height:106px;padding:12px 8px 12px 21px;gap:7px}.nine-reference .nine-hero-checks{display:none}.nine-reference .nine-hero-art{height:70px}.nine-reference .nine-glass-front{height:53px}.nine-reference .nine-glass-back{height:42px}.nine-reference .nine-glass i{font-size:27px}.nine-reference .nine-hero-copy p{font-size:11px}.nine-reference .nine-hero-heading strong{font-size:22px}.nine-reference .nine-metrics,.nine-reference .nine-native-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}.nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)}.nine-reference #maiAssistantPanel{min-height:350px}.nine-reference .nine-kanban{grid-template-columns:repeat(5,minmax(135px,1fr))}}
+ /* Mobile-only refinement of the approved administrator screens. */
+ @container(max-width:690px){
+ .nine-reference .nine-hero{grid-template-columns:minmax(0,1fr) 72px;gap:9px;padding:14px 10px 14px 20px;min-height:112px;border-radius:13px}
+ .nine-reference .nine-hero-kicker{font-size:10px;line-height:1.3;letter-spacing:.035em;overflow-wrap:anywhere}
+ .nine-reference .nine-hero-heading{gap:6px;align-items:center}
+ .nine-reference .nine-hero-heading strong{font-size:clamp(19px,5.4vw,25px);overflow-wrap:anywhere}
+ .nine-reference .nine-hero-heading i{font-size:21px;flex:none}
+ .nine-reference .nine-hero-copy{min-width:0}
+ .nine-reference .nine-hero-copy p{font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+ .nine-reference .nine-hero-art{height:64px;min-width:0}
+ .nine-reference .nine-hero-art .nine-glass-front{width:76%;height:46px}
+ .nine-reference .nine-hero-art .nine-glass-back{width:43%;height:36px}
+ .nine-reference .nine-hero-art .nine-glass i{font-size:22px}
+ .nine-reference .nine-metrics,.nine-reference .nine-native-metrics{gap:8px!important}
+ .nine-reference .nine-metric,.nine-reference .nine-native-metrics>.summary-card{padding:9px!important;min-height:84px;box-sizing:border-box}
+ .nine-reference .nine-metric{gap:7px}
+ .nine-reference .nine-metric i{font-size:19px}
+ .nine-reference .nine-metric span,.nine-reference .nine-native-metrics .summary-label{font-size:11px!important;overflow-wrap:anywhere}
+ .nine-reference .nine-metric strong,.nine-reference .nine-native-metrics h2{font-size:19px!important;font-variant-numeric:tabular-nums}
+ .nine-reference .nine-workspace{gap:12px;align-items:start}
+ .nine-reference :is(.nine-rail,.nine-main){gap:12px}
+ .nine-reference .nine-workspace>.nine-rail:first-child{grid-column:1;grid-template-columns:minmax(0,1fr)}
+ .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+ .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child h3{grid-column:1/-1}
+ .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action{min-height:48px;width:100%;padding:7px;font-size:12px;gap:5px}
+ .nine-reference .nine-action span{line-height:1.35}
+ .nine-reference .nine-action i{font-size:15px}
+ .nine-reference .nine-panel,.nine-reference .nine-workspace article.panel{border-radius:13px!important}
+ .nine-reference .nine-workspace article.panel .panel-heading h3{font-size:16px!important;line-height:1.35}
+ .nine-reference .nine-workspace .panel-heading p{font-size:12px!important;line-height:1.45}
+ .nine-reference .nine-workspace .panel-heading{gap:8px;align-items:flex-start}
+ .nine-reference .nine-workspace :is(input.form-control,select.form-select,textarea.form-control){font-size:16px!important;min-height:44px;box-sizing:border-box}
+ .nine-reference .nine-workspace :is(button.btn,a.btn){min-height:44px;white-space:normal;max-width:100%;overflow-wrap:anywhere}
+ .nine-reference .nine-workspace .table-responsive{overscroll-behavior-x:contain;scrollbar-width:thin}
+ .nine-reference .nine-kanban{grid-template-columns:repeat(5,minmax(155px,1fr));scroll-snap-type:x proximity;overscroll-behavior-x:contain}
+ .nine-reference .nine-kanban-col{scroll-snap-align:start}
+ .nine-reference .nine-kanban-card{padding:10px 8px}
+ .nine-reference .nine-plan-card{display:grid;grid-template-columns:30px minmax(0,1fr);gap:5px 9px;min-height:0;padding:12px;align-items:center}
+ .nine-reference .nine-plan-card>i{grid-row:1/3;align-self:start;font-size:24px}
+ .nine-reference .nine-plan-card>strong,.nine-reference .nine-plan-card>b{grid-column:2}
+ .nine-reference .nine-plan-card>b{font-size:19px}
+ .nine-reference .nine-plan-card>small,.nine-reference .nine-plan-card>.nine-plan-select{grid-column:1/-1}
+ .nine-reference .nine-plan-select{min-height:40px;display:grid;place-items:center;font-size:13px}
+ .nine-reference .nine-filterbar{gap:8px}
+ .nine-reference #maiAssistantPanel{min-height:340px}
+ .nine-reference #maiChat{min-height:200px;max-height:50dvh;overscroll-behavior-y:contain}
+ .nine-reference #maiForm{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:stretch}
+ .nine-reference #maiInput{width:100%;min-width:0}
+ .nine-reference #maiSend{min-width:62px;padding-inline:10px}
+ .nine-reference .nine-rail .mai-kpis{gap:7px}
+ .nine-reference .nine-summary-line{gap:8px;line-height:1.4}
+ .nine-reference .support-ticket{padding:10px;overflow-wrap:anywhere}
+ }
+ @container(max-width:340px){
+ .nine-reference .nine-hero{grid-template-columns:minmax(0,1fr) 58px;padding-right:7px}
+ .nine-reference .nine-hero-heading strong{font-size:19px}
+ .nine-reference .nine-hero-heading i{font-size:18px}
+ .nine-reference .nine-metric strong,.nine-reference .nine-native-metrics h2{font-size:17px!important}
+ .nine-reference .nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action{font-size:11px;padding:6px}
+ }
+
  `;
  function init(){
    if(!$('ms-nine-approved-layout')){const s=node('style');s.id='ms-nine-approved-layout';s.textContent=css;document.head.append(s);}
