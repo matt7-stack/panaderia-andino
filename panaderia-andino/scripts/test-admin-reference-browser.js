@@ -53,6 +53,13 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
       window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:id}}));
    },id);
    assert.equal(await page.locator('.nine-hero').count(),1,'Repeated navigation '+id);
+   assert.equal(await page.locator(':scope .nine-duplicate-heading:visible').count(),0,'Duplicate title remains visible '+id);
+   assert.equal(await page.locator('.nine-hero-heading[role="heading"][aria-level="1"]:visible').count(),1,'Retained title is missing '+id);
+   assert(await page.evaluate(()=>[...document.querySelectorAll('.nine-heading-actions button')].every(n=>n.isConnected&&n.getBoundingClientRect().height>0)),'Header actions were hidden '+id);
+   if(id==='reportes-globales'){
+     assert.equal(await page.locator('.nine-heading-actions [data-export-table]:visible').count(),2);
+     assert.equal(await page.locator('#refreshGlobalReports:visible').count(),1);
+   }
    assert.equal(await page.locator('.nine-workspace').count(),1);
    assert(await page.evaluate(()=>window.originals.every(n=>n.isConnected&&document.getElementById(n.id)===n)),'An original control was removed or duplicated '+id);
    if(id==='admin-matt-ai'){
@@ -128,5 +135,28 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    await page.close();
    console.log('PASS administrator reference layout '+id+': owner only, original controls, repeated navigation and four viewport sizes');
   }
+  const headers=await browser.newPage({viewport:{width:390,height:844}});
+  await headers.route('**/*',r=>r.abort());
+  await headers.setContent('<!doctype html><html><body class="platform-admin"><main class="page-content"></main></body></html>');
+  await headers.evaluate(html=>{
+    const source=new DOMParser().parseFromString(html,'text/html');
+    for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
+    for(const id of ['admin-control','admin-licencias','admin-inicio','admin-security-overview','movimientos']){
+      const section=source.getElementById('page-'+id);
+      section.querySelectorAll('script').forEach(n=>n.remove());
+      document.querySelector('main').append(section);
+    }
+  },html);
+  for(const id of ['admin-control','admin-licencias','admin-inicio','admin-security-overview','movimientos']){
+    await headers.evaluate(id=>{document.querySelectorAll('.page-view').forEach(n=>n.classList.toggle('active',n.id==='page-'+id));},id);
+    const selector=id==='admin-control'?'.cc-hero h2':id==='admin-inicio'?'.ms-home-hero h1':'.page-heading h1';
+    assert.equal(await headers.locator('#page-'+id+' '+selector+':visible').count(),1,'Unique page heading missing '+id);
+    if(id==='admin-control'){
+      assert.equal(await headers.locator('#page-admin-control .cc-heading h1').count(),0);
+      assert.equal(await headers.locator('#cc-refresh:visible').count(),1);
+      assert.equal(await headers.locator('#cc-online:visible').count(),1);
+    }
+  }
+  await headers.close();
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});

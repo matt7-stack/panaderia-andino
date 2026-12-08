@@ -683,7 +683,22 @@
    const original=[...page.children].filter(n=>n!==heading);
    // Mark before moving; navigation can emit repeated events.
    page.dataset.nineMounted='1';page.classList.add('nine-reference');
-   heading.after(hero(s));
+   const banner=hero(s);
+   heading.after(banner);
+   // Only suppress a matching, duplicated title; preserve the original action nodes.
+   const oldTitle=heading.querySelector('h1');
+   if(oldTitle&&normalize(oldTitle.textContent)===normalize(s.title)){
+     const copy=oldTitle.parentElement;
+     if(copy!==heading){
+       const actions=[...heading.children].filter(n=>n!==copy);
+       const bar=node('div','nine-heading-actions');
+       for(const item of actions)bar.append(item);
+       if(bar.childElementCount)banner.after(bar);
+       heading.classList.add('nine-duplicate-heading');
+       const title=banner.querySelector('.nine-hero-heading');
+       title.setAttribute('role','heading');title.setAttribute('aria-level','1');
+     }
+   }
    const L=mountGrid(page),quick=panel('Acciones rápidas','bi-lightning-charge');
    for(const a of s.actions)quick.append(action(a));
    L.left.append(quick);
@@ -880,6 +895,12 @@
  html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiInput{width:100%!important;min-width:0!important;min-height:44px!important;box-sizing:border-box!important}
  html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiSend{min-width:62px!important;min-height:44px!important;white-space:nowrap}
  }
+
+ /* Suppress only the upper title when the same title remains in the approved banner. */
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference>.page-heading.nine-duplicate-heading{display:none!important}
+ .nine-reference .nine-heading-actions{display:flex;justify-content:flex-end;align-items:center;gap:7px;flex-wrap:wrap;margin:0 0 10px;min-width:0}
+ .nine-reference .nine-heading-actions>*{max-width:100%;min-width:0}
+ @container(max-width:690px){.nine-reference .nine-heading-actions{justify-content:flex-start}.nine-reference .nine-heading-actions .btn{white-space:normal;max-width:100%}}
 
  `;
  function init(){
