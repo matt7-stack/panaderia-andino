@@ -97,7 +97,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      assert(await page.locator('.nine-filter-empty').isVisible());
    }
    if(id==='admin-cotizador'){
-     await page.evaluate(()=>{const select=document.getElementById('quoteLicensePlan');select.innerHTML='<option value="basic" data-monthly="120000" data-annual-discount="0" data-user-limit="5" data-module-count="3">Básico</option><option value="professional" data-monthly="200000" data-annual-discount="10" data-user-limit="20" data-module-count="5">Profesional</option><option value="enterprise" data-monthly="320000" data-annual-discount="0">Empresa</option>';select.value='basic';document.getElementById('quotePlanPricing').innerHTML='<input data-quote-license="monthly" value="120000"><input data-quote-license="annual" value="0">';select.addEventListener('change',()=>{document.getElementById('quotePlanPricing').querySelector('[data-quote-license="monthly"]').value=select.selectedOptions[0].dataset.monthly;});});
+     await page.evaluate(()=>{const select=document.getElementById('quoteLicensePlan');select.innerHTML='<option value="basic" data-monthly="120000" data-annual-discount="0" data-user-limit="5" data-module-count="3">Básico</option><option value="professional" data-monthly="200000" data-annual-discount="10" data-user-limit="20" data-module-count="5">Profesional</option><option value="enterprise" data-monthly="320000" data-annual-discount="0">Empresa</option>';select.value='basic';document.getElementById('quotePlanPricing').innerHTML='<div class="col-md-6"><input class="form-control" type="number" data-quote-license="monthly" value="120000"></div><div class="col-md-6"><input class="form-control" type="number" data-quote-license="annual" value="0"></div>';select.addEventListener('change',()=>{document.getElementById('quotePlanPricing').querySelector('[data-quote-license="monthly"]').value=select.selectedOptions[0].dataset.monthly;});});
      await page.locator('.nine-plan-card').filter({hasText:'Profesional'}).waitFor();
      const professional=page.locator('.nine-plan-card').filter({hasText:'Profesional'});
      assert.match(await professional.textContent(),/200[.\s,]000/);
@@ -106,6 +106,9 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    }
    for(const width of [320,390,768,1440]){
      await page.setViewportSize({width,height:900});
+     await page.evaluate(()=>{window.scrollTo(0,0);});
+     const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,scrollX:window.scrollX,offenders:[...document.querySelectorAll('.nine-workspace *')].filter(n=>!n.closest('.table-responsive,.nine-kanban')&&n.getBoundingClientRect().right>innerWidth+2&&n.getBoundingClientRect().width>0).slice(0,12).map(n=>({id:n.id,tag:n.tagName,className:String(n.className),right:n.getBoundingClientRect().right}))}));
+     assert(overflow.width<=width+2,'Horizontal document overflow '+id+' '+width+' '+JSON.stringify(overflow));
      const rect=await page.locator('.nine-workspace').boundingBox();
      const hero=await page.locator('.nine-hero').boundingBox();
      assert(rect&&rect.width>0&&rect.x>=-1&&rect.x+rect.width<=width+2,'Workspace outside viewport '+id+' '+width+' '+JSON.stringify(rect));

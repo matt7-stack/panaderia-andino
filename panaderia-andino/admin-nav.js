@@ -726,7 +726,7 @@
  .nine-reference .nine-metric span,.nine-reference .nine-native-metrics .summary-label{color:var(--nine-muted)!important;font-size:11px!important;line-height:1.4;font-weight:700}
  .nine-reference .nine-metric strong,.nine-reference .nine-native-metrics h2{color:var(--nine-text)!important;font-size:clamp(16px,1.6vw,23px)!important;line-height:1.15;overflow-wrap:anywhere}
  .nine-reference .nine-workspace{display:grid;grid-template-columns:minmax(145px,1fr) minmax(0,3.2fr) minmax(190px,1.35fr);align-items:start;gap:10px}
- .nine-reference :is(.nine-rail,.nine-main){display:grid;align-content:start;gap:10px;min-width:0}
+ .nine-reference :is(.nine-rail,.nine-main){display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:10px;min-width:0}
  .nine-reference .nine-rail>* ,.nine-reference .nine-main>*{min-width:0;margin:0!important;max-width:100%}
  .nine-reference .nine-panel{padding:12px;border:1px solid var(--nine-line);border-radius:12px;background:var(--nine-surface);color:var(--nine-text);box-shadow:0 2px 5px #294f6814;overflow:hidden}
  .nine-reference .nine-panel-title{font-size:14px!important;font-weight:800!important;display:flex;align-items:center;gap:7px;line-height:1.35;margin:0 0 10px!important;color:var(--nine-text)!important}
@@ -776,6 +776,10 @@
  .nine-reference .nine-funnel .nine-bar-track{height:9px}
  .nine-reference .nine-annual{font-weight:700;color:var(--nine-text);background:#169ade14;padding:5px 7px;border-radius:6px}
  .nine-reference .nine-plan-detail{font-size:11px;color:var(--nine-muted)}
+ .nine-reference .nine-plan-cards,.nine-reference .nine-plan-card>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ .nine-reference #quotePlanPricing input,.nine-reference #quotePlanPricing select{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+ .nine-reference #quotePlanPricing>[class*="col-"],.nine-reference #quoteModulesList>[class*="col-"],.nine-reference #quoteServicesList>[class*="col-"]{min-width:0;max-width:100%}
+ .nine-reference #quoteLiveSummary strong{min-width:0;overflow-wrap:anywhere;text-align:right}
  .nine-reference .nine-plan-select{margin-top:auto}
  .nine-reference .nine-plan-card{grid-template-rows:auto auto auto auto auto auto 1fr;align-content:stretch}
  @container(max-width:690px){.nine-reference .nine-filterbar{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-action{min-height:44px;font-size:13px}.nine-reference .nine-panel-title{font-size:15px!important}.nine-reference .nine-plan-card{grid-template-rows:none}.nine-reference .nine-kanban-card{min-height:44px;font-size:12px}.nine-reference .nine-summary-line{font-size:12px}}
