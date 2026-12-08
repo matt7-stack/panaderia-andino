@@ -888,7 +888,18 @@
  html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiSend{min-width:62px!important;min-height:44px!important;white-space:nowrap}
  }
 
- /* Final owner-only layout: preserve the unique business heading, remove only replaced headers. */
+ /* Stable plan cards: never distribute individual words across implicit grid columns. */
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-cards{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))!important;gap:10px!important;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card{display:flex!important;flex-direction:column!important;align-items:stretch!important;justify-content:flex-start!important;gap:7px!important;min-width:0!important;width:100%!important;min-height:0!important;padding:13px!important;text-align:left!important;white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card>*{display:block;min-width:0!important;max-width:100%!important;width:auto!important;white-space:normal!important;word-break:normal!important;overflow-wrap:normal!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card>b{font-size:clamp(16px,1.5vw,21px)!important;line-height:1.3}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card>.nine-plan-select{display:block!important;width:100%!important;margin-top:auto!important;text-align:center!important;min-height:44px;padding:10px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-contracts.nine-reference .nine-rail .nine-panel{display:grid!important;grid-template-columns:minmax(0,1fr);gap:7px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-contracts.nine-reference .nine-rail .nine-action{display:grid!important;grid-template-columns:20px minmax(0,1fr) 16px;width:100%!important;text-align:left!important;min-height:45px!important;margin:0!important;align-items:center;gap:8px}
+ @container(max-width:760px){html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)!important}}
+ @media(max-width:767.98px){html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card>b{font-size:20px!important}}
+  /* Final owner-only layout: preserve the unique business heading, remove only replaced headers. */
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading{display:flex!important;position:relative!important;isolation:isolate;align-items:center!important;min-height:102px!important;padding:18px 24px!important;margin:0 0 14px!important;border:0!important;border-radius:13px!important;background:radial-gradient(ellipse at 95% 145%,#00aeb6 0%,transparent 56%),linear-gradient(112deg,#043342,#03505b 75%,#008b8e)!important;color:#fff!important;overflow:hidden}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading:after{content:"";position:absolute;z-index:-1;top:-120%;right:-10%;width:50%;height:260%;border-radius:50%;transform:rotate(-20deg);background:linear-gradient(150deg,#008e9250,#00c7caa0 65%,#06526290);pointer-events:none}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading h1{color:#fff!important;font-size:clamp(24px,2.5vw,32px)!important;line-height:1.2!important}
