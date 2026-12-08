@@ -55,6 +55,32 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    assert.equal(await page.locator('.nine-hero').count(),1,'Repeated navigation '+id);
    assert.equal(await page.locator('.nine-workspace').count(),1);
    assert(await page.evaluate(()=>window.originals.every(n=>n.isConnected&&document.getElementById(n.id)===n)),'An original control was removed or duplicated '+id);
+   if(id==='admin-equipo'){
+     const native=html.match(/<script id="ms-platform-team-native">([\s\S]*?)<\/script>/)[1];
+     await page.evaluate(()=>{
+       const member={id:'qa-member',name:'Integrante QA',email:'qa@example.invalid',role:'administrator',active:true,passwordReady:true,permissions:{businesses:'read'}};
+       window.fetch=async()=>({ok:true,json:async()=>({members:[member],requests:[],history:[]})});
+       window.PanaderiaAuth.api=async(_path,options)=>{
+         const {command}=JSON.parse(options.body);
+         return command==='team'?{members:[{...member,open_tasks:1}],tasks:[{id:'qa-task',title:'Tarea QA',status:'open',revision:1}]}:{businesses:[]};
+       };
+     });
+     await page.addScriptTag({content:native});
+     await page.locator('#msTeamNative .tw-tabs').waitFor();
+     assert.equal(await page.locator('#msTeamNative .tw-stat').count(),4);
+     assert.equal(await page.locator('#msTeamNative .tw-tabs button').count(),5);
+     assert.equal(await page.locator('#msTeamNative .ms-member-card').count(),1);
+     await page.locator('#msTeam-memberSearch').fill('No existe');
+     assert.equal(await page.locator('#msTeamNative .ms-member-card').count(),0);
+     await page.locator('#msTeam-memberSearch').fill('');
+     assert.equal(await page.locator('#msTeamNative .ms-member-card').count(),1);
+     await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Tareas'}).click();
+     assert.match(await page.locator('#msTeamNative .tw-left').textContent(),/Tarea QA/);
+     await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Integrantes'}).click();
+     await page.locator('#msTeamNative .tw-create summary').click();
+     assert.equal(await page.locator('#msTeamNative .tw-create .ms-module-view-card').count(),17);
+     await page.locator('#msTeamNative .tw-create summary').click();
+   }
    if(id==='admin-matt-ai'){
      assert(await page.evaluate(()=>{
        const assistant=document.getElementById('maiAssistantPanel'),home=window.assistantHome;
@@ -111,7 +137,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      const overflow=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,scrollX:window.scrollX,offenders:[...document.querySelectorAll('.nine-workspace *')].filter(n=>!n.closest('.table-responsive,.nine-kanban')&&n.getBoundingClientRect().right>innerWidth+2&&n.getBoundingClientRect().width>0).slice(0,12).map(n=>({id:n.id,tag:n.tagName,className:String(n.className),right:n.getBoundingClientRect().right}))}));
      assert(overflow.width<=width+2,'Horizontal document overflow '+id+' '+width+' '+JSON.stringify(overflow));
      if(width<=390){
-       const controls=await page.locator('.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
+       const controls=await page.locator(id==='admin-equipo'?'#msTeamNative .tw-tabs button':'.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
        assert(controls.length>0&&controls.every(n=>n.height>=44&&n.width>0),'Mobile action target too small '+id+' '+width+' '+JSON.stringify(controls));
        if(id==='admin-matt-ai'){
          const input=await page.locator('#maiInput').boundingBox(),send=await page.locator('#maiSend').boundingBox();
