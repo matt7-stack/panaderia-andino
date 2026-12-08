@@ -4,6 +4,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const businessBackup = require('../lib/business-backup');
+const { singleFlightTtl } = require('../lib/single-flight-ttl');
 const userAccessLinks = require('../lib/user-access-links');
 const businessExpenses = require('../lib/business-expenses');
 const requestContext = new AsyncLocalStorage();
@@ -123,7 +124,7 @@ function body(req) {
   return {};
 }
 
-async function getVercelDeploymentHealth() {
+async function fetchVercelDeploymentHealth() {
   const token=String(process.env.VERCEL_API_TOKEN||'').trim();
   const projectId=String(process.env.VERCEL_PROJECT_ID||process.env.VERCEL_PROJECT_NAME||'').trim();
   const teamId=String(process.env.VERCEL_TEAM_ID||'').trim();
@@ -164,6 +165,12 @@ async function getVercelDeploymentHealth() {
     return {status:'unknown',configured:true,reason:error.name==='TimeoutError'?'timeout':'provider_unavailable',latest:null};
   }
 }
+
+// Only provider deployment metadata is cached; authentication, permissions,
+// business data and current deployment history remain uncached.
+const getVercelDeploymentHealth = singleFlightTtl(fetchVercelDeploymentHealth, {
+  ttlMs: 15000, cacheable: value => value?.status === 'operational'
+});
 
 /* Real deployment history is independent of the commercial HTML package registry.
  * Never infer that the latest READY build is the one serving the production domain. */
@@ -744,7 +751,7 @@ module.exports = async function handler(req, res) {
           return send(res,200,{freeEnabled:rows[0]?.enabled===true});
         }
         if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
-        const [counts,activity,topics,budget]=await Promise.all([
+        const [counts,activity,topics,budget]=await sql.transaction([
           sql`SELECT COUNT(*) FILTER(WHERE action='assistant.question' AND business_id IS NULL)::int AS admin_questions,COUNT(*) FILTER(WHERE action='assistant.question' AND business_id IS NOT NULL)::int AS client_questions,COUNT(*) FILTER(WHERE action='assistant.question' AND created_at>=date_trunc('day',NOW() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion')::int AS today,COUNT(*) FILTER(WHERE action='assistant.operation_requested')::int AS operations,COUNT(DISTINCT business_id) FILTER(WHERE action='assistant.question')::int AS businesses,COUNT(*) FILTER(WHERE action='assistant.free_reserved')::int AS free_attempts,COUNT(*) FILTER(WHERE action='assistant.free_completed')::int AS free_completed,COALESCE(SUM(CASE WHEN action='assistant.free_completed' THEN (details->>'estimatedUsd')::numeric ELSE 0 END),0) AS estimated_usd,COALESCE(SUM(CASE WHEN action='assistant.free_completed' THEN (details->>'inputTokens')::bigint ELSE 0 END),0) AS input_tokens,COALESCE(SUM(CASE WHEN action='assistant.free_completed' THEN (details->>'outputTokens')::bigint ELSE 0 END),0) AS output_tokens FROM app_audit_logs WHERE action IN ('assistant.question','assistant.operation_requested','assistant.free_reserved','assistant.free_completed') AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'`,
           sql`SELECT l.action,l.details->>'topic' AS topic,l.created_at,CASE WHEN l.business_id IS NULL THEN 'Administración' ELSE COALESCE(b.name,'Negocio') END AS scope FROM app_audit_logs l LEFT JOIN businesses b ON b.id=l.business_id WHERE l.action IN ('assistant.question','assistant.operation_requested','assistant.free_reserved') AND l.created_at>=NOW()-INTERVAL '30 days' ORDER BY l.created_at DESC,l.id DESC LIMIT 100`,
           sql`SELECT details->>'topic' AS topic,COUNT(*)::int AS count FROM app_audit_logs WHERE action='assistant.question' AND created_at>=date_trunc('month',NOW() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' GROUP BY details->>'topic' ORDER BY count DESC LIMIT 20`,
