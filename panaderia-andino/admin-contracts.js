@@ -22,7 +22,10 @@ const user=()=>window.PanaderiaAuth?.user;
 const isAdmin=()=>user()?.isPlatformAdmin===true;
 const onPage=()=>root.classList.contains('active');
 const api=(path,options)=>{if(!isAdmin())throw new Error('Acceso exclusivo del administrador principal.');return window.PanaderiaAuth.api('/api/admin/contracts'+path,options);};
-let current=null,draftId=null,dirty=false,busy=false,listSeq=0,openSeq=0,ownerId=null;
+let current=null,draftId=null,dirty=false,busy=false,listSeq=0,openSeq=0,ownerId=null,loadedCategory='',templateSnapshot=null;
+const templateFields=['title','scope','payments','duration','clauses'];
+const captureTemplate=()=>Object.fromEntries(templateFields.map(k=>[k,f(k).value]));
+function trackTemplate(){loadedCategory=f('category').value;templateSnapshot=captureTemplate();}
 function message(text,error=false){status.textContent=text;status.dataset.error=String(error);}
 function controls(){
  const draft=!current||current.status==='draft',editable=isAdmin()&&draft&&!busy;
@@ -45,7 +48,7 @@ function blank(){
 }
 function applyTemplate(mark=true){
  const type=types[f('category').value]||types.custom;
- f('title').value=type.title;f('scope').value=type.scope;f('payments').value='';f('duration').value=type.duration;f('clauses').value=type.clauses;
+ f('title').value=type.title;f('scope').value=type.scope;f('payments').value='';f('duration').value=type.duration;f('clauses').value=type.clauses;trackTemplate();
  if(mark){dirty=true;message('Modelo cargado. Completá los importes, condiciones y datos antes de guardar.');controls();}
 }
 function read(){const document={};for(const key of docFields)document[key]=f(key).value;return {id:draftId,category:f('category').value,title:f('title').value,document,revision:current?.revision};}
@@ -53,7 +56,7 @@ function display(item){
  if(!item||!item.document)throw Error('El servidor no devolvió el documento.');
  current=item;draftId=item.id;f('category').value=item.category;f('title').value=item.title;
  for(const key of docFields)f(key).value=String(item.document[key]??'');
- dirty=false;controls();
+ trackTemplate();dirty=false;controls();
 }
 function discard(){return !dirty||window.confirm('Hay cambios sin guardar. ¿Querés descartarlos?');}
 function recordNode(item){
@@ -111,8 +114,15 @@ function print(item){
  block('Objeto y alcance',data.scope);block('Condiciones económicas',data.payments);block('Vigencia y finalización',data.duration);block('Cláusulas',data.clauses);
  const signatures=make('div',null,'signatures');for(const person of [['Firma del proveedor',data.providerName],['Firma del cliente',data.clientName]]){const node=make('div',null,'signature');node.append(make('strong',person[0]),make('p',person[1]),make('p','Aclaración / fecha: __________________'));signatures.append(node);}main.append(signatures);d.body.append(toolbar,main);
 }
-form.addEventListener('input',()=>{if(!busy&&(!current||current.status==='draft')){dirty=true;controls();}});
-form.addEventListener('change',()=>{if(!busy&&(!current||current.status==='draft')){dirty=true;controls();}});
+form.addEventListener('input',event=>{if(event.target===f('category'))return;if(!busy&&(!current||current.status==='draft')){dirty=true;controls();}});
+f('category').addEventListener('change',()=>{
+ if(!isAdmin()||busy||(current&&current.status!=='draft')){f('category').value=loadedCategory;return;}
+ if(f('category').value===loadedCategory)return;
+ const hasEdits=!!current||!templateSnapshot||templateFields.some(k=>f(k).value!==templateSnapshot[k]);
+ if(hasEdits&&!window.confirm('¿Cambiar el tipo de contrato? Se sustituirán el título, alcance, condiciones económicas, vigencia y cláusulas. Se conservarán los datos de las partes.')){f('category').value=loadedCategory;return;}
+ applyTemplate();
+});
+form.addEventListener('change',event=>{if(event.target===f('category'))return;if(!busy&&(!current||current.status==='draft')){dirty=true;controls();}});
 form.addEventListener('submit',event=>{event.preventDefault();if(!isAdmin()||busy||(current&&current.status!=='draft'))return;write(current?'PATCH':'POST',read(),'Borrador guardado en el servidor.');});
 el('contractTemplate').addEventListener('click',()=>{if(!isAdmin()||busy||(current&&current.status!=='draft'))return;if(window.confirm('¿Cargar el modelo y sustituir el título, alcance, importes, vigencia y cláusulas actuales?'))applyTemplate();});
 el('contractNew').addEventListener('click',()=>{if(isAdmin()&&!busy&&discard())blank();});
@@ -130,7 +140,7 @@ el('contractSign').addEventListener('click',()=>{
 });
 el('contractArchive').addEventListener('click',()=>{if(current?.status==='draft'&&!dirty&&!busy&&isAdmin()&&window.confirm('¿Archivar el borrador? Seguirá disponible para consultar y duplicar.'))write('PATCH',{id:current.id,revision:current.revision,action:'archive',confirmArchive:true},'Borrador archivado.');});
 function sync(){
- if(!isAdmin()){ownerId=null;current=null;draftId=null;dirty=false;busy=false;++listSeq;++openSeq;form.reset();for(const k of docFields)f(k).value='';f('title').value='';list.replaceChildren();message('');controls();return;}
+ if(!isAdmin()){ownerId=null;current=null;draftId=null;dirty=false;busy=false;loadedCategory='';templateSnapshot=null;++listSeq;++openSeq;form.reset();for(const k of docFields)f(k).value='';f('title').value='';list.replaceChildren();message('');controls();return;}
  if(ownerId!==user().id||!draftId){ownerId=user().id;blank();}
  if(onPage())load();
 }
