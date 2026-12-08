@@ -352,7 +352,7 @@
  'use strict';
  const $=id=>document.getElementById(id);
  const owner=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true &&
-   document.body.classList.contains('platform-admin') &&
+   document.body?.classList?.contains('platform-admin') === true &&
    !document.body.classList.contains('admin-support-mode');
  const specs={
   'admin-matt-ai':{
@@ -730,7 +730,7 @@
    if(!$('ms-nine-approved-layout')){const s=node('style');s.id='ms-nine-approved-layout';s.textContent=css;document.head.append(s);}
    function sync(ev){
     if(!owner())return;
-    const id=ev?.detail?.page||location.hash.slice(1);
+    const id=ev?.detail?.page||window.location?.hash?.slice(1);
     if(specs[id])mount(id);
     const active=document.querySelector('.page-view.active[data-page]');
     if(active&&specs[active.dataset.page])mount(active.dataset.page);
@@ -738,7 +738,7 @@
    window.addEventListener('panaderia:authenticated',sync);
    window.addEventListener('panaderia:pagenavigate',sync);
    window.addEventListener('hashchange',sync);
-   Promise.resolve(window.PanaderiaAuthReady).then(()=>sync(),()=>{});
+   Promise.resolve(window.PanaderiaAuthReady).then(()=>sync()).catch(()=>{});
    sync();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
