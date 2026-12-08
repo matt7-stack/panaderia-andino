@@ -12,7 +12,7 @@
     { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], direct: true },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
-    { title: 'Precios', icon: 'bi-tags', pages: ['admin-precios'], open: false },
+    { title: 'Catálogo de precios', icon: 'bi-tags', pages: ['admin-precios'], direct: true },
     { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
     { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
     { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['admin-control'], direct: true },
@@ -83,7 +83,7 @@
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
-    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
+    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Catálogo de precios','Operaciones','MATT AI','Control y seguridad','Soporte y comunicación']);
     for (const group of groupNodes) {
       const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
@@ -673,7 +673,8 @@
      const b=node('button','nine-plan-card');b.type='button';b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',clean(row.querySelector('td'))),node('b','',money(Number(input.value)||0)+' / mes'),node('small','',clean(annual)+' / año'),node('span','nine-plan-select','Editar plan'));b.addEventListener('click',()=>reveal(input));cards.append(b);
     }
    };
-   watch([plans],render);plans?.addEventListener('input',render);
+   const labelRows=()=>{for(const body of [plans,modules,other].filter(Boolean)){const headers=[...body.closest('table').querySelectorAll('thead th')].map(th=>th.textContent.trim());for(const row of body.rows){if(row.cells.length!==headers.length)continue;[...row.cells].forEach((cell,i)=>{cell.dataset.priceLabel=headers[i];});}}};
+   watch([plans,modules,other],labelRows);watch([plans],render);plans?.addEventListener('input',render);
    move(L.main,status,cards,form);move(L.right,history);
    move(L.left,sectionSummary('Condiciones comerciales',[['Moneda','Guaraníes'],['Configuración','Opcional'],['Anualidad','Según descuento configurado']]));
  }
@@ -685,7 +686,11 @@
    const original=[...page.children].filter(n=>n!==heading);
    // Mark before moving; navigation can emit repeated events.
    page.dataset.nineMounted='1';page.classList.add('nine-reference');
-   heading.after(hero(s));
+   const banner=hero(s);heading.after(banner);
+   const actionsBar=node('div','nine-heading-actions');
+   for(const n of [...heading.children]){if(n.matches('button,a,input,select,form')||(!n.querySelector('h1')&&n.querySelector('button,a,input,select,form')))actionsBar.append(n);}
+   if(actionsBar.childElementCount)banner.after(actionsBar);
+   heading.style.setProperty('display','none','important');heading.setAttribute('aria-hidden','true');
    const L=mountGrid(page),quick=panel('Acciones rápidas','bi-lightning-charge');
    for(const a of s.actions)quick.append(action(a));
    L.left.append(quick);
@@ -883,6 +888,72 @@
  html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference #maiSend{min-width:62px!important;min-height:44px!important;white-space:nowrap}
  }
 
+ /* Final owner-only layout: preserve the unique business heading, remove only replaced headers. */
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading{display:flex!important;position:relative!important;isolation:isolate;align-items:center!important;min-height:102px!important;padding:18px 24px!important;margin:0 0 14px!important;border:0!important;border-radius:13px!important;background:radial-gradient(ellipse at 95% 145%,#00aeb6 0%,transparent 56%),linear-gradient(112deg,#043342,#03505b 75%,#008b8e)!important;color:#fff!important;overflow:hidden}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading:after{content:"";position:absolute;z-index:-1;top:-120%;right:-10%;width:50%;height:260%;border-radius:50%;transform:rotate(-20deg);background:linear-gradient(150deg,#008e9250,#00c7caa0 65%,#06526290);pointer-events:none}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading h1{color:#fff!important;font-size:clamp(24px,2.5vw,32px)!important;line-height:1.2!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading :is(.eyebrow,.page-subtitle){color:#e4f7fa!important;margin:4px 0!important;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading .heading-page-icon{color:#57e4df!important}
+ .nine-heading-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 0 12px;min-width:0}
+ .nine-heading-actions>*{min-width:0;max-width:100%}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference>.nine-workspace{display:block!important;min-width:0;width:100%}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference .nine-workspace>.nine-rail{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference .nine-main{display:block!important;min-width:0;width:100%}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference>.nine-hero{display:flex!important;align-items:center;min-height:100px;padding:18px 24px!important;background:radial-gradient(ellipse at 89% 140%,#00bfc4 0%,transparent 57%),linear-gradient(110deg,#043342,#003e4b 66%,#00898c)!important;border:0;overflow:hidden}
+ #page-admin-equipo.nine-reference .nine-hero:after{content:"";position:absolute;z-index:-1;right:-10%;top:-108%;width:49%;height:250%;border-radius:50%;transform:rotate(-19deg);background:linear-gradient(150deg,#008e9250,#00c7caa0 65%,#06526290);pointer-events:none}
+ #page-admin-equipo.nine-reference .nine-hero-copy{display:grid;grid-template-columns:minmax(0,1fr);width:100%;min-width:0}
+ #page-admin-equipo.nine-reference .nine-hero-heading{margin:0;gap:12px}
+ #page-admin-equipo.nine-reference .nine-hero-copy p{font-size:13px;line-height:1.4}
+ #page-admin-equipo.nine-reference .nine-hero-heading i{padding:10px;font-size:27px}
+ #page-admin-equipo.nine-reference #msTeamNative,#page-admin-equipo.nine-reference #msTeam-content,#page-admin-equipo.nine-reference .tw-left,#page-admin-equipo.nine-reference .tw-main,#page-admin-equipo.nine-reference .tw-bottom{min-width:0;max-width:100%;width:100%;box-sizing:border-box}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-main{grid-template-columns:minmax(0,2.8fr) minmax(240px,1fr)!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-table-head,#page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:minmax(0,1.35fr) minmax(0,1.5fr) minmax(0,1.1fr) minmax(0,.8fr) minmax(0,.5fr) minmax(0,.85fr) minmax(0,1fr)!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-table-head>*,#page-admin-equipo.nine-reference #msTeamNative .ms-member-card>*{min-width:0;max-width:100%;overflow-wrap:anywhere}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-stat>div{min-width:0}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-stat small{white-space:normal;line-height:1.25}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));overflow:visible}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs button{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.25;padding:8px 4px}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-create>h2{margin:-14px -14px 12px!important;padding:12px 14px!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-create form>*{min-width:0;max-width:100%}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-protection{margin:0!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-stat i{flex:none}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-precios.nine-reference .nine-workspace{grid-template-columns:minmax(0,1fr)!important;gap:12px;width:100%;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-precios.nine-reference .nine-workspace>.nine-rail{grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr))!important;grid-column:1/-1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-precios.nine-reference #priceCatalogForm{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px;width:100%;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-precios.nine-reference #priceCatalogForm>.panel{min-width:0;max-width:100%;grid-column:1/-1;margin:0!important}
+ #page-admin-precios.nine-reference #priceCatalogForm .table-responsive{width:100%;max-width:100%;overflow-x:auto;min-width:0}
+ #page-admin-precios.nine-reference #priceCatalogForm table{width:100%;min-width:0}
+ #page-admin-precios.nine-reference #priceCatalogForm td{vertical-align:middle;overflow-wrap:anywhere}
+ #page-admin-precios.nine-reference #priceCatalogForm :is(input,select){width:100%;box-sizing:border-box;max-width:100%}
+ @container(max-width:1040px){#page-admin-equipo.nine-reference #msTeamNative .tw-main{grid-template-columns:minmax(0,1fr)!important}}
+ @container(max-width:760px){
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs button:last-child{grid-column:1/-1}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs button{min-height:44px}
+ #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-table-head{display:none!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-create>h2{margin:-11px -11px 12px!important}
+ #page-admin-equipo.nine-reference #msTeamNative .ms-team-filters{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #page-admin-equipo.nine-reference #msTeamNative .ms-team-filters>input,#page-admin-equipo.nine-reference #msTeamNative .ms-team-filters>button{grid-column:1/-1}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-stat i{font-size:20px;padding:6px}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-stat{min-height:80px}
+ #page-admin-precios.nine-reference #priceCatalogForm table:has(td[data-price-label]){display:block!important}
+ #page-admin-precios.nine-reference #priceCatalogForm table:has(td[data-price-label]) thead{display:none!important}
+ #page-admin-precios.nine-reference #priceCatalogForm table:has(td[data-price-label]) tbody{display:grid!important;grid-template-columns:minmax(0,1fr);gap:10px;width:100%}
+ #page-admin-precios.nine-reference #priceCatalogForm table:has(td[data-price-label]) tr{display:grid!important;grid-template-columns:minmax(0,1fr);gap:5px;border:1px solid var(--nine-line);border-radius:9px;padding:8px;min-width:0}
+ #page-admin-precios.nine-reference #priceCatalogForm table:has(td[data-price-label]) td{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;align-items:center;width:100%;min-width:0;box-sizing:border-box;padding:6px!important;white-space:normal!important}
+ #page-admin-precios.nine-reference #priceCatalogForm td[data-price-label]:before{content:attr(data-price-label);font-size:12px;font-weight:700;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-precios.nine-reference #priceCatalogForm table :is(input,select){min-width:0!important;min-height:44px;font-size:16px!important}
+ }
+ @media(max-width:767px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading{padding:14px!important;min-height:90px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference>.nine-hero{padding:14px!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-main,#page-admin-equipo.nine-reference #msTeamNative .tw-bottom{grid-template-columns:minmax(0,1fr)!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-tabs button:last-child{grid-column:1/-1}
+ #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ #page-admin-equipo.nine-reference #msTeamNative .tw-table-head{display:none!important}
+ }
  `;
  function init(){
    if(!$('ms-nine-approved-layout')){const s=node('style');s.id='ms-nine-approved-layout';s.textContent=css;document.head.append(s);}
