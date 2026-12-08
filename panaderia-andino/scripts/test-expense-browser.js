@@ -126,7 +126,7 @@ async function main(){
           await visual.setViewportSize({width,height:900});
           const pairs=await visual.evaluate(()=>{
             const button=document.getElementById('qaSave'),card=document.querySelector('.summary-card'),field=document.getElementById('qaName'),status=[...document.querySelectorAll('#qaStatuses .status-pill')];
-            const pair=e=>{const s=getComputedStyle(e);return {element:e.id||e.className,fg:s.color,bg:s.backgroundColor,font:parseFloat(s.fontSize)};};
+            const pair=e=>{const s=getComputedStyle(e);return {element:e.id||e.className,fg:s.color,bgs:window.qaResolveBackgrounds(e),font:parseFloat(s.fontSize)};};
             const heading={element:'summary heading',fg:getComputedStyle(card.querySelector('h2')).color,bgs:window.qaResolveBackgrounds(card)};
             return {button:pair(button),heading,status:status.map(pair),field:{border:getComputedStyle(field).borderTopColor,bg:getComputedStyle(field).backgroundColor}};
           });
