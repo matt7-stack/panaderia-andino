@@ -492,10 +492,24 @@
  const src=id=>()=>clean($(id));
  function ai(page,L){
    const ctrl=containerOf('maiToday'),budget=containerOf('maiCost'),recommend=$('readinessAiPanel'),chat=$('maiAssistantPanel'),topics=containerOf('maiTopics'),history=containerOf('maiActivity');
-   const oldCols=page.querySelector(':scope > .mai-columns');
-   metricBox(page,[['Consultas de hoy','bi-chat-dots',src('maiToday')],['Consultas del administrador','bi-person',src('maiAdmin')],['Consultas de clientes','bi-people',src('maiClients')],['Operaciones solicitadas','bi-lightning',src('maiOps')],['Consumo estimado','bi-layers',src('maiCost')]],['maiToday','maiAdmin','maiClients','maiOps','maiCost'].map($));
-   // Keep the original assistant wrapper and its account-dialog restore anchor alive.
-   move(L.left,recommend);move(L.main,oldCols||chat,history);move(L.right,ctrl,budget,topics);
+   const oldCols=page.querySelector(':scope > .mai-columns'),kpis=ctrl?.querySelector('.mai-kpis');
+   // Reuse the live indicators rather than duplicating their values in another grid.
+   if(kpis){
+    kpis.classList.add('mai-top-metrics');
+    const icons=['bi-chat-dots','bi-person-check','bi-people','bi-lightning-charge'];
+    for(const [i,kpi] of [...kpis.children].entries()){
+     const ico=icon(icons[i]||'bi-bar-chart');ico.setAttribute('aria-hidden','true');
+     const content=node('div','mai-kpi-copy');while(kpi.firstChild)content.append(kpi.firstChild);
+     kpi.append(ico,content);
+    }
+    page.querySelector('.nine-hero').after(kpis);
+    kpis.classList.add('nine-native-metrics');
+   }
+   L.grid.classList.add('mai-refined-workspace');
+   L.left.classList.add('mai-quick-rail');L.main.classList.add('mai-chat-column');L.right.classList.add('mai-control-column');
+   ctrl?.classList.add('mai-control-card');budget?.classList.add('mai-budget-card');topics?.classList.add('mai-topics-card');history?.classList.add('mai-history-card');
+   // Preserve the original assistant wrapper, including its account dialog restore anchor.
+   move(L.main,oldCols||chat,recommend);move(L.right,ctrl,budget,topics);move(L.grid,history);
  }
  function stats(page,L,original){
    const summary=page.querySelector(':scope > .summary-grid'),reports=containerOf('globalReportsTable'),clients=containerOf('globalClientsTable');
@@ -899,6 +913,56 @@
  @container(max-width:760px){html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)!important}}
  @media(max-width:767.98px){html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)!important}
  html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card>b{font-size:20px!important}}
+  /* MATT AI: one live summary and a balanced chat-first layout. */
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero{min-height:100px!important;border-radius:14px!important;padding:16px 20px!important;background:radial-gradient(ellipse at 92% 130%,#00b8bc 0%,transparent 56%),linear-gradient(112deg,#053543,#035563 76%,#00878e)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin:0 0 12px!important;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div{display:grid!important;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-height:76px;padding:12px!important;border:1px solid var(--nine-line)!important;border-radius:12px!important;background:var(--nine-surface)!important;min-width:0;box-sizing:border-box}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div>i{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#d9f3f5;color:#087e86;font-size:20px;flex:none}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div:nth-child(2)>i{background:#e6edff;color:#345bb1}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div:nth-child(3)>i{background:#d9f4e7;color:#087e50}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div:nth-child(4)>i{background:#eee3fb;color:#7941b4}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-kpi-copy{display:grid;gap:4px;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-kpi-copy small{font-size:11px!important;line-height:1.35!important;font-weight:650;overflow-wrap:normal!important;color:var(--nine-muted)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-kpi-copy strong{font-size:23px!important;line-height:1.15!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace{display:grid!important;grid-template-columns:minmax(0,1.55fr) minmax(270px,1fr)!important;gap:14px!important;align-items:start;min-width:0;width:100%}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-quick-rail{grid-column:1/-1!important;min-width:0;grid-template-columns:minmax(0,1fr)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-quick-rail>.nine-panel:first-child{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr))!important;gap:7px!important;padding:11px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-quick-rail>.nine-panel:first-child>h3{grid-column:1/-1!important;font-size:14px!important;margin:0 0 2px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-quick-rail .nine-action{display:flex!important;align-items:center;min-height:46px!important;width:100%!important;min-width:0!important;box-sizing:border-box;font-size:12px!important;margin:0!important;gap:6px;padding:8px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-quick-rail .nine-action span{overflow-wrap:normal!important;word-break:normal!important;white-space:normal}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai :is(.mai-chat-column,.mai-control-column){grid-column:auto!important;gap:14px!important;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-history-card{grid-column:1/-1!important;min-width:0;margin:0!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace article.panel{margin:0!important;padding:15px!important;border:1px solid var(--nine-line)!important;border-radius:13px!important;box-shadow:0 2px 6px #183b5010!important;min-width:0;box-sizing:border-box}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace article.panel h3{font-size:16px!important;font-weight:750!important;line-height:1.35}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace .panel-heading{display:flex!important;justify-content:space-between;align-items:flex-start;gap:8px;flex-wrap:wrap;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace .panel-heading>div{flex:1 1 150px;min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-budget-card .mai-kpis{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-budget-card .mai-kpis>div{min-width:0;min-height:92px;display:grid;align-content:start;gap:5px;padding:10px!important;border-radius:10px;background:var(--nine-surface)!important;border:1px solid var(--nine-line)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-budget-card .mai-kpis small{font-size:11px!important;line-height:1.35;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-budget-card .mai-kpis strong{font-size:15px!important;line-height:1.3;overflow-wrap:anywhere;word-break:normal}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-budget-card>.d-flex{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:8px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiAssistantPanel{display:flex!important;flex-direction:column;min-height:460px!important;border-color:var(--nine-line)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiChat{flex:1;min-height:260px;max-height:52dvh;overflow-y:auto;overflow-x:hidden;border-radius:12px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiForm{grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;width:100%;margin-top:auto}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiSend{padding-inline:16px!important;min-height:46px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiInput{min-height:46px!important;font-size:16px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiActions{min-width:0;max-width:100%;gap:6px!important}
+ @container(max-width:760px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ }
+ @media(max-width:767.98px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero{min-height:84px!important;padding:12px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div{grid-template-columns:28px minmax(0,1fr);padding:8px!important;min-height:70px;gap:7px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div>i{width:28px;height:28px;font-size:16px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-kpi-copy strong{font-size:20px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace{grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-quick-rail>.nine-panel:first-child{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-refined-workspace article.panel{padding:12px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiAssistantPanel{min-height:340px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai #maiChat{min-height:180px;max-height:40dvh}
+ }
   /* Final owner-only layout: preserve the unique business heading, remove only replaced headers. */
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading{display:flex!important;position:relative!important;isolation:isolate;align-items:center!important;min-height:102px!important;padding:18px 24px!important;margin:0 0 14px!important;border:0!important;border-radius:13px!important;background:radial-gradient(ellipse at 95% 145%,#00aeb6 0%,transparent 56%),linear-gradient(112deg,#043342,#03505b 75%,#008b8e)!important;color:#fff!important;overflow:hidden}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-panaderias>.page-heading:after{content:"";position:absolute;z-index:-1;top:-120%;right:-10%;width:50%;height:260%;border-radius:50%;transform:rotate(-20deg);background:linear-gradient(150deg,#008e9250,#00c7caa0 65%,#06526290);pointer-events:none}
