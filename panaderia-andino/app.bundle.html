@@ -9345,6 +9345,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
      const data=await api('/api/admin/price-catalog');commercialQuoteCatalog={plans:data.plans||[],modules:data.modules||[]};
      if(!commercialQuoteCatalog.plans.length)throw new Error('No hay planes comerciales configurados.');
      planSelect.innerHTML=commercialQuoteCatalog.plans.map(p=>'<option value="'+quoteEsc(p.plan_key)+'">'+quoteEsc(p.display_name||p.plan_key)+'</option>').join('');
+     for(const option of planSelect.options){const plan=commercialQuoteCatalog.plans.find(p=>p.plan_key===option.value);if(!plan)continue;if(plan.monthly_amount!=null)option.dataset.monthly=String(plan.monthly_amount);if(plan.annual_discount_percent!=null)option.dataset.annualDiscount=String(plan.annual_discount_percent);if(plan.user_limit!=null)option.dataset.userLimit=String(plan.user_limit);if(Array.isArray(plan.modules))option.dataset.moduleCount=String(plan.modules.length);}
      if(commercialQuoteCatalog.plans.some(p=>p.plan_key==='professional'))planSelect.value='professional';
      renderServices();renderModules();
      planSelect.onchange=()=>{renderModules();};

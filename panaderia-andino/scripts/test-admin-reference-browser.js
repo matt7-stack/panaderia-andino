@@ -71,6 +71,39 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      await page.locator('.nine-kanban-card').waitFor();
      assert.match(await page.locator('.nine-kanban-card').textContent(),/Prospecto QA/);
    }
+   if(id==='admin-commercial'){
+     await page.locator('.nine-search').fill('No existe');
+     assert.equal(await page.locator('.nine-kanban-card').count(),0);
+     assert.match(await page.locator('.nine-filter-status').textContent(),/0 de 1/);
+     await page.locator('.nine-search').fill('prospecto qa');
+     assert.equal(await page.locator('.nine-kanban-card').count(),1);
+     await page.locator('.nine-filter').selectOption('lost');
+     assert.equal(await page.locator('.nine-kanban-card').count(),0);
+     await page.locator('.nine-filter').selectOption('');
+     assert.equal(await page.locator('.nine-kanban-card').count(),1);
+   }
+   if(id==='admin-support'){
+     await page.evaluate(()=>{document.getElementById('adminSupportTickets').innerHTML='<div class="support-ticket" data-ticket="qa-open"><strong>Consulta QA</strong><span class="badge">open</span><textarea class="ticket-reply"></textarea></div><div class="support-ticket" data-ticket="qa-closed"><strong>Otra consulta</strong><span class="badge">closed</span></div>';});
+     await page.locator('.nine-filter-status').filter({hasText:'2 de 2'}).waitFor();
+     await page.locator('.nine-filter').selectOption('open');
+     assert.equal(await page.locator('.support-ticket:visible').count(),1);
+     await page.locator('.ticket-reply').fill('Borrador de prueba');
+     await page.locator('.nine-filter').selectOption('closed');
+     assert.equal(await page.locator('.support-ticket:visible').count(),1);
+     await page.locator('.nine-filter').selectOption('open');
+     assert.equal(await page.locator('.ticket-reply').inputValue(),'Borrador de prueba');
+     await page.locator('.nine-search').fill('No existe');
+     assert.equal(await page.locator('.support-ticket:visible').count(),0);
+     assert(await page.locator('.nine-filter-empty').isVisible());
+   }
+   if(id==='admin-cotizador'){
+     await page.evaluate(()=>{const select=document.getElementById('quoteLicensePlan');select.innerHTML='<option value="basic" data-monthly="120000" data-annual-discount="0" data-user-limit="5" data-module-count="3">Básico</option><option value="professional" data-monthly="200000" data-annual-discount="10" data-user-limit="20" data-module-count="5">Profesional</option><option value="enterprise" data-monthly="320000" data-annual-discount="0">Empresa</option>';select.value='basic';document.getElementById('quotePlanPricing').innerHTML='<input data-quote-license="monthly" value="120000"><input data-quote-license="annual" value="0">';select.addEventListener('change',()=>{document.getElementById('quotePlanPricing').querySelector('[data-quote-license="monthly"]').value=select.selectedOptions[0].dataset.monthly;});});
+     await page.locator('.nine-plan-card').filter({hasText:'Profesional'}).waitFor();
+     const professional=page.locator('.nine-plan-card').filter({hasText:'Profesional'});
+     assert.match(await professional.textContent(),/200[.\s,]000/);
+     assert.match(await professional.textContent(),/2[.\s,]160[.\s,]000/);
+     await professional.click();assert.equal(await page.locator('#quoteLicensePlan').inputValue(),'professional');
+   }
    for(const width of [320,390,768,1440]){
      await page.setViewportSize({width,height:900});
      const rect=await page.locator('.nine-workspace').boundingBox();

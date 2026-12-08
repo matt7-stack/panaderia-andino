@@ -405,6 +405,16 @@
  const icon=name=>{const n=node('i','bi '+name);n.setAttribute('aria-hidden','true');return n;};
  const clean=n=>n?.textContent?.trim()||'—';
  const money=n=>'Gs. '+Math.round(n).toLocaleString('es-PY');
+ const normalize=v=>String(v??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const field=(tag,cls,label)=>{const n=node(tag,cls);n.setAttribute('aria-label',label);return n;};
+ function filters(title,options,placeholder){
+   const bar=node('div','nine-filterbar'),search=field('input','form-control nine-search',title),select=field('select','form-select nine-filter',title+' por estado'),status=node('small','nine-filter-status');
+   search.type='search';search.placeholder=placeholder;status.setAttribute('role','status');
+   for(const [value,label] of options){const opt=node('option','',label);opt.value=value;select.append(opt);}
+   bar.append(search,select,status);return {bar,search,select,status};
+ }
+ function filterListen(f,render){f.search.addEventListener('input',render);f.select.addEventListener('change',render);}
+
  const ownPage=id=>$('page-'+id);
  const containerOf=id=>$(id)?.closest('article.panel');
  function go(id){
@@ -516,13 +526,32 @@
  function sales(page,L){
    const summary=$('salesPipelineSummary'),form=containerOf('salesPipelineForm'),list=containerOf('salesPipelineList'),source=$('salesPipelineList');
    if(summary){summary.classList.add('nine-native-metrics');page.querySelector('.nine-hero').after(summary);}
-   const board=panel('Pipeline comercial','bi-kanban'),cols=node('div','nine-kanban');board.append(cols);
+   const board=panel('Pipeline comercial','bi-kanban'),cols=node('div','nine-kanban');
+   const f=filters('Buscar oportunidades',[['','Todas las etapas'],['new','Prospecto'],['contacted','Contactado'],['meeting','Reunión'],['proposal','Propuesta enviada'],['negotiation','Negociación'],['won','Ganado'],['lost','Perdido']],'Buscar contacto o negocio');
+   board.append(f.bar,cols);
+   const overview=panel('Resumen del pipeline','bi-pie-chart'),distribution=node('div','nine-stage-distribution');overview.append(distribution);
+   const funnel=panel('Distribución por etapa','bi-funnel'),funnelRows=node('div','nine-funnel');funnel.append(funnelRows);
    const stageGroups=[['Prospecto',['new']],['Contactado',['contacted','meeting']],['Propuesta enviada',['proposal']],['Negociación',['negotiation']],['Cerrado',['won','lost']]];
    const render=()=>{
      if(!source)return;
-     const rows=[...source.querySelectorAll('[data-pipeline-row]')];
+     const all=[...source.querySelectorAll('[data-pipeline-row]')];
+     const stageOf=r=>r.querySelector('[data-field="stage"]')?.value;
+     const verified=all.length>0||/no hay prospectos/i.test(clean(source));
+     const query=normalize(f.search.value),stage=f.select.value;
+     const rows=all.filter(r=>(!stage||stageOf(r)===stage)&&(!query||normalize([clean(r.querySelector('td')),r.dataset.businessName,r.dataset.email,r.dataset.phone].join(' ')).includes(query)));
+     f.status.textContent=verified?rows.length+' de '+all.length+' oportunidades':'Sin datos confirmados';
+     distribution.replaceChildren();funnelRows.replaceChildren();
+     if(verified){
+       const result=sectionSummary('Oportunidades cargadas',[['Total',String(all.length)],['Ganadas',String(all.filter(r=>stageOf(r)==='won').length)],['Perdidas',String(all.filter(r=>stageOf(r)==='lost').length)]);distribution.append(...result.children);
+       for(const [idx,[label,stages]] of stageGroups.entries()){
+         const count=all.filter(r=>stages.includes(stageOf(r))).length,percentage=all.length?count/all.length*100:0;
+         const row=node('div','nine-funnel-row'),caption=node('div','nine-summary-line'),track=node('div','nine-bar-track'),fill=node('div','nine-stage-fill stage-'+idx);
+         caption.append(node('span','',label),node('strong','',count+' · '+percentage.toFixed(1).replace('.',',')+'%'));
+         fill.style.width=percentage+'%';track.append(fill);row.append(caption,track);funnelRows.append(row);
+       }
+     }else{distribution.append(node('p','small text-muted','Datos no disponibles.'));funnelRows.append(node('p','small text-muted','Datos no disponibles.'));}
      if(!rows.length){
-      cols.replaceChildren(node('p','small text-muted',clean(source)));return;
+      cols.replaceChildren(node('p','small text-muted',all.length?'No hay coincidencias para los filtros.':clean(source)));return;
      }
      const fragment=document.createDocumentFragment();
      for(const [idx,[label,stages]] of stageGroups.entries()){
@@ -541,8 +570,8 @@
       fragment.append(col);
      }cols.replaceChildren(fragment);
    };
-   watch([source],render);source?.addEventListener('input',render);source?.addEventListener('change',render);
-   move(L.main,board,list,form);
+   watch([source],render);source?.addEventListener('input',render);source?.addEventListener('change',render);filterListen(f,render);
+   move(L.left,funnel);move(L.main,board,list,form);move(L.right,overview);
    const p=panel('Próximos seguimientos','bi-calendar-event'),items=node('div');p.append(items);
    watch([source],()=>{
     items.replaceChildren();
@@ -567,21 +596,43 @@
        if(!opt.value)continue;
        const active=select.value===opt.value,b=node('button','nine-plan-card'+(active?' selected':''));
        b.type='button';b.setAttribute('aria-pressed',String(active));
-       const known=active?pricing.querySelector('[data-quote-license="monthly"]')?.value:$('priceCatalogPlans')?.querySelector('[data-plan-price="'+opt.value+'"][data-field="monthly"]')?.value;
-       b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',opt.textContent.trim()),node('b','',known!==undefined&&known!==null&&known!==''?money(Number(known))+' / mes':'Consultar precio'),node('span','nine-plan-select',active?'Seleccionado':'Seleccionar plan'));
+       const known=active?pricing.querySelector('[data-quote-license="monthly"]')?.value:opt.dataset.monthly;
+       const discount=active?pricing.querySelector('[data-quote-license="annual"]')?.value:opt.dataset.annualDiscount;
+       const valid=known!==undefined&&known!==null&&known!==''&&Number.isFinite(Number(known))&&Number(known)>=0;
+       b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',opt.textContent.trim()),node('b','',valid?money(Number(known))+' / mes':'Consultar precio'));
+       if(valid&&discount!==undefined&&discount!==''&&Number(discount)>=0&&Number(discount)<=100)b.append(node('small','nine-annual',money(Number(known)*12*(1-Number(discount)/100))+' / año'));
+       if(opt.dataset.userLimit)b.append(node('small','nine-plan-detail','Usuarios: '+opt.dataset.userLimit));
+       if(opt.dataset.moduleCount!==undefined)b.append(node('small','nine-plan-detail',opt.dataset.moduleCount+' módulos incluidos'));
+       b.append(node('span','nine-plan-select',active?'Seleccionado':'Seleccionar plan'));
        b.addEventListener('click',()=>{if(!owner())return;select.value=opt.value;select.dispatchEvent(new Event('change',{bubbles:true}));render();});fragment.append(b);
       }
       cards.replaceChildren(fragment);
     };
-    watch([select,pricing,$('priceCatalogPlans')],render);select.addEventListener('change',render);pricing.addEventListener('input',render);
+    watch([select,pricing],render);select.addEventListener('change',render);pricing.addEventListener('input',render);
    }
    move(L.left,sectionSummary('Planes disponibles',[['Básico','Según catálogo'],['Profesional','Según catálogo'],['Empresa','Según catálogo']]));
  }
  function support(page,L){
    const wrap=page.querySelector(':scope > .admin-support-queues'),contact=containerOf('adminSupportSettingsForm'),tickets=containerOf('adminSupportTickets'),trash=containerOf('adminTrashList'),source=$('adminSupportTickets');
-   const rows=()=>[...(source?.querySelectorAll('.support-ticket')||[])],loaded=()=>rows().length>0||/no hay|sin solicitudes|todavía no/i.test(clean(source));
-   const count=status=>()=>loaded()?rows().filter(r=>r.querySelector('.badge')?.textContent.trim()===status).length:'—';
-   metricBox(page,[['Solicitudes registradas','bi-inbox',()=>loaded()?rows().length:'—'],['Abiertas','bi-envelope-open',count('open')],['En proceso','bi-arrow-repeat',count('in_progress')],['Resueltas','bi-check-circle',count('resolved')]], [source]);
+   const rows=()=>[...(source?.querySelectorAll('.support-ticket[data-ticket]')||[])],loaded=()=>rows().length>0||/no hay solicitudes|sin solicitudes/i.test(clean(source));
+   const statusOf=r=>r.querySelector('.badge')?.textContent.trim();
+   const count=status=>()=>loaded()?rows().filter(r=>statusOf(r)===status).length:'—';
+   metricBox(page,[['Solicitudes registradas','bi-inbox',()=>loaded()?rows().length:'—'],['Abiertas','bi-envelope-open',count('open')],['En proceso','bi-arrow-repeat',count('in_progress')],['Resueltas','bi-check-circle',count('resolved')],['Cerradas','bi-check2-all',count('closed')]], [source]);
+   if(source){
+     const f=filters('Buscar solicitudes',[['','Todos los estados'],['open','Abiertas'],['in_progress','En proceso'],['resolved','Resueltas'],['closed','Cerradas']],'Buscar cliente, asunto o solicitud');
+     source.before(f.bar);
+     const empty=node('p','small text-muted nine-filter-empty','No hay solicitudes que coincidan con los filtros.');empty.hidden=true;source.after(empty);
+     const states=[['open','Abiertas'],['in_progress','En proceso'],['resolved','Resueltas'],['closed','Cerradas']];
+     const overview=panel('Resumen del soporte','bi-pie-chart'),summary=node('div','nine-stage-distribution');overview.append(summary);
+     const render=()=>{
+       const records=rows(),query=normalize(f.search.value),status=f.select.value;let visible=0;
+       for(const row of records){const show=(!status||statusOf(row)===status)&&(!query||normalize(row.textContent+' '+row.dataset.ticket).includes(query));row.classList.toggle('nine-filtered-out',!show);if(show)visible++;}
+       empty.hidden=!records.length||visible!==0;f.status.textContent=loaded()?visible+' de '+records.length+' solicitudes':'Sin datos confirmados';
+       summary.replaceChildren();
+       for(const [key,label] of states){const row=node('div','nine-summary-line');row.append(node('span','',label),node('strong','',String(count(key)())));summary.append(row);}
+     };
+     watch([source],render);filterListen(f,render);move(L.right,overview);
+   }
    move(L.main,tickets);move(L.right,contact,trash);
    if(wrap&&!wrap.children.length)wrap.remove();
  }
@@ -617,7 +668,7 @@
     for(const [i,row] of rows().entries()){
      const input=row.querySelector('[data-field="monthly"]'),annual=row.querySelector('[data-plan-annual]');
      if(!input)continue;
-     const b=node('button','nine-plan-card'+(i===1?' selected':''));b.type='button';b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',clean(row.querySelector('td'))),node('b','',money(Number(input.value)||0)+' / mes'),node('small','',clean(annual)+' / año'),node('span','nine-plan-select','Editar plan'));b.addEventListener('click',()=>reveal(input));cards.append(b);
+     const b=node('button','nine-plan-card');b.type='button';b.append(icon(['bi-box-seam','bi-layers','bi-buildings'][i]||'bi-box'),node('strong','',clean(row.querySelector('td'))),node('b','',money(Number(input.value)||0)+' / mes'),node('small','',clean(annual)+' / año'),node('span','nine-plan-select','Editar plan'));b.addEventListener('click',()=>reveal(input));cards.append(b);
     }
    };
    watch([plans],render);plans?.addEventListener('input',render);
@@ -712,6 +763,23 @@
  .nine-reference .nine-plan-card b{font-size:clamp(12px,1.3vw,18px)}
  .nine-reference .nine-plan-select{display:block;border-radius:6px;padding:7px 5px;font-size:10px;font-weight:700;color:white;background:linear-gradient(120deg,#079b9b,#07576b);text-align:center}
  .nine-reference .nine-plan-card:focus-visible{outline:2px solid var(--nine-accent)}
+ .nine-reference .nine-filterbar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.65fr);gap:7px;align-items:center;margin:0 0 10px}
+ .nine-reference .nine-filterbar .nine-filter-status{grid-column:1/-1;color:var(--nine-muted);font-size:12px}
+ .nine-reference .nine-filtered-out{display:none!important}
+ .nine-reference .nine-stage-fill{height:100%;border-radius:6px;background:#098cf0}
+ .nine-reference .nine-stage-fill.stage-1{background:#0da8a8}
+ .nine-reference .nine-stage-fill.stage-2{background:#8456e6}
+ .nine-reference .nine-stage-fill.stage-3{background:#f4ae28}
+ .nine-reference .nine-stage-fill.stage-4{background:#10a86c}
+ .nine-reference .nine-funnel{display:grid;gap:7px}
+ .nine-reference .nine-funnel .nine-summary-line{border:0;padding:3px 0}
+ .nine-reference .nine-funnel .nine-bar-track{height:9px}
+ .nine-reference .nine-annual{font-weight:700;color:var(--nine-text);background:#169ade14;padding:5px 7px;border-radius:6px}
+ .nine-reference .nine-plan-detail{font-size:11px;color:var(--nine-muted)}
+ .nine-reference .nine-plan-select{margin-top:auto}
+ .nine-reference .nine-plan-card{grid-template-rows:auto auto auto auto auto auto 1fr;align-content:stretch}
+ @container(max-width:690px){.nine-reference .nine-filterbar{grid-template-columns:minmax(0,1fr)}.nine-reference .nine-action{min-height:44px;font-size:13px}.nine-reference .nine-panel-title{font-size:15px!important}.nine-reference .nine-plan-card{grid-template-rows:none}.nine-reference .nine-kanban-card{min-height:44px;font-size:12px}.nine-reference .nine-summary-line{font-size:12px}}
+
  .nine-reference .mai-columns{display:grid!important;grid-template-columns:minmax(0,1fr)!important;min-width:0}
  .nine-reference #maiAssistantPanel{display:flex;flex-direction:column;min-height:450px}
  .nine-reference #maiChat{flex:1;min-height:230px;max-height:60vh;overflow-y:auto}
