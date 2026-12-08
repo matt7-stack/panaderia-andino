@@ -8960,16 +8960,17 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
    const key=$('#licensePlan')?.value||'basic',plan=licensePlanSettings.find(x=>x.plan_key===key);syncLicensePlanCards();if($('#licenseCreateSubmit'))$('#licenseCreateSubmit').disabled=!licenseContextReady||!plan;if(!plan)return;
    const included=Array.isArray(plan.modules)?plan.modules:[];
    const extraBox=$('#licenseAdditionalModules');
+   const pricedModule=m=>({...m,setup_price:Number(plan.module_prices?.[m.module_key]?.setup??m.setup_price??0),monthly_price:Number(plan.module_prices?.[m.module_key]?.monthly??m.monthly_price??0)});
    if(extraBox){
      const selected=[...extraBox.querySelectorAll('[data-license-addon]:checked')].map(x=>x.dataset.licenseAddon);
      const businessSelect=$('#licenseBusiness'),selectedBusiness=businessSelect?.selectedOptions?.[0];
      let pending=[];try{pending=JSON.parse(selectedBusiness?.dataset.pendingAddons||'[]');}catch(_){}
      const preselected=[...new Set([...selected,...pending.filter(key=>!included.includes(key))])];
-     const available=licensePlanModuleCatalog.filter(m=>m.implemented===true&&m.active!==false&&['core','addon'].includes(m.commercial_mode)&&!included.includes(m.module_key));
+     const available=licensePlanModuleCatalog.filter(m=>m.implemented===true&&m.active!==false&&['core','addon'].includes(m.commercial_mode)&&!included.includes(m.module_key)).map(pricedModule);
      extraBox.innerHTML=available.length?available.map(m=>'<div class="col-12 col-md-6"><label class="border rounded p-2 d-flex gap-2 align-items-start h-100 bg-white"><input type="checkbox" class="form-check-input mt-1" data-license-addon="'+esc(m.module_key)+'" '+(preselected.includes(m.module_key)?'checked':'')+'><span class="flex-grow-1"><strong class="d-block">'+esc(m.title)+'</strong><small class="text-muted">'+(m.commercial_mode==='addon'?'Complemento':'Módulo del sistema no incluido en este plan')+' · Alta: Gs. '+Number(m.setup_price||0).toLocaleString('es-PY')+' · Mensual: Gs. '+Number(m.monthly_price||0).toLocaleString('es-PY')+'</small></span></label></div>').join(''):'<div class="col-12 text-muted small">No hay módulos adicionales disponibles para este plan.</div>';
      extraBox.querySelectorAll('[data-license-addon]').forEach(x=>x.addEventListener('change',updateLicensePlanPreview));
    }
-   const extras=[...(extraBox?.querySelectorAll('[data-license-addon]:checked')||[])].map(x=>licensePlanModuleCatalog.find(m=>m.module_key===x.dataset.licenseAddon)).filter(Boolean);
+   const extras=[...(extraBox?.querySelectorAll('[data-license-addon]:checked')||[])].map(x=>licensePlanModuleCatalog.find(m=>m.module_key===x.dataset.licenseAddon)).filter(m=>m&&!included.includes(m.module_key)).map(pricedModule);
    if($('#msLicenseAddonCount'))$('#msLicenseAddonCount').textContent=extras.length+' seleccionados';
    const setup=Number(plan.setup_amount||0)+extras.reduce((n,m)=>n+Number(m.setup_price||0),0);
    const includeConfiguration=$('#licenseIncludeConfiguration')?.checked===true;
@@ -8995,7 +8996,7 @@ html[data-mattsystem-theme="dark"] #msFirstLoginTour{background:#192635;color:#e
    const money=v=>'Gs. '+Number(v||0).toLocaleString('es-PY');
    const summary=$('#licensePriceSummary');
    const configLabel=$('#licenseConfigurationPrice');if(configLabel)configLabel.textContent=includeConfiguration?(configurationPlan?'Configuración '+configurationLabels[configurationTier]+': '+money(configuration):'Elegí un nivel de configuración para calcular el importe.'):'Marcá la casilla para elegir el servicio.';
-   if(summary)summary.innerHTML='<div class="d-flex justify-content-between py-1"><span>Precio de licencia</span><strong>'+money(plan.setup_amount)+'</strong></div>'+extras.map(m=>'<div class="d-flex justify-content-between py-1"><span>Alta de módulo: '+esc(m.title)+'</span><strong>'+money(m.setup_price)+'</strong></div>').join('')+'<div class="d-flex justify-content-between py-1"><span>Configuración inicial'+(includeConfiguration?' ('+(configurationLabels[configurationTier]||'nivel pendiente')+')':' (opcional)')+'</span><strong>'+money(configuration)+'</strong></div><div class="d-flex justify-content-between py-1 border-top"><span><strong>Pago inicial total</strong></span><strong>'+money(setup+configuration)+'</strong></div>'+extras.map(m=>'<div class="d-flex justify-content-between py-1"><span>Mensual: '+esc(m.title)+'</span><strong>'+money(m.monthly_price)+'</strong></div>').join('')+'<div class="d-flex justify-content-between py-1 border-top"><span>Mensualidad total</span><strong>'+money(monthly)+'</strong></div><div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-1"><span class="flex-grow-1">Proyección anual de mensualidades (12 cuotas)</span><strong class="text-nowrap">'+money(monthly*12)+'</strong></div><div class="d-flex justify-content-between py-2 mt-1 border-top"><strong>Total estimado del primer año</strong><strong class="fs-6">'+money(setup+configuration+monthly*12)+'</strong></div>';
+   if(summary)summary.innerHTML='<div class="d-flex justify-content-between py-1"><span>Precio de licencia</span><strong>'+money(plan.setup_amount)+'</strong></div>'+extras.map(m=>'<div class="d-flex justify-content-between py-1"><span>Alta de módulo: '+esc(m.title)+'</span><strong>'+money(m.setup_price)+'</strong></div>').join('')+'<div class="d-flex justify-content-between py-1"><span>Configuración inicial'+(includeConfiguration?' ('+(configurationLabels[configurationTier]||'nivel pendiente')+')':' (opcional)')+'</span><strong>'+money(configuration)+'</strong></div><div class="d-flex justify-content-between py-1 border-top"><span><strong>Pago inicial total</strong></span><strong>'+money(setup+configuration)+'</strong></div><div class="d-flex justify-content-between py-1"><span>Mensualidad del plan</span><strong>'+money(plan.monthly_amount)+'</strong></div>'+extras.map(m=>'<div class="d-flex justify-content-between py-1"><span>Mensual: '+esc(m.title)+'</span><strong>'+money(m.monthly_price)+'</strong></div>').join('')+'<div class="d-flex justify-content-between py-1 border-top"><span>Mensualidad total</span><strong>'+money(monthly)+'</strong></div><div class="d-flex flex-wrap align-items-start justify-content-between gap-2 py-1"><span class="flex-grow-1">Proyección anual de mensualidades (12 cuotas)</span><strong class="text-nowrap">'+money(monthly*12)+'</strong></div>'+extras.map(m=>'<div class="d-flex justify-content-between py-1"><span>Incluido en proyección: '+esc(m.title)+' (12 meses)</span><strong>'+money(m.monthly_price*12)+'</strong></div>').join('')+'<div class="d-flex justify-content-between py-2 mt-1 border-top"><strong>Total estimado del primer año</strong><strong class="fs-6">'+money(setup+configuration+monthly*12)+'</strong></div>';
  }
  $('#licensePlan')?.addEventListener('change',updateLicensePlanPreview);$('#licenseBusiness')?.addEventListener('change',updateLicensePlanPreview);$('#licenseIncludeConfiguration')?.addEventListener('change',updateLicensePlanPreview);
  $('#licenseConfigurationTier')?.addEventListener('change',updateLicensePlanPreview);
@@ -11288,5 +11289,11 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-lice
 }
 </style>
 
+
+<style id="ms-license-configuration-compact-20261207">
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option{height:auto!important;min-height:42px!important;padding:7px 9px!important;align-items:center!important;gap:8px!important;overflow:visible!important;box-sizing:border-box}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option strong{font-size:12px!important;line-height:1.25!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"] #licenseCreateForm .license-configuration-option small{display:none!important}
+</style>
 </body>
 </html>
