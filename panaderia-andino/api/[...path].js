@@ -1652,11 +1652,15 @@ module.exports = async function handler(req, res) {
           const termMonths={monthly:1,year_1:12,year_2:24,year_3:36,year_4:48,year_5:60,permanent:null,custom_days:null};
           const durationType=String(input.durationType||''),durationMonths=changesDuration?(Object.prototype.hasOwnProperty.call(termMonths,durationType)?termMonths[durationType]:Number(input.durationMonths)):null,durationDays=Number(input.durationDays??0);
           const validDuration=durationType==='custom_days'?Number.isInteger(durationDays)&&durationDays>=1&&durationDays<=3650:(durationMonths===null||Number.isInteger(durationMonths)&&durationMonths>=1&&durationMonths<=120);
-          const amount=input.action==='renew'?Number(input.amount??0):0;
-          if(!/^[0-9a-f-]{36}$/i.test(id)||!validDuration)
-            return send(res,400,{error:'Elegí una duración válida. Los días personalizados deben estar entre 1 y 3650.'});
-          if(input.action==='renew'&&(!Number.isFinite(amount)||amount<0))
-            return send(res,400,{error:'Ingresá un importe igual o mayor que cero.'});
+          const rawAmount=input.action==='renew'?(input.amount??0):0;
+          const amount=typeof rawAmount==='number'||(typeof rawAmount==='string'&&/^\d+$/.test(rawAmount.trim()))?Number(rawAmount):NaN;
+          const validId=typeof input.id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+          const validIntegerInput=value=>typeof value==='number'||(typeof value==='string'&&/^\d+$/.test(value.trim()));
+          const durationInputValid=!changesDuration||(durationType==='custom_days'?validIntegerInput(input.durationDays):Object.prototype.hasOwnProperty.call(termMonths,durationType)||validIntegerInput(input.durationMonths));
+          if(!validId||!validDuration||!durationInputValid)
+            return send(res,400,{error:'Elegí una licencia y una duración válidas. Los días personalizados deben estar entre 1 y 3650.'});
+          if(input.action==='renew'&&(!Number.isSafeInteger(amount)||amount<0))
+            return send(res,400,{error:'Ingresá un importe entero en guaraníes, igual o mayor que cero.'});
           const current=await sql`SELECT id,business_id,billing_cycle FROM app_licenses WHERE id=${id} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'Licencia no encontrada.'});
           const cycle=current[0].billing_cycle,requiredTerm={monthly:'monthly',annual:'year_1',permanent:'permanent'}[cycle];
