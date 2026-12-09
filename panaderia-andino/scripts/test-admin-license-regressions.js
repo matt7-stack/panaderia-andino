@@ -185,6 +185,33 @@ test('renewal returns the payment outcome from the same entitlement transaction'
   assert.ok(transaction.some(sql=>sql.includes('UPDATE app_business_config')));
 });
 
+test('renewal rejects malformed amounts, identifiers and durations before any license mutation', async () => {
+  const valid={id:LICENSE_ID,action:'renew',durationType:'monthly'};
+  const invalid=[
+    ...[true,false,[100],{},'0x64','1e2','100.5','',-1,0.5,Number.MAX_SAFE_INTEGER+1,Infinity].map(amount=>({...valid,amount})),
+    {...valid,id:[LICENSE_ID]},
+    {...valid,id:'------------------------------------'},
+    {...valid,durationType:'custom_days',durationDays:true},
+    {...valid,durationType:'custom_days',durationDays:[30]},
+    {...valid,durationType:'custom_days',durationDays:'1e2'},
+    {...valid,durationType:'legacy',durationMonths:true},
+    {...valid,durationType:'legacy',durationMonths:[1]}
+  ];
+  for (const input of invalid) {
+    const app=load();
+    const response=await app.request('/api/admin/licenses','PATCH',input);
+    assert.equal(response.statusCode,400,JSON.stringify(input));
+    assert.equal(app.queries.some(q=>q.text.includes('UPDATE app_licenses')||q.text.includes('INSERT INTO app_license_payments')),false);
+  }
+  for (const amount of [0,1000,'1000',undefined]){
+    const response=await load().request('/api/admin/licenses','PATCH',{...valid,amount});
+    assert.equal(response.statusCode,200,JSON.stringify(response.body));
+  }
+  const custom=await load().request('/api/admin/licenses','PATCH',{...valid,durationType:'custom_days',durationDays:'30',amount:0});
+  assert.equal(custom.statusCode,200);
+  assert.equal(custom.body.durationDays,30);
+});
+
 test('missing business configuration rejects activation without claiming a license was activated', async () => {
   const app = load({hasConfiguration:false});
   const response = await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'activate',durationType:'monthly'});
