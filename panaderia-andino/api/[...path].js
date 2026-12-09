@@ -3140,6 +3140,34 @@ module.exports = async function handler(req, res) {
       const rows=await sql`SELECT b.id AS business_id,b.name AS business_name,MIN(item->>'party') AS customer_name,COUNT(*)::int AS note_count,COALESCE(SUM(NULLIF(item->>'amount','')::numeric),0)::numeric(14,2) AS note_total,MAX(NULLIF(item->>'date','')::date) AS last_note_date FROM app_state st JOIN businesses b ON b.id=st.business_id CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE COALESCE(trim(item->>'party'),'')<>'' GROUP BY b.id,b.name,lower(trim(item->>'party')) ORDER BY b.name,customer_name LIMIT 1000`;
       return send(res,200,{clients:rows});
     }
+
+    // User preference for the independently scheduled weekly technical report.
+    // It does not alter internal alerts, cron backups or the external task schedule.
+    if(path==='/api/admin/weekly-technical-report'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db();
+      if(requestMethod==='GET'){
+        const rows=await sql`SELECT enabled,updated_at FROM app_platform_settings WHERE setting_key='weekly_technical_report' LIMIT 1`;
+        return send(res,200,{enabled:rows.length===0||rows[0].enabled===true,updatedAt:rows[0]?.updated_at||null});
+      }
+      if(requestMethod==='PUT'){
+        const input=body(req);
+        if(typeof input.enabled!=='boolean')return send(res,400,{error:'Indicá si el informe semanal debe estar habilitado.'});
+        const rows=await sql`WITH changed AS (
+          INSERT INTO app_platform_settings(setting_key,enabled,display_name,whatsapp_phone,welcome_message,updated_by,updated_at)
+          VALUES('weekly_technical_report',${input.enabled},'Informe técnico semanal','','',${admin.id},NOW())
+          ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+          RETURNING enabled,updated_at
+        ), audit AS (
+          INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT NULL,${admin.id},'technical.weekly_report_status','platform_settings','weekly_technical_report',jsonb_build_object('enabled',enabled)
+          FROM changed RETURNING id
+        ) SELECT enabled,updated_at FROM changed`;
+        if(typeof rows[0]?.enabled!=='boolean')return send(res,503,{error:'No se pudo confirmar el cambio.'});
+        return send(res,200,{enabled:rows[0].enabled,updatedAt:rows[0].updated_at});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
     if(path==='/api/admin/email-alerts'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       if(req.method==='GET')return send(res,200,adminEmailStatus());

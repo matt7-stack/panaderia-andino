@@ -21,3 +21,21 @@ test('history RPC is restricted, idempotent, and no raw private tables are expos
 test('archive request id uses browser cryptography and has UUID v4 format',()=>{const {newArchiveId}=require('../technical-center');assert.match(newArchiveId({getRandomValues:array=>array.fill(0)}),/^00000000-0000-4000-8000-000000000000$/);});
 test('sharing invokes only the native chooser and distinguishes cancel and unsupported',async()=>{const {shareTechnicalPdf}=require('../technical-center'),file={name:'test.pdf'};let calls=0;assert.equal(await shareTechnicalPdf({},file),'unsupported');assert.equal(await shareTechnicalPdf({canShare:()=>true,share:async p=>{calls++;assert.deepEqual(p.files,[file]);}},file),'shared');assert.equal(calls,1);assert.equal(await shareTechnicalPdf({canShare:()=>true,share:async()=>{throw Object.assign(Error('cancel'),{name:'AbortError'});}},file),'cancelled');});
 test('daily technical notification opens only the owner technical route',()=>{const api=read('api/[...path].js'),html=read('app.bundle.html');assert(api.includes("const technical=options.admin===true&&options.technical===true"));assert(api.includes("/app.bundle.html?msNotice=1#admin-tecnico"));assert(html.includes("['admin-notificaciones','admin-tecnico'].includes(hashPage)"));});
+
+test('weekly technical report is an independent owner-only persisted preference',()=>{
+ const api=read('api/[...path].js'),ui=read('technical-center.js');
+ const begin=api.indexOf("if(path==='/api/admin/weekly-technical-report')"),end=api.indexOf("if(path==='/api/admin/email-alerts')",begin),route=api.slice(begin,end);
+ assert(begin>=0&&end>begin);
+ assert(route.includes('authenticated(req,res,true)'));
+ assert(route.includes("typeof input.enabled!=='boolean'"));
+ assert(route.includes("setting_key='weekly_technical_report'"));
+ assert(route.includes("ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled"));
+ assert(route.includes("technical.weekly_report_status"));
+ assert(!route.includes('notifyAdminEmail('));
+ assert(!route.includes('app_backup_log'));
+ assert(ui.includes("if(owner){\n   const weekly="));
+ assert(ui.includes("root.PanaderiaAuth.api('/api/admin/weekly-technical-report',options)"));
+ assert(ui.includes("result.enabled!==next"));
+ assert(ui.includes("toggleWeekly.disabled=weeklyBusy||weeklyEnabled===null"));
+ assert(ui.includes('La tarea externa permanece programada'));
+});

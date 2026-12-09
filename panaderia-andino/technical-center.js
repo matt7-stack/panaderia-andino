@@ -233,6 +233,43 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   button(buttons,'Copiar URL de monitoreo',async()=>{try{await navigator.clipboard.writeText(url.value);status.textContent='URL copiada.';}catch(_){url.focus();url.select();status.textContent='Copiá la dirección seleccionada.';}});
   monitoring.append(cards,el('p','Dirección HTTP recomendada (la consulta externa no ejecuta JavaScript ni abre la base):','ms-tech-note'),url,buttons,el('p','Confirmá tu correo en el proveedor para activar los avisos de caída y restablecimiento. No ingreses tarjetas ni contrates un plan. No monitorees /api/health/ready cada cinco minutos sin revisar la cuota de Neon: podría impedir su reposo. El estado del monitor externo no se consulta desde esta pantalla.','ms-tech-note'));
   panel.append(monitoring);
+
+  if(owner){
+   const weekly=el('section',undefined,'ms-tech-box'),weeklyCards=el('div',undefined,'ms-tech-checks'),weeklyActions=el('div',undefined,'ms-tech-actions');
+   const weeklyStatus=el('strong','Sin verificar'),weeklyNote=el('p','Consultando permiso de envío semanal…','ms-tech-note');
+   weeklyStatus.setAttribute('role','status');weeklyNote.setAttribute('aria-live','polite');
+   const statusCard=el('div',undefined,'ms-tech-check');statusCard.append(el('small','Permiso de envío'),weeklyStatus);weeklyCards.append(statusCard);
+   for(const [label,value] of [['Programación acordada','Miércoles · 08:00 (Paraguay)'],['Destino','Correo oficial de MATTSYSTEM'],['Motor de informes','Tarea externa de ChatGPT']]){
+    const c=el('div',undefined,'ms-tech-check');c.append(el('small',label),el('strong',value));weeklyCards.append(c);
+   }
+   let weeklyEnabled=null,weeklyBusy=false;
+   function syncWeekly(){
+    weeklyStatus.textContent=weeklyEnabled===true?'Habilitado':weeklyEnabled===false?'Desactivado':'Sin verificar';
+    weeklyStatus.dataset.state=weeklyEnabled===true?'ok':'unknown';
+    toggleWeekly.textContent=weeklyEnabled===true?'Desactivar informe semanal':weeklyEnabled===false?'Activar informe semanal':'Informe semanal';
+    toggleWeekly.disabled=weeklyBusy||weeklyEnabled===null;
+    refreshWeeklyBtn.disabled=weeklyBusy;
+   }
+   async function loadWeekly(next){
+    if(!alive()||weeklyBusy)return;
+    weeklyBusy=true;syncWeekly();
+    weeklyNote.textContent=typeof next==='boolean'?'Guardando configuración…':'Consultando configuración…';
+    try{
+     const options=typeof next==='boolean'?{method:'PUT',body:JSON.stringify({enabled:next})}:{};
+     const result=await root.PanaderiaAuth.api('/api/admin/weekly-technical-report',options);
+     if(!alive())return;
+     if(typeof result?.enabled!=='boolean'||(typeof next==='boolean'&&result.enabled!==next))throw Error('Sin confirmación');
+     weeklyEnabled=result.enabled;
+     weeklyNote.textContent=weeklyEnabled?'Envío autorizado. La ejecución y entrega dependen de la tarea externa.':'Informe semanal desactivado. La tarea externa consultará este permiso y omitirá el informe y el correo.';
+     if(result.updatedAt)weeklyNote.textContent+=' · Último cambio: '+localDate(result.updatedAt);
+    }catch(_){if(alive()){weeklyEnabled=null;weeklyNote.textContent='No se pudo confirmar la configuración. Actualizá el estado antes de intentar otro cambio.';}}
+    finally{weeklyBusy=false;if(alive())syncWeekly();}
+   }
+   const toggleWeekly=button(weeklyActions,'Informe semanal',()=>{if(weeklyEnabled!==null)void loadWeekly(!weeklyEnabled);},true);
+   const refreshWeeklyBtn=button(weeklyActions,'Actualizar estado',()=>void loadWeekly());
+   weekly.append(el('h2','Informe técnico semanal'),el('p','Administrá el permiso de generación y envío del informe independiente. Este control no cambia la frecuencia de ChatGPT ni detiene las alertas inmediatas o los respaldos. Solo está disponible para el administrador principal.'),weeklyCards,weeklyActions,weeklyNote,el('p','La tarea externa permanece programada para comprobar el permiso. Su estado y la entrega del correo no se verifican desde esta pantalla.','ms-tech-note'));
+   panel.append(weekly);syncWeekly();queueMicrotask(()=>void loadWeekly());
+  }
   const archiveApi=owner?async(command,payload={})=>root.PanaderiaAuth.api('/api/admin/technical-history',command==='list'?{}:{method:'POST',body:JSON.stringify(payload)}):historyApi;
   if(typeof archiveApi==='function'){
    const archive=el('section',undefined,'ms-tech-box'),archiveStatus=el('p','Consultá los informes guardados.','ms-tech-note'),archiveList=el('div',undefined,'ms-tech-cases'),controls=el('div',undefined,'ms-tech-actions');
