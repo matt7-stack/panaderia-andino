@@ -28,14 +28,18 @@ function deterministicId(businessId, requestId, index) {
 
 function prepareBatch(businessId, branchId, input) {
   const invalid = () => { throw new ExpenseError('EXPENSE_INVALID',400,'Revisá la fecha, el concepto, la categoría, el importe y la forma de pago de cada gasto. No se guardó ningún registro.'); };
-  if (!UUID.test(String(businessId || '')) || !UUID.test(String(branchId || '')) || !UUID.test(String(input?.requestId || '')))
+  if (typeof businessId !== 'string' || !UUID.test(businessId) || typeof branchId !== 'string' || !UUID.test(branchId) ||
+      typeof input?.requestId !== 'string' || !UUID.test(input.requestId))
     throw new ExpenseError('EXPENSE_SCOPE_REQUIRED',400,'Seleccioná una sucursal y volvé a preparar la carga de gastos.');
   if (!Array.isArray(input.items) || input.items.length < 1 || input.items.length > 250) invalid();
   businessId = businessId.toLowerCase(); branchId = branchId.toLowerCase();
   const requestId = input.requestId.toLowerCase();
   const items = input.items.map(item => {
     if (!item || typeof item !== 'object' || Array.isArray(item)) invalid();
-    const amount = Number(item.amount), payment = PAYMENTS.get(String(item.payment || '').trim().toLowerCase());
+    // Reject coercion of booleans, arrays, objects, hexadecimal and scientific notation strings.
+    const rawAmount = item.amount;
+    const amount = typeof rawAmount === 'number' || (typeof rawAmount === 'string' && /^\d+$/.test(rawAmount.trim())) ? Number(rawAmount) : NaN;
+    const payment = typeof item.payment === 'string' ? PAYMENTS.get(item.payment.trim().toLowerCase()) : undefined;
     if (!Number.isSafeInteger(amount) || amount <= 0 || amount > 999999999999 || !validDate(item.date) || !payment ||
         typeof item.description !== 'string' || !item.description.trim() || item.description.trim().length > 100 ||
         typeof item.category !== 'string' || !item.category.trim() || item.category.trim().length > 80 ||
