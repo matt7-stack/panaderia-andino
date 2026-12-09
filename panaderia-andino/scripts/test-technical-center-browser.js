@@ -9,14 +9,13 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
  try{
  for(const width of [320,390,1440]){
   const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});
-  let failDownload=false,popups=0;const errors=[];
+  let popups=0;const errors=[];
   page.on('popup',()=>popups++);page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://technical-test.invalid/**',async route=>{
    const url=new URL(route.request().url());
    if(url.pathname==='/technical-center.js')return route.fulfill({status:200,contentType:'application/javascript',body:script});
    if(url.pathname==='/api/admin/technical-reports'&&url.searchParams.get('download')==='pdf'){
     assert.equal(url.searchParams.get('id'),report.id);
-    if(failDownload)return route.fulfill({status:401,contentType:'application/json',body:'{"error":"Sin sesión"}'});
     return route.fulfill({status:200,headers:{'content-type':'application/pdf','content-disposition':'attachment; filename="'+ui.operationFileName(report)+'"','cache-control':'private, no-store'},body:pdf});
    }
    return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:8px;font:14px system-ui;color:#192a37;background:#fff}body.dark{color:#e5e8ea;background:#18232b;--bs-body-bg:#1e303b}</style></head><body class="platform-admin"><section id="page-admin-tecnico" class="active"><div id="msTechnicalMount"></div></section><script src="/technical-center.js"></script></body></html>'});
@@ -67,9 +66,18 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   assert.equal(await pane('history').locator('.ms-tech-report-row').count(),1);
   assert.equal(await page.evaluate(()=>window.qa.listCalls),2);
   await download(pane('history'));
-  failDownload=true;
-  await pane('history').locator('.ms-tech-report-row').getByRole('button',{name:'Descargar informe PDF'}).click();
-  await pane('history').getByText('No se pudo descargar. Verificá tu sesión y conexión.').waitFor();
+  // A dedicated one-shot route makes the session-expiry response observable and independent of a previous download.
+  const expired=route=>route.fulfill({status:401,headers:{'content-type':'application/json','cache-control':'no-store'},body:JSON.stringify({error:'Sin sesión'})});
+  const matchesDownload=url=>url.pathname==='/api/admin/technical-reports'&&url.searchParams.get('download')==='pdf';
+  await page.route(matchesDownload,expired,{times:1});
+  const card=pane('history').locator('.ms-tech-report-row');
+  const downloadButton=card.getByRole('button',{name:'Descargar informe PDF'});
+  const [denied]=await Promise.all([page.waitForResponse(res=>matchesDownload(new URL(res.url()))&&res.status()===401),downloadButton.click()]);
+  assert.equal(denied.status(),401);
+  await card.locator('.ms-tech-download-note[data-state="error"]').waitFor({state:'visible'});
+  assert.match(await card.locator('.ms-tech-download-note').innerText(),/No se pudo descargar/);
+  assert.equal(await downloadButton.isEnabled(),true);
+  await download(pane('history'));
   assert.equal(page.url(),oldUrl);
   for(const theme of ['light','dark']){
    await page.evaluate(theme=>document.body.classList.toggle('dark',theme==='dark'),theme);

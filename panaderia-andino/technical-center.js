@@ -246,15 +246,17 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  function reportDownloadLink(parent,r){
   const note=el('small','','ms-tech-download-note');note.setAttribute('role','status');
   const b=button(parent,'Descargar PDF',async()=>{
-   if(b.disabled||!alive())return;b.disabled=true;b.textContent='Preparando…';note.textContent='';
+   if(b.disabled||!alive())return;b.disabled=true;b.textContent='Preparando…';note.textContent='';note.dataset.state='loading';
+   const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),15000);
    try{
-    const response=await root.fetch('/api/admin/technical-reports?id='+encodeURIComponent(r.id)+'&download=pdf',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/pdf'}});
+    const response=await root.fetch('/api/admin/technical-reports?id='+encodeURIComponent(r.id)+'&download=pdf',{credentials:'same-origin',cache:'no-store',signal:controller.signal,headers:{Accept:'application/pdf'}});
+    if(response.status===401||response.status===403){if(note.isConnected){note.dataset.state='error';note.textContent='No se pudo descargar. Verificá tu sesión y conexión.';}return;}
     if(!response.ok||!/^application\/pdf(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^attachment\b/i.test(response.headers.get('Content-Disposition')||''))throw Error('Archivo no disponible');
     const bytes=new Uint8Array(await response.arrayBuffer());
     if(bytes.length<32||bytes.length>4000000||String.fromCharCode(...bytes.slice(0,8))!=='%PDF-1.4')throw Error('Archivo inválido');
-    if(!alive())return;downloadTechnicalFile(bytes,operationFileName(r));note.textContent='Descarga solicitada.';
-   }catch(_){if(alive())note.textContent='No se pudo descargar. Verificá tu sesión y conexión.';}
-   finally{b.disabled=false;b.textContent='Descargar PDF';}
+    if(!alive())return;downloadTechnicalFile(bytes,operationFileName(r));note.dataset.state='success';note.textContent='Descarga solicitada.';
+   }catch(_){if(note.isConnected){note.dataset.state='error';note.textContent='No se pudo descargar. Verificá tu sesión y conexión.';}}
+   finally{clearTimeout(timeout);b.disabled=false;b.textContent='Descargar PDF';}
   },true);b.setAttribute('aria-label','Descargar informe PDF');parent.append(note);return b;
  }
  function reportRecord(parent,r,archived,onDownload){
