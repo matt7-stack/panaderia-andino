@@ -77,10 +77,10 @@ test('technical change planning only allows verified production candidates and r
  assert.equal(samePlan(preflight(info,'patch',b.id,d),{kind:'patch',baseId:a.id,baseCommit:a.commit,targetId:b.id,targetCommit:'d'.repeat(40)}),false);
 });
 test('technical change authorization token binds the actor, session revision, exact commits and expiry',()=>{
- const {issue,verify,parse}=require('../lib/technical-changes'),actor={id:'owner',session_version:3},now=1796810000000,key='synthetic-test-key';
+ const {issue,verify,parse}=require('../lib/technical-changes'),actor={id:'owner',session_version:3,technicalSession:'f'.repeat(64)},now=1796810000000,key='synthetic-test-key';
  const plan={ready:true,kind:'patch',active:{id:'dpl_active123456',commit:'a'.repeat(40)},target:{id:'dpl_target123456',commit:'b'.repeat(40)}};
  const token=issue(plan,actor,key,now);assert.equal(verify(token,actor,key,now+1).targetCommit,plan.target.commit);
- assert.equal(verify(token,{...actor,session_version:4},key,now+1),null);assert.equal(verify(token,{...actor,id:'other'},key,now+1),null);assert.equal(verify(token,actor,key,now+600000),null);assert.equal(verify(token+'x',actor,key,now+1),null);
+ assert.equal(verify(token,{...actor,session_version:4},key,now+1),null);assert.equal(verify(token,{...actor,id:'other'},key,now+1),null);assert.equal(verify(token,{...actor,technicalSession:'e'.repeat(64)},key,now+1),null);assert.equal(verify(token,actor,key,now+600000),null);assert.equal(verify(token+'x',actor,key,now+1),null);
  assert.equal(parse({action:'simulate',kind:'patch',targetId:plan.target.id}).kind,'patch');assert.equal(parse({action:'simulate',kind:'constructor',targetId:plan.target.id}),null);
  assert.equal(parse({action:'approve',kind:'patch',targetId:plan.target.id,ticket:token,currentPassword:'x',checks:{previewTested:true}}),null);
 });
@@ -88,4 +88,23 @@ test('technical change approval is password confirmed, rate limited, audited and
  const api=read('api/[...path].js'),ui=read('technical-center.js'),lib=read('lib/technical-changes.js');
  const route=api.slice(api.indexOf("if(path==='/api/admin/technical-changes')"),api.indexOf("if(path==='/api/admin/technical-commands')"));
  assert(route.includes('authenticated(req,res,true)'));assert(route.includes('verifyPassword(input.currentPassword'));assert(route.includes("INTERVAL '15 minutes'"));assert(route.includes('changes.samePlan(plan,ticket)'));assert(route.includes('executed:false'));assert(!route.includes('api.vercel.com'));assert(!lib.includes('child_process'));assert(!lib.includes('fetch('));assert(ui.includes('Preparar actualizaciones y parches'));
+});
+
+test('technical authorization serializes duplicate nonces and checks expiry inside the insert',async()=>{
+ const {record}=require('../lib/technical-changes'),calls=[];
+ const sql=(strings,...values)=>({text:strings.join('?'),values});
+ sql.transaction=async statements=>{calls.push(statements);return [[{}],[{id:1}]];};
+ const ticket={kind:'patch',baseId:'dpl_active123456',baseCommit:'a'.repeat(40),targetId:'dpl_target123456',targetCommit:'b'.repeat(40),nonce:'a'.repeat(36),exp:Date.now()+60000};
+ assert.equal(await record(sql,'owner',ticket),true);assert.equal(calls.length,1);assert.equal(calls[0].length,2);
+ assert(calls[0][0].text.includes('pg_advisory_xact_lock'));assert(calls[0][1].text.includes('clock_timestamp()'));assert(calls[0][1].text.includes('NOT EXISTS'));
+ assert(calls[0][1].values.includes(ticket.exp));sql.transaction=async()=>[[{}],[]];assert.equal(await record(sql,'owner',ticket),false);
+});
+test('authorization history distinguishes observed active deployment from an execution claim',()=>{
+ const {observedStatus}=require('../lib/technical-changes');
+ const base={id:'dpl_active123456',commit:'a'.repeat(40),readyState:'READY'},target={id:'dpl_target123456',commit:'b'.repeat(40),readyState:'READY'};
+ const item={baseId:base.id,baseCommit:base.commit,targetId:target.id,targetCommit:target.commit};
+ assert.equal(observedStatus(item,{activeVerified:true,active:target}),'target_active');
+ assert.equal(observedStatus(item,{activeVerified:true,active:base}),'base_active');
+ assert.equal(observedStatus(item,{activeVerified:false,active:target}),'unverified');
+ assert.equal(observedStatus(item,{activeVerified:true,active:{...target,id:'dpl_another123456'}}),'different_active');
 });

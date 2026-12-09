@@ -3149,16 +3149,18 @@ module.exports = async function handler(req, res) {
     if(path==='/api/admin/technical-changes'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const changes=require('../lib/technical-changes'),commands=require('../lib/technical-commands'),sql=db();
+      // Tie this short-lived approval to this authenticated browser session, not just its user ID.
+      const actor={id:admin.id,session_version:admin.session_version,technicalSession:crypto.createHmac('sha256',secret('SESSION_SECRET')).update('technical-change-session:'+String(cookie(req)||'')).digest('hex')};
       if(requestMethod==='GET'){
         const info=await getVersionDeployments();
-        return send(res,200,{...changes.candidates(info),history:await changes.history(sql)});
+        return send(res,200,{...changes.candidates(info),history:await changes.history(sql,info)});
       }
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       const raw=body(req);
       if(Buffer.byteLength(JSON.stringify(raw),'utf8')>6000)return send(res,400,{error:'Datos inválidos.'});
       const input=changes.parse(raw);if(!input)return send(res,400,{error:'Operación o confirmaciones inválidas.'});
       if(input.action==='approve'){
-        const ticket=changes.verify(input.ticket,admin,secret('SESSION_SECRET'));
+        const ticket=changes.verify(input.ticket,actor,secret('SESSION_SECRET'));
         if(!ticket||ticket.kind!==input.kind||ticket.targetId!==input.targetId)return send(res,409,{error:'Prevalidación vencida o modificada. Volvé a comprobar.'});
         // Separate atomic per-admin password attempt budget; restore the request context afterwards.
         const ctx=requestContext.getStore(),oldHash=ctx?.ipHash;
@@ -3183,7 +3185,7 @@ module.exports = async function handler(req, res) {
         if(ticket.exp<=Date.now()||!changes.samePlan(plan,ticket))return send(res,409,{error:'Cambió la versión o un control. Ejecutá otra prevalidación.'});
         const recorded=await changes.record(sql,admin.id,ticket);
         if(!recorded)return send(res,409,{error:'La autorización ya fue registrada o no pudo confirmarse. Revisá el historial.'});
-        return send(res,200,{authorized:true,executed:false,reference:ticket.nonce,history:await changes.history(sql)});
+        return send(res,200,{authorized:true,executed:false,reference:ticket.nonce,history:await changes.history(sql,info)});
       }
       const info=await getVersionDeployments();
       let diagnostics={};
@@ -3191,7 +3193,7 @@ module.exports = async function handler(req, res) {
         try{diagnostics.database=await commands.execute(sql,'verificar-db');diagnostics.backups=await commands.execute(sql,'verificar-respaldos');}catch(_){}
       }
       const plan=changes.preflight(info,input.kind,input.targetId,diagnostics);
-      return send(res,200,{...plan,ticket:plan.ready?changes.issue(plan,admin,secret('SESSION_SECRET')):null});
+      return send(res,200,{...plan,ticket:plan.ready?changes.issue(plan,actor,secret('SESSION_SECRET')):null});
     }
     if(path==='/api/admin/technical-commands'){
       const admin=await authenticated(req,res,true);if(!admin)return;

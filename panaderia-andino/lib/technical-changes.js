@@ -23,7 +23,7 @@ function candidates(info){
  return {configured:info?.configured===true,active,activeVerified:!!active,environmentMatches:match,historyAvailable:info?.historyAvailable===true,candidates:list.slice(0,20)};
 }
 function parse(input){
- if(!input||typeof input!=='object'||Array.isArray(input)||!Object.hasOwn(KINDS,input.kind)||!validId(input.targetId))return null;
+ if(!input||typeof input!=='object'||Array.isArray(input)||typeof input.kind!=='string'||!Object.hasOwn(KINDS,input.kind)||!validId(input.targetId))return null;
  const keys=Object.keys(input),allowed=input.action==='simulate'?['action','kind','targetId']:input.action==='approve'?['action','kind','targetId','ticket','currentPassword','checks']:null;
  if(!allowed||keys.length!==allowed.length||keys.some(k=>!allowed.includes(k)))return null;
  if(input.action==='approve'){
@@ -47,8 +47,8 @@ function preflight(info,kind,targetId,diagnostics){
   scope:'Prevalidación de metadatos y controles de producción. No ejecuta el parche, no prueba compatibilidad de esquema ni ensaya una restauración.'};
 }
 function issue(plan,actor,secret,now=Date.now()){
- if(plan.ready!==true||!plan.active||!plan.target)throw Error('Preflight not ready');
- const payload={v:1,nonce:crypto.randomUUID(),actor:String(actor.id),sv:Number(actor.session_version||0),kind:plan.kind,baseId:plan.active.id,baseCommit:plan.active.commit,targetId:plan.target.id,targetCommit:plan.target.commit,exp:now+10*60*1000};
+ if(plan.ready!==true||!plan.active||!plan.target||!validCommit(plan.active.commit)||!validCommit(plan.target.commit)||!validId(plan.active.id)||!validId(plan.target.id)||typeof actor.technicalSession!=='string'||!/^[a-f0-9]{64}$/.test(actor.technicalSession))throw Error('Preflight not ready');
+ const payload={v:1,nonce:crypto.randomUUID(),actor:String(actor.id),sv:Number(actor.session_version||0),session:actor.technicalSession,kind:plan.kind,baseId:plan.active.id,baseCommit:plan.active.commit,targetId:plan.target.id,targetCommit:plan.target.commit,exp:now+10*60*1000};
  const encoded=Buffer.from(JSON.stringify(payload)).toString('base64url');
  const sig=crypto.createHmac('sha256',secret).update('technical-change:v1:'+encoded).digest('base64url');
  return encoded+'.'+sig;
@@ -61,7 +61,7 @@ function verify(ticket,actor,secret,now=Date.now()){
  const a=Buffer.from(sig),b=Buffer.from(expected);if(a.length!==b.length||!crypto.timingSafeEqual(a,b))return null;
  try{
   const v=JSON.parse(Buffer.from(encoded,'base64url').toString('utf8'));
-  if(v.v!==1||v.actor!==String(actor.id)||v.sv!==Number(actor.session_version||0)||!Number.isSafeInteger(v.exp)||v.exp<=now||v.exp>now+600000||!Object.hasOwn(KINDS,v.kind)||!validId(v.baseId)||!validId(v.targetId)||!validCommit(v.baseCommit)||!validCommit(v.targetCommit)||typeof v.nonce!=='string'||!/^[a-f0-9-]{36}$/i.test(v.nonce))return null;
+  if(v.v!==1||v.actor!==String(actor.id)||v.sv!==Number(actor.session_version||0)||typeof actor.technicalSession!=='string'||!/^[a-f0-9]{64}$/.test(actor.technicalSession)||v.session!==actor.technicalSession||!Number.isSafeInteger(v.exp)||v.exp<=now||v.exp>now+600000||typeof v.kind!=='string'||!Object.hasOwn(KINDS,v.kind)||!validId(v.baseId)||!validId(v.targetId)||!validCommit(v.baseCommit)||!validCommit(v.targetCommit)||typeof v.nonce!=='string'||!/^[a-f0-9-]{36}$/i.test(v.nonce))return null;
   return v;
  }catch(_){return null;}
 }
@@ -71,16 +71,32 @@ function samePlan(plan,ticket){
 // An approval is a bounded audit record, never an execution capability.
 async function record(sql,actorId,ticket){
  const details={kind:ticket.kind,baseId:ticket.baseId,baseCommit:ticket.baseCommit,targetId:ticket.targetId,targetCommit:ticket.targetCommit,status:'authorized_manual',checks:['previewTested','schemaCompatible','recoveryPlan','manualExecution']};
- const rows=await sql`INSERT INTO public.app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
- SELECT NULL,${actorId},'technical.change_authorized','technical_change',${ticket.nonce},${JSON.stringify(details)}::jsonb
- WHERE NOT EXISTS(SELECT 1 FROM public.app_audit_logs WHERE action='technical.change_authorized' AND entity_type='technical_change' AND entity_id=${ticket.nonce})
- RETURNING id`;
- return Array.isArray(rows)&&rows.length===1;
+ // Serialize replay of the same nonce in a transaction. READ COMMITTED takes
+ // a fresh snapshot for the insert after the advisory lock is acquired.
+ const result=await sql.transaction([
+  sql`SELECT pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(${ticket.nonce}::text,0::bigint))`,
+  sql`INSERT INTO public.app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+   SELECT NULL,${actorId},'technical.change_authorized','technical_change',${ticket.nonce},${JSON.stringify(details)}::jsonb
+   WHERE clock_timestamp()<to_timestamp(${ticket.exp}::double precision/1000)
+   AND NOT EXISTS(SELECT 1 FROM public.app_audit_logs WHERE action='technical.change_authorized' AND entity_type='technical_change' AND entity_id=${ticket.nonce})
+   RETURNING id`
+ ]);
+ return Array.isArray(result?.[1])&&result[1].length===1;
 }
-async function history(sql){
- const rows=await sql`SELECT entity_id,created_at,details->>'kind' AS kind,details->>'baseCommit' AS base_commit,details->>'targetCommit' AS target_commit
+function observedStatus(item,info){
+ const active=info?.activeVerified===true?cleanDeployment(info.active):null;
+ if(!active||!validId(item.baseId)||!validId(item.targetId))return 'unverified';
+ if(active.id===item.targetId&&active.commit===item.targetCommit)return 'target_active';
+ if(active.id===item.baseId&&active.commit===item.baseCommit)return 'base_active';
+ return 'different_active';
+}
+async function history(sql,info){
+ const rows=await sql`SELECT entity_id,created_at,details->>'kind' AS kind,details->>'baseId' AS base_id,details->>'targetId' AS target_id,details->>'baseCommit' AS base_commit,details->>'targetCommit' AS target_commit
  FROM public.app_audit_logs WHERE action='technical.change_authorized' AND entity_type='technical_change'
  ORDER BY created_at DESC,id DESC LIMIT 30`;
- return rows.filter(r=>Object.hasOwn(KINDS,r.kind)&&validCommit(r.base_commit)&&validCommit(r.target_commit)).map(r=>({id:r.entity_id,createdAt:cleanDate(r.created_at),kind:r.kind,baseCommit:r.base_commit,targetCommit:r.target_commit,status:'authorized_manual'}));
+ return rows.filter(r=>typeof r.kind==='string'&&Object.hasOwn(KINDS,r.kind)&&validCommit(r.base_commit)&&validCommit(r.target_commit)).map(r=>{
+  const item={id:r.entity_id,createdAt:cleanDate(r.created_at),kind:r.kind,baseId:validId(r.base_id)?r.base_id:null,targetId:validId(r.target_id)?r.target_id:null,baseCommit:r.base_commit.toLowerCase(),targetCommit:r.target_commit.toLowerCase(),status:'authorized_manual'};
+  return {...item,observed:observedStatus(item,info)};
+ });
 }
-module.exports={KINDS,candidates,parse,preflight,issue,verify,samePlan,record,history};
+module.exports={KINDS,candidates,parse,preflight,issue,verify,samePlan,record,history,observedStatus};

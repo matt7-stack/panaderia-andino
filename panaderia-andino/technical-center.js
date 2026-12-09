@@ -266,7 +266,16 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   function disableChanges(v){busyChange=v;loadChanges.disabled=v;for(const b of actionButtons)b.disabled=v;}
   function showApprovals(items){
    log.replaceChildren();if(!items.length){log.append(el('p','Sin autorizaciones registradas.','ms-tech-note'));return;}
-   for(const item of items){const c=el('div',undefined,'ms-tech-check');c.append(el('strong',(kindLabels[item.kind]||'Cambio')+' · Autorizado, no ejecutado'),el('small',localDate(item.createdAt)+' · '+String(item.baseCommit).slice(0,12)+' → '+String(item.targetCommit).slice(0,12)));log.append(c);}
+   for(const item of items){
+    const c=el('div',undefined,'ms-tech-check'),observedLabels={target_active:'La versión de destino está activa en el dominio',base_active:'La versión de origen sigue activa',different_active:'El dominio sirve otra versión',unverified:'Versión activa sin verificar'};
+    c.append(el('strong',(kindLabels[item.kind]||'Cambio')+' · Autorización registrada'),el('small',localDate(item.createdAt)+' · '+String(item.baseCommit).slice(0,12)+' → '+String(item.targetCommit).slice(0,12)),el('p',observedLabels[item.observed]||observedLabels.unverified,'ms-tech-note'));
+    if(item.targetId&&item.baseId)button(c,'Copiar referencia técnica',async()=>{
+     if(!alive())return;
+     const lines=['MATTSYSTEM | Autorización registrada (no ejecutada por el sistema)','Operación: '+(kindLabels[item.kind]||'Cambio'),'Referencia: '+String(item.id),'Origen: '+item.baseId+' · '+item.baseCommit,'Destino: '+item.targetId+' · '+item.targetCommit,'Antes de ejecutar: verificar nuevamente versión activa, pruebas, esquema y recuperación.'];
+     try{await navigator.clipboard.writeText(lines.join('\n'));if(alive())state.textContent='Referencia copiada. No se ejecutó ningún cambio.';}catch(_){if(alive())state.textContent='No se pudo copiar la referencia.';}
+    });
+    log.append(c);
+   }
   }
   function clearPlan(){planTicket=null;chosen=null;results.replaceChildren();}
   async function load(){if(!alive()||busyChange)return;disableChanges(true);clearPlan();state.textContent='Consultando despliegues…';try{
@@ -306,8 +315,8 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    }catch(_){if(alive())state.textContent='No se pudo completar la prevalidación.';}finally{if(alive())disableChanges(false);}
   }
   const loadChanges=button(controls,'Consultar versiones y autorizaciones',()=>void load(),true);
-  link(controls,'Gestionar despliegues en Vercel','https://vercel.com/dashboard');
-  section.append(controls,state,list,results,el('h2','Historial de autorizaciones'),log,el('p','Los parches deben existir como versiones preparadas y probadas. Este control no ejecuta código libre, no modifica la base de datos y no sustituye las pruebas de recuperación.','ms-tech-note'));panel.append(section);
+  link(controls,'Gestionar despliegues en Vercel','https://vercel.com/mattaye2831-7602/mattsystem');
+  section.append(controls,state,list,results,el('h2','Historial de autorizaciones'),el('p','El estado observado se consulta en el dominio oficial. No prueba que una autorización haya causado la publicación.','ms-tech-note'),log,el('p','Los parches deben existir como versiones preparadas y probadas. Este control no ejecuta código libre, no modifica la base de datos y no sustituye las pruebas de recuperación.','ms-tech-note'));panel.append(section);
  }
 
  if(!publicOnly){const activity=el('section',undefined,'ms-tech-box');activity.append(el('h2','Actividad del diagnóstico'),el('p','Registro temporal de esta sesión, incluido en el PDF.','ms-tech-note'),historyView);panel.append(activity);}
