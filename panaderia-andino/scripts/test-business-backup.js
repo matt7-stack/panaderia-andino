@@ -172,7 +172,7 @@ test('daily cron rejects other HTTP methods before database work', async () => {
 
 test('restore uses only selected backup and tenant and preserves the microsecond version token', async () => {
   const updatedAt = '2026-12-03 18:01:02.123456+00';
-  const sql = database([{result: {ok: true, restored: true, scope: 'operational', updatedAt, safetyBackupId: SNAPSHOT}}]);
+  const sql = database([{result: {ok: true, restored: true, backupId: SELECTED, scope: 'operational', version: 2, updatedAt, safetyBackupId: SNAPSHOT}}]);
   const result = await backup.restoreBackup(sql, BUSINESS, SELECTED);
   assert.equal(sql.calls.length, 1);
   assert.match(sql.calls[0].text, /app_restore_operational_backup/);
@@ -183,7 +183,7 @@ test('restore uses only selected backup and tenant and preserves the microsecond
 });
 
 test('legacy restore never claims to restore relational ERP data', async () => {
-  const sql = database([{result: {ok: true, restored: true, scope: 'legacy'}}]);
+  const sql = database([{result: {ok: true, restored: true, backupId: SELECTED, scope: 'legacy', version: 1, safetyBackupId: SNAPSHOT}}]);
   const result = await backup.restoreBackup(sql, BUSINESS, SELECTED);
   assert.match(result.message, /no contiene el historial relacional/);
 });
@@ -200,7 +200,7 @@ test('invalid IDs and offsets do not reach the database', async () => {
 
 test('download preserves raw bigint/timestamp values and uses database character offsets', async () => {
   const chunk = '{"id":9007199254740993,"at":"2026-12-03 18:01:02.123456+00","name":"🧁"}';
-  const sql = database([{id: SELECTED, checksum: 'abc', actual_checksum: 'abc', payload_bytes: Buffer.byteLength(chunk),
+  const sql = database([{id: SELECTED, checksum: 'a'.repeat(64), actual_checksum: 'a'.repeat(64), payload_bytes: Buffer.byteLength(chunk),
     total_characters: [...chunk].length, chunk}]);
   const result = await backup.getBackupChunk(sql, BUSINESS, SELECTED, '0');
   assert.equal(result.chunk, chunk);
@@ -270,3 +270,19 @@ test('restore is guarded, atomic and keeps FK/check enforcement', () => {
 });
 
 test('daily cron includes a daily summary and warns about slow requests and blocked accounts',async()=>{const h=dailyCronHarness(false,2,3),r=await h.request();assert.equal(r.payload.healthSnapshot,'warning');const notices=h.calls.filter(c=>c.statement.startsWith('INSERT INTO app_notifications'));assert(notices.some(c=>c.values.includes('Resumen diario de MATTSYSTEM')));assert(notices.some(c=>c.values.includes('Rendimiento de MATTSYSTEM: revisar')));assert(notices.some(c=>c.values.includes('Seguridad de MATTSYSTEM: revisar')));});
+
+test('restore refuses incomplete, mismatched or unsupported receipts without retrying', async () => {
+ const receipt={ok:true,restored:true,backupId:SELECTED,safetyBackupId:SNAPSHOT,scope:'operational',version:2};
+ for(const change of [{ok:false},{backupId:OTHER_BUSINESS},{safetyBackupId:SELECTED},{safetyBackupId:null},{version:3},{scope:'unknown'}]){
+   const sql=database([{result:{...receipt,...change}}]);
+   await assert.rejects(backup.restoreBackup(sql,BUSINESS,SELECTED),/receipt could not be verified/);
+   assert.equal(sql.calls.length,1);
+ }
+});
+test('download refuses malformed metadata and incomplete Unicode chunks', async () => {
+ const receipt={id:SELECTED,checksum:'a'.repeat(64),actual_checksum:'a'.repeat(64),payload_bytes:6,total_characters:3,chunk:'a🧁b'};
+ assert.equal((await backup.getBackupChunk(database([receipt]),BUSINESS,SELECTED)).complete,true);
+ for(const change of [{id:OTHER_BUSINESS},{total_characters:'invalid'},{payload_bytes:2},{chunk:'🧁'},{chunk:'abcd'},{chunk:'🧁🧁'}]){
+   await assert.rejects(backup.getBackupChunk(database([{...receipt,...change}]),BUSINESS,SELECTED),/could not be verified/);
+ }
+});
