@@ -3,11 +3,19 @@
 const amount=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0?v:null;
 function calculate(plan,extras,mode,configure){
   if(!plan||!['monthly','annual','permanent'].includes(mode))return null;
-  const selected=new Set(extras||[]),items=(plan.extras||[]).filter(x=>selected.has(x.key)&&!(plan.included||[]).includes(x.key));
+  if(!Array.isArray(extras)||!Array.isArray(plan.extras)||!Array.isArray(plan.included))return null;
+  const selected=new Set(extras),available=new Map();
+  for(const x of plan.extras){if(!x||typeof x.key!=='string'||available.has(x.key))return null;available.set(x.key,x);}
+  if([...selected].some(key=>typeof key!=='string'||(!plan.included.includes(key)&&!available.has(key))))return null;
+  const items=plan.extras.filter(x=>selected.has(x.key)&&!plan.included.includes(x.key));
   const base=amount(mode==='permanent'?plan.permanent:plan.setup),monthly=mode==='permanent'?0:amount(plan.monthly),configuration=configure?amount(plan.configuration):0;
   if(base===null||monthly===null||configuration===null||items.some(x=>amount(x.setup)===null||amount(x.monthly)===null)||(mode==='permanent'&&base<=0))return null;
   const initial=base+configuration+items.reduce((s,x)=>s+x.setup,0),recurring=monthly+items.reduce((s,x)=>s+x.monthly,0);
-  const annual=mode==='annual'?Math.round(recurring*12*(1-Math.min(100,Math.max(0,Number(plan.annualDiscount)||0))/100)):null;
+  const discount=plan.annualDiscount;
+  if(mode==='annual'&&(typeof discount!=='number'||!Number.isFinite(discount)||discount<0||discount>100||Math.abs(discount*100-Math.round(discount*100))>=1e-8))return null;
+  if(amount(initial)===null||amount(recurring)===null)return null;
+  // Integer basis points and BigInt avoid rounding or overflow in the annual calculation.
+  const annual=mode==='annual'?Number((BigInt(recurring)*12n*BigInt(10000-Math.round(discount*100))+5000n)/10000n):null;
   const payable=initial+(mode==='annual'?annual:recurring);
   if([initial,recurring,payable,...(annual===null?[]:[annual])].some(v=>amount(v)===null))return null;
   return {initial,monthly:recurring,annual,payable,items};
