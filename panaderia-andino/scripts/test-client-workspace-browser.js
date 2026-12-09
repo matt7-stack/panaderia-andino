@@ -64,6 +64,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
         }
       }
     }
+  }
     // The same controls are moved, not duplicated, when a licensed tool opens.
     await page.evaluate(()=>{
       const src=document.querySelector('#page-movimientos'),dst=document.querySelector('#licensedModuleContent');
