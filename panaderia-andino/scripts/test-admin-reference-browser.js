@@ -46,6 +46,37 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert(await menu.evaluate(()=>{const a=document.querySelector('[data-page-link="admin-control"]'),b=document.querySelector('[data-page-link="admin-tecnico"]');return a.closest('.admin-nav-group').nextElementSibling===b.closest('.admin-nav-group');}),'Centro técnico must immediately follow Centro de control');
   await menu.close();
   console.log('PASS owner navigation and unique Negocios heading');
+
+  // Test the actual technical workspace, real download event and authorization boundaries.
+  const tech=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});
+  const techErrors=[];tech.on('pageerror',e=>techErrors.push(e.message));
+  await tech.route('**/*',r=>r.abort());
+  await tech.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="platform-admin"><section class="page-view active" id="page-admin-tecnico"><div id="msTechnicalMount"></div></section></body></html>');
+  await tech.evaluate(()=>{
+   window.calls=[];
+   window.PanaderiaAuth={user:{id:'qa-owner',name:'María Técnica QA',isPlatformAdmin:true},api:async url=>{window.calls.push(url);return {capturedAt:'2026-12-08T23:40:00Z',overall:'warning',metrics:{checks:{application:{errors24h:2,slowApi24h:1,p95ApiMs:700},backups:{total:3,valid:2},database:{pingMs:140},platform:{deployment:{status:'unknown'}}}}};}};
+   window.fetch=async url=>{window.calls.push(url);return {status:200,json:async()=>({ok:true,checks:{database:true,signedContext:true,applicationRole:true,schema:true},environment:'preview',commit:'abcdef0123456789'})};};
+  });
+  await tech.addScriptTag({content:fs.readFileSync(path.join(root,'technical-center.js'),'utf8')});
+  const pdfButton=tech.getByRole('button',{name:'Descargar informe PDF'});
+  await tech.locator('.ms-tech').waitFor();assert.equal(await pdfButton.isDisabled(),true);
+  await tech.getByRole('button',{name:'Ejecutar diagnóstico',exact:true}).click();
+  await tech.waitForFunction(()=>document.querySelector('.ms-tech-status')?.textContent.includes('HTTP 200'));
+  assert(await tech.evaluate(()=>window.calls.includes('/api/admin/health')));
+  assert.equal(await pdfButton.isEnabled(),true);
+  const [download]=await Promise.all([tech.waitForEvent('download'),pdfButton.click()]);
+  assert.match(download.suggestedFilename(),/^MATTSYSTEM-MS-TEC-.*\.pdf$/);
+  const file=await download.path(),pdfBytes=fs.readFileSync(file).toString('ascii');
+  assert(pdfBytes.startsWith('%PDF-1.4'));assert(pdfBytes.includes('4d6172ed612054e9636e696361205141'));
+  for(const width of [320,390,768,1440]){await tech.setViewportSize({width,height:900});assert(await tech.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Technical center has horizontal overflow');}
+  await tech.getByRole('button',{name:'Medir latencia (3 intentos)'}).click();
+  await tech.waitForFunction(()=>document.querySelector('.ms-tech-note')?.textContent.includes('3 intento(s)'));
+  assert.equal(await tech.evaluate(()=>window.calls.filter(x=>x==='/api/health/ready').length),4);
+  await tech.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-client',isPlatformAdmin:false};window.dispatchEvent(new Event('panaderia:authenticated'));});
+  assert.equal(await tech.locator('#msTechnicalMount .ms-tech').count(),0);
+  assert.deepEqual(techErrors,[]);await tech.close();
+  console.log('PASS technical center diagnosis, PDF download, latency, responsive layout and session isolation');
+
   for(const id of ids){
    const page=await browser.newPage({viewport:{width:1440,height:900}});
    const errors=[];page.on('pageerror',e=>errors.push(e.message));

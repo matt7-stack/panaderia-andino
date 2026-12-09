@@ -16,7 +16,7 @@ const stateLabels={ready:'Disponible',not_ready:'Controles pendientes o fallidos
 const shortText=(v,max=160)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,max):'';
 const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0?v:typeof v==='string'&&/^\d+(?:\.\d+)?$/.test(v)&&Number.isFinite(Number(v))?Number(v):null;
 const stamp=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?new Date(v).toISOString():null;
-const localDate=v=>stamp(v)?new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',dateStyle:'medium',timeStyle:'medium'}).format(new Date(v))+' (PY)':'Sin verificar';
+const localDate=v=>stamp(v)?new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'}).format(new Date(v))+' (PY)':'Sin verificar';
 const display=(v,suffix='')=>v===null||v===undefined||v===''?'Sin verificar':typeof v==='boolean'?(v?'Sí':'No'):typeof v==='number'?new Intl.NumberFormat('es-PY',{maximumFractionDigits:2}).format(v)+suffix:String(v)+suffix;
 const checkText=v=>v===true?'Correcto':v===false?'Fallo detectado':'Sin verificar';
 function metric(label,value,suffix=''){return [label,display(value,suffix)];}
@@ -55,11 +55,11 @@ function safeTeamHealth(sections){
  return groups.length?{capturedAt:new Date().toISOString(),overall:'Consulta parcial según permisos',groups,findings}:null;
 }
 function reportSections(report){
- const latest=report.samples?.at(-1)||{},groups=[
+ const latest=report.samples?.at(-1)||{},responded=(report.samples||[]).filter(s=>s.httpStatus>0&&num(s.elapsedMs)!==null).map(s=>num(s.elapsedMs)),groups=[
  {title:'01 / Identificación',rows:[['Sistema','MATTSYSTEM'],['Informe',report.id],['Fecha de emisión',localDate(report.generatedAt)],['Responsable',report.actor?.name||'Sin sesión identificada'],['Puesto',report.actor?.role||'Diagnóstico público'],['Alcance',report.scope],['Entorno confirmado por API',display(latest.environment)],['Commit ejecutado',display(latest.commit)],['Origen del sistema',report.origin||'Sin verificar']]},
- {title:'02 / Disponibilidad y conexión',rows:[['Estado del último intento',stateLabels[latest.state]||'Sin verificar'],['Código HTTP',latest.httpStatus?String(latest.httpStatus):'Sin respuesta HTTP'],...Object.entries(CHECKS).map(([k,label])=>[label,checkText(latest.checks?.[k])]),['Duración total del diagnóstico',display(num(report.elapsedMs),' ms')],['Número de comprobaciones',String(report.samples?.length||0)],...((report.samples||[]).map((s,i)=>['Intento '+(i+1),localDate(s.checkedAt)+' | HTTP '+(s.httpStatus||'sin respuesta')+' | '+display(num(s.elapsedMs),' ms')+' | '+(stateLabels[s.state]||'Sin verificar')]))]}
+ {title:'02 / Disponibilidad y conexión',rows:[['Estado del último intento',stateLabels[latest.state]||'Sin verificar'],['Código HTTP',latest.httpStatus?String(latest.httpStatus):'Sin respuesta HTTP'],...Object.entries(CHECKS).map(([k,label])=>[label,checkText(latest.checks?.[k])]),['Duración total del diagnóstico',display(num(report.elapsedMs),' ms')],['Número de comprobaciones',String(report.samples?.length||0)],['Intentos con respuesta HTTP',String(responded.length)],['Duración media con respuesta HTTP',display(responded.length?Math.round(responded.reduce((a,b)=>a+b,0)/responded.length):null,' ms')],['Duración mínima / máxima',responded.length?display(Math.min(...responded),' ms')+' / '+display(Math.max(...responded),' ms'):'Sin verificar'],...((report.samples||[]).map((s,i)=>['Intento '+(i+1),localDate(s.checkedAt)+' | HTTP '+(s.httpStatus||'sin respuesta')+' | '+display(num(s.elapsedMs),' ms')+' | '+(stateLabels[s.state]||'Sin verificar')]))]}
  ];
- groups.push({title:'03 / Datos técnicos adicionales',rows:[['Origen de métricas',report.details?'Consulta autorizada del servidor':'No se obtuvo una consulta autorizada'],['Fecha de captura',localDate(report.details?.capturedAt)],['Estado informado',report.details?.overall||'Sin verificar'],['PWA',report.pwa||'No comprobada en esta sesión']]});
+ groups.push({title:'03 / Datos técnicos adicionales',rows:[['Origen de métricas',report.details?'Consulta autorizada del servidor':report.mode==='full'?'Consulta detallada no disponible':'Consulta detallada no solicitada'],['Fecha de captura',localDate(report.details?.capturedAt)],['Estado informado',report.details?.overall||'Sin verificar'],['PWA',report.pwa||'No comprobada en esta sesión'],['Tipo de diagnóstico',({quick:'Disponibilidad',full:'Completo',retry:'Reintento',latency:'Medición de conexión'})[report.mode]||'Sin verificar']]});
  if(report.details)groups.push(...report.details.groups);
  const recommendations=[...(report.details?.findings||[])];
  if(latest.state!=='ready')recommendations.unshift('Revisar conexión y estado de proveedores; reintentar una vez y escalar si persiste.');
@@ -89,10 +89,10 @@ function makePdf(report){
  function start(){lines=['0.03 0.25 0.29 rg 0 769 595 73 re f'];txt(40,809,'MATTSYSTEM',21,true,'1 1 1');txt(40,786,'CENTRO TÉCNICO  /  INFORME DE DIAGNÓSTICO',10,true,'1 1 1');y=744;}
  function finish(){txt(40,32,'USO INTERNO  |  '+report.id,8,false,'0.35 0.42 0.48');txt(510,32,'Pág. '+(pages.length+1),8,false,'0.35 0.42 0.48');pages.push(lines.join('\n'));}
  function ensure(h){if(y-h<54){finish();start();}}
- function heading(title){ensure(56);lines.push('0.90 0.95 0.95 rg 40 '+(y-17)+' 515 23 re f');txt(48,y-9,title,11,true,'0.03 0.35 0.39');y-=30;}
+ function heading(title){lines.push('0.90 0.95 0.95 rg 40 '+(y-17)+' 515 23 re f');txt(48,y-9,title,11,true,'0.03 0.35 0.39');y-=30;}
  start();
- for(const section of sections){heading(section.title);for(const [label,value] of section.rows){const labelLines=wrapPdf(label,10,185),valueLines=wrapPdf(value,10,310);const height=Math.max(labelLines.length,valueLines.length)*13+10;ensure(height);if(y===744){heading(section.title+' (continuación)');}
- labelLines.forEach((s,i)=>txt(45,y-i*13,s,10,true));valueLines.forEach((s,i)=>txt(235,y-i*13,s,10));y-=height;lines.push('0.89 0.91 0.92 RG 0.5 w 40 '+(y+4)+' m 555 '+(y+4)+' l S');}y-=8;}
+ for(const section of sections){const first=section.rows[0]||['',''];const firstHeight=Math.max(wrapPdf(first[0],10,185).length,wrapPdf(first[1],10,310).length)*13+10;ensure(30+firstHeight);heading(section.title);for(const [label,value] of section.rows){const labelLines=wrapPdf(label,10,185),valueLines=wrapPdf(value,10,310);const height=Math.max(labelLines.length,valueLines.length)*13+10;if(y-height<54){finish();start();heading(section.title+' (continuación)');}
+ labelLines.forEach((s,i)=>txt(45,y-i*13,s,10,true));valueLines.forEach((s,i)=>txt(235,y-i*13,s,10));y-=height;lines.push('0.89 0.91 0.92 RG 0.5 w 40 '+(y+11)+' m 555 '+(y+11)+' l S');}y-=8;}
  finish();
  const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
  const kids=[];for(const stream of pages){const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');}
@@ -173,7 +173,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    if(!alive())return;
    const result=samples.at(-1),elapsedMs=Math.round(performance.now()-start),generatedAt=new Date().toISOString();
    remember(mode==='retry'?'Reintentar conexión':mode==='latency'?'Medir latencia':mode==='full'?'Diagnóstico completo':'Diagnóstico de disponibilidad',stateLabels[result.state]+' · '+samples.length+' intento(s)'+(mode==='full'&&!details?' · métricas adicionales sin verificar':''));
-   report={id:'MS-TEC-'+generatedAt.replace(/[^0-9]/g,'').slice(0,17),generatedAt,actor:identity(),scope:owner?'Administrador principal · métricas globales':publicOnly?'Público · disponibilidad': 'Integrante · solo módulos autorizados',origin:location.origin,elapsedMs,samples,details,pwa,history:history.slice()};
+   report={id:'MS-TEC-'+generatedAt.replace(/[^0-9]/g,'').slice(0,17)+'-'+Array.from(root.crypto.getRandomValues(new Uint8Array(3)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase(),generatedAt,mode,actor:identity(),scope:owner?'Administrador principal · métricas globales':publicOnly?'Público · disponibilidad': 'Integrante · solo módulos autorizados',origin:location.origin,elapsedMs,samples,details,pwa,history:history.slice()};
    for(const [key,value] of Object.entries(result.checks)){const cell=cells[key];cell.textContent=checkText(value);cell.dataset.state=value===true?'ok':value===false?'error':'unknown';}
    status.textContent=(result.state==='ready'?'Conexión y controles disponibles.':result.state==='not_ready'?'Servicio no disponible o controles pendientes.':'Sin respuesta verificable.')+' HTTP '+(result.httpStatus||'sin respuesta')+(mode==='full'&&!details&&!publicOnly?' · diagnóstico adicional no disponible.':'');
    meta.textContent='Última comprobación: '+localDate(result.checkedAt)+' · '+elapsedMs+' ms · '+samples.length+' intento(s)'+(result.commit?' · '+result.commit.slice(0,12):'');showDetails();showHistory();
@@ -199,7 +199,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    for(const [label,page] of [['Panel de salud','salud-sistema'],['Actividad y alertas','actividad'],['Respaldos','admin-backups'],['Seguridad','admin-security-overview'],['Mantenimiento','admin-maintenance'],['Versiones y nube','admin-version-published'],['MATT AI','admin-matt-ai'],['Soporte','admin-support']]){
     const b=button(links,label,()=>{});b.dataset.adminGo=page;
    }
- }else if(typeof onRequest==='function')button(links,'Solicitar intervención',onRequest);
+ }else if(typeof onRequest==='function')button(links,'Ver solicitudes y tareas',onRequest);
  tools.append(links,el('p','Las operaciones privilegiadas se realizan desde sus controles autorizados. No se ejecuta SQL arbitrario, no se muestran secretos ni se modifica producción desde este diagnóstico.','ms-tech-note'));panel.append(tools);
  const guides=el('section',undefined,'ms-tech-box');guides.append(el('h2','Guía de resolución de incidencias'),el('p','Buscá el caso y seguí los pasos en orden. No marques una incidencia como resuelta sin verificar el resultado.'));
  const search=el('input',undefined,'ms-tech-search');search.type='search';search.placeholder='Buscar: base de datos, licencia, respaldo…';search.setAttribute('aria-label','Buscar en la guía técnica');guides.append(search);

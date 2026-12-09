@@ -1,0 +1,5 @@
+# Centro técnico ampliado — revisión de diciembre de 2026
+
+- Informe PDF A4 descargable, generado con fuentes estándar, datos de sesión y métricas explícitamente autorizadas. Fecha de Paraguay; número de informe con sufijo aleatorio. Incluye estados no verificados, latencia individual y resumen de intentos HTTP, integridad de respaldos, seguridad, licencias, despliegue y recomendaciones.
+- El diagnóstico no afirma que un reintento restaure el proveedor ni que los checksums prueben recuperación integral. Las acciones delegadas siguen el flujo de solicitudes de aprobación. La revisión PWA no fuerza recarga ni borra datos. El historial técnico presentado es de la sesión, no un registro de auditoría persistente.
+- Validación visual de una muestra sintética: detectados separadores cercanos al texto; se corrige el espaciado y se evita dejar un encabezado sin su primera fila. Pruebas automatizadas adicionales: descarga Chromium, permisos, dispositivos y diferenciación de datos no solicitados o no disponibles.
