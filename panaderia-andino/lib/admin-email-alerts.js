@@ -25,7 +25,7 @@ function teamMemberEvent(command,action,result){
 }
 function createNotifier({env=process.env,fetcher=globalThis.fetch,now=Date.now,logger=console}={}){
  const recent=new Map();
- return async function notify(code,resource){
+ return async function notify(code,resource,sharedDeadline){
   if(!Object.hasOwn(EVENTS,code))return 'ignored';
   const config=configured(env);if(!config)return 'disabled';
   try{
@@ -41,7 +41,7 @@ function createNotifier({env=process.env,fetcher=globalThis.fetch,now=Date.now,l
    // Never send names, tenant identifiers, emails, credentials or raw error text.
    const payload=JSON.stringify({v:1,code,id,ts});
    const signature=crypto.createHmac('sha256',config.secret).update(payload).digest('hex');
-   const signal=AbortSignal.timeout(6500);
+   const signal=sharedDeadline||AbortSignal.timeout(6500);
    let response=await fetcher(config.url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({payload,signature}),redirect:'manual',signal});
    if([302,303].includes(response.status)){
     let url;try{url=new URL(response.headers.get('location'));}catch(_){return 'unconfirmed';}
@@ -50,6 +50,15 @@ function createNotifier({env=process.env,fetcher=globalThis.fetch,now=Date.now,l
    }
    if(!response.ok){logger.warn('Administrative email not confirmed',code,'http');return 'unconfirmed';}
    const result=await response.json();
+   // Older relays explicitly reject an unknown code before attempting mail.
+   // Only then reuse the existing generic admin-browser alert; never retry an ambiguous delivery.
+   if(code==='technical_repair_failed'&&result?.id===null&&result.status==='not_allowed'&&!signal.aborted){
+    const fallback=await notify('admin_browser_error',undefined,signal);
+    const status=fallback==='accepted'?'compat_accepted':fallback==='duplicate'?'compat_duplicate':fallback;
+    if(bucket!==null)recent.set(id,{ts,status:['compat_accepted','compat_duplicate'].includes(status)?'accepted':status});
+    logger.info('Administrative repair email compatibility result',status);
+    return status;
+   }
    const status=result?.id===id&&['accepted','duplicate','quota','unconfirmed','busy'].includes(result.status)?result.status:'unconfirmed';
    if(bucket!==null)recent.set(id,{ts,status:status==='duplicate'?'accepted':status});
    logger.info('Administrative email result',code,status);

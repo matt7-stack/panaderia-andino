@@ -629,7 +629,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
     if(!sameRepairSession())return;
     if(result?.reportRecorded!==true||result.report?.reference!==item.requestId)throw Error('Sin confirmación');
     operationReportCard(repairResult,result.report,true,repairState);
-    const emailText=({accepted:' Correo aceptado por el servicio; recepción sin verificar.',duplicate:' Correo agrupado con una alerta reciente.',quota:' Cuota de correo alcanzada.',disabled:' Correo no disponible en este entorno.',not_repeated:' Correo no reenviado para evitar duplicados.',unconfirmed:' Correo sin confirmación.',busy:' Servicio de correo ocupado.'})[result.email]||'';
+    const emailText=({accepted:' Correo aceptado por el servicio; recepción sin verificar.',duplicate:' Correo agrupado con una alerta reciente.',compat_accepted:' Correo técnico genérico aceptado; consultá el expediente para ver el detalle. Recepción sin verificar.',compat_duplicate:' Aviso técnico genérico agrupado con una alerta reciente.',quota:' Cuota de correo alcanzada.',disabled:' Correo no disponible en este entorno.',not_repeated:' Correo no reenviado para evitar duplicados.',unconfirmed:' Correo sin confirmación.',busy:' Servicio de correo ocupado.'})[result.email]||'';
     if(item.after==='failed'){const follow=el('div',undefined,'ms-tech-actions');button(follow,'Abrir seguimiento en Incidencias',()=>{loadedRepairCases();activatePane('incidents');},true);repairResult.append(follow);}
     if(result.alert==='unconfirmed'){repairState.textContent='Informe archivado; alerta interna no confirmada. Podés reintentar sin duplicar el informe.'+emailText;return;}
     pendingRepair=null;

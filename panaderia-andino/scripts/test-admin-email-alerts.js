@@ -47,3 +47,25 @@ test('repair failure uses fixed, grouped critical email with no client evidence'
  let calls=0;const send=m.createNotifier({env,logger:quiet,now:()=>1234567890000,fetcher:async(_url,options)=>{calls++;const event=JSON.parse(JSON.parse(options.body).payload);assert.equal(event.code,'technical_repair_failed');assert.deepEqual(Object.keys(event),['v','code','id','ts']);return {ok:true,json:async()=>({id:event.id,status:'accepted'})};}});
  assert.equal(await send('technical_repair_failed'),'accepted');assert.equal(await send('technical_repair_failed'),'duplicate');assert.equal(calls,1);
 });
+
+test('legacy relay rejects repair code before sending: bounded compatibility alert, no duplicate',async()=>{
+ const codes=[],signals=[];let accepted=0;
+ const send=m.createNotifier({env,logger:quiet,now:()=>1234567890000,fetcher:async(_url,options)=>{
+  const e=JSON.parse(JSON.parse(options.body).payload);codes.push(e.code);signals.push(options.signal);
+  if(e.code==='technical_repair_failed')return {ok:true,json:async()=>({id:null,status:'not_allowed'})};
+  accepted++;return {ok:true,json:async()=>({id:e.id,status:'accepted'})};
+ }});
+ assert.equal(await send('technical_repair_failed'),'compat_accepted');
+ assert.deepEqual(codes,['technical_repair_failed','admin_browser_error']);assert.equal(signals[0],signals[1]);
+ assert.equal(await send('technical_repair_failed'),'duplicate');assert.equal(await send('admin_browser_error'),'duplicate');assert.equal(accepted,1);
+});
+test('repair email never falls back after ambiguous transport or quota',async()=>{
+ for(const mode of ['unconfirmed','quota','busy','http','transport']){
+  let count=0;const send=m.createNotifier({env,logger:quiet,now:()=>1234567890000,fetcher:async(_url,options)=>{
+   count++;const e=JSON.parse(JSON.parse(options.body).payload);
+   if(mode==='transport')throw Error('timeout');if(mode==='http')return {ok:false};
+   return {ok:true,json:async()=>({id:e.id,status:mode})};
+  }});
+  assert.equal(await send('technical_repair_failed'),['quota','busy'].includes(mode)?mode:'unconfirmed');assert.equal(count,1);
+ }
+});
