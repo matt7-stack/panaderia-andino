@@ -69,8 +69,8 @@ function samePlan(plan,ticket){
  return plan.ready===true&&plan.kind===ticket.kind&&plan.active?.id===ticket.baseId&&plan.active?.commit===ticket.baseCommit&&plan.target?.id===ticket.targetId&&plan.target?.commit===ticket.targetCommit;
 }
 // An approval is a bounded audit record, never an execution capability.
-async function record(sql,actorId,ticket){
- const details={kind:ticket.kind,baseId:ticket.baseId,baseCommit:ticket.baseCommit,targetId:ticket.targetId,targetCommit:ticket.targetCommit,status:'authorized_manual',checks:['previewTested','schemaCompatible','recoveryPlan','manualExecution']};
+async function record(sql,actorId,ticket,report=null){
+ const details={kind:ticket.kind,baseId:ticket.baseId,baseCommit:ticket.baseCommit,targetId:ticket.targetId,targetCommit:ticket.targetCommit,status:'authorized_manual',checks:['previewTested','schemaCompatible','recoveryPlan','manualExecution'],...(report?{report}:{})};
  // Serialize replay of the same nonce in a transaction. READ COMMITTED takes
  // a fresh snapshot for the insert after the advisory lock is acquired.
  const result=await sql.transaction([

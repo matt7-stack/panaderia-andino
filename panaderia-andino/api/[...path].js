@@ -3145,10 +3145,43 @@ module.exports = async function handler(req, res) {
     // It does not alter internal alerts, cron backups or the external task schedule.
     // Fixed technical diagnostics: owner-only and audited, with no executable user-supplied text.
 
+
+    // Owner-only archived technical evidence; report contents are created by the server.
+    if(path==='/api/admin/technical-reports'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const reports=require('../lib/technical-reports'),commands=require('../lib/technical-commands'),sql=db();
+      if(requestMethod==='GET'){
+        const q=req.query||{},u=new URL(req.url,'https://mattsystem.vercel.app'),get=k=>q[k]??u.searchParams.get(k);
+        const id=get('id');
+        if(id!==null&&id!==undefined){
+          if(!reports.validId(id))return send(res,400,{error:'Referencia inválida.'});
+          const report=await reports.detail(sql,id);
+          return report?send(res,200,{report}):send(res,404,{error:'Informe no encontrado.'});
+        }
+        const filter=reports.filters({type:get('type'),outcome:get('outcome'),date:get('date')});
+        if(!filter)return send(res,400,{error:'Filtros inválidos.'});
+        return send(res,200,await reports.list(sql,filter));
+      }
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const input=body(req),started=Date.now();
+      if(!input||Array.isArray(input)||Object.keys(input).length!==2||input.action!=='verify'||!reports.validId(input.reference))return send(res,400,{error:'Operación no permitida.'});
+      const approval=await reports.approvedChange(sql,input.reference);
+      if(!approval)return send(res,404,{error:'Autorización no encontrada.'});
+      let info=null,diagnostics={};
+      try{info=await getVersionDeployments();}catch(_){}
+      if(info?.activeVerified===true&&info?.running?.environment==='production'&&info.running.id===info.active?.id&&info.running.commit===info.active?.commit){
+        for(const [key,cmd] of [['database','verificar-db'],['backups','verificar-respaldos'],['security','verificar-seguridad']]){
+          try{diagnostics[key]=await commands.execute(sql,cmd,process.env);}catch(_){}
+        }
+      }
+      const report=reports.verification({approval,info,diagnostics,actor:admin,started,env:process.env});
+      const reportRecorded=await reports.safeArchive(sql,admin.id,report);
+      return send(res,200,{report,reportRecorded});
+    }
     // Maintenance planning: no provider write credentials, no shell, no deployment execution.
     if(path==='/api/admin/technical-changes'){
       const admin=await authenticated(req,res,true);if(!admin)return;
-      const changes=require('../lib/technical-changes'),commands=require('../lib/technical-commands'),sql=db();
+      const changes=require('../lib/technical-changes'),commands=require('../lib/technical-commands'),reports=require('../lib/technical-reports'),sql=db();
       // Tie this short-lived approval to this authenticated browser session, not just its user ID.
       const actor={id:admin.id,session_version:admin.session_version,technicalSession:crypto.createHmac('sha256',secret('SESSION_SECRET')).update('technical-change-session:'+String(cookie(req)||'')).digest('hex')};
       if(requestMethod==='GET'){
@@ -3159,9 +3192,15 @@ module.exports = async function handler(req, res) {
       const raw=body(req);
       if(Buffer.byteLength(JSON.stringify(raw),'utf8')>6000)return send(res,400,{error:'Datos inválidos.'});
       const input=changes.parse(raw);if(!input)return send(res,400,{error:'Operación o confirmaciones inválidas.'});
+      const started=Date.now();
+      async function rejectApproval(status,error,plan=null,diagnostics={},reference=null){
+        const report=reports.change({type:'approval',kind:input.kind,plan,diagnostics,actor:admin,started,env:process.env,reference,outcome:'failed',reason:error});
+        const reportRecorded=await reports.safeArchive(sql,admin.id,report);
+        return send(res,status,{error,reportId:reportRecorded?report.id:null,reportRecorded});
+      }
       if(input.action==='approve'){
         const ticket=changes.verify(input.ticket,actor,secret('SESSION_SECRET'));
-        if(!ticket||ticket.kind!==input.kind||ticket.targetId!==input.targetId)return send(res,409,{error:'Prevalidación vencida o modificada. Volvé a comprobar.'});
+        if(!ticket||ticket.kind!==input.kind||ticket.targetId!==input.targetId)return rejectApproval(409,'Prevalidación vencida o modificada. Volvé a comprobar.');
         // Separate atomic per-admin password attempt budget; restore the request context afterwards.
         const ctx=requestContext.getStore(),oldHash=ctx?.ipHash;
         const key=crypto.createHmac('sha256',secret('SESSION_SECRET')).update('technical-change-auth:'+admin.id).digest('hex');
@@ -3175,17 +3214,18 @@ module.exports = async function handler(req, res) {
              window_started=CASE WHEN app_api_rate_limits.window_started<=NOW()-INTERVAL '15 minutes' THEN NOW() ELSE app_api_rate_limits.window_started END,
              updated_at=NOW() RETURNING request_count`;
         }finally{setRequestContext({ipHash:oldHash});}
-        if(!attempts[0]||Number(attempts[0].request_count)>5)return send(res,429,{error:'Límite de confirmaciones alcanzado. Volvé a intentar después de 15 minutos.'});
+        if(!attempts[0]||Number(attempts[0].request_count)>5)return rejectApproval(429,'Límite de confirmaciones alcanzado. Volvé a intentar después de 15 minutos.',null,{},ticket.nonce);
         const credentials=await sql`SELECT password_hash FROM app_users WHERE id=${admin.id} AND active=TRUE AND is_platform_admin=TRUE LIMIT 1`;
-        if(!credentials.length||!(await verifyPassword(input.currentPassword,credentials[0].password_hash)))return send(res,403,{error:'La contraseña actual no coincide.'});
+        if(!credentials.length||!(await verifyPassword(input.currentPassword,credentials[0].password_hash)))return rejectApproval(403,'La contraseña actual no coincide.',null,{},ticket.nonce);
         const info=await getVersionDeployments();
         let diagnostics={};
         try{diagnostics.database=await commands.execute(sql,'verificar-db');diagnostics.backups=await commands.execute(sql,'verificar-respaldos');}catch(_){}
         const plan=changes.preflight(info,input.kind,input.targetId,diagnostics);
-        if(ticket.exp<=Date.now()||!changes.samePlan(plan,ticket))return send(res,409,{error:'Cambió la versión o un control. Ejecutá otra prevalidación.'});
-        const recorded=await changes.record(sql,admin.id,ticket);
-        if(!recorded)return send(res,409,{error:'La autorización ya fue registrada o no pudo confirmarse. Revisá el historial.'});
-        return send(res,200,{authorized:true,executed:false,reference:ticket.nonce,history:await changes.history(sql,info)});
+        if(ticket.exp<=Date.now()||!changes.samePlan(plan,ticket))return rejectApproval(409,'Cambió la versión o un control. Ejecutá otra prevalidación.',plan,diagnostics,ticket.nonce);
+        const report=reports.change({type:'approval',kind:input.kind,plan,diagnostics,actor:admin,started,env:process.env,reference:ticket.nonce,outcome:'authorized',approved:true});
+        const recorded=await changes.record(sql,admin.id,ticket,report);
+        if(!recorded)return rejectApproval(409,'La autorización ya fue registrada o no pudo confirmarse. Revisá el historial.',plan,diagnostics,ticket.nonce);
+        return send(res,200,{authorized:true,executed:false,reference:ticket.nonce,report,reportRecorded:true,history:await changes.history(sql,info)});
       }
       const info=await getVersionDeployments();
       let diagnostics={};
@@ -3193,25 +3233,29 @@ module.exports = async function handler(req, res) {
         try{diagnostics.database=await commands.execute(sql,'verificar-db');diagnostics.backups=await commands.execute(sql,'verificar-respaldos');}catch(_){}
       }
       const plan=changes.preflight(info,input.kind,input.targetId,diagnostics);
-      return send(res,200,{...plan,ticket:plan.ready?changes.issue(plan,actor,secret('SESSION_SECRET')):null});
+      const report=reports.change({type:'preflight',kind:input.kind,plan,diagnostics,actor:admin,started,env:process.env,outcome:plan.ready?'completed':'review'});
+      const reportRecorded=await reports.safeArchive(sql,admin.id,report);
+      return send(res,200,{...plan,ready:plan.ready&&reportRecorded,ticket:plan.ready&&reportRecorded?changes.issue(plan,actor,secret('SESSION_SECRET')):null,report,reportRecorded});
     }
     if(path==='/api/admin/technical-commands'){
       const admin=await authenticated(req,res,true);if(!admin)return;
-      const commands=require('../lib/technical-commands'),sql=db();
+      const commands=require('../lib/technical-commands'),reports=require('../lib/technical-reports'),sql=db();
       if(requestMethod==='GET')return send(res,200,{commands:commands.CATALOG,history:await commands.history(sql)});
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       const command=commands.parseCommand(body(req));
       if(!command)return send(res,400,{error:'Comando no autorizado.'});
-      const started=Date.now();let result;
+      const started=Date.now(),label=commands.CATALOG.find(c=>c.id===command)?.label;let result;
       try{result=await commands.execute(sql,command,process.env);}
       catch(_){
         let historyRecorded=false;
-        try{historyRecorded=await commands.record(sql,admin.id,command,'failed',Date.now()-started);}catch(_){}
-        return send(res,503,{error:'No se pudo completar la comprobación.',historyRecorded});
+        const report=reports.diagnostic({command,label,result:null,actor:admin,started,env:process.env});
+        try{historyRecorded=await commands.record(sql,admin.id,command,'failed',Date.now()-started,report);}catch(_){}
+        return send(res,503,{error:'No se pudo completar la comprobación.',historyRecorded,reportId:historyRecorded?report.id:null});
       }
       let historyRecorded=false;
-      try{historyRecorded=await commands.record(sql,admin.id,command,result.outcome,Date.now()-started);}catch(_){}
-      return send(res,200,{...result,historyRecorded});
+      const report=reports.diagnostic({command,label,result,actor:admin,started,env:process.env});
+      try{historyRecorded=await commands.record(sql,admin.id,command,result.outcome,Date.now()-started,report);}catch(_){}
+      return send(res,200,{...result,historyRecorded,report,reportRecorded:historyRecorded});
     }
     if(path==='/api/admin/weekly-technical-report'){
       const admin=await authenticated(req,res,true);if(!admin)return;

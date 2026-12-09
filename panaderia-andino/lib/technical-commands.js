@@ -97,9 +97,9 @@ async function execute(sql,command,env={}){
  }
  return {command,outcome:groups.some(g=>g.review)?'review':'completed',groups,capturedAt:new Date().toISOString(),scope:'Consultas de diagnóstico limitadas; no se modificaron datos operativos ni se certificó la recuperación.'};
 }
-async function record(sql,actorId,command,outcome,durationMs){
+async function record(sql,actorId,command,outcome,durationMs,report=null){
  if(!ids.has(command)||!['completed','review','failed'].includes(outcome))throw TypeError('Invalid audit entry');
- const details={command,outcome,durationMs:Math.max(0,Math.min(3600000,Math.round(durationMs)))};
+ const details={command,outcome,durationMs:Math.max(0,Math.min(3600000,Math.round(durationMs))),...(report?{report}:{})};
  const rows=await sql`INSERT INTO public.app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
    VALUES(NULL,${actorId},'technical.command_executed','technical_command',${command},${JSON.stringify(details)}::jsonb) RETURNING id`;
  return Array.isArray(rows)&&rows.length===1;

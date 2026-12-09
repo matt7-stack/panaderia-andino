@@ -108,3 +108,24 @@ test('authorization history distinguishes observed active deployment from an exe
  assert.equal(observedStatus(item,{activeVerified:false,active:target}),'unverified');
  assert.equal(observedStatus(item,{activeVerified:true,active:{...target,id:'dpl_another123456'}}),'different_active');
 });
+
+test('operation reports and PDF distinguish authorized from executed and preserve missing metrics',()=>{
+ const {operationSections,makePdf}=require('../technical-center.js'),r=require('../lib/technical-reports');
+ const started=Date.now()-10,actor={name:'Administrador',password_hash:'PRIVATE'},env={VERCEL_ENV:'production',VERCEL_GIT_COMMIT_SHA:'a'.repeat(40),SESSION_SECRET:'PRIVATE'};
+ const report=r.diagnostic({command:'verificar-db',label:'Base',result:{outcome:'review',groups:[{title:'DB',rows:[{label:'Contexto',value:null},{label:'Contador',value:0}],secret:'PRIVATE'}]},actor,started,env});
+ assert.equal(report.sections[0].rows[0].value,null);assert.equal(report.sections[0].rows[1].value,0);assert(!JSON.stringify(report).includes('PRIVATE'));assert(r.validId(report.id));
+ const approval=r.change({type:'approval',kind:'patch',outcome:'authorized',approved:true,actor,started,env});assert(approval.sections[0].rows.some(f=>f.label==='Cambio ejecutado por MATTSYSTEM'&&f.value===false));
+ const sections=operationSections(approval,true);assert.equal(sections[0].rows.find(r=>r[0]==='Resultado')[1],'Autorizado, no ejecutado');
+ const pdf=Buffer.from(makePdf({id:'MS-OP-'+approval.id},sections)).toString('ascii');assert(pdf.startsWith('%PDF-1.4'));assert(pdf.includes('%%EOF'));
+ assert.equal(r.filters({date:'2026-02-30'}),null);assert.equal(r.filters({type:'constructor'}),null);assert.equal(r.filters({date:'2026-12-09',type:'diagnostic'}).date,'2026-12-09');
+});
+test('post-change reports require observed destination and current checks',()=>{
+ const {verification}=require('../lib/technical-reports'),a={entity_id:'12345678-1234-1234-1234-123456789abc',kind:'patch',base_id:'dpl_active123456',base_commit:'a'.repeat(40),target_id:'dpl_target123456',target_commit:'b'.repeat(40)};
+ const info={activeVerified:true,active:{id:a.target_id,commit:a.target_commit},running:{environment:'production',id:a.target_id,commit:a.target_commit}};
+ const diagnostics={database:{outcome:'completed'},backups:{outcome:'completed'},security:{outcome:'completed'}},actor={name:'Administrador'},started=Date.now();
+ assert.equal(verification({approval:a,info,diagnostics,actor,started}).outcome,'completed');assert.equal(verification({approval:a,info,diagnostics:{},actor,started}).outcome,'review');assert.equal(verification({approval:a,info:{...info,activeVerified:false},diagnostics,actor,started}).outcome,'review');
+});
+test('technical report API is owner-only; archive is server generated and approval stores evidence atomically',()=>{
+ const api=read('api/[...path].js'),ui=read('technical-center.js'),route=api.slice(api.indexOf("if(path==='/api/admin/technical-reports')"),api.indexOf("if(path==='/api/admin/technical-changes')"));
+ assert(route.includes('authenticated(req,res,true)'));assert(route.includes("input.action!=='verify'"));assert(route.includes('reports.safeArchive(sql,admin.id,report)'));assert(api.includes('changes.record(sql,admin.id,ticket,report)'));assert(ui.includes('Informes de operaciones técnicas'));
+});
