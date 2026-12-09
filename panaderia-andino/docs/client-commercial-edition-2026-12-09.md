@@ -12,3 +12,6 @@ Base: 8775b49c6266cc8715a92cfb44c77d0d04f7d02b, que contiene Centro Técnico Int
 
 ## Condiciones de comercialización aún pendientes
 Verificación HTTP autenticada de los tres planes y roles con datos sintéticos aislados, exportaciones reales PDF/Excel, flujos de alta/renovación/vencimiento, recuperación integral y pruebas de concurrencia en QA. No presentar el resumen general como cierre real de caja ni certificación de ingresos/ganancias. Verificar cuotas y condiciones de alojamiento comercial antes de vender. Vercel Hobby no debe usarse para servicio comercial. No contratar sin autorización.
+
+## Segunda revisión
+Los detalles de métodos de pago e informes se calculan al abrirlos, no en cada actualización del panel cerrado. Se refuerza el ámbito de sesión de los resúmenes existentes, se descartan respuestas tardías de licencia/dispositivos, se limpian formularios al cambiar de cuenta y se bloquean envíos simultáneos de soporte desde la misma sesión. Una respuesta incierta exige consultar el listado antes de reenviar; no se garantiza idempotencia distribuida. Nueva regresión Chromium aislada con tres planes, roles, vencimiento, impresión, tamaños de pantalla y solicitudes simuladas. No reemplaza pruebas HTTP autenticadas ni restauración real.

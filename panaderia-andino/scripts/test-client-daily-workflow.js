@@ -66,3 +66,14 @@ test('commercial dashboard adds no polling, requests or automatic writes',()=>{
  assert.doesNotMatch(ui,/fetch\(|\.api\(|setInterval\(|saveState\(|requestSubmit\(/);
  assert.match(ui,/msCommercialCurrent\(\)\?\.cash/);assert.match(ui,/no certifica caja/);assert.match(html,/clientTicketSequence/);assert.match(html,/clientLicenseSequence/);
 });
+
+test('commercial amounts reject coercion of non-monetary values',()=>{
+ for(const value of [[],[100],{},true,false,null,'', '1.200', ' 200',-1,1.2,Infinity])assert.equal(commercial.msCommercialMoney(value),null);
+ assert.equal(commercial.msCommercialMoney('0'),0);assert.equal(commercial.msCommercialMoney(200000),200000);
+});
+test('commercial account resets local forms and computes detailed reports only on demand',()=>{
+ const ui=html.split('// BEGIN COMMERCIAL_CLIENT_UI')[1].split('// END COMMERCIAL_CLIENT_UI')[0];
+ assert.match(ui,/if\(close\.open\)/);assert.match(ui,/if\(!report\.open\)/);
+ const submit=html.split('// BEGIN COMMERCIAL_TICKET_SUBMIT')[1].split('// END COMMERCIAL_TICKET_SUBMIT')[0];assert.match(submit,/commercialTicketPending\?\.user===u/);assert.match(submit,/!result\?\.ticket\?\.id/);assert.match(submit,/Actualizá el seguimiento antes/);
+ assert.match(html,/commercialTicketPending=null;\$\('#clientSupportTickets'\)/);
+});

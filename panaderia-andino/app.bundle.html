@@ -4135,7 +4135,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
           <article class="panel settings-card"><h3>7. Licencia, notificaciones y soporte</h3><ul class="mb-0"><li>En Info consultá el plan, la vigencia, las fechas y los módulos incluidos. Si necesitás renovar o cambiar condiciones, contactá al administrador principal.</li><li>En Notificaciones revisá avisos y respuestas. Actualizá la lista si esperás una respuesta nueva.</li><li>En Contactar a soporte escribí un asunto claro, describí el problema e incluí el nombre del apartado y los pasos que realizaste. No envíes contraseñas ni datos sensibles.</li><li>En la lista de solicitudes podés consultar el estado y las respuestas del equipo. Usá Actualizar para volver a cargar el seguimiento.</li><li>Si el acceso falla, anotá el mensaje exacto, la fecha y el dispositivo utilizado antes de informar a soporte.</li></ul></article>
         </section>
 
-<section class="page-view" id="page-contacto-soporte" data-page="contacto-soporte" data-page-title="Contactar a soporte"><div class="page-heading"><div><h1><i class="bi bi-headset"></i> Contactar a soporte</h1><p class="page-subtitle">Enviá una solicitud al equipo de soporte y consultá el seguimiento de tus consultas.</p></div></div><article class="panel settings-card mt-3" id="clientSupportCenter"><div class="panel-heading"><div><h3>Enviar una solicitud</h3><p>Enviá una consulta identificada con el nombre de tu negocio y seguí las respuestas.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshClientSupportTickets">Actualizar</button></div><form id="clientSupportTicketForm" class="settings-form"><label class="form-label" for="supportTicketSubject">Asunto</label><input class="form-control" id="supportTicketSubject" maxlength="120" required><label class="form-label" for="supportTicketMessage">¿En qué podemos ayudarte?</label><textarea class="form-control" id="supportTicketMessage" rows="4" maxlength="3000" required></textarea><button class="btn btn-bakery" type="submit">Enviar solicitud</button></form><div class="mt-3"><h3 class="h6">Seguimiento de solicitudes</h3><div id="msCommercialSupportCounts" class="ms-enhanced-grid mb-2" aria-live="polite"></div><div id="clientSupportTickets"></div></div></article><div class="panel settings-card mt-3"><div class="panel-heading"><div><h3>¿Preferís comunicarte por WhatsApp?</h3><p>También podés contactar directamente al equipo de soporte.</p></div></div><a class="btn btn-outline-bakery" id="supportWhatsappContactButton" href="#" target="_blank" rel="noopener noreferrer" hidden><i class="bi bi-whatsapp"></i> Contactar por WhatsApp</a></div></section>
+<section class="page-view" id="page-contacto-soporte" data-page="contacto-soporte" data-page-title="Contactar a soporte"><div class="page-heading"><div><h1><i class="bi bi-headset"></i> Contactar a soporte</h1><p class="page-subtitle">Enviá una solicitud al equipo de soporte y consultá el seguimiento de tus consultas.</p></div></div><article class="panel settings-card mt-3" id="clientSupportCenter"><div class="panel-heading"><div><h3>Enviar una solicitud</h3><p>Enviá una consulta identificada con el nombre de tu negocio y seguí las respuestas.</p></div><button class="btn btn-outline-bakery btn-sm" type="button" id="refreshClientSupportTickets">Actualizar</button></div><form id="clientSupportTicketForm" class="settings-form"><label class="form-label" for="supportTicketSubject">Asunto</label><input class="form-control" id="supportTicketSubject" maxlength="120" required><label class="form-label" for="supportTicketMessage">¿En qué podemos ayudarte?</label><textarea class="form-control" id="supportTicketMessage" rows="4" maxlength="3000" required></textarea><button class="btn btn-bakery" type="submit">Enviar solicitud</button><p id="msCommercialTicketStatus" class="small text-muted mb-0" role="status" aria-live="polite"></p></form><div class="mt-3"><h3 class="h6">Seguimiento de solicitudes</h3><p class="small text-muted">Se muestran las últimas 100 solicitudes disponibles de tu negocio.</p><div id="msCommercialSupportCounts" class="ms-enhanced-grid mb-2" aria-live="polite"></div><div id="clientSupportTickets"></div></div></article><div class="panel settings-card mt-3"><div class="panel-heading"><div><h3>¿Preferís comunicarte por WhatsApp?</h3><p>También podés contactar directamente al equipo de soporte.</p></div></div><a class="btn btn-outline-bakery" id="supportWhatsappContactButton" href="#" target="_blank" rel="noopener noreferrer" hidden><i class="bi bi-whatsapp"></i> Contactar por WhatsApp</a></div></section>
 
         <footer class="page-footer"><span>© 2026 MATTSYSTEM · <span id="msInstalledBuild">2026.12.05-r7</span></span><nav class="mattsystem-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav></footer>
       </div>
@@ -5467,7 +5467,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   const msIndicatorDefinitions=[['incomeTotal','Ingresos'],['expenseTotal','Gastos'],['profitTotal','Resultado'],['pendingTotal','Notas pendientes']];
   function msDashboardScope(){
     const u=window.PanaderiaAuth?.user;
-    if(!u||!cloudReady||u.isPlatformAdmin===true||u.is_platform_admin===true||!['admin','supervisor'].includes(u.role))return null;
+    if(!u||!msCommercialCurrent())return null;
     const uid=u.id||u.userId||u.user_id,bid=u.businessId||u.business_id;
     return uid&&bid?{u,key:'mattsystem_dashboard_preferences_v1:'+encodeURIComponent(String(bid)+':'+String(uid))}:null;
   }
@@ -5484,7 +5484,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const summary=$('#msSmartSummary'),favorites=$('#msDashboardFavorites'),scope=msDashboardScope();
     if(!summary||!favorites)return;
     favorites.hidden=!scope;
-    const canFinance=!!scope&&(!Array.isArray(scope.u.businessConfig?.modules)||scope.u.businessConfig.modules.includes('movements'));
+    const canFinance=!!scope&&msCommercialCurrent()?.finance===true;
     summary.hidden=!canFinance;
     if(canFinance){
       const [y,m]=monthKey.split('-').map(Number),prev=monthISO(new Date(y,m-2,1));
@@ -5692,7 +5692,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
   function msEasyRenderToday(){
     const panel=$('#msEasyToday'),root=$('#msEasyTodayMetrics'),scope=msDashboardScope();if(!panel||!root)return;
-    const allowed=!!scope&&(!Array.isArray(scope.u.businessConfig?.modules)||scope.u.businessConfig.modules.includes('movements'));
+    const allowed=!!scope&&msCommercialCurrent()?.finance===true;
     panel.hidden=!allowed;root.replaceChildren();if(!allowed){setText('#msEasyTodayHint','');return;}
     const day=msEasyParaguayDate(),totals=msEasyTodaySummary(state.movements,day);
     setText('#msEasyTodayDate','Movimientos generales · '+day.split('-').reverse().join('/')+' · Paraguay');
@@ -5704,7 +5704,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     setText('#msEasyTodayHint',totals.count?totals.count+' movimiento(s) registrados hoy. Incluye únicamente movimientos generales, no el cierre de caja por sucursal.':'Todavía no hay movimientos generales registrados hoy.');
   }
   $('#msEasyTodayOpen')?.addEventListener('click',()=>{
-    if(!msDashboardScope()||$('#msEasyToday').hidden)return;
+    if(!msCommercialCurrent()?.finance||$('#msEasyToday').hidden)return;
     pageNavigate('movimientos');if(selectedPage!=='movimientos')return;
     const day=msEasyParaguayDate();$('#movementStartDate').value=day;$('#movementEndDate').value=day;renderMovements();
   });
@@ -5805,7 +5805,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const length=Math.round((Date.parse(day+'T12:00:00Z')-Date.parse(from+'T12:00:00Z'))/86400000)+1;
     return {from,to:day,previousFrom:msCommercialShift(from,-length),previousTo:msCommercialShift(from,-1)};
   }
-  function msCommercialMoney(value){if(typeof value==='boolean'||value===null||value===undefined||value===''||typeof value==='string'&&!/^\d+$/.test(value))return null;const n=Number(value);return Number.isSafeInteger(n)&&n>=0?n:null;}
+  function msCommercialMoney(value){if(!['number','string'].includes(typeof value)||typeof value==='string'&&!/^\d+$/.test(value))return null;const n=Number(value);return Number.isSafeInteger(n)&&n>=0?n:null;}
   function msCommercialTotals(items,from,to){
     const rows=Array.isArray(items)?items:[],methods=new Map(),categories=new Map();let income=0,expense=0,count=0,invalid=0;
     for(const item of rows){if(!item||!msCommercialDate(item.date)){invalid++;continue;}if(item.date<from||item.date>to)continue;
@@ -5863,6 +5863,8 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     for(const id of ['msCommercialToday','msCommercialClose','msCommercialReport']){const el=$('#'+id);if(el){el.hidden=true;if(el.tagName==='DETAILS')el.open=false;}}
     for(const id of ['msCommercialToday','msCommercialMethods','msCommercialReportRows'])$('#'+id)?.replaceChildren();
     setText('#msCommercialReportNote','');const period=$('#msCommercialPeriod');if(period)period.value='week';
+    for(const id of ['msEasyToday','msSmartSummary']){const el=$('#'+id);if(el)el.hidden=true;}
+    $('#msEasyTodayMetrics')?.replaceChildren();$('#msSmartSummaryRows')?.replaceChildren();setText('#msEasyTodayHint','');setText('#msSmartAdvice','');
   }
   function msCommercialCard(root,label,value){
     const item=document.createElement('div'),a=document.createElement('small'),b=document.createElement('strong');
@@ -5877,22 +5879,23 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   const msCommercialDisplay=n=>n===null?'Sin verificar':money(n);
   function msCommercialRows(report){
     const {current:c,previous:p,range:r}=report;
-    const diff=c.valid&&p.valid&&c.count&&p.count&&!c.invalid&&!p.invalid?c.balance-p.balance:null;
-    return [['Período',r.from+' a '+r.to],['Ingresos registrados',msCommercialDisplay(c.income)],['Gastos registrados',msCommercialDisplay(c.expense)],['Balance de movimientos',msCommercialDisplay(c.balance)],['Movimientos',String(c.count)],['Variación frente al período anterior equivalente',diff===null?'Sin comparación verificable':money(diff)],['Mayor gasto',c.top?c.top[0]+' · '+money(c.top[1]):'Sin gastos registrados'],['Registros omitidos por datos inválidos',String(c.invalid)]];
+    const delta=c.valid&&p.valid&&c.count&&p.count&&!c.invalid&&!p.invalid?c.balance-p.balance:null;const diff=Number.isSafeInteger(delta)?delta:null;
+    return [['Período',r.from+' a '+r.to],['Ingresos registrados',msCommercialDisplay(c.income)],['Gastos registrados',msCommercialDisplay(c.expense)],['Balance de movimientos',msCommercialDisplay(c.balance)],['Movimientos',String(c.count)],['Variación frente al período anterior equivalente',diff===null?'Sin comparación verificable':money(diff)],['Mayor gasto',!c.valid?'Sin verificar':c.top?c.top[0]+' · '+money(c.top[1]):'Sin gastos registrados'],['Registros omitidos por datos inválidos',String(c.invalid)]];
   }
   function msCommercialRender(){
     const access=msCommercialCurrent(),today=$('#msCommercialToday'),methods=$('#msCommercialMethods'),close=$('#msCommercialClose'),report=$('#msCommercialReport'),rows=$('#msCommercialReportRows');if(!today||!methods||!close||!report||!rows)return;
     if(!access){msCommercialClear();return;}
     today.replaceChildren();methods.replaceChildren();rows.replaceChildren();
-    const pending=msCommercialPending(state,access);
     today.hidden=!(access.finance&&(access.notes||access.products));
-    if(!today.hidden){if(access.notes)msCommercialCard(today,'Saldo de notas emitidas pendientes',msCommercialDisplay(pending.pending));if(access.products)msCommercialCard(today,'Productos no disponibles',pending.unavailable===null?'Sin verificar':String(pending.unavailable));}
+    if(!today.hidden){const pending=msCommercialPending(state,access);if(access.notes)msCommercialCard(today,'Saldo de notas emitidas pendientes',msCommercialDisplay(pending.pending));if(access.products)msCommercialCard(today,'Productos no disponibles',pending.unavailable===null?'Sin verificar':String(pending.unavailable));}
     close.hidden=!access.finance;report.hidden=!access.finance;$('#msCommercialCash').hidden=!access.cash;
-    if(!access.finance)return;
-    const daily=msCommercialFinancial('today'),d=daily.current;
-    for(const m of d.methods)msCommercialCard(methods,m.label,'Ingresos '+money(m.income)+' · Gastos '+money(m.expense)+' · Neto '+money(m.income-m.expense));
-    if(!d.methods.length)methods.textContent='No hay movimientos generales válidos para hoy.';
-    if(d.invalid||!d.valid)msCommercialCard(methods,'Datos por revisar','Resumen parcial; existen registros inválidos o importes fuera de rango.');
+    if(!access.finance){close.open=false;report.open=false;setText('#msCommercialReportNote','');return;}
+    if(close.open){const daily=msCommercialFinancial('today'),d=daily.current;
+      for(const m of d.methods)msCommercialCard(methods,m.label,'Ingresos '+money(m.income)+' · Gastos '+money(m.expense)+' · Neto '+money(m.income-m.expense));
+      if(!d.methods.length)methods.textContent=d.valid?'No hay movimientos generales válidos para hoy.':'No se pudo calcular un total seguro.';
+      if(d.invalid||!d.valid)msCommercialCard(methods,'Datos por revisar','Resumen parcial; existen registros inválidos o importes fuera de rango.');
+    }
+    if(!report.open){setText('#msCommercialReportNote','');return;}
     const result=msCommercialFinancial($('#msCommercialPeriod').value);if(!result)return;
     for(const [label,value] of msCommercialRows(result))msCommercialCard(rows,label,value);
     setText('#msCommercialReportNote',cloudSaving||cloudSaveTimer||cloudHasPendingWrite()||navigator.onLine===false?'Hay cambios pendientes o conexión no disponible. Informe local provisional.':result.current.invalid||!result.current.valid?'Revisá registros inválidos antes de utilizar el informe.':'Compara períodos de igual duración. Solo movimientos generales; no incluye todas las operaciones por sucursal ni representa utilidad contable.');
@@ -5904,10 +5907,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const esc=escapeHTML,table=rows=>'<table><tbody>'+rows.map(([a,b])=>'<tr><th>'+esc(a)+'</th><td>'+esc(b)+'</td></tr>').join('')+'</tbody></table>';
     const name=period==='today'?'Resumen del día':'Informe de gestión '+(period==='week'?'semanal':'mensual');
     const status=pending?'PROVISIONAL · conexión o guardado pendiente':d.invalid||!d.valid?'PARCIAL · registros por revisar':'Movimientos cargados en la sesión; no constituye auditoría contable.';
-    const advice=!d.count?'Registrá los movimientos del período antes de evaluar resultados.':!d.valid||d.invalid?'Revisá la integridad de los datos antes de tomar decisiones.':d.balance<0?'Revisá las categorías principales de gasto y los ingresos registrados.':'Compará el resultado con períodos equivalentes y verificá los registros de caja.';
+    const advice=!d.valid||d.invalid?'Revisá la integridad de los datos antes de tomar decisiones.':!d.count?'Registrá los movimientos del período antes de evaluar resultados.':d.balance<0?'Revisá las categorías principales de gasto y los ingresos registrados.':'Compará el resultado con períodos equivalentes y verificá los registros de caja.';
     w.document.write('<!doctype html><html lang="es-PY"><head><meta charset="utf-8"><title>MATTSYSTEM · '+esc(name)+'</title><style>body{font:14px Arial,sans-serif;margin:30px;color:#18252d}header{border-top:5px solid #176b65;padding:14px 0}h1{font-size:24px}h2{font-size:16px;margin-top:22px}table{width:100%;border-collapse:collapse}th,td{padding:8px;text-align:left;border-bottom:1px solid #d6dce0;overflow-wrap:anywhere}th{width:52%;font-weight:normal;color:#475569}p{line-height:1.5}tr{break-inside:avoid}@media print{body{margin:12mm}}</style></head><body><header><small>MATTSYSTEM · GESTIÓN DEL NEGOCIO</small><h1>'+esc(name)+'</h1><strong>'+esc(brand.name)+'</strong><p>Emitido: '+esc(new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'}).format(new Date()))+' · Paraguay</p><p>'+esc(status)+'</p></header><h2>Indicadores del período</h2>'+table(msCommercialRows(report))+'<h2>Detalle por método de pago</h2>'+table(d.methods.map(m=>[m.label,'Ingresos '+money(m.income)+' / Gastos '+money(m.expense)+' / Neto '+money(m.income-m.expense)]))+'<h2>Recomendación</h2><p>'+esc(advice)+'</p><p>Comparación: '+esc(r.previousFrom+' a '+r.previousTo)+'. Alcance: movimientos generales; no incluye todas las operaciones por sucursal, no certifica caja, utilidad contable ni sustituye documentación fiscal.</p><hr><small>MATTSYSTEM · Informe interno de gestión</small></body></html>');
     w.document.close();if(w.document.readyState==='complete')w.print();else w.addEventListener('load',()=>w.print(),{once:true});
   }
+  $('#msCommercialClose')?.addEventListener('toggle',msCommercialRender);
+  $('#msCommercialReport')?.addEventListener('toggle',msCommercialRender);
   $('#msCommercialPeriod')?.addEventListener('change',msCommercialRender);
   $('#msCommercialPrintDay')?.addEventListener('click',()=>msCommercialPrint('today'));
   $('#msCommercialPrintReport')?.addEventListener('click',()=>msCommercialPrint($('#msCommercialPeriod').value));
@@ -9050,6 +9055,27 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
  const api=async(path,options={})=>{if(typeof window.PanaderiaAuth?.api==='function')return window.PanaderiaAuth.api(path,options);const method=String(options.method||'GET').toUpperCase(),attempts=method==='GET'?2:1;let r,lastError;for(let attempt=1;attempt<=attempts;attempt++){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{r=await fetch(path,{credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...options,signal:controller.signal});lastError=null;break;}catch(error){lastError=error;if(error?.name==='AbortError'||attempt===attempts)break;await new Promise(resolve=>setTimeout(resolve,300*attempt));}finally{clearTimeout(timer);}}if(lastError)throw new Error(lastError.name==='AbortError'?'El servidor tardó demasiado en responder. Reintentá en unos segundos.':'No se pudo conectar con el servidor. Revisá tu conexión e intentá nuevamente.');let j={};try{j=await r.json();}catch(_){throw new Error('El servidor devolvió una respuesta no válida ('+r.status+').');}if(!r.ok)throw new Error(j.error||('Error de servidor ('+r.status+').'));return j;};
  async function loadOverview(){if(!$('#adminBusinessOverview'))return;try{const r=await api('/api/admin/overview');$('#overviewActive').textContent=Number(r.totals?.active||0);$('#overviewInactive').textContent=Number(r.totals?.inactive||0);$('#overviewAttention').textContent=Number(r.totals?.needsAttention||0);$('#overviewOpenTickets').textContent=(r.ticketCounts||[]).filter(x=>x.status==='open'||x.status==='in_progress').reduce((a,x)=>a+Number(x.total||0),0);}catch(e){console.error('No se pudo cargar el resumen administrativo:',e);$('#overviewActive').textContent='—';$('#overviewInactive').textContent='—';$('#overviewAttention').textContent='—';$('#overviewOpenTickets').textContent='—';}}
  async function loadTickets(){if(!$('#adminSupportTickets')||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;const target=$('#adminSupportTickets');target.innerHTML='<p class="text-muted">Cargando solicitudes…</p>';try{const r=await api('/api/support/tickets');const tickets=Array.isArray(r.tickets)?r.tickets:[];target.innerHTML=tickets.length?tickets.map(t=>'<div class="support-ticket" data-ticket="'+esc(t.id)+'"><div class="d-flex justify-content-between gap-2 flex-wrap"><strong>'+esc(t.subject)+'</strong><span class="badge bg-light text-dark">'+esc(t.status)+'</span></div><p class="mb-1">'+esc(t.message)+'</p><small class="text-muted">'+esc(t.business_name)+' · '+esc(t.creator_name)+' · '+new Date(t.created_at).toLocaleString('es-PY')+'</small>'+(t.replies||[]).map(r=>'<div class="border rounded p-2 mt-2"><small class="text-muted">'+esc(r.author_name)+' · '+new Date(r.created_at).toLocaleString('es-PY')+'</small><p class="mb-0">'+esc(r.message)+'</p></div>').join('')+'<div class="d-flex gap-2 mt-2 flex-wrap"><select class="form-select form-select-sm ticket-status" style="max-width:180px"><option value="open" '+(t.status==='open'?'selected':'')+'>Abierta</option><option value="in_progress" '+(t.status==='in_progress'?'selected':'')+'>En proceso</option><option value="resolved" '+(t.status==='resolved'?'selected':'')+'>Resuelta</option><option value="closed" '+(t.status==='closed'?'selected':'')+'>Cerrada</option></select><button class="btn btn-outline-bakery btn-sm ticket-status-save">Guardar estado</button></div><textarea class="form-control mt-2 ticket-reply" placeholder="Escribí una respuesta..." maxlength="3000"></textarea><button class="btn btn-bakery btn-sm mt-2 ticket-reply-send">Responder</button></div>').join(''):'<p class="text-muted">No hay solicitudes todavía.</p>';}catch(e){target.innerHTML='<p class="text-danger" role="alert">'+esc(e.message||'No se pudieron cargar las solicitudes.')+'</p><button type="button" class="btn btn-outline-bakery btn-sm" data-retry-support="tickets">Reintentar</button>';}}
+ // BEGIN COMMERCIAL_TICKET_SUBMIT
+ let commercialTicketPending=null;
+ async function submitCommercialTicket(form){
+   const auth=window.PanaderiaAuth,u=auth?.user,button=form.querySelector('button[type="submit"]'),status=$('#msCommercialTicketStatus');
+   const current=()=>window.PanaderiaAuth===auth&&auth?.user===u&&!!(u?.businessId||u?.business_id)&&u?.isPlatformAdmin!==true&&u?.is_platform_admin!==true;
+   if(!button||!status||!current()||commercialTicketPending?.user===u)return;
+   const subject=$('#supportTicketSubject').value.trim(),message=$('#supportTicketMessage').value.trim();
+   if(!subject||!message){status.textContent='Completá el asunto y el mensaje.';return;}
+   const task={user:u};commercialTicketPending=task;button.disabled=true;status.textContent='Enviando solicitud…';
+   try{
+     const result=await api('/api/support/tickets',{method:'POST',body:JSON.stringify({subject,message})});
+     if(!current()||commercialTicketPending!==task)return;
+     if(!result?.ticket?.id)throw Error('No se confirmó el registro.');
+     // Preserve any edits made by the current user while waiting.
+     if($('#supportTicketSubject').value.trim()===subject&&$('#supportTicketMessage').value.trim()===message)form.reset();
+     status.textContent='Solicitud registrada. Consultá su seguimiento.';
+     await window.loadClientTickets();
+   }catch(_){if(current()&&commercialTicketPending===task)status.textContent='No se confirmó el envío. Actualizá el seguimiento antes de volver a enviarlo para evitar duplicados.';}
+   finally{if(commercialTicketPending===task){commercialTicketPending=null;if(current())button.disabled=false;}}
+ }
+ // END COMMERCIAL_TICKET_SUBMIT
  let clientTicketSequence=0;
  async function loadClientTickets(){const target=$('#clientSupportTickets'),counts=$('#msCommercialSupportCounts'),u=window.PanaderiaAuth?.user,seq=++clientTicketSequence;const current=()=>seq===clientTicketSequence&&window.PanaderiaAuth?.user===u&&!u?.isPlatformAdmin&&!u?.is_platform_admin&&!!(u?.businessId||u?.business_id);if(!target||!current())return;target.textContent='Consultando solicitudes…';counts?.replaceChildren();try{const r=await api('/api/support/tickets');if(!current())return;const tickets=Array.isArray(r.tickets)?r.tickets:[];const labels={open:'Recibidas',in_progress:'En revisión',resolved:'Resueltas',closed:'Cerradas'};for(const [key,label] of Object.entries(labels)){const item=document.createElement('div');item.className='ms-enhanced-item';item.textContent=label+': '+tickets.filter(t=>t.status===key).length;counts?.append(item);}target.innerHTML=tickets.map(t=>'<div class="support-ticket"><strong>'+esc(t.subject)+'</strong><span class="badge bg-light text-dark ms-2">'+esc(({open:'Recibida',in_progress:'En revisión',resolved:'Resuelta',closed:'Cerrada'})[t.status]||'Sin verificar')+'</span><p>'+esc(t.message)+'</p><small class="text-muted">'+new Date(t.created_at).toLocaleString('es-PY',{timeZone:'America/Asuncion'})+' · Actualización: '+esc(t.updated_at?new Date(t.updated_at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}):'Sin fecha')+'</small>'+(Array.isArray(t.replies)&&t.replies.length?'<div class="mt-2">'+t.replies.map(reply=>'<p class="mb-1"><strong>'+esc(reply.author_name||(reply.is_admin?'Soporte':'Usuario'))+':</strong> '+esc(reply.message)+'</p>').join('')+'</div>':'')+'</div>').join('')||'<p class="text-muted">Todavía no enviaste solicitudes.</p>';}catch(e){if(!current())return;counts?.replaceChildren();target.innerHTML='<p class="text-danger">'+esc(e.message||'No se pudieron cargar tus solicitudes.')+'</p>';}}
  window.loadClientTickets=loadClientTickets;
@@ -9069,7 +9095,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       finally{button.disabled=false;}
       return;
     }
-    if(e.target.id==='customModuleRequestForm'){e.preventDefault();const name=$('#customModuleName').value.trim(),details=$('#customModuleDetails').value.trim(),message=$('#customModuleRequestMessage');const button=e.target.querySelector('button[type="submit"]');button.disabled=true;try{await api('/api/support/tickets',{method:'POST',body:JSON.stringify({subject:'Propuesta de nuevo módulo: '+name,message:'SOLICITUD DE NUEVO MÓDULO\\n\\nNombre: '+name+'\\n\\nNecesidad y detalles:\\n'+details+'\\n\\nSolicito evaluación de viabilidad y cotización.'})});e.target.reset();message.textContent='Propuesta enviada. El administrador recibió una notificación y evaluará la solicitud.';message.className='small text-success';}catch(x){message.textContent=x.message||'No se pudo enviar la propuesta.';message.className='small text-danger';}finally{button.disabled=false;}return;}if(e.target.id==='clientSupportTicketForm'){e.preventDefault();try{await api('/api/support/tickets',{method:'POST',body:JSON.stringify({subject:$('#supportTicketSubject').value,message:$('#supportTicketMessage').value})});e.target.reset();await window.loadClientTickets();alert('Solicitud enviada correctamente.');}catch(x){alert(x.message);}}if(e.target.id==='notificationPreferencesForm'){e.preventDefault();try{let desktop=$('#prefDesktop').checked;if(desktop){if(!('Notification'in window))throw new Error('Este navegador no admite notificaciones de escritorio.');if(Notification.permission==='default'){const permission=await Notification.requestPermission();desktop=permission==='granted';}else if(Notification.permission!=='granted'){desktop=false;throw new Error('Las notificaciones están bloqueadas en el navegador. Habilitalas en los permisos del sitio.');}if(!desktop)$('#prefDesktop').checked=false;}await api('/api/notification-preferences',{method:'PUT',body:JSON.stringify({preferences:{system:$('#prefSystem').checked,financial:$('#prefFinancial').checked,support:$('#prefSupport').checked,desktop}})});alert(desktop?'Preferencias guardadas. Las notificaciones emergentes están activadas en esta PC.':'Preferencias guardadas.');}catch(x){alert(x.message);}}});
+    if(e.target.id==='customModuleRequestForm'){e.preventDefault();const name=$('#customModuleName').value.trim(),details=$('#customModuleDetails').value.trim(),message=$('#customModuleRequestMessage');const button=e.target.querySelector('button[type="submit"]');button.disabled=true;try{await api('/api/support/tickets',{method:'POST',body:JSON.stringify({subject:'Propuesta de nuevo módulo: '+name,message:'SOLICITUD DE NUEVO MÓDULO\\n\\nNombre: '+name+'\\n\\nNecesidad y detalles:\\n'+details+'\\n\\nSolicito evaluación de viabilidad y cotización.'})});e.target.reset();message.textContent='Propuesta enviada. El administrador recibió una notificación y evaluará la solicitud.';message.className='small text-success';}catch(x){message.textContent=x.message||'No se pudo enviar la propuesta.';message.className='small text-danger';}finally{button.disabled=false;}return;}if(e.target.id==='clientSupportTicketForm'){e.preventDefault();await submitCommercialTicket(e.target);}if(e.target.id==='notificationPreferencesForm'){e.preventDefault();try{let desktop=$('#prefDesktop').checked;if(desktop){if(!('Notification'in window))throw new Error('Este navegador no admite notificaciones de escritorio.');if(Notification.permission==='default'){const permission=await Notification.requestPermission();desktop=permission==='granted';}else if(Notification.permission!=='granted'){desktop=false;throw new Error('Las notificaciones están bloqueadas en el navegador. Habilitalas en los permisos del sitio.');}if(!desktop)$('#prefDesktop').checked=false;}await api('/api/notification-preferences',{method:'PUT',body:JSON.stringify({preferences:{system:$('#prefSystem').checked,financial:$('#prefFinancial').checked,support:$('#prefSupport').checked,desktop}})});alert(desktop?'Preferencias guardadas. Las notificaciones emergentes están activadas en esta PC.':'Preferencias guardadas.');}catch(x){alert(x.message);}}});
  document.addEventListener('click',async e=>{const t=e.target.closest('.ticket-status-save,.ticket-reply-send,.trash-restore,#refreshSupportTickets,#refreshTrash,#refreshBusinessesButton,#refreshClientSupportTickets');if(!t)return;try{if(t.id==='refreshClientSupportTickets'){await window.loadClientTickets();return;}if(t.id==='refreshSupportTickets'){await loadTickets();return;}if(t.id==='refreshTrash'){await loadTrash();return;}if(t.id==='refreshBusinessesButton'){await loadOverview();return;}const card=t.closest('[data-ticket]'),id=card?.dataset.ticket;if(t.classList.contains('ticket-status-save'))await api('/api/support/tickets',{method:'PATCH',body:JSON.stringify({id,status:card.querySelector('.ticket-status').value})});if(t.classList.contains('ticket-reply-send')){const message=card.querySelector('.ticket-reply').value.trim();if(!message)throw new Error('Escribí una respuesta.');await api('/api/support/tickets/reply',{method:'POST',body:JSON.stringify({ticketId:id,message})});card.querySelector('.ticket-reply').value='';}if(t.classList.contains('trash-restore')){await api('/api/admin/trash',{method:'POST',body:JSON.stringify({action:'restore',id:t.dataset.id})});await loadTrash();}await loadTickets();await loadOverview();}catch(x){alert(x.message);}});
  document.addEventListener('click',async event=>{
    const button=event.target.closest('#requestLicenseActivation');
@@ -9098,14 +9124,14 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    if(current())await loadBusinessDevices();
  }
  $('#msCommercialRenew')?.addEventListener('click',()=>{const u=window.PanaderiaAuth?.user;if(!u||u.role!=='admin'||u.isPlatformAdmin===true||u.is_platform_admin===true)return;document.querySelector('[data-page-link="contacto-soporte"]')?.click();const subject=$('#supportTicketSubject');if(subject&&!subject.value){subject.value='Consulta de renovación de licencia';subject.focus();}});
- const resetCommercialAccount=()=>{clientTicketSequence++;clientLicenseSequence++;$('#clientSupportTickets')?.replaceChildren();$('#msCommercialSupportCounts')?.replaceChildren();$('#licenseInfoContent')?.replaceChildren();$('#msCommercialSubscription').hidden=true;$('#licenseActivationPanel').hidden=true;};
+ const resetCommercialAccount=()=>{clientTicketSequence++;clientLicenseSequence++;commercialTicketPending=null;$('#clientSupportTickets')?.replaceChildren();$('#msCommercialSupportCounts')?.replaceChildren();$('#licenseInfoContent')?.replaceChildren();$('#msCommercialSubscription').hidden=true;$('#licenseActivationPanel').hidden=true;$('#clientSupportTicketForm')?.reset();const submit=$('#clientSupportTicketForm button[type="submit"]');if(submit)submit.disabled=false;$('#licenseVerifyForm')?.reset();$('#customModuleRequestForm')?.reset();for(const id of ['msCommercialTicketStatus','licenseVerifyMessage','customModuleRequestMessage','msCommercialSubscriptionStatus']){const n=$('#'+id);if(n)n.textContent='';}};
  window.addEventListener('panaderia:logout',resetCommercialAccount);window.addEventListener('panaderia:authenticated',resetCommercialAccount);
  async function loadBusinessDevices(){
    const container=$('#businessDevicesPanel');
    const info=$('#licenseInfoContent');
    const current=window.PanaderiaAuth?.user;
    if(!info||!current||current.isPlatformAdmin===true||current.is_platform_admin===true||current.role!=='admin')return;
-   const stillCurrent=()=>window.PanaderiaAuth?.user===current;
+   const sequence=clientLicenseSequence;const stillCurrent=()=>window.PanaderiaAuth?.user===current&&clientLicenseSequence===sequence;
    try{
      const result=await api('/api/business/devices');if(!stillCurrent())return;
      const devices=Array.isArray(result.devices)?result.devices:[];
@@ -9498,7 +9524,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
  window.addEventListener('panaderia:pagenavigate', event => {
    const page=event.detail?.page;
    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true){
-     if(page==='configuracion'){loadPrefs();window.loadClientTickets();}
+     if(page==='configuracion')loadPrefs();
      if(page==='contacto-soporte')window.loadClientTickets();
      if(page==='info')loadLicenseInfo();
      return;

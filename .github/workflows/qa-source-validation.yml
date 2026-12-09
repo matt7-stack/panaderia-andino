@@ -71,3 +71,7 @@ jobs:
       - name: Verify technical report downloads, archives and responsive center
         working-directory: panaderia-andino
         run: node scripts/test-technical-center-browser.js
+
+      - name: Verify commercial client reports and account isolation
+        working-directory: panaderia-andino
+        run: node scripts/test-client-commercial-browser.js
