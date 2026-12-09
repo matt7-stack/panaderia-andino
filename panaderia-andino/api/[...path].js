@@ -1661,6 +1661,9 @@ module.exports = async function handler(req, res) {
             return send(res,400,{error:'Elegí una licencia y una duración válidas. Los días personalizados deben estar entre 1 y 3650.'});
           if(input.action==='renew'&&(!Number.isSafeInteger(amount)||amount<0))
             return send(res,400,{error:'Ingresá un importe entero en guaraníes, igual o mayor que cero.'});
+          const renewalRequestId=input.action==='renew'&&input.renewalRequestId!=null?input.renewalRequestId:null;
+          if(renewalRequestId!==null&&(typeof renewalRequestId!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(renewalRequestId)))return send(res,400,{error:'Identificador de renovación no válido.'});
+          const renewalKey=renewalRequestId?.toLowerCase()??null;
           const current=await sql`SELECT id,business_id,billing_cycle FROM app_licenses WHERE id=${id} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'Licencia no encontrada.'});
           const cycle=current[0].billing_cycle,requiredTerm={monthly:'monthly',annual:'year_1',permanent:'permanent'}[cycle];
@@ -1676,16 +1679,19 @@ module.exports = async function handler(req, res) {
                 EXISTS(SELECT 1 FROM app_licenses other WHERE other.business_id=l.business_id AND other.id<>l.id
                   AND LOWER(BTRIM(other.system_name))=LOWER(BTRIM(l.system_name))
                   AND other.status='active' AND (other.expires_at IS NULL OR other.expires_at>=CURRENT_DATE)) AS other_active,
-                COALESCE(l.expires_at<CURRENT_DATE,FALSE) AS expired
+                COALESCE(l.expires_at<CURRENT_DATE,FALSE) AS expired,
+                CASE WHEN ${input.action==='renew'}::boolean THEN GREATEST(CURRENT_DATE,l.expires_at) ELSE CURRENT_DATE END AS renewal_base,
+                CASE WHEN ${renewalKey}::text IS NULL THEN FALSE ELSE EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.business_id=l.business_id AND a.action='license.renewed' AND a.entity_type='license' AND a.entity_id=l.id::text AND a.details->>'renewalRequestId'=${renewalKey}::text) END AS renewal_replayed,
+                (${!changesDuration}::boolean OR l.billing_cycle IS NULL OR l.billing_cycle NOT IN ('monthly','annual','permanent') OR CASE l.billing_cycle WHEN 'monthly' THEN 'monthly' WHEN 'annual' THEN 'year_1' WHEN 'permanent' THEN 'permanent' END=${durationType}::text) AS renewal_cycle_valid
               FROM app_licenses l WHERE l.id=${id}
             ), renewed AS (
               UPDATE app_licenses l
               SET status='active',
                   sold_at=CASE WHEN ${input.action==='activate'}::boolean THEN COALESCE(l.sold_at,CURRENT_DATE) ELSE l.sold_at END,
-                  expires_at=CASE WHEN NOT ${changesDuration}::boolean THEN l.expires_at WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,
+                  expires_at=CASE WHEN NOT ${changesDuration}::boolean THEN l.expires_at WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (t.renewal_base + (${durationDays}::integer))::date ELSE (t.renewal_base + (${durationMonths}::integer * INTERVAL '1 month'))::date END,
                   updated_at=NOW()
               FROM target t WHERE l.id=t.id AND t.has_configuration AND t.business_active AND NOT t.is_trial AND NOT t.other_active
-                AND (${changesDuration}::boolean OR NOT t.expired)
+                AND (${changesDuration}::boolean OR NOT t.expired) AND NOT t.renewal_replayed AND t.renewal_cycle_valid
               RETURNING l.*
             ), config_updated AS (
               UPDATE app_business_config bc
@@ -1709,7 +1715,7 @@ module.exports = async function handler(req, res) {
               RETURNING a.module_key
             ), payment AS (
               INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by)
-              SELECT id,${amount},CASE WHEN billing_cycle='annual' THEN 'extra' WHEN billing_cycle='permanent' THEN 'setup' ELSE 'monthly' END,CURRENT_DATE,expires_at,
+              SELECT id,${amount},CASE WHEN billing_cycle='annual' THEN 'extra' WHEN billing_cycle='permanent' THEN 'setup' ELSE 'monthly' END,(SELECT CASE WHEN expires_at>=CURRENT_DATE AND ${durationType}<>'permanent' THEN expires_at+1 ELSE CURRENT_DATE END FROM target),expires_at,
                 CASE WHEN ${input.action==='activate'}::boolean THEN 'Activación de licencia' ELSE 'Renovación de licencia' END,
                 CASE WHEN ${input.action==='activate'}::boolean THEN 'Pago registrado al activar la licencia.' ELSE 'Pago registrado al renovar la licencia.' END,${admin.id}
               FROM renewed WHERE ${input.action==='renew'}::boolean AND ${amount}>0 RETURNING id
@@ -1717,16 +1723,18 @@ module.exports = async function handler(req, res) {
               INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
               SELECT business_id,${admin.id},${input.action==='renew'?'license.renewed':'license.activated'},'license',id::text,
                 jsonb_build_object('durationType',${durationType||null}::text,'durationMonths',${durationMonths}::numeric,
-                  'expiresAt',expires_at,'modules',modules)
+                  'expiresAt',expires_at,'modules',modules,'renewalRequestId',${renewalKey}::text,'amount',${amount}::numeric,'previousExpiresAt',(SELECT expires_at FROM target))
               FROM renewed RETURNING id
             )
-            SELECT target.id AS target_id,target.has_configuration,target.other_active,target.expired,target.is_trial,target.business_active,
+            SELECT target.id AS target_id,target.has_configuration,target.other_active,target.expired,target.is_trial,target.business_active,target.renewal_replayed,target.renewal_cycle_valid,
               (SELECT row_to_json(renewed) FROM renewed) AS license,
               (SELECT COUNT(*)::int FROM payment) AS payment_recorded
             FROM target`
           ]);
           const result=rows[0];
           if(!result)return send(res,404,{error:'Licencia no encontrada.'});
+          if(result.renewal_replayed===true)return send(res,409,{code:'RENEWAL_ALREADY_RECORDED',error:'Esta solicitud de renovación ya fue registrada. Actualizá la licencia y revisá sus pagos antes de realizar otra.'});
+          if(result.renewal_cycle_valid===false)return send(res,409,{code:'RENEWAL_CYCLE_CHANGED',error:'La modalidad comercial cambió. Actualizá la licencia antes de continuar.'});
           if(result.is_trial===true)return send(res,409,{code:'TRIAL_CONVERSION_REQUIRED',error:'La prueba gratuita no se renueva como una licencia comercial. Usá Convertir prueba para contratar el plan y su duración.'});
           if(result.business_active===false)return send(res,409,{code:'BUSINESS_INACTIVE',error:'Reactivá el negocio antes de activar o renovar su licencia.'});
           if(!result.has_configuration)return send(res,409,{error:'No encontramos la configuración del negocio. Completala antes de activar la licencia.'});
