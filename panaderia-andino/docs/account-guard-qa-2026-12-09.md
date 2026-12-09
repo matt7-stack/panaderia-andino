@@ -1,0 +1,3 @@
+# Refuerzo de cuentas y autenticación — 09/12/2026
+
+Migración 106 exportada de las definiciones efectivamente instaladas en la rama QA de Neon. Cuatro políticas restrictivas para lectura, inserción, actualización y borrado de `app_users`, y trigger de protección de identidad. El resultado de QA comunicado fue 116 comprobaciones aprobadas con datos sintéticos revertidos. Se compararon las políticas previas, las columnas de usuarios y las funciones auxiliares entre QA y producción antes de la publicación. La migración no reescribe cuentas ni modifica datos de negocios. Las comprobaciones HTTP autenticadas y las exportaciones siguen pendientes.
