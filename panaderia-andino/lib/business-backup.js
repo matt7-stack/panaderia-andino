@@ -167,8 +167,15 @@ async function getBackupChunk(sql, businessId, backupId, offset = 0) {
     throw new Error('Backup download receipt could not be verified');
   if (position > totalCharacters) throw new BackupError('BACKUP_INVALID_OFFSET');
   const expectedCharacters = Math.min(CHUNK_CHARACTERS, totalCharacters - position);
-  if (row.chunk.length < expectedCharacters || row.chunk.length > expectedCharacters * 2)
-    throw new Error('Backup download chunk length could not be verified');
+  if (row.chunk.length !== expectedCharacters) {
+    // Fast path for ordinary text; count Unicode code points only when needed.
+    if (row.chunk.length < expectedCharacters || row.chunk.length > expectedCharacters * 2)
+      throw new Error('Backup download chunk length could not be verified');
+    let characters = 0;
+    for (const _character of row.chunk) characters++;
+    if (characters !== expectedCharacters)
+      throw new Error('Backup download chunk length could not be verified');
+  }
   const nextOffset = Math.min(position + CHUNK_CHARACTERS, totalCharacters);
   return {backupId: row.id, checksum: row.checksum, payloadBytes,
     chunk: row.chunk, offset: position, nextOffset, totalCharacters, complete: nextOffset === totalCharacters};
