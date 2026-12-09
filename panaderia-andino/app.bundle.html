@@ -4226,7 +4226,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const sessionUser=window.PanaderiaAuth?.user;
     const businessScope=selectedBusinessId;
     const method=String(options.method||'GET').toUpperCase();
-    const sharedReads=['/api/admin/health','/api/health/ready','/api/admin/security','/api/admin/matt-ai-status','/api/admin/maintenance','/api/admin/home','/api/admin/overview','/api/admin/activity','/api/admin/notifications','/api/notifications','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/support/tickets','/api/admin/trash','/api/notification-preferences'];
+    const sharedReads=['/api/admin/health','/api/health/ready','/api/admin/security','/api/admin/matt-ai-status','/api/admin/maintenance','/api/admin/home','/api/admin/overview','/api/admin/overview?view=activity','/api/admin/activity','/api/admin/notifications','/api/notifications','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/support/tickets','/api/admin/trash','/api/notification-preferences'];
     // Scope in-flight reads to the actual session object and business. No persistent data cache.
     const registry=api.inflight||(api.inflight=new WeakMap());
     let pending=null,key=null;
@@ -6161,7 +6161,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(platformActivityRequest)return platformActivityRequest;
     platformActivityRequest=(async()=>{
       try{
-        const r=await window.PanaderiaAuth.api('/api/admin/overview');
+        const r=await window.PanaderiaAuth.api('/api/admin/overview?view=activity');
         if(!r.systemActivity?.confirmed_at)throw Error('Resumen no disponible');
         platformActivity=r.systemActivity;renderAdminPanel();
       }catch(error){
@@ -8605,7 +8605,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         if(location.hash==='#admin-notificaciones')refreshAdminNotifications();
         if (cloudSyncInterval) clearInterval(cloudSyncInterval);
         cloudSyncInterval = setInterval(() => {
-          if(document.hidden||navigator.onLine===false||window.PanaderiaAuth?.user!==user)return;
+          if(document.hidden||navigator.onLine===false||window.PanaderiaAuth!==auth||auth.user!==user||(auth.selectedBusinessId||'')!==business)return;
           if(location.hash==='#administracion')refreshPlatformActivity();
           if(location.hash==='#actividad')refreshAdminActivity(true);
           window.refreshNotifications();
@@ -8646,9 +8646,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       }
       if(!current())return;
       if (cloudSyncInterval) clearInterval(cloudSyncInterval);
+      // Keep notifications at 15 s; routine data reads run every other eligible tick.
+      // Visibility and reconnect refreshes remain independent and immediate.
+      let cloudReadTicks=0;
       cloudSyncInterval = setInterval(() => {
-        if(document.hidden||navigator.onLine===false||window.PanaderiaAuth?.user!==user)return;
-        refreshCloudData();
+        if(document.hidden||navigator.onLine===false||window.PanaderiaAuth!==auth||auth.user!==user||(auth.selectedBusinessId||'')!==business)return;
+        if(++cloudReadTicks%2===0)refreshCloudData();
         window.refreshNotifications();
       }, 15000);
       await window.refreshNotifications();

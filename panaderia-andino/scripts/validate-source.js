@@ -365,7 +365,7 @@ if (!html.includes('id="adminHealthNav"') || !html.includes('id="page-salud-sist
     !html.includes("if (page === 'salud-sistema') refreshAdminHealth(true);") ||
     !html.includes("window.PanaderiaAuth.api('/api/admin/health')") ||
     !html.includes("window.PanaderiaAuth.api('/api/admin/security')") ||
-    !html.includes("window.PanaderiaAuth.api('/api/admin/overview')") ||
+    !html.includes("window.PanaderiaAuth.api('/api/admin/overview?view=activity')") ||
     !html.includes('id="healthHistory"') || !html.includes('id="healthAlerts"') ||
     !html.includes('id="healthActiveTrials"') || !html.includes('id="healthUserLimitExceeded"') ||
     !html.includes('id="healthSuspendedLicenses"') || !html.includes('id="healthDeviceLimits"') ||

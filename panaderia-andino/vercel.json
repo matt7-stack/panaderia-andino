@@ -1,4 +1,5 @@
 {
+  "git": { "deploymentEnabled": { "review-cpu-vercel-2026-12-09": false } },
   "headers": [
     {
       "source": "/(.*)",

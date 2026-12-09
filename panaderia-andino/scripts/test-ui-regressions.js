@@ -38,7 +38,7 @@ test('el administrador consulta actividad global sin seleccionar un negocio y co
   const context=vm.createContext({$:id=>nodes[id]??(nodes[id]={}),setText:(id,value)=>{values[id]=String(value);},window:{PanaderiaAuth:{user:{isPlatformAdmin:true},api:async url=>{requests.push(url);return {systemActivity:{active_users:3,employees:2,movements:0,confirmed_at:'2026-12-04T13:00:00Z'}};}}},console,cloudUsers:[],state:{},cloudUpdatedAt:null,cloudReady:false});
   vm.runInContext(sourceBetween(html,'  let platformActivity=null','  let adminBackupBusy')+'\nthis.refresh=refreshPlatformActivity;',context);
   await context.refresh();
-  assert.deepEqual(requests,['/api/admin/overview']);
+  assert.deepEqual(requests,['/api/admin/overview?view=activity']);
   assert.equal(values['#adminUserCount'],'3');
   assert.equal(values['#adminEmployeeCount'],'2');
   assert.equal(values['#adminMovementCount'],'0');

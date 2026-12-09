@@ -1805,15 +1805,17 @@ module.exports = async function handler(req, res) {
     if(path==='/api/admin/overview'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
+      const activityOnly=new URL(req.url, `https://${req.headers.host || 'localhost'}`).searchParams.get('view')==='activity';
       const sql=db();
-      const businesses=await sql`SELECT b.id,b.name,b.active,b.created_at,MAX(u.last_seen_at) AS last_seen_at,COUNT(u.id)::int AS users,COUNT(*) FILTER(WHERE u.active)::int AS active_users FROM businesses b LEFT JOIN app_users u ON u.business_id=b.id WHERE NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL) GROUP BY b.id ORDER BY b.created_at DESC`;
-      const ticketCounts=await sql`SELECT status,COUNT(*)::int AS total FROM app_support_tickets GROUP BY status`;
+      const businesses=activityOnly?[]:await sql`SELECT b.id,b.name,b.active,b.created_at,MAX(u.last_seen_at) AS last_seen_at,COUNT(u.id)::int AS users,COUNT(*) FILTER(WHERE u.active)::int AS active_users FROM businesses b LEFT JOIN app_users u ON u.business_id=b.id WHERE NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL) GROUP BY b.id ORDER BY b.created_at DESC`;
+      const ticketCounts=activityOnly?[]:await sql`SELECT status,COUNT(*)::int AS total FROM app_support_tickets GROUP BY status`;
       const [systemActivity]=await sql`SELECT
         (SELECT COUNT(*)::int FROM app_users u WHERE u.active=TRUE AND (u.is_platform_admin=TRUE OR EXISTS (SELECT 1 FROM businesses b WHERE b.id=u.business_id AND b.active=TRUE AND NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)))) AS active_users,
         COALESCE(SUM(CASE WHEN jsonb_typeof(s.data->'movements')='array' THEN jsonb_array_length(s.data->'movements') ELSE 0 END),0)::int AS movements,
         COALESCE(SUM((SELECT COUNT(*) FROM jsonb_array_elements(CASE WHEN jsonb_typeof(s.data->'employees')='array' THEN s.data->'employees' ELSE '[]'::jsonb END) e WHERE e->'active' IS DISTINCT FROM 'false'::jsonb)),0)::int AS employees,
         NOW() AS confirmed_at
         FROM app_state s JOIN businesses b ON b.id=s.business_id WHERE b.active=TRUE AND NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)`;
+      if(activityOnly)return send(res,200,{systemActivity});
       return send(res,200,{businesses,ticketCounts,systemActivity,totals:{businesses:businesses.length,active:businesses.filter(x=>x.active).length,inactive:businesses.filter(x=>!x.active).length,needsAttention:businesses.filter(x=>x.active&&Number.isFinite(new Date(x.last_seen_at||x.created_at).getTime())&&Date.now()-new Date(x.last_seen_at||x.created_at).getTime()>30*86400000).length}});
     }
     if(path==='/api/push/public-key'&&req.method==='GET'){
