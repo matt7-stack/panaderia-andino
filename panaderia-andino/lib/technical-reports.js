@@ -49,7 +49,7 @@ function filters(q){
  return (type===null||typeof type==='string'&&Object.hasOwn(TYPES,type))&&(outcome===null||typeof outcome==='string'&&Object.hasOwn(STATES,outcome))&&(date===null||dateFilter(date))?{type,outcome,date}:null;
 }
 async function list(sql,{type=null,outcome=null,date=null}={}){
- const rows=await sql`SELECT details->'report'->>'id' AS id,details->'report'->>'type' AS type,details->'report'->>'outcome' AS outcome,details->'report'->>'operation' AS operation,details->'report'->>'capturedAt' AS captured_at,details->'report'->>'reference' AS reference
+ const rows=await sql`SELECT details->'report'->>'id' AS id,details->'report'->>'type' AS type,details->'report'->>'outcome' AS outcome,details->'report'->>'operation' AS operation,details->'report'->>'capturedAt' AS captured_at,details->'report'->>'reference' AS reference,details->'report'->'actor'->>'name' AS actor_name
  FROM public.app_audit_logs WHERE business_id IS NULL AND action IN ('technical.command_executed','technical.change_authorized','technical.report_recorded','technical.incident_transition') AND details->'report'->>'schema'='1'
  AND (${type}::text IS NULL OR details->'report'->>'type'=${type}::text) AND (${outcome}::text IS NULL OR details->'report'->>'outcome'=${outcome}::text)
  AND (${date}::date IS NULL OR (created_at AT TIME ZONE 'America/Asuncion')::date=${date}::date)

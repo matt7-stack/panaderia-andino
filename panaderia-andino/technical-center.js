@@ -112,6 +112,22 @@ function operationSections(r,archived){
  sections.push({title:'Recomendaciones y límites',rows:[...(r.nextSteps||[]).map((s,i)=>['Acción '+(i+1),String(s)]),['Confidencialidad','Uso interno. Sin credenciales, contraseñas ni datos operativos de clientes.'],['Trazabilidad','Registro del servidor. No constituye certificación ni firma digital.']]});
  return sections;
 }
+
+function operationFileName(r){
+ const kind=Object.hasOwn(OP_TYPES,r?.type)?r.type:'tecnico',id=/^[a-f0-9-]{36}$/i.test(r?.id||'')?r.id:'sin-referencia';
+ const date=typeof r?.capturedAt==='string'&&/^\d{4}-\d{2}-\d{2}T/.test(r.capturedAt)?r.capturedAt.slice(0,10):'sin-fecha';
+ return 'MATTSYSTEM-'+kind+'-'+date+'-'+id+'.pdf';
+}
+function operationPdf(r,archived){
+ return makePdf({id:'MS-OP-'+r.id,title:OP_TYPES[r.type]||'Informe técnico'},operationSections(r,archived));
+}
+function downloadTechnicalFile(bytes,filename,doc=document,urlApi=URL,schedule=setTimeout){
+ // Force a file download, without an inline viewer, popup or document replacement.
+ const blob=new Blob([bytes],{type:'application/octet-stream'}),url=urlApi.createObjectURL(blob),a=doc.createElement('a');
+ try{a.href=url;a.download=filename;a.hidden=true;doc.body.append(a);a.click();}
+ finally{a.remove();schedule(()=>urlApi.revokeObjectURL(url),30000);}
+}
+
 function archivedReport(row){
  const roles={administrator:row.actor_kind==='owner'?'Administrador principal':'Administrador secundario',commercial:'Ventas',support:'Soporte',technical:'Técnico'};
  const m=row.metrics||{},groups=[{title:'Evidencia del servidor al guardar',rows:[metric('Conexión de base al guardar',m.database?.available),metric('Contexto firmado al guardar',m.database?.signedContext),metric('Eventos registrados (24 h)',num(m.application?.events24h)),metric('Errores registrados (24 h)',num(m.application?.errors24h)),metric('Solicitudes lentas (24 h)',num(m.application?.slowApi24h)),metric('Latencia p95 registrada',num(m.application?.p95ApiMs),' ms')]}];
@@ -141,7 +157,7 @@ async function shareTechnicalPdf(nav,file){
  catch(e){return e?.name==='AbortError'?'cancelled':'failed';}
 }
 
-if(typeof module==='object'&&module.exports){module.exports={GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,operationSections,archivedReport,newArchiveId,shareTechnicalPdf};return;}
+if(typeof module==='object'&&module.exports){module.exports={GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,operationSections,archivedReport,newArchiveId,shareTechnicalPdf,operationFileName,operationPdf,downloadTechnicalFile};return;}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function installStyle(){
  if(document.getElementById('ms-tech-style'))return;
@@ -194,12 +210,27 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  const button=(parent,label,fn,primary=false)=>{const b=el('button',label,'ms-tech-btn'+(primary?' primary':''));b.type='button';b.addEventListener('click',fn);parent.append(b);return b;};
  const link=(parent,label,href)=>{const a=el('a',label,'ms-tech-btn');a.href=href;a.target='_blank';a.rel='noopener noreferrer';parent.append(a);};
 
+ let refreshReportLibrary=()=>{};
+ function reportDownloadLink(parent,r){
+  const a=el('a','Descargar PDF','ms-tech-btn primary');
+  a.href='/api/admin/technical-reports?id='+encodeURIComponent(r.id)+'&download=pdf';
+  a.download=operationFileName(r);a.setAttribute('aria-label','Descargar informe PDF');parent.append(a);return a;
+ }
+ function reportRecord(parent,r,archived,onDownload){
+  const card=el('article',undefined,'ms-tech-report-row'),main=el('div',undefined,'ms-tech-report-main'),meta=el('div',undefined,'ms-tech-report-meta');
+  const title=OP_TYPES[r.type]||'Informe técnico',result=OP_STATES[r.outcome]||'Sin verificar';
+  main.append(el('strong',title),el('small',String(r.operation||title)),el('small',localDate(r.capturedAt||r.captured_at)+' · '+String(r.actor?.name||r.actor_name||'Responsable no verificado')),el('small','Referencia: '+r.id,'ms-tech-report-ref'));
+  const badge=el('span',result,'ms-tech-report-state');badge.dataset.state=r.outcome||'unknown';
+  meta.append(badge,el('small',archived?'Archivado':'Archivo no confirmado'));
+  const tools=el('div',undefined,'ms-tech-report-download');
+  if(archived)reportDownloadLink(tools,r);
+  else if(onDownload)button(tools,'Descargar PDF',onDownload,true);
+  card.append(main,meta,tools);parent.append(card);
+ }
  function operationReportCard(parent,r,archived,status){
   if(!r||typeof r.id!=='string'||!/^[a-f0-9-]{36}$/i.test(r.id)||!Array.isArray(r.sections))return;
-  const card=el('details',undefined,'ms-tech-case');card.append(el('summary',(OP_TYPES[r.type]||'Informe')+' · '+(OP_STATES[r.outcome]||'Sin verificar')),el('p','Referencia: '+r.id+' · '+localDate(r.capturedAt)),el('p',archived?'Archivo confirmado por el servidor.':'Archivo no confirmado. Conservá el PDF.','ms-tech-note'));
-  const sections=operationSections(r,archived);
-  for(const g of sections){const box=el('div',undefined,'ms-tech-box');box.append(el('h2',g.title));for(const [label,v] of g.rows){const line=el('p');line.append(el('strong',label+': '),document.createTextNode(v));box.append(line);}card.append(box);}
-  const tools=el('div',undefined,'ms-tech-actions');button(tools,'Descargar informe PDF',()=>{if(!alive())return;try{const blob=new Blob([makePdf({id:'MS-OP-'+r.id,title:OP_TYPES[r.type]||'Informe técnico'},sections)],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='MATTSYSTEM-MS-OP-'+r.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='Informe PDF generado.';}catch(_){status.textContent='No se pudo generar el PDF.';}},true);card.append(tools);parent.append(card);
+  reportRecord(parent,r,archived,()=>{if(!alive())return;try{downloadTechnicalFile(operationPdf(r,false),operationFileName(r));status.textContent='Descarga solicitada. Revisá tus archivos.';}catch(_){status.textContent='No se pudo generar el archivo.';}});
+  if(archived)refreshReportLibrary();
  }
  const detailsView=el('section',undefined,'ms-tech-box');detailsView.hidden=true;
  const historyView=el('div',undefined,'ms-tech-cases');
@@ -233,7 +264,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   const reg=await navigator.serviceWorker?.getRegistration();if(!reg)pwa='No hay service worker registrado';else{await reg.update();pwa=reg.waiting?'Actualización disponible; no activada':reg.installing?'Actualización en instalación; no activada manualmente':'Comprobación ejecutada; no hay actualización en espera visible';}
  }catch(_){pwa='No se pudo comprobar la actualización';}finally{busy=false;for(const b of runButtons)b.disabled=false;if(alive()){remember('Comprobar actualización PWA',pwa);status.textContent=pwa;if(report){report={...report,pwa,history:history.slice()};showDetails();}showHistory();}pdf.disabled=copy.disabled=!report;}});runButtons.push(update);}
  const copy=button(actions,'Copiar informe técnico',async()=>{if(!report||!alive())return;try{await navigator.clipboard.writeText(JSON.stringify({...report,generatedAt:new Date().toISOString()},null,2));status.textContent='Informe copiado sin credenciales ni datos de clientes.';}catch(_){status.textContent='No se pudo copiar automáticamente.';}});copy.disabled=true;
- const pdf=button(actions,'Descargar informe PDF',()=>{if(!report||!alive())return;try{const issued={...report,generatedAt:new Date().toISOString()},blob=new Blob([makePdf(issued)],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='MATTSYSTEM-'+report.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='Informe PDF generado. Revisá tus descargas.';}catch(_){status.textContent='No se pudo generar el PDF; conservá los resultados y reintentá.';}},true);pdf.disabled=true;
+ const pdf=button(actions,'Descargar informe PDF',()=>{if(!report||!alive())return;try{const issued={...report,generatedAt:new Date().toISOString()};downloadTechnicalFile(makePdf(issued),'MATTSYSTEM-'+report.id+'.pdf');status.textContent='Descarga solicitada. Revisá tus archivos.';}catch(_){status.textContent='No se pudo generar el PDF; conservá los resultados y reintentá.';}},true);pdf.disabled=true;
  if(!publicOnly)button(actions,'Compartir PDF por correo u otra app',async()=>{if(busy||!alive()||!report){status.textContent='Ejecutá un diagnóstico antes de compartir el informe.';return;}try{const issued={...report,generatedAt:new Date().toISOString()},file=new File([makePdf(issued)],'MATTSYSTEM-'+report.id+'.pdf',{type:'application/pdf'});const result=await shareTechnicalPdf(navigator,file);if(!alive())return;status.textContent=result==='shared'?'Archivo entregado a la función de compartir del dispositivo; verificá el envío en la aplicación elegida.':result==='cancelled'?'Compartir cancelado.':result==='unsupported'?'Este navegador no permite compartir archivos. Descargá el PDF y adjuntalo desde Gmail.':'No se pudo compartir. Descargá el PDF y adjuntalo manualmente.';}catch(_){if(alive())status.textContent='No se pudo preparar el archivo. Descargá el PDF y adjuntalo manualmente.';}});
  box.append(grid,status,meta,actions,el('p','Los diagnósticos no cambian credenciales, reinician servicios ni restauran datos. La comprobación PWA no fuerza una recarga ni borra información.','ms-tech-note'));panel.append(box,detailsView);
 
@@ -353,19 +384,15 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   options(type,OP_TYPES,'Todas las operaciones');options(outcome,OP_STATES,'Todos los resultados');
   const filters=el('div',undefined,'ms-tech-checks');for(const [label,input] of [['Fecha (PY)',date],['Operación',type],['Resultado',outcome]]){const c=el('div',undefined,'ms-tech-check');c.append(el('small',label),input);filters.append(c);}
   let busyReports=false;
-  async function loadReport(id){
-   if(!alive()||busyReports)return;busyReports=true;refresh.disabled=true;detail.replaceChildren();state.textContent='Consultando informe…';
-   try{const data=await root.PanaderiaAuth.api('/api/admin/technical-reports?id='+encodeURIComponent(id));if(!alive())return;if(data?.report?.id!==id)throw Error('Sin confirmación');operationReportCard(detail,data.report,true,state);state.textContent='Informe archivado. Abrí el detalle para consultar o descargar.';}
-   catch(_){if(alive())state.textContent='No se pudo consultar el informe.';}finally{if(alive()){busyReports=false;refresh.disabled=false;}}
-  }
   async function loadReports(){
    if(!alive()||busyReports)return;busyReports=true;refresh.disabled=true;list.replaceChildren();detail.replaceChildren();state.textContent='Consultando archivo…';
    try{const query=new URLSearchParams();if(date.value)query.set('date',date.value);if(type.value)query.set('type',type.value);if(outcome.value)query.set('outcome',outcome.value);const data=await root.PanaderiaAuth.api('/api/admin/technical-reports?'+query.toString());if(!alive())return;if(!Array.isArray(data?.reports))throw Error('Sin confirmación');
-    for(const item of data.reports){const c=el('div',undefined,'ms-tech-check');c.append(el('strong',String(item.operation||'Operación')+' · '+(OP_STATES[item.outcome]||'Sin verificar')),el('small',(OP_TYPES[item.type]||'Informe')+' · '+localDate(item.captured_at)));button(c,'Ver informe / PDF',()=>void loadReport(item.id));list.append(c);}
+    for(const item of data.reports){if(/^[a-f0-9-]{36}$/i.test(item.id||''))reportRecord(list,item,true);}
     state.textContent=data.reports.length?data.reports.length+' informes'+(data.more?' · Hay más resultados; refiná los filtros.':''):'No hay informes registrados para estos filtros.';
    }catch(_){if(alive())state.textContent='No se pudo consultar el archivo.';}finally{if(alive()){busyReports=false;refresh.disabled=false;}}
   }
-  const refresh=button(controls,'Consultar informes',()=>void loadReports(),true);
+  const refresh=button(controls,'Actualizar archivo',()=>void loadReports(),true);
+  refreshReportLibrary=()=>{if(!alive()||busyReports)return;date.value='';type.value='';outcome.value='';void loadReports();};
   button(controls,'Limpiar filtros',()=>{if(busyReports)return;date.value='';type.value='';outcome.value='';void loadReports();});
   section.append(filters,controls,state,list,detail,el('p','Máximo de 50 informes por consulta. No se fabrican informes retroactivos. Si falla la base de datos, el archivo puede quedar sin confirmar.','ms-tech-note'));panel.append(section);
  }
@@ -413,13 +440,13 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   async function loadCases(){const data=await root.PanaderiaAuth.api('/api/admin/technical-incidents');if(!alive())return;if(!Array.isArray(data?.signals)||!Array.isArray(data?.incidents)||!Array.isArray(data?.actions))throw Error('Sin confirmación');render(data);}
   async function step(input){
    if(inProgress||!alive())return;lock(true);results.replaceChildren();state.textContent='Guardando evidencia de la incidencia…';
-   try{const data=await root.PanaderiaAuth.api('/api/admin/technical-incidents',{method:'POST',body:JSON.stringify(input)});if(!alive())return;if(data?.reportRecorded!==true||!data.report||data.incident?.id!==input.id)throw Error('Sin confirmación');operationReportCard(results,data.report,true,state);state.textContent='Evidencia registrada. Abrí el informe para descargar el PDF.';await loadCases();}
+   try{const data=await root.PanaderiaAuth.api('/api/admin/technical-incidents',{method:'POST',body:JSON.stringify(input)});if(!alive())return;if(data?.reportRecorded!==true||!data.report||data.incident?.id!==input.id)throw Error('Sin confirmación');operationReportCard(results,data.report,true,state);state.textContent='Evidencia registrada. Descargá el PDF desde su ficha.';await loadCases();}
    catch(_){if(alive())state.textContent='No se pudo confirmar la operación o actualizar la lista. Consultá el archivo antes de repetirla.';}
    finally{if(alive())lock(false);}
   }
   button(actions,'Generar informe PDF',async()=>{
    if(inProgress||!alive())return;lock(true);results.replaceChildren();state.textContent='Recopilando información técnica…';
-   try{const data=await root.PanaderiaAuth.api('/api/admin/technical-reports',{method:'POST',body:JSON.stringify({action:'generate',format:format.value})});if(!alive())return;if(data?.report?.type!==format.value)throw Error('Sin confirmación');operationReportCard(results,data.report,data.reportRecorded===true,state);state.textContent=data.reportRecorded===true?'Informe generado y archivado. Abrí el detalle para descargar.':'Informe disponible, pero el archivo no fue confirmado.';}
+   try{const data=await root.PanaderiaAuth.api('/api/admin/technical-reports',{method:'POST',body:JSON.stringify({action:'generate',format:format.value})});if(!alive())return;if(data?.report?.type!==format.value)throw Error('Sin confirmación');operationReportCard(results,data.report,data.reportRecorded===true,state);state.textContent=data.reportRecorded===true?'Informe generado y archivado. Descargá el PDF desde su ficha.':'Informe disponible, pero el archivo no fue confirmado.';}
    catch(_){if(alive())state.textContent='No se pudo generar el informe. Revisá la disponibilidad.';}
    finally{if(alive())lock(false);}
   },true);
@@ -483,7 +510,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    const archive=el('section',undefined,'ms-tech-box'),archiveStatus=el('p','Consultá los informes guardados.','ms-tech-note'),archiveList=el('div',undefined,'ms-tech-cases'),controls=el('div',undefined,'ms-tech-actions');
    archiveStatus.setAttribute('role','status');archive.append(el('h2','Historial técnico permanente'),el('p','Conserva observaciones de conexión y métricas obtenidas por el servidor al guardar. El PDF archivado se reconstruye con esa evidencia; no es una copia exacta del informe temporal. El historial no se borra al cerrar sesión.'),archiveStatus);
    let archiveBusy=false;
-   async function refreshArchive(){if(!alive()||archiveBusy)return;archiveBusy=true;refresh.disabled=true;if(save)save.disabled=true;archiveStatus.textContent='Consultando historial…';try{const result=await archiveApi('list');if(!alive())return;if(!Array.isArray(result?.items))throw Error('No disponible');archiveList.replaceChildren();for(const item of result.items){const r=archivedReport(item),card=el('div',undefined,'ms-tech-check');card.append(el('strong',r.actor.name+' · '+r.actor.role),el('small',localDate(item.captured_at)+' · '+item.mode+' · '+String(item.environment)));button(card,'Descargar PDF archivado',()=>{if(!alive())return;const blob=new Blob([makePdf(r)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=el('a');a.href=href;a.download='MATTSYSTEM-'+r.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);});archiveList.append(card);}archiveStatus.textContent=result.items.length+' informe(s) guardados · últimos 100.';}catch(_){if(alive())archiveStatus.textContent='No se pudo consultar el historial. No se confirma que esté vacío.';}finally{archiveBusy=false;refresh.disabled=false;if(save)save.disabled=false;}}
+   async function refreshArchive(){if(!alive()||archiveBusy)return;archiveBusy=true;refresh.disabled=true;if(save)save.disabled=true;archiveStatus.textContent='Consultando historial…';try{const result=await archiveApi('list');if(!alive())return;if(!Array.isArray(result?.items))throw Error('No disponible');archiveList.replaceChildren();for(const item of result.items){const r=archivedReport(item),card=el('div',undefined,'ms-tech-check');card.append(el('strong',r.actor.name+' · '+r.actor.role),el('small',localDate(item.captured_at)+' · '+item.mode+' · '+String(item.environment)));button(card,'Descargar PDF archivado',()=>{if(!alive())return;try{downloadTechnicalFile(makePdf(r),'MATTSYSTEM-'+r.id+'.pdf');archiveStatus.textContent='Descarga solicitada. Revisá tus archivos.';}catch(_){archiveStatus.textContent='No se pudo preparar el PDF.';}});archiveList.append(card);}archiveStatus.textContent=result.items.length+' informe(s) guardados · últimos 100.';}catch(_){if(alive())archiveStatus.textContent='No se pudo consultar el historial. No se confirma que esté vacío.';}finally{archiveBusy=false;refresh.disabled=false;if(save)save.disabled=false;}}
    const refresh=button(controls,'Consultar historial',refreshArchive);
    const save=owner||canSave?button(controls,'Guardar diagnóstico en historial',async()=>{if(!alive()||busy||archiveBusy)return;if(!report||!archiveRequestId){archiveStatus.textContent='Ejecutá un diagnóstico antes de guardarlo.';return;}archiveBusy=true;refresh.disabled=save.disabled=true;try{const result=await archiveApi('save',{requestId:archiveRequestId,mode:report.mode,samples:report.samples.map(({httpStatus,elapsedMs,state,checks})=>({httpStatus,elapsedMs,state,checks}))});if(!alive())return;if(result?.ok!==true)throw Error('No confirmado');archiveStatus.textContent=result.duplicate?'Este diagnóstico ya estaba guardado.':'Diagnóstico archivado correctamente por el servidor.';}catch(_){if(alive())archiveStatus.textContent='No se confirmó el guardado. Podés reintentar sin duplicar el registro.';}finally{archiveBusy=false;refresh.disabled=save.disabled=false;}},true):null;
    archive.append(controls,archiveList);panel.append(archive);
