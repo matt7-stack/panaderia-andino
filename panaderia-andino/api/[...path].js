@@ -3144,6 +3144,55 @@ module.exports = async function handler(req, res) {
     // User preference for the independently scheduled weekly technical report.
     // It does not alter internal alerts, cron backups or the external task schedule.
     // Fixed technical diagnostics: owner-only and audited, with no executable user-supplied text.
+
+    // Maintenance planning: no provider write credentials, no shell, no deployment execution.
+    if(path==='/api/admin/technical-changes'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const changes=require('../lib/technical-changes'),commands=require('../lib/technical-commands'),sql=db();
+      if(requestMethod==='GET'){
+        const info=await getVersionDeployments();
+        return send(res,200,{...changes.candidates(info),history:await changes.history(sql)});
+      }
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const raw=body(req);
+      if(Buffer.byteLength(JSON.stringify(raw),'utf8')>6000)return send(res,400,{error:'Datos inválidos.'});
+      const input=changes.parse(raw);if(!input)return send(res,400,{error:'Operación o confirmaciones inválidas.'});
+      if(input.action==='approve'){
+        const ticket=changes.verify(input.ticket,admin,secret('SESSION_SECRET'));
+        if(!ticket||ticket.kind!==input.kind||ticket.targetId!==input.targetId)return send(res,409,{error:'Prevalidación vencida o modificada. Volvé a comprobar.'});
+        // Separate atomic per-admin password attempt budget; restore the request context afterwards.
+        const ctx=requestContext.getStore(),oldHash=ctx?.ipHash;
+        const key=crypto.createHmac('sha256',secret('SESSION_SECRET')).update('technical-change-auth:'+admin.id).digest('hex');
+        let attempts;
+        try{
+          setRequestContext({ipHash:key});
+          attempts=await sql`INSERT INTO app_api_rate_limits(ip_hash,window_started,request_count,updated_at)
+            VALUES(${key},NOW(),1,NOW())
+            ON CONFLICT(ip_hash) DO UPDATE SET
+             request_count=CASE WHEN app_api_rate_limits.window_started<=NOW()-INTERVAL '15 minutes' THEN 1 ELSE app_api_rate_limits.request_count+1 END,
+             window_started=CASE WHEN app_api_rate_limits.window_started<=NOW()-INTERVAL '15 minutes' THEN NOW() ELSE app_api_rate_limits.window_started END,
+             updated_at=NOW() RETURNING request_count`;
+        }finally{setRequestContext({ipHash:oldHash});}
+        if(!attempts[0]||Number(attempts[0].request_count)>5)return send(res,429,{error:'Límite de confirmaciones alcanzado. Volvé a intentar después de 15 minutos.'});
+        const credentials=await sql`SELECT password_hash FROM app_users WHERE id=${admin.id} AND active=TRUE AND is_platform_admin=TRUE LIMIT 1`;
+        if(!credentials.length||!(await verifyPassword(input.currentPassword,credentials[0].password_hash)))return send(res,403,{error:'La contraseña actual no coincide.'});
+        const info=await getVersionDeployments();
+        let diagnostics={};
+        try{diagnostics.database=await commands.execute(sql,'verificar-db');diagnostics.backups=await commands.execute(sql,'verificar-respaldos');}catch(_){}
+        const plan=changes.preflight(info,input.kind,input.targetId,diagnostics);
+        if(ticket.exp<=Date.now()||!changes.samePlan(plan,ticket))return send(res,409,{error:'Cambió la versión o un control. Ejecutá otra prevalidación.'});
+        const recorded=await changes.record(sql,admin.id,ticket);
+        if(!recorded)return send(res,409,{error:'La autorización ya fue registrada o no pudo confirmarse. Revisá el historial.'});
+        return send(res,200,{authorized:true,executed:false,reference:ticket.nonce,history:await changes.history(sql)});
+      }
+      const info=await getVersionDeployments();
+      let diagnostics={};
+      if(changes.candidates(info).candidates.some(d=>d.id===input.targetId&&d.kinds.includes(input.kind))){
+        try{diagnostics.database=await commands.execute(sql,'verificar-db');diagnostics.backups=await commands.execute(sql,'verificar-respaldos');}catch(_){}
+      }
+      const plan=changes.preflight(info,input.kind,input.targetId,diagnostics);
+      return send(res,200,{...plan,ticket:plan.ready?changes.issue(plan,admin,secret('SESSION_SECRET')):null});
+    }
     if(path==='/api/admin/technical-commands'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const commands=require('../lib/technical-commands'),sql=db();

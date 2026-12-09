@@ -65,3 +65,27 @@ test('technical command route is owner-only, fixed and audit-backed; UI uses saf
  assert(lib.includes("technical.command_executed"));assert(lib.includes("LIMIT 30"));assert(!lib.includes('child_process'));assert(!lib.includes('eval('));
  assert(ui.includes("if(owner){\n  const ops="));assert(ui.includes("body:JSON.stringify({command})"));assert(ui.includes("No se confirmó el registro de auditoría."));
 });
+
+test('technical change planning only allows verified production candidates and refuses stale targets',()=>{
+ const {candidates,preflight,samePlan}=require('../lib/technical-changes');
+ const a={id:'dpl_active123456',commit:'a'.repeat(40),readyState:'READY',createdAt:'2026-12-09T10:00:00Z'},b={id:'dpl_target123456',commit:'b'.repeat(40),readyState:'READY',createdAt:'2026-12-09T11:00:00Z'},c={id:'dpl_old12345678',commit:'c'.repeat(40),readyState:'READY',createdAt:'2026-12-08T11:00:00Z',isRollbackCandidate:true};
+ const info={configured:true,activeVerified:true,historyAvailable:true,active:a,running:{environment:'production',id:a.id,commit:a.commit},history:[a,b,c]};
+ const d={database:{outcome:'completed'},backups:{outcome:'completed'}};
+ assert.equal(candidates(info).candidates.length,2);assert.equal(preflight(info,'patch',b.id,d).ready,true);assert.equal(preflight(info,'rollback',c.id,d).ready,true);assert.equal(preflight(info,'rollback',b.id,d).ready,false);
+ assert.equal(preflight({...info,running:{...info.running,environment:'preview'}},'patch',b.id,d).ready,false);
+ assert.equal(preflight(info,'patch',b.id,{...d,backups:{outcome:'review'}}).ready,false);
+ assert.equal(samePlan(preflight(info,'patch',b.id,d),{kind:'patch',baseId:a.id,baseCommit:a.commit,targetId:b.id,targetCommit:'d'.repeat(40)}),false);
+});
+test('technical change authorization token binds the actor, session revision, exact commits and expiry',()=>{
+ const {issue,verify,parse}=require('../lib/technical-changes'),actor={id:'owner',session_version:3},now=1796810000000,key='synthetic-test-key';
+ const plan={ready:true,kind:'patch',active:{id:'dpl_active123456',commit:'a'.repeat(40)},target:{id:'dpl_target123456',commit:'b'.repeat(40)}};
+ const token=issue(plan,actor,key,now);assert.equal(verify(token,actor,key,now+1).targetCommit,plan.target.commit);
+ assert.equal(verify(token,{...actor,session_version:4},key,now+1),null);assert.equal(verify(token,{...actor,id:'other'},key,now+1),null);assert.equal(verify(token,actor,key,now+600000),null);assert.equal(verify(token+'x',actor,key,now+1),null);
+ assert.equal(parse({action:'simulate',kind:'patch',targetId:plan.target.id}).kind,'patch');assert.equal(parse({action:'simulate',kind:'constructor',targetId:plan.target.id}),null);
+ assert.equal(parse({action:'approve',kind:'patch',targetId:plan.target.id,ticket:token,currentPassword:'x',checks:{previewTested:true}}),null);
+});
+test('technical change approval is password confirmed, rate limited, audited and never executes a provider write',()=>{
+ const api=read('api/[...path].js'),ui=read('technical-center.js'),lib=read('lib/technical-changes.js');
+ const route=api.slice(api.indexOf("if(path==='/api/admin/technical-changes')"),api.indexOf("if(path==='/api/admin/technical-commands')"));
+ assert(route.includes('authenticated(req,res,true)'));assert(route.includes('verifyPassword(input.currentPassword'));assert(route.includes("INTERVAL '15 minutes'"));assert(route.includes('changes.samePlan(plan,ticket)'));assert(route.includes('executed:false'));assert(!route.includes('api.vercel.com'));assert(!lib.includes('child_process'));assert(!lib.includes('fetch('));assert(ui.includes('Preparar actualizaciones y parches'));
+});

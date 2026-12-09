@@ -254,7 +254,60 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    finally{if(alive())setOpsBusy(false);}
   }
   const refreshOps=button(opsActions,'Cargar comandos e historial',()=>void refreshCommands());
-  ops.append(opsActions,opsStatus,commandsGrid,opsResults,el('h2','Historial de comandos (últimos 30)'),opsHistory,el('p','Parches, publicación, reversión y optimizaciones con escritura requieren una integración y un flujo de aprobación específicos. No están habilitados en esta etapa.','ms-tech-note'));panel.append(ops);
+  ops.append(opsActions,opsStatus,commandsGrid,opsResults,el('h2','Historial de comandos (últimos 30)'),opsHistory,el('p','Las comprobaciones son de solo lectura. Prepará y autorizá cambios en el apartado siguiente; la ejecución externa requiere revisión.','ms-tech-note'));panel.append(ops);
+ }
+
+ if(owner){
+  const section=el('section',undefined,'ms-tech-box'),state=el('p','Consultá las versiones disponibles de producción.','ms-tech-note'),controls=el('div',undefined,'ms-tech-actions'),list=el('div',undefined,'ms-tech-checks'),results=el('div',undefined,'ms-tech-cases'),log=el('div',undefined,'ms-tech-cases');
+  state.setAttribute('role','status');state.setAttribute('aria-live','polite');
+  section.append(el('h2','Preparar actualizaciones y parches'),el('p','Simulá los controles previos y autorizá una versión READY concreta. El sistema no publica ni revierte automáticamente: la autorización queda registrada para ejecutar el cambio en Vercel.'));
+  let busyChange=false,planTicket=null,chosen=null,available=[],actionButtons=[];
+  const kindLabels={update:'Actualización',patch:'Parche preparado',rollback:'Reversión'};
+  function disableChanges(v){busyChange=v;loadChanges.disabled=v;for(const b of actionButtons)b.disabled=v;}
+  function showApprovals(items){
+   log.replaceChildren();if(!items.length){log.append(el('p','Sin autorizaciones registradas.','ms-tech-note'));return;}
+   for(const item of items){const c=el('div',undefined,'ms-tech-check');c.append(el('strong',(kindLabels[item.kind]||'Cambio')+' · Autorizado, no ejecutado'),el('small',localDate(item.createdAt)+' · '+String(item.baseCommit).slice(0,12)+' → '+String(item.targetCommit).slice(0,12)));log.append(c);}
+  }
+  function clearPlan(){planTicket=null;chosen=null;results.replaceChildren();}
+  async function load(){if(!alive()||busyChange)return;disableChanges(true);clearPlan();state.textContent='Consultando despliegues…';try{
+    const data=await root.PanaderiaAuth.api('/api/admin/technical-changes');if(!alive())return;
+    if(!Array.isArray(data?.candidates)||!Array.isArray(data?.history))throw Error('Sin confirmación');
+    available=data.candidates;list.replaceChildren();actionButtons=[];
+    state.textContent=!data.configured?'Integración de consulta de Vercel no configurada. No se permiten autorizaciones.':!data.activeVerified||!data.environmentMatches?'No se pudo verificar el dominio o la versión activa de producción.':!data.historyAvailable?'Historial de despliegues no disponible.':'Versión activa: '+String(data.active?.commit||'').slice(0,12)+(available.length?' · Seleccioná una versión candidata.':' · No hay versiones candidatas READY.');
+    for(const d of available){const c=el('div',undefined,'ms-tech-check');c.append(el('strong','Commit '+String(d.commit).slice(0,12)),el('small',localDate(d.createdAt)));for(const kind of d.kinds||[]){if(!Object.hasOwn(kindLabels,kind))continue;const b=button(c,'Prevalidar '+kindLabels[kind].toLowerCase(),()=>void simulate(kind,d.id));b.disabled=true;actionButtons.push(b);}list.append(c);}
+    showApprovals(data.history);
+   }catch(_){if(alive()){list.replaceChildren();state.textContent='No se pudo consultar el estado de las versiones.';}}finally{if(alive())disableChanges(false);}
+  }
+  async function simulate(kind,targetId){
+   if(!alive()||busyChange)return;disableChanges(true);clearPlan();state.textContent='Comprobando versión y continuidad…';
+   try{
+    const plan=await root.PanaderiaAuth.api('/api/admin/technical-changes',{method:'POST',body:JSON.stringify({action:'simulate',kind,targetId})});
+    if(!alive())return;if(!Array.isArray(plan?.checks))throw Error('Sin confirmación');
+    const card=el('div',undefined,'ms-tech-box');card.append(el('h2','Resultado de prevalidación'),el('p','Versión activa '+String(plan.active?.commit||'Sin verificar').slice(0,12)+' → '+String(plan.target?.commit||'Sin verificar').slice(0,12)));
+    const grid=el('div',undefined,'ms-tech-checks');for(const check of plan.checks){const c=el('div',undefined,'ms-tech-check'),v=el('strong',check.ok===true?'Correcto':'Sin confirmar');v.dataset.state=check.ok===true?'ok':'error';c.append(el('small',check.label),v);grid.append(c);}card.append(grid,el('p',plan.scope,'ms-tech-note'));results.append(card);
+    if(plan.ready!==true||typeof plan.ticket!=='string'){state.textContent='Prevalidación incompleta. Autorización bloqueada.';return;}
+    planTicket=plan.ticket;chosen={kind,targetId};state.textContent='Controles automáticos correctos. Confirmá las verificaciones manuales antes de autorizar.';
+    const form=el('div',undefined,'ms-tech-box');form.append(el('h2','Aprobación del administrador'));
+    const checklist={previewTested:'Probé el commit candidato en un entorno aislado.',schemaCompatible:'Verifiqué la compatibilidad de datos y migraciones.',recoveryPlan:'Verifiqué el respaldo y el procedimiento de recuperación.',manualExecution:'Entiendo que esta autorización no ejecuta el cambio.'},checks={};
+    for(const [key,label] of Object.entries(checklist)){const row=el('label',undefined,'ms-tech-note'),input=el('input');input.type='checkbox';input.style.marginRight='8px';row.append(input,document.createTextNode(label));form.append(row,el('div'));checks[key]=input;}
+    const password=el('input');password.type='password';password.autocomplete='current-password';password.maxLength=200;password.className='ms-tech-search';password.placeholder='Contraseña actual';password.setAttribute('aria-label','Contraseña actual del administrador');form.append(password);
+    const b=button(form,'Registrar autorización',async()=>{
+     if(!alive()||busyChange||!planTicket||!chosen)return;
+     if(!Object.values(checks).every(c=>c.checked)||!password.value){state.textContent='Confirmá todos los controles e ingresá tu contraseña actual.';return;}
+     const payload={action:'approve',...chosen,ticket:planTicket,currentPassword:password.value,checks:Object.fromEntries(Object.keys(checks).map(k=>[k,true]))};password.value='';disableChanges(true);b.disabled=true;
+     try{
+      const r=await root.PanaderiaAuth.api('/api/admin/technical-changes',{method:'POST',body:JSON.stringify(payload)});
+      if(!alive())return;if(r?.authorized!==true||r.executed!==false||!Array.isArray(r.history))throw Error('Sin confirmación');
+      clearPlan();showApprovals(r.history);state.textContent='Autorización registrada. No se ejecutó ningún cambio. Referencia: '+String(r.reference||'');
+     }catch(_){if(alive()){clearPlan();state.textContent='No se confirmó la autorización. Actualizá el historial y repetí la prevalidación si corresponde.';}}
+     finally{if(alive())disableChanges(false);}
+    },true);
+    form.append(el('p','La prevalidación vence en 10 minutos. La contraseña no se guarda en el historial.','ms-tech-note'));results.append(form);
+   }catch(_){if(alive())state.textContent='No se pudo completar la prevalidación.';}finally{if(alive())disableChanges(false);}
+  }
+  const loadChanges=button(controls,'Consultar versiones y autorizaciones',()=>void load(),true);
+  link(controls,'Gestionar despliegues en Vercel','https://vercel.com/dashboard');
+  section.append(controls,state,list,results,el('h2','Historial de autorizaciones'),log,el('p','Los parches deben existir como versiones preparadas y probadas. Este control no ejecuta código libre, no modifica la base de datos y no sustituye las pruebas de recuperación.','ms-tech-note'));panel.append(section);
  }
 
  if(!publicOnly){const activity=el('section',undefined,'ms-tech-box');activity.append(el('h2','Actividad del diagnóstico'),el('p','Registro temporal de esta sesión, incluido en el PDF.','ms-tech-note'),historyView);panel.append(activity);}
