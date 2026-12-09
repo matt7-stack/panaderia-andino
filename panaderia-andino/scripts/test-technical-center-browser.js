@@ -13,12 +13,12 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   page.on('popup',()=>popups++);page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://technical-test.invalid/**',async route=>{
    const url=new URL(route.request().url());
-   if(url.pathname==='/technical-center.js')return route.fulfill({status:200,contentType:'application/javascript',body:script});
+   if(url.pathname==='/technical-center.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:script});
    if(url.pathname==='/api/admin/technical-reports'&&url.searchParams.get('download')==='pdf'){
     assert.equal(url.searchParams.get('id'),report.id);
     return route.fulfill({status:200,headers:{'content-type':'application/pdf','content-disposition':'attachment; filename="'+ui.operationFileName(report)+'"','cache-control':'private, no-store'},body:pdf});
    }
-   return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:8px;font:14px system-ui;color:#192a37;background:#fff}body.dark{color:#e5e8ea;background:#18232b;--bs-body-bg:#1e303b}</style></head><body class="platform-admin"><section id="page-admin-tecnico" class="active"><div id="msTechnicalMount"></div></section><script src="/technical-center.js"></script></body></html>'});
+   return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="es-PY"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:8px;font:14px system-ui;color:#192a37;background:#fff}body.dark{color:#e5e8ea;background:#18232b;--bs-body-bg:#1e303b}</style></head><body class="platform-admin"><section id="page-admin-tecnico" class="active"><div id="msTechnicalMount"></div></section><script src="/technical-center.js"></script></body></html>'});
   });
   await page.addInitScript(({report})=>{
    window.qa={rows:[],listCalls:0,createCalls:0,caseCalls:0};
@@ -38,6 +38,7 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
    }};
   },{report});
   await page.goto('https://technical-test.invalid/');
+  assert.equal(await page.evaluate(()=>document.characterSet),'UTF-8');
   const panel=page.locator('.ms-tech');
   await panel.waitFor();
   assert.equal(await page.locator('[data-tech-tab]').count(),5);
