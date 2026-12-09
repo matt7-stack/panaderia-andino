@@ -210,7 +210,7 @@ function installStyle(){
  .ms-tech-report-state[data-state="completed"]{color:#17683c;background:#e4f4e9;border-color:#b1d7bb}
  .ms-tech-report-state[data-state="review"]{color:#805300;background:#fff4d9;border-color:#e5ca89}
  .ms-tech-report-state[data-state="failed"]{color:#97332e;background:#fde8e6;border-color:#e8b3b0}
- .ms-tech-report-download{display:flex;justify-content:flex-end}
+ .ms-tech-report-download{display:flex;flex-direction:column;align-items:stretch;justify-content:center;gap:5px}.ms-tech-download-note{font-size:11px;max-width:180px;overflow-wrap:anywhere}
  @media(max-width:650px){.ms-tech-nav{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-tech-tab{min-height:55px;padding:9px}.ms-tech-report-row{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}.ms-tech-report-download{justify-content:stretch}.ms-tech-report-download>*{width:100%}}
  @media(max-width:350px){.ms-tech-tab strong{font-size:12px}.ms-tech-tab small{font-size:10px}}
  @media(max-width:600px){.ms-tech-box,.ms-tech-case{padding:12px}.ms-tech-hero{padding:15px}.ms-tech-actions>*{flex:1 1 135px}.ms-tech-checks{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -243,9 +243,18 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
 
  let refreshReportLibrary=()=>{};
  function reportDownloadLink(parent,r){
-  const a=el('a','Descargar PDF','ms-tech-btn primary');
-  a.href='/api/admin/technical-reports?id='+encodeURIComponent(r.id)+'&download=pdf';
-  a.download=operationFileName(r);a.setAttribute('aria-label','Descargar informe PDF');parent.append(a);return a;
+  const note=el('small','','ms-tech-download-note');note.setAttribute('role','status');
+  const b=button(parent,'Descargar PDF',async()=>{
+   if(b.disabled||!alive())return;b.disabled=true;b.textContent='Preparando…';note.textContent='';
+   try{
+    const response=await root.fetch('/api/admin/technical-reports?id='+encodeURIComponent(r.id)+'&download=pdf',{credentials:'same-origin',cache:'no-store',headers:{Accept:'application/pdf'}});
+    if(!response.ok||!/^application\/pdf(?:;|$)/i.test(response.headers.get('Content-Type')||'')||!/^attachment\b/i.test(response.headers.get('Content-Disposition')||''))throw Error('Archivo no disponible');
+    const bytes=new Uint8Array(await response.arrayBuffer());
+    if(bytes.length<32||bytes.length>4000000||String.fromCharCode(...bytes.slice(0,8))!=='%PDF-1.4')throw Error('Archivo inválido');
+    if(!alive())return;downloadTechnicalFile(bytes,operationFileName(r));note.textContent='Descarga solicitada.';
+   }catch(_){if(alive())note.textContent='No se pudo descargar. Verificá tu sesión y conexión.';}
+   finally{b.disabled=false;b.textContent='Descargar PDF';}
+  },true);b.setAttribute('aria-label','Descargar informe PDF');parent.append(note);return b;
  }
  function reportRecord(parent,r,archived,onDownload){
   const card=el('article',undefined,'ms-tech-report-row'),main=el('div',undefined,'ms-tech-report-main'),meta=el('div',undefined,'ms-tech-report-meta');
@@ -295,7 +304,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   const reg=await navigator.serviceWorker?.getRegistration();if(!reg)pwa='No hay service worker registrado';else{await reg.update();pwa=reg.waiting?'Actualización disponible; no activada':reg.installing?'Actualización en instalación; no activada manualmente':'Comprobación ejecutada; no hay actualización en espera visible';}
  }catch(_){pwa='No se pudo comprobar la actualización';}finally{busy=false;for(const b of runButtons)b.disabled=false;if(alive()){remember('Comprobar actualización PWA',pwa);status.textContent=pwa;if(report){report={...report,pwa,history:history.slice()};showDetails();}showHistory();}pdf.disabled=copy.disabled=!report;}});runButtons.push(update);}
  const copy=button(actions,'Copiar informe técnico',async()=>{if(!report||!alive())return;try{await navigator.clipboard.writeText(JSON.stringify({...report,generatedAt:new Date().toISOString()},null,2));status.textContent='Informe copiado sin credenciales ni datos de clientes.';}catch(_){status.textContent='No se pudo copiar automáticamente.';}});copy.disabled=true;
- const pdf=button(actions,'Descargar informe PDF',()=>{if(!report||!alive())return;try{const issued={...report,generatedAt:new Date().toISOString()};downloadTechnicalFile(makePdf(issued),'MATTSYSTEM-'+report.id+'.pdf');status.textContent='Descarga solicitada. Revisá tus archivos.';}catch(_){status.textContent='No se pudo generar el PDF; conservá los resultados y reintentá.';}},true);pdf.disabled=true;
+ const pdf=button(actions,'Descargar informe PDF',()=>{if(!report||!alive())return;try{const issued={...report};downloadTechnicalFile(makePdf(issued),'MATTSYSTEM-'+report.id+'.pdf');status.textContent='Descarga solicitada. Revisá tus archivos.';}catch(_){status.textContent='No se pudo generar el PDF; conservá los resultados y reintentá.';}},true);pdf.disabled=true;
  if(!publicOnly)button(actions,'Compartir PDF por correo u otra app',async()=>{if(busy||!alive()||!report){status.textContent='Ejecutá un diagnóstico antes de compartir el informe.';return;}try{const issued={...report,generatedAt:new Date().toISOString()},file=new File([makePdf(issued)],'MATTSYSTEM-'+report.id+'.pdf',{type:'application/pdf'});const result=await shareTechnicalPdf(navigator,file);if(!alive())return;status.textContent=result==='shared'?'Archivo entregado a la función de compartir del dispositivo; verificá el envío en la aplicación elegida.':result==='cancelled'?'Compartir cancelado.':result==='unsupported'?'Este navegador no permite compartir archivos. Descargá el PDF y adjuntalo desde Gmail.':'No se pudo compartir. Descargá el PDF y adjuntalo manualmente.';}catch(_){if(alive())status.textContent='No se pudo preparar el archivo. Descargá el PDF y adjuntalo manualmente.';}});
  box.append(grid,status,meta,actions,el('p','Los diagnósticos no cambian credenciales, reinician servicios ni restauran datos. La comprobación PWA no fuerza una recarga ni borra información.','ms-tech-note'));addSection('status',box,detailsView);
 
