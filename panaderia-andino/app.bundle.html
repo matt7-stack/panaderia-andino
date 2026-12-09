@@ -4226,7 +4226,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const sessionUser=window.PanaderiaAuth?.user;
     const businessScope=selectedBusinessId;
     const method=String(options.method||'GET').toUpperCase();
-    const sharedReads=['/api/admin/health','/api/health/ready','/api/admin/security','/api/admin/matt-ai-status','/api/admin/maintenance','/api/admin/home','/api/admin/overview','/api/admin/activity','/api/admin/notifications','/api/notifications','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/support/tickets','/api/admin/trash','/api/notification-preferences'];
+    const sharedReads=['/api/admin/health','/api/health/ready','/api/admin/security','/api/admin/matt-ai-status','/api/admin/maintenance','/api/admin/home','/api/admin/overview','/api/admin/activity','/api/admin/notifications','/api/notifications','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/support/tickets','/api/admin/trash','/api/notification-preferences','/api/admin/clients','/api/admin/license-plan-settings','/api/admin/license-settings','/api/data','/api/business/employee-data'];
     // Scope in-flight reads to the actual session object and business. No persistent data cache.
     const registry=api.inflight||(api.inflight=new WeakMap());
     let pending=null,key=null;
@@ -4241,13 +4241,14 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     }
     const perform=async()=>{
     const headers = { ...(options.headers || {}) };
-    if (selectedBusinessId && !headers['x-business-id']) headers['x-business-id'] = selectedBusinessId;
+    if (businessScope && !headers['x-business-id']) headers['x-business-id'] = businessScope;
     if (options.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
     const apiStartedAt=performance.now();
     const requestMethod=String(options.method||'GET').toUpperCase();
     let response,fetchError=null;
     const maxNetworkAttempts=requestMethod==='GET'?2:1;
     for(let attempt=1;attempt<=maxNetworkAttempts;attempt++){
+      if(sessionUser&&(window.PanaderiaAuth?.user!==sessionUser||selectedBusinessId!==businessScope))throw new Error('El contexto de la sesión cambió. Volvé a consultar.');
       const controller=new AbortController();
       const timeout=setTimeout(()=>controller.abort(),15000);
       try{
@@ -4717,6 +4718,8 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   let cloudConflict = false;
   let cloudSyncInterval = null;
   let cloudRefreshRequest = null;
+  // An opt-in receipt for the last server-projected view; never persisted.
+  let cloudViewReceipt=null;
   let cloudEditRevision = 0;
   let cloudPendingWrite=null;
   function cloudWriteIsCurrent(task){
@@ -7808,18 +7811,24 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     }
   }
   async function refreshGlobalReports(){
-    if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
+    const auth=window.PanaderiaAuth,user=auth?.user,business=auth?.selectedBusinessId||'';
+    if(user?.isPlatformAdmin!==true)return;
+    const current=()=>window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business;
     try{
-      const result=await window.PanaderiaAuth.api('/api/admin/businesses');
+      const [businessResult,clientRead]=await Promise.allSettled([auth.api('/api/admin/businesses'),auth.api('/api/admin/clients')]);
+      if(!current())return;
+      if(businessResult.status!=='fulfilled')throw businessResult.reason;
+      const result=businessResult.value;
       const rows=result.businesses||[];
       const sum=key=>rows.reduce((n,b)=>n+Number(b[key]||0),0);
       const income=sum('recorded_income'),expense=sum('recorded_expenses');
       setText('#globalIncomeTotal', money(income));setText('#globalExpenseTotal', money(expense));setText('#globalProfitTotal', money(income-expense));setText('#globalBusinessCount', rows.filter(b=>b.active).length);
       $('#globalReportsTable').innerHTML=rows.map(b=>'<tr><td>'+escapeHTML(b.name)+'</td><td>'+(b.active?'Activa':'Inactiva')+'</td><td>'+money(b.recorded_income)+'</td><td>'+money(b.recorded_expenses)+'</td><td>'+money(Number(b.recorded_income||0)-Number(b.recorded_expenses||0))+'</td><td>'+Number(b.customer_count||0)+'</td><td>'+Number(b.sales_count||0)+'</td><td>'+Number(b.product_count||0)+'</td><td>'+Number(b.purchase_count||0)+'</td><td>'+Number(b.active_user_count||0)+'</td><td>'+(b.active?'<button class="btn btn-outline-bakery btn-sm" type="button" data-open-business="'+escapeHTML(b.id)+'">Abrir</button>':'—')+'</td></tr>').join('')||'<tr><td colspan="11" class="text-center text-muted">No hay negocios registrados.</td></tr>';
-      const clientResult=await window.PanaderiaAuth.api('/api/admin/clients');
+      if(clientRead.status!=='fulfilled')throw clientRead.reason;
+      const clientResult=clientRead.value;
       const clientRows=clientResult.clients||[];
       $('#globalClientsTable').innerHTML=clientRows.map(c=>'<tr><td>'+escapeHTML(c.customer_name||'—')+'</td><td>'+escapeHTML(c.business_name||'—')+'</td><td>'+Number(c.note_count||0)+'</td><td>'+money(c.note_total||0)+'</td><td>'+escapeHTML(c.last_note_date?new Date(c.last_note_date+'T00:00:00').toLocaleDateString('es-PY'):'—')+'</td></tr>').join('')||'<tr><td colspan="5" class="text-center text-muted">No hay clientes registrados en notas.</td></tr>';
-    }catch(error){notify('No se pudieron cargar los reportes: '+error.message);}
+    }catch(error){if(current())notify('No se pudieron cargar los reportes: '+error.message);}
   }
   function exportAdminTableCSV(tableId,fileBase){
     const table=document.getElementById(tableId);
@@ -8466,13 +8475,24 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const auth=window.PanaderiaAuth,user=auth?.user,business=auth?.selectedBusinessId||'';
     if (!user || !cloudReady || cloudConflict || cloudSaving || cloudSaveTimer || cloudHasPendingWrite() || document.hidden || navigator.onLine===false) return;
     if(cloudRefreshRequest?.user===user&&cloudRefreshRequest.business===business)return cloudRefreshRequest.promise;
-    const task={user,business,revision:cloudEditRevision,version:cloudUpdatedAt};
+    const receipt=cloudViewReceipt;
+    const knownView=receipt?.user===user&&receipt.business===business&&receipt.version===cloudUpdatedAt?receipt.token:'';
+    const task={user,business,revision:cloudEditRevision,version:cloudUpdatedAt,knownView};
     task.promise=(async()=>{
       try{
         const endpoint=user.role==='employee'?'/api/business/employee-data':'/api/data';
-        const result=await auth.api(endpoint);
+        const headers={'x-mattsystem-view-mode':'1'};
+        if(task.knownView)headers['x-mattsystem-view']=task.knownView;
+        const result=await auth.api(endpoint,{headers});
         if(auth.user!==user||(auth.selectedBusinessId||'')!==business||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer||cloudHasPendingWrite()||cloudEditRevision!==task.revision||cloudUpdatedAt!==task.version)return;
-      if (result.data && result.updatedAt && result.updatedAt !== cloudUpdatedAt) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; delete state.users; cloudUpdatedAt = result.updatedAt; saveState(false); renderAll(); }
+      const token=typeof result.viewToken==='string'&&/^[a-f0-9]{64}$/.test(result.viewToken)?result.viewToken:'';
+      if(result.unchanged===true){
+        if(!task.knownView||token!==task.knownView||result.updatedAt!==task.version)throw new Error('No se pudo validar la versión de sincronización.');
+        return;
+      }
+      if (result.data && ((result.updatedAt&&result.updatedAt!==cloudUpdatedAt)||(token&&token!==task.knownView))) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; delete state.users; cloudUpdatedAt = result.updatedAt||null; saveState(false); renderAll(); }
+      if(result.data&&token)cloudViewReceipt={user,business,version:result.updatedAt||null,token};
+      else cloudViewReceipt=null;
       }catch(error){console.warn('Sincronización pendiente:',error.message);}
       finally{if(cloudRefreshRequest===task)cloudRefreshRequest=null;}
     })();
@@ -8485,6 +8505,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const auth=window.PanaderiaAuth,user=userOverride||auth?.user,business=auth?.selectedBusinessId||'';
     if(!user||auth?.user!==user)return;
     const sequence=++cloudHydrationSequence;
+    cloudViewReceipt=null;
     const current=()=>cloudHydrationSequence===sequence&&window.PanaderiaAuth===auth&&auth.user===user&&(auth.selectedBusinessId||'')===business;
     if (user.isPlatformAdmin === true && loadSelectedBusiness) {
       if (!window.PanaderiaAuth.selectedBusinessId) throw new Error('Seleccioná un negocio antes de abrirla.');
@@ -8531,8 +8552,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       }
       const endpoint = user.role === 'employee' ? '/api/business/employee-data' : '/api/data';
       if(!current())return;
-      const result = await auth.api(endpoint);
+      const result = await auth.api(endpoint,{headers:{'x-mattsystem-view-mode':'1'}});
       if(!current())return;
+      if(result.data&&typeof result.viewToken==='string'&&/^[a-f0-9]{64}$/.test(result.viewToken))cloudViewReceipt={user,business,version:result.updatedAt||null,token:result.viewToken};
       if (result.data) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; cloudUpdatedAt = result.updatedAt || null; }
       else if (user.role === 'employee') { state = createEmptyState(); cloudUpdatedAt = null; }
       else {

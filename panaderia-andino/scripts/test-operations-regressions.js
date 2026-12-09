@@ -25,7 +25,8 @@ function section(start, end, offset = 0) {
 }
 function compileRoute(body, globals) {
   const context = vm.createContext({
-    Buffer, Date, console, process: {env: {}},
+    Buffer, Date, console, crypto, process: {env: {}},
+    stateViewPayload:vm.runInNewContext('('+section('function stateViewPayload(req,data,updatedAt,user,businessId) {','function body(req) {').trim()+')',{crypto}),
     requestIp: vm.runInNewContext('('+section('function requestIp(req) {','function sameOrigin(req) {').trim()+')',{net:require('node:net')}),
     send: (res, status, payload, headers = {}) => {
       Object.assign(res, {status, payload: copy(payload), headers});
@@ -103,6 +104,7 @@ function employeeHarness(options = {}) {
     }
     throw new Error('Unexpected employee SQL: ' + text.slice(0,120));
   };
+  sql.transaction=async queries=>Promise.all(queries);
   const handler = compileRoute(employeeBody, {
     path: '/api/business/employee-data',
     authenticated: async () => ({
@@ -210,7 +212,7 @@ const toolsBody = section("    if (path === '/api/business/tools') {", "    retu
 function versionRouteHarness(kind) {
   const state = {
     data: {invoices: [], products: [], mattsystemTools: {tasks: [{id: 'task-1', status: 'pending', assignedToUserId: USER_ID}]}},
-    version: MICRO_VERSION, casParameters: [], queries: [], writes: 0
+    version: MICRO_VERSION, casParameters: [], queries: [], batches: [], writes: 0
   };
   const sql = async (strings, ...values) => {
     const text = sqlText(strings);
@@ -240,6 +242,7 @@ function versionRouteHarness(kind) {
     if (text.startsWith('SELECT updated_at')) return [{updated_at: parsedVersion(text,state.version)}];
     throw new Error('Unexpected version-route SQL: ' + text.slice(0,120));
   };
+  sql.transaction=async queries=>{state.batches.push(queries.length);return Promise.all(queries);};
   const handler = compileRoute(kind === 'data' ? dataBody : toolsBody, {
     path: kind === 'data' ? '/api/data' : '/api/business/tools',
     authenticated: async () => ({
@@ -251,9 +254,9 @@ function versionRouteHarness(kind) {
   });
   return {
     state,
-    request: async (method, input = {}) => {
+    request: async (method, input = {}, headers = {}) => {
       const response = {};
-      await handler({method, body: input, headers: {'x-business-id': BUSINESS_ID}}, response);
+      await handler({method, body: input, headers: {'x-business-id': BUSINESS_ID,...headers}}, response);
       return response;
     }
   };
@@ -266,6 +269,21 @@ test('general data GET and PUT preserve the exact timestamp token and return the
   assert.equal(write.status, 200);
   assert.equal(write.payload.updatedAt, MICRO_NEXT);
   assert.equal(h.state.casParameters[0], MICRO_VERSION);
+});
+test('general reads batch authorization and state, and compact only an identical opt-in view',async()=>{
+  const h=versionRouteHarness('data');
+  const mode={'x-mattsystem-view-mode':'1'};
+  const full=await h.request('GET',{},mode);
+  assert.equal(full.status,200);assert.equal(full.payload.updatedAt,MICRO_VERSION);
+  assert.match(full.payload.viewToken,/^[a-f0-9]{64}$/);assert.deepEqual(h.state.batches,[2]);
+  const headers={...mode,'x-mattsystem-view':full.payload.viewToken};
+  const unchanged=await h.request('GET',{},headers);
+  assert.deepEqual(unchanged.payload,{unchanged:true,updatedAt:MICRO_VERSION,viewToken:full.payload.viewToken});
+  h.state.data.products.push({id:'qa-product'});
+  const modified=await h.request('GET',{},headers);
+  assert.notEqual(modified.payload.viewToken,full.payload.viewToken);assert.equal(modified.payload.data.products[0].id,'qa-product');
+  const legacy=await h.request('GET');assert.ok(legacy.payload.data);assert.equal(legacy.payload.viewToken,undefined);
+  assert.equal(h.state.writes,0);
 });
 test('tools task updates retain the full server-read timestamp in the compare-and-set parameter', async () => {
   const h = versionRouteHarness('tools');

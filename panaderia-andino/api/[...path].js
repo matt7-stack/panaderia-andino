@@ -118,6 +118,14 @@ function send(res, status, data, headers = {}) {
   for (const [key, value] of Object.entries(headers)) res.setHeader(key, value);
   res.end(JSON.stringify(data));
 }
+// A compact response is opt-in, scoped to the authenticated, projected view.
+function stateViewPayload(req,data,updatedAt,user,businessId) {
+  const payload={data,updatedAt};
+  if(req.headers?.['x-mattsystem-view-mode']!=='1'||data===null)return payload;
+  const viewToken=crypto.createHash('sha256').update(JSON.stringify([String(user.id),String(businessId),updatedAt,data]),'utf8').digest('hex');
+  const known=req.headers?.['x-mattsystem-view'];
+  return typeof known==='string'&&known===viewToken?{unchanged:true,updatedAt,viewToken}:{...payload,viewToken};
+}
 function body(req) {
   if (req.body && typeof req.body === 'object') return req.body;
   if (typeof req.body === 'string') { try { return JSON.parse(req.body); } catch (_) { return {}; } }
@@ -2268,14 +2276,12 @@ module.exports = async function handler(req, res) {
           (SELECT COUNT(*)::int FROM app_business_versions bv JOIN businesses b ON b.id=bv.business_id WHERE b.active=TRUE AND bv.target_release_id IS NOT NULL AND bv.installed_release_id IS DISTINCT FROM bv.target_release_id) AS pending_business_updates,
           (SELECT COUNT(*)::int FROM app_version_upgrade_requests WHERE applied_at IS NULL AND status NOT IN ('applied','rejected','cancelled')) AS pending_upgrade_requests`
       ];
-      const [healthA,healthB,healthC,vercelDeployment]=await Promise.all([
+      const healthPing=async()=>{const started=Date.now();await sql`SELECT 1 AS ok`;return Date.now()-started;};
+      const [healthA,healthB,healthC,vercelDeployment,dbPingMs]=await Promise.all([
         sql.transaction(healthQueries.slice(0,6)),sql.transaction(healthQueries.slice(6,12)),
-        sql.transaction(healthQueries.slice(12)),getVercelDeploymentHealth()
+        sql.transaction(healthQueries.slice(12)),getVercelDeploymentHealth(),healthPing()
       ]);
       const [database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus]=[...healthA,...healthB,...healthC];
-      const dbPingStarted=Date.now();
-      await sql`SELECT 1 AS ok`;
-      const dbPingMs=Date.now()-dbPingStarted;
       const dbInfo=database[0]||{}, totals=counts[0]||{}, backup=backups[0]||{}, lic=licenses[0]||{}, ev=events[0]||{}, perf=latency[0]||{}, cron=backupCron[0]||{}, security=securityStats[0]||{}, schema=schemaStatus[0]||{}, modules=moduleStatus[0]||{}, versions=versionStatus[0]||{};
       const backupAgeHours=backup.latest_at?Math.max(0,Math.round((Date.now()-new Date(backup.latest_at).getTime())/3600000)):null;
       const checks={
@@ -4330,9 +4336,13 @@ module.exports = async function handler(req, res) {
       const can = key => permissions[key] === true;
       const canAny = keys => keys.some(can);
       const sql = db();
-      const moduleRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules FROM app_business_config bc
+      const moduleQuery=()=>sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules FROM app_business_config bc
         LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
         WHERE bc.business_id=${user.business_id} LIMIT 1`;
+      const stateQuery=()=>sql`SELECT st.data,st.updated_at::text AS updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner
+          FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id
+          WHERE b.id=${user.business_id} AND b.active=TRUE LIMIT 1`;
+      const [moduleRows,stateRows]=req.method==='GET'?await sql.transaction([moduleQuery(),stateQuery()]):[await moduleQuery(),[]];
       const configured=moduleRows[0]?.configured_modules,licensed=moduleRows[0]?.licensed_modules;
       // Fail closed: un empleado nunca recibe datos si falta la configuración
       // del negocio o la lista de módulos de una licencia válida.
@@ -4344,9 +4354,7 @@ module.exports = async function handler(req, res) {
       const moduleAliases={invoices:'sales',movements:'cash'};
       const moduleEnabled=key=>enabledModules.includes(moduleAliases[key]||key);
       if (req.method === 'GET') {
-        const rows = await sql`SELECT st.data,st.updated_at::text AS updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner
-          FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id
-          WHERE b.id=${user.business_id} AND b.active=TRUE LIMIT 1`;
+        const rows=stateRows;
         if (!rows.length) return send(res,404,{error:'El negocio no está disponible.'});
         const source = rows[0].data && typeof rows[0].data === 'object' && !Array.isArray(rows[0].data) ? rows[0].data : {};
         const data = { business:{id:rows[0].business_id,name:rows[0].business_name,address:rows[0].business_address||'',phone:rows[0].business_phone||'',email:rows[0].business_email||'',ruc:rows[0].business_ruc||'',owner:rows[0].business_owner||''} };
@@ -4363,7 +4371,7 @@ module.exports = async function handler(req, res) {
           data.categories = source.categories && typeof source.categories === 'object' ? source.categories : {};
           data.paymentMethods = Array.isArray(source.paymentMethods)?source.paymentMethods:[];
         }
-        return send(res,200,{data,updatedAt:rows[0].updated_at||null},{'Cache-Control':'no-store, max-age=0'});
+        return send(res,200,stateViewPayload(req,data,rows[0].updated_at||null,user,user.business_id),{'Cache-Control':'no-store, max-age=0'});
       }
       if (req.method === 'PUT') {
         const input = body(req);
@@ -4860,21 +4868,37 @@ module.exports = async function handler(req, res) {
       // se aplica denegación por defecto para evitar escalar permisos manipulando /api/data.
       if(user.is_platform_admin!==true && !['admin','supervisor'].includes(user.role))
         return send(res,403,{error:'Tu cuenta de empleado no tiene acceso directo a los datos generales. Solicitá al Dueño los permisos o una operación habilitada.'});
-      const allowed=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
-      if(!allowed.length) return send(res,404,{error:'El negocio seleccionado no existe o está inactiva.'});
-      let enabledBusinessModules=user.is_platform_admin===true?null:['dashboard'];
-      if(user.is_platform_admin!==true){
-        const moduleRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules
+      const allowedQuery=()=>sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
+      const moduleQuery=()=>sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules
           FROM app_business_config bc
           LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
           WHERE bc.business_id=${businessId} LIMIT 1`;
+      const stateQuery=()=>sql`SELECT st.data,st.updated_at::text AS updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner FROM app_state st JOIN businesses b ON b.id=st.business_id WHERE st.business_id=${businessId} LIMIT 1`;
+      let allowed,moduleRows=[],stateRows=[];
+      // One signed Neon transaction for the independent reads on this frequent route.
+      // Keep the existing authorization and module filters before returning any data.
+      if(req.method==='GET'){
+        const queries=[allowedQuery()];
+        if(user.is_platform_admin!==true)queries.push(moduleQuery());
+        queries.push(stateQuery());
+        const batch=await sql.transaction(queries);
+        allowed=batch[0];
+        if(user.is_platform_admin!==true)moduleRows=batch[1];
+        stateRows=batch[batch.length-1];
+      }else{
+        allowed=await allowedQuery();
+        if(allowed.length&&user.is_platform_admin!==true)moduleRows=await moduleQuery();
+      }
+      if(!allowed.length) return send(res,404,{error:'El negocio seleccionado no existe o está inactiva.'});
+      let enabledBusinessModules=user.is_platform_admin===true?null:['dashboard'];
+      if(user.is_platform_admin!==true){
         const configured=Array.isArray(moduleRows[0]?.configured_modules)?moduleRows[0].configured_modules:[];
         const licensed=moduleRows[0]?.licensed_modules;
         enabledBusinessModules=Array.isArray(licensed)?configured.filter(key=>licensed.includes(key)&&key!=='dashboard').concat(configured.includes('dashboard')?['dashboard']:[]):['dashboard'];
       }
       const moduleEnabled=key=>!Array.isArray(enabledBusinessModules)||enabledBusinessModules.includes(key);
       if(req.method==='GET'){
-        const rows=await sql`SELECT st.data,st.updated_at::text AS updated_at,b.id AS business_id,b.name AS business_name,b.address AS business_address,b.phone AS business_phone,b.email AS business_email,b.ruc AS business_ruc,b.owner_name AS business_owner FROM app_state st JOIN businesses b ON b.id=st.business_id WHERE st.business_id=${businessId} LIMIT 1`;
+        const rows=stateRows;
         if(!rows.length)return send(res,200,{data:null,updatedAt:null},{'Cache-Control':'no-store, max-age=0'});
         const row=rows[0], data=row.data&&typeof row.data==='object'?row.data:{};
         // El registro businesses es la fuente principal de identidad del negocio.
@@ -4884,7 +4908,7 @@ module.exports = async function handler(req, res) {
         const fieldsByModule={movements:['movements','categories','paymentMethods'],invoices:['invoices'],products:['products'],inventory:['productMovements'],customers:['customers'],suppliers:['suppliers'],purchases:['purchases'],recipes:['recipes'],production:['productionBatches'],employees:['employees','employeePayments']};
         for(const [moduleKey,fields] of Object.entries(fieldsByModule))if(!moduleEnabled(moduleKey))for(const field of fields)delete visibleData[field];
         if(!moduleEnabled('movements')&&!moduleEnabled('invoices')){delete visibleData.categories;delete visibleData.paymentMethods;}
-        return send(res,200,{data:visibleData,updatedAt:row.updated_at},{'Cache-Control':'no-store, max-age=0'});
+        return send(res,200,stateViewPayload(req,visibleData,row.updated_at,user,businessId),{'Cache-Control':'no-store, max-age=0'});
       }
       if(req.method==='PUT'){
         const input=body(req); if(!input.data||typeof input.data!=='object'||Array.isArray(input.data)) return send(res,400,{error:'No se recibieron datos válidos.'});
@@ -4892,9 +4916,10 @@ module.exports = async function handler(req, res) {
         // Conservar los microsegundos del token PostgreSQL; Date perdería precisión.
         const expectedUpdatedAt=input.expectedUpdatedAt;
         const data={...input.data}; delete data.users;
+        const needsCurrent=user.is_platform_admin!==true&&user.role==='supervisor'||Array.isArray(enabledBusinessModules);
+        const currentRows=needsCurrent?await sql`SELECT data FROM app_state WHERE business_id=${businessId} LIMIT 1`:[];
+        const current=currentRows[0]?.data&&typeof currentRows[0].data==='object'&&!Array.isArray(currentRows[0].data)?currentRows[0].data:{};
         if(user.is_platform_admin!==true && user.role==='supervisor'){
-          const currentRows=await sql`SELECT data FROM app_state WHERE business_id=${businessId} LIMIT 1`;
-          const current=currentRows[0]?.data&&typeof currentRows[0].data==='object'&&!Array.isArray(currentRows[0].data)?currentRows[0].data:{};
           // Identidad y preferencias globales del negocio pertenecen exclusivamente al dueño.
           for(const field of ['business','preferences']){
             if(Object.prototype.hasOwnProperty.call(current,field)) data[field]=current[field];
@@ -4902,8 +4927,6 @@ module.exports = async function handler(req, res) {
           }
         }
         if(Array.isArray(enabledBusinessModules)){
-          const currentRows=await sql`SELECT data FROM app_state WHERE business_id=${businessId} LIMIT 1`;
-          const current=currentRows[0]?.data&&typeof currentRows[0].data==='object'&&!Array.isArray(currentRows[0].data)?currentRows[0].data:{};
           const fieldsByModule={movements:['movements'],invoices:['invoices'],products:['products'],inventory:['productMovements'],customers:['customers'],suppliers:['suppliers'],purchases:['purchases'],recipes:['recipes'],production:['productionBatches'],employees:['employees','employeePayments']};
           for(const [moduleKey,fields] of Object.entries(fieldsByModule))if(!moduleEnabled(moduleKey))for(const field of fields){if(Object.prototype.hasOwnProperty.call(current,field))data[field]=current[field];else delete data[field];}
           if(!moduleEnabled('movements')&&!moduleEnabled('invoices'))for(const field of ['categories','paymentMethods']){if(Object.prototype.hasOwnProperty.call(current,field))data[field]=current[field];else delete data[field];}

@@ -77,6 +77,15 @@
       ]
     },
     {
+      "source": "/:asset(employee-access\\.js|erp-modules\\.js|admin-nav\\.js|admin-operations\\.js|admin-contracts\\.js|business-expenses\\.js|business-improvements\\.js|quick-guide\\.js|matt-ai\\.js|matt-ai-admin\\.js|operations-tools\\.js|security-overview\\.js|technical-center\\.js|backup-crypto\\.js|backup-recovery\\.js)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public, max-age=0, must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/manifest.webmanifest",
       "headers": [
         {

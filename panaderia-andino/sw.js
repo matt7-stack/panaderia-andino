@@ -54,7 +54,8 @@ self.addEventListener('fetch', (event) => {
 
   if (APP_SHELL_PATHS.has(url.pathname)) {
     event.respondWith(
-      fetch(request,{cache:'no-store'}).then((response) => {
+      // Revalidate public static scripts; never cache authenticated API data.
+      fetch(request,{cache:url.pathname.endsWith('.js')?'no-cache':'no-store'}).then((response) => {
         if (response.ok) {
           const copy = response.clone();
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(()=>{});
