@@ -3572,7 +3572,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
           <div class="summary-grid three-cards"><article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-up-arrow"></i></span><span class="summary-tag">TOTAL INGRESOS</span></div><p class="summary-label">Ingresos del período</p><h2 id="movementIncomeTotal">Gs. 0</h2></article><article class="summary-card expense-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-graph-down-arrow"></i></span><span class="summary-tag">TOTAL GASTOS</span></div><p class="summary-label">Gastos del período</p><h2 id="movementExpenseTotal">Gs. 0</h2></article><article class="summary-card profit-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-calculator"></i></span><span class="summary-tag">DIFERENCIA</span></div><p class="summary-label">Balance del período</p><h2 id="movementBalanceTotal">Gs. 0</h2></article></div>
           <section class="panel table-panel"><div class="filter-bar"><div class="search-field"><i class="bi bi-search"></i><input type="search" id="movementSearch" placeholder="Buscar por descripción..." aria-label="Buscar movimientos"></div><select id="movementTypeFilter" class="form-select filter-select" aria-label="Filtrar por tipo"><option value="all">Todos los tipos</option><option value="income">Ingresos</option><option value="expense">Gastos</option></select><select id="movementCategoryFilter" class="form-select filter-select" aria-label="Filtrar por categoría"><option value="all">Todas las categorías</option></select><div class="date-range"><i class="bi bi-calendar3"></i><label class="date-field"><span>Desde</span><input type="date" id="movementStartDate" lang="es-PY" aria-label="Fecha desde"></label><label class="date-field"><span>Hasta</span><input type="date" id="movementEndDate" lang="es-PY" aria-label="Fecha hasta"></label></div><button class="btn btn-bakery btn-filter" type="button" id="clearMovementFilters"><i class="bi bi-arrow-counterclockwise"></i><span>Limpiar</span></button></div>
-            <div class="ms-periods" id="msMovementPeriods" aria-label="Filtros rápidos de fecha"><span>Período:</span><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="today" aria-pressed="false">Hoy</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="week" aria-pressed="false">Últimos 7 días</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="month" aria-pressed="false">Este mes</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="all" aria-pressed="true">Todo</button></div><div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>CATEGORÍA</th><th>TIPO</th><th>MÉTODO</th><th class="text-end">IMPORTE</th><th class="text-center">ACCIONES</th></tr></thead><tbody id="movementsTableBody"></tbody></table></div><div class="table-bottom"><span id="movementResultCount">Mostrando 0 registros</span><div class="table-bottom-actions"><button class="btn btn-light btn-sm" type="button" id="exportMovements"><i class="bi bi-download"></i> Exportar CSV</button></div></div><div class="empty-state d-none" id="movementsEmpty"><i class="bi bi-inbox"></i><strong>No se encontraron movimientos</strong><span>Probá cambiar los filtros o registrá un movimiento nuevo.</span></div>
+            <div class="ms-periods" id="msMovementPeriods" aria-label="Filtros rápidos de fecha"><span>Período:</span><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="today" aria-pressed="false">Hoy</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="week" aria-pressed="false">Últimos 7 días</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="month" aria-pressed="false">Este mes</button><button type="button" class="btn btn-sm btn-outline-bakery" data-ms-period="all" aria-pressed="true">Todo</button></div><div id="msDailyFilterPrefs" class="ms-daily-filter-prefs" hidden><div><button type="button" class="btn btn-outline-bakery btn-sm" id="msDailySaveFilter"><i class="bi bi-bookmark"></i> Recordar tipo y período</button><button type="button" class="btn btn-outline-bakery btn-sm" id="msDailyForgetFilter">Quitar preferencia</button></div><small id="msDailyFilterStatus" role="status"></small></div><div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>FECHA</th><th>DESCRIPCIÓN</th><th>CATEGORÍA</th><th>TIPO</th><th>MÉTODO</th><th class="text-end">IMPORTE</th><th class="text-center">ACCIONES</th></tr></thead><tbody id="movementsTableBody"></tbody></table></div><div class="table-bottom"><span id="movementResultCount">Mostrando 0 registros</span><div class="table-bottom-actions"><button class="btn btn-light btn-sm" type="button" id="exportMovements"><i class="bi bi-download"></i> Exportar CSV</button></div></div><div class="empty-state d-none" id="movementsEmpty"><i class="bi bi-inbox"></i><strong>No se encontraron movimientos</strong><span>Probá cambiar los filtros o registrá un movimiento nuevo.</span></div>
           </section>
         </section>
 
@@ -3585,7 +3585,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
             <article class="invoice-summary-card"><span class="invoice-summary-icon sales"><i class="bi bi-cash-stack"></i></span><div><small>TOTAL COBRADO</small><strong id="invoiceTotalPaid">Gs. 0</strong><span>Pagos recibidos</span></div></article>
             <article class="invoice-summary-card"><span class="invoice-summary-icon pending"><i class="bi bi-clock-history"></i></span><div><small>SALDO PENDIENTE</small><strong id="invoiceTotalPending">Gs. 0</strong><span>Importe por cobrar</span></div></article>
           </div>
-          <section class="panel invoices-panel"><div class="invoice-toolbar"><div class="search-field"><i class="bi bi-search"></i><input type="search" id="invoiceSearch" placeholder="Buscar por número de nota o cliente..." aria-label="Buscar notas"></div></div><div class="table-responsive"><table class="table data-table invoice-table align-middle mb-0"><thead><tr><th>N.º NOTA</th><th>CLIENTE</th><th>FECHA</th><th class="text-end">TOTAL</th><th>ESTADO</th><th class="text-end">SALDO</th><th class="text-center">ACCIONES</th></tr></thead><tbody id="invoicesTableBody"></tbody></table></div><div class="table-bottom"><span id="invoiceResultCount">Mostrando 0 notas</span></div><div class="empty-state d-none" id="invoicesEmpty"><i class="bi bi-receipt"></i><strong>No hay notas emitidas para mostrar</strong><span>Agregá una nota nueva o cambiá la búsqueda.</span></div></section>
+          <section class="panel invoices-panel"><div class="invoice-toolbar"><div class="search-field"><i class="bi bi-search"></i><input type="search" id="invoiceSearch" placeholder="Buscar por número de nota o cliente..." aria-label="Buscar notas"></div><select id="msInvoiceStatusFilter" class="form-select filter-select" aria-label="Estado de la nota"><option value="all">Todos los estados</option><option value="pending">Pendientes</option><option value="partial">Pago parcial</option><option value="paid">Pagadas</option></select><button type="button" id="msInvoiceClearFilters" class="btn btn-outline-bakery">Limpiar</button></div><div class="table-responsive"><table class="table data-table invoice-table align-middle mb-0"><thead><tr><th>N.º NOTA</th><th>CLIENTE</th><th>FECHA</th><th class="text-end">TOTAL</th><th>ESTADO</th><th class="text-end">SALDO</th><th class="text-center">ACCIONES</th></tr></thead><tbody id="invoicesTableBody"></tbody></table></div><div class="table-bottom"><span id="invoiceResultCount">Mostrando 0 notas</span></div><div class="empty-state d-none" id="invoicesEmpty"><i class="bi bi-receipt"></i><strong>No hay notas emitidas para mostrar</strong><span>Agregá una nota nueva o cambiá la búsqueda.</span></div></section>
           
         </section>
 
@@ -3631,7 +3631,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
             <div class="filter-bar"><div class="search-field"><i class="bi bi-search"></i><input id="productSearch" type="search" placeholder="Buscar por nombre..." aria-label="Buscar productos"></div><select class="form-select filter-select" id="productStatusFilter" aria-label="Filtrar disponibilidad"><option value="all">Todos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
             <div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>PRODUCTO</th><th>CATEGORÍA</th><th>PRECIO</th><th>DISPONIBILIDAD</th><th>ACCIONES</th></tr></thead><tbody id="productsTableBody"></tbody></table></div>
             <div class="table-bottom"><span id="productResultCount">0 productos</span><span class="text-muted">Los cambios se guardan en el negocio seleccionado.</span></div>
-            <div id="productsEmpty" class="empty-state d-none"><i class="bi bi-shop"></i><strong>El catálogo está vacío</strong><span>Agregá los productos que querés mostrar a tus clientes.</span></div>
+            <div id="productsEmpty" class="empty-state d-none"><i class="bi bi-shop"></i><strong id="msProductEmptyTitle">El catálogo está vacío</strong><span id="msProductEmptyHint">Agregá los productos que querés mostrar a tus clientes.</span></div>
           </article>
         </section>
         <!-- EMPLEADOS -->
@@ -4144,10 +4144,10 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   <div class="sidebar-backdrop" id="sidebarBackdrop"></div>
 
   <!-- MODAL MOVIMIENTO -->
-  <div class="modal fade" id="movementModal" tabindex="-1" aria-labelledby="movementModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content bakery-modal"><div class="modal-header"><div><span class="modal-kicker">REGISTRO FINANCIERO</span><h2 class="modal-title" id="movementModalTitle">Nuevo movimiento</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form id="movementForm"><div class="modal-body"><input type="hidden" id="movementId"><input type="hidden" id="movementType" value="income"><div class="type-switch"><button type="button" class="type-option active" data-type="income"><i class="bi bi-arrow-down-left-circle"></i> Ingreso</button><button type="button" class="type-option" data-type="expense"><i class="bi bi-arrow-up-right-circle"></i> Gasto</button></div><div class="row g-3"><div class="col-md-7"><label class="form-label" for="movementDescription">Descripción</label><input class="form-control" id="movementDescription" placeholder="Ej. Venta de pan" maxlength="100" required></div><div class="col-md-5"><label class="form-label" for="movementCategory">Categoría</label><select class="form-select" id="movementCategory" required></select></div><div class="col-md-6"><label class="form-label" for="movementAmount">Importe (Gs.)</label><div class="input-with-prefix"><span>Gs.</span><input class="form-control" id="movementAmount" type="text" inputmode="decimal" placeholder="350.000 o 350000" required></div></div><div class="col-md-6"><label class="form-label" for="movementDate">Fecha</label><input class="form-control" id="movementDate" type="date" required></div><div class="col-md-6"><label class="form-label" for="movementPayment">Método de pago</label><select class="form-select" id="movementPayment" required></select></div><div class="col-md-6"><label class="form-label" for="movementNote">Observación <span class="optional-label">(opcional)</span></label><input class="form-control" id="movementNote" maxlength="160" placeholder="Detalle adicional"></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-bakery"><i class="bi bi-check2"></i> Guardar movimiento</button></div></form></div></div></div>
+  <div class="modal fade" id="movementModal" tabindex="-1" aria-labelledby="movementModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content bakery-modal"><div class="modal-header"><div><span class="modal-kicker">REGISTRO FINANCIERO</span><h2 class="modal-title" id="movementModalTitle">Nuevo movimiento</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form id="movementForm"><div class="modal-body"><input type="hidden" id="movementId"><input type="hidden" id="movementType" value="income"><div id="msRepeatIncomeBlock" class="ms-repeat-block" hidden><button type="button" class="btn btn-outline-bakery btn-sm" id="msRepeatIncome"><i class="bi bi-arrow-repeat"></i> Usar datos del último ingreso</button><small id="msRepeatIncomeHint" role="status"></small></div><div class="type-switch"><button type="button" class="type-option active" data-type="income"><i class="bi bi-arrow-down-left-circle"></i> Ingreso</button><button type="button" class="type-option" data-type="expense"><i class="bi bi-arrow-up-right-circle"></i> Gasto</button></div><div class="row g-3"><div class="col-md-7"><label class="form-label" for="movementDescription">Descripción</label><input class="form-control" id="movementDescription" placeholder="Ej. Venta de pan" maxlength="100" required></div><div class="col-md-5"><label class="form-label" for="movementCategory">Categoría</label><select class="form-select" id="movementCategory" required></select></div><div class="col-md-6"><label class="form-label" for="movementAmount">Importe (Gs.)</label><div class="input-with-prefix"><span>Gs.</span><input class="form-control" id="movementAmount" type="text" inputmode="decimal" placeholder="350.000 o 350000" required></div></div><div class="col-md-6"><label class="form-label" for="movementDate">Fecha</label><input class="form-control" id="movementDate" type="date" required></div><div class="col-md-6"><label class="form-label" for="movementPayment">Método de pago</label><select class="form-select" id="movementPayment" required></select></div><div class="col-md-6"><label class="form-label" for="movementNote">Observación <span class="optional-label">(opcional)</span></label><input class="form-control" id="movementNote" maxlength="160" placeholder="Detalle adicional"></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-bakery"><i class="bi bi-check2"></i> Guardar movimiento</button></div></form></div></div></div>
 
   <!-- MODAL NOTA -->
-  <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content bakery-modal"><div class="modal-header"><div><span class="modal-kicker">DOCUMENTO COMERCIAL</span><h2 class="modal-title" id="invoiceModalTitle">Nueva nota</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form id="invoiceForm"><div class="modal-body"><input type="hidden" id="invoiceId"><input type="hidden" id="invoiceDirection" value="issued"><div class="row g-3"><div class="col-md-6"><label class="form-label" for="invoiceNumber">N.º de nota</label><input class="form-control" id="invoiceNumber" placeholder="00001" maxlength="5" pattern="[0-9]{5}" inputmode="numeric" required></div><div class="col-md-7"><label class="form-label" for="invoiceParty">Cliente / Proveedor</label><input class="form-control" id="invoiceParty" placeholder="Nombre o razón social" maxlength="100" required></div><div class="col-md-6"><label class="form-label" for="invoiceDate">Fecha</label><input class="form-control" type="date" id="invoiceDate" required></div><div class="col-md-6"><label class="form-label" for="invoiceAmount">Total (Gs.)</label><input class="form-control" id="invoiceAmount" type="text" inputmode="decimal" placeholder="100.000 o 100000" required></div><div class="col-12"><label class="form-label" for="invoiceDescription">Concepto <span class="optional-label">(opcional)</span></label><input class="form-control" id="invoiceDescription" maxlength="140" placeholder="Descripción de la venta o compra"></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-bakery"><i class="bi bi-check2"></i> Guardar nota</button></div></form></div></div></div>
+  <div class="modal fade" id="invoiceModal" tabindex="-1" aria-labelledby="invoiceModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content bakery-modal"><div class="modal-header"><div><span class="modal-kicker">DOCUMENTO COMERCIAL</span><h2 class="modal-title" id="invoiceModalTitle">Nueva nota</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form id="invoiceForm"><div class="modal-body"><input type="hidden" id="invoiceId"><input type="hidden" id="invoiceDirection" value="issued"><div id="msRepeatNoteBlock" class="ms-repeat-block" hidden><button type="button" class="btn btn-outline-bakery btn-sm" id="msRepeatNote"><i class="bi bi-arrow-repeat"></i> Usar último cliente</button><small id="msRepeatNoteHint" role="status"></small></div><div class="row g-3"><div class="col-md-6"><label class="form-label" for="invoiceNumber">N.º de nota</label><input class="form-control" id="invoiceNumber" placeholder="00001" maxlength="5" pattern="[0-9]{5}" inputmode="numeric" required></div><div class="col-md-7"><label class="form-label" for="invoiceParty">Cliente / Proveedor</label><input class="form-control" id="invoiceParty" placeholder="Nombre o razón social" maxlength="100" required></div><div class="col-md-6"><label class="form-label" for="invoiceDate">Fecha</label><input class="form-control" type="date" id="invoiceDate" required></div><div class="col-md-6"><label class="form-label" for="invoiceAmount">Total (Gs.)</label><input class="form-control" id="invoiceAmount" type="text" inputmode="decimal" placeholder="100.000 o 100000" required></div><div class="col-12"><label class="form-label" for="invoiceDescription">Concepto <span class="optional-label">(opcional)</span></label><input class="form-control" id="invoiceDescription" maxlength="140" placeholder="Descripción de la venta o compra"></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-bakery"><i class="bi bi-check2"></i> Guardar nota</button></div></form></div></div></div>
 
   <!-- MODAL REGISTRAR PAGO DE NOTA -->
   <div class="modal fade" id="invoicePaymentModal" tabindex="-1" aria-labelledby="invoicePaymentModalTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content bakery-modal"><div class="modal-header"><div><span class="modal-kicker">COBRO DE NOTA</span><h2 class="modal-title" id="invoicePaymentModalTitle">Registrar pago</h2></div><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><form id="invoicePaymentForm"><div class="modal-body"><input type="hidden" id="paymentInvoiceId"><div class="info-note mb-3" id="paymentInvoiceInfo"><i class="bi bi-info-circle"></i><span>Ingresá el importe recibido para esta nota.</span></div><div class="row g-3"><div class="col-md-6"><label class="form-label" for="invoicePaymentAmount">Importe recibido (Gs.)</label><input class="form-control" id="invoicePaymentAmount" type="text" inputmode="decimal" required></div><div class="col-md-6"><label class="form-label" for="invoicePaymentDate">Fecha del pago</label><input class="form-control" id="invoicePaymentDate" type="date" required></div><div class="col-12"><label class="form-label" for="invoicePaymentMethod">Método de pago</label><select class="form-select" id="invoicePaymentMethod" required></select></div></div></div><div class="modal-footer"><button type="button" class="btn btn-light" data-bs-dismiss="modal">Cancelar</button><button type="submit" class="btn btn-bakery"><i class="bi bi-check2"></i> Confirmar pago</button></div></form></div></div></div>
@@ -5788,6 +5788,94 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   function paymentOptions(selected = '') {
     return state.paymentMethods.map((method) => `<option value="${escapeHTML(method)}" ${method === selected ? 'selected' : ''}>${escapeHTML(method)}</option>`).join('');
   }
+
+  // BEGIN DAILY_SIMPLIFY_HELPERS
+  function msDailySearchText(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim();}
+  function msDailyMatches(query,...values){const text=values.map(msDailySearchText).join(' ');return msDailySearchText(query).split(/\s+/).filter(Boolean).every(word=>text.includes(word));}
+  function msDailyPreferences(value){
+    if(!value||!['all','income','expense'].includes(value.type)||!['today','week','month','all'].includes(value.period))return null;
+    return {type:value.type,period:value.period};
+  }
+  function msDailyLatest(rows,predicate){
+    let latest=null;
+    if(Array.isArray(rows))for(let i=rows.length-1;i>=0;i--){const row=rows[i];if(row&&/^\d{4}-\d{2}-\d{2}$/.test(String(row.date||''))&&predicate(row)&&(!latest||row.date>latest.date))latest=row;}
+    return latest;
+  }
+  function msDailyAccess(user,hydrated,business,ready,module,write,modules,selected=''){
+    if(!ready||!user||user!==hydrated||user.isPlatformAdmin===true||user.is_platform_admin===true||user.license?.valid!==true||!['admin','supervisor','employee'].includes(user.role))return null;
+    const bid=String(user.businessId||user.business_id||''),uid=String(user.id||'');
+    if(!uid||!bid||bid!==business||(selected&&selected!==bid)||!Array.isArray(modules)||!modules.includes(module))return null;
+    const p=user.permissions||{};
+    if(user.role!=='admin'&&!(module==='movements'?(write?p['cash.manage']===true:p['cash.view']===true||p['cash.manage']===true):(write?p['sales.create']===true:['sales.view','sales.create','sales.cancel'].some(k=>p[k]===true))))return null;
+    return 'mattsystem_daily_filters_v1:'+encodeURIComponent(bid+':'+uid);
+  }
+  // END DAILY_SIMPLIFY_HELPERS
+  // BEGIN DAILY_SIMPLIFY_UI
+  let msDailyLoadedUser=null,msDailyLoadedBusiness='',msDailyIncomeUser=null,msDailyNoteUser=null;
+  function msDailyScope(module,write=false){
+    const auth=window.PanaderiaAuth,u=auth?.user;
+    return msDailyAccess(u,msDailyLoadedUser,msDailyLoadedBusiness,cloudReady&&!cloudConflict,module,write,licensedModuleKeys(u),auth?.selectedBusinessId||'');
+  }
+  function msDailyIncomeRow(){return msDailyLatest(state.movements,r=>r.type==='income'&&typeof r.description==='string'&&!!r.description.trim());}
+  function msDailyNoteRow(){return msDailyLatest(state.invoices,r=>r.direction==='issued'&&typeof r.party==='string'&&!!r.party.trim());}
+  function msDailyPrepareIncome(){
+    const allowed=!!msDailyScope('movements',true)&&!$('#movementId').value&&$('#movementType').value==='income'&&!!msDailyIncomeRow();
+    msDailyIncomeUser=allowed?window.PanaderiaAuth.user:null;$('#msRepeatIncomeBlock').hidden=!allowed;setText('#msRepeatIncomeHint','');
+  }
+  function msDailyPrepareNote(){
+    const allowed=!!msDailyScope('invoices',true)&&!$('#invoiceId').value&&$('#invoiceDirection').value==='issued'&&!!msDailyNoteRow();
+    msDailyNoteUser=allowed?window.PanaderiaAuth.user:null;$('#msRepeatNoteBlock').hidden=!allowed;setText('#msRepeatNoteHint','');
+  }
+  function msDailyRepeatIncome(){
+    if(!msDailyScope('movements',true)||msDailyIncomeUser!==window.PanaderiaAuth.user||$('#movementId').value||$('#movementType').value!=='income')return;
+    if($('#movementDescription').value.trim()||$('#movementAmount').value.trim()){setText('#msRepeatIncomeHint','Ya empezaste a completar este ingreso. No se reemplazaron tus datos.');return;}
+    const row=msDailyIncomeRow();if(!row)return;
+    $('#movementDescription').value=row.description.slice(0,100);
+    for(const [id,value] of [['movementCategory',row.category],['movementPayment',row.payment]]){const select=$('#'+id);if([...select.options].some(o=>o.value===value))select.value=value;}
+    setText('#msRepeatIncomeHint','Revisá descripción, categoría y método de pago. Ingresá el importe nuevo.');$('#movementAmount').focus();
+  }
+  function msDailyRepeatNote(){
+    if(!msDailyScope('invoices',true)||msDailyNoteUser!==window.PanaderiaAuth.user||$('#invoiceId').value||$('#invoiceDirection').value!=='issued')return;
+    if($('#invoiceParty').value.trim()||$('#invoiceAmount').value.trim()){setText('#msRepeatNoteHint','Ya empezaste a completar esta nota. No se reemplazaron tus datos.');return;}
+    const row=msDailyNoteRow();if(!row)return;
+    $('#invoiceParty').value=row.party.slice(0,100);setText('#msRepeatNoteHint','Revisá el cliente y completá el concepto y el importe nuevos.');$('#invoiceAmount').focus();
+  }
+  function msDailyReadPref(key){try{return msDailyPreferences(JSON.parse(localStorage.getItem(key)||'null'));}catch(_){return null;}}
+  function msDailyFilterPanel(){
+    const key=msDailyScope('movements'),panel=$('#msDailyFilterPrefs');
+    if(!panel)return;panel.hidden=!key;if(!key)return;
+    const saved=msDailyReadPref(key);$('#msDailyForgetFilter').disabled=!saved;
+    setText('#msDailyFilterStatus',saved?'Tipo y período guardados en este dispositivo.':'Guardá tu filtro habitual sin guardar búsquedas ni datos de clientes.');
+  }
+  function msDailyRestoreFilters(){
+    const key=msDailyScope('movements');if(!key)return;
+    const saved=msDailyReadPref(key);if(!saved)return;
+    $('#movementTypeFilter').value=saved.type;refreshMovementFilters();$('#movementCategoryFilter').value='all';
+    const [from,to]=msMovementPeriodRange(saved.period,todayISO());$('#movementStartDate').value=from;$('#movementEndDate').value=to;
+  }
+  function msDailyReset(){
+    msDailyLoadedUser=null;msDailyLoadedBusiness='';msDailyIncomeUser=null;msDailyNoteUser=null;
+    for(const id of ['msRepeatIncomeBlock','msRepeatNoteBlock','msDailyFilterPrefs']){const node=$('#'+id);if(node)node.hidden=true;}
+    for(const id of ['movementSearch','invoiceSearch','productSearch']){const node=$('#'+id);if(node)node.value='';}
+    for(const id of ['movementTypeFilter','movementCategoryFilter','msInvoiceStatusFilter','productStatusFilter']){const node=$('#'+id);if(node)node.value='all';}
+    const [from,to]=msMovementPeriodRange('month',todayISO());$('#movementStartDate').value=from;$('#movementEndDate').value=to;
+  }
+  $('#msRepeatIncome')?.addEventListener('click',msDailyRepeatIncome);
+  $('#msRepeatNote')?.addEventListener('click',msDailyRepeatNote);
+  $('#msDailySaveFilter')?.addEventListener('click',()=>{
+    const key=msDailyScope('movements');if(!key)return;
+    const period=['today','week','month','all'].find(p=>{const [a,b]=msMovementPeriodRange(p,todayISO());return a===$('#movementStartDate').value&&b===$('#movementEndDate').value;});
+    const pref=msDailyPreferences({type:$('#movementTypeFilter').value,period});
+    if(!pref){setText('#msDailyFilterStatus','Elegí Hoy, Últimos 7 días, Este mes o Todo antes de guardar.');return;}
+    try{localStorage.setItem(key,JSON.stringify(pref));msDailyFilterPanel();}catch(_){setText('#msDailyFilterStatus','No se pudo guardar la preferencia.');}
+  });
+  $('#msDailyForgetFilter')?.addEventListener('click',()=>{const key=msDailyScope('movements');if(!key)return;try{localStorage.removeItem(key);msDailyFilterPanel();}catch(_){setText('#msDailyFilterStatus','No se pudo quitar la preferencia.');}});
+  $('#msInvoiceStatusFilter')?.addEventListener('change',()=>renderInvoices());
+  $('#msInvoiceClearFilters')?.addEventListener('click',()=>{$('#invoiceSearch').value='';$('#msInvoiceStatusFilter').value='all';renderInvoices();});
+  window.addEventListener('panaderia:authenticated',()=>{if(msDailyLoadedUser!==window.PanaderiaAuth?.user)msDailyReset();});
+  window.addEventListener('panaderia:logout',msDailyReset);
+  // END DAILY_SIMPLIFY_UI
+
   function refreshMovementFilters() {
     const type = $('#movementTypeFilter').value;
     const selected = $('#movementCategoryFilter').value;
@@ -5798,13 +5886,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
   function renderMovements() {
     refreshMovementFilters();
-    const search = $('#movementSearch').value.trim().toLowerCase();
+    const search = $('#movementSearch').value;
     const type = $('#movementTypeFilter').value;
     const category = $('#movementCategoryFilter').value;
     const from = $('#movementStartDate').value;
     const to = $('#movementEndDate').value;
     const rows = [...state.movements].filter((item) => {
-      const matchesSearch = !search || `${item.description} ${item.category} ${item.note || ''}`.toLowerCase().includes(search);
+      const matchesSearch = msDailyMatches(search,item.description,item.category,item.note,item.payment);
       const matchesType = type === 'all' || item.type === type;
       const matchesCategory = category === 'all' || item.category === category;
       const matchesFrom = !from || item.date >= from;
@@ -5827,6 +5915,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     setText('#movementBalanceTotal', money(income - expense));
     setText('#movementResultCount', `Mostrando ${rows.length} de ${state.movements.length} registros`);
     $('#movementsEmpty').classList.toggle('d-none', rows.length > 0);
+    msDailyFilterPanel();
     document.querySelectorAll('#msMovementPeriods [data-ms-period]').forEach(button=>{const [start,end]=msMovementPeriodRange(button.dataset.msPeriod,todayISO());button.setAttribute('aria-pressed',String(start===from&&end===to));});
   }
 
@@ -5869,6 +5958,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       setText('#movementModalTitle', type === 'income' ? 'Nuevo ingreso' : 'Nuevo gasto');
       setMovementType(type);
     }
+    msDailyPrepareIncome();
     movementModal.show();
   }
 
@@ -5884,8 +5974,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   function renderInvoices() {
     const issued = state.invoices.filter((invoice) => invoice.direction === 'issued');
     activeInvoiceTab = 'issued';
-    const search = $('#invoiceSearch').value.trim().toLowerCase();
-    const rows = issued.filter((invoice) => !search || `${invoice.number} ${invoice.party} ${invoice.description || ''}`.toLowerCase().includes(search))
+    const search = $('#invoiceSearch').value;
+    const statusFilter = $('#msInvoiceStatusFilter')?.value||'all';
+    const rows = issued.filter((invoice) => msDailyMatches(search,invoice.number,invoice.party,invoice.description) && (statusFilter==='all'||invoiceStatus(invoice)===statusFilter))
       .sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
     const totalIssued = issued.reduce((sum, invoice) => sum + Math.max(0, Number(invoice.amount || 0)), 0);
     const totalPaid = issued.reduce((sum, invoice) => sum + Math.min(Math.max(0, Number(invoice.amount || 0)), Math.max(0, Number(invoice.paidAmount || 0))), 0);
@@ -5949,6 +6040,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       $('#invoiceNumber').value = nextInvoiceNumber('issued');
       $('#invoiceAmount').value = '';
     }
+    msDailyPrepareNote();
     invoiceModal.show();
   }
   function nextInvoiceNumber(direction) {
@@ -5962,14 +6054,14 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
   function renderProducts() {
     state.products=Array.isArray(state.products)?state.products:[];
-    const search=($('#productSearch')?.value||'').trim().toLocaleLowerCase('es');
+    const search=$('#productSearch')?.value||'';
     const filter=$('#productStatusFilter')?.value||'all';
     const active=state.products.filter(product=>product.active!==false);
     active.forEach(product=>{
       if(typeof product.available!=='boolean') product.available=Number(product.stock||0)>0;
     });
     const visible=active.filter(product=>{
-      const matchesText=!search||[product.name,product.category].some(value=>String(value||'').toLocaleLowerCase('es').includes(search));
+      const matchesText=msDailyMatches(search,product.name,product.category,product.description);
       const matchesAvailability=filter==='all'||(filter==='available'&&product.available)||(filter==='unavailable'&&!product.available);
       return matchesText&&matchesAvailability;
     }).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
@@ -5981,7 +6073,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       const isAvailable=product.available===true;
       return `<tr><td><span class="table-main-text">${escapeHTML(product.name)}</span><span class="product-meta">${escapeHTML(product.description||'')}</span></td><td>${escapeHTML(product.category||'—')}</td><td>${Number(product.price||0)>0?money(product.price):'A consultar'}</td><td><label class="availability-toggle"><input class="form-check-input" type="checkbox" role="switch" data-toggle-product="${escapeHTML(product.id)}" ${isAvailable?'checked':''} aria-label="Cambiar disponibilidad de ${escapeHTML(product.name)}"><span class="availability-label ${isAvailable?'is-available':'is-unavailable'}">${isAvailable?'En stock':'Sin stock'}</span></label></td><td><div class="table-actions"><button class="icon-action" type="button" title="Editar" aria-label="Editar producto" data-edit-product="${escapeHTML(product.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar producto" data-delete-product="${escapeHTML(product.id)}"><i class="bi bi-trash3"></i></button></div></td></tr>`;
     }).join('');
-    $('#productsEmpty')?.classList.toggle('d-none',active.length>0);
+    $('#productsEmpty')?.classList.toggle('d-none',visible.length>0);
+    setText('#msProductEmptyTitle',active.length?'No se encontraron productos':'El catálogo está vacío');
+    setText('#msProductEmptyHint',active.length?'Cambiá la búsqueda o el filtro de disponibilidad.':'Agregá los productos que querés mostrar a tus clientes.');
     updateCounters();
   }
   function resetProductForm() {
@@ -7211,10 +7305,10 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   $('#exportMovements')?.addEventListener('click', () => {
     const rows = [...$('#movementsTableBody').querySelectorAll('tr')];
     if (!rows.length) { notify('No hay movimientos para exportar con los filtros actuales.'); return; }
-    const search = $('#movementSearch').value.trim().toLowerCase();
+    const search = $('#movementSearch').value;
     const type = $('#movementTypeFilter').value; const category = $('#movementCategoryFilter').value;
     const from = $('#movementStartDate').value; const to = $('#movementEndDate').value;
-    const filtered = state.movements.filter((item) => (!search || `${item.description} ${item.category} ${item.note || ''}`.toLowerCase().includes(search)) && (type === 'all' || item.type === type) && (category === 'all' || item.category === category) && (!from || item.date >= from) && (!to || item.date <= to));
+    const filtered = state.movements.filter((item) => msDailyMatches(search,item.description,item.category,item.note,item.payment) && (type === 'all' || item.type === type) && (category === 'all' || item.category === category) && (!from || item.date >= from) && (!to || item.date <= to));
     const csv = [['Fecha', 'Descripción', 'Categoría', 'Tipo', 'Método de pago', 'Importe', 'Observación'], ...filtered.map((item) => [item.date, item.description, item.category, item.type === 'income' ? 'Ingreso' : 'Gasto', item.payment, item.amount, item.note || ''])]
       .map((line) => line.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
@@ -8541,7 +8635,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         if(!current())return;
         cloudUpdatedAt = saved.updatedAt || null;
       }
-      delete state.users; cloudReady = true; saveState(false); renderAll(); msExperienceSync();
+      delete state.users; cloudReady = true; msDailyLoadedUser=user;msDailyLoadedBusiness=String(user.businessId||user.business_id||'');msDailyRestoreFilters();saveState(false); renderAll(); msExperienceSync();
       if (user.isPlatformAdmin === true) {
         await refreshCloudUsers();
         if(!current())return;
@@ -11731,6 +11825,17 @@ html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locke
  html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(#page-movimientos,#page-notas,#page-productos,#page-empleados,#page-modulos,#page-configuracion,#page-notificaciones,#page-info,#page-contacto-soporte,#page-guia-uso,#page-erp,#licensedModuleContent) .settings-tabs{grid-template-columns:minmax(0,1fr)}
  html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(#page-movimientos,#page-notas,#page-productos,#page-empleados,#page-modulos,#page-configuracion,#page-notificaciones,#page-info,#page-contacto-soporte,#page-guia-uso,#page-erp,#licensedModuleContent) .filter-bar:has(#movementSearch)>.date-range{grid-template-columns:minmax(0,1fr)}
 }
+</style>
+
+<style id="ms-daily-simplify">
+.ms-repeat-block[hidden],#msDailyFilterPrefs[hidden]{display:none!important}
+.ms-repeat-block,.ms-daily-filter-prefs{margin-bottom:12px;padding:10px 12px;background:var(--ms-ui-subtle,var(--surface));border:1px solid var(--ms-ui-border,var(--line));border-radius:10px;min-width:0;overflow-wrap:anywhere}
+.ms-repeat-block{display:grid;gap:6px;justify-items:start}.ms-repeat-block .btn{white-space:normal;text-align:left}
+.ms-daily-filter-prefs{margin:0 12px 12px}.ms-daily-filter-prefs>div{display:flex;flex-wrap:wrap;gap:7px}
+.ms-repeat-block small,.ms-daily-filter-prefs small{display:block;color:var(--ms-ui-muted,var(--muted));margin-top:5px;font-size:12px;line-height:1.4}
+html body .page-content :is(#page-notas,#licensedModuleContent) .invoice-toolbar:has(#msInvoiceStatusFilter){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:9px;align-items:end}
+html body .page-content :is(#page-notas,#licensedModuleContent) .invoice-toolbar:has(#msInvoiceStatusFilter)>*{min-width:0;max-width:100%;width:auto}
+@media(max-width:767.98px){.ms-repeat-block .btn,.ms-daily-filter-prefs .btn,#msInvoiceClearFilters{min-height:44px!important}.ms-repeat-block .btn{width:100%}html body .page-content :is(#page-notas,#licensedModuleContent) .invoice-toolbar:has(#msInvoiceStatusFilter){grid-template-columns:minmax(0,1fr)}}
 </style>
 </body>
 </html>
