@@ -68,7 +68,7 @@ function comparisonGroup(c,days){
  ...metricRows(c?.previous).map(x=>({...x,label:'Anterior · '+x.label})),...metricRows(c?.current).map(x=>({...x,label:'Actual · '+x.label})),
  row('Cambio p95',enough?round(c.current.p95-c.previous.p95):null,'ms'),
  row('Interpretación',enough?'Comparación descriptiva de ventanas no superpuestas.':'Sin comparación robusta: se requieren 10 muestras por ventana.'),
- row('Fuente','Telemetría de navegador registrada en Neon; no es un monitor externo.')]);
+ row('Qué significa p95','El 95 % de las latencias registradas es igual o inferior a ese valor. Las muestras incluyen la red del usuario.'),row('Umbral de seguimiento','Solicitudes registradas de 5.000 ms o más. Una demora aislada no identifica por sí sola una falla.'),row('Fuente','Telemetría de navegador registrada en Neon; no es un monitor externo.')]);
 }
 async function recentSignals(sql,id=null){
  const rows=await sql`SELECT id,created_at,duration_ms,CASE WHEN route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) THEN route ELSE NULL END AS safe_route
@@ -119,14 +119,39 @@ async function generate({sql,format,actor,env,info,emailStatus,started=Date.now(
  for(const cmd of needs){try{diagnostics[cmd]=await commands.execute(sql,cmd,env);}catch(_){diagnostics[cmd]=null;}}
  const verified=needs.filter(k=>diagnostics[k]?.outcome==='completed').length;
  const incomplete=!c||!c.current.samples||verified!==needs.length||hasDeployment&&info?.activeVerified!==true||hasExtras&&!extras||hasIncidents&&(signals===null||tracked===null)||c.current.errors!==0||c.current.slow!==0;
- const sections=[group('Resumen ejecutivo',[row('Resultado',incomplete?'Requiere revisión o faltan evidencias':'Sin incidencias en controles realizados'),row('Controles sin advertencias',verified),row('Controles solicitados',needs.length),row('Lectura sencilla',interpretation(c?.current)),row('Alcance','Captura puntual. No certifica seguridad ni recuperación.')]),comparisonGroup(c,days),group('Comprobaciones por área',needs.map(k=>row(commands.CATALOG.find(x=>x.id===k)?.label||k,diagnostics[k]?.outcome==='completed'?'Correcta':diagnostics[k]?.outcome==='review'?'Requiere revisión':'No verificada')))];
+ const sections=[group('Resumen ejecutivo',[row('Resultado',incomplete?'Requiere revisión o faltan evidencias':'Sin incidencias en controles realizados'),row('Controles sin advertencias',verified),row('Controles con advertencias',needs.filter(k=>diagnostics[k]?.outcome==='review').length),row('Controles no verificados',needs.filter(k=>!diagnostics[k]||!['completed','review'].includes(diagnostics[k].outcome)).length),row('Controles solicitados',needs.length),row('Lectura sencilla',interpretation(c?.current)),row('Alcance','Captura puntual. No certifica seguridad ni recuperación.')]),comparisonGroup(c,days),group('Comprobaciones por área',needs.map(k=>row(commands.CATALOG.find(x=>x.id===k)?.label||k,diagnostics[k]?.outcome==='completed'?'Correcta':diagnostics[k]?.outcome==='review'?'Requiere revisión':'No verificada')))];
  if(hasExtras)sections.push(...(extras||[group('Datos complementarios',[row('Recursos, licencias, AI y correo','No verificados')])]));
  if(hasDeployment)sections.push(deployment(info));
  sections.push(...reports.evidence(Object.values(diagnostics)));
  if(hasIncidents){
- sections.push(group('Solicitudes lentas (24 h, hasta 30 eventos)',signals===null?[row('Muestra','No verificada')]:signals.length?signals.slice(0,10).map(s=>row(s.route||'Operación no identificada',(s.at||'Fecha sin verificar')+' · '+s.duration+' ms · '+s.id)):[row('Muestra','Ningún evento registrado')]));
- sections.push(group('Seguimiento de incidencias',tracked===null?[row('Expedientes','No verificados')]:tracked.length?tracked.slice(0,8).map(i=>row(i.route||'Operación no identificada',(STATES[i.state]||'Sin verificar')+' · '+i.id)):[row('Expedientes','Ninguno registrado en la muestra')]));
+ sections.push(group('Solicitudes lentas (24 h, hasta 30 eventos)',signals===null?[row('Muestra','No verificada')]:signals.length?signals.slice(0,30).map(s=>row(s.route||'Operación no identificada',(s.at||'Fecha sin verificar')+' · '+s.duration+' ms · '+s.id)):[row('Muestra','Ningún evento registrado')]));
+ sections.push(group('Seguimiento de incidencias',tracked===null?[row('Expedientes','No verificados')]:tracked.length?tracked.slice(0,30).map(i=>row(i.route||'Operación no identificada',(STATES[i.state]||'Sin verificar')+' · '+i.id+' · '+(ACTIONS[i.cause]?.label||'Origen no determinado')+' · Actualizado: '+(date(i.updatedAt)||'Sin verificar'))):[row('Expedientes','Ninguno registrado en la muestra')]));
  }
+ const plan=[];
+ const add=(priority,area,evidence,action,check)=>plan.push(row(priority+' · '+area,evidence+' Acción: '+action+' Verificación: '+check));
+ if(c?.current?.errors>0)add('Alta','Errores de aplicación',c.current.errors+' errores registrados en la ventana.','Revisar la operación, reproducir en QA y corregir la causa.','Repetir el flujo sin error y contrastar los registros.');
+ if(c?.current?.slow>0)add('Media','Solicitudes lentas',c.current.slow+' solicitudes de 5 s o más.','Identificar la ruta, separar red y servidor, revisar consultas y peticiones repetidas.','Comparar p95 y al menos 10 muestras posteriores; confirmar la función.');
+ if(!c?.current?.samples)add('Media','Falta de telemetría','No hay muestras suficientes.','Comprobar el registro de eventos y ejecutar una prueba autorizada.','Obtener muestras y repetir el informe.');
+ for(const k of needs){if(diagnostics[k]?.outcome==='completed')continue;
+ const instructions={
+ 'diagnosticar':['Comprobar conexión, disponibilidad y rendimiento.','Confirmar los controles y revisar eventos recientes.'],
+ 'verificar-db':['Verificar conexión, rol, contexto firmado y migraciones. No cambiar credenciales.','Ejecutar la comprobación de base y una lectura controlada.'],
+ 'diagnosticar-rendimiento':['Consultar incidencias, identificar ruta y reproducir en QA.','Comparar latencias y verificar la operación.'],
+ 'verificar-seguridad':['Revisar las reglas de aislamiento y accesos con advertencias.','Comprobar permisos permitidos y denegados en QA.'],
+ 'verificar-respaldos':['Revisar cobertura, checksum, última ejecución y antigüedad. No restaurar producción.','Probar recuperación aislada y confirmar datos.'],
+ 'consultar-version':['Contrastar commit ejecutado, catálogo y despliegue activo.','Confirmar la versión exacta y revisar pruebas de la actualización.']
+ }[k];
+ add(k==='verificar-seguridad'||k==='verificar-respaldos'?'Alta':'Media',commands.CATALOG.find(x=>x.id===k)?.label||k,diagnostics[k]?.outcome==='review'?'Se registraron advertencias.':'Comprobación no disponible.',instructions[0],instructions[1]);}
+ if(hasDeployment&&info?.activeVerified!==true)add('Media','Infraestructura','No se confirmó el despliegue activo.','Consultar el estado oficial y revisar la conexión con Vercel.','Contrastar commit y dominio sin exponer credenciales.');
+ if(!plan.length)plan.push(row('Seguimiento','No surgieron acciones correctivas de los controles realizados. Mantener observación; no implica ausencia de fallas.'));
+ sections.push(group('Plan de acción priorizado',plan),group('Criterios y alcance de las evidencias',[
+ row('Comprobación correcta','La consulta autorizada devolvió el resultado esperado, dentro de su alcance.'),
+ row('Requiere revisión','Hay una advertencia registrada o información que debe confirmarse.'),
+ row('No verificada','No se obtuvo evidencia suficiente. No equivale a cero ni a un resultado aprobado.'),
+ row('Verificación funcional','Las operaciones autenticadas de clientes, restauración integral y entrega de correo requieren pruebas independientes.'),
+ row('Fuentes','Consultas autorizadas a Neon, contexto de la aplicación, eventos registrados y metadatos disponibles de Vercel.'),
+ row('Responsabilidad','Diagnóstico y propuesta: técnico autorizado; intervención: responsable autorizado; verificación: técnico o administrador. No ejecutar cambios de producción desde este informe.')
+ ]));
  return reports.create({type:format,outcome:incomplete?'review':'completed',operation:FORMATS[format],actor,started,env,sections,reason:'Informe técnico solicitado por el administrador.',scope:'Datos agregados, ventanas comparables y diagnósticos de solo lectura. No incluye datos personales de clientes ni certificación.',nextSteps:['Revisar controles sin confirmar e incidencias de mayor duración.','Comparar mediciones tras cualquier corrección; identificar causa antes de cambiar producción.','El técnico prepara y prueba cambios; publicación y restauración requieren autorización y procedimientos separados.','Confirmar pruebas funcionales, entrega de correo y recuperación por separado.']});
 }
 function verificationState(a){return a&&a.samples>=10&&a.errors===0&&a.slow===0&&a.p95!=null&&a.p95<5000?'observed':'review';}

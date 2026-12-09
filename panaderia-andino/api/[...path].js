@@ -3158,7 +3158,23 @@ module.exports = async function handler(req, res) {
         if(id!==null&&id!==undefined){
           if(!reports.validId(id))return send(res,400,{error:'Referencia inválida.'});
           const report=await reports.detail(sql,id);
-          return report?send(res,200,{report}):send(res,404,{error:'Informe no encontrado.'});
+          if(!report)return send(res,404,{error:'Informe no encontrado.'});
+          const download=get('download');
+          if(download!==null&&download!==undefined){
+            if(download!=='pdf')return send(res,400,{error:'Formato de descarga inválido.'});
+            const pdf=require('../technical-center'),bytes=Buffer.from(pdf.operationPdf(report,true));
+            res.statusCode=200;
+            res.setHeader('Content-Type','application/pdf');
+            res.setHeader('Content-Disposition','attachment; filename="'+pdf.operationFileName(report)+'"');
+            res.setHeader('Content-Length',String(bytes.length));
+            res.setHeader('Cache-Control','private, no-store, max-age=0');
+            res.setHeader('X-Content-Type-Options','nosniff');
+            res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+            res.setHeader('X-Frame-Options','DENY');
+            res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'; sandbox");
+            return res.end(bytes);
+          }
+          return send(res,200,{report});
         }
         const filter=reports.filters({type:get('type'),outcome:get('outcome'),date:get('date')});
         if(!filter)return send(res,400,{error:'Filtros inválidos.'});

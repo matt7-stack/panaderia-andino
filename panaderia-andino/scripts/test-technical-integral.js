@@ -51,5 +51,40 @@ test('new route remains owner-authenticated; new UI is owner guarded',()=>{
  assert(api.slice(a,a+200).includes('const admin=await authenticated(req,res,true)'));
  assert(api.slice(b,b+200).includes('const admin=await authenticated(req,res,true)'));
  const uiStart=js.indexOf("Informes técnicos integrales y resolución de incidencias");
- assert(uiStart>0&&js.slice(uiStart-650,uiStart).includes('if(owner){'));
+ assert(uiStart>0&&js.slice(uiStart-1400,uiStart).includes('if(owner){'));
+});
+
+test('attachment has a safe filename, valid PDF and no inline viewer',()=>{
+ const report=r.create({type:'integral',outcome:'review',operation:'QA',actor:{name:'Técnico QA'},started:Date.now(),env:{},sections:[r.group('Hallazgo',[r.row('Resultado','Falta confirmar la recuperación')])],nextSteps:['Verificar en QA']});
+ const pdf=Buffer.from(ui.operationPdf(report,true));
+ assert.equal(pdf.subarray(0,8).toString(),' %PDF-1.4'.trim());
+ assert.match(ui.operationFileName(report),/^MATTSYSTEM-integral-\d{4}-\d{2}-\d{2}-[a-f0-9-]{36}\.pdf$/);
+ assert.match(ui.operationFileName({type:'../file',id:'../../secret',capturedAt:'bad'}),/^MATTSYSTEM-tecnico-sin-fecha-sin-referencia\.pdf$/);
+ const events=[],anchor={click(){events.push(['click',this.download,this.href,this.hidden]);},remove(){events.push(['remove']);}};
+ const document={createElement(tag){assert.equal(tag,'a');return anchor;},body:{append(){events.push(['append']);}}};
+ const urlApi={createObjectURL(blob){assert.equal(blob.type,'application/octet-stream');assert.equal(blob.size,pdf.length);return 'blob:test';},revokeObjectURL(url){events.push(['revoke',url]);}};
+ ui.downloadTechnicalFile(pdf,ui.operationFileName(report),document,urlApi,fn=>fn());
+ assert.deepEqual(events,[['append'],['click',ui.operationFileName(report),'blob:test',true],['remove'],['revoke','blob:test']]);
+ const api=fs.readFileSync(path.resolve(__dirname,'../api/[...path].js'),'utf8');
+ const route=api.slice(api.indexOf("if(path==='/api/admin/technical-reports')"),api.indexOf("if(path==='/api/admin/technical-incidents')"));
+ assert(route.includes('authenticated(req,res,true)'));
+ assert(route.includes("res.setHeader('Content-Disposition','attachment; filename="));
+ assert(route.includes("res.setHeader('Cache-Control','private, no-store, max-age=0')"));
+});
+test('integral report preserves all thirty signals and explains priorities without inventing causes',async()=>{
+ const makeId=i=>'00000000-0000-4000-8000-'+String(i).padStart(12,'0');
+ const sql=async(strings,...args)=>{
+  const q=typeof strings==='string'?strings:strings.join('?');
+  if(q.includes('AS period'))return [{period:'current',events:40,errors:2,slow:30,samples:40,average:900,p95:6000},{period:'previous',events:20,errors:0,slow:0,samples:20,average:100,p95:300}];
+  if(q.includes("WHERE category='api_slow'")&&q.includes('LIMIT 30'))return Array.from({length:30},(_,i)=>({id:makeId(i+1),created_at:'2026-12-09T12:00:00Z',duration_ms:5000+i,safe_route:'/api/auth/me'}));
+  if(q.includes("technical.incident_transition")&&q.includes('LIMIT 30'))return [];
+  throw Error('No fixture for this query');
+ };
+ const report=await t.generate({sql,format:'integral',actor:{name:'QA'},env:{VERCEL_ENV:'preview'},info:null,emailStatus:null});
+ assert.equal(report.outcome,'review');
+ const signals=report.sections.find(g=>g.title.includes('Solicitudes lentas (24 h'));
+ assert.equal(signals.rows.length,30);
+ assert(report.sections.some(g=>g.title==='Plan de acción priorizado'&&g.rows.some(f=>f.label.includes('Solicitudes lentas'))));
+ assert(report.sections.some(g=>g.rows.some(f=>f.label==='Qué significa p95')));
+ assert(report.sections.some(g=>g.title==='Criterios y alcance de las evidencias'));
 });

@@ -17,7 +17,7 @@ function evidence(results){
 function create({type,outcome,operation,actor,started,env={},sections=[],reference=null,scope,reason,nextSteps}){
  if(!Object.hasOwn(TYPES,type)||!Object.hasOwn(STATES,outcome))throw TypeError('Invalid technical report');
  const ended=Date.now();
- return {id:crypto.randomUUID(),schema:1,type,outcome,operation:clean(operation,120)||TYPES[type],actor:{name:clean(actor?.name,120)||'Administrador principal',role:'Administrador principal'},startedAt:new Date(started).toISOString(),capturedAt:new Date(ended).toISOString(),durationMs:Math.max(0,Math.min(3600000,ended-started)),environment:['production','preview','development','local'].includes(env.VERCEL_ENV)?env.VERCEL_ENV:null,commit:commit(env.VERCEL_GIT_COMMIT_SHA),deploymentId:deploy(env.VERCEL_DEPLOYMENT_ID),reference:validId(reference)?reference:null,reason:clean(reason,500),scope:clean(scope,500),sections:sections.slice(0,18),nextSteps:nextSteps.slice(0,8)};
+ return {id:crypto.randomUUID(),schema:1,type,outcome,operation:clean(operation,120)||TYPES[type],actor:{name:clean(actor?.name,120)||'Administrador principal',role:'Administrador principal'},startedAt:new Date(started).toISOString(),capturedAt:new Date(ended).toISOString(),durationMs:Math.max(0,Math.min(3600000,ended-started)),environment:['production','preview','development','local'].includes(env.VERCEL_ENV)?env.VERCEL_ENV:null,commit:commit(env.VERCEL_GIT_COMMIT_SHA),deploymentId:deploy(env.VERCEL_DEPLOYMENT_ID),reference:validId(reference)?reference:null,reason:clean(reason,500),scope:clean(scope,500),sections:sections.slice(0,24),nextSteps:nextSteps.slice(0,10)};
 }
 function diagnostic({command,label,result,actor,started,env}){
  const outcome=result?.outcome==='completed'?'completed':result?.outcome==='review'?'review':'failed';
@@ -49,7 +49,7 @@ function filters(q){
  return (type===null||typeof type==='string'&&Object.hasOwn(TYPES,type))&&(outcome===null||typeof outcome==='string'&&Object.hasOwn(STATES,outcome))&&(date===null||dateFilter(date))?{type,outcome,date}:null;
 }
 async function list(sql,{type=null,outcome=null,date=null}={}){
- const rows=await sql`SELECT details->'report'->>'id' AS id,details->'report'->>'type' AS type,details->'report'->>'outcome' AS outcome,details->'report'->>'operation' AS operation,details->'report'->>'capturedAt' AS captured_at,details->'report'->>'reference' AS reference
+ const rows=await sql`SELECT details->'report'->>'id' AS id,details->'report'->>'type' AS type,details->'report'->>'outcome' AS outcome,details->'report'->>'operation' AS operation,details->'report'->>'capturedAt' AS captured_at,details->'report'->>'reference' AS reference,details->'report'->'actor'->>'name' AS actor_name,details->'report'->>'commit' AS commit
  FROM public.app_audit_logs WHERE business_id IS NULL AND action IN ('technical.command_executed','technical.change_authorized','technical.report_recorded','technical.incident_transition') AND details->'report'->>'schema'='1'
  AND (${type}::text IS NULL OR details->'report'->>'type'=${type}::text) AND (${outcome}::text IS NULL OR details->'report'->>'outcome'=${outcome}::text)
  AND (${date}::date IS NULL OR (created_at AT TIME ZONE 'America/Asuncion')::date=${date}::date)
