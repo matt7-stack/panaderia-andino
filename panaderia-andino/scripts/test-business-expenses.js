@@ -36,6 +36,21 @@ test('invalid calendar dates, amounts, scope and payment methods fail before SQL
   assert.doesNotThrow(()=>prepare([row({date:'2024-02-29'})]));
 });
 
+test('expense input rejects ambiguous coercions and preserves decimal integer strings',()=>{
+  for(const amount of [true,false,[100],{value:100},'0x64','1e2','100.0','',null,undefined]){
+    assert.throws(()=>prepare([row({amount})]),error=>error.code==='EXPENSE_INVALID');
+  }
+  for(const payment of [['Efectivo'],true,{name:'Efectivo'}]){
+    assert.throws(()=>prepare([row({payment})]),error=>error.code==='EXPENSE_INVALID');
+  }
+  for(const value of [[REQUEST],{id:REQUEST}]){
+    assert.throws(()=>expenses.prepareBatch(BUSINESS,BRANCH,{...input(),requestId:value}),error=>error.code==='EXPENSE_SCOPE_REQUIRED');
+  }
+  assert.throws(()=>expenses.prepareBatch([BUSINESS],BRANCH,input()),error=>error.code==='EXPENSE_SCOPE_REQUIRED');
+  assert.throws(()=>expenses.prepareBatch(BUSINESS,[BRANCH],input()),error=>error.code==='EXPENSE_SCOPE_REQUIRED');
+  assert.equal(prepare([row({amount:' 100 '})]).total,100);
+});
+
 test('only current cash rows require physical cash and the day follows Paraguay',()=>{
   const batch=prepare([row(),row({cashMode:'historical'}),row({payment:'Transferencia'}),row({payment:'Tarjeta'}),row({payment:'QR'})]);
   assert.equal(batch.cashCount,1);assert.equal(batch.historicalCount,1);assert.equal(batch.total,500);
