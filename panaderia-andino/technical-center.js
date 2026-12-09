@@ -177,7 +177,7 @@ async function runSafeRepair(kind,env){
   const before=await check(probe);if(!current())return {before,after:'blocked',attempts:1};
   if(before==='ok'||env.online()===false)return {before,after:before,attempts:1};
   await env.pause();if(!current())return {before,after:'blocked',attempts:1};
-  return {before,after:await check(probe),attempts:2};
+  const after=await check(probe);return {before,after:current()?after:'blocked',attempts:2};
  }
  if(kind==='session'){
   const before=await check(env.session);
@@ -188,7 +188,7 @@ async function runSafeRepair(kind,env){
  if(!current())return {before,after:'blocked',attempts:1};
  if(before==='ok')return {before,after:before,attempts:1};
  await check(env.update);if(!current())return {before,after:'blocked',attempts:1};
- return {before,after:await check(env.resources),attempts:2};
+ const after=await check(env.resources);return {before,after:current()?after:'blocked',attempts:2};
 }
 
 function technicalDestinations(owner,hasHistory){
@@ -266,7 +266,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  installStyle();const panel=el('div',undefined,'ms-tech');
  const hero=el('div',undefined,'ms-tech-hero');hero.append(el('small','MATTSYSTEM / OPERACIONES'),el('h2',publicOnly?'Diagnóstico de disponibilidad':'Centro Técnico Integral'),el('p','Disponibilidad, mantenimiento e informes con evidencia verificable.'));panel.append(hero);
  const destinations=technicalDestinations(owner,typeof historyApi==='function');
- const panes={},tabs={};let currentPane='status',onHistorySelected=()=>{},onIncidentsSelected=()=>{},onReportsSelected=()=>{};
+ const panes={},tabs={};let currentPane='status',onHistorySelected=()=>{},onIncidentsSelected=()=>{},onReportsSelected=()=>{},loadedRepairCases=()=>{};
  function activatePane(key){if(!panes[key])return;currentPane=key;for(const k of Object.keys(panes)){panes[k].hidden=k!==key;tabs[k].setAttribute('aria-pressed',String(k===key));}if(key==='history')onHistorySelected();if(key==='incidents')onIncidentsSelected();if(key==='reports')onReportsSelected();}
  if(!publicOnly){const navigation=el('nav',undefined,'ms-tech-nav');navigation.setAttribute('aria-label','Secciones del Centro Técnico');
   for(const [key,label,description] of destinations){const b=el('button',undefined,'ms-tech-tab');b.type='button';b.dataset.techTab=key;b.append(el('strong',label),el('small',description));b.setAttribute('aria-pressed',String(key===currentPane));b.addEventListener('click',()=>activatePane(key));tabs[key]=b;navigation.append(b);}
@@ -505,12 +505,18 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    if(!pending.length){const empty=el('p','No hay nuevas señales en esta muestra.','ms-tech-note');empty.dataset.incidentEmpty='true';detected.append(empty);}
    for(const s of pending){const c=el('div',undefined,'ms-tech-check');c.append(el('strong',s.route||'Operación no identificada'),el('small',localDate(s.at)+' · '+display(s.duration,' ms')));button(c,'Registrar diagnóstico',()=>void step({action:'diagnose',id:s.id}),true);detected.append(c);}
    cases.append(detected);
+   const failed=el('div',undefined,'ms-tech-box');failed.append(el('h2','Reparaciones sin resolver'),el('p','Informes fallidos archivados en los últimos siete días. Registrá un expediente vinculado para dar seguimiento. No representan una caída global.','ms-tech-note'));
+   const pendingRepairs=(Array.isArray(data.repairSignals)?data.repairSignals:[]).filter(s=>!ids.has(s.id)&&Object.hasOwn(REPAIR_KINDS,s.kind));
+   if(!pendingRepairs.length)failed.append(el('p','No hay reparaciones fallidas sin expediente en esta muestra.','ms-tech-note'));
+   for(const s of pendingRepairs){const c=el('div',undefined,'ms-tech-check');c.append(el('strong',REPAIR_KINDS[s.kind].label),el('small',localDate(s.at)+' · '+s.id));button(c,'Abrir expediente de reparación',()=>void step({action:'diagnose-repair',id:s.id}),true);failed.append(c);}
+   cases.append(failed);
    const tracked=el('div',undefined,'ms-tech-box');tracked.append(el('h2','Expedientes registrados'),el('p','El origen es una hipótesis. Aplicar una solución se registra como declaración, no como ejecución automática.','ms-tech-note'));
    if(!data.incidents.length)tracked.append(el('p','Todavía no hay expedientes.','ms-tech-note'));
    for(const i of data.incidents){
-    const c=el('details',undefined,'ms-tech-case');c.append(el('summary',(i.route||'Operación no identificada')+' · '+(states[i.state]||'Sin verificar')+' · Prioridad '+({low:'baja',medium:'media',high:'alta',critical:'crítica'}[i.priority]||'sin asignar')),el('p','Evento: '+localDate(i.eventAt)+' · '+display(i.duration,' ms')+' · '+i.id),el('p','Actualizado: '+localDate(i.updatedAt)+' · revisión '+i.revision,'ms-tech-note'));
+    const c=el('details',undefined,'ms-tech-case');c.append(el('summary',(i.source==='repair'?(REPAIR_KINDS[i.repairKind]?.label||'Reparación'):(i.route||'Operación no identificada'))+' · '+(i.source==='repair'&&i.state==='observed'?'Comprobación posterior correcta':(states[i.state]||'Sin verificar'))+' · Prioridad '+({low:'baja',medium:'media',high:'alta',critical:'crítica'}[i.priority]||'sin asignar')),el('p','Evento: '+localDate(i.eventAt)+' · '+(i.source==='repair'?'Informe de reparación':display(i.duration,' ms'))+' · '+i.id),el('p','Actualizado: '+localDate(i.updatedAt)+' · revisión '+i.revision,'ms-tech-note'));
     const compare=el('div',undefined,'ms-tech-checks');
-    for(const [title,m] of [['Antes (24 h)',i.baseline],['Después (máximo 24 h)',i.after]]){const item=el('div',undefined,'ms-tech-check');item.append(el('strong',title),el('small','Muestras: '+display(m?.samples)+' · p95: '+display(m?.p95,' ms')),el('small','Lentas: '+display(m?.slow)+' · errores: '+display(m?.errors)));compare.append(item);}
+    if(i.source==='repair'){for(const [label,value] of [['Antes',REPAIR_STATES[i.repairBefore?.after]||'Sin verificar'],['Después',REPAIR_STATES[i.repairAfter?.after]||'Sin verificar']]){const cell=el('div',undefined,'ms-tech-check');cell.append(el('small',label),el('strong',value));compare.append(cell);}if(i.repairAfter?.id)c.append(el('p','Informe posterior: '+i.repairAfter.id,'ms-tech-note'));}
+    else for(const [title,m] of [['Antes (24 h)',i.baseline],['Después (máximo 24 h)',i.after]]){const item=el('div',undefined,'ms-tech-check');item.append(el('strong',title),el('small','Muestras: '+display(m?.samples)+' · p95: '+display(m?.p95,' ms')),el('small','Lentas: '+display(m?.slow)+' · errores: '+display(m?.errors)));compare.append(item);}
     c.append(compare);
     const selected=catalog.find(a=>a.id===i.cause);if(selected)c.append(el('p','Hipótesis: '+selected.label),el('p',selected.steps));
     const group=el('div',undefined,'ms-tech-actions');
@@ -525,8 +531,9 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
     }
     if(i.state==='planned')button(group,'Autorizar propuesta',()=>{if(confirm('¿Registrar autorización de esta propuesta? No ejecuta cambios ni reemplaza la prevalidación de despliegue.'))void step({action:'authorize',id:i.id,revision:i.revision,confirmed:true});},true);
     if(i.state==='authorized')button(group,'Registrar solución aplicada externamente',()=>{if(confirm('Confirmá solo si la solución fue autorizada, probada y aplicada por el responsable. MATTSYSTEM no ejecutará ningún cambio.'))void step({action:'declare',id:i.id,revision:i.revision,confirmed:true});});
-    if(['declared','review','observed'].includes(i.state)&&i.appliedAt)button(group,'Verificar rendimiento posterior',()=>void step({action:'verify',id:i.id,revision:i.revision}),true);
-    if(i.state==='observed'){c.append(el('p','Sin recurrencia en la muestra posterior. Aún se requiere comprobación funcional.','ms-tech-note'));button(group,'Cerrar con prueba funcional confirmada',()=>{if(confirm('Confirmá que el responsable verificó la función en un entorno autorizado y que el resultado fue correcto.'))void step({action:'close',id:i.id,revision:i.revision,confirmed:true});});}
+    if(['declared','review','observed'].includes(i.state)&&i.appliedAt)button(group,i.source==='repair'?'Consultar comprobación posterior':'Verificar rendimiento posterior',()=>void step({action:'verify',id:i.id,revision:i.revision}),true);
+    if(i.source==='repair'&&['declared','review'].includes(i.state)&&i.appliedAt)c.append(el('p','Volvé a ejecutar la misma comprobación en Reparación y archivá un resultado correcto antes de verificar este expediente.','ms-tech-note'));
+    if(i.state==='observed'){c.append(el('p',i.source==='repair'?'Comprobación local posterior correcta; falta la prueba funcional.':'Sin recurrencia en la muestra posterior. Aún se requiere comprobación funcional.','ms-tech-note'));button(group,'Cerrar con prueba funcional confirmada',()=>{if(confirm('Confirmá que el responsable verificó la función en un entorno autorizado y que el resultado fue correcto.'))void step({action:'close',id:i.id,revision:i.revision,confirmed:true});});}
     if(i.state==='closed')c.append(el('p','Cierre registrado tras observación y declaración de prueba funcional.','ms-tech-note'));
     c.append(group);tracked.append(c);
    }
@@ -547,7 +554,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   },true);
   async function refreshCases(){if(caseBusy||!alive())return;lockCases(true);caseState.dataset.state='loading';caseState.textContent='Consultando señales y expedientes…';try{await loadCases();if(alive()){loadedCases=true;caseState.dataset.state='ready';caseState.textContent='Consulta actualizada.';}}catch(_){if(alive()){caseState.dataset.state='error';caseState.textContent='No se pudo comprobar la lista. Reintentá la consulta.';}}finally{if(alive())lockCases(false);}}
   button(caseActions,'Consultar solicitudes lentas',()=>void refreshCases(),true);
-  onIncidentsSelected=()=>{if(!loadedCases&&!caseBusy)void refreshCases();};
+  loadedRepairCases=()=>{loadedCases=false;};onIncidentsSelected=()=>{if(!loadedCases&&!caseBusy)void refreshCases();};
   button(actions,'Ver historial',()=>activatePane('history'));
   const selectBox=el('div',undefined,'ms-tech-check');selectBox.append(el('small','Formato de informe'),format);
   section.append(selectBox,actions,state,results,el('p','El formato semanal manual no modifica el envío automático configurado.','ms-tech-note'));addSection('reports',section);
@@ -592,7 +599,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   const sameRepairSession=()=>alive()&&root.PanaderiaAuth?.user===repairIdentity&&!root.PanaderiaAuth?.selectedBusinessId;
   async function boundedFetch(path,options){const c=new AbortController(),timer=setTimeout(()=>c.abort(),6000);try{return await root.fetch(path,{...options,signal:c.signal,cache:'no-store',redirect:'error'});}finally{clearTimeout(timer);}}
   async function resourceCheck(){
-   const checks=await Promise.all([['/technical-center.js',/javascript|ecmascript/i],['/manifest.webmanifest',/json|manifest/i],['/sw.js',/javascript|ecmascript/i]].map(async ([path,mime])=>{try{const res=await boundedFetch(path,{method:'HEAD',credentials:'omit'});return res.ok&&mime.test(res.headers.get('Content-Type')||'');}catch(_){return false;}}));
+   const checks=await Promise.all([['/app.bundle.html',/text\/html/i],['/technical-center.js',/javascript|ecmascript/i],['/manifest.webmanifest',/json|manifest/i],['/sw.js',/javascript|ecmascript/i]].map(async ([path,mime])=>{try{const res=await boundedFetch(path,{method:'HEAD',credentials:'omit'});return res.ok&&mime.test(res.headers.get('Content-Type')||'');}catch(_){return false;}}));
    return checks.every(Boolean)?'ok':'failed';
   }
   const repairEnv={
@@ -622,9 +629,11 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
     if(!sameRepairSession())return;
     if(result?.reportRecorded!==true||result.report?.reference!==item.requestId)throw Error('Sin confirmación');
     operationReportCard(repairResult,result.report,true,repairState);
-    if(result.alert==='unconfirmed'){repairState.textContent='Informe archivado; alerta no confirmada. Podés reintentar el envío sin duplicar el informe.';return;}
+    const emailText=({accepted:' Correo aceptado por el servicio; recepción sin verificar.',duplicate:' Correo agrupado con una alerta reciente.',quota:' Cuota de correo alcanzada.',disabled:' Correo no disponible en este entorno.',not_repeated:' Correo no reenviado para evitar duplicados.',unconfirmed:' Correo sin confirmación.',busy:' Servicio de correo ocupado.'})[result.email]||'';
+    if(item.after==='failed'){const follow=el('div',undefined,'ms-tech-actions');button(follow,'Abrir seguimiento en Incidencias',()=>{loadedRepairCases();activatePane('incidents');},true);repairResult.append(follow);}
+    if(result.alert==='unconfirmed'){repairState.textContent='Informe archivado; alerta interna no confirmada. Podés reintentar sin duplicar el informe.'+emailText;return;}
     pendingRepair=null;
-    repairState.textContent='Informe archivado. '+(result.alert==='registered'?'Alerta interna registrada; entrega push no certificada.':result.alert==='recent'?'Ya existe una alerta reciente para este problema.':'No corresponde una alerta automática; revisá las recomendaciones.');
+    repairState.textContent='Informe archivado. '+(result.alert==='registered'?'Alerta interna registrada; entrega push no certificada.':result.alert==='recent'?'Ya existe una alerta reciente para este problema.':'No corresponde una alerta automática; revisá las recomendaciones.')+emailText;
    }catch(_){if(sameRepairSession())repairState.textContent='No se confirmó el archivo ni la alerta. Conservá el PDF y reintentá solo el envío cuando vuelva la conexión.';}
   }
   const runRepair=button(repairActions,'Ejecutar reparación segura',async()=>{

@@ -3257,7 +3257,10 @@ module.exports = async function handler(req, res) {
         try{const count=await notifyPlatformAdmins(null,'system_activity','Reparación técnica sin resolver',repair.alertMessage(input.kind),30);alert=count>0?'registered':'recent';}
         catch(_){alert='unconfirmed';}
       }
-      return send(res,200,{report:result.report,reportRecorded:true,alert,duplicate:result.duplicate});
+      // Do not resend mail on retries of the same archived observation; the relay also deduplicates critical events.
+      let email='not_required';
+      if(repair.needsAlert(result.report))email=result.duplicate?'not_repeated':await notifyAdminEmail('technical_repair_failed');
+      return send(res,200,{report:result.report,reportRecorded:true,alert,email,duplicate:result.duplicate});
     }
     // Maintenance planning: no provider write credentials, no shell, no deployment execution.
     if(path==='/api/admin/technical-changes'){

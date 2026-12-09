@@ -27,7 +27,7 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
     const u=new URL(url,location.origin);
     if(u.pathname==='/api/admin/technical-repair'){window.qa.repairCalls++;const input=JSON.parse(options.body);return {report:{...report,reference:input.requestId,type:'maintenance'},reportRecorded:true,alert:'not_required'};}
     if(u.pathname==='/api/admin/weekly-technical-report')return {enabled:true};
-    if(u.pathname==='/api/admin/technical-incidents'){window.qa.caseCalls++;return {signals:[],incidents:[],actions:[],states:{}};}
+    if(u.pathname==='/api/admin/technical-incidents'){window.qa.caseCalls++;return {signals:[],incidents:[],repairSignals:[{id:'00000000-0000-4000-8000-000000000009',kind:'connection',at:'2026-12-09T10:00:00Z',after:'failed'}],actions:[],states:{}};}
     if(u.pathname==='/api/admin/technical-reports'){
      if(options.method==='POST'){
       const input=JSON.parse(options.body);
@@ -94,7 +94,7 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   await page.waitForFunction(()=>window.qa.caseCalls===1,{},{timeout:10000});
   await pane('incidents').locator('[role="status"][data-state="ready"]').waitFor({state:'visible',timeout:10000});
   assert.equal(await pane('incidents').locator('[data-incident-empty="true"]').isVisible(),true);
-  assert.match(await pane('incidents').locator('[data-incident-empty="true"]').innerText(),/No hay nuevas señales/);
+  assert.match(await pane('incidents').locator('[data-incident-empty="true"]').innerText(),/No hay nuevas señales/);assert.equal(await pane('incidents').getByRole('button',{name:'Abrir expediente de reparación'}).isVisible(),true);
   await pane('incidents').getByRole('button',{name:'Consultar solicitudes lentas',exact:true}).click();
   await page.waitForFunction(()=>window.qa.caseCalls===2,{},{timeout:10000});
   assert.equal(await panel.locator('iframe,embed,object').count(),0);

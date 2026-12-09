@@ -1,5 +1,5 @@
 'use strict';
-const reports=require('./technical-reports'),commands=require('./technical-commands');
+const reports=require('./technical-reports'),commands=require('./technical-commands'),repairs=require('./technical-repair');
 const FORMATS=Object.freeze({executive:'Ejecutivo',integral:'Técnico integral',incidents:'Incidencias',maintenance:'Mantenimiento',updates:'Actualizaciones',security:'Seguridad',recovery:'Recuperación',weekly:'Semanal'});
 const {ROUTES,LEGACY_ROUTE_PATTERN}=require('./health-telemetry');
 const ACTIONS=Object.freeze({
@@ -23,7 +23,7 @@ function parseReport(input){return input&&typeof input==='object'&&!Array.isArra
 function parseIncident(input){
  if(!input||typeof input!=='object'||Array.isArray(input)||!valid(input.id))return null;
  const keys=Object.keys(input).sort().join(',');
- if(input.action==='diagnose'&&keys==='action,id')return {action:'diagnose',id:input.id};
+ if(['diagnose','diagnose-repair'].includes(input.action)&&keys==='action,id')return {action:input.action,id:input.id};
  const revision=input.revision;
  if(!Number.isSafeInteger(revision)||revision<1||revision>10000)return null;
  if(input.action==='plan'&&keys==='action,cause,id,revision'&&Object.hasOwn(ACTIONS,input.cause))return {action:'plan',id:input.id,revision,cause:input.cause};
@@ -83,7 +83,7 @@ async function latestIncidents(sql){
  WHERE business_id IS NULL AND action='technical.incident_transition' AND entity_type='technical_incident' ORDER BY entity_id,id DESC) q ORDER BY id DESC LIMIT 30`;
  return rows.map(x=>x.incident).filter(x=>x&&valid(x.id)&&Object.hasOwn(STATES,x.state)&&Number.isSafeInteger(x.revision));
 }
-async function list(sql){return {signals:await recentSignals(sql),incidents:await latestIncidents(sql),actions:Object.entries(ACTIONS).map(([id,a])=>({id,label:a.label,steps:a.steps})),formats:FORMATS,states:STATES};}
+async function list(sql){return {signals:await recentSignals(sql),incidents:await latestIncidents(sql),repairSignals:await repairs.failures(sql),actions:Object.entries(ACTIONS).map(([id,a])=>({id,label:a.label,steps:a.steps})),formats:FORMATS,states:STATES};}
 async function currentIncident(sql,id){
  const rows=await sql`SELECT details->'incident' AS incident FROM public.app_audit_logs WHERE business_id IS NULL AND action='technical.incident_transition' AND entity_type='technical_incident' AND entity_id=${id} ORDER BY id DESC LIMIT 1`;
  const i=rows[0]?.incident;return i?.id===id&&Number.isSafeInteger(i.revision)?i:null;
@@ -158,6 +158,10 @@ async function generate({sql,format,actor,env,info,emailStatus,started=Date.now(
 }
 function verificationState(a){return a&&a.samples>=10&&a.errors===0&&a.slow===0&&a.p95!=null&&a.p95<5000?'observed':'review';}
 function incidentReport(incident,actor,env,started){
+ if(incident.source==='repair'){
+  const verified=incident.repairAfter?.after==='ok'&&valid(incident.repairAfter.id);
+  return reports.create({type:'incidents',outcome:incident.state==='closed'?'completed':'review',operation:'Seguimiento de reparación · '+(repairs.KINDS[incident.repairKind]||'Sin verificar'),actor,started,env,reference:incident.id,scope:'Evidencia local archivada y declaraciones del administrador. La comprobación posterior no certifica una reparación funcional, una caída global ni el mismo dispositivo.',reason:'Seguimiento de una reparación fallida archivada.',sections:[group('Expediente',[row('Referencia del informe original',incident.id),row('Estado',STATES[incident.state]),row('Prioridad',PRIORITIES[incident.priority]),row('Operación',repairs.KINDS[incident.repairKind]),row('Fecha de fallo',incident.eventAt),row('Hipótesis',ACTIONS[incident.cause]?.label),row('Autorización',incident.authorizedAt),row('Aplicación declarada',incident.appliedAt),row('Cierre declarado',incident.closedAt)]),group('Evidencia local posterior',[row('Referencia del informe posterior',incident.repairAfter?.id),row('Fecha de comprobación',incident.repairAfter?.at),row('Comprobación correcta',verified?true:null),row('Prueba funcional declarada',incident.state==='closed'?true:null),row('Resultado','Una comprobación correcta no confirma por sí sola que todos los módulos o registros funcionan.')])],nextSteps:incident.state==='closed'?['Conservar evidencia y observar recurrencias.']:['Ejecutar nuevamente la misma comprobación en Reparación tras aplicar una corrección autorizada.','Verificar la función afectada sin repetir escrituras.','Conservar la evidencia y cerrar solo tras la comprobación funcional.']});
+ }
  return reports.create({type:'incidents',outcome:['observed','closed'].includes(incident.state)?'completed':'review',operation:'Seguimiento de solicitud lenta',actor,started,env,reference:incident.id,scope:'Diagnóstico y declaraciones del administrador. No ejecuta reparaciones. No prueba causalidad.',reason:'Seguimiento de solicitud lenta registrada.',sections:[group('Incidencia',[row('Referencia',incident.id),row('Estado',STATES[incident.state]),row('Prioridad',PRIORITIES[incident.priority]),row('Autorización de propuesta',incident.authorizedAt),row('Cierre declarado',incident.closedAt),row('Ruta observada',incident.route),row('Fecha del evento',incident.eventAt),row('Demora original',incident.duration,'ms'),row('Hipótesis de causa',ACTIONS[incident.cause]?.label),row('Aplicación declarada',incident.appliedAt),row('Procedimiento',ACTIONS[incident.cause]?.steps)]),group('Antes · últimas 24 horas al diagnóstico',metricRows(incident.baseline)),group('Después · desde aplicación declarada, máximo 24 h',metricRows(incident.after)),group('Verificación',[row('Criterio','Ruta identificada, 10 muestras posteriores como mínimo, cero errores y lentitud registrados y p95 inferior a 5 s.'),row('Interpretación',incident.state==='closed'?'Sin recurrencia en la muestra y comprobación funcional declarada por el administrador.':incident.state==='observed'?'Sin recurrencia en la muestra. Confirmar prueba funcional.':'Resolución no comprobada con evidencia suficiente.')])],nextSteps:[incident.state==='closed'?'Conservar evidencia y observar recurrencias.':incident.state==='observed'?'Realizar prueba funcional autenticada y mantener observación.':ACTIONS[incident.cause]?.steps||ACTIONS.unknown.steps,'No repetir escrituras cuyo resultado sea incierto.','Solicitar autorización antes de modificar producción.']});
 }
 async function transition({sql,input,actor,env,started=Date.now()}){
@@ -167,15 +171,19 @@ async function transition({sql,input,actor,env,started=Date.now()}){
   if(prev)return {error:'La incidencia ya está registrada. Actualizá la lista.',status:409};
   const event=(await recentSignals(sql,request.id))[0];if(!event)return {error:'Evento no encontrado o fuera de las últimas 24 horas.',status:404};
   incident={id:request.id,revision:1,state:'diagnosed',route:event.route,eventAt:event.at,duration:event.duration,cause:'unknown',priority:event.duration>=10000?'high':'medium',authorizedAt:null,closedAt:null,baseline:event.route?await telemetry(sql,event.route):null,after:null,appliedAt:null,updatedAt:new Date().toISOString()};
+ }else if(request.action==='diagnose-repair'){
+  if(prev)return {error:'La incidencia ya está registrada. Actualizá la lista.',status:409};
+  const event=(await repairs.failures(sql,request.id))[0];if(!event||event.id!==request.id)return {error:'Informe de reparación fallida no encontrado en los últimos 7 días.',status:404};
+  incident={id:request.id,source:'repair',repairKind:event.kind,repairBefore:event,repairAfter:null,revision:1,state:'diagnosed',route:null,eventAt:event.at,duration:null,cause:'unknown',priority:'high',authorizedAt:null,closedAt:null,baseline:null,after:null,appliedAt:null,updatedAt:new Date().toISOString()};
  }else{
   if(!prev||prev.revision!==request.revision)return {error:'El expediente cambió. Actualizá antes de continuar.',status:409};
   incident={...prev,revision:prev.revision+1,updatedAt:new Date().toISOString()};
   if(request.action==='priority'&&prev.state!=='closed'){incident.priority=request.priority;}
-  else if(request.action==='plan'&&['diagnosed','planned','authorized','review'].includes(prev.state)){incident.state='planned';incident.cause=request.cause;incident.appliedAt=null;incident.after=null;incident.authorizedAt=null;}
+  else if(request.action==='plan'&&['diagnosed','planned','authorized','review'].includes(prev.state)){incident.state='planned';incident.cause=request.cause;incident.appliedAt=null;incident.after=null;incident.authorizedAt=null;if(prev.source==='repair')incident.repairAfter=null;}
   else if(request.action==='authorize'&&prev.state==='planned'){incident.state='authorized';incident.authorizedAt=new Date().toISOString();}
-  else if(request.action==='declare'&&prev.state==='authorized'&&date(prev.authorizedAt)){incident.state='declared';incident.appliedAt=new Date().toISOString();incident.after=null;}
-  else if(request.action==='verify'&&['declared','review','observed'].includes(prev.state)&&date(prev.appliedAt)){incident.after=prev.route?await telemetry(sql,prev.route,prev.appliedAt):null;incident.state=verificationState(incident.after);}
-  else if(request.action==='close'&&prev.state==='observed'&&verificationState(prev.after)==='observed'){incident.state='closed';incident.closedAt=new Date().toISOString();}
+  else if(request.action==='declare'&&prev.state==='authorized'&&date(prev.authorizedAt)){incident.state='declared';incident.appliedAt=new Date().toISOString();incident.after=null;if(prev.source==='repair')incident.repairAfter=null;}
+  else if(request.action==='verify'&&['declared','review','observed'].includes(prev.state)&&date(prev.appliedAt)){if(prev.source==='repair'){incident.repairAfter=await repairs.recovery(sql,prev.repairKind,prev.appliedAt,actor.id);incident.state=incident.repairAfter?'observed':'review';}else{incident.after=prev.route?await telemetry(sql,prev.route,prev.appliedAt):null;incident.state=verificationState(incident.after);}}
+  else if(request.action==='close'&&prev.state==='observed'&&(prev.source==='repair'?prev.repairAfter?.after==='ok'&&prev.repairAfter.kind===prev.repairKind&&valid(prev.repairAfter.id)&&Date.parse(prev.repairAfter.at)>Date.parse(prev.appliedAt):verificationState(prev.after)==='observed')){incident.state='closed';incident.closedAt=new Date().toISOString();}
   else return {error:'Transición no permitida.',status:409};
  }
  const report=incidentReport(incident,actor,env,started),expected=prev?prev.revision:0;

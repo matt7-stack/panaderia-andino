@@ -184,6 +184,16 @@ test('repair archival is serialized, idempotent and limited; existing evidence i
 });
 test('repair route enforces owner and same origin, sends only fixed deduplicated internal alerts',()=>{
  const api=read('api/[...path].js'),start=api.indexOf("if(path==='/api/admin/technical-repair')"),route=api.slice(start,api.indexOf("if(path==='/api/admin/technical-changes')",start));
- assert(route.includes('authenticated(req,res,true)'));assert(route.includes('sameOrigin(req)'));assert(route.includes('repair.parse(body(req))'));assert(route.includes("repair.alertMessage(input.kind),30"));assert(!route.includes('notifyAdminEmail('));
+ assert(route.includes('authenticated(req,res,true)'));assert(route.includes('sameOrigin(req)'));assert(route.includes('repair.parse(body(req))'));assert(route.includes("repair.alertMessage(input.kind),30"));assert(route.includes("result.duplicate?'not_repeated':await notifyAdminEmail('technical_repair_failed')"));
  const ui=read('technical-center.js');assert(ui.includes("Reintentar solo archivo y alerta"));assert(ui.includes("No se pudo enviar alerta")||ui.includes("no se pudo enviar alerta"));assert(!ui.includes("localStorage.clear("));
+});
+
+test('repair recovery accepts only the same kind and an observation after the applied date',async()=>{
+ const r=require('../lib/technical-repair'),id='00000000-0000-4000-8000-000000000001',kind='connection',since='2026-12-09T10:00:00Z';
+ const row={id,created_at:'2026-12-09T10:01:00Z',evidence:{requestId:id,kind,before:'failed',after:'ok',attempts:2}};
+ const sql=async(strings,...params)=>{assert(strings.join('?').includes('actor_user_id='));assert(params.includes('owner'));return [row];};
+ assert.equal((await r.recovery(sql,kind,since,'owner')).id,id);
+ assert.equal(await r.recovery(async()=>[{...row,created_at:since}],kind,since,'owner'),null);
+ assert.equal(await r.recovery(async()=>[{...row,evidence:{...row.evidence,kind:'sync'}}],kind,since,'owner'),null);
+ assert.deepEqual(await r.failures(async()=>[{...row,evidence:{...row.evidence,after:'failed'},secret:'private'}]),[{id,kind,at:'2026-12-09T10:01:00.000Z',before:'failed',after:'failed',attempts:2}]);
 });

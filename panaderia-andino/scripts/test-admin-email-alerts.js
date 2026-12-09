@@ -29,6 +29,7 @@ test('relay rejects bad signatures, replays, expired requests and other events; 
  assert.equal(call(event,true).status,'not_allowed');assert.equal(call({...event,ts:Date.now()-600000}).status,'not_allowed');assert.equal(call({...event,code:'customer_sale'}).status,'not_allowed');
  assert.equal(call(event).status,'accepted');assert.equal(call(event).status,'duplicate');assert.equal(emails.length,1);assert.equal(emails[0].to,'mattsystemgestion@gmail.com');
  props.set('ms_day_20261209','{"normal":75,"critical":0}');assert.equal(call({...event,id:'11'.repeat(32)}).status,'quota');assert.equal(call({...event,code:'server_error',id:'22'.repeat(32)}).status,'accepted');
+ assert.equal(call({...event,code:'technical_repair_failed',id:'33'.repeat(32)}).status,'accepted');assert.equal(call({...event,code:'technical_repair_failed',id:'33'.repeat(32)}).status,'duplicate');assert.match(emails.at(-1).subject,/Reparación técnica sin resolver/);
 });
 test('team events require successful server result; no customer operations',()=>{
  assert.equal(m.teamOwnerEvent('invite',{error:'forbidden'}),null);
@@ -40,4 +41,9 @@ test('team events require successful server result; no customer operations',()=>
  const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
  const block=api.slice(api.indexOf("if(path==='/api/admin/email-alerts')"),api.indexOf("if (path === '/api/admin/activity')"));assert(block.includes('authenticated(req,res,true)'));assert(block.includes("body(req).action==='test'"));
  assert(!api.slice(api.indexOf("if (path === '/api/data')"),api.indexOf("if (path === '/api/business/tools')")).includes('notifyAdminEmail('));
+});
+
+test('repair failure uses fixed, grouped critical email with no client evidence',async()=>{
+ let calls=0;const send=m.createNotifier({env,logger:quiet,now:()=>1234567890000,fetcher:async(_url,options)=>{calls++;const event=JSON.parse(JSON.parse(options.body).payload);assert.equal(event.code,'technical_repair_failed');assert.deepEqual(Object.keys(event),['v','code','id','ts']);return {ok:true,json:async()=>({id:event.id,status:'accepted'})};}});
+ assert.equal(await send('technical_repair_failed'),'accepted');assert.equal(await send('technical_repair_failed'),'duplicate');assert.equal(calls,1);
 });

@@ -147,3 +147,24 @@ test('incident progression requires authorization and evidence before closure',a
  incident=(await invoke({action:'close',confirmed:true})).incident;assert.equal(incident.state,'closed');
  assert.equal((await invoke({action:'priority',priority:'high'})).status,409);
 });
+
+test('failed repair opens a separate linked incident and requires later archived observation to close',async()=>{
+ const repairId='00000000-0000-4000-8000-000000000002',okId='00000000-0000-4000-8000-000000000003',actor={id,name:'QA'};
+ let incident=null,recovered=false;
+ const sql=(strings,...values)=>{const q=strings.join('?');
+  if(q.includes("details->'incident' AS incident"))return Promise.resolve(incident?[{incident}]:[]);
+  if(q.includes("details->'repairEvidence' AS evidence")){
+   if(q.includes("after'='failed'"))return Promise.resolve([{id:repairId,created_at:'2026-12-09T10:00:00Z',evidence:{requestId:repairId,kind:'connection',before:'failed',after:'failed',attempts:2}}]);
+   return Promise.resolve(recovered?[{id:okId,created_at:'2026-12-09T10:03:00Z',evidence:{requestId:okId,kind:'connection',before:'failed',after:'ok',attempts:2}}]:[]);
+  }
+  return {q,values};};
+ sql.transaction=async()=>[[],[{id:1}]];
+ const invoke=input=>t.transition({sql,input:{id:repairId,...(incident?{revision:incident.revision}:{}),...input},actor,env:{VERCEL_ENV:'preview'}});
+ assert.equal(t.parseIncident({action:'diagnose-repair',id:repairId}).action,'diagnose-repair');
+ let response=await invoke({action:'diagnose-repair'});assert.equal(response.incident.source,'repair');assert.equal(response.incident.priority,'high');incident=response.incident;
+ incident=(await invoke({action:'plan',cause:'network'})).incident;incident=(await invoke({action:'authorize',confirmed:true})).incident;incident=(await invoke({action:'declare',confirmed:true})).incident;
+ incident={...incident,appliedAt:'2026-12-09T10:02:00Z'};
+ incident=(await invoke({action:'verify'})).incident;assert.equal(incident.state,'review');assert.equal((await invoke({action:'close',confirmed:true})).status,409);
+ recovered=true;incident=(await invoke({action:'verify'})).incident;assert.equal(incident.state,'observed');assert.equal(incident.repairAfter.id,okId);
+ response=await invoke({action:'close',confirmed:true});assert.equal(response.incident.state,'closed');assert.equal(response.report.outcome,'completed');
+});

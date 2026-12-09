@@ -30,4 +30,29 @@ async function record(sql,input,actor,env){
  if(!Object.keys(parsed).every(k=>parsed[k]===existing.evidence?.[k]))return {error:'La referencia ya corresponde a otra evidencia.',status:409};
  return {report:existing.report,duplicate:!inserted?.length};
 }
-module.exports={KINDS,STATES,parse,makeReport,needsAlert,alertMessage,record};
+
+function signal(row,expected){
+ const evidence=parse(row?.evidence);
+ if(!evidence||!reports.validId(row?.id)||evidence.after!==expected)return null;
+ const at=new Date(row.created_at);if(!row.created_at||!Number.isFinite(at.getTime()))return null;
+ return {id:row.id,kind:evidence.kind,at:at.toISOString(),before:evidence.before,after:evidence.after,attempts:evidence.attempts};
+}
+async function failures(sql,id=null){
+ if(id!==null&&!reports.validId(id))throw TypeError('Invalid repair reference');
+ const rows=await sql`SELECT entity_id AS id,created_at,details->'repairEvidence' AS evidence
+ FROM public.app_audit_logs WHERE business_id IS NULL AND action='technical.report_recorded' AND entity_type='technical_report' AND details ? 'repairKind'
+ AND details->'repairEvidence'->>'after'='failed' AND created_at>NOW()-INTERVAL '7 days'
+ AND (${id}::text IS NULL OR entity_id=${id}::text) ORDER BY created_at DESC,id DESC LIMIT 30`;
+ return rows.map(r=>signal(r,'failed')).filter(Boolean);
+}
+async function recovery(sql,kind,since,actorId){
+ if(!Object.hasOwn(KINDS,kind)||typeof since!=='string'||!Number.isFinite(Date.parse(since)))throw TypeError('Invalid repair verification scope');
+ const rows=await sql`SELECT entity_id AS id,created_at,details->'repairEvidence' AS evidence
+ FROM public.app_audit_logs WHERE business_id IS NULL AND action='technical.report_recorded' AND entity_type='technical_report' AND actor_user_id=${actorId}
+ AND details ? 'repairKind' AND details->'repairKind'=${kind} AND details->'repairEvidence'->>'after'='ok' AND created_at>${since}::timestamptz
+ ORDER BY created_at DESC,id DESC LIMIT 1`;
+ const observed=signal(rows[0],'ok');
+ return observed?.kind===kind&&Date.parse(observed.at)>Date.parse(since)?observed:null;
+}
+
+module.exports={KINDS,STATES,parse,makeReport,needsAlert,alertMessage,record,failures,recovery};
