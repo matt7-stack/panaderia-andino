@@ -1,7 +1,7 @@
 'use strict';
 const reports=require('./technical-reports'),commands=require('./technical-commands');
 const FORMATS=Object.freeze({executive:'Ejecutivo',integral:'Técnico integral',incidents:'Incidencias',maintenance:'Mantenimiento',updates:'Actualizaciones',security:'Seguridad',recovery:'Recuperación',weekly:'Semanal'});
-const ROUTES=Object.freeze(['/api/auth/me','/api/data','/api/business/erp','/api/business/users','/api/business/config','/api/admin/health','/api/admin/businesses','/api/admin/users','/api/admin/licenses','/api/admin/version-deployments','/api/admin/technical-commands','/api/admin/technical-reports','/api/admin/matt-ai-dashboard']);
+const {ROUTES,LEGACY_ROUTE_PATTERN}=require('./health-telemetry');
 const ACTIONS=Object.freeze({
  database:{label:'Conexión o consulta de base de datos',steps:'Comprobar conexión, rol y contexto. Revisar la consulta en QA y probar la optimización sin tocar datos reales.'},
  payload:{label:'Carga excesiva de información',steps:'Medir tamaño de respuesta y tiempo. Probar paginación, filtros y carga por demanda en QA.'},
@@ -40,7 +40,7 @@ async function telemetry(sql,route=null,since=null){
  AVG(duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error')) AS average_ms,
  percentile_cont(0.95) WITHIN GROUP(ORDER BY duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error') AND duration_ms IS NOT NULL) AS p95_ms
  FROM public.app_health_events WHERE created_at>GREATEST(COALESCE(${since}::timestamptz,NOW()-INTERVAL '24 hours'),NOW()-INTERVAL '24 hours')
- AND (${route}::text IS NULL OR route=${route}::text)`;
+ AND (${route}::text IS NULL OR route=${route}::text OR (route IN ('/','/app.bundle.html') AND category IN ('api_request','api_slow','api_error') AND substring(message FROM ${LEGACY_ROUTE_PATTERN})=${route}::text))`;
  if(!rows[0])throw Error('Telemetry unavailable');return metrics(rows[0]);
 }
 async function comparison(sql,days){
@@ -71,7 +71,7 @@ function comparisonGroup(c,days){
  row('Qué significa p95','El 95 % de las latencias registradas es igual o inferior a ese valor. Las muestras incluyen la red del usuario.'),row('Umbral de seguimiento','Solicitudes registradas de 5.000 ms o más. Una demora aislada no identifica por sí sola una falla.'),row('Fuente','Telemetría de navegador registrada en Neon; no es un monitor externo.')]);
 }
 async function recentSignals(sql,id=null){
- const rows=await sql`SELECT id,created_at,duration_ms,CASE WHEN route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) THEN route ELSE NULL END AS safe_route
+ const rows=await sql`SELECT id,created_at,duration_ms,CASE WHEN route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) THEN route WHEN route IN ('/','/app.bundle.html') AND substring(message FROM ${LEGACY_ROUTE_PATTERN}) IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) THEN substring(message FROM ${LEGACY_ROUTE_PATTERN}) ELSE NULL END AS safe_route
  FROM public.app_health_events WHERE category='api_slow' AND duration_ms>=5000 AND created_at>NOW()-INTERVAL '24 hours'
  AND (${id}::uuid IS NULL OR id=${id}::uuid) ORDER BY created_at DESC,id DESC LIMIT 30`;
  return rows.filter(r=>valid(r.id)).map(r=>({id:r.id,at:date(r.created_at),duration:n(r.duration_ms),route:safeRoute(r.safe_route)}));

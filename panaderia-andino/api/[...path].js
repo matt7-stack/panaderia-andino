@@ -1964,8 +1964,13 @@ module.exports = async function handler(req, res) {
     }
     if (path === '/api/auth/me' && req.method === 'GET') {
       if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
+      const started=Date.now();
       await ensureSchema(); const user = await currentUser(req);
-      return user ? send(res,200,{authenticated:true,user:publicUser(user)}) : send(res,401,{authenticated:false});
+      const timing=require('../lib/health-telemetry').sessionTiming(started,Date.now());
+      // Only coarse duration, never user identity, cookie, device or business details.
+      if(timing.slow)console.warn('MATTSYSTEM auth/me server duration ms:',timing.duration);
+      const headers={'Server-Timing':timing.header};
+      return user ? send(res,200,{authenticated:true,user:publicUser(user)},headers) : send(res,401,{authenticated:false},headers);
     }
     if (path === '/api/auth/bootstrap' && req.method === 'POST') {
       if (!sameOrigin(req)) return send(res,403,{error:'Solicitud no permitida.'});
@@ -2347,7 +2352,7 @@ module.exports = async function handler(req, res) {
       const input=body(req),category=String(input.category||'');
       if(!['js_error','promise_rejection','api_error','api_slow','api_request'].includes(category))return send(res,400,{error:'Tipo de evento no válido.'});
       const message=String(input.message||'').replace(/[\r\n\t]+/g,' ').slice(0,500);
-      const route=String(input.route||'').split('?')[0].slice(0,240);
+      const route=require('../lib/health-telemetry').canonicalRoute(category,input.route,message);
       const duration=Number.isFinite(Number(input.durationMs))?Math.max(0,Math.min(120000,Math.round(Number(input.durationMs)))):null;
       const saved=await sql`INSERT INTO app_health_events(business_id,actor_user_id,category,message,route,duration_ms)
         VALUES(${user.business_id||null},${user.id},${category},${message},${route},${duration}) RETURNING id`;

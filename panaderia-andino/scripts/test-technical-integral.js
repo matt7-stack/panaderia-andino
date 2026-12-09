@@ -88,3 +88,39 @@ test('integral report preserves all thirty signals and explains priorities witho
  assert(report.sections.some(g=>g.rows.some(f=>f.label==='Qué significa p95')));
  assert(report.sections.some(g=>g.title==='Criterios y alcance de las evidencias'));
 });
+
+test('API telemetry identifies the real operation without retaining query strings in its route',()=>{
+ const h=require('../lib/health-telemetry');
+ assert.equal(h.canonicalRoute('api_slow','/app.bundle.html','/api/auth/me tardó 5538 ms'),'/api/auth/me');
+ assert.equal(h.canonicalRoute('api_request','/app.bundle.html','/api/admin/overview?view=activity'),'/api/admin/overview');
+ assert.equal(h.canonicalRoute('api_slow','/app.bundle.html','/api/auth/me-extra tardó 6000 ms'),'/app.bundle.html');
+ assert.equal(h.canonicalRoute('api_error','/app.bundle.html','/api/auth/me/unknown: fallo de red'),'/app.bundle.html');
+ assert.equal(h.canonicalRoute('js_error','/app.bundle.html','/api/auth/me tardó 5538 ms'),'/app.bundle.html');
+ assert.equal(h.canonicalRoute('api_error','/api/auth/me?private=value','error'),'/api/auth/me');
+ assert.equal(h.canonicalRoute('api_request','/app.bundle.html','https://evil.invalid/api/auth/me'),'/app.bundle.html');
+ assert.equal(h.canonicalRoute('api_request','/app.bundle.html','/api/auth/me.evil'),'/app.bundle.html');
+});
+test('session timing includes only coarse duration and never weakens session validation',()=>{
+ const h=require('../lib/health-telemetry');
+ assert.deepEqual(h.sessionTiming(1000,6500),{duration:5500,header:'auth;dur=5500',slow:true});
+ assert.deepEqual(h.sessionTiming(1000,1050),{duration:50,header:'auth;dur=50',slow:false});
+ const api=fs.readFileSync(path.resolve(__dirname,'../api/[...path].js'),'utf8');
+ const me=api.slice(api.indexOf("if (path === '/api/auth/me'"),api.indexOf("if (path === '/api/auth/bootstrap'"));
+ assert(me.includes('await currentUser(req)'));
+ assert(me.includes('send(res,401,{authenticated:false},headers)'));
+ assert(me.includes("'Server-Timing':timing.header"));
+ assert(!me.includes('cacheUser'));
+});
+test('historical telemetry can identify legacy route without rewriting old events',async()=>{
+ const h=require('../lib/health-telemetry');
+ let queried=false;
+ await t.telemetry(async(strings,...params)=>{
+  const q=strings.join('?');queried=true;
+  assert(q.includes("route IN ('/','/app.bundle.html')"));
+  assert(q.includes('substring(message FROM'));
+  assert(params.includes(h.LEGACY_ROUTE_PATTERN));
+  assert(!q.includes('UPDATE'));
+  return [{events:1,errors:0,slow:1,samples:1,average_ms:5538,p95_ms:5538}];
+ },'/api/auth/me');
+ assert(queried);
+});
