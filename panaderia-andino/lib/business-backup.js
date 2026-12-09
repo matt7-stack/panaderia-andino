@@ -129,7 +129,14 @@ async function restoreBackup(sql, businessId, backupId) {
   const selected = requireId(backupId);
   const rows = await sql`SELECT public.app_restore_operational_backup(${id}::uuid,${selected}::uuid) AS result`;
   const result = rows[0] && rows[0].result;
-  if (!result || result.restored !== true) throw new Error('Operational restore returned no result');
+  // A restore may already have committed when its receipt is incomplete.
+  // Never label an unverified response as a successful operational restore.
+  if (!result || result.ok !== true || result.restored !== true ||
+      result.backupId !== selected || typeof result.safetyBackupId !== 'string' ||
+      !UUID.test(result.safetyBackupId) || result.safetyBackupId === selected ||
+      !((result.scope === 'operational' && result.version === VERSION) ||
+        (result.scope === 'legacy' && result.version === 1)))
+    throw new Error('Operational restore receipt could not be verified');
   const message = result.scope === 'legacy'
     ? 'Se restauró la copia antigua de configuración y datos sincronizados (app_state). Esta copia no contiene el historial relacional de ventas, caja, inventario ni cuentas por cobrar. Recargá el sistema.'
     : 'Se restauraron los datos operativos del negocio y se guardó una copia del estado anterior. Las cuentas de acceso, los permisos y las licencias vigentes se conservaron. Recargá el sistema.';
@@ -152,10 +159,18 @@ async function getBackupChunk(sql, businessId, backupId, offset = 0) {
   const row = rows[0];
   if (!row) throw new BackupError('BACKUP_NOT_FOUND');
   if (row.checksum !== row.actual_checksum) throw new BackupError('BACKUP_CHECKSUM_MISMATCH');
-  const totalCharacters = Number(row.total_characters);
+  const totalCharacters = Number(row.total_characters), payloadBytes = Number(row.payload_bytes);
+  if (row.id !== selected || typeof row.checksum !== 'string' || !/^[a-f0-9]{64}$/.test(row.checksum) ||
+      !Number.isSafeInteger(totalCharacters) || totalCharacters < 1 ||
+      !Number.isSafeInteger(payloadBytes) || payloadBytes < totalCharacters || payloadBytes > MAX_PAYLOAD_BYTES ||
+      typeof row.chunk !== 'string')
+    throw new Error('Backup download receipt could not be verified');
   if (position > totalCharacters) throw new BackupError('BACKUP_INVALID_OFFSET');
+  const expectedCharacters = Math.min(CHUNK_CHARACTERS, totalCharacters - position);
+  if (row.chunk.length < expectedCharacters || row.chunk.length > expectedCharacters * 2)
+    throw new Error('Backup download chunk length could not be verified');
   const nextOffset = Math.min(position + CHUNK_CHARACTERS, totalCharacters);
-  return {backupId: row.id, checksum: row.checksum, payloadBytes: Number(row.payload_bytes),
+  return {backupId: row.id, checksum: row.checksum, payloadBytes,
     chunk: row.chunk, offset: position, nextOffset, totalCharacters, complete: nextOffset === totalCharacters};
 }
 
