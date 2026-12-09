@@ -39,3 +39,30 @@ test('same predicate used in export and screen; repeat actions do not save or co
  assert.doesNotMatch(ui,/saveState\(|\.api\(|\.submit\(|requestSubmit\(/);
  assert.doesNotMatch(ui,/\$\('#movementAmount'\)\.value\s*=|\$\('#invoiceAmount'\)\.value\s*=|\$\('#invoiceNumber'\)\.value\s*=/);
 });
+
+const commercial=vm.createContext({});vm.runInContext(html.split('// BEGIN COMMERCIAL_CLIENT_HELPERS')[1].split('// END COMMERCIAL_CLIENT_HELPERS')[0],commercial);
+test('commercial scope excludes platform, employees, other tenants and unlicensed modules',()=>{
+ const user={id:'u',role:'supervisor',businessId:'b',license:{valid:true},permissions:{'cash.view':true}};
+ const access=(u=user,h=user,b='b',ready=true,modules=['movements','invoices','products','cash'],selected='')=>commercial.msCommercialScope(u,h,b,ready,modules,selected);
+ assert.equal(access().finance,true);assert.equal(access().notes,false);assert.equal(access().products,false);assert.equal(access().cash,true);
+ assert.equal(access(user,{},'b'),null);assert.equal(access(user,user,'other'),null);assert.equal(access(user,user,'b',false),null);assert.equal(access(user,user,'b',true,[]).finance,false);assert.equal(access(user,user,'b',true,['movements'],'other'),null);
+ user.isPlatformAdmin=true;assert.equal(access(),null);user.isPlatformAdmin=false;user.role='employee';assert.equal(access(),null);user.role='admin';assert.equal(access().notes,true);user.license.valid=false;assert.equal(access(),null);
+});
+test('commercial reports compare equal elapsed periods, reject invalid dates and amounts',()=>{
+ const range=commercial.msCommercialRange('2026-12-09','month');assert.equal(JSON.stringify(range),JSON.stringify({from:'2026-12-01',to:'2026-12-09',previousFrom:'2026-11-22',previousTo:'2026-11-30'}));assert.equal(commercial.msCommercialRange('2026-02-30','week'),null);
+ const rows=[{date:'2026-12-09',type:'income',amount:'500000',payment:'Efectivo'},{date:'2026-12-09',type:'expense',amount:200000,payment:'Transferencia',category:'Insumos'},{date:'2026-12-09',type:'expense',amount:true},{date:'2026-12-08',type:'income',amount:99}];
+ const r=commercial.msCommercialTotals(rows,'2026-12-09','2026-12-09');assert.equal(r.balance,300000);assert.equal(r.count,2);assert.equal(r.invalid,1);assert.equal(r.methods.length,2);assert.equal(r.top[0],'Insumos');
+ assert.equal(commercial.msCommercialTotals([{date:'2026-12-09',type:'income',amount:Number.MAX_SAFE_INTEGER},{date:'2026-12-09',type:'income',amount:1}],'2026-12-09','2026-12-09').valid,false);
+});
+test('pending notes and unavailable products use only permitted data',()=>{
+ const state={invoices:[{direction:'issued',status:'partial',amount:100,paidAmount:20},{direction:'received',status:'pending',amount:999}],products:[{active:true,available:false},{active:false,available:false},{available:true}]};
+ assert.equal(commercial.msCommercialPending(state,{notes:true,products:true}).pending,80);
+ assert.equal(commercial.msCommercialPending(state,{notes:true,products:true}).unavailable,1);
+ assert.equal(commercial.msCommercialPending(state,{notes:false,products:false}).pending,null);
+ assert.equal(commercial.msCommercialPending(state,{notes:false,products:false}).unavailable,null);
+});
+test('commercial dashboard adds no polling, requests or automatic writes',()=>{
+ const ui=html.split('// BEGIN COMMERCIAL_CLIENT_UI')[1].split('// END COMMERCIAL_CLIENT_UI')[0];
+ assert.doesNotMatch(ui,/fetch\(|\.api\(|setInterval\(|saveState\(|requestSubmit\(/);
+ assert.match(ui,/msCommercialCurrent\(\)\?\.cash/);assert.match(ui,/no certifica caja/);assert.match(html,/clientTicketSequence/);assert.match(html,/clientLicenseSequence/);
+});
