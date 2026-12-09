@@ -52,6 +52,9 @@ jobs:
           else
             npx --no-install playwright install --with-deps chromium
           fi
+      - name: Verify real PWA cache and offline performance
+        working-directory: panaderia-andino
+        run: node scripts/test-performance-browser.js
       - name: Verify expense form retries and branch changes
         working-directory: panaderia-andino
         run: npm run test:browser
