@@ -124,3 +124,26 @@ test('historical telemetry can identify legacy route without rewriting old event
  },'/api/auth/me');
  assert(queried);
 });
+
+test('incident authorization, priority and closure reject extra keys and false confirmations',()=>{
+ for(const action of ['authorize','declare','close']){
+  assert.equal(t.parseIncident({action,id,revision:1,confirmed:true}).action,action);
+  assert.equal(t.parseIncident({action,id,revision:1,confirmed:false}),null);
+  assert.equal(t.parseIncident({action,id,revision:1,confirmed:true,sql:'x'}),null);
+ }
+ assert.equal(t.parseIncident({action:'priority',id,revision:1,priority:'critical'}).priority,'critical');
+ assert.equal(t.parseIncident({action:'priority',id,revision:1,priority:'constructor'}),null);
+});
+test('incident progression requires authorization and evidence before closure',async()=>{
+ let incident={id,revision:1,state:'planned',route:'/api/auth/me',cause:'unknown'};
+ const sql=(strings,...vals)=>{const q=strings.join('?');if(q.includes("details->'incident' AS incident"))return Promise.resolve([{incident}]);return {q,vals};};
+ sql.transaction=async()=>[[],[{id:1}]];
+ const invoke=input=>t.transition({sql,input:{id,revision:incident.revision,...input},actor:{id,name:'QA'},env:{VERCEL_ENV:'preview'}});
+ assert.equal((await invoke({action:'declare',confirmed:true})).status,409);
+ incident=(await invoke({action:'authorize',confirmed:true})).incident;assert.equal(incident.state,'authorized');
+ incident=(await invoke({action:'declare',confirmed:true})).incident;assert.equal(incident.state,'declared');
+ assert.equal((await invoke({action:'close',confirmed:true})).status,409);
+ incident={...incident,state:'observed',after:{samples:10,slow:0,errors:0,p95:200}};
+ incident=(await invoke({action:'close',confirmed:true})).incident;assert.equal(incident.state,'closed');
+ assert.equal((await invoke({action:'priority',priority:'high'})).status,409);
+});

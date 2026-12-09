@@ -1,11 +1,15 @@
 'use strict';
 // This catalog is an allowlist of read-only diagnostic queries, not a shell or SQL interpreter.
+const {ROUTES,LEGACY_ROUTE_PATTERN}=require('./health-telemetry');
 const CATALOG=Object.freeze([
  {id:'diagnosticar',label:'Diagnóstico general',description:'Conexión, rol, contexto firmado y rendimiento registrado en 24 horas.'},
  {id:'verificar-db',label:'Verificar base de datos',description:'Rol de aplicación, contexto firmado y migraciones registradas.'},
  {id:'diagnosticar-rendimiento',label:'Diagnosticar rendimiento',description:'Eventos, errores, solicitudes de 5 segundos o más, promedio y p95. No modifica índices ni datos.'},
  {id:'verificar-seguridad',label:'Verificar seguridad',description:'Contexto firmado, rol, cuentas bloqueadas y RLS de cuatro tablas. No sustituye una auditoría de seguridad.'},
  {id:'verificar-respaldos',label:'Verificar respaldos',description:'Cobertura, checksum y última ejecución del respaldo diario. No crea ni restaura copias.'},
+ {id:'diagnosticar-rutas',label:'Rendimiento por operación',description:'Hasta 12 rutas autorizadas de las últimas 24 horas; latencia, errores y solicitudes lentas.'},
+ {id:'inspeccionar-neon',label:'Inspección de Neon',description:'Estadísticas agregadas de almacenamiento, sesiones visibles, bloqueos e índices; sin SQL privado.'},
+ {id:'detectar-riesgos',label:'Señales preventivas',description:'Telemetría y estado del último respaldo programado, sin escanear contenidos de copias.'},
  {id:'consultar-version',label:'Consultar versión',description:'Commit de esta ejecución y última versión publicada registrada en el catálogo local; no consulta GitHub.'}
 ].map(Object.freeze));
 const ids=new Set(CATALOG.map(c=>c.id));
@@ -84,6 +88,46 @@ async function version(sql,env){
  const commit=/^[a-f0-9]{7,64}$/i.test(env.VERCEL_GIT_COMMIT_SHA||'')?env.VERCEL_GIT_COMMIT_SHA:null;
  return group('Versión ejecutada y catálogo local',[field('Entorno',['production','preview','development','local'].includes(env.VERCEL_ENV)?env.VERCEL_ENV:null),field('Commit ejecutado',commit),field('Última versión publicada registrada',safeVersion(row.latest_version)),field('Fecha registrada (UTC)',when(row.latest_published)),field('Paquetes con checksum inválido',count(row.invalid_artifacts)),field('Disponibilidad de parches externos','No consultada')],!commit||!safeVersion(row.latest_version)||count(row.invalid_artifacts)!==0);
 }
+
+async function routePerformance(sql){
+ const rows=await sql`WITH observed AS (
+  SELECT CASE WHEN route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) THEN route
+    WHEN route IN ('/','/app.bundle.html') THEN substring(message FROM ${LEGACY_ROUTE_PATTERN}) ELSE NULL END AS safe_route,category,duration_ms,message
+  FROM public.app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND category IN ('api_request','api_slow','api_error')
+ ), grouped AS (
+ SELECT safe_route,COUNT(duration_ms)::int AS samples,
+ COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>=5000)::int AS slow,
+ COUNT(*) FILTER(WHERE category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red' AND message NOT LIKE '%signal is aborted without reason%')::int AS errors,
+ AVG(duration_ms) AS average_ms,percentile_cont(0.95) WITHIN GROUP(ORDER BY duration_ms) AS p95_ms
+ FROM observed WHERE safe_route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) GROUP BY safe_route
+ ) SELECT * FROM grouped ORDER BY slow DESC,errors DESC,p95_ms DESC NULLS LAST,safe_route LIMIT 12`;
+ const safe=rows.filter(r=>ROUTES.includes(r.safe_route)).slice(0,12);
+ const groups=safe.map(r=>group(r.safe_route,[field('Muestras',count(r.samples)),field('Lentas (≥5 s)',count(r.slow)),field('Errores',count(r.errors)),field('Promedio',decimal(r.average_ms),'ms'),field('p95',decimal(r.p95_ms),'ms')],count(r.errors)!==0||count(r.slow)!==0||!(count(r.samples)>0)));
+ if(!groups.length)groups.push(group('Rendimiento por operación',[field('Muestras identificadas',null),field('Resultado','Sin rutas verificables; no significa ausencia de fallos')],true));
+ return groups;
+}
+async function neonInspection(sql){
+ const r=requiredRow(await sql`SELECT pg_database_size(current_database())::bigint AS bytes,
+  (SELECT COUNT(*)::int FROM pg_catalog.pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid()) AS connections,
+  (SELECT COUNT(*)::int FROM pg_catalog.pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state='active') AS active,
+  (SELECT COUNT(*)::int FROM pg_catalog.pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND state IS NULL) AS hidden_states,
+  (SELECT COUNT(*)::int FROM pg_catalog.pg_stat_activity WHERE datname=current_database() AND pid<>pg_backend_pid() AND wait_event_type='Lock') AS lock_waits,
+  (SELECT COUNT(*)::int FROM pg_catalog.pg_indexes WHERE schemaname='public') AS indexes,
+  (SELECT COUNT(*)::int FROM pg_catalog.pg_index i JOIN pg_catalog.pg_class c ON c.oid=i.indrelid JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND NOT i.indisvalid) AS invalid_indexes,
+  EXISTS(SELECT 1 FROM pg_catalog.pg_extension WHERE extname='pg_stat_statements') AS statements_installed`);
+ const hidden=count(r.hidden_states),partial=hidden===null||hidden>0;
+ return group('Neon · estadísticas de PostgreSQL',[field('Almacenamiento de base',count(r.bytes),'bytes'),field('Otras sesiones visibles',count(r.connections)),field('Sesiones activas observables',count(r.active)),field('Sesiones sin estado visible',hidden),field('Esperas de bloqueo observables',count(r.lock_waits)),field('Índices públicos',count(r.indexes)),field('Índices inválidos',count(r.invalid_indexes)),field('pg_stat_statements instalado',flag(r.statements_installed)),field('Alcance','Instantánea según permisos; no mide conexiones máximas, cuota, consultas privadas ni utilidad de índices')],partial||count(r.bytes)===null||count(r.lock_waits)!==0||count(r.invalid_indexes)!==0);
+}
+async function preventive(sql){
+ const perf=await performance(sql);
+ const r=requiredRow(await sql`SELECT
+  (SELECT status='completed' FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' ORDER BY created_at DESC LIMIT 1) AS completed,
+  (SELECT MAX(created_at) FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron') AS last_run,
+  (SELECT COUNT(*)::int FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' AND created_at>NOW()-INTERVAL '30 hours' AND status<>'completed') AS failures,
+  EXISTS(SELECT 1 FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' AND status='completed' AND created_at>NOW()-INTERVAL '30 hours') AS recent_success`);
+ return [perf,group('Prevención · respaldo programado',[field('Última ejecución',when(r.last_run)),field('Última ejecución completada',flag(r.completed)),field('Éxito en últimas 30 h',flag(r.recent_success)),field('Fallos en 30 h',count(r.failures)),field('Integridad y restauración','No comprobadas en esta consulta rápida')],r.completed!==true||r.recent_success!==true||count(r.failures)!==0)];
+}
+
 async function execute(sql,command,env={}){
  if(!ids.has(command))throw TypeError('Unsupported command');
  let groups;
@@ -93,6 +137,9 @@ async function execute(sql,command,env={}){
   case 'diagnosticar-rendimiento':groups=[await performance(sql)];break;
   case 'verificar-seguridad':groups=[await security(sql)];break;
   case 'verificar-respaldos':groups=[await backups(sql)];break;
+  case 'diagnosticar-rutas':groups=await routePerformance(sql);break;
+  case 'inspeccionar-neon':groups=[await neonInspection(sql)];break;
+  case 'detectar-riesgos':groups=await preventive(sql);break;
   case 'consultar-version':groups=[await version(sql,env)];break;
  }
  return {command,outcome:groups.some(g=>g.review)?'review':'completed',groups,capturedAt:new Date().toISOString(),scope:'Consultas de diagnóstico limitadas; no se modificaron datos operativos ni se certificó la recuperación.'};

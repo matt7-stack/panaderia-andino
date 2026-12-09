@@ -41,10 +41,12 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   assert.equal(await page.evaluate(()=>document.characterSet),'UTF-8');
   const panel=page.locator('.ms-tech');
   await panel.waitFor();
-  assert.equal(await page.locator('[data-tech-tab]').count(),5);
+  assert.equal(await page.locator('[data-tech-tab]').count(),12);
   const pane=key=>page.locator('[data-tech-pane="'+key+'"]'),tab=key=>page.locator('[data-tech-tab="'+key+'"]');
   assert.equal(await pane('status').isVisible(),true);
   assert.equal(await pane('history').isVisible(),false);
+  for(const key of ['repair','performance','database','infrastructure','tests','recovery','team','manual']){await tab(key).click();assert.equal(await pane(key).isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Overflow '+key+' '+width);}
+  assert.equal(await page.evaluate(()=>window.qa.caseCalls+window.qa.listCalls+window.qa.createCalls),0);
   await tab('history').click();await page.waitForFunction(()=>window.qa.listCalls===1);
   await tab('reports').click();
   assert.equal(await pane('reports').isVisible(),true);

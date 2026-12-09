@@ -42,7 +42,7 @@ test('weekly technical report is an independent owner-only persisted preference'
 
 test('technical command catalog rejects arbitrary text, arguments, prototypes and unknown commands',()=>{
  const {CATALOG,parseCommand}=require('../lib/technical-commands');
- assert.equal(CATALOG.length,6);
+ assert.equal(CATALOG.length,9);
  for(const c of CATALOG)assert.equal(parseCommand({command:c.id}),c.id);
  for(const bad of [null,[],{},'diagnosticar',{command:'SELECT * FROM app_users'},{command:'rm -rf /'},{command:'constructor'},{command:'__proto__'},{command:'aplicar-parche'},{command:'verificar-db',sql:'SELECT 1'}])assert.equal(parseCommand(bad),null);
 });
@@ -128,4 +128,25 @@ test('post-change reports require observed destination and current checks',()=>{
 test('technical report API is owner-only; archive is server generated and approval stores evidence atomically',()=>{
  const api=read('api/[...path].js'),ui=read('technical-center.js'),route=api.slice(api.indexOf("if(path==='/api/admin/technical-reports')"),api.indexOf("if(path==='/api/admin/technical-changes')"));
  assert(route.includes('authenticated(req,res,true)'));assert(route.includes("input.action!=='verify'"));assert(route.includes('reports.safeArchive(sql,admin.id,report)'));assert(api.includes('changes.record(sql,admin.id,ticket,report)'));assert(ui.includes('Informes de operaciones técnicas'));
+});
+
+test('owner receives the twelve approved internal views; member gets no privileged tabs',()=>{
+ const {technicalDestinations}=require('../technical-center');
+ assert.deepEqual(technicalDestinations(true,false).map(x=>x[0]),['status','incidents','repair','performance','database','infrastructure','tests','recovery','team','reports','history','manual']);
+ assert.deepEqual(technicalDestinations(false,false).map(x=>x[0]),['status','incidents','tools']);
+});
+test('advanced route inspection filters unknown routes and never returns raw messages',async()=>{
+ const {execute}=require('../lib/technical-commands');
+ const result=await execute(async()=>[{safe_route:'/api/auth/me',samples:20,slow:2,errors:0,average_ms:300,p95_ms:6200,message:'PRIVATE'},{safe_route:'/private',samples:99,message:'PRIVATE'}],'diagnosticar-rutas');
+ assert.equal(result.groups.length,1);assert.equal(result.groups[0].title,'/api/auth/me');assert.equal(result.outcome,'review');assert(!JSON.stringify(result).includes('PRIVATE'));
+});
+test('Neon inspection uses aggregates, marks partial visibility and excludes secrets',async()=>{
+ const {execute}=require('../lib/technical-commands');
+ const result=await execute(async()=>[{bytes:1024,connections:2,active:1,hidden_states:1,lock_waits:0,indexes:12,invalid_indexes:0,statements_installed:false,secret:'PRIVATE'}],'inspeccionar-neon');
+ assert.equal(result.outcome,'review');assert.equal(result.groups[0].rows[0].value,1024);assert(!JSON.stringify(result).includes('PRIVATE'));
+});
+test('prevention does not inspect backup payloads and flags missing evidence',async()=>{
+ const {execute}=require('../lib/technical-commands'),queries=[];
+ const result=await execute(async(strings)=>{queries.push(strings.join('?'));return queries.length===1?[{events:4,errors:0,slow:0,samples:4,average_ms:100,p95_ms:150}]:[{completed:null,failures:0,recent_success:false}];},'detectar-riesgos');
+ assert.equal(result.outcome,'review');assert.equal(queries.length,2);assert(!queries.some(x=>x.includes('payload')));
 });

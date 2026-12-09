@@ -1,5 +1,10 @@
 {
-  "git": { "deploymentEnabled": { "review-cpu-vercel-2026-12-09": false } },
+  "git": {
+    "deploymentEnabled": {
+      "review-cpu-vercel-2026-12-09": false,
+      "review-centro-tecnico-integral-2026-12-09": false
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",
