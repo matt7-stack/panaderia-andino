@@ -67,3 +67,7 @@ jobs:
       - name: Verify Matt AI guided actions and suspension
         working-directory: panaderia-andino
         run: node scripts/test-matt-ai-browser.js
+
+      - name: Verify technical report downloads, archives and responsive center
+        working-directory: panaderia-andino
+        run: node scripts/test-technical-center-browser.js

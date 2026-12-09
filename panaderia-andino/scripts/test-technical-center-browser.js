@@ -1,0 +1,90 @@
+'use strict';
+const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),{chromium}=require('playwright');
+const ui=require('../technical-center');
+const script=fs.readFileSync(path.join(__dirname,'../technical-center.js'),'utf8');
+const report={id:'00000000-0000-4000-8000-000000000001',schema:1,type:'integral',outcome:'review',operation:'Técnico integral',actor:{name:'Administrador QA',role:'Administrador principal'},startedAt:'2026-12-09T12:00:00Z',capturedAt:'2026-12-09T12:00:01Z',durationMs:1000,environment:'preview',commit:'a'.repeat(40),sections:[{title:'Resumen ejecutivo',rows:[{label:'Resultado',value:'Contenido detallado exclusivo del documento',unit:''}]},{title:'Plan de acción priorizado',rows:[{label:'Seguimiento',value:'Comprobar latencia y función',unit:''}]}],nextSteps:['Verificar el resultado']};
+const pdf=Buffer.from(ui.operationPdf(report,true));
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+ for(const width of [320,390,1440]){
+  const page=await browser.newPage({viewport:{width,height:900},acceptDownloads:true});
+  let failDownload=false,popups=0;const errors=[];
+  page.on('popup',()=>popups++);page.on('pageerror',e=>errors.push(e.message));
+  await page.route('https://technical-test.invalid/**',async route=>{
+   const url=new URL(route.request().url());
+   if(url.pathname==='/technical-center.js')return route.fulfill({status:200,contentType:'application/javascript',body:script});
+   if(url.pathname==='/api/admin/technical-reports'&&url.searchParams.get('download')==='pdf'){
+    assert.equal(url.searchParams.get('id'),report.id);
+    if(failDownload)return route.fulfill({status:401,contentType:'application/json',body:'{"error":"Sin sesión"}'});
+    return route.fulfill({status:200,headers:{'content-type':'application/pdf','content-disposition':'attachment; filename="'+ui.operationFileName(report)+'"','cache-control':'private, no-store'},body:pdf});
+   }
+   return route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:8px;font:14px system-ui;color:#192a37;background:#fff}body.dark{color:#e5e8ea;background:#18232b;--bs-body-bg:#1e303b}</style></head><body class="platform-admin"><section id="page-admin-tecnico" class="active"><div id="msTechnicalMount"></div></section><script src="/technical-center.js"></script></body></html>'});
+  });
+  await page.addInitScript(({report})=>{
+   window.qa={rows:[],listCalls:0,createCalls:0};
+   window.PanaderiaAuth={user:{name:'Administrador QA',isPlatformAdmin:true},api:async(url,options={})=>{
+    const u=new URL(url,location.origin);
+    if(u.pathname==='/api/admin/weekly-technical-report')return {enabled:true};
+    if(u.pathname==='/api/admin/technical-incidents')return {signals:[],incidents:[],actions:[],states:{}};
+    if(u.pathname==='/api/admin/technical-reports'){
+     if(options.method==='POST'){
+      const input=JSON.parse(options.body);
+      if(input.action!=='generate'||input.format!=='integral')throw Error('Unexpected report');
+      window.qa.createCalls++;window.qa.rows=[{id:report.id,type:report.type,outcome:report.outcome,operation:report.operation,actor_name:report.actor.name,captured_at:report.capturedAt,commit:report.commit}];return {report,reportRecorded:true};
+     }
+     window.qa.listCalls++;return {reports:window.qa.rows,more:false};
+    }
+    throw Error('Unexpected API '+u.pathname);
+   }};
+  },{report});
+  await page.goto('https://technical-test.invalid/');
+  const panel=page.locator('.ms-tech');
+  await panel.waitFor();
+  assert.equal(await page.locator('[data-tech-tab]').count(),5);
+  const pane=key=>page.locator('[data-tech-pane="'+key+'"]'),tab=key=>page.locator('[data-tech-tab="'+key+'"]');
+  assert.equal(await pane('status').isVisible(),true);
+  assert.equal(await pane('history').isVisible(),false);
+  await tab('history').click();await page.waitForFunction(()=>window.qa.listCalls===1);
+  await tab('reports').click();
+  assert.equal(await pane('reports').isVisible(),true);
+  assert.equal(await pane('history').isVisible(),false);
+  await pane('reports').getByRole('button',{name:'Crear informe',exact:true}).click();
+  await pane('reports').locator('.ms-tech-report-row').waitFor();
+  assert.equal(await page.evaluate(()=>window.qa.createCalls),1);
+  assert.equal(await pane('reports').getByText('Contenido detallado exclusivo del documento').count(),0);
+  assert.equal(await panel.locator('iframe,embed,object').count(),0);
+  const oldUrl=page.url();
+  const download=async scope=>{
+   const [file]=await Promise.all([page.waitForEvent('download'),scope.locator('.ms-tech-report-row').first().getByRole('button',{name:'Descargar informe PDF'}).click()]);
+   assert.equal(file.suggestedFilename(),ui.operationFileName(report));
+   assert.deepEqual(fs.readFileSync(await file.path()),pdf);
+   assert.equal(page.url(),oldUrl);
+  };
+  await download(pane('reports'));
+  await pane('reports').getByRole('button',{name:'Ver historial',exact:true}).click();
+  await pane('history').locator('.ms-tech-report-row').waitFor();
+  assert.equal(await pane('history').locator('.ms-tech-report-row').count(),1);
+  assert.equal(await page.evaluate(()=>window.qa.listCalls),2);
+  await download(pane('history'));
+  failDownload=true;
+  await pane('history').locator('.ms-tech-report-row').getByRole('button',{name:'Descargar informe PDF'}).click();
+  await pane('history').getByText('No se pudo descargar. Verificá tu sesión y conexión.').waitFor();
+  assert.equal(page.url(),oldUrl);
+  for(const theme of ['light','dark']){
+   await page.evaluate(theme=>document.body.classList.toggle('dark',theme==='dark'),theme);
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Horizontal overflow: '+width+' '+theme);
+  }
+  await tab('incidents').click();
+  assert.equal(await pane('incidents').isVisible(),true);
+  await pane('incidents').getByText('No hay nuevas señales en esta muestra.').waitFor();
+  assert.equal(await panel.locator('iframe,embed,object').count(),0);
+  assert.equal(popups,0);
+  assert.deepEqual(errors,[]);
+  await page.evaluate(()=>{window.PanaderiaAuth.user.isPlatformAdmin=false;window.dispatchEvent(new Event('panaderia:authenticated'));});
+  assert.equal(await page.locator('.ms-tech').count(),0);
+  await page.close();
+  console.log('PASS technical center: '+width+'px, light/dark, compact archive, direct PDF, expired-session handling, access isolation');
+ }
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});

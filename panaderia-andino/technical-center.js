@@ -87,11 +87,12 @@ function makePdf(report,customSections=null){
  const sections=customSections||reportSections(report),pages=[];let lines=[],y=0;
  function txt(x,yy,value,size=10,bold=false,color='0.10 0.16 0.22'){lines.push(color+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+yy+' Tm <'+pdfHex(value)+'> Tj ET');}
  function start(){lines=['0.03 0.25 0.29 rg 0 769 595 73 re f'];txt(40,809,'MATTSYSTEM',21,true,'1 1 1');txt(40,786,customSections?(report.title?'CENTRO TÉCNICO  /  '+String(report.title).toUpperCase():'CENTRO TÉCNICO  /  INFORME DE OPERACIÓN'):'CENTRO TÉCNICO  /  INFORME DE DIAGNÓSTICO',10,true,'1 1 1');y=744;}
- function finish(){txt(40,32,'USO INTERNO  |  '+report.id,8,false,'0.35 0.42 0.48');txt(510,32,'Pág. '+(pages.length+1),8,false,'0.35 0.42 0.48');pages.push(lines.join('\n'));}
+ function finish(){lines.push('0.76 0.83 0.85 RG 0.6 w 40 47 m 555 47 l S');txt(40,32,'USO INTERNO  |  '+report.id,8,false,'0.35 0.42 0.48');txt(510,32,'Pág. '+(pages.length+1),8,false,'0.35 0.42 0.48');pages.push(lines.join('\n'));}
  function ensure(h){if(y-h<54){finish();start();}}
- function heading(title){lines.push('0.90 0.95 0.95 rg 40 '+(y-17)+' 515 23 re f');txt(48,y-9,title,11,true,'0.03 0.35 0.39');y-=30;}
+ function headingHeight(title){return wrapPdf(title,11,495).length*15+15;}
+ function heading(title){const words=wrapPdf(title,11,495),h=headingHeight(title);lines.push('0.90 0.95 0.95 rg 40 '+(y-h+8)+' 515 '+(h-7)+' re f');words.forEach((word,i)=>txt(48,y-9-i*15,word,11,true,'0.03 0.35 0.39'));y-=h;}
  start();
- for(const section of sections){const first=section.rows[0]||['',''];const firstHeight=Math.max(wrapPdf(first[0],10,185).length,wrapPdf(first[1],10,310).length)*13+10;ensure(30+firstHeight);heading(section.title);for(const [label,value] of section.rows){const labelLines=wrapPdf(label,10,185),valueLines=wrapPdf(value,10,310);const height=Math.max(labelLines.length,valueLines.length)*13+10;if(y-height<54){finish();start();heading(section.title+' (continuación)');}
+ for(const section of sections){const first=section.rows[0]||['',''];const firstHeight=Math.max(wrapPdf(first[0],10,185).length,wrapPdf(first[1],10,310).length)*13+10;ensure(headingHeight(section.title)+firstHeight);heading(section.title);for(const [label,value] of section.rows){const labelLines=wrapPdf(label,10,185),valueLines=wrapPdf(value,10,310);const height=Math.max(labelLines.length,valueLines.length)*13+10;if(y-height<54){finish();start();heading(section.title+' (continuación)');}
  labelLines.forEach((s,i)=>txt(45,y-i*13,s,10,true));valueLines.forEach((s,i)=>txt(235,y-i*13,s,10));y-=height;lines.push('0.89 0.91 0.92 RG 0.5 w 40 '+(y+11)+' m 555 '+(y+11)+' l S');}y-=8;}
  finish();
  const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
@@ -429,11 +430,11 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    try{const query=new URLSearchParams();if(date.value)query.set('date',date.value);if(type.value)query.set('type',type.value);if(outcome.value)query.set('outcome',outcome.value);const data=await root.PanaderiaAuth.api('/api/admin/technical-reports?'+query.toString());if(!alive())return;if(!Array.isArray(data?.reports))throw Error('Sin confirmación');
     for(const item of data.reports){if(/^[a-f0-9-]{36}$/i.test(item.id||''))reportRecord(list,item,true);}
     state.textContent=data.reports.length?data.reports.length+' informes'+(data.more?' · Hay más resultados; refiná los filtros.':''):'No hay informes registrados para estos filtros.';
-   }catch(_){if(alive()){state.textContent='No se pudo consultar el archivo. Volvé a actualizar.';dirtyReports=true;}}finally{if(alive()){busyReports=false;refresh.disabled=false;}}
+   }catch(_){if(alive()){state.textContent='No se pudo consultar el archivo. Volvé a actualizar.';dirtyReports=true;}}finally{if(alive()){busyReports=false;refresh.disabled=false;const queued=refreshQueued;refreshQueued=false;if(queued&&currentPane==='history')queueMicrotask(()=>void loadReports());}}
   }
   const refresh=button(controls,'Actualizar archivo',()=>void loadReports(),true);
-  let dirtyReports=true;
-  refreshReportLibrary=()=>{dirtyReports=true;if(currentPane==='history'&&!busyReports)void loadReports();};
+  let dirtyReports=true,refreshQueued=false;
+  refreshReportLibrary=()=>{dirtyReports=true;if(currentPane==='history'){if(busyReports)refreshQueued=true;else void loadReports();}};
   onHistorySelected=()=>{if(dirtyReports&&!busyReports)void loadReports();};
   button(controls,'Limpiar filtros',()=>{if(busyReports)return;date.value='';type.value='';outcome.value='';void loadReports();});
   section.append(filters,controls,state,list,el('p','Hasta 50 informes por consulta. Usá los filtros para encontrar registros anteriores. Los documentos se descargan directamente.','ms-tech-note'));addSection('history',section);
