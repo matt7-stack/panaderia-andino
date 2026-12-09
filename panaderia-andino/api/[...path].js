@@ -1758,7 +1758,8 @@ module.exports = async function handler(req, res) {
       const admin=await authenticated(req,res,true);if(!admin)return;
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
       const sql=db();
-      const [summaryRows,activityRows,backupRows,healthRows,releaseRows]=await Promise.all([
+      // One authenticated database transaction for the five independent home reads.
+      const [summaryRows,activityRows,backupRows,healthRows,releaseRows]=await sql.transaction([
         sql`WITH month_bounds AS (
             SELECT date_trunc('month',NOW() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion' AS current_start,
             (date_trunc('month',NOW() AT TIME ZONE 'America/Asuncion')-INTERVAL '1 month') AT TIME ZONE 'America/Asuncion' AS previous_start
@@ -2894,23 +2895,48 @@ module.exports = async function handler(req, res) {
           (SELECT COALESCE(json_agg(a.module_key) FILTER (WHERE a.status='pending' AND a.contracted=FALSE),'[]'::json) FROM app_business_addons a WHERE a.business_id=b.id) AS pending_addon_modules,
           (SELECT r.version FROM app_business_versions bv JOIN app_releases r ON r.id=bv.installed_release_id WHERE bv.business_id=b.id LIMIT 1) AS installed_version,
           (SELECT r.version FROM app_business_versions bv JOIN app_releases r ON r.id=bv.target_release_id WHERE bv.business_id=b.id LIMIT 1) AS target_version,
-          (SELECT CASE WHEN l.is_trial THEN 'trial' WHEN l.billing_cycle IS NOT NULL THEN l.billing_cycle WHEN l.monthly_amount>0 THEN 'monthly' WHEN l.expires_at IS NULL THEN 'permanent' ELSE 'fixed_term' END FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_mode,
-          (SELECT l.status FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_status,
-          (SELECT l.plan FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_plan_key,
-          (SELECT l.expires_at FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_expires_at,
-          (SELECT l.is_trial FROM app_licenses l WHERE l.business_id=b.id ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1) AS license_is_trial,
-          (SELECT COUNT(*)::int FROM app_users u WHERE u.business_id=b.id) AS user_count,
-          (SELECT COUNT(*)::int FROM app_users u WHERE u.business_id=b.id AND u.active=TRUE) AS active_user_count,
-          (SELECT COUNT(DISTINCT lower(trim(item->>'party')))::int FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id AND COALESCE(trim(item->>'party'),'')<>'') AS customer_count,
-          (SELECT CASE WHEN jsonb_typeof(st.data->'products')='array' THEN jsonb_array_length(st.data->'products') ELSE 0 END::int FROM app_state st WHERE st.business_id=b.id LIMIT 1) AS product_count,
-          (SELECT COUNT(*)::int FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id  ) AS sales_count,
-          (SELECT CASE WHEN jsonb_typeof(st.data->'purchases')='array' THEN jsonb_array_length(st.data->'purchases') ELSE 0 END::int FROM app_state st WHERE st.business_id=b.id LIMIT 1) AS purchase_count,
-          (SELECT COALESCE(SUM((item->>'amount')::numeric),0)::numeric(14,2) FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'movements')='array' THEN st.data->'movements' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id AND item->>'type'='income') AS recorded_income,
-          (SELECT COALESCE(SUM((item->>'amount')::numeric),0)::numeric(14,2) FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'movements')='array' THEN st.data->'movements' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id AND item->>'type'='expense') AS recorded_expenses,
-          (SELECT COALESCE(SUM(COALESCE(NULLIF(item->>'total','')::numeric,NULLIF(item->>'totalAmount','')::numeric,NULLIF(item->>'amount','')::numeric,0)),0)::numeric(14,2) FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id AND COALESCE(item->>'status','completed') NOT IN ('cancelled','void')) AS sales_total,
-          (SELECT updated_at FROM app_state st WHERE st.business_id=b.id LIMIT 1) AS last_sync,
-          (SELECT MAX(u.last_seen_at) FROM app_users u WHERE u.business_id=b.id) AS last_seen_at
+          license_info.license_mode,
+          license_info.status AS license_status,
+          license_info.plan AS license_plan_key,
+          license_info.expires_at AS license_expires_at,
+          license_info.is_trial AS license_is_trial,
+          user_stats.user_count,
+          user_stats.active_user_count,
+          invoice_stats.customer_count,
+          state_info.product_count,
+          invoice_stats.sales_count,
+          state_info.purchase_count,
+          movement_stats.recorded_income,
+          movement_stats.recorded_expenses,
+          invoice_stats.sales_total,
+          state_info.last_sync,
+          user_stats.last_seen_at
           FROM businesses b LEFT JOIN app_business_config bc ON bc.business_id=b.id
+          LEFT JOIN LATERAL (
+            SELECT CASE WHEN l.is_trial THEN 'trial' WHEN l.billing_cycle IS NOT NULL THEN l.billing_cycle WHEN l.monthly_amount>0 THEN 'monthly' WHEN l.expires_at IS NULL THEN 'permanent' ELSE 'fixed_term' END AS license_mode,
+              l.status,l.plan,l.expires_at,l.is_trial FROM app_licenses l WHERE l.business_id=b.id
+              ORDER BY (l.status='active') DESC,l.created_at DESC LIMIT 1
+          ) license_info ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT COUNT(*)::int AS user_count,COUNT(*) FILTER(WHERE u.active=TRUE)::int AS active_user_count,MAX(u.last_seen_at) AS last_seen_at
+            FROM app_users u WHERE u.business_id=b.id
+          ) user_stats ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT COUNT(DISTINCT lower(trim(item->>'party'))) FILTER(WHERE COALESCE(trim(item->>'party'),'')<>'')::int AS customer_count,
+              COUNT(*)::int AS sales_count,
+              COALESCE(SUM(COALESCE(NULLIF(item->>'total','')::numeric,NULLIF(item->>'totalAmount','')::numeric,NULLIF(item->>'amount','')::numeric,0)) FILTER(WHERE COALESCE(item->>'status','completed') NOT IN ('cancelled','void')),0)::numeric(14,2) AS sales_total
+            FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id
+          ) invoice_stats ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT COALESCE(SUM((item->>'amount')::numeric) FILTER(WHERE item->>'type'='income'),0)::numeric(14,2) AS recorded_income,
+              COALESCE(SUM((item->>'amount')::numeric) FILTER(WHERE item->>'type'='expense'),0)::numeric(14,2) AS recorded_expenses
+            FROM app_state st CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'movements')='array' THEN st.data->'movements' ELSE '[]'::jsonb END) item WHERE st.business_id=b.id
+          ) movement_stats ON TRUE
+          LEFT JOIN LATERAL (
+            SELECT CASE WHEN jsonb_typeof(st.data->'products')='array' THEN jsonb_array_length(st.data->'products') ELSE 0 END::int AS product_count,
+              CASE WHEN jsonb_typeof(st.data->'purchases')='array' THEN jsonb_array_length(st.data->'purchases') ELSE 0 END::int AS purchase_count,st.updated_at AS last_sync
+            FROM app_state st WHERE st.business_id=b.id LIMIT 1
+          ) state_info ON TRUE
           WHERE NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL) ORDER BY b.created_at DESC`;
         return send(res,200,{businesses:rows});
       }
