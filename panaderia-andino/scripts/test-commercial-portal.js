@@ -10,3 +10,17 @@ test('permanent license and unavailable prices',()=>{const p=publicCatalog(plans
 test('contact hidden when disabled and invalid',()=>{assert.equal(publicCatalog(plans,modules,{enabled:false,whatsapp_phone:'595981000000'}).whatsapp,null);assert.equal(publicCatalog(plans,modules,{enabled:true,whatsapp_phone:'123'}).whatsapp,null);});
 
 test('invalid or unsafe money never becomes a zero or rounded unsafe quote',()=>{const p=publicCatalog(plans,modules,null).plans[0];assert.equal(calculate({...p,monthly:0.5},[],'monthly',false),null);assert.equal(calculate({...p,monthly:Number.MAX_SAFE_INTEGER},[],'annual',false),null);assert.equal(calculate({...p,setup:Number.MAX_SAFE_INTEGER},[],'monthly',false),null);assert.equal(publicCatalog([{...plans[0],monthly_amount:true}],modules,null).plans[0].monthly,null);assert.equal(publicCatalog([{...plans[0],monthly_amount:'   '}],modules,null).plans[0].monthly,null);});
+
+test('annual discount preserves fractional percentages and rejects invalid pricing',()=>{
+ const p=publicCatalog([{...plans[0],annual_discount_percent:'15.25'}],modules,null).plans[0];
+ assert.equal(p.annualDiscount,15.25);
+ assert.equal(calculate(p,['reports'],'annual',false).annual,1423800);
+ for(const discount of [null,true,-1,101,'15',15.255,Infinity]){
+   assert.equal(calculate({...p,annualDiscount:discount},[],'annual',false),null);
+ }
+ assert.equal(publicCatalog([{...plans[0],annual_discount_percent:'101'}],modules,null).plans[0].annualDiscount,null);
+ assert.equal(calculate(p,['unknown'],'monthly',false),null);
+ assert.equal(calculate(p,'reports','monthly',false),null);
+ assert.equal(calculate({...p,extras:[p.extras[0],p.extras[0]]},['reports'],'monthly',false),null);
+ assert.equal(calculate(p,['dashboard','reports','reports'],'monthly',false).monthly,140000);
+});
