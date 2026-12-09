@@ -283,6 +283,17 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      }
      const rect=await page.locator('.nine-workspace').boundingBox();
      const hero=await page.locator('.nine-hero').boundingBox();
+     if(id==='admin-matt-ai'){
+       const layout=await page.locator('.nine-hero').evaluate(n=>{
+         const r=n.getBoundingClientRect(),s=getComputedStyle(n),stripe=getComputedStyle(n,'::before');
+         const rect=e=>{const b=e.getBoundingClientRect();return {left:b.left,right:b.right,top:b.top,bottom:b.bottom};};
+         const copy=n.querySelector('.nine-hero-copy'),art=n.querySelector('.nine-hero-art');
+         return {stripeRight:r.left+parseFloat(s.borderLeftWidth)+parseFloat(stripe.left)+parseFloat(stripe.width),hero:rect(n),copy:rect(copy),art:rect(art),text:[...copy.children].map(rect)};
+       });
+       assert(layout.copy.left-layout.stripeRight>=8,'MATT AI decorative stripe overlaps copy '+width+' '+JSON.stringify(layout));
+       assert(layout.copy.right<=layout.art.left+1,'MATT AI copy overlaps illustration '+width+' '+JSON.stringify(layout));
+       assert(layout.text.every(r=>r.left>=layout.copy.left-1&&r.right<=layout.copy.right+1&&r.top>=layout.hero.top&&r.bottom<=layout.hero.bottom),'MATT AI heading clipped '+width+' '+JSON.stringify(layout));
+     }
      const ancestors=await page.evaluate(()=>{const result=[];for(let n=document.querySelector('.nine-workspace');n;n=n.parentElement){const r=n.getBoundingClientRect();result.push({id:n.id,tag:n.tagName,cls:String(n.className),left:r.left,width:r.width,scrollLeft:n.scrollLeft,scrollWidth:n.scrollWidth,clientWidth:n.clientWidth});}return result;});
      assert(rect&&rect.width>0&&rect.x>=-1&&rect.x+rect.width<=width+2,'Workspace outside viewport '+id+' '+width+' '+JSON.stringify({rect,ancestors,overflow}));
      assert(hero&&hero.width>0&&hero.x>=-1&&hero.x+hero.width<=width+2,'Hero outside viewport '+id+' '+width);

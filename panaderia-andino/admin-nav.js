@@ -915,7 +915,14 @@
  @media(max-width:767.98px){html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-cards{grid-template-columns:minmax(0,1fr)!important}
  html body.platform-admin:not(.admin-support-mode) .page-content .nine-reference .nine-plan-card>b{font-size:20px!important}}
   /* MATT AI: one live summary and a balanced chat-first layout. */
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero{min-height:100px!important;border-radius:14px!important;padding:16px 20px!important;background:radial-gradient(ellipse at 92% 130%,#00b8bc 0%,transparent 56%),linear-gradient(112deg,#053543,#035563 76%,#00878e)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero::before{left:10px;width:4px;top:14px;bottom:14px;pointer-events:none}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero>.nine-hero-copy{min-width:0;position:relative;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero .nine-hero-heading{min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero .nine-hero-heading>i{flex:none}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero .nine-hero-heading>strong{min-width:0;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero .nine-hero-kicker{line-height:1.35}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero .nine-hero-art{min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero{min-height:100px!important;border-radius:14px!important;padding:16px 20px 16px 30px!important;background:radial-gradient(ellipse at 92% 130%,#00b8bc 0%,transparent 56%),linear-gradient(112deg,#053543,#035563 76%,#00878e)!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:10px!important;margin:0 0 12px!important;min-width:0}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div{display:grid!important;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:10px;min-height:76px;padding:12px!important;border:1px solid var(--nine-line)!important;border-radius:12px!important;background:var(--nine-surface)!important;min-width:0;box-sizing:border-box}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div>i{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:#d9f3f5;color:#087e86;font-size:20px;flex:none}
@@ -953,7 +960,7 @@
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  }
  @media(max-width:767.98px){
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero{min-height:84px!important;padding:12px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.nine-reference>.nine-hero{min-height:84px!important;padding:14px 12px 14px 28px!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div{grid-template-columns:28px minmax(0,1fr);padding:8px!important;min-height:70px;gap:7px}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai .mai-top-metrics>div>i{width:28px;height:28px;font-size:16px}
