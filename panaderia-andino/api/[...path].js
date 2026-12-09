@@ -3244,6 +3244,21 @@ module.exports = async function handler(req, res) {
       const result=await integral.transition({sql,input,actor:admin,env:process.env});
       return result.error?send(res,result.status,{error:result.error}):send(res,200,result);
     }
+    // Owner-only repair observations. No arbitrary commands or provider changes.
+    if(path==='/api/admin/technical-repair'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
+      const repair=require('../lib/technical-repair'),input=repair.parse(body(req));if(!input)return send(res,400,{error:'Observación no permitida.'});
+      const result=await repair.record(db(),input,admin,process.env);
+      if(result.error)return send(res,result.status,{error:result.error});
+      let alert='not_required';
+      if(repair.needsAlert(result.report)){
+        try{const count=await notifyPlatformAdmins(null,'system_activity','Reparación técnica sin resolver',repair.alertMessage(input.kind),30);alert=count>0?'registered':'recent';}
+        catch(_){alert='unconfirmed';}
+      }
+      return send(res,200,{report:result.report,reportRecorded:true,alert,duplicate:result.duplicate});
+    }
     // Maintenance planning: no provider write credentials, no shell, no deployment execution.
     if(path==='/api/admin/technical-changes'){
       const admin=await authenticated(req,res,true);if(!admin)return;

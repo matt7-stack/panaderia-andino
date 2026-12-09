@@ -150,3 +150,40 @@ test('prevention does not inspect backup payloads and flags missing evidence',as
  const result=await execute(async(strings)=>{queries.push(strings.join('?'));return queries.length===1?[{events:4,errors:0,slow:0,samples:4,average_ms:100,p95_ms:150}]:[{completed:null,failures:0,recent_success:false}];},'detectar-riesgos');
  assert.equal(result.outcome,'review');assert.equal(queries.length,2);assert(!queries.some(x=>x.includes('payload')));
 });
+
+test('safe repair retries at most once and never reauthenticates or replays writes',async()=>{
+ const {runSafeRepair}=require('../technical-center');let calls=0;
+ const env={current:()=>true,online:()=>true,readiness:async()=>++calls===1?'failed':'ok',pause:async()=>{},session:async()=> 'blocked',resources:async()=> 'ok',update:async()=>{throw Error('unexpected');}};
+ assert.deepEqual(await runSafeRepair('connection',env),{before:'failed',after:'ok',attempts:2});
+ assert.deepEqual(await runSafeRepair('session',env),{before:'blocked',after:'blocked',attempts:1});
+ assert.deepEqual(await runSafeRepair('sync',{...env,online:()=>false}),{before:'failed',after:'failed',attempts:1});
+ assert.deepEqual(await runSafeRepair('resources',env),{before:'ok',after:'ok',attempts:1});
+ await assert.rejects(()=>runSafeRepair('constructor',env));
+});
+test('resource repair verifies again after an update and stops on session change',async()=>{
+ const {runSafeRepair}=require('../technical-center');let checked=0,updates=0;
+ const env={current:()=>true,resources:async()=>++checked===1?'failed':'ok',update:async()=>{updates++;return 'ok';}};
+ assert.deepEqual(await runSafeRepair('resources',env),{before:'failed',after:'ok',attempts:2});assert.equal(updates,1);
+ checked=0;assert.deepEqual(await runSafeRepair('resources',{...env,current:()=>checked===0}),{before:'failed',after:'blocked',attempts:1});assert.equal(updates,1);
+});
+test('repair report is bounded, rejects forged fields and distinguishes local evidence',async()=>{
+ const r=require('../lib/technical-repair'),id='00000000-0000-4000-8000-000000000001',input={requestId:id,kind:'connection',before:'failed',after:'failed',attempts:2};
+ assert.deepEqual(r.parse(input),input);
+ for(const bad of [{...input,sql:'SELECT 1'},{...input,kind:'constructor'},{...input,after:'secret'},{...input,attempts:9},{...input,kind:'session'}])assert.equal(r.parse(bad),null);
+ const report=r.makeReport(input,{name:'QA',password:'PRIVATE'},{VERCEL_ENV:'preview'});assert.equal(report.reference,id);assert.equal(r.needsAlert(report),true);assert(!JSON.stringify(report).includes('PRIVATE'));assert.match(report.scope,/no|No/);
+ assert.equal(r.needsAlert(r.makeReport({...input,after:'ok'},{name:'QA'},{})),false);
+});
+test('repair archival is serialized, idempotent and limited; existing evidence is not replaced',async()=>{
+ const r=require('../lib/technical-repair'),input={requestId:'00000000-0000-4000-8000-000000000001',kind:'resources',before:'failed',after:'ok',attempts:2};
+ const actor={id:'owner',name:'QA'},report=r.makeReport(input,actor,{});
+ const sql=(strings,...values)=>({q:strings.join('?'),values});
+ sql.transaction=async statements=>{assert.match(statements[0].q,/pg_advisory_xact_lock/);assert.match(statements[1].q,/15 minutes/);assert.match(statements[1].q,/NOT EXISTS/);return [[],[],[{report,evidence:input}]];};
+ assert.equal((await r.record(sql,input,actor,{})).duplicate,true);
+ assert.equal((await r.record(sql,{...input,after:'failed'},actor,{})).status,409);
+ sql.transaction=async()=>[[],[],[]];assert.equal((await r.record(sql,input,actor,{})).status,429);
+});
+test('repair route enforces owner and same origin, sends only fixed deduplicated internal alerts',()=>{
+ const api=read('api/[...path].js'),start=api.indexOf("if(path==='/api/admin/technical-repair')"),route=api.slice(start,api.indexOf("if(path==='/api/admin/technical-changes')",start));
+ assert(route.includes('authenticated(req,res,true)'));assert(route.includes('sameOrigin(req)'));assert(route.includes('repair.parse(body(req))'));assert(route.includes("repair.alertMessage(input.kind),30"));assert(!route.includes('notifyAdminEmail('));
+ const ui=read('technical-center.js');assert(ui.includes("Reintentar solo archivo y alerta"));assert(ui.includes("No se pudo enviar alerta")||ui.includes("no se pudo enviar alerta"));assert(!ui.includes("localStorage.clear("));
+});

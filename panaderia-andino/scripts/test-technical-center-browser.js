@@ -13,6 +13,7 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   page.on('popup',()=>popups++);page.on('pageerror',e=>errors.push(e.message));
   await page.route('https://technical-test.invalid/**',async route=>{
    const url=new URL(route.request().url());
+   if(url.pathname==='/api/health/ready')return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({ok:true,checks:{database:true,signedContext:true,applicationRole:true,schema:true}})});
    if(url.pathname==='/technical-center.js')return route.fulfill({status:200,contentType:'application/javascript; charset=utf-8',body:script});
    if(url.pathname==='/api/admin/technical-reports'&&url.searchParams.get('download')==='pdf'){
     assert.equal(url.searchParams.get('id'),report.id);
@@ -21,9 +22,10 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
    return route.fulfill({status:200,contentType:'text/html; charset=utf-8',body:'<!doctype html><html lang="es-PY"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>body{margin:0;padding:8px;font:14px system-ui;color:#192a37;background:#fff}body.dark{color:#e5e8ea;background:#18232b;--bs-body-bg:#1e303b}</style></head><body class="platform-admin"><section id="page-admin-tecnico" class="active"><div id="msTechnicalMount"></div></section><script src="/technical-center.js"></script></body></html>'});
   });
   await page.addInitScript(({report})=>{
-   window.qa={rows:[],listCalls:0,createCalls:0,caseCalls:0};
+   window.qa={rows:[],listCalls:0,createCalls:0,caseCalls:0,repairCalls:0};
    window.PanaderiaAuth={user:{name:'Administrador QA',isPlatformAdmin:true},api:async(url,options={})=>{
     const u=new URL(url,location.origin);
+    if(u.pathname==='/api/admin/technical-repair'){window.qa.repairCalls++;const input=JSON.parse(options.body);return {report:{...report,reference:input.requestId,type:'maintenance'},reportRecorded:true,alert:'not_required'};}
     if(u.pathname==='/api/admin/weekly-technical-report')return {enabled:true};
     if(u.pathname==='/api/admin/technical-incidents'){window.qa.caseCalls++;return {signals:[],incidents:[],actions:[],states:{}};}
     if(u.pathname==='/api/admin/technical-reports'){
@@ -47,6 +49,7 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   assert.equal(await pane('history').isVisible(),false);
   for(const key of ['repair','performance','database','infrastructure','tests','recovery','team','manual']){await tab(key).click();assert.equal(await pane(key).isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Overflow '+key+' '+width);}
   assert.equal(await page.evaluate(()=>window.qa.caseCalls+window.qa.listCalls+window.qa.createCalls),0);
+  await tab('repair').click();await pane('repair').getByRole('button',{name:'Ejecutar reparación segura'}).click();await page.waitForFunction(()=>window.qa.repairCalls===1);await pane('repair').getByText('Informe archivado.',{exact:false}).first().waitFor();assert.equal(await pane('repair').getByRole('button',{name:'Descargar evidencia local PDF'}).isVisible(),true);
   await tab('history').click();await page.waitForFunction(()=>window.qa.listCalls===1);
   await tab('reports').click();
   assert.equal(await pane('reports').isVisible(),true);
