@@ -3164,6 +3164,14 @@ module.exports = async function handler(req, res) {
       }
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       const input=body(req),started=Date.now();
+      if(input?.action==='generate'){
+        const integral=require('../lib/technical-integral'),format=integral.parseReport(input);
+        if(!format)return send(res,400,{error:'Formato de informe inválido.'});
+        let info=null;try{info=await getVersionDeployments();}catch(_){}
+        const report=await integral.generate({sql,format,actor:admin,env:process.env,info,emailStatus:adminEmailStatus(),started});
+        const reportRecorded=await reports.safeArchive(sql,admin.id,report);
+        return send(res,200,{report,reportRecorded});
+      }
       if(!input||Array.isArray(input)||Object.keys(input).length!==2||input.action!=='verify'||!reports.validId(input.reference))return send(res,400,{error:'Operación no permitida.'});
       const approval=await reports.approvedChange(sql,input.reference);
       if(!approval)return send(res,404,{error:'Autorización no encontrada.'});
@@ -3177,6 +3185,15 @@ module.exports = async function handler(req, res) {
       const report=reports.verification({approval,info,diagnostics,actor:admin,started,env:process.env});
       const reportRecorded=await reports.safeArchive(sql,admin.id,report);
       return send(res,200,{report,reportRecorded});
+    }
+    if(path==='/api/admin/technical-incidents'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const integral=require('../lib/technical-integral'),sql=db();
+      if(requestMethod==='GET')return send(res,200,await integral.list(sql));
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const input=body(req);if(!integral.parseIncident(input))return send(res,400,{error:'Operación inválida.'});
+      const result=await integral.transition({sql,input,actor:admin,env:process.env});
+      return result.error?send(res,result.status,{error:result.error}):send(res,200,result);
     }
     // Maintenance planning: no provider write credentials, no shell, no deployment execution.
     if(path==='/api/admin/technical-changes'){

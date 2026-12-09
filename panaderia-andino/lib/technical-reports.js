@@ -1,6 +1,6 @@
 'use strict';
 const crypto=require('node:crypto');
-const TYPES=Object.freeze({diagnostic:'Diagnóstico',preflight:'Prevalidación',approval:'Autorización',verification:'Verificación posterior'});
+const TYPES=Object.freeze({diagnostic:'Diagnóstico',preflight:'Prevalidación',approval:'Autorización',verification:'Verificación posterior',executive:'Informe ejecutivo',integral:'Informe técnico integral',incidents:'Informe de incidencias',maintenance:'Informe de mantenimiento',updates:'Informe de actualizaciones',security:'Informe de seguridad',recovery:'Informe de recuperación',weekly:'Informe semanal'});
 const STATES=Object.freeze({completed:'Completado',review:'Requiere revisión',failed:'No completado',authorized:'Autorizado, no ejecutado'});
 const KINDS=Object.freeze({update:'Actualización',patch:'Parche preparado',rollback:'Reversión'});
 const clean=(v,n=240)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').trim().slice(0,n):null;
@@ -50,7 +50,7 @@ function filters(q){
 }
 async function list(sql,{type=null,outcome=null,date=null}={}){
  const rows=await sql`SELECT details->'report'->>'id' AS id,details->'report'->>'type' AS type,details->'report'->>'outcome' AS outcome,details->'report'->>'operation' AS operation,details->'report'->>'capturedAt' AS captured_at,details->'report'->>'reference' AS reference
- FROM public.app_audit_logs WHERE business_id IS NULL AND action IN ('technical.command_executed','technical.change_authorized','technical.report_recorded') AND details->'report'->>'schema'='1'
+ FROM public.app_audit_logs WHERE business_id IS NULL AND action IN ('technical.command_executed','technical.change_authorized','technical.report_recorded','technical.incident_transition') AND details->'report'->>'schema'='1'
  AND (${type}::text IS NULL OR details->'report'->>'type'=${type}::text) AND (${outcome}::text IS NULL OR details->'report'->>'outcome'=${outcome}::text)
  AND (${date}::date IS NULL OR (created_at AT TIME ZONE 'America/Asuncion')::date=${date}::date)
  ORDER BY created_at DESC,id DESC LIMIT 51`;
@@ -58,7 +58,7 @@ async function list(sql,{type=null,outcome=null,date=null}={}){
 }
 async function detail(sql,id){
  if(!validId(id))return null;
- const rows=await sql`SELECT details->'report' AS report FROM public.app_audit_logs WHERE business_id IS NULL AND action IN ('technical.command_executed','technical.change_authorized','technical.report_recorded') AND details->'report'->>'schema'='1' AND details->'report'->>'id'=${id} ORDER BY id DESC LIMIT 1`;
+ const rows=await sql`SELECT details->'report' AS report FROM public.app_audit_logs WHERE business_id IS NULL AND action IN ('technical.command_executed','technical.change_authorized','technical.report_recorded','technical.incident_transition') AND details->'report'->>'schema'='1' AND details->'report'->>'id'=${id} ORDER BY id DESC LIMIT 1`;
  const r=rows[0]?.report;return r?.id===id?r:null;
 }
 async function approvedChange(sql,reference){
@@ -66,4 +66,4 @@ async function approvedChange(sql,reference){
  const rows=await sql`SELECT entity_id,details->>'kind' AS kind,details->>'baseId' AS base_id,details->>'baseCommit' AS base_commit,details->>'targetId' AS target_id,details->>'targetCommit' AS target_commit FROM public.app_audit_logs WHERE business_id IS NULL AND action='technical.change_authorized' AND entity_type='technical_change' AND entity_id=${reference} ORDER BY id DESC LIMIT 1`;
  const r=rows[0];return r&&Object.hasOwn(KINDS,r.kind)&&deploy(r.base_id)&&deploy(r.target_id)&&commit(r.base_commit)&&commit(r.target_commit)?r:null;
 }
-module.exports={TYPES,STATES,validId,diagnostic,change,verification,archive,safeArchive,filters,list,detail,approvedChange};
+module.exports={TYPES,STATES,validId,diagnostic,change,verification,archive,safeArchive,filters,list,detail,approvedChange,create,evidence,row,group};
