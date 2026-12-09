@@ -7,6 +7,7 @@ const businessBackup = require('../lib/business-backup');
 const { singleFlightTtl } = require('../lib/single-flight-ttl');
 const userAccessLinks = require('../lib/user-access-links');
 const businessExpenses = require('../lib/business-expenses');
+const { notifyAdminEmail, adminEmailStatus, teamOwnerEvent, teamMemberEvent } = require('../lib/admin-email-alerts');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
@@ -690,6 +691,8 @@ module.exports = async function handler(req, res) {
         const rows=await db()`SELECT public.app_platform_team_owner_command(${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
         const value=rows[0]?.result;
         if(invitation&&value&&!value.error){value.invitationPath='/equipo.html#invite='+invitation;}
+        const emailEvent=teamOwnerEvent(cmd,value);
+        if(emailEvent)await notifyAdminEmail(emailEvent);
         return response(value);
       }
       if(!['list','read','submit','execute','login','activate','logout','work_list','work_update','technical_history','technical_save'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
@@ -736,6 +739,8 @@ module.exports = async function handler(req, res) {
       if(cmd==='work_update'&&(!uuid(input.id)||!Number.isSafeInteger(input.revision)||input.revision<1||input.revision>999999999||!['open','in_progress','done'].includes(input.status)))return send(res,400,{error:'Tarea inválida.'});
       const payload=cmd==='read'?{section:String(input.section||'')}:cmd==='submit'?{action:String(input.action||''),target:String(input.target||''),description:String(input.description||'')}:cmd==='execute'?{action:input.action,target:input.target,value:input.value,expected:input.expected}:cmd==='work_update'?{id:input.id,revision:input.revision,status:input.status}:{};
       const rows=await db()`SELECT public.app_platform_team_member_command(${digest(token)},${cmd},${JSON.stringify(payload)}::jsonb) AS result`;
+      const emailEvent=teamMemberEvent(cmd,input.action,rows[0]?.result);
+      if(emailEvent)await notifyAdminEmail(emailEvent);
       return response(rows[0]?.result,cmd==='logout'?clearSession:{});
     }
 
@@ -886,6 +891,7 @@ module.exports = async function handler(req, res) {
         return send(res,ok?200:503,{ok,checks,environment:process.env.VERCEL_ENV||'local',
           commit:process.env.VERCEL_GIT_COMMIT_SHA||null});
       } catch (error) {
+        await notifyAdminEmail('database_error');
         console.error('Database readiness check failed', {name:error.name,code:error.code||'unavailable'});
         return send(res,503,{ok:false,checks:{database:false},error:'El servicio todavía no está listo.'});
       }
@@ -972,6 +978,7 @@ module.exports = async function handler(req, res) {
         source:'daily_backup_cron'
       };
       const invalidBackups=healthMetrics.checks.backups.total>0&&healthMetrics.checks.backups.valid<healthMetrics.checks.backups.total;
+      if(failed.length||invalidBackups)await notifyAdminEmail('backup_error');
       const healthCritical=failed.length>0||invalidBackups;
       const healthWarning=healthMetrics.checks.application.errors24h>0||healthMetrics.checks.licenses.expiring7d>0||healthMetrics.checks.backups.total===0||healthMetrics.checks.application.slowApi24h>0||healthMetrics.checks.security.lockedAccounts>0;
       const healthStatus=healthCritical?'critical':healthWarning?'warning':'healthy';
@@ -1281,6 +1288,7 @@ module.exports = async function handler(req, res) {
       if(result.previous_trial)return send(res,409,{code:'TRIAL_ALREADY_USED',error:'Este negocio ya utilizó su prueba gratuita. Convertí la prueba existente o registrá una licencia comercial.'});
       if(Number(result.active_staff)>2)return send(res,409,{code:'TRIAL_USER_LIMIT',error:'La prueba admite hasta 2 empleados o supervisores activos. Revisá los usuarios antes de iniciarla.'});
       if(!result.license)return send(res,409,{error:'No se pudo iniciar la prueba. Actualizá la lista e intentá nuevamente.'});
+      await notifyAdminEmail('trial_started',result.license.id);
       return send(res,201,{license:result.license,trialStarted:true});
     }
     if(path==='/api/admin/business-license'){
@@ -1343,6 +1351,7 @@ module.exports = async function handler(req, res) {
         if(status==='active'&&result.other_active)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'El negocio ya tiene otra licencia vigente.'});
         if(status==='active'&&result.expired)return send(res,409,{code:'LICENSE_EXPIRED',error:'La licencia venció. Usá Renovar para establecer una nueva duración.'});
         if(!result.license)return send(res,409,{error:'No se pudieron guardar juntos los módulos y la licencia. Revisá la configuración del negocio.'});
+        await notifyAdminEmail('license_updated');
         return send(res,200,{license:result.license,updated:true});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -1589,6 +1598,7 @@ module.exports = async function handler(req, res) {
         if(convertingTrial&&!result.trial_exists)return send(res,409,{code:'TRIAL_NOT_FOUND',error:'La prueba ya fue convertida o no corresponde al negocio y sistema seleccionados. Actualizá la lista.'});
         if(status==='active'&&result.other_active)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'El negocio ya tiene otra licencia vigente. No se creó ni convirtió otra licencia.'});
         if(!result.license)return send(res,409,{error:'No se pudo guardar la licencia. Actualizá la lista e intentá nuevamente.'});
+        await notifyAdminEmail(convertingTrial?'trial_converted':'license_created',convertingTrial?undefined:result.license.id);
         return send(res,convertingTrial?200:201,{license:result.license,convertedTrial:convertingTrial});
       }
       if(req.method==='DELETE'){
@@ -1617,6 +1627,7 @@ module.exports = async function handler(req, res) {
           )
           SELECT entity_id FROM audit`;
         if(!removed.length)return send(res,404,{error:'La licencia no existe o ya fue eliminada.'});
+        await notifyAdminEmail('license_deleted');
         return send(res,200,{ok:true,deleted:true,id,deletedPayments:true});
       }
       if(req.method==='PATCH'){
@@ -1717,12 +1728,14 @@ module.exports = async function handler(req, res) {
           if(result.other_active)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'Este negocio ya tiene otra licencia activa. Actualizá la licencia vigente o suspendela antes de activar otra.'});
           if(!changesDuration&&result.expired)return send(res,409,{error:'La licencia ya venció. Usá Renovar para establecer una nueva fecha antes de reactivar el acceso.'});
           if(!result.license)return send(res,409,{error:'No se pudo activar la licencia. Actualizá la lista e intentá nuevamente.'});
+          await notifyAdminEmail('license_activated');
           return send(res,200,{license:result.license,paymentRecorded:Number(result.payment_recorded||0)>0,durationMonths,durationDays:durationType==='custom_days'?durationDays:null,durationType:durationType||null});
         }
         const status=String(input.status||'');
         if(!id||!['pending','suspended','cancelled','expired'].includes(status))return send(res,400,{error:'Estado de licencia no válido.'});
         const rows=await sql`UPDATE app_licenses SET status=${status},updated_at=NOW() WHERE id=${id} RETURNING *`;
         if(!rows.length)return send(res,404,{error:'Licencia no encontrada.'});
+        await notifyAdminEmail('license_status_changed');
         return send(res,200,{license:rows[0]});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -1735,6 +1748,7 @@ module.exports = async function handler(req, res) {
       const sql=db(),exists=await sql`SELECT id FROM app_licenses WHERE id=${licenseId}`;
       if(!exists.length)return send(res,404,{error:'Licencia no encontrada.'});
       const rows=await sql`INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *`;
+      await notifyAdminEmail('license_payment',rows[0].id);
       return send(res,201,{payment:rows[0]});
     }
 
@@ -2334,6 +2348,7 @@ module.exports = async function handler(req, res) {
       const duration=Number.isFinite(Number(input.durationMs))?Math.max(0,Math.min(120000,Math.round(Number(input.durationMs)))):null;
       const saved=await sql`INSERT INTO app_health_events(business_id,actor_user_id,category,message,route,duration_ms)
         VALUES(${user.business_id||null},${user.id},${category},${message},${route},${duration}) RETURNING id`;
+      if(user.is_platform_admin===true&&['js_error','promise_rejection'].includes(category)&&!message.includes('signal is aborted without reason'))await notifyAdminEmail('admin_browser_error');
       return send(res,201,{ok:true,id:saved[0]?.id||null});
     }
     if (path === '/api/admin/security') {
@@ -2379,6 +2394,7 @@ module.exports = async function handler(req, res) {
         if(!rows.length)return send(res,404,{error:'No se encontró el usuario o no se puede revocar su sesión.'});
         const target=rows[0];
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${target.business_id||null},${admin.id},'auth.sessions_revoked','user',${target.id},${JSON.stringify({name:target.name,email:target.email})}::jsonb)`;
+        await notifyAdminEmail('sessions_revoked');
         return send(res,200,{ok:true,message:'Se revocaron las sesiones activas del usuario.',user:{id:target.id,name:target.name,email:target.email}});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -3062,6 +3078,7 @@ module.exports = async function handler(req, res) {
         if(!rows.length)return send(res,409,{code:'TRIAL_DISABLED',error:'La configuración de prueba cambió. Actualizá el formulario e intentá nuevamente; no se creó el negocio.'});
         const trialLicense=rows[0]?.trial_license||null,commercialLicense=rows[0]?.paid_license||null;
         if(activateCommercial&&!commercialLicense)return send(res,409,{error:'No se pudo activar la licencia comercial. Verificá el registro antes de volver a intentarlo.'});
+        await notifyAdminEmail('business_created',rows[0].id);
         return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:activateCommercial?licensedModules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!(trialLicense||commercialLicense),trialLicense,license:commercialLicense,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:activateCommercial?[]:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0),activatedAddons:Number(rows[0]?.addons_activated_count||0)});
       }
       if(req.method==='PATCH'){
@@ -3078,6 +3095,7 @@ module.exports = async function handler(req, res) {
           )
           SELECT * FROM changed`;
           if(!rows[0]) return send(res,404,{error:'No se encontró el negocio.'});
+          await notifyAdminEmail(input.active?'business_reactivated':'business_suspended');
           return send(res,200,{business:rows[0],message:input.active?'Negocios reactivada.':'Negocio desactivado. El acceso de sus usuarios quedó bloqueado.'});
         }
         const rows=await sql`WITH changed AS (
@@ -3094,6 +3112,7 @@ module.exports = async function handler(req, res) {
         )
         SELECT * FROM changed`;
         if(!rows[0]) return send(res,404,{error:'No se encontró el negocio.'});
+        await notifyAdminEmail('business_updated');
         return send(res,200,{business:rows[0]});
       }
       if(req.method==='DELETE'){
@@ -3108,6 +3127,7 @@ module.exports = async function handler(req, res) {
         await sql`UPDATE businesses SET active=FALSE,updated_at=NOW() WHERE id=${id}`;
         await sql`UPDATE app_users SET session_version=session_version+1 WHERE business_id=${id} AND is_platform_admin=FALSE`;
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${id},${admin.id},'business.trashed','business',${id},${JSON.stringify({name:business[0].name})}::jsonb)`;
+        await notifyAdminEmail('business_archived');
         return send(res,200,{ok:true,deleted:false,trashed:true,message:'Negocio movido a la papelera. Sus datos se conservaron y puede restaurarse.'});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -3118,6 +3138,15 @@ module.exports = async function handler(req, res) {
       const sql=db();
       const rows=await sql`SELECT b.id AS business_id,b.name AS business_name,MIN(item->>'party') AS customer_name,COUNT(*)::int AS note_count,COALESCE(SUM(NULLIF(item->>'amount','')::numeric),0)::numeric(14,2) AS note_total,MAX(NULLIF(item->>'date','')::date) AS last_note_date FROM app_state st JOIN businesses b ON b.id=st.business_id CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(st.data->'invoices')='array' THEN st.data->'invoices' ELSE '[]'::jsonb END) item WHERE COALESCE(trim(item->>'party'),'')<>'' GROUP BY b.id,b.name,lower(trim(item->>'party')) ORDER BY b.name,customer_name LIMIT 1000`;
       return send(res,200,{clients:rows});
+    }
+    if(path==='/api/admin/email-alerts'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(req.method==='GET')return send(res,200,adminEmailStatus());
+      if(req.method==='POST'&&body(req).action==='test'){
+        const status=await notifyAdminEmail('connection_test');
+        return send(res,status==='accepted'||status==='duplicate'?200:503,{status,accepted:status==='accepted'});
+      }
+      return send(res,405,{error:'Método no permitido.'});
     }
     if (path === '/api/admin/activity') {
       const admin=await authenticated(req,res,true); if(!admin) return;
@@ -3463,6 +3492,7 @@ module.exports = async function handler(req, res) {
           RETURNING id,name,email,role,active,business_id,is_platform_admin,created_at,password_setup_pending`];
         if(invitation)statements.push(sql`SELECT * FROM public.app_manage_user_access_link(${id},${userAccessLinks.hashToken(token)})`);
         const [rows,accessRows]=await sql.transaction(statements);
+        await notifyAdminEmail('user_created',rows[0].id);
         return send(res,201,{user:publicUser(rows[0]),...(invitation?{accessLink:userAccessLinks.publicLink(token,accessRows?.[0])}: {})});
       }
       if (req.method === 'PATCH') {
@@ -3472,11 +3502,13 @@ module.exports = async function handler(req, res) {
           const token=input.action==='issue_access_link'?userAccessLinks.createToken():null;
           const rows=await sql`SELECT * FROM public.app_manage_user_access_link(${id},${token?userAccessLinks.hashToken(token):null}::text)`;
           if(!rows.length)return send(res,404,{error:'Solo se puede gestionar el acceso de una cuenta activa de un negocio habilitado.'});
+          await notifyAdminEmail(token?'user_access_issued':'user_access_revoked');
           return send(res,200,{ok:true,...(token?{accessLink:userAccessLinks.publicLink(token,rows[0])}:{revoked:Number(rows[0].revoked_count||0)})});
         }
         if (!id || typeof input.active!=='boolean') return send(res,400,{error:'Datos de usuario incompletos.'});
         const rows=await sql`UPDATE app_users SET active=${input.active},session_version=session_version+1 WHERE id=${id} AND is_platform_admin=FALSE RETURNING id,name,email,role,active,business_id,is_platform_admin,created_at`;
         if (!rows[0]) return send(res,404,{error:'No se encontró ese usuario o no se puede modificar.'});
+        await notifyAdminEmail(input.active?'user_reactivated':'user_suspended');
         return send(res,200,{user:publicUser(rows[0])});
       }
       if (req.method === 'DELETE') {
@@ -3487,6 +3519,7 @@ module.exports = async function handler(req, res) {
         if(alreadyArchived.length)return send(res,409,{error:'Este usuario ya está en la papelera.'});
         await sql`INSERT INTO app_trash(entity_type,entity_id,business_id,payload,deleted_by) VALUES('user',${id},${target[0].business_id},${JSON.stringify(target[0].safe_payload)}::jsonb,${admin.id})`;
         await sql`UPDATE app_users SET active=FALSE,session_version=session_version+1 WHERE id=${id} AND is_platform_admin=FALSE`;
+        await notifyAdminEmail('user_archived');
         return send(res,200,{ok:true,trashed:true,message:'Usuario movido a la papelera. Sus sesiones fueron revocadas y puede restaurarse.'});
       }
       return send(res,405,{error:'Método no permitido.'});
@@ -5103,6 +5136,7 @@ module.exports = async function handler(req, res) {
     }
     if(backupCronAuthorized)console.error('Backup cron error:',businessBackup.publicFailure(err)?.body.code||'BACKUP_UNAVAILABLE');
     else console.error('API error:',err);
+    await notifyAdminEmail(backupCronAuthorized?'backup_error':'server_error');
     return send(res,500,{error:'No se pudo completar la solicitud. Verificá la conexión de la base de datos.'});
   }
   });

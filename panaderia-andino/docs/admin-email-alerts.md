@@ -1,0 +1,13 @@
+# Correo administrativo MATTSYSTEM — Google MailApp
+
+Deshabilitado por defecto; no modifica el informe de ChatGPT cada cinco horas ni requiere contraseña de Gmail, acceso a bandeja de entrada, nuevo plan o dependencia. No envía correos desde Preview. Envía avisos genéricos a un único destinatario fijo después de operaciones administrativas exitosas. Los movimientos de clientes no generan estos correos. Errores 5xx capturados, fallos de respaldo y errores JS del administrador se agrupan por tipo en ventanas de 15 minutos. Si la infraestructura impide ejecutar la función, se necesita el monitoreo externo.
+
+## Activación por el titular
+1. Entrar en https://script.google.com con la cuenta autorizada para enviar (mattaye2831@gmail.com ya autorizada para informes). Crear proyecto privado; copiar docs/google-mail-relay.gs a Code.gs.
+2. Ejecutar installRelay una vez desde el editor y autorizar MailApp. La clave se genera en Configuración del proyecto > Propiedades de la secuencia de comandos > MS_ALERT_HMAC_KEY. No pegar la clave en chats ni repositorios.
+3. Implementar > Nueva implementación > Aplicación web; ejecutar como yo, acceso Cualquier persona (incluida sin cuenta Google), pues el servidor no inicia sesión en Google. Solo solicitudes con firma válida pueden enviar. No compartir el proyecto. Copiar URL HTTPS terminada en /exec.
+4. En Vercel > MATTSYSTEM > Settings > Environment Variables agregar solamente a Production MS_ALERT_RELAY_URL (URL) y MS_ALERT_HMAC_KEY (clave, marcada Sensitive). Publicar el commit aprobado con entorno producción. Revocar eliminando la implementación del script y variables.
+5. Con sesión del administrador principal, GET /api/admin/email-alerts muestra configuración, no entrega. POST a esa ruta con {"action":"test"} solicita una prueba. accepted = MailApp aceptó; verificar bandeja de destino. No activar antes de terminar las pruebas y comprobar cuenta remitente.
+
+## Límites
+HMAC-SHA256, vigencia 5 minutos, IDs, recibos 48 horas, bloqueo de concurrencia. Máximo 75 avisos administrativos y 15 técnicos por día calendario, además de cuota real de MailApp. No se reintenta automáticamente un resultado ambiguo. Registros de Google/Vercel muestran intentos; no garantizan recepción. La llamada está acotada a 6,5 segundos y no cambia el resultado de una operación ya guardada. Puede añadir latencia a acciones administrativas; no hay llamada sin variables válidas. No hay migraciones. Solo las acciones explícitamente conectadas generan avisos, no todas las posibles operaciones del sistema.
