@@ -1,0 +1,113 @@
+'use strict';
+// This catalog is an allowlist of read-only diagnostic queries, not a shell or SQL interpreter.
+const CATALOG=Object.freeze([
+ {id:'diagnosticar',label:'Diagnóstico general',description:'Conexión, rol, contexto firmado y rendimiento registrado en 24 horas.'},
+ {id:'verificar-db',label:'Verificar base de datos',description:'Rol de aplicación, contexto firmado y migraciones registradas.'},
+ {id:'diagnosticar-rendimiento',label:'Diagnosticar rendimiento',description:'Eventos, errores, solicitudes de 5 segundos o más, promedio y p95. No modifica índices ni datos.'},
+ {id:'verificar-seguridad',label:'Verificar seguridad',description:'Contexto firmado, rol, cuentas bloqueadas y RLS de cuatro tablas. No sustituye una auditoría de seguridad.'},
+ {id:'verificar-respaldos',label:'Verificar respaldos',description:'Cobertura, checksum y última ejecución del respaldo diario. No crea ni restaura copias.'},
+ {id:'consultar-version',label:'Consultar versión',description:'Commit de esta ejecución y última versión publicada registrada en el catálogo local; no consulta GitHub.'}
+].map(Object.freeze));
+const ids=new Set(CATALOG.map(c=>c.id));
+function parseCommand(input){
+ return input&&typeof input==='object'&&!Array.isArray(input)&&Object.keys(input).length===1&&Object.hasOwn(input,'command')&&typeof input.command==='string'&&ids.has(input.command)?input.command:null;
+}
+const count=v=>v===null||v===undefined||v===''?null:Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):null;
+const decimal=v=>v===null||v===undefined||v===''?null:Number.isFinite(Number(v))&&Number(v)>=0?Math.round(Number(v)*10)/10:null;
+const when=v=>v!=null&&Number.isFinite(Date.parse(String(v)))?new Date(v).toISOString():null;
+const flag=v=>typeof v==='boolean'?v:null;
+const field=(label,value,unit='')=>({label,value,unit});
+const group=(title,rows,review=false)=>({title,rows,review});
+const safeVersion=v=>typeof v==='string'&&/^[0-9A-Za-z._+-]{1,60}$/.test(v)?v:null;
+function requiredRow(rows){if(!Array.isArray(rows)||!rows[0])throw Error('No verified result');return rows[0];}
+
+async function database(sql){
+ const row=requiredRow(await sql`SELECT public.app_context_is_valid() AS signed_context,
+    current_user='mattsystem_app' AS application_role,
+    (SELECT COUNT(*)::int FROM public.schema_migrations) AS migrations,
+    (SELECT MAX(applied_at) FROM public.schema_migrations) AS last_migration`);
+ return group('Base de datos',[field('Consulta SQL disponible',true),field('Contexto firmado válido',flag(row.signed_context)),field('Rol de aplicación correcto',flag(row.application_role)),field('Migraciones registradas',count(row.migrations)),field('Última migración (UTC)',when(row.last_migration))],row.signed_context!==true||row.application_role!==true||!(count(row.migrations)>0));
+}
+async function performance(sql){
+ const row=requiredRow(await sql`SELECT COUNT(*)::int AS events,
+   COUNT(*) FILTER(WHERE (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors,
+   COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>=5000)::int AS slow,
+   COUNT(duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error'))::int AS samples,
+   AVG(duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error')) AS average_ms,
+   percentile_cont(0.95) WITHIN GROUP(ORDER BY duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error') AND duration_ms IS NOT NULL) AS p95_ms
+   FROM public.app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'`);
+ return group('Rendimiento · últimas 24 horas',[field('Eventos registrados',count(row.events)),field('Errores registrados',count(row.errors)),field('Solicitudes lentas (≥ 5 s)',count(row.slow)),field('Muestras de latencia',count(row.samples)),field('Latencia promedio',decimal(row.average_ms),'ms'),field('Latencia p95',decimal(row.p95_ms),'ms')],count(row.errors)!==0||count(row.slow)!==0||!(count(row.samples)>0));
+}
+async function security(sql){
+ const row=requiredRow(await sql`SELECT public.app_context_is_valid() AS signed_context,
+   current_user='mattsystem_app' AS application_role,
+   (SELECT COUNT(*)::int FROM public.app_login_attempts WHERE locked_until>NOW()) AS locked,
+   (SELECT COUNT(*)::int FROM public.app_login_attempts WHERE updated_at>NOW()-INTERVAL '24 hours' AND failures>0) AS recent_failures,
+   (SELECT COUNT(*)::int FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+    WHERE n.nspname='public' AND c.relname IN ('businesses','app_users','app_state','app_business_backups') AND c.relrowsecurity) AS rls_tables`);
+ return group('Controles de seguridad',[field('Contexto firmado válido',flag(row.signed_context)),field('Rol de aplicación correcto',flag(row.application_role)),field('Tablas con RLS habilitada (de 4)',count(row.rls_tables)),field('Cuentas bloqueadas',count(row.locked)),field('Cuentas con fallos en 24 h',count(row.recent_failures))],row.signed_context!==true||row.application_role!==true||count(row.rls_tables)!==4||count(row.locked)!==0||count(row.recent_failures)!==0);
+}
+async function backups(sql){
+ const row=requiredRow(await sql`WITH eligible AS (
+   SELECT b.id,b.created_at FROM public.businesses b WHERE b.active=TRUE AND NOT EXISTS(
+     SELECT 1 FROM public.app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)
+ ), copies AS (
+   SELECT business_id,created_at,checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS valid FROM public.app_business_backups
+ ), last_cron AS (
+   SELECT created_at,status,CASE WHEN details->>'loggingFailed' ~ '^[0-9]{1,9}$' THEN (details->>'loggingFailed')::int ELSE NULL END AS logging_failed
+   FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' ORDER BY created_at DESC LIMIT 1
+ )
+ SELECT (SELECT COUNT(*)::int FROM eligible) AS eligible,
+   (SELECT COUNT(*)::int FROM copies) AS total,
+   (SELECT COUNT(*)::int FROM copies WHERE valid IS TRUE) AS valid,
+   (SELECT COUNT(*)::int FROM eligible e WHERE e.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(
+      SELECT 1 FROM copies c WHERE c.business_id=e.id AND c.valid IS TRUE AND c.created_at>NOW()-INTERVAL '30 hours')) AS missing,
+   (SELECT MAX(created_at) FROM copies WHERE valid IS TRUE) AS latest_copy,
+   (SELECT created_at FROM last_cron) AS last_cron,
+   (SELECT status='completed' FROM last_cron) AS cron_completed,
+   (SELECT logging_failed FROM last_cron) AS logging_failed,
+   (SELECT COUNT(*)::int FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' AND created_at>NOW()-INTERVAL '30 hours' AND status<>'completed') AS failures_30h,
+   (SELECT created_at>=NOW()-INTERVAL '30 hours' FROM last_cron) AS cron_recent`);
+ const eligible=count(row.eligible),total=count(row.total),valid=count(row.valid),missing=count(row.missing);
+ const review=eligible===null||total===null||valid===null||missing===null||total!==valid||missing!==0||row.cron_recent!==true||row.cron_completed!==true||count(row.logging_failed)!==0||count(row.failures_30h)!==0;
+ return group('Respaldos internos y tarea programada',[
+   field('Negocios activos elegibles',eligible),field('Cobertura individual',eligible===0?'No aplica':eligible===null?null:missing===0?'Sin negocios de más de 30 h sin copia válida':missing===null?null:'Requiere revisión'),
+   field('Copias registradas',total),field('Copias con checksum válido',valid),field('Negocios de más de 30 h sin copia válida reciente',missing),
+   field('Última copia válida (UTC)',when(row.latest_copy)),field('Última ejecución diaria (UTC)',when(row.last_cron)),field('Última ejecución completada',flag(row.cron_completed)),field('Ejecución dentro de 30 h',flag(row.cron_recent)),field('Fallos de ejecución (30 h)',count(row.failures_30h)),field('Fallos de registro de última ejecución',count(row.logging_failed)),field('Restauración de prueba','No verificada')
+ ],review);
+}
+async function version(sql,env){
+ const row=requiredRow(await sql`SELECT
+  (SELECT version FROM public.app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1) AS latest_version,
+  (SELECT published_at FROM public.app_releases WHERE status='published' ORDER BY published_at DESC NULLS LAST,created_at DESC LIMIT 1) AS latest_published,
+  (SELECT COUNT(*)::int FROM public.app_releases WHERE status='published' AND artifact_content IS NOT NULL AND (artifact_sha256 IS NULL OR encode(public.digest(convert_to(artifact_content,'UTF8'),'sha256'),'hex')<>artifact_sha256)) AS invalid_artifacts`);
+ const commit=/^[a-f0-9]{7,64}$/i.test(env.VERCEL_GIT_COMMIT_SHA||'')?env.VERCEL_GIT_COMMIT_SHA:null;
+ return group('Versión ejecutada y catálogo local',[field('Entorno',['production','preview','development','local'].includes(env.VERCEL_ENV)?env.VERCEL_ENV:null),field('Commit ejecutado',commit),field('Última versión publicada registrada',safeVersion(row.latest_version)),field('Fecha registrada (UTC)',when(row.latest_published)),field('Paquetes con checksum inválido',count(row.invalid_artifacts)),field('Disponibilidad de parches externos','No consultada')],!commit||!safeVersion(row.latest_version)||count(row.invalid_artifacts)!==0);
+}
+async function execute(sql,command,env={}){
+ if(!ids.has(command))throw TypeError('Unsupported command');
+ let groups;
+ switch(command){
+  case 'diagnosticar':groups=[await database(sql),await performance(sql)];break;
+  case 'verificar-db':groups=[await database(sql)];break;
+  case 'diagnosticar-rendimiento':groups=[await performance(sql)];break;
+  case 'verificar-seguridad':groups=[await security(sql)];break;
+  case 'verificar-respaldos':groups=[await backups(sql)];break;
+  case 'consultar-version':groups=[await version(sql,env)];break;
+ }
+ return {command,outcome:groups.some(g=>g.review)?'review':'completed',groups,capturedAt:new Date().toISOString(),scope:'Consultas de diagnóstico limitadas; no se modificaron datos operativos ni se certificó la recuperación.'};
+}
+async function record(sql,actorId,command,outcome,durationMs){
+ if(!ids.has(command)||!['completed','review','failed'].includes(outcome))throw TypeError('Invalid audit entry');
+ const details={command,outcome,durationMs:Math.max(0,Math.min(3600000,Math.round(durationMs)))};
+ const rows=await sql`INSERT INTO public.app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+   VALUES(NULL,${actorId},'technical.command_executed','technical_command',${command},${JSON.stringify(details)}::jsonb) RETURNING id`;
+ return Array.isArray(rows)&&rows.length===1;
+}
+async function history(sql){
+ const rows=await sql`SELECT l.created_at,l.details->>'command' AS command,l.details->>'outcome' AS outcome,l.details->>'durationMs' AS duration_ms
+  FROM public.app_audit_logs l WHERE l.action='technical.command_executed' AND l.entity_type='technical_command'
+  ORDER BY l.created_at DESC LIMIT 30`;
+ return rows.filter(r=>ids.has(r.command)&&['completed','review','failed'].includes(r.outcome)).map(r=>({command:r.command,outcome:r.outcome,durationMs:count(r.duration_ms),createdAt:when(r.created_at)}));
+}
+module.exports={CATALOG,parseCommand,execute,record,history};

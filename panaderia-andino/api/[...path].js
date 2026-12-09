@@ -3143,6 +3143,25 @@ module.exports = async function handler(req, res) {
 
     // User preference for the independently scheduled weekly technical report.
     // It does not alter internal alerts, cron backups or the external task schedule.
+    // Fixed technical diagnostics: owner-only and audited, with no executable user-supplied text.
+    if(path==='/api/admin/technical-commands'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const commands=require('../lib/technical-commands'),sql=db();
+      if(requestMethod==='GET')return send(res,200,{commands:commands.CATALOG,history:await commands.history(sql)});
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const command=commands.parseCommand(body(req));
+      if(!command)return send(res,400,{error:'Comando no autorizado.'});
+      const started=Date.now();let result;
+      try{result=await commands.execute(sql,command,process.env);}
+      catch(_){
+        let historyRecorded=false;
+        try{historyRecorded=await commands.record(sql,admin.id,command,'failed',Date.now()-started);}catch(_){}
+        return send(res,503,{error:'No se pudo completar la comprobación.',historyRecorded});
+      }
+      let historyRecorded=false;
+      try{historyRecorded=await commands.record(sql,admin.id,command,result.outcome,Date.now()-started);}catch(_){}
+      return send(res,200,{...result,historyRecorded});
+    }
     if(path==='/api/admin/weekly-technical-report'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();

@@ -219,6 +219,44 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  const pdf=button(actions,'Descargar informe PDF',()=>{if(!report||!alive())return;try{const issued={...report,generatedAt:new Date().toISOString()},blob=new Blob([makePdf(issued)],{type:'application/pdf'}),url=URL.createObjectURL(blob),a=el('a');a.href=url;a.download='MATTSYSTEM-'+report.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);status.textContent='Informe PDF generado. Revisá tus descargas.';}catch(_){status.textContent='No se pudo generar el PDF; conservá los resultados y reintentá.';}},true);pdf.disabled=true;
  if(!publicOnly)button(actions,'Compartir PDF por correo u otra app',async()=>{if(busy||!alive()||!report){status.textContent='Ejecutá un diagnóstico antes de compartir el informe.';return;}try{const issued={...report,generatedAt:new Date().toISOString()},file=new File([makePdf(issued)],'MATTSYSTEM-'+report.id+'.pdf',{type:'application/pdf'});const result=await shareTechnicalPdf(navigator,file);if(!alive())return;status.textContent=result==='shared'?'Archivo entregado a la función de compartir del dispositivo; verificá el envío en la aplicación elegida.':result==='cancelled'?'Compartir cancelado.':result==='unsupported'?'Este navegador no permite compartir archivos. Descargá el PDF y adjuntalo desde Gmail.':'No se pudo compartir. Descargá el PDF y adjuntalo manualmente.';}catch(_){if(alive())status.textContent='No se pudo preparar el archivo. Descargá el PDF y adjuntalo manualmente.';}});
  box.append(grid,status,meta,actions,el('p','Los diagnósticos no cambian credenciales, reinician servicios ni restauran datos. La comprobación PWA no fuerza una recarga ni borra información.','ms-tech-note'));panel.append(box,detailsView);
+
+ if(owner){
+  const ops=el('section',undefined,'ms-tech-box'),commandsGrid=el('div',undefined,'ms-tech-checks'),opsStatus=el('p','Consultá el catálogo de comandos autorizados.','ms-tech-note'),opsResults=el('div',undefined,'ms-tech-cases'),opsHistory=el('div',undefined,'ms-tech-cases'),opsActions=el('div',undefined,'ms-tech-actions');
+  opsStatus.setAttribute('role','status');opsStatus.setAttribute('aria-live','polite');
+  ops.append(el('h2','Operaciones técnicas'),el('p','Ejecutá comprobaciones predefinidas del servidor. Solo el administrador principal tiene acceso. Cada ejecución intenta guardar un registro de auditoría. No hay terminal libre, SQL arbitrario ni cambios operativos.'));
+  let opsBusy=false,opsButtons=[],catalog=[];
+  const labels={completed:'Consulta completada',review:'Requiere revisión',failed:'No completada'};
+  function setOpsBusy(value){opsBusy=value;refreshOps.disabled=value;for(const b of opsButtons)b.disabled=value;}
+  function showOpsHistory(items){
+   opsHistory.replaceChildren();if(!items.length){opsHistory.append(el('p','No hay ejecuciones registradas.','ms-tech-note'));return;}
+   for(const item of items){const def=catalog.find(c=>c.id===item.command);if(!def)continue;const card=el('div',undefined,'ms-tech-check');card.append(el('strong',def.label+' · '+(labels[item.outcome]||'Sin verificar')),el('small',localDate(item.createdAt)+' · '+display(item.durationMs,' ms')));opsHistory.append(card);}
+  }
+  async function fetchOps(){
+   const result=await root.PanaderiaAuth.api('/api/admin/technical-commands');
+   if(!alive())return;
+   if(!Array.isArray(result?.commands)||!Array.isArray(result?.history))throw Error('Sin confirmación');
+   catalog=result.commands;commandsGrid.replaceChildren();opsButtons=[];
+   for(const def of catalog){const card=el('div',undefined,'ms-tech-check');card.append(el('strong',def.label),el('small',def.description));const b=button(card,'Ejecutar',()=>void executeOps(def.id),true);b.disabled=opsBusy;opsButtons.push(b);commandsGrid.append(card);}
+   showOpsHistory(result.history);
+  }
+  async function refreshCommands(){if(!alive()||opsBusy)return;setOpsBusy(true);opsStatus.textContent='Consultando comandos e historial…';try{await fetchOps();if(alive())opsStatus.textContent='Comandos disponibles. Seleccioná una comprobación.';}catch(_){if(alive())opsStatus.textContent='No se pudo consultar el catálogo o el historial.';}finally{if(alive())setOpsBusy(false);}}
+  async function executeOps(command){
+   if(!alive()||opsBusy||!catalog.some(c=>c.id===command))return;
+   setOpsBusy(true);opsResults.replaceChildren();opsStatus.textContent='Ejecutando comprobación…';
+   try{
+    const result=await root.PanaderiaAuth.api('/api/admin/technical-commands',{method:'POST',body:JSON.stringify({command})});
+    if(!alive())return;if(result?.command!==command||!Array.isArray(result.groups))throw Error('Sin confirmación');
+    for(const g of result.groups){const card=el('div',undefined,'ms-tech-box');card.append(el('h2',g.title));const grid=el('div',undefined,'ms-tech-checks');for(const f of g.rows||[]){const cell=el('div',undefined,'ms-tech-check');cell.append(el('small',f.label),el('strong',display(f.value,f.unit?' '+f.unit:'')));grid.append(cell);}card.append(grid);opsResults.append(card);}
+    opsResults.append(el('p',result.scope||'Consulta limitada.','ms-tech-note'));
+    opsStatus.textContent=(labels[result.outcome]||'Sin verificar')+' · '+localDate(result.capturedAt)+(result.historyRecorded===true?' · Registrada en auditoría.':' · No se confirmó el registro de auditoría.');
+    try{await fetchOps();}catch(_){if(alive())opsStatus.textContent+=' No se pudo actualizar el historial.';}
+   }catch(_){if(alive()){opsStatus.textContent='No se confirmó la comprobación. Consultá el historial antes de repetirla.';try{await fetchOps();}catch(__){}}}
+   finally{if(alive())setOpsBusy(false);}
+  }
+  const refreshOps=button(opsActions,'Cargar comandos e historial',()=>void refreshCommands());
+  ops.append(opsActions,opsStatus,commandsGrid,opsResults,el('h2','Historial de comandos (últimos 30)'),opsHistory,el('p','Parches, publicación, reversión y optimizaciones con escritura requieren una integración y un flujo de aprobación específicos. No están habilitados en esta etapa.','ms-tech-note'));panel.append(ops);
+ }
+
  if(!publicOnly){const activity=el('section',undefined,'ms-tech-box');activity.append(el('h2','Actividad del diagnóstico'),el('p','Registro temporal de esta sesión, incluido en el PDF.','ms-tech-note'),historyView);panel.append(activity);}
  if(typeof submitRequest==='function'&&!publicOnly){
   const ticket=el('section',undefined,'ms-tech-box'),input=el('textarea');ticket.append(el('h2','Solicitar intervención técnica'),el('p','Describí el problema sin contraseñas, claves ni datos de clientes. La solicitud queda pendiente de aprobación.'));input.className='ms-tech-search';input.rows=3;input.maxLength=1000;input.placeholder='Síntomas y apartado afectado';input.setAttribute('aria-label','Descripción de la incidencia');ticket.append(input);const buttons=el('div',undefined,'ms-tech-actions');

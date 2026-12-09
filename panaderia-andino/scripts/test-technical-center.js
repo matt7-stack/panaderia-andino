@@ -39,3 +39,29 @@ test('weekly technical report is an independent owner-only persisted preference'
  assert(ui.includes("toggleWeekly.disabled=weeklyBusy||weeklyEnabled===null"));
  assert(ui.includes('La tarea externa permanece programada'));
 });
+
+test('technical command catalog rejects arbitrary text, arguments, prototypes and unknown commands',()=>{
+ const {CATALOG,parseCommand}=require('../lib/technical-commands');
+ assert.equal(CATALOG.length,6);
+ for(const c of CATALOG)assert.equal(parseCommand({command:c.id}),c.id);
+ for(const bad of [null,[],{},'diagnosticar',{command:'SELECT * FROM app_users'},{command:'rm -rf /'},{command:'constructor'},{command:'__proto__'},{command:'aplicar-parche'},{command:'verificar-db',sql:'SELECT 1'}])assert.equal(parseCommand(bad),null);
+});
+test('technical command database and performance results preserve unknown and zero without exposing raw records',async()=>{
+ const {execute}=require('../lib/technical-commands');let calls=0;
+ const sql=async()=>{calls++;return calls===1?[{signed_context:true,application_role:true,migrations:12,last_migration:null,password:'private'}]:[{events:0,errors:0,slow:0,samples:0,average_ms:null,p95_ms:null,secret:'private'}];};
+ const r=await execute(sql,'diagnosticar');assert.equal(calls,2);assert.equal(r.outcome,'review');assert.equal(r.groups[1].rows[0].value,0);assert.equal(r.groups[1].rows[4].value,null);assert(!JSON.stringify(r).includes('private'));
+ await assert.rejects(()=>execute(sql,'arbitrary sql'));assert.equal(calls,2);
+});
+test('empty backup population is not applicable but failed cron is still flagged',async()=>{
+ const {execute}=require('../lib/technical-commands');
+ const row={eligible:0,total:0,valid:0,missing:0,cron_recent:true,cron_completed:true,logging_failed:0,failures_30h:0};
+ let r=await execute(async()=>[row],'verificar-respaldos');assert.equal(r.groups[0].rows[1].value,'No aplica');assert.equal(r.outcome,'completed');
+ r=await execute(async()=>[{...row,cron_completed:false}],'verificar-respaldos');assert.equal(r.outcome,'review');
+});
+test('technical command route is owner-only, fixed and audit-backed; UI uses safe text nodes',()=>{
+ const api=read('api/[...path].js'),ui=read('technical-center.js'),lib=read('lib/technical-commands.js');
+ const route=api.slice(api.indexOf("if(path==='/api/admin/technical-commands')"),api.indexOf("if(path==='/api/admin/weekly-technical-report')"));
+ assert(route.includes('authenticated(req,res,true)'));assert(route.includes('commands.parseCommand(body(req))'));assert(route.includes('commands.record(sql,admin.id'));assert(!route.includes('notifyAdminEmail('));
+ assert(lib.includes("technical.command_executed"));assert(lib.includes("LIMIT 30"));assert(!lib.includes('child_process'));assert(!lib.includes('eval('));
+ assert(ui.includes("if(owner){\n  const ops="));assert(ui.includes("body:JSON.stringify({command})"));assert(ui.includes("No se confirmó el registro de auditoría."));
+});
