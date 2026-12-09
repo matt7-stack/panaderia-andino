@@ -373,13 +373,13 @@ async function currentUser(req) {
   setRequestContext({ userId: String(data.sub) });
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
   const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
-      lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status,
+      lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status, lic.plan AS license_plan,
       lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules,
       bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules
     FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id
     LEFT JOIN app_business_config bc ON bc.business_id=u.business_id
     LEFT JOIN LATERAL (
-      SELECT l.license_code, l.system_name, l.status, l.expires_at, l.modules, l.device_limit,
+      SELECT l.license_code, l.system_name, l.status, l.expires_at, l.modules, l.device_limit, l.plan,
         (l.status='active' AND (l.expires_at IS NULL OR l.expires_at >= CURRENT_DATE)) AS is_valid
       FROM app_licenses l
       WHERE l.business_id=u.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${licenseSystem}))
@@ -522,6 +522,7 @@ const publicUser = u => ({
   },
   license:u.is_platform_admin === true ? null : {
     code:u.license_code || null,
+    plan:u.license_is_valid === true && ['basic','professional','enterprise'].includes(u.license_plan) ? u.license_plan : null,
     systemName:u.license_system_name || 'Mattsystem',
     status:!u.license_status ? 'missing' : (u.license_status === 'active' && u.license_is_valid !== true ? 'expired' : u.license_status),
     valid:u.license_is_valid === true,
@@ -2094,7 +2095,7 @@ module.exports = async function handler(req, res) {
       const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
       const rows = await sql`SELECT u.id,u.name,u.email,u.password_hash,u.role,u.active,u.business_id,u.is_platform_admin,u.session_version,u.permissions,u.password_setup_pending,
           COALESCE(b.active,FALSE) AS business_active,
-          lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status,
+          lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status, lic.plan AS license_plan,
           lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit,
           lic.modules AS license_modules, lic.is_trial AS license_is_trial,
           lic.trial_started_at AS license_trial_started_at, lic.trial_days AS license_trial_days,
@@ -2104,7 +2105,7 @@ module.exports = async function handler(req, res) {
         LEFT JOIN businesses b ON b.id=u.business_id
         LEFT JOIN app_business_config bc ON bc.business_id=u.business_id
         LEFT JOIN LATERAL (
-          SELECT l.license_code,l.system_name,l.status,l.expires_at,l.device_limit,l.modules,
+          SELECT l.license_code,l.system_name,l.status,l.expires_at,l.device_limit,l.modules,l.plan,
             l.is_trial,l.trial_started_at,l.trial_days,
             (l.status='active' AND (l.expires_at IS NULL OR l.expires_at >= CURRENT_DATE)) AS is_valid
           FROM app_licenses l

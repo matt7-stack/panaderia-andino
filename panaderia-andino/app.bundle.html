@@ -3534,7 +3534,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         <!-- DASHBOARD -->
         <section class="page-view active" id="page-dashboard" data-page="dashboard">
           <div class="page-heading">
-            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
+            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><p id="msClientPlanLabel" class="ms-client-plan-label" hidden></p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
             <button class="btn btn-bakery" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo movimiento</button>
           </div>
 
@@ -11558,5 +11558,68 @@ html[data-mattsystem-theme="dark"] #page-admin-control{--cc-bg:#101c29;--cc-card
 @container(max-width:700px){#page-admin-control .cc-hero{grid-template-columns:1fr minmax(70px,.5fr);padding:12px}#page-admin-control .cc-hero ul{display:none}#page-admin-control .cc-cards{grid-template-columns:repeat(2,minmax(0,1fr))}#page-admin-control .cc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container(max-width:420px){#page-admin-control .cc-cards,#page-admin-control .cc-timeline #cc-timeline{grid-template-columns:1fr}#page-admin-control .cc-hero{grid-template-columns:1fr}#page-admin-control .cc-hero-art{display:none}#page-admin-control .cc-kpis{gap:6px}#page-admin-control .cc-kpi{padding:8px}#page-admin-control .cc-quick>b{flex:1 1 100%;border:0}}
 </style>
+<style id="ms-client-plan-design-style">
+/* Presentation only: authorization, module lists and personal experience remain unchanged. */
+html body[data-ms-client-plan="basic"]:not(.platform-admin):not(.auth-locked){--client-tier-accent:#28634d;--client-tier-tint:#f1f8f4;--client-tier-width:1100px;--client-tier-radius:12px}
+html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked){--client-tier-accent:#176477;--client-tier-tint:#eef7fa;--client-tier-width:1440px;--client-tier-radius:14px}
+html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked){--client-tier-accent:#43548b;--client-tier-tint:#eff2fa;--client-tier-width:1680px;--client-tier-radius:10px}
+html[data-mattsystem-theme="dark"] body[data-ms-client-plan="basic"]{--client-tier-accent:#a3e2bd;--client-tier-tint:#1d302b}
+html[data-mattsystem-theme="dark"] body[data-ms-client-plan="professional"]{--client-tier-accent:#8ee0e8;--client-tier-tint:#20343e}
+html[data-mattsystem-theme="dark"] body[data-ms-client-plan="enterprise"]{--client-tier-accent:#c2ccff;--client-tier-tint:#262e45}
+#msClientPlanLabel[hidden],body.auth-locked #msClientPlanLabel,body.platform-admin #msClientPlanLabel{display:none!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content{max-width:var(--client-tier-width)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-view>.page-heading{border-inline-start:4px solid var(--client-tier-accent);padding-inline-start:13px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #msClientPlanLabel{display:inline-block;margin:2px 0 7px;padding:4px 9px;border-radius:6px;color:var(--client-tier-accent);background:var(--client-tier-tint);font-size:12px;font-weight:700;line-height:1.4;overflow-wrap:anywhere}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-view :is(.panel,.summary-card){border-radius:var(--client-tier-radius)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard>.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard>.content-grid{grid-template-columns:minmax(0,1fr)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-action{min-height:48px}
+html body[data-ms-client-plan="basic"]:not(.platform-admin):not(.auth-locked) .page-content .page-view :is(.panel,.summary-card){box-shadow:none!important}
+html body[data-ms-client-plan="basic"]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card{min-height:0!important;padding:15px!important}
+html body[data-ms-client-plan="basic"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid{grid-template-columns:minmax(0,1fr)!important}
+html body[data-ms-client-plan="basic"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:minmax(0,1fr)!important}
+html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked) #page-dashboard>.page-heading,html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard>.page-heading{background:var(--client-tier-tint);border-radius:var(--client-tier-radius);padding:15px!important}
+html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-action,html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-action{border-color:var(--client-tier-accent)}
+html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card{min-height:0!important;padding:13px!important}
+html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card .summary-card-top{gap:6px}
+html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-heading p{display:block;font-size:12px}
+@media(min-width:1100px){
+  html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked) #page-dashboard>.summary-grid,html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard>.summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-grid,html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+  html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid,html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@media(min-width:1250px){
+  html body[data-ms-client-plan="professional"]:not(.platform-admin):not(.auth-locked) #page-dashboard>.content-grid,html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard>.content-grid{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr)!important;align-items:start}
+}
+@media(min-width:1500px){
+  html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:575px){
+  html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard>.summary-grid{grid-template-columns:minmax(0,1fr)!important;gap:9px!important}
+  html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-grid{grid-template-columns:minmax(0,1fr)}
+  html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard>.page-heading{padding:10px 11px!important}
+  html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-daily-action{min-height:44px}
+}
+</style>
+<script id="ms-client-plan-design">
+(function(){
+  'use strict';
+  const variants=Object.freeze({basic:'Plan Básico · Vista esencial',professional:'Plan Profesional · Vista de gestión',enterprise:'Plan Empresa · Vista integral'});
+  function applyClientPlan(){
+    const user=window.PanaderiaAuth?.user;
+    const plan=user&&!user.isPlatformAdmin&&!user.is_platform_admin&&user.license?.valid===true&&Object.prototype.hasOwnProperty.call(variants,user.license.plan)?user.license.plan:null;
+    if(plan)document.body.dataset.msClientPlan=plan;else delete document.body.dataset.msClientPlan;
+    const label=document.getElementById('msClientPlanLabel');
+    if(label){label.textContent=plan?variants[plan]:'';label.hidden=!plan;}
+  }
+  window.addEventListener('panaderia:authenticated',applyClientPlan);
+  window.addEventListener('panaderia:pagenavigate',applyClientPlan);
+  window.addEventListener('pageshow',applyClientPlan);
+  Promise.resolve(window.PanaderiaAuthReady).then(applyClientPlan,applyClientPlan);
+  applyClientPlan();
+})();
+</script>
 </body>
 </html>
