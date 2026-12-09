@@ -456,7 +456,8 @@ async function sendWebPush(sql, userIds, title, message, tag, options={}) {
   catch(error){ console.error('Web Push no configurado:',error.message); return {sent:0,failed:0}; }
   const subscriptions=await sql`SELECT s.id,s.user_id,s.subscription FROM app_push_subscriptions s JOIN app_users u ON u.id=s.user_id AND u.active=TRUE WHERE s.user_id=ANY(${userIds}::uuid[]) AND (${options.endpoint||null}::text IS NULL OR s.endpoint=${options.endpoint||null})`;
   // Parallelize a small batch, reuse the payload, and group database writes.
-  const payload=JSON.stringify({title:options.admin?'MATTSYSTEM · Administración':String(title||'MATTSYSTEM'),body:options.admin?'Tenés un nuevo aviso. Abrí MATTSYSTEM para consultar el detalle.':String(message||'Tenés una nueva notificación.'),tag:String(tag||'mattsystem-alert'),url:options.admin?'/app.bundle.html?msNotice=1#admin-notificaciones':'/app.bundle.html#notificaciones'});
+  const technical=options.admin===true&&options.technical===true;
+  const payload=JSON.stringify({title:technical?'MATTSYSTEM · Informe diario':options.admin?'MATTSYSTEM · Administración':String(title||'MATTSYSTEM'),body:technical?'Resumen técnico disponible. Abrí el Centro técnico para consultar los resultados y generar el PDF.':options.admin?'Tenés un nuevo aviso. Abrí MATTSYSTEM para consultar el detalle.':String(message||'Tenés una nueva notificación.'),tag:String(tag||'mattsystem-alert'),url:technical?'/app.bundle.html?msNotice=1#admin-tecnico':options.admin?'/app.bundle.html?msNotice=1#admin-notificaciones':'/app.bundle.html#notificaciones'});
   const delivered=[],expired=[];let failed=0;
   for(let offset=0;offset<subscriptions.length;offset+=5){
     await Promise.all(subscriptions.slice(offset,offset+5).map(async item=>{
@@ -984,13 +985,15 @@ module.exports = async function handler(req, res) {
       if(healthMetrics.checks.licenses.expiring7d>0)healthAlerts.push({title:'Licencias próximas a vencer',message:healthMetrics.checks.licenses.expiring7d+' licencia(s) vencen dentro de los próximos 7 días.'});
       if(healthMetrics.checks.application.slowApi24h>0)healthAlerts.push({title:'Rendimiento de MATTSYSTEM: revisar',message:healthMetrics.checks.application.slowApi24h+' solicitud(es) de 5 segundos o más en las últimas 24 horas. Revisá el Centro técnico.'});
       if(healthMetrics.checks.security.lockedAccounts>0)healthAlerts.push({title:'Seguridad de MATTSYSTEM: revisar',message:healthMetrics.checks.security.lockedAccounts+' cuenta(s) tienen bloqueos activos. Revisá Centro de control.'});
+      const dayPY=new Date().toLocaleDateString('es-PY',{timeZone:'America/Asuncion'});
+      healthAlerts.push({technical:true,title:'Resumen diario de MATTSYSTEM',message:'Fecha PY: '+dayPY+'. Estado del control diario: '+(healthStatus==='critical'?'crítico':healthStatus==='warning'?'con advertencias':'sin alertas en las comprobaciones ejecutadas')+'. Respaldos válidos: '+healthMetrics.checks.backups.valid+'/'+healthMetrics.checks.backups.total+'. Fallos de creación: '+failed.length+'. Errores registrados (24 h): '+healthMetrics.checks.application.errors24h+'. Solicitudes lentas (24 h): '+healthMetrics.checks.application.slowApi24h+'. Cuentas bloqueadas: '+healthMetrics.checks.security.lockedAccounts+'. Licencias próximas a vencer: '+healthMetrics.checks.licenses.expiring7d+'. Abrí Centro técnico para consultar y generar el PDF. No equivale a una prueba de recuperación integral.'});
       for(const alert of healthAlerts){
         const createdAlerts=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
           SELECT NULL,u.id,'system_activity',${alert.title},${alert.message} FROM app_users u
           WHERE u.active=TRUE AND u.is_platform_admin=TRUE
           AND NOT EXISTS(SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.type='system_activity' AND n.title=${alert.title} AND n.message=${alert.message} AND n.created_at>NOW()-INTERVAL '24 hours')
           RETURNING id,user_id`;
-        if(createdAlerts.length)await sendWebPush(sql,createdAlerts.map(x=>x.user_id),alert.title,alert.message,'mattsystem-health-'+crypto.createHash('sha1').update(alert.title+alert.message).digest('hex').slice(0,20),{admin:true});
+        if(createdAlerts.length)await sendWebPush(sql,createdAlerts.map(x=>x.user_id),alert.title,alert.message,'mattsystem-health-'+crypto.createHash('sha1').update(alert.title+alert.message).digest('hex').slice(0,20),{admin:true,technical:alert.technical===true});
       }
       // Mantener tendencias de salud durante 13 meses y telemetría operativa por 90 días.
       await sql`DELETE FROM app_health_snapshots WHERE captured_at<NOW()-INTERVAL '13 months'`;

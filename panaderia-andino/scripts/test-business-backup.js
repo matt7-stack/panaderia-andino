@@ -87,7 +87,7 @@ test('daily capture with no businesses performs no database writes', async () =>
   assert.equal(sql.calls.length, 0);
 });
 
-function dailyCronHarness(failed = false) {
+function dailyCronHarness(failed = false,security=0,slow=0) {
   const source = fs.readFileSync(path.join(__dirname, '../api/[...path].js'), 'utf8');
   const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
   const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
@@ -102,7 +102,8 @@ function dailyCronHarness(failed = false) {
     if (statement.includes('FROM app_platform_notification_settings')) return [{enabled: false, alert_days: [15]}];
     if (statement.includes("SELECT 'service'::text")) return [];
     if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: 2, valid: 2}];
-    if (statement.includes('errors_24h')) return [{errors_24h: 0, slow_api_24h: 0}];
+    if (statement.includes('errors_24h')) return [{errors_24h: 0, slow_api_24h: slow}];
+    if (statement.includes('locked_accounts')&&statement.includes('FROM app_login_attempts')) return [{locked_accounts:security}];
     if (statement.includes('expiring_7d')) return [{expiring_7d: 0}];
     if (/^(INSERT|DELETE) /.test(statement)) return [];
     throw new Error('Unexpected daily cron statement: ' + statement);
@@ -262,3 +263,5 @@ test('restore is guarded, atomic and keeps FK/check enforcement', () => {
   assert.match(migration, /state_data := snapshot - 'users'/);
   assert.equal(/(?:DELETE FROM|UPDATE|INSERT INTO) public\.(?:app_users|app_licenses|app_user_branch_access)\b/.test(migration), false);
 });
+
+test('daily cron includes a daily summary and warns about slow requests and blocked accounts',async()=>{const h=dailyCronHarness(false,2,3),r=await h.request();assert.equal(r.payload.healthSnapshot,'warning');const notices=h.calls.filter(c=>c.statement.startsWith('INSERT INTO app_notifications'));assert(notices.some(c=>c.values.includes('Resumen diario de MATTSYSTEM')));assert(notices.some(c=>c.values.includes('Rendimiento de MATTSYSTEM: revisar')));assert(notices.some(c=>c.values.includes('Seguridad de MATTSYSTEM: revisar')));});

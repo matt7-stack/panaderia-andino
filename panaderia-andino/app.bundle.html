@@ -8736,7 +8736,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       }
       // La navegación completa puede ejecutar cargas auxiliares; si alguna falla,
       // la vista principal ya está activa y permanece visible.
-      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else if((hashPage==='admin-notificaciones'&&new URLSearchParams(location.search).get('msNotice')==='1')||['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'].includes(hashPage))pageNavigate(hashPage);else pageNavigate('admin-inicio'); }
+      try { if(hashPage==='admin-matt-ai')openMattAiAdminControl(user);else if((['admin-notificaciones','admin-tecnico'].includes(hashPage)&&new URLSearchParams(location.search).get('msNotice')==='1')||['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'].includes(hashPage))pageNavigate(hashPage);else pageNavigate('admin-inicio'); }
       catch (error) { console.error('Error al preparar el panel de administración:', error); }
       try { renderAdminPanel(); }
       catch (error) { console.error('Error al actualizar el resumen administrativo:', error); }
