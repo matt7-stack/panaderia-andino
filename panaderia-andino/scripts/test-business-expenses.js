@@ -165,7 +165,7 @@ test('new legacy expense actions open the branch form while historical editing s
   const context=vm.createContext({window:{PanaderiaAuth:{user:{id:USER,businessId:BUSINESS,role:'admin',businessConfig:{modules:['cash']}}},dispatchEvent:event=>events.push(event)},
     CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}},$:id=>fields[id],$$:()=>[],state:{movements:[historical],paymentMethods:['Efectivo']},
     notify:message=>notices.push(message),pageNavigate:page=>pages.push(page),parseGsAmount:Number,todayISO:()=> '2026-12-03',paymentOptions:value=>value,categoryOptions:value=>value,setText:()=>{},
-    movementModal:{show:()=>shown++,hide:()=>hidden++}});
+    msDailyPrepareIncome:()=>{},movementModal:{show:()=>shown++,hide:()=>hidden++}});
   vm.runInContext(between(html,'  function openBranchExpenseForm(','  function invoiceStatus(')+'\nthis.open=openMovementModal;this.change=setMovementType;',context);
   context.open('expense');assert.deepEqual(pages,['erp']);assert.equal(events.at(-1).type,'panaderia:open-expense-form');assert.equal(shown,0);assert.equal(hidden,1);
   context.open('income','legacy-row');assert.equal(shown,1);assert.equal(fields['#movementId'].value,'legacy-row');assert.equal(fields['#movementDescription'].value,'Gasto antiguo');assert.equal(fields['#movementType'].value,'expense');assert.equal(events.length,2,'Editing a legacy expense must not redirect or duplicate it.');
