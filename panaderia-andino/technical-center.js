@@ -20,6 +20,41 @@ const localDate=v=>stamp(v)?new Intl.DateTimeFormat('es-PY',{timeZone:'America/A
 const display=(v,suffix='')=>v===null||v===undefined||v===''?'Sin verificar':typeof v==='boolean'?(v?'Sí':'No'):typeof v==='number'?new Intl.NumberFormat('es-PY',{maximumFractionDigits:2}).format(v)+suffix:String(v)+suffix;
 const checkText=v=>v===true?'Correcto':v===false?'Fallo detectado':'Sin verificar';
 function metric(label,value,suffix=''){return [label,display(value,suffix)];}
+
+function technicalIssue(priority,title,evidence,action,verification,area){
+ return {priority,title,evidence,action,verification,area};
+}
+function technicalAssessment(report){
+ const samples=Array.isArray(report.samples)?report.samples:[],latest=samples.at(-1)||{},flags=Object.keys(CHECKS).map(k=>latest.checks?.[k]),confirmed=flags.filter(v=>v===true).length,failed=flags.filter(v=>v===false).length,unknown=flags.length-confirmed-failed;
+ const issues=[...(Array.isArray(report.details?.issues)?report.details.issues:[])];
+ if(latest.state!=='ready'||failed>0||confirmed!==flags.length){
+  issues.push(technicalIssue(failed>0||latest.httpStatus===503?'Crítica':'Alta','Disponibilidad no confirmada','Último intento: '+(stateLabels[latest.state]||'Sin verificar')+'; HTTP '+(latest.httpStatus||'sin respuesta')+'; controles correctos '+confirmed+'/4.','Comprobar conectividad, estado de Neon y Vercel; revisar el entorno antes de reintentar.','HTTP 200 y los cuatro controles correctos; después comprobar una lectura autorizada.','Técnico / infraestructura'));
+ }
+ if(samples.length>1&&samples.some(s=>s.state!=='ready')&&latest.state==='ready')issues.push(technicalIssue('Media','Respuesta intermitente','Al menos un intento anterior no confirmó disponibilidad.','Conservar horarios de los intentos y revisar latencia y errores correlacionados.','Repetir mediciones sin fallos.','Técnico'));
+ if(!report.details)issues.push(technicalIssue('Revisión','Métricas complementarias no disponibles',report.mode==='full'?'La consulta detallada no se obtuvo.':'No se solicitó una consulta detallada.','Consultar las métricas autorizadas del servidor antes de concluir que no existen incidencias.','Comprobar la captura y sus fuentes.','Responsable autorizado'));
+ const order={'Crítica':0,'Alta':1,'Media':2,'Revisión':3};
+ issues.sort((a,b)=>(order[a.priority]??4)-(order[b.priority]??4));
+ const counts=Object.fromEntries(Object.keys(order).map(p=>[p,issues.filter(i=>i.priority===p).length]));
+ const status=counts['Crítica']?'Atención crítica':counts['Alta']?'Atención prioritaria':counts['Media']?'Seguimiento requerido':latest.state==='ready'&&confirmed===4?'Disponibilidad confirmada':'Disponibilidad sin verificar';
+ return {status,confirmed,failed,unknown,successful:samples.filter(s=>s.state==='ready'&&Object.keys(CHECKS).every(k=>s.checks?.[k]===true)).length,total:samples.length,counts,issues};
+}
+function metricIssues({application:a={},backups:b={},security:s={},versions:v={},modules:modules={},licenses:lic={},database:d={},platform:p={}}={}){
+ const out=[],add=(priority,title,evidence,action,verification,area)=>out.push(technicalIssue(priority,title,evidence,action,verification,area));
+ if(d.available===false||d.signedContext===false||['critical'].includes(d.status))add('Crítica','Base de datos o contexto de seguridad','El servidor informó un control crítico o una comprobación fallida.','Revisar el entorno y configuración de seguridad sin exponer credenciales ni modificar datos.','Comprobar conectividad, contexto firmado y aislamiento.','Técnico / infraestructura');
+ if(num(b.total)!==null&&num(b.valid)!==null&&num(b.valid)<num(b.total))add('Crítica','Integridad de respaldos',display(num(b.total)-num(b.valid))+' copias sin checksum válido según la captura.','No restaurar copias inválidas; localizar una copia verificada y preparar recuperación aislada.','Validar checksum y documentar un ensayo de restauración.','Técnico / respaldos');
+ if(num(v.invalidPublishedArtifacts)>0)add('Crítica','Integridad de paquetes publicados',display(num(v.invalidPublishedArtifacts))+' paquetes con integridad inválida.','Suspender distribución del paquete afectado y comprobar el artefacto original.','Verificar digest y probar el paquete autorizado.','Responsable de versiones');
+ if(num(b.cronFailures30h)>0)add('Alta','Ejecuciones de respaldo fallidas',display(num(b.cronFailures30h))+' fallos en las últimas 30 h.','Revisar historial, última copia válida y alcance de los fallos.','Confirmar una ejecución exitosa y una copia íntegra.','Técnico / respaldos');
+ if(num(b.businessesMissingBackup)>0)add('Alta','Cobertura de respaldos incompleta',display(num(b.businessesMissingBackup))+' negocios sin respaldo reciente según el servidor.','Revisar la política de copias y los negocios afectados.','Confirmar copia reciente por negocio.','Técnico / respaldos');
+ if(num(a.errors24h)>0)add('Alta','Errores de aplicación',display(num(a.errors24h))+' errores registrados en 24 h.','Agrupar por tipo y versión; reproducir incidencias prioritarias en Preview.','Comprobar operación afectada y revisar nuevos eventos.','Técnico');
+ if(num(a.slowApi24h)>0)add('Media','Solicitudes lentas',display(num(a.slowApi24h))+' solicitudes lentas en 24 h; p95 '+display(num(a.p95ApiMs)>0?num(a.p95ApiMs):null,' ms')+'.','Revisar consultas y trazas; comparar mediciones equivalentes.','Medir p95 y frecuencia de errores antes y después.','Técnico / rendimiento');
+ if(num(s.lockedAccounts)>0)add('Media','Cuentas bloqueadas',display(num(s.lockedAccounts))+' cuentas bloqueadas; no prueba por sí solo una intrusión.','Revisar eventos y confirmar legitimidad antes de autorizar desbloqueo.','Verificar acceso legítimo y conservar auditoría.','Responsable de seguridad');
+ if(num(modules.activeUnimplemented)>0)add('Alta','Módulos sin implementación',display(num(modules.activeUnimplemented))+' módulos activos no implementados.','Contrastar catálogo, licencias y disponibilidad real.','Comprobar acceso y funcionamiento autorizado.','Responsable funcional');
+ if(num(lic.userLimitExceeded)>0)add('Media','Límites de usuarios',display(num(lic.userLimitExceeded))+' límites superados.','Revisar licencias y usuarios activos con el responsable comercial.','Confirmar regularización sin desactivar cuentas indebidamente.','Comercial / administración');
+ if(num(lic.expiring7d)>0)add('Media','Renovaciones próximas',display(num(lic.expiring7d))+' licencias vencen en 7 días.','Revisar fechas y coordinar renovación con el área comercial.','Confirmar estado de cada licencia autorizada.','Comercial');
+ if(p.deployment&&p.deployment.status!=='operational')add('Revisión','Estado de Vercel no confirmado','La captura no confirma que el proveedor esté operativo.','Contrastar con la página de estado y el despliegue activo.','Verificar respuesta y estado del proveedor.','Técnico / infraestructura');
+ return out;
+}
+
 function safeHealth(payload){
  const m=payload?.metrics,c=m?.checks;if(!c||typeof c!=='object')return null;
  const a=c.application||{},d=c.database||{},b=c.backups||{},s=c.security||{},v=c.versions||{},p=c.platform||{},tot=m.totals||{},modules=c.modules||{},lic=c.licenses||{};
@@ -30,7 +65,7 @@ function safeHealth(payload){
  {title:'Respaldos y continuidad',rows:[metric('Estado',verifiedStatus(b.status)),metric('Copias internas',validCount(b.total)),metric('Copias con checksum válido',validCount(b.valid)),metric('Copias con checksum inválido',num(b.total)!==null&&num(b.valid)!==null&&num(b.valid)<=num(b.total)?num(b.total)-num(b.valid):null),metric('Última copia',localDate(b.latestAt)),metric('Última restauración registrada',localDate(b.latestRestoreAt)),metric('Negocios sin copia reciente',validCount(b.businessesMissingBackup)),metric('Fallos del respaldo programado (30 h)',validCount(b.cronFailures30h)),metric('Última ejecución exitosa',localDate(b.latestCronSuccess)),metric('Snapshots de proveedor',verifiedStatus(b.providerSnapshots)),metric('Ensayo de restauración integral',verifiedStatus(b.restoreDrill))]},
  {title:'Seguridad y operación',rows:[metric('Estado de seguridad',verifiedStatus(s.status)),metric('Cuentas bloqueadas',validCount(s.lockedAccounts)),metric('Cuentas con fallos (24 h)',validCount(s.accountsWithFailures)),metric('Intentos fallidos o bloqueados (24 h)',validCount(tot.failedLogins24h)),metric('Eventos de auditoría (24 h)',validCount(tot.auditEvents24h)),metric('Negocios activos',validCount(tot.activeBusinesses)),metric('Usuarios activos',validCount(tot.activeUsers)),metric('Tickets abiertos',validCount(tot.openTickets)),metric('Módulos activos',validCount(modules.active)),metric('Módulos activos no implementados',validCount(modules.activeUnimplemented)),metric('Licencias próximas a vencer (7 días)',validCount(lic.expiring7d)),metric('Límites de usuarios superados',validCount(lic.userLimitExceeded))]},
  {title:'Versiones y despliegue',rows:[metric('Versión registrada en catálogo',shortText(v.latestPublishedVersion,60)||null),metric('Fecha de publicación registrada',localDate(v.latestPublishedAt)),metric('Paquetes con integridad inválida',validCount(v.invalidPublishedArtifacts)),metric('Paquetes no verificables',validCount(v.unverifiablePublishedArtifacts)),metric('Negocios con actualización pendiente',validCount(v.pendingBusinessUpdates)),metric('Región',shortText(p.region,30)||null),metric('Estado consultado de Vercel',verifiedStatus(p.deployment?.status)),metric('Registros externos',p.externalLogs==='not_connected'?'No conectados':'Sin verificar')]}
- ],findings:[]};
+ ],findings:[],issues:metricIssues({application:a,backups:b,security:s,versions:v,modules,licenses:lic,database:d,platform:p})};
  if(num(a.errors24h)>0)report.findings.push('Hay errores registrados en las últimas 24 horas. Revisar Actividad y alertas.');
  if(num(a.slowApi24h)>0)report.findings.push('Hay solicitudes lentas registradas. Revisar consultas, red y latencia p95.');
  if(num(b.total)!==null&&num(b.valid)!==null&&num(b.valid)<num(b.total))report.findings.push('Existen copias internas con checksum inválido. No restaurarlas.');
@@ -44,21 +79,23 @@ function safeHealth(payload){
 }
 function safeTeamHealth(sections){
  if(!sections||typeof sections!=='object')return null;
- const groups=[],findings=[];
+ const groups=[],findings=[],issues=[];
  if(Array.isArray(sections.health?.rows)){
   const rows=sections.health.rows.slice(0,50).flatMap(r=>{const label=shortText(r.category,60);return label?[[label,display(num(r.records_count))+' eventos; promedio '+display(num(r.avg_duration_ms),' ms')+'; último '+localDate(r.updated_at)]]:[]});
   groups.push({title:'Eventos por categoría (24 h)',rows:rows.length?rows:[['Resultado','Sin eventos devueltos por la consulta autorizada.']]});
  }
- if(Array.isArray(sections.backups?.rows)){const b=sections.backups.rows[0]||{},v=sections.backups.verification||{};groups.push({title:'Respaldos autorizados',rows:[metric('Copias internas',num(b.records_count)),metric('Última copia',localDate(b.latest_backup_at)),metric('Copias restauradas alguna vez',num(b.restored_count)),metric('Últimas copias válidas por negocio',num(v.valid_backups)),metric('Últimas copias inválidas por negocio',num(v.invalid_backups)),metric('Negocios sin copia',num(v.missing_backups)),['Restauración integral','Sin verificar']]});if(num(v.invalid_backups)>0)findings.push('Se detectaron últimas copias con checksum inválido. No restaurarlas.');}
+ if(Array.isArray(sections.backups?.rows)){const b=sections.backups.rows[0]||{},v=sections.backups.verification||{};if(num(v.invalid_backups)>0)issues.push(technicalIssue('Crítica','Últimas copias inválidas',display(num(v.invalid_backups))+' copias inválidas en la consulta autorizada.','No restaurar las copias afectadas; escalar al responsable.','Verificar checksum y recuperación aislada.','Técnico / respaldos'));if(num(v.missing_backups)>0)issues.push(technicalIssue('Alta','Negocios sin copia',display(num(v.missing_backups))+' negocios sin copia según consulta autorizada.','Revisar cobertura de respaldos.','Confirmar copia válida de los negocios afectados.','Técnico / respaldos'));groups.push({title:'Respaldos autorizados',rows:[metric('Copias internas',num(b.records_count)),metric('Última copia',localDate(b.latest_backup_at)),metric('Copias restauradas alguna vez',num(b.restored_count)),metric('Últimas copias válidas por negocio',num(v.valid_backups)),metric('Últimas copias inválidas por negocio',num(v.invalid_backups)),metric('Negocios sin copia',num(v.missing_backups)),['Restauración integral','Sin verificar']]});if(num(v.invalid_backups)>0)findings.push('Se detectaron últimas copias con checksum inválido. No restaurarlas.');}
  if(Array.isArray(sections.security?.rows)){const s=sections.security.rows[0]||{};groups.push({title:'Seguridad autorizada',rows:[metric('Cuentas bloqueadas',num(s.locked_accounts)),metric('Eventos de seguridad (24 h)',num(s.security_events)),metric('Administradores activos',num(s.active_platform_users))]});}
  if(Array.isArray(sections.cloud?.rows)){const c=sections.cloud.rows[0]||{};groups.push({title:'Última instantánea de salud',rows:[metric('Fecha de instantánea',localDate(c.captured_at)),metric('Estado',stateLabels[c.overall_status]||'Sin verificar')]});}
- return groups.length?{capturedAt:new Date().toISOString(),overall:'Consulta parcial según permisos',groups,findings}:null;
+ return groups.length?{capturedAt:new Date().toISOString(),overall:'Consulta parcial según permisos',groups,findings,issues}:null;
 }
 function reportSections(report){
  const latest=report.samples?.at(-1)||{},responded=(report.samples||[]).filter(s=>s.httpStatus>0&&num(s.elapsedMs)!==null).map(s=>num(s.elapsedMs)),groups=[
  {title:'01 / Identificación',rows:[['Sistema','MATTSYSTEM'],['Informe',report.id],['Fecha de emisión',localDate(report.generatedAt)],['Responsable',report.actor?.name||'Sin sesión identificada'],['Puesto',report.actor?.role||'Diagnóstico público'],['Alcance',report.scope],['Entorno confirmado por API',display(latest.environment)],['Commit ejecutado',display(latest.commit)],['Origen del sistema',report.origin||'Sin verificar']]},
  {title:'02 / Disponibilidad y conexión',rows:[['Estado del último intento',stateLabels[latest.state]||'Sin verificar'],['Código HTTP',latest.httpStatus?String(latest.httpStatus):'Sin respuesta HTTP'],...Object.entries(CHECKS).map(([k,label])=>[label,checkText(latest.checks?.[k])]),['Duración total del diagnóstico',display(num(report.elapsedMs),' ms')],['Número de comprobaciones',String(report.samples?.length||0)],['Intentos con respuesta HTTP',String(responded.length)],['Duración media con respuesta HTTP',display(responded.length?Math.round(responded.reduce((a,b)=>a+b,0)/responded.length):null,' ms')],['Duración mínima / máxima',responded.length?display(Math.min(...responded),' ms')+' / '+display(Math.max(...responded),' ms'):'Sin verificar'],...((report.samples||[]).map((s,i)=>['Intento '+(i+1),localDate(s.checkedAt)+' | HTTP '+(s.httpStatus||'sin respuesta')+' | '+display(num(s.elapsedMs),' ms')+' | '+(stateLabels[s.state]||'Sin verificar')]))]}
  ];
+ const assessment=technicalAssessment(report);
+ groups.splice(1,0,{title:'Resumen ejecutivo',rows:[['Evaluación',assessment.status],['Controles de disponibilidad',assessment.confirmed+' correctos / '+assessment.failed+' fallidos / '+assessment.unknown+' sin verificar'],['Intentos confirmados',assessment.successful+' de '+assessment.total],['Hallazgos clasificados',Object.entries(assessment.counts).map(([p,n])=>p+': '+n).join(' | ')],['Cobertura',report.details?'Métricas autorizadas; consultar alcance y fecha de captura.':'Solo comprobaciones de conexión. No permite certificar salud integral.'],['Prioridad inmediata',assessment.issues[0]?.title||'Mantener seguimiento de las comprobaciones disponibles.']]});
  groups.push({title:'03 / Datos técnicos adicionales',rows:[['Origen de métricas',report.details?'Consulta autorizada del servidor':report.mode==='full'?'Consulta detallada no disponible':'Consulta detallada no solicitada'],['Fecha de captura',localDate(report.details?.capturedAt)],['Estado informado',report.details?.overall||'Sin verificar'],['PWA',report.pwa||'No comprobada en esta sesión'],['Tipo de diagnóstico',({quick:'Disponibilidad',full:'Completo',retry:'Reintento',latency:'Medición de conexión'})[report.mode]||'Sin verificar']]});
  if(report.details)groups.push(...report.details.groups);
  const recommendations=[...(report.details?.findings||[])];
@@ -66,6 +103,10 @@ function reportSections(report){
  if(!report.details)recommendations.push('No concluir que no hay errores ni fallos de respaldo cuando la consulta detallada no está disponible.');
  recommendations.push('La prueba de disponibilidad y checksum no certifica recuperación integral. No cambiar credenciales ni restaurar producción desde este informe.');
  groups.push({title:'04 / Hallazgos y próximos pasos',rows:recommendations.map((s,i)=>['Acción '+(i+1),s])});
+ if(assessment.issues.length)groups.push({title:'Plan de actuación priorizado',rows:assessment.issues.flatMap((issue,i)=>[
+  [(i+1)+'. '+issue.priority+' | '+issue.title,'Evidencia: '+issue.evidence],
+  ['Acción recomendada',issue.action],['Área sugerida',issue.area],['Criterio de cierre',issue.verification]
+ ])});
  if(report.history?.length)groups.push({title:'05 / Actividad de esta sesión',rows:report.history.map(x=>[localDate(x.at),x.action+' | '+x.result])});
  groups.push({title:'Alcance y limitaciones',rows:[['Medición','Las duraciones por intento incluyen la red del dispositivo. Las métricas de 24 h provienen de eventos registrados, no de una prueba de carga.'],['Trazabilidad','Informe generado en el navegador con datos de las API autorizadas. No es una auditoría firmada. La actividad mostrada corresponde a esta sesión.'],['Confidencialidad','Uso interno. No incluye claves, cadenas de conexión, identificadores de clientes, contenido de respaldos ni registros privados.']]});
  return groups;
@@ -84,18 +125,35 @@ function wrapPdf(text,size,width){
  if(line||!lines.length)lines.push(line);return lines;
 }
 function makePdf(report){
- const sections=reportSections(report),pages=[];let lines=[],y=0;
+ const ordered=reportSections(report),summary=ordered.find(s=>s.title==='Resumen ejecutivo');
+ const sections=[summary,...ordered.filter(s=>s!==summary)].filter(Boolean),pages=[];let lines=[],y=0;
  function txt(x,yy,value,size=10,bold=false,color='0.10 0.16 0.22'){lines.push(color+' rg BT /'+(bold?'F2':'F1')+' '+size+' Tf 1 0 0 1 '+x+' '+yy+' Tm <'+pdfHex(value)+'> Tj ET');}
  function start(){lines=['0.03 0.25 0.29 rg 0 769 595 73 re f'];txt(40,809,'MATTSYSTEM',21,true,'1 1 1');txt(40,786,'CENTRO TÉCNICO  /  INFORME DE DIAGNÓSTICO',10,true,'1 1 1');y=744;}
- function finish(){txt(40,32,'USO INTERNO  |  '+report.id,8,false,'0.35 0.42 0.48');txt(510,32,'Pág. '+(pages.length+1),8,false,'0.35 0.42 0.48');pages.push(lines.join('\n'));}
+ function finish(){lines.push('0.85 0.89 0.90 RG 0.5 w 40 46 m 555 46 l S');txt(40,32,'USO INTERNO  |  '+String(report.id||'').slice(0,82),8,false,'0.35 0.42 0.48');pages.push(lines.join('\n'));}
  function ensure(h){if(y-h<54){finish();start();}}
- function heading(title){lines.push('0.90 0.95 0.95 rg 40 '+(y-17)+' 515 23 re f');txt(48,y-9,title,11,true,'0.03 0.35 0.39');y-=30;}
+ function heading(title){const titleLines=wrapPdf(title,11,498),height=titleLines.length*14+12;lines.push('0.90 0.95 0.95 rg 40 '+(y-height+4)+' 515 '+height+' re f');titleLines.forEach((s,i)=>txt(48,y-9-i*14,s,11,true,'0.03 0.35 0.39'));y-=height+7;}
  start();
- for(const section of sections){const first=section.rows[0]||['',''];const firstHeight=Math.max(wrapPdf(first[0],10,185).length,wrapPdf(first[1],10,310).length)*13+10;ensure(30+firstHeight);heading(section.title);for(const [label,value] of section.rows){const labelLines=wrapPdf(label,10,185),valueLines=wrapPdf(value,10,310);const height=Math.max(labelLines.length,valueLines.length)*13+10;if(y-height<54){finish();start();heading(section.title+' (continuación)');}
- labelLines.forEach((s,i)=>txt(45,y-i*13,s,10,true));valueLines.forEach((s,i)=>txt(235,y-i*13,s,10));y-=height;lines.push('0.89 0.91 0.92 RG 0.5 w 40 '+(y+11)+' m 555 '+(y+11)+' l S');}y-=8;}
+ for(const section of sections){
+  const first=section.rows[0]||['',''],firstHeight=Math.max(wrapPdf(first[0],10,185).length,wrapPdf(first[1],10,310).length)*13+10;
+  ensure(44+Math.min(firstHeight,80));heading(section.title);
+  for(const [label,value] of section.rows){
+   const left=wrapPdf(label,10,185),right=wrapPdf(value,10,310),total=Math.max(left.length,right.length);let offset=0;
+   while(offset<total){
+    let capacity=Math.floor((y-58-10)/13);
+    if(capacity<1){finish();start();heading(section.title+' (continuación)');capacity=Math.max(1,Math.floor((y-58-10)/13));}
+    const count=Math.min(total-offset,capacity);
+    left.slice(offset,offset+count).forEach((s,i)=>txt(45,y-i*13,s,10,true));
+    right.slice(offset,offset+count).forEach((s,i)=>txt(235,y-i*13,s,10));
+    y-=count*13+10;offset+=count;
+    lines.push('0.89 0.91 0.92 RG 0.5 w 40 '+(y+11)+' m 555 '+(y+11)+' l S');
+    if(offset<total){finish();start();heading(section.title+' (continuación)');}
+   }
+  }
+  y-=8;
+ }
  finish();
  const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
- const kids=[];for(const stream of pages){const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');}
+ const kids=[];for(let i=0;i<pages.length;i++){const stream=pages[i]+'\n0.35 0.42 0.48 rg BT /F1 8 Tf 1 0 0 1 485 32 Tm <'+pdfHex('Pág. '+(i+1)+' / '+pages.length)+'> Tj ET';const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');}
  objects[2]='<< /Type /Pages /Count '+pages.length+' /Kids ['+kids.join(' ')+'] >>';
  let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n';}
  const xref=pdf.length;pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
@@ -117,7 +175,7 @@ function archivedReport(row){
  if(num(m.security?.lockedAccounts)>0)findings.push('Revisar cuentas bloqueadas en Centro de control.');
  if(num(m.licenses?.expiring7d)>0)findings.push('Revisar renovaciones de licencias.');
  findings.push('Los intentos de conexión son observaciones del navegador, no mediciones firmadas. La fecha de archivo y los indicadores adicionales provienen del servidor al guardar.');
- return {id:'MS-TEC-'+row.id,generatedAt:row.captured_at,mode:row.mode,actor:{name:shortText(row.actor_name,120)||'Sin identificar',role:roles[row.actor_role]||'Integrante'},scope:'Archivo técnico del servidor · datos según autorización',origin:null,elapsedMs:null,samples:(row.observations||[]).map(s=>({...s,checkedAt:null,environment:row.environment,commit:row.commit_sha})),details:{capturedAt:row.captured_at,overall:'Evidencia registrada; no certificación',groups,findings},pwa:'No archivada',history:[]};
+ return {id:'MS-TEC-'+row.id,generatedAt:row.captured_at,mode:row.mode,actor:{name:shortText(row.actor_name,120)||'Sin identificar',role:roles[row.actor_role]||'Integrante'},scope:'Archivo técnico del servidor · datos según autorización',origin:null,elapsedMs:null,samples:(row.observations||[]).map(s=>({...s,checkedAt:null,environment:row.environment,commit:row.commit_sha})),details:{capturedAt:row.captured_at,overall:'Evidencia registrada; no certificación',groups,findings,issues:metricIssues(m)},pwa:'No archivada',history:[]};
 }
 
 
@@ -132,7 +190,7 @@ async function shareTechnicalPdf(nav,file){
  catch(e){return e?.name==='AbortError'?'cancelled':'failed';}
 }
 
-if(typeof module==='object'&&module.exports){module.exports={GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,archivedReport,newArchiveId,shareTechnicalPdf};return;}
+if(typeof module==='object'&&module.exports){module.exports={GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,archivedReport,newArchiveId,shareTechnicalPdf,technicalAssessment,metricIssues};return;}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function installStyle(){
  if(document.getElementById('ms-tech-style'))return;

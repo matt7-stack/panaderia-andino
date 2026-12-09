@@ -21,3 +21,30 @@ test('history RPC is restricted, idempotent, and no raw private tables are expos
 test('archive request id uses browser cryptography and has UUID v4 format',()=>{const {newArchiveId}=require('../technical-center');assert.match(newArchiveId({getRandomValues:array=>array.fill(0)}),/^00000000-0000-4000-8000-000000000000$/);});
 test('sharing invokes only the native chooser and distinguishes cancel and unsupported',async()=>{const {shareTechnicalPdf}=require('../technical-center'),file={name:'test.pdf'};let calls=0;assert.equal(await shareTechnicalPdf({},file),'unsupported');assert.equal(await shareTechnicalPdf({canShare:()=>true,share:async p=>{calls++;assert.deepEqual(p.files,[file]);}},file),'shared');assert.equal(calls,1);assert.equal(await shareTechnicalPdf({canShare:()=>true,share:async()=>{throw Object.assign(Error('cancel'),{name:'AbortError'});}},file),'cancelled');});
 test('daily technical notification opens only the owner technical route',()=>{const api=read('api/[...path].js'),html=read('app.bundle.html');assert(api.includes("const technical=options.admin===true&&options.technical===true"));assert(api.includes("/app.bundle.html?msNotice=1#admin-tecnico"));assert(html.includes("['admin-notificaciones','admin-tecnico'].includes(hashPage)"));});
+
+test('executive report prioritizes observed evidence and never converts unavailable data to zero',()=>{
+ const {technicalAssessment}=require('../technical-center');
+ const samples=[{...interpret(200,{ok:true,checks:{database:true,signedContext:true,applicationRole:true,schema:true}}),elapsedMs:180}];
+ const details=safeHealth({overall:'warning',metrics:{checks:{application:{errors24h:4,slowApi24h:3,p95ApiMs:5000},backups:{total:3,valid:2,cronFailures30h:1},security:{lockedAccounts:2}}}});
+ const a=technicalAssessment({samples,details,mode:'full'});
+ assert.equal(a.status,'Atención crítica');assert.equal(a.confirmed,4);assert.equal(a.successful,1);
+ assert.equal(a.issues[0].priority,'Crítica');assert(a.issues.some(i=>i.evidence.includes('4 errores')));
+ assert(a.issues.every(i=>i.verification&&i.area));assert(!JSON.stringify(a).includes('undefined'));
+ const partial=technicalAssessment({samples:[{state:'unavailable',httpStatus:0,checks:{database:null}}],mode:'full'});
+ assert.equal(partial.unknown,4);assert.equal(partial.failed,0);assert(partial.issues.some(i=>i.title.includes('no disponibles')));
+ const quick=technicalAssessment({samples,mode:'quick'});assert.equal(quick.status,'Disponibilidad confirmada');assert.equal(quick.counts.Revisión,1);
+});
+test('archived and live reports include executive summary and evidence-based action plan',()=>{
+ const {archivedReport,reportSections}=require('../technical-center');
+ const row={id:'qa',actor_kind:'member',actor_role:'technical',actor_name:'QA',captured_at:'2026-12-09T04:00:00Z',observations:[],metrics:{backups:{total:5,valid:4},application:{errors24h:1}}};
+ const sections=reportSections(archivedReport(row));
+ assert(sections.some(s=>s.title==='Resumen ejecutivo'));assert(sections.some(s=>s.title==='Plan de actuación priorizado'&&s.rows.some(r=>r[0]==='Criterio de cierre')));
+ assert(sections[0].rows.some(r=>r[0]==='Responsable'));
+});
+test('long technical report rows paginate instead of overflowing and include total page counts',()=>{
+ const report={id:'MS-TEC-LONG',scope:'QA',samples:[],details:{groups:[{title:'Detalle extendido',rows:[['Evidencia','Texto de prueba '.repeat(1200)]]}],findings:[]}};
+ const pdf=Buffer.from(makePdf(report)).toString('ascii');
+ const pages=Number(pdf.match(/\/Type \/Pages \/Count (\d+)/)[1]);assert(pages>3);
+ assert(pdf.includes(Buffer.from('P\xe1g. 1 / '+pages,'latin1').toString('hex')));
+ for(const m of pdf.matchAll(/1 0 0 1 \d+(?:\.\d+)? (-?\d+(?:\.\d+)?) Tm/g))assert(Number(m[1])>=32);
+});
