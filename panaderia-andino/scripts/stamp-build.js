@@ -74,10 +74,12 @@ function scriptCsp(source,filename){
  console.log('MATTSYSTEM browser CSP: '+filename+'; '+inline.length+' inline scripts verified; event attributes blocked');
  return output;
 }
-const hardenedHtml=scriptCsp(html.replace(markerPattern,build),sources[0]);
+const {versionPwaAssets}=require('../lib/pwa-assets');
+const versioned=versionPwaAssets(root,html.replace(markerPattern,build),sw);
+const hardenedHtml=scriptCsp(versioned.html,sources[0]);
 const indexPath=path.join(root,'index.html');
 const hardenedIndex=scriptCsp(fs.readFileSync(indexPath,'utf8'),'index.html');
 fs.writeFileSync(path.join(root,sources[0]),hardenedHtml);
 fs.writeFileSync(indexPath,hardenedIndex);
-fs.writeFileSync(path.join(root,sources[1]),sw.replace(markerPattern,build).replace(/mattsystem-pwa-v71(?:-[a-f0-9]{12})?/g,'mattsystem-pwa-v71-'+revision));
-console.log('MATTSYSTEM deployment build: '+build);
+fs.writeFileSync(path.join(root,sources[1]),versioned.worker.replace(markerPattern,build).replace(/mattsystem-pwa-v71(?:-[a-f0-9]{12})?/g,'mattsystem-pwa-v71-'+revision));
+console.log('MATTSYSTEM deployment build: '+build+'; '+versioned.assetCount+' fingerprinted scripts');

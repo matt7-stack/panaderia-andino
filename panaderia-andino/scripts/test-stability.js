@@ -33,3 +33,57 @@ test('health query grouping preserves the ordering of every result and leaves pr
  for(const [i,key] of keys.entries())assert.equal(result[key][0].id,i+1,key);
  assert.equal(providerCalls,1);assert.equal(result.vercelDeployment.status,'operational');
 });
+
+
+test('PWA fingerprints the actual script bytes, matches the HTML URLs, and preserves backup recovery',()=>{
+ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+ const {versionPwaAssets}=require('../lib/pwa-assets'),root=path.resolve(__dirname,'..');
+ const html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),sw=fs.readFileSync(path.join(root,'sw.js'),'utf8');
+ const result=versionPwaAssets(root,html,sw);
+ assert.ok(result.assetCount>=10);
+ const scripts=[...result.html.matchAll(/<script\b[^>]*\bsrc="(\/[^"]+)"[^>]*>/gi)].map(m=>m[1]);
+ assert.equal(scripts.length,result.assetCount);
+ for(const script of scripts){
+  const url=new URL(script,'https://example.invalid');
+  assert.equal(url.searchParams.get('msasset'),crypto.createHash('sha256').update(fs.readFileSync(path.join(root,url.pathname.slice(1)))).digest('hex'));
+  assert.ok(result.worker.includes("'"+script+"'"),script);
+ }
+ assert.ok(result.worker.includes("'/backup-crypto.js'"));
+ assert.match(result.html,/\/admin-nav\.js\?v=20261207-cc&msasset=[a-f0-9]{64}/);
+});
+
+test('fingerprinted PWA scripts are cache-first, API and historical URLs are never cached, and mismatches fail closed',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
+ const root=path.resolve(__dirname,'..'),{versionPwaAssets}=require('../lib/pwa-assets');
+ const result=versionPwaAssets(root,fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),fs.readFileSync(path.join(root,'sw.js'),'utf8'));
+ const asset=result.html.match(/<script\b[^>]*\bsrc="(\/[^"]+)"[^>]*>/i)[1];
+ const origin='https://example.invalid',url=new URL(asset,origin),bytes=fs.readFileSync(path.join(root,url.pathname.slice(1)));
+ const listeners=new Map(),entries=new Map();let network=0,networkBody=bytes,puts=0;
+ const key=r=>typeof r==='string'?new URL(r,origin).href:r.url;
+ const cache={match:async r=>entries.get(key(r))?.clone(),put:async(r,response)=>{puts++;entries.set(key(r),response.clone());}};
+ const context=vm.createContext({URL,Uint8Array,Response,crypto:crypto.webcrypto,caches:{open:async()=>cache,match:cache.match},self:{location:{origin},addEventListener:(type,fn)=>listeners.set(type,fn)},fetch:async()=>{network++;return new Response(networkBody);}});
+ vm.runInContext(result.worker,context);
+ function request(target,method='GET'){let response;listeners.get('fetch')({request:{url:new URL(target,origin).href,method,mode:'cors'},respondWith:p=>{response=p;}});return response;}
+ assert.ok((await request(asset)).ok);assert.equal(network,1);assert.equal(puts,1);
+ assert.ok((await request(asset)).ok);assert.equal(network,1);
+ assert.equal(request('/api/data'),undefined);assert.equal(request('/api/data','POST'),undefined);
+ assert.equal(request(url.pathname+'?msasset='+'0'.repeat(64)),undefined);
+ entries.clear();networkBody='different script';
+ assert.equal((await request(asset)).type,'error');assert.equal(puts,1);
+});
+
+test('general data access combines tenant and module checks but still denies unavailable businesses',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const source=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
+ const start=source.indexOf('      const allowedQuery=sql',source.indexOf("    if (path === '/api/data') {"));
+ const end=source.indexOf('      const moduleEnabled=key=>',start);
+ assert.ok(start>=0&&end>start);
+ let batches=0,active=true;
+ const sql=(strings,...values)=>({text:strings.join('?'),values,then(resolve){return Promise.resolve(active?[{id:'b'}]:[]).then(resolve);}});
+ sql.transaction=async queries=>{batches++;assert.equal(queries.length,2);assert.match(queries[0].text,/active=TRUE/);assert.match(queries[1].text,/app_business_config/);return [active?[{id:'b'}]:[],[{configured_modules:['dashboard','products'],licensed_modules:['products']}]];};
+ const user={is_platform_admin:false},context=vm.createContext({sql,user,businessId:'b',process:{env:{}},res:{},send:(_res,status)=>status});
+ const run=()=>vm.runInContext('(async()=>{'+source.slice(start,end)+'return enabledBusinessModules;})()',context);
+ assert.deepEqual(Array.from(await run()),['products','dashboard']);assert.equal(batches,1);
+ active=false;assert.equal(await run(),404);assert.equal(batches,2);
+ active=true;user.is_platform_admin=true;assert.equal(await run(),null);assert.equal(batches,2);
+});

@@ -2,12 +2,39 @@ const MATTSYSTEM_BUILD = '2026.12.06-r8';
 const CACHE_NAME = 'mattsystem-pwa-v71';
 const APP_SHELL = ['/app.bundle.html', '/employee-access.js', '/erp-modules.js', '/admin-nav.js', '/admin-operations.js?v=1', '/admin-contracts.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js?v=67', '/matt-ai-admin.js?v=69', '/operations-tools.js?v=2', '/security-overview.js', '/technical-center.js?v=1', '/backup-crypto.js', '/backup-recovery.html', '/backup-recovery.js', '/manifest.webmanifest', '/icons/icon.svg?v=4', '/icons/brand-security.svg?v=1', '/icons/brand-ai.svg?v=1', '/icons/brand-cloud.svg?v=1', '/icons/brand-analytics.svg?v=1', '/icons/brand-support.svg?v=1', '/icons/brand-license.svg?v=1', '/icons/brand-backup.svg?v=1'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
+const VERSIONED_SHELL = new Set(APP_SHELL.filter(path=>new URL(path,self.location.origin).searchParams.has('msasset')));
+
+async function assetMatches(response,asset){
+  if(!response?.ok)return false;
+  const expected=new URL(asset,self.location.origin).searchParams.get('msasset');
+  if(!/^[a-f0-9]{64}$/.test(expected||''))return false;
+  const bytes=await response.clone().arrayBuffer();
+  const digest=await crypto.subtle.digest('SHA-256',bytes);
+  return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('')===expected;
+}
+
+async function installShell(){
+  const cache=await caches.open(CACHE_NAME);
+  try{
+    await cache.addAll(APP_SHELL);
+    if(VERSIONED_SHELL.size){
+      // Reject partial or mixed deployments; the previous worker remains active.
+      const shell=await cache.match('/app.bundle.html');
+      if(!shell||!(await shell.text()).includes('name="mattsystem-build" content="'+MATTSYSTEM_BUILD+'"'))throw Error('PWA shell build mismatch');
+      for(const asset of VERSIONED_SHELL){
+        if(!await assetMatches(await cache.match(asset),asset))throw Error('PWA asset integrity mismatch: '+asset);
+      }
+    }
+  }catch(error){
+    await caches.delete(CACHE_NAME).catch(()=>{});
+    throw error;
+  }
+}
+
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
+    installShell().then(() => self.skipWaiting())
   );
 });
 
@@ -33,24 +60,38 @@ self.addEventListener('fetch', (event) => {
   if(url.pathname==='/comercial.html'||url.pathname==='/commercial-portal.js'||url.pathname==='/demo.html'||url.pathname==='/equipo.html'||url.pathname==='/diagnostico.html')return;
 
   if (request.mode === 'navigate' && url.pathname==='/backup-recovery.html') {
-    event.respondWith(fetch(request,{cache:'no-store'}).catch(async()=>(await caches.match('/backup-recovery.html'))||Response.error()));
+    event.respondWith(fetch(request,{cache:'no-store'}).catch(async()=>(await caches.match('/backup-recovery.html',{cacheName:CACHE_NAME}))||Response.error()));
     return;
   }
 
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request,{cache:'no-store'})
-        .then((response) => {
-          if (response.ok && url.pathname === '/app.bundle.html') {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('/app.bundle.html', copy));
-          }
-          return response;
-        })
-        .catch(async () => (await caches.match('/app.bundle.html')) || Response.error())
+        // Keep the installed HTML together with the assets verified at install.
+        // A live navigation always checks the server for the newest release.
+        .catch(async () => (await caches.match('/app.bundle.html',{cacheName:CACHE_NAME})) || Response.error())
     );
     return;
   }
+
+  const asset=url.pathname+url.search;
+  if(VERSIONED_SHELL.has(asset)){
+    event.respondWith((async()=>{
+      const cache=await caches.open(CACHE_NAME).catch(()=>null);
+      const cached=cache?await cache.match(request).catch(()=>null):null;
+      if(cached)return cached;
+      try{
+        const response=await fetch(request,{cache:'no-store'});
+        if(!response.ok)return response;
+        if(!await assetMatches(response,asset))return Response.error();
+        if(cache)await cache.put(request,response.clone()).catch(()=>{});
+        return response;
+      }catch(_){return Response.error();}
+    })());
+    return;
+  }
+  // Historical package URLs remain network-backed, not cached as current assets.
+  if(url.searchParams.has('msasset'))return;
 
   if (APP_SHELL_PATHS.has(url.pathname)) {
     event.respondWith(
@@ -60,8 +101,8 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(()=>{});
           return response;
         }
-        return caches.match(request).then(cached=>cached||response);
-      }).catch(()=>caches.match(request).then(cached=>cached||Response.error()))
+        return caches.match(request,{cacheName:CACHE_NAME}).then(cached=>cached||response);
+      }).catch(()=>caches.match(request,{cacheName:CACHE_NAME}).then(cached=>cached||Response.error()))
     );
   }
 });
