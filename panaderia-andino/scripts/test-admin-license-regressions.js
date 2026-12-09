@@ -35,7 +35,7 @@ function load(options = {}) {
   const activation = {
     target_id:LICENSE_ID,has_configuration:options.hasConfiguration !== false,
     other_active:options.otherActive === true,expired:options.expired === true,
-    license,payment_recorded:options.paymentRecorded ? 1 : 0
+    license,payment_recorded:options.paymentRecorded ? 1 : 0,renewal_replayed:options.renewalReplayed===true,renewal_cycle_valid:options.renewalCycleValid!==false
   };
   if (!activation.has_configuration || activation.other_active || options.blockExpired) activation.license = null;
   function execute(query) {
@@ -368,4 +368,22 @@ test('explicit commercial billing cycle rejects incompatible renewal before writ
     const good=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:correctTerm,amount:0});
     assert.equal(good.statusCode,200);
   }
+});
+
+test('renewals preserve the remaining term and guard request replay in the locked transaction',async()=>{
+ const key='12345678-1234-4123-8123-123456789abc';
+ const input={id:LICENSE_ID,action:'renew',durationType:'monthly',amount:1000,renewalRequestId:key};
+ const app=load(),response=await app.request('/api/admin/licenses','PATCH',input);
+ assert.equal(response.statusCode,200);
+ const q=app.queries.find(q=>q.text.includes('SELECT target.id AS target_id'));
+ assert.match(q.text,/GREATEST\(CURRENT_DATE,l\.expires_at\)/);
+ assert.match(q.text,/t\.renewal_base \+/);
+ assert.match(q.text,/AND NOT t\.renewal_replayed AND t\.renewal_cycle_valid/);
+ assert.ok(q.values.includes(key));
+ const replay=await load({renewalReplayed:true}).request('/api/admin/licenses','PATCH',input);
+ assert.equal(replay.statusCode,409);assert.equal(replay.body.code,'RENEWAL_ALREADY_RECORDED');
+ const changed=await load({renewalCycleValid:false}).request('/api/admin/licenses','PATCH',input);
+ assert.equal(changed.statusCode,409);assert.equal(changed.body.code,'RENEWAL_CYCLE_CHANGED');
+ const invalid=load();assert.equal((await invalid.request('/api/admin/licenses','PATCH',{...input,renewalRequestId:'bad'})).statusCode,400);
+ assert.equal(invalid.queries.some(q=>q.text.includes('UPDATE app_licenses')),false);
 });
