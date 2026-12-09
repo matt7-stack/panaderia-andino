@@ -617,6 +617,20 @@ module.exports = async function handler(req, res) {
 
     // Team identities use a distinct opaque cookie; they never receive pa_session
     // and never become app_users or platform administrators.
+    if(path==='/api/admin/technical-history'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const input=requestMethod==='GET'?{}:body(req),command=requestMethod==='GET'?'list':'save';
+      const observation=require('../lib/technical-history').observation;
+      let payload=command==='save'?observation(input):{};
+      if(!payload)return send(res,400,{error:'Diagnóstico inválido.'});
+      if(command==='save')payload={...payload,environment:['production','preview','development','local'].includes(process.env.VERCEL_ENV)?process.env.VERCEL_ENV:'unknown',commitSha:/^[a-f0-9]{7,64}$/.test(process.env.VERCEL_GIT_COMMIT_SHA||'')?process.env.VERCEL_GIT_COMMIT_SHA:null};
+      const rows=await db()`SELECT public.app_technical_history(NULL,${command},${JSON.stringify(payload)}::jsonb) AS result`;
+      const result=rows[0]?.result;
+      if(!result||result.error)return send(res,result?.error==='rate_limited'?429:result?.error==='forbidden'?403:400,{error:'No se pudo registrar o consultar el historial técnico.',code:result?.error});
+      return send(res,200,result);
+    }
+
     if(path==='/api/platform-team/owner'||path==='/api/platform-team/member'){
       if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
       if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
@@ -677,7 +691,7 @@ module.exports = async function handler(req, res) {
         if(invitation&&value&&!value.error){value.invitationPath='/equipo.html#invite='+invitation;}
         return response(value);
       }
-      if(!['list','read','submit','execute','login','activate','logout','work_list','work_update'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+      if(!['list','read','submit','execute','login','activate','logout','work_list','work_update','technical_history','technical_save'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
       // Only a signed, non-admin bootstrap context can call member RPCs.
       setRequestContext({bootstrapMode:true,isPlatformAdmin:false,userId:'',businessId:'',loginEmail:''});
       const setSession=token=>({'Set-Cookie':'ms_team_session='+token+'; Path=/api/platform-team; HttpOnly; Secure; SameSite=Strict; Max-Age=43200'});
@@ -704,6 +718,13 @@ module.exports = async function handler(req, res) {
       }
       const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ms_team_session='))?.slice('ms_team_session='.length);
       if(!tokenValid(token))return send(res,401,{error:'Iniciá sesión en el equipo.'},clearSession);
+      if(cmd==='technical_history'||cmd==='technical_save'){
+        const command=cmd==='technical_history'?'list':'save';let payload=command==='save'?require('../lib/technical-history').observation(input):{};
+        if(!payload)return send(res,400,{error:'Diagnóstico inválido.'});
+        if(command==='save')payload={...payload,environment:['production','preview','development','local'].includes(process.env.VERCEL_ENV)?process.env.VERCEL_ENV:'unknown',commitSha:/^[a-f0-9]{7,64}$/.test(process.env.VERCEL_GIT_COMMIT_SHA||'')?process.env.VERCEL_GIT_COMMIT_SHA:null};
+        const rows=await db()`SELECT public.app_technical_history(${digest(token)},${command},${JSON.stringify(payload)}::jsonb) AS result`;
+        return response(rows[0]?.result);
+      }
       if(cmd==='execute'&&(!['business.create','business.rename','user.set_active','license.reference','price.monthly','commercial.stage','commercial.estimate','support.status','technical.draft_title','contract.title','addon.description'].includes(input.action)||typeof input.target!=='string'||input.target.length>80||typeof input.value!=='string'||input.value.length>(input.action==='business.create'?1500:500)||typeof input.expected!=='string'||input.expected.length>500))return send(res,400,{error:'Datos de operación inválidos.'});
       if(cmd==='execute'&&input.action==='business.create'){
         let form;try{form=JSON.parse(input.value);}catch(_){return send(res,400,{error:'Datos de negocio inválidos.'});}
@@ -933,23 +954,25 @@ module.exports = async function handler(req, res) {
           }
         }
       }
-      const [healthBackups,healthEvents,healthLicenses]=await Promise.all([
+      const [healthBackups,healthEvents,healthLicenses,healthSecurity]=await Promise.all([
         sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h FROM app_health_events`,
-        sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`
+        sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`,
+        sql`SELECT COUNT(*) FILTER(WHERE locked_until>NOW())::int AS locked_accounts FROM app_login_attempts`
       ]);
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
       const healthMetrics={
         checks:{
           backups:{total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,createdToday:created.length,failedToday:failed.length,providerSnapshots:'not_verified'},
           application:{errors24h:Number(eventHealth.errors_24h||0),slowApi24h:Number(eventHealth.slow_api_24h||0)},
-          licenses:{expiring7d:Number(licenseHealth.expiring_7d||0)}
+          licenses:{expiring7d:Number(licenseHealth.expiring_7d||0)},
+          security:{lockedAccounts:Number(healthSecurity[0]?.locked_accounts||0)}
         },
         source:'daily_backup_cron'
       };
       const invalidBackups=healthMetrics.checks.backups.total>0&&healthMetrics.checks.backups.valid<healthMetrics.checks.backups.total;
       const healthCritical=failed.length>0||invalidBackups;
-      const healthWarning=healthMetrics.checks.application.errors24h>0||healthMetrics.checks.licenses.expiring7d>0||healthMetrics.checks.backups.total===0;
+      const healthWarning=healthMetrics.checks.application.errors24h>0||healthMetrics.checks.licenses.expiring7d>0||healthMetrics.checks.backups.total===0||healthMetrics.checks.application.slowApi24h>0||healthMetrics.checks.security.lockedAccounts>0;
       const healthStatus=healthCritical?'critical':healthWarning?'warning':'healthy';
       await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${healthStatus},${JSON.stringify(healthMetrics)}::jsonb)`;
       const healthAlerts=[];
@@ -959,6 +982,8 @@ module.exports = async function handler(req, res) {
       if(healthMetrics.checks.backups.total===0)healthAlerts.push({title:'No hay respaldos internos registrados',message:'El diagnóstico diario no encontró respaldos internos de negocios para verificar.'});
       if(healthMetrics.checks.application.errors24h>0)healthAlerts.push({title:'Errores de MATTSYSTEM detectados',message:'Se registraron '+healthMetrics.checks.application.errors24h+' errores de JavaScript o API en las últimas 24 horas.'});
       if(healthMetrics.checks.licenses.expiring7d>0)healthAlerts.push({title:'Licencias próximas a vencer',message:healthMetrics.checks.licenses.expiring7d+' licencia(s) vencen dentro de los próximos 7 días.'});
+      if(healthMetrics.checks.application.slowApi24h>0)healthAlerts.push({title:'Rendimiento de MATTSYSTEM: revisar',message:healthMetrics.checks.application.slowApi24h+' solicitud(es) de 5 segundos o más en las últimas 24 horas. Revisá el Centro técnico.'});
+      if(healthMetrics.checks.security.lockedAccounts>0)healthAlerts.push({title:'Seguridad de MATTSYSTEM: revisar',message:healthMetrics.checks.security.lockedAccounts+' cuenta(s) tienen bloqueos activos. Revisá Centro de control.'});
       for(const alert of healthAlerts){
         const createdAlerts=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
           SELECT NULL,u.id,'system_activity',${alert.title},${alert.message} FROM app_users u
@@ -2263,7 +2288,7 @@ module.exports = async function handler(req, res) {
       };
       const alerts=[];
       if(checks.backups.status==='unknown')alerts.push({level:'warning',title:'No hay respaldos internos registrados',detail:'Todavía no existe un respaldo de negocio que se pueda verificar.'});
-      else if(checks.backups.status==='critical')alerts.push({level:'critical',title:'Hay respaldos con checksum inválido',detail:'Revisá la integridad de los respaldos antes de restaurar.'});
+      else if(Number(backup.valid)<Number(backup.total))alerts.push({level:'critical',title:'Hay respaldos con checksum inválido',detail:'Revisá la integridad de los respaldos antes de restaurar.'});
       if(backupAgeHours!==null&&backupAgeHours>30)alerts.push({level:'warning',title:'Respaldo interno desactualizado',detail:'El último respaldo interno tiene '+backupAgeHours+' horas.'});
       if(Number(ev.errors_24h||0)>0)alerts.push({level:'warning',title:'Errores de aplicación detectados',detail:Number(ev.errors_24h)+' errores registrados en las últimas 24 horas.'});
       if(Number(ev.slow_api_24h||0)>0)alerts.push({level:'warning',title:'Solicitudes lentas detectadas',detail:Number(ev.slow_api_24h)===1?'Una solicitud superó los 5 segundos en las últimas 24 horas.':Number(ev.slow_api_24h)+' solicitudes superaron los 5 segundos en las últimas 24 horas.'});

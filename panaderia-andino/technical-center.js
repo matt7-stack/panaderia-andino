@@ -102,7 +102,25 @@ function makePdf(report){
  return new TextEncoder().encode(pdf);
 }
 
-if(typeof module==='object'&&module.exports){module.exports={GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf};return;}
+
+function archivedReport(row){
+ const roles={administrator:row.actor_kind==='owner'?'Administrador principal':'Administrador secundario',commercial:'Ventas',support:'Soporte',technical:'Técnico'};
+ const m=row.metrics||{},groups=[{title:'Evidencia del servidor al guardar',rows:[metric('Conexión de base al guardar',m.database?.available),metric('Contexto firmado al guardar',m.database?.signedContext),metric('Eventos registrados (24 h)',num(m.application?.events24h)),metric('Errores registrados (24 h)',num(m.application?.errors24h)),metric('Solicitudes lentas (24 h)',num(m.application?.slowApi24h)),metric('Latencia p95 registrada',num(m.application?.p95ApiMs),' ms')]}];
+ if(m.backups)groups.push({title:'Respaldos',rows:[metric('Copias internas',num(m.backups.total)),metric('Copias válidas',num(m.backups.valid)),metric('Última copia',localDate(m.backups.latestAt)),metric('Fallos del cron (30 h)',num(m.backups.cronFailures30h))]});
+ if(m.security)groups.push({title:'Seguridad',rows:[metric('Cuentas bloqueadas',num(m.security.lockedAccounts)),metric('Cuentas con fallos (24 h)',num(m.security.accountsWithFailures))]});
+ if(m.licenses)groups.push({title:'Licencias',rows:[metric('Vencen en 7 días',num(m.licenses.expiring7d))]});
+ const findings=[];
+ if(num(m.application?.errors24h)>0)findings.push('Revisar errores de aplicación en Actividad y alertas.');
+ if(num(m.application?.slowApi24h)>0)findings.push('Revisar latencia y solicitudes lentas.');
+ if(num(m.backups?.total)!==null&&num(m.backups?.valid)!==null&&num(m.backups.valid)<num(m.backups.total))findings.push('Existen copias inválidas. No restaurarlas.');
+ if(num(m.backups?.cronFailures30h)>0)findings.push('Revisar el historial de respaldos programados.');
+ if(num(m.security?.lockedAccounts)>0)findings.push('Revisar cuentas bloqueadas en Centro de control.');
+ if(num(m.licenses?.expiring7d)>0)findings.push('Revisar renovaciones de licencias.');
+ findings.push('Los intentos de conexión son observaciones del navegador, no mediciones firmadas. La fecha de archivo y los indicadores adicionales provienen del servidor al guardar.');
+ return {id:'MS-TEC-'+row.id,generatedAt:row.captured_at,mode:row.mode,actor:{name:shortText(row.actor_name,120)||'Sin identificar',role:roles[row.actor_role]||'Integrante'},scope:'Archivo técnico del servidor · datos según autorización',origin:'https://mattsystem.vercel.app',elapsedMs:null,samples:(row.observations||[]).map(s=>({...s,checkedAt:null,environment:row.environment,commit:row.commit_sha})),details:{capturedAt:row.captured_at,overall:'Evidencia registrada; no certificación',groups,findings},pwa:'No archivada',history:[]};
+}
+
+if(typeof module==='object'&&module.exports){module.exports={GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,archivedReport};return;}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function installStyle(){
  if(document.getElementById('ms-tech-style'))return;
@@ -140,7 +158,7 @@ function installStyle(){
  @media(max-width:350px){.ms-tech-checks{grid-template-columns:minmax(0,1fr)}}
  `;document.head.append(s);
 }
-function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDetails=null,submitRequest=null}={}){
+function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDetails=null,submitRequest=null,historyApi=null,canSave=false}={}){
  installStyle();const panel=el('div',undefined,'ms-tech');
  const hero=el('div',undefined,'ms-tech-hero');hero.append(el('h2','Diagnóstico y recuperación'),el('p','Comprobá el estado real del servicio, identificá fallos y seguí un procedimiento seguro de resolución.'));panel.append(hero);
  const box=el('section',undefined,'ms-tech-box'),grid=el('div',undefined,'ms-tech-checks'),actions=el('div',undefined,'ms-tech-actions'),cells={};
@@ -148,7 +166,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  for(const [key,label] of Object.entries(CHECKS)){const card=el('div',undefined,'ms-tech-check'),value=el('strong','Sin verificar');card.append(el('small',label),value);cells[key]=value;grid.append(card);}
  const status=el('p','Sin comprobación reciente. Ejecutá el diagnóstico para obtener el estado actual.','ms-tech-status');status.setAttribute('role','status');
  const meta=el('p','Última comprobación: —','ms-tech-note');
- let busy=false,report=null,pwa='No comprobada en esta sesión';const history=[];
+ let busy=false,report=null,pwa='No comprobada en esta sesión',archiveRequestId=null;const history=[];
  const identity=()=>owner?{name:shortText(root.PanaderiaAuth?.user?.name,100)||'Nombre no disponible',role:'Administrador principal'}:actor?{name:shortText(actor.name,100)||'Nombre no disponible',role:shortText(actor.role,80)||'Integrante'}:{name:'Sin sesión identificada',role:'Diagnóstico público'};
  const remember=(action,result)=>{history.push({at:new Date().toISOString(),action,result});if(history.length>20)history.shift();};
  const alive=()=>panel.isConnected&&(!owner||root.PanaderiaAuth?.user?.isPlatformAdmin===true&&!document.body.classList.contains('admin-support-mode'));
@@ -173,6 +191,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    if(!alive())return;
    const result=samples.at(-1),elapsedMs=Math.round(performance.now()-start),generatedAt=new Date().toISOString();
    remember(mode==='retry'?'Reintentar conexión':mode==='latency'?'Medir latencia':mode==='full'?'Diagnóstico completo':'Diagnóstico de disponibilidad',stateLabels[result.state]+' · '+samples.length+' intento(s)'+(mode==='full'&&!details?' · métricas adicionales sin verificar':''));
+   archiveRequestId=root.crypto.randomUUID();
    report={id:'MS-TEC-'+generatedAt.replace(/[^0-9]/g,'').slice(0,17)+'-'+Array.from(root.crypto.getRandomValues(new Uint8Array(3)),v=>v.toString(16).padStart(2,'0')).join('').toUpperCase(),generatedAt,mode,actor:identity(),scope:owner?'Administrador principal · métricas globales':publicOnly?'Público · disponibilidad': 'Integrante · solo módulos autorizados',origin:location.origin,elapsedMs,samples,details,pwa,history:history.slice()};
    for(const [key,value] of Object.entries(result.checks)){const cell=cells[key];cell.textContent=checkText(value);cell.dataset.state=value===true?'ok':value===false?'error':'unknown';}
    status.textContent=(result.state==='ready'?'Conexión y controles disponibles.':result.state==='not_ready'?'Servicio no disponible o controles pendientes.':'Sin respuesta verificable.')+' HTTP '+(result.httpStatus||'sin respuesta')+(mode==='full'&&!details&&!publicOnly?' · diagnóstico adicional no disponible.':'');
@@ -191,6 +210,26 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  if(typeof submitRequest==='function'&&!publicOnly){
   const ticket=el('section',undefined,'ms-tech-box'),input=el('textarea');ticket.append(el('h2','Solicitar intervención técnica'),el('p','Describí el problema sin contraseñas, claves ni datos de clientes. La solicitud queda pendiente de aprobación.'));input.className='ms-tech-search';input.rows=3;input.maxLength=1000;input.placeholder='Síntomas y apartado afectado';input.setAttribute('aria-label','Descripción de la incidencia');ticket.append(input);const buttons=el('div',undefined,'ms-tech-actions');
   const send=button(buttons,'Enviar solicitud al administrador',async()=>{if(busy||!alive())return;const message=input.value.trim();if(!message){status.textContent='Escribí una descripción de la incidencia.';return;}if(!confirm('¿Enviar la solicitud de intervención al administrador principal?'))return;busy=true;send.disabled=true;for(const b of runButtons)b.disabled=true;try{const result=await submitRequest(message);if(!alive())return;if(result?.request?.status!=='pending')throw Error('No confirmada');remember('Solicitar intervención','Solicitud pendiente de aprobación');input.value='';status.textContent='Solicitud registrada y pendiente de aprobación.';if(report)report={...report,history:history.slice()};showHistory();}catch(_){if(alive())status.textContent='No se pudo confirmar la solicitud. Revisá el historial antes de repetirla.';}finally{busy=false;send.disabled=false;for(const b of runButtons)b.disabled=false;}});ticket.append(buttons);panel.append(ticket);
+ }
+ if(!publicOnly){
+  const monitoring=el('section',undefined,'ms-tech-box');monitoring.append(el('h2','Monitoreo y alertas'),el('p','Sin contratar servicios de pago: usá un monitor externo de la web y las alertas internas diarias existentes.'));
+  const cards=el('div',undefined,'ms-tech-checks');
+  for(const [label,value] of [['Correo externo','Activación del proveedor pendiente de verificar'],['Monitoreo recomendado','Web estática cada 5 minutos'],['Base de datos','Diagnóstico manual y comprobación diaria existente'],['Avisos internos','Respaldos, errores, rendimiento, bloqueos y vencimientos']]){const c=el('div',undefined,'ms-tech-check');c.append(el('small',label),el('strong',value));cards.append(c);}
+  const buttons=el('div',undefined,'ms-tech-actions');link(buttons,'Configurar monitor gratuito','https://uptimerobot.com/quick-monitor-setup/');link(buttons,'Ver demostración sin datos reales','/demo.html');
+  const url=el('input',undefined,'ms-tech-search');url.value='https://mattsystem.vercel.app/diagnostico.html';url.readOnly=true;url.setAttribute('aria-label','URL del monitor web estático');
+  button(buttons,'Copiar URL de monitoreo',async()=>{try{await navigator.clipboard.writeText(url.value);status.textContent='URL copiada.';}catch(_){url.focus();url.select();status.textContent='Copiá la dirección seleccionada.';}});
+  monitoring.append(cards,el('p','Dirección HTTP recomendada (la consulta externa no ejecuta JavaScript ni abre la base):','ms-tech-note'),url,buttons,el('p','Confirmá tu correo en el proveedor para activar los avisos de caída y restablecimiento. No ingreses tarjetas ni contrates un plan. No monitorees /api/health/ready cada cinco minutos sin revisar la cuota de Neon: podría impedir su reposo. El estado del monitor externo no se consulta desde esta pantalla.','ms-tech-note'));
+  panel.append(monitoring);
+  const archiveApi=owner?async(command,payload={})=>root.PanaderiaAuth.api('/api/admin/technical-history',command==='list'?{}:{method:'POST',body:JSON.stringify(payload)}):historyApi;
+  if(typeof archiveApi==='function'){
+   const archive=el('section',undefined,'ms-tech-box'),archiveStatus=el('p','Consultá los informes guardados.','ms-tech-note'),archiveList=el('div',undefined,'ms-tech-cases'),controls=el('div',undefined,'ms-tech-actions');
+   archiveStatus.setAttribute('role','status');archive.append(el('h2','Historial técnico permanente'),el('p','Conserva observaciones de conexión y métricas obtenidas por el servidor al guardar. El PDF archivado se reconstruye con esa evidencia; no es una copia exacta del informe temporal. El historial no se borra al cerrar sesión.'),archiveStatus);
+   let archiveBusy=false;
+   async function refreshArchive(){if(!alive()||archiveBusy)return;archiveBusy=true;refresh.disabled=true;if(save)save.disabled=true;archiveStatus.textContent='Consultando historial…';try{const result=await archiveApi('list');if(!alive())return;if(!Array.isArray(result?.items))throw Error('No disponible');archiveList.replaceChildren();for(const item of result.items){const r=archivedReport(item),card=el('div',undefined,'ms-tech-check');card.append(el('strong',r.actor.name+' · '+r.actor.role),el('small',localDate(item.captured_at)+' · '+item.mode+' · '+String(item.environment)));button(card,'Descargar PDF archivado',()=>{if(!alive())return;const blob=new Blob([makePdf(r)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=el('a');a.href=href;a.download='MATTSYSTEM-'+r.id+'.pdf';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);});archiveList.append(card);}archiveStatus.textContent=result.items.length+' informe(s) guardados · últimos 100.';}catch(_){if(alive())archiveStatus.textContent='No se pudo consultar el historial. No se confirma que esté vacío.';}finally{archiveBusy=false;refresh.disabled=false;if(save)save.disabled=false;}}
+   const refresh=button(controls,'Consultar historial',refreshArchive);
+   const save=owner||canSave?button(controls,'Guardar diagnóstico en historial',async()=>{if(!alive()||busy||archiveBusy)return;if(!report||!archiveRequestId){archiveStatus.textContent='Ejecutá un diagnóstico antes de guardarlo.';return;}archiveBusy=true;refresh.disabled=save.disabled=true;try{const result=await archiveApi('save',{requestId:archiveRequestId,mode:report.mode,samples:report.samples.map(({httpStatus,elapsedMs,state,checks})=>({httpStatus,elapsedMs,state,checks}))});if(!alive())return;if(result?.ok!==true)throw Error('No confirmado');archiveStatus.textContent=result.duplicate?'Este diagnóstico ya estaba guardado.':'Diagnóstico archivado correctamente por el servidor.';}catch(_){if(alive())archiveStatus.textContent='No se confirmó el guardado. Podés reintentar sin duplicar el registro.';}finally{archiveBusy=false;refresh.disabled=save.disabled=false;}},true):null;
+   archive.append(controls,archiveList);panel.append(archive);
+  }
  }
  const tools=el('section',undefined,'ms-tech-box'),links=el('div',undefined,'ms-tech-actions');tools.append(el('h2','Herramientas y accesos'));
  link(links,'Estado de Neon','https://neonstatus.com/');link(links,'Estado de Vercel','https://www.vercel-status.com/');
