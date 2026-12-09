@@ -94,7 +94,7 @@ function dailyCronHarness(failed = false,security=0,slow=0) {
   const gateStart = source.indexOf('  // Authenticate internal cron before touching the database or public IP rate limiter.');
   const gateEnd = source.indexOf('  try {', gateStart);
   assert.ok(gateStart > 0 && gateEnd > gateStart && start > gateEnd && end > start);
-  const calls = [];
+  const calls = [], emailEvents = [];
   const sql = async (parts, ...values) => {
     const statement = parts.join('?').replace(/\s+/g, ' ').trim();
     calls.push({statement, values});
@@ -113,13 +113,14 @@ function dailyCronHarness(failed = false,security=0,slow=0) {
     crypto, Date, safeEqual: (a, b) => a === b, setRequestContext: () => {}, db: () => sql,
     send: (res, status, payload) => Object.assign(res, {status, payload: JSON.parse(JSON.stringify(payload))}),
     sendWebPush: async () => { throw new Error('Tests must not send notifications'); },
+    notifyAdminEmail: async code => { emailEvents.push(code); return 'unconfirmed'; },
     businessBackup: {createDailyBackups: async () => ({
       created: failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
       failed: failed ? [{businessId: BUSINESS, code: 'BACKUP_TOO_LARGE'}] : [], loggingFailed: []
     })}
   });
   const handler = new vm.Script('(async function(req,res) {const requestMethod=String(req.method||\'GET\').toUpperCase();' + source.slice(gateStart, gateEnd) + source.slice(start, end) + '})').runInContext(context);
-  return {calls, request: async (authorization = 'Bearer isolated-cron-test', method='GET') => {
+  return {calls, emailEvents, request: async (authorization = 'Bearer isolated-cron-test', method='GET') => {
     const response = {};
     await handler({method, headers: {authorization}}, response);
     return response;
@@ -133,6 +134,7 @@ test('daily cron retains prior backups for failed businesses and reports partial
   assert.equal(response.payload.created, 1);
   assert.equal(response.payload.failed, 1);
   assert.equal(response.payload.healthSnapshot, 'critical');
+  assert.deepEqual(h.emailEvents, ['backup_error']);
   const prune = h.calls.find(call => call.statement.startsWith('DELETE FROM app_business_backups b'));
   assert.match(prune.statement, /WHERE b\.business_id IN .* AND \(b\.created_at/);
   assert.deepEqual(JSON.parse(prune.values[0]), [OTHER_BUSINESS]);
@@ -149,6 +151,7 @@ test('daily cron reports success only after all business captures succeed', asyn
   assert.equal(response.payload.created, 2);
   assert.equal(response.payload.failed, 0);
   assert.equal(response.payload.healthSnapshot, 'healthy');
+  assert.deepEqual(h.emailEvents, []);
 });
 
 test('daily cron rejects missing and incorrect authorization without database work', async () => {
@@ -156,6 +159,7 @@ test('daily cron rejects missing and incorrect authorization without database wo
     const h = dailyCronHarness();
     assert.equal((await h.request(authorization)).status, 401);
     assert.equal(h.calls.length, 0);
+    assert.deepEqual(h.emailEvents, []);
   }
 });
 
@@ -163,6 +167,7 @@ test('daily cron rejects other HTTP methods before database work', async () => {
   const h = dailyCronHarness();
   assert.equal((await h.request('Bearer isolated-cron-test','POST')).status,405);
   assert.equal(h.calls.length,0);
+  assert.deepEqual(h.emailEvents, []);
 });
 
 test('restore uses only selected backup and tenant and preserves the microsecond version token', async () => {
