@@ -9,13 +9,14 @@ const origin='https://catalog.test',slug='qa-tienda';
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
-  const products=[{id:pid,name:'Torta QA',price:12000,category:'Pastelería',available:true},{id:'33333333-3333-4333-8333-333333333333',name:'Producto agotado',price:8000,category:'Otros',available:false}];
+  let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
+  const products=[{id:pid,name:'Torta QA',price:12000,category:'Pastelería',available:true,hasImage:true,featured:true,promotion:'Más vendido'},{id:'33333333-3333-4333-8333-333333333333',name:'Producto agotado',price:8000,category:'Otros',available:false}];
   await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());
    if(url.origin!==origin)return route.abort();
    if(url.pathname==='/catalogo/'+slug)return route.fulfill({contentType:'text/html; charset=utf-8',body:identity.renderPage(html,{business},origin)});
    if(url.pathname==='/catalogo/'+slug+'/logo')return route.fulfill({contentType:'image/png',body:png});
+   if(url.pathname==='/api/catalog/asset')return route.fulfill({contentType:'image/png',body:png});
    if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business,products,acceptingOrders:accepting}});
    if(url.pathname==='/api/catalog/order'){
     const input=req.postDataJSON();posts.push(input);
@@ -29,7 +30,8 @@ const origin='https://catalog.test',slug='qa-tienda';
   await page.getByRole('heading',{name:'Tienda QA'}).waitFor();
   await page.locator('#brandLogo').waitFor({state:'visible'});
   assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'),'Tienda QA | Catálogo online');
-  assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'),origin+'/catalogo/'+slug+'/logo');
+  assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'),origin+'/api/catalog/asset?slug='+slug+'&key=cover');
+  await page.locator('#shopCoverFigure').waitFor({state:'visible'});await page.getByRole('img',{name:'Torta QA'}).waitFor({state:'visible'});assert.equal(await page.locator('#shopPromotion').textContent(),'Especial de temporada');assert.equal(await page.getByText('Más vendido',{exact:true}).count(),1);
   await page.getByRole('heading',{name:'Bienvenidos a nuestra tienda'}).waitFor();
   assert.equal(await page.locator('meta[property="og:description"]').getAttribute('content'),'Tu catálogo profesional');
   assert.equal(await page.locator('#shopContacts a').count(),3);

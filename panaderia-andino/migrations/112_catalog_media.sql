@@ -31,6 +31,15 @@ BEGIN
  ELSE false END;
 END $f$;
 REVOKE ALL ON FUNCTION public.app_catalog_image_valid(text,text) FROM PUBLIC,mattsystem_app;
+-- Resolve the effective active license on the server, never a client supplied plan.
+CREATE OR REPLACE FUNCTION public.app_catalog_image_limit(bid uuid,sys text)
+RETURNS integer LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $f$
+ SELECT coalesce((SELECT CASE l.plan WHEN 'basic' THEN 100 WHEN 'professional' THEN 250 WHEN 'enterprise' THEN 500 ELSE 0 END
+ FROM public.app_licenses l WHERE l.business_id=bid AND lower(btrim(l.system_name))=lower(btrim(sys))
+ AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)
+ ORDER BY l.created_at DESC,l.id DESC LIMIT 1),0)
+$f$;
+REVOKE ALL ON FUNCTION public.app_catalog_image_limit(uuid,text) FROM PUBLIC,mattsystem_app;
 CREATE OR REPLACE FUNCTION public.app_catalog_media_owner(bid uuid,sys text,changes jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $f$
 DECLARE k text; action text; d text; promo text; f boolean; newimage text; oldimage text; oldrow public.app_catalog_media%ROWTYPE;
@@ -50,7 +59,7 @@ BEGIN
  IF action='replace' THEN
   newimage:=changes->>'image';
   IF public.app_catalog_image_valid(newimage,k) IS NOT TRUE THEN RETURN jsonb_build_object('error','invalid'); END IF;
-  IF k<>'cover' AND oldimage IS NULL AND (SELECT count(*) FROM public.app_catalog_media WHERE business_id=bid AND asset_key<>'cover' AND image IS NOT NULL)>=40 THEN RETURN jsonb_build_object('error','capacity'); END IF;
+  IF k<>'cover' AND oldimage IS NULL AND (SELECT count(*) FROM public.app_catalog_media WHERE business_id=bid AND asset_key<>'cover' AND image IS NOT NULL)>=public.app_catalog_image_limit(bid,sys) THEN RETURN jsonb_build_object('error','capacity'); END IF;
  ELSIF action='remove' THEN newimage:=NULL;
  ELSE newimage:=oldimage; END IF;
  IF oldrow.business_id IS NULL AND (SELECT count(*) FROM public.app_catalog_media WHERE business_id=bid)>=501 THEN RETURN jsonb_build_object('error','capacity'); END IF;
@@ -110,7 +119,7 @@ BEGIN
    cfg.catalog_slug:=new_slug;
   END IF;
  END IF;
- RETURN result||jsonb_build_object('slug',cfg.catalog_slug,'whatsapp',cfg.catalog_whatsapp,'pickup',cfg.catalog_pickup,'delivery',cfg.catalog_delivery,'deliveryFee',cfg.catalog_delivery_fee,'profile',cfg.catalog_profile,'media',coalesce((SELECT jsonb_agg(jsonb_build_object('key',m.asset_key,'description',m.description,'promotion',m.promotion,'featured',m.featured,'hasImage',m.image IS NOT NULL) ORDER BY m.asset_key) FROM public.app_catalog_media m WHERE m.business_id=bid),'[]'::jsonb));
+ RETURN result||jsonb_build_object('slug',cfg.catalog_slug,'whatsapp',cfg.catalog_whatsapp,'pickup',cfg.catalog_pickup,'delivery',cfg.catalog_delivery,'deliveryFee',cfg.catalog_delivery_fee,'profile',cfg.catalog_profile,'imageLimit',public.app_catalog_image_limit(bid,sys),'imageCount',(SELECT count(*) FROM public.app_catalog_media m WHERE m.business_id=bid AND m.asset_key<>'cover' AND m.image IS NOT NULL),'mediaBytes',(SELECT coalesce(sum(octet_length(m.image)),0) FROM public.app_catalog_media m WHERE m.business_id=bid),'media',coalesce((SELECT jsonb_agg(jsonb_build_object('key',m.asset_key,'description',m.description,'promotion',m.promotion,'featured',m.featured,'hasImage',m.image IS NOT NULL) ORDER BY m.asset_key) FROM public.app_catalog_media m WHERE m.business_id=bid),'[]'::jsonb));
 END $f$;
 CREATE OR REPLACE FUNCTION public.app_catalog_public_profile(key text,sys text,part text,by_id boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $f$

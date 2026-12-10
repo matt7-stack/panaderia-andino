@@ -273,6 +273,9 @@
     const products=Array.isArray(c.products)?c.products:[],selected=new Set(c.productIds||[]),link=c.accepting?catalogLink(c.path):'';
     const state=c.accepting?'Publicado':c.available?'Pausado':'No disponible con esta licencia';
     const pf=c.profile&&typeof c.profile==='object'?c.profile:{},contacts=Array.isArray(pf.contacts)?pf.contacts.slice(0,4):[];
+    const imageLimit=Number(c.imageLimit)||0,imageCount=Number(c.imageCount)||0,media=Array.isArray(c.media)?c.media:[];
+    const mediaOptions='<option value="cover">Portada del catálogo</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(selected.has(String(p.id))?'':' (no publicado)')+'</option>').join('');
+    const mediaEditor=c.available?'<article class="panel settings-card mb-3"><h3>Presentación de productos y portada</h3><p class="text-muted small">Fotografías: <strong id="catalogMediaUsage">'+imageCount+' de '+imageLimit+'</strong> según tu licencia. La portada se cuenta por separado. Se conserva el precio real del inventario.</p><form data-erp-form="catalog-media" class="row g-3"><div class="col-12"><label class="form-label" for="catalogMediaKey">Editar</label><select class="form-select" id="catalogMediaKey" name="key">'+mediaOptions+'</select></div><div class="col-12"><label class="form-label" for="catalogMediaDescription">Descripción comercial</label><textarea class="form-control" id="catalogMediaDescription" name="description" maxlength="300" rows="2">'+esc(media.find(x=>x.key==='cover')?.description||'')+'</textarea></div><div class="col-12 col-md-6"><label class="form-label" for="catalogMediaPromotion">Etiqueta o mensaje promocional</label><input class="form-control" id="catalogMediaPromotion" name="promotion" maxlength="80" value="'+esc(media.find(x=>x.key==='cover')?.promotion||'')+'"><small class="text-muted">No modifica ni descuenta el precio.</small></div><div class="col-12 col-md-6"><label class="form-label" for="catalogMediaImage">Fotografía (opcional)</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp" id="catalogMediaImage" name="image"><small class="text-muted" id="catalogMediaImageState">'+(media.find(x=>x.key==='cover')?.hasImage?'Imagen guardada':'Sin imagen')+' · Compresión automática</small></div><div class="col-12 d-flex flex-wrap gap-3"><label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="featured" id="catalogMediaFeatured" disabled> Destacar producto</label><label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="removeImage" id="catalogMediaRemove"> Quitar imagen actual</label></div><div class="col-12"><button class="btn btn-bakery" type="submit">Guardar presentación</button><small class="text-muted ms-2" id="catalogMediaStatus" role="status"></small></div></form></article>':'';
     const field=(key,label,max,placeholder='')=>'<label class="form-label mt-2" for="catalogProfile_'+key+'">'+esc(label)+'</label><input class="form-control" id="catalogProfile_'+key+'" name="profile_'+key+'" maxlength="'+max+'" placeholder="'+esc(placeholder)+'" value="'+esc(pf[key]??'')+'">';
     const contactRows=Array.from({length:4},(_,i)=>{const x=contacts[i]||{};return '<div class="border rounded p-2 mt-2"><small class="text-muted">Contacto adicional '+(i+1)+'</small><div class="row g-2 mt-1"><div class="col-12 col-sm-5"><label class="form-label" for="catalogContactLabel'+i+'">Área o sucursal</label><input class="form-control" id="catalogContactLabel'+i+'" name="contactLabel'+i+'" maxlength="40" placeholder="Atención al cliente" value="'+esc(x.label||'')+'"></div><div class="col-12 col-sm-7"><label class="form-label" for="catalogContactNumber'+i+'">WhatsApp</label><div class="input-group"><input class="form-control" type="tel" id="catalogContactNumber'+i+'" name="contactNumber'+i+'" maxlength="30" placeholder="+595..." value="'+esc(x.number?'+'+x.number:'')+'"><button type="button" class="btn btn-outline-success" data-catalog-test-wa="'+i+'">Probar</button></div></div></div></div>';}).join('');
     const colors=[['','Color de mi negocio'],['#176b65','Verde petróleo'],['#24496b','Azul corporativo'],['#633d83','Violeta'],['#8b4726','Terracota'],['#414b56','Gris grafito'],['#18181b','Negro'],['#9d174d','Borgoña']];
@@ -289,7 +292,7 @@
       +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">4. Ubicación, horarios y redes</h4>'+locationFields+'</div></div>'
       +'<div class="col-12"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6">5. Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div><input class="form-control form-control-sm mb-2" type="search" id="catalogProductSearch" placeholder="Buscar productos para publicar" aria-label="Buscar productos"><div style="max-height:320px;overflow-y:auto">'+(products.length?products.map(row).join(''):'<p class="text-muted">Todavía no hay productos activos en el inventario.</p>')+'</div><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios y la disponibilidad se obtienen del inventario; los pedidos no descuentan stock hasta registrar la venta.</small></div></div>'
       +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">6. Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
-      +'<div class="col-12 d-flex flex-wrap align-items-center gap-2"><button class="btn btn-bakery" type="submit">Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>';
+      +'<div class="col-12 d-flex flex-wrap align-items-center gap-2"><button class="btn btn-bakery" type="submit">Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+mediaEditor;
   }
   function renderDelivery(data){
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
@@ -395,12 +398,53 @@
     window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{modules:receivablesEnabled?['receivables']:[]}}));
     if(user&&canModule(currentModule))loadModule(currentModule);
   }
+  async function compressCatalogImage(file,key){
+    if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)throw Error('Elegí una imagen JPG, PNG o WebP de hasta 15 MB.');
+    const url=URL.createObjectURL(file);let img;
+    try{
+      img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=()=>reject(Error('La imagen no se pudo abrir.'));x.src=url;});
+      const maxEdge=key==='cover'?1400:720,maxBytes=(key==='cover'?180:96)*1024;
+      if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>60000000)throw Error('La resolución de la imagen es demasiado grande.');
+      const ratio=Math.min(1,maxEdge/Math.max(img.naturalWidth,img.naturalHeight));
+      const canvas=document.createElement('canvas');
+      for(const scale of [1,.8,.6,.45]){
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio*scale));
+        const context=canvas.getContext('2d');context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(img,0,0,canvas.width,canvas.height);
+        for(const quality of [.82,.66,.5,.35]){
+          let data=canvas.toDataURL('image/webp',quality);if(!data.startsWith('data:image/webp;'))data=canvas.toDataURL('image/jpeg',quality);
+          const base=data.split(',')[1]||'',size=Math.floor(base.length*3/4)-(base.endsWith('==')?2:base.endsWith('=')?1:0);
+          if(size>=16&&size<=maxBytes)return data;
+        }
+      }
+      throw Error('No se pudo reducir la imagen al tamaño permitido. Elegí otra fotografía.');
+    }finally{URL.revokeObjectURL(url);}
+  }
+  function refreshCatalogMediaEditor(select){
+    const form=select.closest('[data-erp-form="catalog-media"]');if(!form||!catalogOwner())return;
+    const row=(Array.isArray(cache.catalogSettings?.media)?cache.catalogSettings.media:[]).find(x=>x.key===select.value)||{};
+    form.elements.description.value=row.description||'';form.elements.promotion.value=row.promotion||'';
+    form.elements.featured.checked=row.featured===true;form.elements.featured.disabled=select.value==='cover';
+    form.elements.image.value='';form.elements.removeImage.checked=false;
+    if($('#catalogMediaImageState'))$('#catalogMediaImageState').textContent=(row.hasImage?'Imagen guardada':'Sin imagen')+' · Compresión automática';
+  }
   async function submitForm(event){
     const form=event.target.closest('[data-erp-form]');if(!form)return;
     event.preventDefault();
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
     const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
     try{
+      if(module==='catalog-media'){
+        if(!catalogOwner())throw Error('Solo el dueño puede editar la presentación.');
+        const scope=erpScope(),key=value('key'),file=form.elements.image.files?.[0],remove=fd.has('removeImage');
+        if(file&&remove)throw Error('Elegí reemplazar la imagen o quitarla, no ambas opciones.');
+        const payload={key,description:value('description'),promotion:value('promotion'),featured:key!=='cover'&&fd.has('featured'),imageAction:file?'replace':remove?'remove':'keep'};
+        if(file)payload.image=await compressCatalogImage(file,key);
+        if(scope!==erpScope()||!catalogOwner()||!form.isConnected)return;
+        await window.PanaderiaAuth.api('/api/business/catalog-media',{method:'POST',body:JSON.stringify(payload)});
+        if(scope!==erpScope()||!catalogOwner())return;
+        if(currentModule==='delivery'){cache={};await loadModule('delivery');const select=$('#catalogMediaKey');if(select&&scope===erpScope()){if([...select.options].some(o=>o.value===key)){select.value=key;refreshCatalogMediaEditor(select);}if($('#catalogMediaStatus'))$('#catalogMediaStatus').textContent='Presentación guardada.';}}
+        return;
+      }
       if(module==='catalog-settings'){
         if(!catalogOwner())throw Error('Solo el dueño puede configurar el catálogo.');
         const scope=erpScope(),whatsapp=catalogWhatsapp(value('whatsapp')),productIds=fd.getAll('productIds').map(String),enabled=fd.has('enabled'),pickup=fd.has('pickup'),delivery=fd.has('delivery');
@@ -468,6 +512,7 @@
     finally{if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
+    if(event.target?.id==='catalogMediaKey'){refreshCatalogMediaEditor(event.target);return;}
     if(event.target?.id==='erpBranchSelect'){
       const next=String(event.target.value||'');
       if(next==='all'&&(currentModule!=='reports'||!manager())){
