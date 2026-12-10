@@ -23,15 +23,15 @@ test('health query grouping preserves the ordering of every result and leaves pr
  const source=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
  const first=source.indexOf('const healthQueries=['),last=source.indexOf('const dbPingStarted=',first);
  assert.ok(first>=0&&last>first);
- const batches=[];let n=0,providerCalls=0;
- const sql=()=>++n;
+ const batches=[];let n=0,providerCalls=0,routeCalls=0;
+ const sql=(parts)=>{if(parts.join('?').includes('WITH samples AS')){routeCalls++;return Promise.resolve([{route:'/api/auth/me',samples:2,slow:1,critical:0,p95:6000}]);}return ++n;};
  sql.transaction=async queries=>{batches.push(queries);return queries.map(id=>[{id}]);};
- const context=vm.createContext({sql,process:{env:{}},getVercelDeploymentHealth:async()=>{providerCalls++;return {status:'operational'};}});
- const result=await vm.runInContext('(async()=>{'+source.slice(first,last)+'return {database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus,vercelDeployment};})()',context);
+ const context=vm.createContext({sql,healthReview:require('../lib/health-review'),process:{env:{}},getVercelDeploymentHealth:async()=>{providerCalls++;return {status:'operational'};}});
+ const result=await vm.runInContext('(async()=>{'+source.slice(first,last)+'return {database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus,vercelDeployment,routeSummary};})()',context);
  assert.deepEqual(batches.map(b=>b.length),[6,6,6]);
  const keys=['database','counts','backups','licenses','payments','events','latency','history','audit','tickets','dailyTrend','weeklyTrend','monthlyTrend','backupCron','securityStats','schemaStatus','moduleStatus','versionStatus'];
  for(const [i,key] of keys.entries())assert.equal(result[key][0].id,i+1,key);
- assert.equal(providerCalls,1);assert.equal(result.vercelDeployment.status,'operational');
+ assert.equal(providerCalls,1);assert.equal(result.vercelDeployment.status,'operational');assert.equal(routeCalls,1);assert.equal(result.routeSummary[0].route,'/api/auth/me');assert.equal(result.routeSummary[0].level,'Muy lenta');
 });
 
 
