@@ -3,7 +3,8 @@
     "deploymentEnabled": {
       "review-cpu-vercel-2026-12-09": false,
       "review-centro-tecnico-integral-2026-12-09": false,
-      "review-edicion-comercial-2026-12-09": false
+      "review-edicion-comercial-2026-12-09": false,
+      "qa-catalogo-live-2026-12-10": false
     }
   },
   "headers": [
@@ -131,12 +132,6 @@
     {
       "source": "/api/:path*",
       "destination": "/api/[...path]"
-    }
-  ],
-  "crons": [
-    {
-      "path": "/api/internal/backup",
-      "schedule": "0 5 * * *"
     }
   ],
   "regions": [

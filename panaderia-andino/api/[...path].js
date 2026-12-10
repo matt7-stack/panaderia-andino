@@ -537,6 +537,9 @@ const publicUser = u => ({
 });
 
 module.exports = async function handler(req, res) {
+  // This branch is a fixture-only preview; never expose the full application API.
+  if(process.env.VERCEL_ENV!=='preview')return send(res,503,{error:'Entorno exclusivo de pruebas.'});
+  return require('../lib/catalog-preview-qa')(req,res);
   return requestContext.run({}, async () => {
   const requestMethod = String(req.method || 'GET').toUpperCase();
   if (!['GET','HEAD','OPTIONS'].includes(requestMethod) && !sameOrigin(req)) {
