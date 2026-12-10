@@ -196,16 +196,28 @@ test('el historial distingue alcance operativo, legado e incompatible y muestra 
     sourceBetween(html, '  function adminBackupRestoreSummary(', '\n  async function loadAdminBackups(') +
     '\nthis.render = renderAdminBackupHistory; this.describe = adminBackupScope; this.summary = adminBackupRestoreSummary;',context);
   const output = context.render([
-    {id:'operational-id',scope:'operational',version:2},
-    {id:'legacy-id',scope:'legacy',version:1},
+    {id:'operational-id',scope:'operational',version:2,schema_compatibility:'compatible'},
+    {id:'legacy-id',scope:'legacy',version:1,schema_compatibility:'legacy'},
+    {id:'conversion-id',scope:'operational',version:2,schema_compatibility:'requires_conversion'},
+    {id:'unconfirmed-id',scope:'operational',version:2},
     {id:'future-id',scope:'unsupported',version:null}
   ], 'synthetic-business', 'Negocio de prueba');
   assert.match(output,/Operativo completo · 23 tablas/);
   assert.match(output,/Antiguo · Panel general parcial/);
   assert.match(output,/data-restore-backup="future-id"[^>]* disabled/);
+  assert.match(output,/data-restore-backup="conversion-id"[^>]* disabled/);
+  assert.match(output,/data-restore-backup="unconfirmed-id"[^>]* disabled/);
+  assert.match(output,/Requiere conversión de esquema/);
+  assert.match(output,/Compatibilidad no confirmada/);
+  assert.match(output,/data-download-backup="conversion-id"/);
+  assert.doesNotMatch(output,/data-restore-backup="(?:operational-id|legacy-id)"[^>]* disabled/);
+  assert.equal(context.describe({scope:'operational',version:2,schema_compatibility:'compatible'}).compatible,true);
+  assert.equal(context.describe({scope:'operational',version:2,schema_compatibility:'requires_conversion'}).compatible,false);
+  assert.equal(context.describe({scope:'operational',version:2}).compatible,false);
+  assert.equal(context.describe({scope:'legacy',version:1,schema_compatibility:'legacy'}).compatible,true);
   assert.match(output,/data-download-backup="future-id"/,'El archivo incompatible debe poder descargarse para revisión.');
   assert.doesNotMatch(output,/data-verify-backup/,'Un usuario no administrador no recibe el control de ensayo.');
-  const adminOutput=context.render([{id:'operational-id',scope:'operational',version:2}],'synthetic-business','Negocio de prueba',true);
+  const adminOutput=context.render([{id:'operational-id',scope:'operational',version:2,schema_compatibility:'compatible'}],'synthetic-business','Negocio de prueba',true);
   assert.match(adminOutput,/data-verify-backup="operational-id"/);
   assert.equal(context.describe({scope:'operational',version:3}).compatible,false);
   const summary = context.summary({scope:'legacy',message:'Se recuperó solo el panel general.',safetyBackupId:'previous-snapshot',rowsRestored:{app_state:1},missingHistoricalAuthors:2});
@@ -242,7 +254,7 @@ test('crear respaldo usa el contrato sin data y descarga la copia guardada', asy
 test('restaurar pausa autosave, conserva el negocio de la copia y muestra la copia previa antes de recargar', async () => {
   const requests=[], confirmations=[], alerts=[];
   let reloaded=false;
-  const button={dataset:{restoreBackup:'synthetic-backup',backupBusiness:'snapshot-business',backupBusinessName:'Negocio de la copia',backupScope:'operational',backupVersion:'2'}};
+  const button={dataset:{restoreBackup:'synthetic-backup',backupBusiness:'snapshot-business',backupBusinessName:'Negocio de la copia',backupScope:'operational',backupVersion:'2',backupSchemaCompatibility:'compatible'}};
   const context=vm.createContext({
     adminBackupBusy:false,cloudConflict:false,
     setAdminBackupBusy(value){context.adminBackupBusy=value;},
