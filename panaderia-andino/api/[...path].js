@@ -6,6 +6,7 @@ const net = require('node:net');
 const businessBackup = require('../lib/business-backup');
 const catalogOrders = require('../lib/catalog-orders');
 const catalogIdentity = require('../lib/catalog-identity');
+const catalogMedia = require('../lib/catalog-media');
 const fs = require('node:fs');
 const nodePath = require('node:path');
 const { singleFlightTtl } = require('../lib/single-flight-ttl');
@@ -24,6 +25,7 @@ function setRequestContext(values) {
   if (context) Object.assign(context, values || {});
 }
 function db() {
+  throw new Error('QA fixture deployment forbids the normal database connection.');
   const previewRequiresRuntime = process.env.VERCEL_ENV === 'preview';
   const runtimeConnectionString = process.env.DATABASE_URL_RUNTIME;
   if (previewRequiresRuntime && !runtimeConnectionString) {
@@ -537,7 +539,6 @@ const publicUser = u => ({
 });
 
 module.exports = async function handler(req, res) {
-  // This branch is a fixture-only preview; never expose the full application API.
   if(process.env.VERCEL_ENV!=='preview')return send(res,503,{error:'Entorno exclusivo de pruebas.'});
   return require('../lib/catalog-preview-qa')(req,res);
   return requestContext.run({}, async () => {
@@ -4721,6 +4722,31 @@ module.exports = async function handler(req, res) {
         return send(res,200,{ok:true,savedFields,updatedAt:saved[0]?.updated_at||null});
       }
       return send(res,405,{error:'Método no permitido.'});
+    }
+    // Only explicitly published images are served; data URLs are not included in the product listing.
+    if(path==='/api/catalog/asset'){
+      if(!['GET','HEAD'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const query=new URL(req.url,'https://localhost').searchParams;
+      const slug=String(req.query?.slug||query.get('slug')||''),key=String(req.query?.key||query.get('key')||'');
+      if(!catalogIdentity.validSlug(slug)||!catalogMedia.validKey(key))return send(res,404,{error:'Imagen no disponible.'});
+      const rows=await db()`SELECT public.app_catalog_public_asset(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${key}) AS image`;
+      const image=catalogIdentity.decodeLogo(rows[0]?.image);
+      if(!image)return send(res,404,{error:'Imagen no disponible.'});
+      res.statusCode=200;res.setHeader('Content-Type',image.type);res.setHeader('Content-Length',String(image.bytes.length));
+      res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
+      return res.end(requestMethod==='HEAD'?undefined:image.bytes);
+    }
+    if(path==='/api/business/catalog-media'){
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);
+      if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede configurar las imágenes.'});
+      let input;try{input=catalogMedia.normalizeMedia(body(req));}catch(err){return send(res,400,{error:err.message,code:err.code});}
+      const rows=await db()`SELECT public.app_catalog_media_owner(${user.business_id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${JSON.stringify(input)}::jsonb) AS result`;
+      const r=rows[0]?.result;
+      if(!r)return send(res,503,{error:'No se pudo guardar la presentación.'});
+      if(r.error)return send(res,({forbidden:403,invalid:400,not_found:404,unavailable:409,capacity:409}[r.error]||503),{error:r.error==='capacity'?'Alcanzaste el límite de fotografías de tu licencia. Podés reemplazar o quitar una existente.':'No se pudo guardar la presentación.',code:'CATALOG_'+String(r.error).toUpperCase()});
+      return send(res,200,r);
     }
     // Public storefront: use only fields returned by the narrow publication function.
     if (['/api/catalog/page','/api/catalog/public','/api/catalog/logo'].includes(path)) {

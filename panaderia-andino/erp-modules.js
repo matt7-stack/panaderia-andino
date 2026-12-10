@@ -272,16 +272,27 @@
     if(!c||c.error)return '<article class="panel settings-card mb-3"><h3>Mi catálogo online</h3><p class="text-muted">No se pudo consultar la configuración. Los pedidos existentes siguen disponibles.</p><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-reload>Reintentar</button></article>';
     const products=Array.isArray(c.products)?c.products:[],selected=new Set(c.productIds||[]),link=c.accepting?catalogLink(c.path):'';
     const state=c.accepting?'Publicado':c.available?'Pausado':'No disponible con esta licencia';
+    const pf=c.profile&&typeof c.profile==='object'?c.profile:{},contacts=Array.isArray(pf.contacts)?pf.contacts.slice(0,4):[];
+    const imageLimit=Number(c.imageLimit)||0,imageCount=Number(c.imageCount)||0,media=Array.isArray(c.media)?c.media:[];
+    const mediaOptions='<option value="cover">Portada del catálogo</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(selected.has(String(p.id))?'':' (no publicado)')+'</option>').join('');
+    const mediaEditor=c.available?'<article class="panel settings-card mb-3"><h3>Presentación de productos y portada</h3><p class="text-muted small">Fotografías: <strong id="catalogMediaUsage">'+imageCount+' de '+imageLimit+'</strong> según tu licencia. La portada se cuenta por separado. Se conserva el precio real del inventario.</p><form data-erp-form="catalog-media" class="row g-3"><div class="col-12"><label class="form-label" for="catalogMediaKey">Editar</label><select class="form-select" id="catalogMediaKey" name="key">'+mediaOptions+'</select></div><div class="col-12"><label class="form-label" for="catalogMediaDescription">Descripción comercial</label><textarea class="form-control" id="catalogMediaDescription" name="description" maxlength="300" rows="2">'+esc(media.find(x=>x.key==='cover')?.description||'')+'</textarea></div><div class="col-12 col-md-6"><label class="form-label" for="catalogMediaPromotion">Etiqueta o mensaje promocional</label><input class="form-control" id="catalogMediaPromotion" name="promotion" maxlength="80" value="'+esc(media.find(x=>x.key==='cover')?.promotion||'')+'"><small class="text-muted">No modifica ni descuenta el precio.</small></div><div class="col-12 col-md-6"><label class="form-label" for="catalogMediaImage">Fotografía (opcional)</label><input class="form-control" type="file" accept="image/jpeg,image/png,image/webp" id="catalogMediaImage" name="image"><small class="text-muted" id="catalogMediaImageState">'+(media.find(x=>x.key==='cover')?.hasImage?'Imagen guardada':'Sin imagen')+' · Compresión automática</small></div><div class="col-12 d-flex flex-wrap gap-3"><label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="featured" id="catalogMediaFeatured" disabled> Destacar producto</label><label class="form-check-label"><input class="form-check-input me-1" type="checkbox" name="removeImage" id="catalogMediaRemove"> Quitar imagen actual</label></div><div class="col-12"><button class="btn btn-bakery" type="submit">Guardar presentación</button><small class="text-muted ms-2" id="catalogMediaStatus" role="status"></small></div></form></article>':'';
+    const field=(key,label,max,placeholder='')=>'<label class="form-label mt-2" for="catalogProfile_'+key+'">'+esc(label)+'</label><input class="form-control" id="catalogProfile_'+key+'" name="profile_'+key+'" maxlength="'+max+'" placeholder="'+esc(placeholder)+'" value="'+esc(pf[key]??'')+'">';
+    const contactRows=Array.from({length:4},(_,i)=>{const x=contacts[i]||{};return '<div class="border rounded p-2 mt-2"><small class="text-muted">Contacto adicional '+(i+1)+'</small><div class="row g-2 mt-1"><div class="col-12 col-sm-5"><label class="form-label" for="catalogContactLabel'+i+'">Área o sucursal</label><input class="form-control" id="catalogContactLabel'+i+'" name="contactLabel'+i+'" maxlength="40" placeholder="Atención al cliente" value="'+esc(x.label||'')+'"></div><div class="col-12 col-sm-7"><label class="form-label" for="catalogContactNumber'+i+'">WhatsApp</label><div class="input-group"><input class="form-control" type="tel" id="catalogContactNumber'+i+'" name="contactNumber'+i+'" maxlength="30" placeholder="+595..." value="'+esc(x.number?'+'+x.number:'')+'"><button type="button" class="btn btn-outline-success" data-catalog-test-wa="'+i+'">Probar</button></div></div></div></div>';}).join('');
+    const colors=[['','Color de mi negocio'],['#176b65','Verde petróleo'],['#24496b','Azul corporativo'],['#633d83','Violeta'],['#8b4726','Terracota'],['#414b56','Gris grafito'],['#18181b','Negro'],['#9d174d','Borgoña']];
+    const colorOptions=colors.map(([v,label])=>'<option value="'+esc(v)+'" '+((pf.color||'')===v?'selected':'')+'>'+esc(label)+'</option>').join('');
+    const identityFields='<div class="row g-3"><div class="col-12 col-xl-6">'+field('headline','Título de bienvenida',100,'Tu tienda, más cerca de vos')+field('description','Descripción de la tienda',400,'Contá qué ofrece tu comercio')+'</div><div class="col-12 col-xl-6"><label class="form-label mt-2" for="catalogProfile_color">Color del catálogo</label><select id="catalogProfile_color" name="profile_color" class="form-select">'+colorOptions+'</select><small class="text-muted">El nombre y logo se toman de la identidad de tu negocio. El color puede ser diferente.</small></div></div>';
+    const locationFields='<div class="row g-2"><div class="col-12 col-md-6">'+field('address','Dirección pública',200,'Calle y número del local')+'</div><div class="col-12 col-md-6">'+field('city','Ciudad y país',100,'Ciudad del Este, Paraguay')+'</div><div class="col-12 col-md-6"><label class="form-label mt-2" for="catalogLat">Latitud (opcional)</label><input class="form-control" type="number" id="catalogLat" name="profile_latitude" min="-90" max="90" step="any" value="'+esc(pf.latitude??'')+'"></div><div class="col-12 col-md-6"><label class="form-label mt-2" for="catalogLon">Longitud (opcional)</label><input class="form-control" type="number" id="catalogLon" name="profile_longitude" min="-180" max="180" step="any" value="'+esc(pf.longitude??'')+'"></div></div><small class="d-block text-muted mt-2">Copiá las coordenadas de tu local desde Google Maps si querés una ubicación exacta. Si las dejás vacías, se usa la dirección pública. No se solicita la ubicación de tu dispositivo.</small>'+field('hours','Horarios de atención',180,'Lun a sáb, 08:00 a 19:00')+field('instagram','Usuario de Instagram (sin @)',30,'nombre_del_negocio')+field('deliveryInfo','Zonas y condiciones de entrega',300,'Entrega en zonas habilitadas, consultar disponibilidad');
     const row=(p)=>'<label class="d-flex align-items-start gap-2 border-bottom py-2" data-catalog-product><input type="checkbox" class="form-check-input mt-1" name="productIds" value="'+esc(p.id)+'" '+(selected.has(String(p.id))?'checked':'')+'><span class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'Sin categoría')+' · '+money(p.price)+'</small></span><small class="'+(p.available?'text-success':'text-muted')+'">'+(p.available?'En stock':'No disponible')+'</small></label>';
     return '<article class="panel settings-card mb-3"><div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3"><div><small class="text-muted">CONFIGURACIÓN COMERCIAL</small><h3 class="mb-1">Mi catálogo online</h3><p class="text-muted mb-0">Tu marca, tus productos, tus pedidos.</p></div><span class="badge '+(c.accepting?'bg-success':'bg-secondary')+'">'+esc(state)+'</span></div>'
-      +'<form data-erp-form="catalog-settings" class="row g-3"><div class="col-12"><div class="border rounded p-3"><h4 class="h6">1. Identidad y enlace personalizado</h4><p class="small text-muted">Se utiliza el nombre, logo y color que ya cargaste en la configuración de tu negocio. Los pedidos llegan a la sucursal principal.</p><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogEnabled" name="enabled" '+(c.enabled&&c.available?'checked':'')+' '+(!c.available?'disabled':'')+'><label class="form-check-label" for="catalogEnabled">Publicar catálogo y recibir pedidos</label></div>'
+      +'<form data-erp-form="catalog-settings" class="row g-3"><div class="col-12"><div class="border rounded p-3"><h4 class="h6">1. Identidad y enlace personalizado</h4><p class="small text-muted">Se utiliza el nombre, logo y color que ya cargaste en la configuración de tu negocio. Los pedidos llegan a la sucursal principal.</p>'+identityFields+'<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="catalogEnabled" name="enabled" '+(c.enabled&&c.available?'checked':'')+' '+(!c.available?'disabled':'')+'><label class="form-check-label" for="catalogEnabled">Publicar catálogo y recibir pedidos</label></div>'
       +(!c.available?'<p class="small text-muted mt-2">Se requieren una licencia activa y los módulos de productos, pedidos y entregas, ventas, inventario y caja.</p>':'')
       +(link?'<div class="mt-2"><input class="form-control form-control-sm" aria-label="Enlace público" value="'+esc(link)+'" readonly><div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Ver catálogo</a><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-copy>Copiar enlace</button><button type="button" class="btn btn-sm btn-outline-success" data-catalog-share>Compartir por WhatsApp</button></div></div>':'<p class="small text-muted mt-2 mb-0">Tu enlace exclusivo se generará al guardar la primera publicación.</p>')+'</div></div>'
-      +'<div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h4 class="h6">2. WhatsApp del negocio (opcional)</h4><label for="catalogWhatsapp" class="form-label">Número comercial</label><div class="input-group"><input class="form-control" id="catalogWhatsapp" name="whatsapp" type="tel" autocomplete="off" maxlength="30" placeholder="+595 9XX XXX XXX" value="'+esc(c.whatsapp?('+'+c.whatsapp):'')+'"><button class="btn btn-outline-success" type="button" data-catalog-test-wa>Probar</button></div><small class="d-block text-muted mt-2">Dejá vacío para desactivar WhatsApp. El número será público. La transferencia se coordina por chat; no se solicitan claves ni se verifica el pago automáticamente.</small></div></div>'
+      +'<div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h4 class="h6">2. Contactos comerciales</h4><label for="catalogWhatsapp" class="form-label">WhatsApp principal · Pedidos y pagos</label><div class="input-group"><input class="form-control" id="catalogWhatsapp" name="whatsapp" type="tel" autocomplete="off" maxlength="30" placeholder="+595 9XX XXX XXX" value="'+esc(c.whatsapp?('+'+c.whatsapp):'')+'"><button class="btn btn-outline-success" type="button" data-catalog-test-wa>Probar</button></div><small class="d-block text-muted mt-2">Dejá todos los números vacíos para desactivar WhatsApp. Los contactos adicionales son para consultas; la transferencia se coordina únicamente con el número principal. Todos los números guardados serán públicos.</small>'+contactRows+'</div></div>'
       +'<div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h4 class="h6">3. Recepción de pedidos</h4><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogPickup" name="pickup" '+(c.pickup!==false?'checked':'')+'><label class="form-check-label" for="catalogPickup">Retiro en el local</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogDelivery" name="delivery" '+(c.delivery!==false?'checked':'')+'><label class="form-check-label" for="catalogDelivery">Delivery</label></div><label class="form-label mt-2" for="catalogDeliveryFee">Costo fijo de delivery (Gs.)</label><input class="form-control" type="number" id="catalogDeliveryFee" name="deliveryFee" min="0" max="1000000" step="1" required value="'+esc(c.deliveryFee??0)+'"><small class="text-muted">0 = envío gratuito. El importe se agrega al total.</small><label class="form-label mt-2" for="catalogLimit">Límite diario de pedidos</label><input class="form-control" type="number" id="catalogLimit" name="dailyLimit" min="1" max="200" required value="'+esc(c.dailyLimit||30)+'"><small class="text-muted">Efectivo al retirar/recibir. Transferencia solo con WhatsApp configurado.</small></div></div>'
-      +'<div class="col-12"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6">4. Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div><input class="form-control form-control-sm mb-2" type="search" id="catalogProductSearch" placeholder="Buscar productos para publicar" aria-label="Buscar productos"><div style="max-height:320px;overflow-y:auto">'+(products.length?products.map(row).join(''):'<p class="text-muted">Todavía no hay productos activos en el inventario.</p>')+'</div><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios y la disponibilidad se obtienen del inventario; los pedidos no descuentan stock hasta registrar la venta.</small></div></div>'
-      +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">5. Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
-      +'<div class="col-12 d-flex flex-wrap align-items-center gap-2"><button class="btn btn-bakery" type="submit">Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>';
+      +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">4. Ubicación, horarios y redes</h4>'+locationFields+'</div></div>'
+      +'<div class="col-12"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6">5. Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div><input class="form-control form-control-sm mb-2" type="search" id="catalogProductSearch" placeholder="Buscar productos para publicar" aria-label="Buscar productos"><div style="max-height:320px;overflow-y:auto">'+(products.length?products.map(row).join(''):'<p class="text-muted">Todavía no hay productos activos en el inventario.</p>')+'</div><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios y la disponibilidad se obtienen del inventario; los pedidos no descuentan stock hasta registrar la venta.</small></div></div>'
+      +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">6. Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
+      +'<div class="col-12 d-flex flex-wrap align-items-center gap-2"><button class="btn btn-bakery" type="submit">Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+mediaEditor;
   }
   function renderDelivery(data){
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
@@ -387,20 +398,75 @@
     window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{modules:receivablesEnabled?['receivables']:[]}}));
     if(user&&canModule(currentModule))loadModule(currentModule);
   }
+  async function compressCatalogImage(file,key){
+    if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)throw Error('Elegí una imagen JPG, PNG o WebP de hasta 15 MB.');
+    const url=URL.createObjectURL(file);let img;
+    try{
+      img=await new Promise((resolve,reject)=>{const x=new Image();x.onload=()=>resolve(x);x.onerror=()=>reject(Error('La imagen no se pudo abrir.'));x.src=url;});
+      const maxEdge=key==='cover'?1400:720,maxBytes=(key==='cover'?180:96)*1024;
+      if(!img.naturalWidth||!img.naturalHeight||img.naturalWidth*img.naturalHeight>60000000)throw Error('La resolución de la imagen es demasiado grande.');
+      const ratio=Math.min(1,maxEdge/Math.max(img.naturalWidth,img.naturalHeight));
+      const canvas=document.createElement('canvas');
+      for(const scale of [1,.8,.6,.45]){
+        canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio*scale));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio*scale));
+        const context=canvas.getContext('2d');context.fillStyle='#ffffff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(img,0,0,canvas.width,canvas.height);
+        for(const quality of [.82,.66,.5,.35]){
+          let data=canvas.toDataURL('image/webp',quality);if(!data.startsWith('data:image/webp;'))data=canvas.toDataURL('image/jpeg',quality);
+          const base=data.split(',')[1]||'',size=Math.floor(base.length*3/4)-(base.endsWith('==')?2:base.endsWith('=')?1:0);
+          if(size>=16&&size<=maxBytes)return data;
+        }
+      }
+      throw Error('No se pudo reducir la imagen al tamaño permitido. Elegí otra fotografía.');
+    }finally{URL.revokeObjectURL(url);}
+  }
+  function refreshCatalogMediaEditor(select){
+    const form=select.closest('[data-erp-form="catalog-media"]');if(!form||!catalogOwner())return;
+    const row=(Array.isArray(cache.catalogSettings?.media)?cache.catalogSettings.media:[]).find(x=>x.key===select.value)||{};
+    form.elements.description.value=row.description||'';form.elements.promotion.value=row.promotion||'';
+    form.elements.featured.checked=row.featured===true;form.elements.featured.disabled=select.value==='cover';
+    form.elements.image.value='';form.elements.removeImage.checked=false;
+    if($('#catalogMediaImageState'))$('#catalogMediaImageState').textContent=(row.hasImage?'Imagen guardada':'Sin imagen')+' · Compresión automática';
+  }
   async function submitForm(event){
     const form=event.target.closest('[data-erp-form]');if(!form)return;
     event.preventDefault();
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
     const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
     try{
+      if(module==='catalog-media'){
+        if(!catalogOwner())throw Error('Solo el dueño puede editar la presentación.');
+        const scope=erpScope(),key=value('key'),file=form.elements.image.files?.[0],remove=fd.has('removeImage');
+        if(file&&remove)throw Error('Elegí reemplazar la imagen o quitarla, no ambas opciones.');
+        const payload={key,description:value('description'),promotion:value('promotion'),featured:key!=='cover'&&fd.has('featured'),imageAction:file?'replace':remove?'remove':'keep'};
+        if(file)payload.image=await compressCatalogImage(file,key);
+        if(scope!==erpScope()||!catalogOwner()||!form.isConnected)return;
+        await window.PanaderiaAuth.api('/api/business/catalog-media',{method:'POST',body:JSON.stringify(payload)});
+        if(scope!==erpScope()||!catalogOwner())return;
+        if(currentModule==='delivery'){cache={};await loadModule('delivery');const select=$('#catalogMediaKey');if(select&&scope===erpScope()){if([...select.options].some(o=>o.value===key)){select.value=key;refreshCatalogMediaEditor(select);}if($('#catalogMediaStatus'))$('#catalogMediaStatus').textContent='Presentación guardada.';}}
+        return;
+      }
       if(module==='catalog-settings'){
         if(!catalogOwner())throw Error('Solo el dueño puede configurar el catálogo.');
         const scope=erpScope(),whatsapp=catalogWhatsapp(value('whatsapp')),productIds=fd.getAll('productIds').map(String),enabled=fd.has('enabled'),pickup=fd.has('pickup'),delivery=fd.has('delivery');
         if(whatsapp===null)throw Error('Ingresá un número válido con código de país o un celular paraguayo.');
         if(!pickup&&!delivery)throw Error('Seleccioná al menos una modalidad de entrega.');
         if(productIds.length>500||(enabled&&!productIds.length))throw Error('Seleccioná entre 1 y 500 productos para publicar.');
-        if(whatsapp&&!window.confirm('Este número será visible públicamente para tus clientes. ¿Guardar la configuración?'))return;
-        await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'POST',body:JSON.stringify({enabled,whatsapp,productIds,pickup,delivery,deliveryFee:Number(value('deliveryFee')),dailyLimit:Number(value('dailyLimit'))})});
+        const profile={};
+        for(const key of ['headline','description','hours','address','city','deliveryInfo','instagram','color'])profile[key]=String(value('profile_'+key)||'').trim();
+        profile.instagram=profile.instagram.replace(/^@/,'');
+        const lat=value('profile_latitude'),lon=value('profile_longitude');
+        profile.latitude=lat===''||lat==null?null:Number(lat);profile.longitude=lon===''||lon==null?null:Number(lon);
+        if(!(profile.latitude===null&&profile.longitude===null)&&!(Number.isFinite(profile.latitude)&&Number.isFinite(profile.longitude)&&Math.abs(profile.latitude)<=90&&Math.abs(profile.longitude)<=180))throw Error('Ingresá ambas coordenadas válidas o dejalas vacías.');
+        profile.contacts=[];const seen=new Set([whatsapp]);
+        for(let i=0;i<4;i++){
+          const label=String(value('contactLabel'+i)||'').trim(),raw=String(value('contactNumber'+i)||'').trim(),number=catalogWhatsapp(raw);
+          if(!label&&!raw)continue;
+          if(!label||!number||seen.has(number))throw Error('Completá el área y un número válido y distinto para cada contacto adicional.');
+          if(!whatsapp)throw Error('Configurá primero el WhatsApp principal para pedidos y pagos.');
+          seen.add(number);profile.contacts.push({label,number});
+        }
+        if(enabled&&!window.confirm('El catálogo mostrará públicamente los datos comerciales que acabás de configurar. ¿Guardar?'))return;
+        await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'POST',body:JSON.stringify({enabled,whatsapp,productIds,pickup,delivery,deliveryFee:Number(value('deliveryFee')),dailyLimit:Number(value('dailyLimit')),profile})});
         if(scope!==erpScope()||!catalogOwner())return;
         if(currentModule==='delivery'){cache={};await loadModule('delivery');if(scope===erpScope()&&$('#catalogSettingsStatus'))$('#catalogSettingsStatus').textContent='Configuración guardada.';}
         return;
@@ -446,6 +512,7 @@
     finally{if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
+    if(event.target?.id==='catalogMediaKey'){refreshCatalogMediaEditor(event.target);return;}
     if(event.target?.id==='erpBranchSelect'){
       const next=String(event.target.value||'');
       if(next==='all'&&(currentModule!=='reports'||!manager())){
@@ -470,7 +537,8 @@
     if(event.target.closest('[data-catalog-reload]')){if(catalogOwner())await loadModule('delivery');return;}
     if(event.target.closest('[data-catalog-test-wa]')){
       if(!catalogOwner())return;
-      const n=catalogWhatsapp($('#catalogWhatsapp')?.value);
+      const test=event.target.closest('[data-catalog-test-wa]'),index=test.getAttribute('data-catalog-test-wa');
+      const n=catalogWhatsapp((/^[0-3]$/.test(index)?$('#catalogContactNumber'+index):$('#catalogWhatsapp'))?.value);
       if(!n){window.alert('Ingresá un número válido para probar WhatsApp.');return;}
       window.open('https://wa.me/'+n+'?text='+encodeURIComponent('Hola, estoy probando el contacto de mi catálogo.'),'_blank','noopener,noreferrer');return;
     }

@@ -18,10 +18,11 @@ function decodeLogo(value){
 }
 function renderPage(template,result,base){
  const b=result.business,link=base+catalogPath(b.slug),name=String(b.name||'Catálogo').slice(0,140),title=name+' | Catálogo online';
- const description='Explorá nuestros productos, armá tu carrito y realizá tu pedido.';
+ const description=(typeof b.description==='string'&&b.description.trim()?b.description.trim():typeof b.headline==='string'&&b.headline.trim()?b.headline.trim():'Explorá nuestros productos, armá tu carrito y realizá tu pedido.').slice(0,180);
  const tags=[['og:type','website'],['og:locale','es_PY'],['og:site_name',name],['og:title',title],['og:description',description],['og:url',link]];
- if(b.hasLogo)tags.push(['og:image',link+'/logo'],['og:image:alt','Logo de '+name]);
+ if(b.hasCover)tags.push(['og:image',base+'/api/catalog/asset?slug='+encodeURIComponent(b.slug)+'&key=cover'],['og:image:alt','Presentación de '+name]);
+ else if(b.hasLogo)tags.push(['og:image',link+'/logo'],['og:image:alt','Logo de '+name]);
  const meta=tags.map(([key,value])=>'<meta property="'+key+'" content="'+escapeHtml(value)+'">').join('\n')+'\n<link rel="canonical" href="'+escapeHtml(link)+'">\n<meta name="twitter:card" content="summary">'+(b.hasLogo?'\n<link rel="icon" href="'+escapeHtml(link+'/logo')+'">':'');
- return template.replace('<title>Catálogo del negocio</title>',()=>'<title>'+escapeHtml(title)+'</title>\n'+meta).replace('content="Consultá los productos y su disponibilidad."','content="'+escapeHtml(description)+'"').replace('id="businessName">Cargando…',()=> 'id="businessName">'+escapeHtml(name));
+ return template.replace('<title>Catálogo del negocio</title>',()=>'<title>'+escapeHtml(title)+'</title>\n'+meta).replace('content="Consultá los productos y su disponibilidad."',()=> 'content="'+escapeHtml(description)+'"').replace('id="businessName">Cargando…',()=> 'id="businessName">'+escapeHtml(name));
 }
 module.exports={validSlug,escapeHtml,origin,catalogPath,decodeLogo,renderPage};

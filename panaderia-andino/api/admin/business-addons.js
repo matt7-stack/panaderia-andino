@@ -5,6 +5,7 @@ const { db, authenticated, send, body } = core._internal || {};
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 module.exports = async function businessAddonsHandler(req,res) {
+  return send(res,404,{error:'Ruta no disponible en la demostración.'});
   return core._internal.runWithRequestContext(async () => {
   if (!['GET','HEAD','OPTIONS'].includes(String(req.method || 'GET').toUpperCase()) && !core._internal.sameOrigin(req)) return core._internal.send(res,403,{error:'Solicitud no permitida. El origen no coincide con MATTSYSTEM.'});
   try {
