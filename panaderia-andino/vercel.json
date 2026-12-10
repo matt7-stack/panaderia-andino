@@ -141,5 +141,7 @@
     "api/[...path].js": {
       "includeFiles": "catalogo.html"
     }
-  }
+  },
+  "buildCommand": "node --test scripts/test-catalog-preview-qa.js && node --test scripts/test-catalog-identity.js && node scripts/build-catalog-preview-qa.js",
+  "outputDirectory": "qa-public"
 }

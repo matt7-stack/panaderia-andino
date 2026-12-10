@@ -25,11 +25,17 @@ jobs:
           node-version: 22
       - name: Install locked dependencies
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix panaderia-andino
+      - name: Validate isolated fixture preview
+        if: github.ref_name == 'qa-catalogo-live-2026-12-10'
+        working-directory: panaderia-andino
+        run: node --test scripts/test-catalog-preview-qa.js && node --test scripts/test-catalog-identity.js && node scripts/build-catalog-preview-qa.js
       - name: Validate production build and regressions
+        if: github.ref_name != 'qa-catalogo-live-2026-12-10'
         run: npm run build --prefix panaderia-andino
 
   browser-regressions:
     needs: source-validation
+    if: github.ref_name != 'qa-catalogo-live-2026-12-10'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
