@@ -353,7 +353,7 @@
 /* Administrative inbox: bounded server-side pages, no mutation of client notifications. */
 (()=>{
  'use strict';
- const $=id=>document.getElementById(id),owner=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true&&!document.body.classList.contains('admin-support-mode')?window.PanaderiaAuth.user:null;
+ const $=id=>document.getElementById(id),owner=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true&&document.body?.classList?.contains('platform-admin')===true&&!document.body.classList.contains('admin-support-mode')?window.PanaderiaAuth.user:null;
  const active=()=>!!document.querySelector('#page-admin-notificaciones.active');
  const node=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(cls)e.className=cls;return e;};
  const button=(label,fn)=>{const b=node('button',label,'btn btn-outline-bakery btn-sm');b.type='button';b.addEventListener('click',fn);return b;};
@@ -1147,7 +1147,7 @@
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields>#licenseConfigurationTierWrap{grid-column:1/-1!important;min-width:0!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields>#licenseConfigurationTierWrap[hidden]{display:none!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option:has(#licenseIncludeConfiguration){display:grid!important;grid-template-columns:22px minmax(0,1fr);align-items:center!important;gap:12px!important;min-height:56px!important;height:auto!important;width:100%!important;max-width:100%!important;padding:12px!important;margin:0!important;cursor:pointer;overflow:visible!important}
- html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option #licenseIncludeConfiguration{appearance:none;-webkit-appearance:none;position:static!important;float:none!important;width:20px!important;height:20px!important;min-width:20px!important;margin:0!important;border:1px solid #8799a9;border-radius:5px;cursor:pointer}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option #licenseIncludeConfiguration{position:static!important;float:none!important;width:20px!important;height:20px!important;min-width:20px!important;margin:0!important;border:1px solid #8799a9;border-radius:5px;cursor:pointer}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option #licenseIncludeConfiguration:checked{background-color:#285274;border-color:#285274}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option:focus-within{outline:2px solid #39708f;outline-offset:2px}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option>span{min-width:0!important;overflow-wrap:break-word}
