@@ -1134,3 +1134,29 @@
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+
+/* License configuration: keep the optional service and its price inside the responsive grid. */
+(()=>{
+ 'use strict';
+ const id='ms-license-configuration-layout';
+ if(document.getElementById(id))return;
+ const style=document.createElement('style');
+ style.id=id;
+ style.textContent=`
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields>div:has(>#licenseConfigurationPrice){grid-column:1/-1!important;min-width:0!important;max-width:100%!important;width:100%!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields>#licenseConfigurationTierWrap{grid-column:1/-1!important;min-width:0!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields>#licenseConfigurationTierWrap[hidden]{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option:has(#licenseIncludeConfiguration){display:grid!important;grid-template-columns:22px minmax(0,1fr);align-items:center!important;gap:12px!important;min-height:56px!important;height:auto!important;width:100%!important;max-width:100%!important;padding:12px!important;margin:0!important;cursor:pointer;overflow:visible!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option #licenseIncludeConfiguration{appearance:none;-webkit-appearance:none;position:static!important;float:none!important;width:20px!important;height:20px!important;min-width:20px!important;margin:0!important;border:1px solid #8799a9;border-radius:5px;cursor:pointer}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option #licenseIncludeConfiguration:checked{background-color:#285274;border-color:#285274}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option:focus-within{outline:2px solid #39708f;outline-offset:2px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option>span{min-width:0!important;overflow-wrap:break-word}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option strong{font-size:13px!important;line-height:1.4}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields .license-configuration-option small{display:block!important;font-size:12px!important;line-height:1.4;margin-top:3px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields #licenseConfigurationPrice{display:block!important;margin:6px 0 0!important;min-height:0!important;font-size:12px!important;line-height:1.4;overflow-wrap:anywhere}
+ @container(min-width:830px){
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias #licenseCreateForm .ms-lic-primary-fields>div:has(>#licenseConfigurationPrice){grid-column:span 2!important}
+ }
+ `;
+ document.head.append(style);
+})();
