@@ -3945,6 +3945,8 @@ module.exports = async function handler(req, res) {
         if (module === 'delivery') {
           const [orders,customers,products,branches,events]=await Promise.all([
             sql`SELECT o.*,b.name AS branch_name,concat_ws(' ',c.name,c.last_name) AS customer_name,
+              EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
+              EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
               COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'line_total',i.line_total) ORDER BY i.created_at)
                 FROM app_delivery_order_items i WHERE i.business_id=o.business_id AND i.order_id=o.id),'[]'::json) AS items
               FROM app_delivery_orders o
@@ -4452,30 +4454,40 @@ module.exports = async function handler(req, res) {
         }
         if(module==='delivery'&&can('delivery.manage')){
           const id=String(input.id||''),nextStatus=String(input.status||'').trim();
-          if(!id||input.action!=='status')return send(res,400,{error:'Identificá el pedido y la acción solicitada.'});
-          const transitions={
-            pending:['confirmed','cancelled'],
-            confirmed:['preparing','cancelled'],
-            preparing:['ready','cancelled'],
-            ready:['out_for_delivery','cancelled'],
-            out_for_delivery:['delivered'],
-            delivered:[],
-            cancelled:[]
-          };
-          const current=await sql`SELECT status FROM app_delivery_orders WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} LIMIT 1`;
-          if(!current.length)return send(res,404,{error:'No se encontró el pedido de este negocio.'});
-          if(!(transitions[current[0].status]||[]).includes(nextStatus))
-            return send(res,409,{error:'Ese cambio de estado no está permitido. Revisá el estado actual del pedido.'});
-          const rows=await sql`WITH changed AS (
-              UPDATE app_delivery_orders SET status=${nextStatus},updated_at=NOW(),
-                delivered_at=CASE WHEN ${nextStatus}='delivered' THEN NOW() ELSE delivered_at END
-              WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status=${current[0].status} RETURNING *
-            ), logged AS (
+          if(!catalogOrders.UUID.test(id))return send(res,400,{error:'Identificá un pedido válido.'});
+          const sys=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+          if(input.action==='catalog_sale'){
+            if(user.is_platform_admin===true||!can('sales.create'))return send(res,403,{error:'No tenés permiso para registrar la venta.'});
+            const method=String(input.paymentMethod||'');
+            if(!['Efectivo','Transferencia'].includes(method)||input.confirmedPayment!==true)return send(res,400,{error:'Confirmá que recibiste efectivamente el pago.'});
+            const found=await sql`SELECT id FROM app_delivery_orders WHERE id=${id}::uuid AND business_id=${businessId} AND branch_id=${branchId} LIMIT 1`;
+            if(!found.length)return send(res,404,{error:'No se encontró el pedido de esta sucursal.'});
+            const rows=await sql`SELECT public.app_catalog_complete_sale(${businessId}::uuid,${sys},${id}::uuid,${method}) AS result`;
+            const result=rows[0]?.result;
+            if(result&&!result.error)return send(res,200,result);
+            const errors={forbidden:[403,'No autorizado.'],not_found:[404,'Pedido no encontrado.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'Abrí la caja antes de registrar un cobro en efectivo.'],changed:[409,'Los artículos del pedido cambiaron. Revisalos.'],conflict:[409,'El estado o los importes del pedido no permiten registrar la venta.'],unavailable:[409,'La integración comercial no está disponible.'],invalid:[400,'Método de pago inválido.']};
+            const [status,error]=errors[result?.error]||[503,'No se pudo registrar el cobro.'];
+            return send(res,status,{error,code:'CATALOG_'+String(result?.error||'unavailable').toUpperCase()});
+          }
+          if(input.action!=='status')return send(res,400,{error:'Identificá la acción solicitada.'});
+          const transitions={pending:['confirmed','cancelled'],confirmed:['preparing','cancelled'],preparing:['ready','cancelled'],ready:['out_for_delivery','delivered','cancelled'],out_for_delivery:['delivered'],delivered:[],cancelled:[]};
+          const [,current,rows]=await sql.transaction([
+            sql`SELECT id FROM app_delivery_orders WHERE id=${id}::uuid AND business_id=${businessId} AND branch_id=${branchId} FOR UPDATE`,
+            sql`SELECT o.status,EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS paid FROM app_delivery_orders o WHERE o.id=${id}::uuid AND o.business_id=${businessId} AND o.branch_id=${branchId}`,
+            sql`WITH changed AS (
+              UPDATE app_delivery_orders o SET status=${nextStatus},updated_at=NOW(),
+              delivered_at=CASE WHEN ${nextStatus}='delivered' THEN NOW() ELSE delivered_at END
+              WHERE o.id=${id}::uuid AND o.business_id=${businessId} AND o.branch_id=${branchId}
+              AND (CASE o.status WHEN 'pending' THEN ${nextStatus} IN ('confirmed','cancelled') WHEN 'confirmed' THEN ${nextStatus} IN ('preparing','cancelled') WHEN 'preparing' THEN ${nextStatus} IN ('ready','cancelled') WHEN 'ready' THEN ${nextStatus} IN ('out_for_delivery','cancelled') OR (${nextStatus}='delivered' AND o.address='Retiro en el local') WHEN 'out_for_delivery' THEN ${nextStatus}='delivered' ELSE false END)
+              AND (${nextStatus}<>'cancelled' OR NOT EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created'))
+              RETURNING o.*
+            ),logged AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
-              SELECT business_id,id,${user.id},${'status_' + nextStatus},jsonb_build_object('from',${current[0].status}::text,'to',${nextStatus}::text)
-              FROM changed RETURNING id
-            ) SELECT * FROM changed`;
-          if(!rows.length)return send(res,409,{error:'El pedido cambió mientras lo actualizabas. Actualizá la lista e intentá nuevamente.'});
+              SELECT business_id,id,${user.id},${'status_'+nextStatus},jsonb_build_object('to',${nextStatus}::text) FROM changed RETURNING id
+            ) SELECT * FROM changed`
+          ]);
+          if(!current.length)return send(res,404,{error:'No se encontró el pedido de este negocio.'});
+          if(!rows.length)return send(res,409,{error:current[0].paid&&nextStatus==='cancelled'?'No se puede cancelar una venta cobrada sin un procedimiento de reversión.':'El cambio de estado no está permitido.'});
           return send(res,200,{order:rows[0]});
         }
         if(module==='branches'&&!manager)return send(res,403,{error:'Solo el dueño puede administrar sucursales.'});
@@ -4781,8 +4793,8 @@ module.exports = async function handler(req, res) {
       const sql=db();
       const published=await sql`SELECT public.app_catalog_public_profile(${businessId.toLowerCase()},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'data',true) AS result`;
       if(published[0]?.result)return send(res,200,published[0].result);
-      const named=await sql`SELECT catalog_slug,catalog_orders_enabled FROM app_business_config WHERE business_id=${businessId}::uuid`;
-      if(named[0]?.catalog_slug||named[0]?.catalog_orders_enabled)return send(res,404,{error:'Catálogo no disponible.'});
+      const legacy=await sql`SELECT public.app_catalog_legacy_allowed(${businessId}::uuid) AS allowed`;
+      if(legacy[0]?.allowed!==true)return send(res,404,{error:'Catálogo no disponible.'});
       const rows=await sql`SELECT b.id,b.name,b.address,b.phone,st.data,st.updated_at::text AS updated_at FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id WHERE b.id=${businessId} AND b.active=TRUE LIMIT 1`;
       if(!rows.length) return send(res,404,{error:'No se encontró un negocio activa.'});
       const configRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules FROM app_business_config bc
