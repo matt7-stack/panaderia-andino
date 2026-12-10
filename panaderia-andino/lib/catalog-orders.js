@@ -14,7 +14,8 @@ function validDate(v){
 }
 function normalizeOrder(input){
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
- const {businessId,requestId,items,method,paymentPreference}=input;
+ const {businessId,requestId,items,method,paymentPreference,expectedDeliveryFee}=input;
+ if(!Number.isSafeInteger(expectedDeliveryFee)||expectedDeliveryFee<0||expectedDeliveryFee>1000000||(method==='pickup'&&expectedDeliveryFee!==0))invalid();
  if(!['cash','transfer'].includes(paymentPreference))invalid();
  if(typeof businessId!=='string'||!UUID.test(businessId)||typeof requestId!=='string'||!V4.test(requestId)||!['pickup','delivery'].includes(method)||!Array.isArray(items)||items.length<1||items.length>20)invalid();
  const seen=new Set();
@@ -26,14 +27,14 @@ function normalizeOrder(input){
  if(normalized.reduce((sum,x)=>sum+x.quantity*x.expectedPrice,0)>1000000000)invalid();
  const phone=text(input.phone,30,6);
  if(!/^\+?[0-9 ()-]+$/.test(phone)||phone.replace(/\D/g,'').length<6||phone.replace(/\D/g,'').length>18)invalid();
- return {businessId:businessId.toLowerCase(),requestId:requestId.toLowerCase(),items:normalized,method,paymentPreference,recipient:text(input.recipient,100,2),phone,address:method==='delivery'?text(input.address,200,3):'',date:validDate(input.date),notes:text(input.notes??'',300)};
+ return {businessId:businessId.toLowerCase(),requestId:requestId.toLowerCase(),items:normalized,method,paymentPreference,expectedDeliveryFee,recipient:text(input.recipient,100,2),phone,address:method==='delivery'?text(input.address,200,3):'',date:validDate(input.date),notes:text(input.notes??'',300)};
 }
 function normalizeSettings(input){
- if(!input||typeof input.enabled!=='boolean'||!Number.isInteger(input.dailyLimit)||input.dailyLimit<1||input.dailyLimit>200)invalid();
+ if(!input||!Number.isSafeInteger(input.deliveryFee)||input.deliveryFee<0||input.deliveryFee>1000000||typeof input.enabled!=='boolean'||!Number.isInteger(input.dailyLimit)||input.dailyLimit<1||input.dailyLimit>200)invalid();
  if(!Array.isArray(input.productIds)||input.productIds.length>500||input.productIds.some(id=>typeof id!=='string'||!UUID.test(id)))invalid();
  const productIds=input.productIds.map(id=>id.toLowerCase());
  if(new Set(productIds).size!==productIds.length||(input.enabled&&!productIds.length))invalid();
  if(typeof input.whatsapp!=='string'||!/^([1-9][0-9]{7,14})?$/.test(input.whatsapp)||typeof input.pickup!=='boolean'||typeof input.delivery!=='boolean'||(!input.pickup&&!input.delivery))invalid();
- return {enabled:input.enabled,dailyLimit:input.dailyLimit,productIds,whatsapp:input.whatsapp,pickup:input.pickup,delivery:input.delivery};
+ return {enabled:input.enabled,dailyLimit:input.dailyLimit,productIds,whatsapp:input.whatsapp,pickup:input.pickup,delivery:input.delivery,deliveryFee:input.deliveryFee};
 }
 module.exports={normalizeOrder,normalizeSettings,UUID,V4};

@@ -69,7 +69,9 @@ BEGIN
  SELECT * INTO cfg FROM public.app_business_config WHERE business_id=bid FOR UPDATE;
  IF NOT FOUND THEN RETURN jsonb_build_object('error','unavailable'); END IF;
  IF changes IS NOT NULL THEN
-  IF jsonb_typeof(changes->'deliveryFee') IS DISTINCT FROM 'number' OR coalesce(changes->>'deliveryFee','') !~ '^[0-9]{1,7} IS DISTINCT FROM 'string' OR coalesce(changes->>'whatsapp','') !~ '^([1-9][0-9]{7,14})?$'
+  IF jsonb_typeof(changes->'deliveryFee') IS DISTINCT FROM 'number' OR coalesce(changes->>'deliveryFee','') !~ '^[0-9]{1,7}$' THEN RETURN jsonb_build_object('error','invalid'); END IF;
+  IF (changes->>'deliveryFee')::numeric>1000000 THEN RETURN jsonb_build_object('error','invalid'); END IF;
+  IF jsonb_typeof(changes->'whatsapp') IS DISTINCT FROM 'string' OR coalesce(changes->>'whatsapp','') !~ '^([1-9][0-9]{7,14})?$'
    OR jsonb_typeof(changes->'pickup') IS DISTINCT FROM 'boolean' OR jsonb_typeof(changes->'delivery') IS DISTINCT FROM 'boolean'
    OR NOT ((changes->>'pickup')::boolean OR (changes->>'delivery')::boolean) THEN RETURN jsonb_build_object('error','invalid'); END IF;
  END IF;
@@ -93,30 +95,6 @@ BEGIN
   END IF;
  END IF;
  RETURN result||jsonb_build_object('slug',cfg.catalog_slug,'whatsapp',cfg.catalog_whatsapp,'pickup',cfg.catalog_pickup,'delivery',cfg.catalog_delivery,'deliveryFee',cfg.catalog_delivery_fee);
-END $f$; OR (changes->>'deliveryFee')::numeric>1000000 OR jsonb_typeof(changes->'whatsapp') IS DISTINCT FROM 'string' OR coalesce(changes->>'whatsapp','') !~ '^([1-9][0-9]{7,14})?$'
-   OR jsonb_typeof(changes->'pickup') IS DISTINCT FROM 'boolean' OR jsonb_typeof(changes->'delivery') IS DISTINCT FROM 'boolean'
-   OR NOT ((changes->>'pickup')::boolean OR (changes->>'delivery')::boolean) THEN RETURN jsonb_build_object('error','invalid'); END IF;
- END IF;
- result:=public.app_catalog_order_settings(bid,sys,changes);
- IF result ? 'error' THEN RETURN result; END IF;
- IF changes IS NOT NULL THEN
-  UPDATE public.app_business_config SET catalog_whatsapp=changes->>'whatsapp',catalog_pickup=(changes->>'pickup')::boolean,catalog_delivery=(changes->>'delivery')::boolean WHERE business_id=bid RETURNING * INTO cfg;
-  IF cfg.catalog_orders_enabled AND cfg.catalog_slug IS NULL THEN
-   SELECT trim(both '-' from left(regexp_replace(translate(lower(b.name),'áàäâãéèëêíìïîóòöôõúùüûñç','aaaaaeeeeiiiiooooouuuunc'),'[^a-z0-9]+','-','g'),64)) INTO base FROM public.businesses b WHERE b.id=bid;
-   base:=coalesce(nullif(base,''),'negocio');
-   FOR n IN 1..100 LOOP
-    candidate:=base||CASE WHEN n=1 THEN '' ELSE '-'||n::text END;
-    BEGIN
-     UPDATE public.app_business_config SET catalog_slug=candidate WHERE business_id=bid AND catalog_slug IS NULL RETURNING catalog_slug INTO new_slug;
-     IF new_slug IS NOT NULL THEN EXIT; END IF;
-    EXCEPTION WHEN unique_violation THEN NULL;
-    END;
-   END LOOP;
-   IF new_slug IS NULL THEN RAISE EXCEPTION 'No unique catalog slug available'; END IF;
-   cfg.catalog_slug:=new_slug;
-  END IF;
- END IF;
- RETURN result||jsonb_build_object('slug',cfg.catalog_slug,'whatsapp',cfg.catalog_whatsapp,'pickup',cfg.catalog_pickup,'delivery',cfg.catalog_delivery);
 END $f$;
 CREATE OR REPLACE FUNCTION public.app_catalog_public_profile(key text,sys text,part text,by_id boolean DEFAULT false)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $f$
@@ -158,6 +136,9 @@ BEGIN
  SELECT EXISTS(SELECT 1 FROM public.app_delivery_orders WHERE business_id=bid AND idempotency_key='catalog:'||(payload->>'requestId')) INTO existing;
  IF NOT existing THEN
   IF cfg.catalog_slug IS NULL OR NOT cfg.catalog_orders_enabled THEN RETURN jsonb_build_object('error','unavailable'); END IF;
+  fee:=CASE WHEN payload->>'method'='delivery' THEN cfg.catalog_delivery_fee ELSE 0 END;
+  IF jsonb_typeof(payload->'expectedDeliveryFee') IS DISTINCT FROM 'number' OR coalesce(payload->>'expectedDeliveryFee','') !~ '^[0-9]{1,7}$' THEN RETURN jsonb_build_object('error','invalid'); END IF;
+  IF (payload->>'expectedDeliveryFee')::numeric<>fee THEN RETURN jsonb_build_object('error','changed'); END IF;
   IF (payload->>'method'='pickup' AND NOT cfg.catalog_pickup) OR (payload->>'method'='delivery' AND NOT cfg.catalog_delivery) OR (preference='transfer' AND cfg.catalog_whatsapp='') THEN RETURN jsonb_build_object('error','unavailable'); END IF;
  END IF;
  result:=public.app_catalog_submit_order(bid,sys,payload);
