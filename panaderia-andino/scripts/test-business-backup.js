@@ -87,7 +87,7 @@ test('daily capture with no businesses performs no database writes', async () =>
   assert.equal(sql.calls.length, 0);
 });
 
-function dailyCronHarness(failed = false,security=0,slow=0) {
+function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=false) {
   const source = fs.readFileSync(path.join(__dirname, '../api/[...path].js'), 'utf8');
   const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
   const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
@@ -98,11 +98,11 @@ function dailyCronHarness(failed = false,security=0,slow=0) {
   const sql = async (parts, ...values) => {
     const statement = parts.join('?').replace(/\s+/g, ' ').trim();
     calls.push({statement, values});
-    if (statement.startsWith('SELECT b.id FROM businesses')) return [{id: BUSINESS}, {id: OTHER_BUSINESS}];
+    if (statement.startsWith('SELECT b.id FROM businesses')) return empty ? [] : [{id: BUSINESS}, {id: OTHER_BUSINESS}];
     if (statement.includes('FROM app_platform_notification_settings')) return [{enabled: false, alert_days: [15]}];
     if (statement.includes("SELECT 'service'::text")) return [];
-    if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: 2, valid: 2}];
-    if (statement.includes('errors_24h')) return [{errors_24h: 0, slow_api_24h: slow}];
+    if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: empty ? 0 : 2, valid: empty ? 0 : 2}];
+    if (statement.includes('errors_24h')) return [{errors_24h: 0, slow_api_24h: slow, critical_api_24h: critical}];
     if (statement.includes('locked_accounts')&&statement.includes('FROM app_login_attempts')) return [{locked_accounts:security}];
     if (statement.includes('expiring_7d')) return [{expiring_7d: 0}];
     if (/^(INSERT|DELETE) /.test(statement)) return [];
@@ -110,12 +110,12 @@ function dailyCronHarness(failed = false,security=0,slow=0) {
   };
   const context = vm.createContext({
     path: '/api/internal/backup', process: {env: {CRON_SECRET: 'isolated-cron-test'}},
-    crypto, Date, safeEqual: (a, b) => a === b, setRequestContext: () => {}, db: () => sql,
+    crypto, Date, healthReview: require('../lib/health-review'), safeEqual: (a, b) => a === b, setRequestContext: () => {}, db: () => sql,
     send: (res, status, payload) => Object.assign(res, {status, payload: JSON.parse(JSON.stringify(payload))}),
     sendWebPush: async () => { throw new Error('Tests must not send notifications'); },
     notifyAdminEmail: async code => { emailEvents.push(code); return 'unconfirmed'; },
     businessBackup: {createDailyBackups: async () => ({
-      created: failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
+      created: empty ? [] : failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
       failed: failed ? [{businessId: BUSINESS, code: 'BACKUP_TOO_LARGE'}] : [], loggingFailed: []
     })}
   });
@@ -285,4 +285,22 @@ test('download refuses malformed metadata and incomplete Unicode chunks', async 
  for(const change of [{id:OTHER_BUSINESS},{total_characters:'invalid'},{payload_bytes:2},{chunk:'🧁'},{chunk:'abcd'},{chunk:'🧁🧁'}]){
    await assert.rejects(backup.getBackupChunk(database([{...receipt,...change}]),BUSINESS,SELECTED),/could not be verified/);
  }
+});
+
+test('daily cron treats no active businesses as not applicable without a false backup alarm',async()=>{
+ const h=dailyCronHarness(false,0,0,0,true),r=await h.request();
+ assert.equal(r.status,200);assert.equal(r.payload.healthSnapshot,'healthy');assert.equal(r.payload.created,0);
+ const notices=h.calls.filter(c=>c.statement.startsWith('INSERT INTO app_notifications'));
+ assert(!notices.some(c=>c.values.includes('No hay respaldos internos registrados')));
+ assert.deepEqual(h.emailEvents,[]);
+});
+test('daily cron records an isolated slow request without escalating to a warning',async()=>{
+ const h=dailyCronHarness(false,0,1,0),r=await h.request();
+ assert.equal(r.payload.healthSnapshot,'healthy');
+ assert(!h.calls.some(c=>c.statement.startsWith('INSERT INTO app_notifications')&&c.values.includes('Rendimiento de MATTSYSTEM: revisar')));
+});
+test('daily cron escalates even one critical request',async()=>{
+ const h=dailyCronHarness(false,0,1,1),r=await h.request();
+ assert.equal(r.payload.healthSnapshot,'warning');
+ assert(h.calls.some(c=>c.statement.startsWith('INSERT INTO app_notifications')&&c.values.includes('Rendimiento de MATTSYSTEM: revisar')));
 });
