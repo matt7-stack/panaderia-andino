@@ -9464,6 +9464,60 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
      }
    }catch(x){alert(x.message);await loadLicenses();}
  });
+ // BEGIN SAFE_LICENSE_RENEWAL
+ const msRenewalBusy=new WeakSet(),msRenewalPending=new WeakMap();
+ async function submitSafeLicenseRenewal(button){
+   const user=window.PanaderiaAuth?.user,scope=window.PanaderiaAuth?.selectedBusinessId,id=String(button?.dataset?.id||'');
+   const current=()=>window.PanaderiaAuth?.user===user&&window.PanaderiaAuth?.selectedBusinessId===scope&&(user?.isPlatformAdmin===true||user?.is_platform_admin===true);
+   if(!current()||!id||msRenewalBusy.has(user)||button.disabled)return;
+   if(!licenseContextReady||licensePresentationUser!==user){alert('Actualizá las licencias antes de renovar.');return;}
+   let pending=msRenewalPending.get(user);
+   if(!pending){pending=new Map();msRenewalPending.set(user,pending);}
+   msRenewalBusy.add(user);button.disabled=true;
+   try{
+     let payload=pending.get(id);
+     if(payload){
+       if(!window.confirm('Hay una renovación sin confirmación. ¿Comprobar la misma solicitud sin duplicar el pago ni extender otra vez la licencia?'))return;
+     }else{
+       const license=platformLicenseRows.find(row=>String(row.id)===id);
+       if(!license||license.is_trial===true||typeof license.renewal_revision!=='string'||!license.renewal_revision){alert('Actualizá la licencia antes de renovar. Si es una prueba, usá Convertir prueba.');return;}
+       const fixed=({monthly:'monthly',annual:'year_1',permanent:'permanent'})[license.billing_cycle];
+       const choice=fixed?{durationType:fixed,durationDays:null}:await chooseLicenseTerm('Renovar licencia');
+       if(!choice||!current())return;
+       const raw=prompt('Importe recibido en guaraníes (0 si no vas a registrar el pago ahora):','0');
+       if(raw===null||!current())return;
+       if(!/^\d+$/.test(raw.trim())||!Number.isSafeInteger(Number(raw))){alert('Ingresá un importe entero en guaraníes, igual o mayor que cero.');return;}
+       const message='Confirmar renovación de '+String(license.business_name||license.license_code||'la licencia')+' · '+licenseTermLabel(choice.durationType,choice.durationDays)+' · Gs. '+Number(raw).toLocaleString('es-PY')+'. Revisá que el pago no esté registrado anteriormente.';
+       if(!window.confirm(message)||!current())return;
+       if(typeof globalThis.crypto?.randomUUID!=='function'){alert('No se pudo preparar una solicitud segura. Actualizá el sistema.');return;}
+       payload={action:'renew',id,amount:Number(raw),durationType:choice.durationType,durationDays:choice.durationDays,renewalRequestId:globalThis.crypto.randomUUID(),renewalRevision:license.renewal_revision};
+       pending.set(id,payload);
+     }
+     if(!current())return;
+     let receipt;
+     try{
+       receipt=await api('/api/admin/licenses',{method:'PATCH',body:JSON.stringify(payload)});
+       if(!current())return;
+       if(String(receipt?.license?.id)!==id||receipt?.license?.status!=='active'||(payload.amount>0&&receipt.paymentRecorded!==true))throw new Error('Respuesta de renovación incompleta');
+     }catch(error){
+       if(!current())return;
+       if(['RENEWAL_ALREADY_RECORDED','RENEWAL_VERSION_CHANGED','RENEWAL_CYCLE_CHANGED'].includes(error?.code)){
+         pending.delete(id);
+         alert(error.code==='RENEWAL_ALREADY_RECORDED'?'La solicitud ya fue registrada. Revisá los pagos y el vencimiento; no se realizó otra renovación.':'La licencia cambió. Revisá el vencimiento y los pagos antes de preparar otra renovación.');
+         await loadLicenses().catch(()=>false);return;
+       }
+       if(Number.isInteger(error?.status)&&error.status>=400&&error.status<500&&error.status!==408&&error.status!==429){
+         pending.delete(id);alert(error.message||'No se pudo renovar la licencia.');return;
+       }
+       alert('No se pudo confirmar el resultado. No registres otro pago. Usá Renovar de nuevo para comprobar exactamente la misma solicitud.');
+       return;
+     }
+     pending.delete(id);
+     const refreshed=await loadLicenses().catch(()=>false);
+     if(current())alert('Licencia renovada correctamente.'+(refreshed===false?' Actualizá la lista para consultar el nuevo vencimiento.':''));
+   }finally{msRenewalBusy.delete(user);if(current())button.disabled=false;}
+ }
+ // END SAFE_LICENSE_RENEWAL
  $('#page-admin-licencias')?.addEventListener('click',async e=>{
    const convert=e.target.closest('.license-convert');if(convert){try{prepareTrialConversion(convert.dataset.id);}catch(error){alert(error.message);}return;}
    const copy=e.target.closest('.license-copy-code');if(copy){try{await copyLicenseCode(copy.dataset.code);notify('Código de licencia copiado.');}catch(error){alert(error.message);}return;}
@@ -9477,17 +9531,10 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
      return;
    }
    const renew=e.target.closest('.license-renew');
-   if(renew){
-     const choice=await chooseLicenseTerm('Renovar licencia');
-     if(choice===null)return;
-     const amount=prompt('Importe recibido en guaraníes (0 si no vas a registrar el pago ahora):','0');
-     if(amount===null)return;
-     if(!Number.isFinite(Number(amount))||Number(amount)<0){alert('Ingresá un importe igual o mayor que cero.');return;}
-     try{await api('/api/admin/licenses',{method:'PATCH',body:JSON.stringify({action:'renew',id:renew.dataset.id,amount:Number(amount),durationType:choice.durationType,durationDays:choice.durationDays})});await loadLicenses();alert('Licencia renovada con duración '+licenseTermLabel(choice.durationType,choice.durationDays)+'. '+(choice.durationType==='permanent'?'No tendrá vencimiento.':'El vencimiento fue actualizado.'));}
-     catch(x){alert(x.message);}
-     return;
-   }
+   if(renew){await submitSafeLicenseRenewal(renew);return;}
    const b=e.target.closest('.license-payment');if(!b)return;
+   const paymentUser=window.PanaderiaAuth?.user;
+   if(msRenewalBusy.has(paymentUser)||msRenewalPending.get(paymentUser)?.has(String(b.dataset.id))){alert('Primero comprobá la renovación pendiente antes de registrar otro pago.');return;}
    const license=platformLicenseRows.find(x=>String(x.id)===String(b.dataset.id));const cycle=license?.billing_cycle;const amount=prompt('Importe recibido en guaraníes:',cycle==='annual'?String(license.annual_amount||0):'');if(amount===null)return;
    try{await api('/api/admin/license-payments',{method:'POST',body:JSON.stringify({licenseId:b.dataset.id,amount:Number(amount),paymentType:cycle==='annual'?'extra':cycle==='permanent'?'setup':'monthly',reference:cycle==='annual'?'Suscripción anual':cycle==='permanent'?'Licencia permanente':''})});await loadLicenses();alert('Pago registrado.');}
    catch(x){alert(x.message);}
