@@ -84,7 +84,12 @@ async function listBackups(sql, businessId) {
         WHEN payload->>'format'='mattsystem-business-operational' AND payload->'version'='2'::jsonb AND payload->>'scope'='operational'
           THEN 'operational' ELSE 'unsupported' END AS scope,
       CASE WHEN NOT (payload ? 'format') THEN 1
-        WHEN payload->>'format'='mattsystem-business-operational' AND payload->'version'='2'::jsonb THEN 2 ELSE NULL END AS version
+        WHEN payload->>'format'='mattsystem-business-operational' AND payload->'version'='2'::jsonb THEN 2 ELSE NULL END AS version,
+      CASE WHEN NOT (payload ? 'format') THEN 'legacy'
+        WHEN payload->>'format'='mattsystem-business-operational' AND payload->'version'='2'::jsonb AND payload->>'scope'='operational'
+          THEN CASE WHEN payload->>'schemaFingerprint'=(SELECT public.app_operational_backup_fingerprint())
+            THEN 'compatible' ELSE 'requires_conversion' END
+        ELSE 'unsupported' END AS schema_compatibility
     FROM app_business_backups WHERE business_id=${id}::uuid
     ORDER BY created_at DESC,id DESC LIMIT 20`;
 }
