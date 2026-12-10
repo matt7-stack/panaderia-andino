@@ -17,6 +17,99 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
+
+  // Use the shipped license markup, preview logic and layout overrides, with
+  // synthetic prices and businesses; never contact a real account or API.
+  const licensePage=await browser.newPage({viewport:{width:1440,height:900}});
+  const licenseErrors=[];licensePage.on('pageerror',e=>licenseErrors.push(e.message));
+  await licensePage.route('**/*',r=>r.abort());
+  await licensePage.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="platform-admin"><main class="page-content"></main></body></html>');
+  await licensePage.evaluate(html=>{
+   const source=new DOMParser().parseFromString(html,'text/html');
+   for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
+   const css=document.createElement('style');
+   css.textContent='body{margin:0}.page-content{width:100%;margin:0;padding:12px;box-sizing:border-box}.page-view.active{display:block!important}.form-control,.form-select{max-width:100%;box-sizing:border-box}.table-responsive{overflow-x:auto;max-width:100%}';
+   document.head.append(css);
+   const section=source.getElementById('page-admin-licencias');section.classList.add('active');
+   document.querySelector('main').append(section);
+   const select=document.getElementById('licenseBusiness');
+   for(const [id,pending] of [['qa-a',['branches']],['qa-b',['receivables']]]){
+    const option=new Option(id,id);option.dataset.pendingAddons=JSON.stringify(pending);select.add(option);
+   }
+   select.value='qa-a';
+   window.PanaderiaAuth={user:{id:'qa-owner',isPlatformAdmin:true}};
+   window.qaPlans=[
+    {plan_key:'basic',monthly_amount:120000,setup_amount:100000,configuration_amount:250000,user_limit:5,device_limit:2,modules:['dashboard']},
+    {plan_key:'professional',monthly_amount:200000,setup_amount:200000,configuration_amount:400000,user_limit:15,device_limit:8,modules:['dashboard','branches']},
+    {plan_key:'enterprise',monthly_amount:320000,setup_amount:300000,configuration_amount:600000,user_limit:null,device_limit:null,modules:['dashboard','branches','receivables']}
+   ];
+   window.qaModules=[
+    {module_key:'dashboard',title:'Inicio',implemented:true,commercial_mode:'core'},
+    {module_key:'branches',title:'Sucursales',implemented:true,commercial_mode:'addon',setup_price:20000,monthly_price:30000},
+    {module_key:'receivables',title:'Cuentas por cobrar',implemented:true,commercial_mode:'addon',setup_price:10000,monthly_price:15000}
+   ];
+  },html);
+  const layoutMarker='/* License configuration: keep the optional service';
+  assert(nav.includes(layoutMarker));
+  await licensePage.addScriptTag({content:nav.slice(nav.indexOf(layoutMarker))});
+  const previewStart=html.indexOf(' function updateLicensePlanPreview(){');
+  const previewEnd=html.indexOf(" $('#licensePlanSettingsForm')?.addEventListener",previewStart);
+  assert(previewStart>=0&&previewEnd>previewStart);
+  await licensePage.addScriptTag({content:"const $=s=>document.querySelector(s);const esc=s=>String(s);let licensePlanSettings=window.qaPlans,licensePlanModuleCatalog=window.qaModules,licenseDraft=null,licenseContextReady=true;function syncLicensePlanCards(){};"+html.slice(previewStart,previewEnd)+"\nupdateLicensePlanPreview();"});
+  const branches=licensePage.locator('[data-license-addon="branches"]'),receivables=licensePage.locator('[data-license-addon="receivables"]');
+  const config=licensePage.locator('#licenseIncludeConfiguration'),tier=licensePage.locator('#licenseConfigurationTier');
+  const users=licensePage.locator('#licenseUserLimit'),devices=licensePage.locator('#licenseDeviceLimit');
+  const amount=async label=>Number((await licensePage.locator('#licensePriceSummary > div').filter({hasText:label}).locator('strong').last().textContent()).replace(/[^0-9]/g,''));
+  await licensePage.locator('.ms-lic-addons summary').click();
+  await licensePage.locator('.ms-lic-advanced summary').click();
+  assert.equal(await branches.isChecked(),true,'Pending add-on must be suggested once');
+  assert.equal(await users.inputValue(),'5');assert.equal(await devices.inputValue(),'2');
+  await users.fill('7');await devices.fill('4');
+  await branches.uncheck();
+  assert.equal(await branches.isChecked(),false,'Explicit deselection must survive rerender');
+  await config.check();await tier.selectOption('professional');
+  assert.equal(await users.inputValue(),'7');assert.equal(await devices.inputValue(),'4');
+  assert.equal(await branches.isChecked(),false);
+  assert.equal(await amount('Pago inicial total'),500000);
+  await branches.check();
+  assert.equal(await amount('Pago inicial total'),520000);
+  assert.equal(await amount('Mensualidad total'),150000);
+  assert.equal(await amount('Proyección anual de mensualidades'),1800000);
+  assert.equal(await amount('Total estimado del primer año'),2320000);
+  await config.uncheck();
+  assert.equal(await tier.isDisabled(),true);assert.equal(await tier.isVisible(),false);
+  assert.equal(await amount('Pago inicial total'),120000);
+  await config.check();assert.equal(await tier.isEnabled(),true);
+  assert.equal(await tier.inputValue(),'professional');assert.equal(await amount('Pago inicial total'),520000);
+  for(const width of [320,390,768,1024,1440]){
+   await licensePage.setViewportSize({width,height:900});
+   const bounds=await licensePage.evaluate(()=>{
+    const input=document.getElementById('licenseIncludeConfiguration'),label=input.closest('label'),hint=document.getElementById('licenseConfigurationPrice'),wrap=document.getElementById('licenseConfigurationTierWrap');
+    const box=n=>{const r=n.getBoundingClientRect();return {x:r.x,y:r.y,right:r.right,bottom:r.bottom,width:r.width,height:r.height};};
+    return {check:box(input),label:box(label),hint:box(hint),tier:box(wrap),labelOverflow:label.scrollWidth-label.clientWidth};
+   });
+   assert(bounds.label.height>=44&&bounds.label.width>0&&bounds.label.right<=width+2,'Configuration control outside viewport '+width+' '+JSON.stringify(bounds));
+   assert(bounds.check.width>=18&&bounds.check.x>=bounds.label.x&&bounds.check.right<=bounds.label.right,'Checkbox misaligned '+width);
+   assert(bounds.hint.y>=bounds.label.bottom-1&&bounds.hint.right<=width+2,'Configuration price overlaps checkbox '+width);
+   assert(bounds.tier.width>0&&bounds.tier.right<=width+2,'Configuration tier outside viewport '+width);
+   assert(bounds.labelOverflow<=2,'Configuration label clipped '+width);
+  }
+  await licensePage.locator('#licensePlan').selectOption('professional');
+  assert.equal(await branches.count(),0,'Plan-included add-on must not be charged twice');
+  assert.equal(await amount('Mensualidad total'),200000);
+  assert.equal(await users.inputValue(),'15');assert.equal(await devices.inputValue(),'8');
+  await licensePage.locator('#licensePlan').selectOption('basic');
+  assert.equal(await branches.isChecked(),true,'Explicit add-on choice should survive plan changes');
+  await licensePage.locator('#licenseBusiness').selectOption('qa-b');
+  assert.equal(await branches.isChecked(),false,'No add-on selection may leak between businesses');
+  assert.equal(await receivables.isChecked(),true,'New business suggestions must load');
+  assert.equal(await users.inputValue(),'5');assert.equal(await devices.inputValue(),'2');
+  await licensePage.locator('#licensePlan').selectOption('enterprise');
+  assert.equal(await users.inputValue(),'');assert.equal(await devices.inputValue(),'');
+  assert.equal(await amount('Mensualidad total'),320000);
+  assert.deepEqual(licenseErrors,[]);await licensePage.close();
+  console.log('PASS license registration: independent setup fee, yearly totals, custom quotas, explicit add-on choices, business isolation and five viewport sizes');
+
   // The real menu grouping and the unique business heading must survive navigation.
   const menu=await browser.newPage({viewport:{width:390,height:900}});
   await menu.route('**/*',r=>r.abort());
