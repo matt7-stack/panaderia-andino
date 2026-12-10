@@ -1,4 +1,5 @@
 'use strict';
+const {normalizeProfile}=require('./catalog-profile');
 // A public request is an unconfirmed order, never a sale or a payment.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const V4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -35,6 +36,8 @@ function normalizeSettings(input){
  const productIds=input.productIds.map(id=>id.toLowerCase());
  if(new Set(productIds).size!==productIds.length||(input.enabled&&!productIds.length))invalid();
  if(typeof input.whatsapp!=='string'||!/^([1-9][0-9]{7,14})?$/.test(input.whatsapp)||typeof input.pickup!=='boolean'||typeof input.delivery!=='boolean'||(!input.pickup&&!input.delivery))invalid();
- return {enabled:input.enabled,dailyLimit:input.dailyLimit,productIds,whatsapp:input.whatsapp,pickup:input.pickup,delivery:input.delivery,deliveryFee:input.deliveryFee};
+ const result={enabled:input.enabled,dailyLimit:input.dailyLimit,productIds,whatsapp:input.whatsapp,pickup:input.pickup,delivery:input.delivery,deliveryFee:input.deliveryFee};
+ if(Object.prototype.hasOwnProperty.call(input,'profile'))result.profile=normalizeProfile(input.profile,input.whatsapp);
+ return result;
 }
 module.exports={normalizeOrder,normalizeSettings,UUID,V4};
