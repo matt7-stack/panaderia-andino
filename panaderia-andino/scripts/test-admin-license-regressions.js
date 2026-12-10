@@ -387,3 +387,19 @@ test('renewals preserve the remaining term and guard request replay in the locke
  const invalid=load();assert.equal((await invalid.request('/api/admin/licenses','PATCH',{...input,renewalRequestId:'bad'})).statusCode,400);
  assert.equal(invalid.queries.some(q=>q.text.includes('UPDATE app_licenses')),false);
 });
+
+test('safe renewal interface pins request and revision and prevents uncertain payment retries',async()=>{
+ const html=fs.readFileSync(path.resolve(__dirname,'../app.bundle.html'),'utf8');
+ const helper=html.split('// BEGIN SAFE_LICENSE_RENEWAL')[1].split('// END SAFE_LICENSE_RENEWAL')[0];
+ const user={isPlatformAdmin:true},license={id:LICENSE_ID,status:'active',billing_cycle:'monthly',renewal_revision:'2026-12-09 10:00:00.123456+00',business_name:'QA'};
+ const calls=[],alerts=[];let failure=true,refresh=0;
+ const context=vm.createContext({window:{PanaderiaAuth:{user},confirm:()=>true},crypto:{randomUUID:()=> '12345678-1234-4123-8123-123456789abc'},licenseContextReady:true,licensePresentationUser:user,platformLicenseRows:[license],prompt:()=> '1000',alert:m=>alerts.push(m),licenseTermLabel:()=> 'mensual',chooseLicenseTerm:()=>{throw Error('fixed billing cycle must be respected');},loadLicenses:async()=>{refresh++;return true;},api:async(_path,options)=>{calls.push(JSON.parse(options.body));if(failure)throw Error('network');return {license:{id:LICENSE_ID,status:'active'},paymentRecorded:true};}});
+ vm.runInContext(helper,context);
+ const button={dataset:{id:LICENSE_ID},disabled:false};
+ await context.submitSafeLicenseRenewal(button);
+ assert.equal(calls.length,1);assert.equal(button.disabled,false);assert.match(alerts.at(-1),/No registres otro pago/);
+ failure=false;
+ await context.submitSafeLicenseRenewal(button);
+ assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0].renewalRevision,license.renewal_revision);assert.equal(refresh,1);
+ assert.match(alerts.at(-1),/correctamente/);
+});
