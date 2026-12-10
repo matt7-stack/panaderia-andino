@@ -4,6 +4,7 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const crypto = require('node:crypto');
 const net = require('node:net');
 const businessBackup = require('../lib/business-backup');
+const catalogOrders = require('../lib/catalog-orders');
 const { singleFlightTtl } = require('../lib/single-flight-ttl');
 const userAccessLinks = require('../lib/user-access-links');
 const businessExpenses = require('../lib/business-expenses');
@@ -4701,6 +4702,44 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    // Public intake and private bearer receipt: no session impersonation, no client prices trusted.
+    if (path === '/api/catalog/order' || path === '/api/catalog/order-status' || path === '/api/business/catalog-settings') {
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+      const catalogReply=result=>{
+        if(!result||typeof result!=='object')return send(res,503,{error:'El servicio de pedidos no está disponible.',code:'CATALOG_UNAVAILABLE'});
+        if(!result.error)return send(res,path==='/api/catalog/order'&&!result.duplicate?201:200,result);
+        const errors={forbidden:[403,'Solicitud no autorizada.'],invalid:[400,'Revisá los datos de la solicitud.'],unavailable:[409,'Este negocio no está recibiendo pedidos.'],capacity:[409,'Se alcanzó el límite diario. Consultá al negocio.'],changed:[409,'Cambió el precio o la disponibilidad. Actualizá el carrito.'],conflict:[409,'La solicitud ya fue utilizada con otros datos.'],not_found:[404,'No se encontró la solicitud.'],rate:[429,'Demasiadas solicitudes. Intentá más tarde.']};
+        const [status,error]=errors[result.error]||[503,'No se pudo consultar el servicio de pedidos.'];
+        return send(res,status,{error,code:'CATALOG_'+String(result.error).toUpperCase()});
+      };
+      if(path==='/api/business/catalog-settings'){
+        if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+        const user=await authenticated(req,res,false);
+        if(!user)return;
+        if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño del negocio puede configurar el catálogo.'});
+        let changes=null;
+        if(requestMethod==='POST'){
+          try{changes=catalogOrders.normalizeSettings(body(req));}catch(err){return send(res,400,{error:err.message,code:err.code});}
+        }
+        const rows=await db()`SELECT public.app_catalog_order_settings(${user.business_id}::uuid,${system},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;
+        return catalogReply(rows[0]?.result);
+      }
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato de solicitud no permitido.'});
+      const input=body(req);
+      if(!input||typeof input!=='object'||Array.isArray(input)||JSON.stringify(input).length>20000)return send(res,400,{error:'Solicitud inválida.'});
+      if(path==='/api/catalog/order-status'){
+        if(typeof input.businessId!=='string'||!catalogOrders.UUID.test(input.businessId)||typeof input.requestId!=='string'||!catalogOrders.V4.test(input.requestId))return send(res,400,{error:'Identificador de seguimiento inválido.'});
+        setRequestContext({publicCatalogBusinessId:input.businessId.toLowerCase()});
+        const rows=await db()`SELECT public.app_catalog_order_status(${input.businessId}::uuid,${input.requestId}::uuid) AS result`;
+        return catalogReply(rows[0]?.result);
+      }
+      let normalized;
+      try{normalized=catalogOrders.normalizeOrder(input);}catch(err){return send(res,400,{error:err.message,code:err.code});}
+      setRequestContext({publicCatalogBusinessId:normalized.businessId});
+      const rows=await db()`SELECT public.app_catalog_submit_order(${normalized.businessId}::uuid,${system},${JSON.stringify(normalized)}::jsonb) AS result`;
+      return catalogReply(rows[0]?.result);
+    }
     if (path === '/api/data' && req.method === 'GET' && new URL(req.url, `https://${req.headers.host || 'localhost'}`).searchParams.has('catalogBusinessId')) {
       const businessId=String(new URL(req.url, `https://${req.headers.host || 'localhost'}`).searchParams.get('catalogBusinessId')||'').trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(businessId)) return send(res,400,{error:'Falta identificar un negocio válido.'});
@@ -4719,7 +4758,8 @@ module.exports = async function handler(req, res) {
         description:String(p.description||'').slice(0,300),price:Math.max(0,Number(p.price)||0),
         available:typeof p.available==='boolean'?p.available:Number(p.stock||0)>0
       })).filter(p=>p.name);
-      return send(res,200,{business:{id:rows[0].id,name:rows[0].name,address:rows[0].address||'',phone:rows[0].phone||''},products,updatedAt:rows[0].updated_at||null},{'Cache-Control':'no-store, max-age=0'});
+      const settings=await sql`SELECT public.app_catalog_order_settings(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},NULL::jsonb) AS result`;
+      return send(res,200,{business:{id:rows[0].id,name:rows[0].name,address:rows[0].address||'',phone:rows[0].phone||''},products,acceptingOrders:settings[0]?.result?.accepting===true,updatedAt:rows[0].updated_at||null},{'Cache-Control':'no-store, max-age=0'});
     }
     if (path === '/api/business/backups') {
       const user = await authenticated(req,res,false,true);
