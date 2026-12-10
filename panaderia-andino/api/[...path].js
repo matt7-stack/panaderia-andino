@@ -7,6 +7,8 @@ const businessBackup = require('../lib/business-backup');
 const catalogOrders = require('../lib/catalog-orders');
 const catalogIdentity = require('../lib/catalog-identity');
 const catalogMedia = require('../lib/catalog-media');
+const adminInbox = require('../lib/admin-notification-inbox');
+const healthReview = require('../lib/health-review');
 const fs = require('node:fs');
 const nodePath = require('node:path');
 const { singleFlightTtl } = require('../lib/single-flight-ttl');
@@ -971,15 +973,15 @@ module.exports = async function handler(req, res) {
       }
       const [healthBackups,healthEvents,healthLicenses,healthSecurity]=await Promise.all([
         sql`SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,MAX(created_at) AS latest_at FROM app_business_backups`,
-        sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h FROM app_health_events`,
+        sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red') ) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h,COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>10000)::int AS critical_api_24h FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d FROM app_licenses`,
         sql`SELECT COUNT(*) FILTER(WHERE locked_until>NOW())::int AS locked_accounts FROM app_login_attempts`
       ]);
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
       const healthMetrics={
         checks:{
-          backups:{total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,createdToday:created.length,failedToday:failed.length,providerSnapshots:'not_verified'},
-          application:{errors24h:Number(eventHealth.errors_24h||0),slowApi24h:Number(eventHealth.slow_api_24h||0)},
+          backups:{status:healthReview.backupApplies(backupBusinesses.length)?(Number(backupHealth.total||0)===0?'unknown':'operational'):'not_applicable',applicable:healthReview.backupApplies(backupBusinesses.length),total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,createdToday:created.length,failedToday:failed.length,providerSnapshots:'not_verified'},
+          application:{errors24h:Number(eventHealth.errors_24h||0),slowApi24h:Number(eventHealth.slow_api_24h||0),criticalApi24h:Number(eventHealth.critical_api_24h||0)},
           licenses:{expiring7d:Number(licenseHealth.expiring_7d||0)},
           security:{lockedAccounts:Number(healthSecurity[0]?.locked_accounts||0)}
         },
@@ -988,17 +990,17 @@ module.exports = async function handler(req, res) {
       const invalidBackups=healthMetrics.checks.backups.total>0&&healthMetrics.checks.backups.valid<healthMetrics.checks.backups.total;
       if(failed.length||invalidBackups)await notifyAdminEmail('backup_error');
       const healthCritical=failed.length>0||invalidBackups;
-      const healthWarning=healthMetrics.checks.application.errors24h>0||healthMetrics.checks.licenses.expiring7d>0||healthMetrics.checks.backups.total===0||healthMetrics.checks.application.slowApi24h>0||healthMetrics.checks.security.lockedAccounts>0;
+      const healthWarning=healthMetrics.checks.application.errors24h>0||healthMetrics.checks.licenses.expiring7d>0||(healthMetrics.checks.backups.applicable&&healthMetrics.checks.backups.total===0)||healthReview.shouldAlert(healthMetrics.checks.application.slowApi24h,healthMetrics.checks.application.criticalApi24h)||healthMetrics.checks.security.lockedAccounts>0;
       const healthStatus=healthCritical?'critical':healthWarning?'warning':'healthy';
       await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${healthStatus},${JSON.stringify(healthMetrics)}::jsonb)`;
       const healthAlerts=[];
       if(billingReminderStatus==='failed')healthAlerts.push({title:'Seguimiento de cobros: revisar',message:'No se pudo completar la comprobación diaria de cobros y renovaciones. Revisá Licencias.'});
       if(invalidBackups)healthAlerts.push({title:'Integridad de respaldos: revisar',message:'El diagnóstico diario detectó respaldos con checksum inválido.'});
       if(failed.length)healthAlerts.push({title:'Respaldos diarios incompletos',message:'No se pudo crear el respaldo de '+failed.length+' negocio(s). Se completaron '+created.length+' respaldo(s) y se conservaron las copias anteriores de los negocios afectados. Revisá el registro de respaldos.'});
-      if(healthMetrics.checks.backups.total===0)healthAlerts.push({title:'No hay respaldos internos registrados',message:'El diagnóstico diario no encontró respaldos internos de negocios para verificar.'});
+      if(healthMetrics.checks.backups.applicable&&healthMetrics.checks.backups.total===0)healthAlerts.push({title:'No hay respaldos internos registrados',message:'El diagnóstico diario no encontró respaldos internos de negocios para verificar.'});
       if(healthMetrics.checks.application.errors24h>0)healthAlerts.push({title:'Errores de MATTSYSTEM detectados',message:'Se registraron '+healthMetrics.checks.application.errors24h+' errores de JavaScript o API en las últimas 24 horas.'});
       if(healthMetrics.checks.licenses.expiring7d>0)healthAlerts.push({title:'Licencias próximas a vencer',message:healthMetrics.checks.licenses.expiring7d+' licencia(s) vencen dentro de los próximos 7 días.'});
-      if(healthMetrics.checks.application.slowApi24h>0)healthAlerts.push({title:'Rendimiento de MATTSYSTEM: revisar',message:healthMetrics.checks.application.slowApi24h+' solicitud(es) de 5 segundos o más en las últimas 24 horas. Revisá el Centro técnico.'});
+      if(healthReview.shouldAlert(healthMetrics.checks.application.slowApi24h,healthMetrics.checks.application.criticalApi24h))healthAlerts.push({title:'Rendimiento de MATTSYSTEM: revisar',message:healthMetrics.checks.application.slowApi24h+' solicitud(es) de 5 segundos o más en las últimas 24 horas. Revisá el Centro técnico.'});
       if(healthMetrics.checks.security.lockedAccounts>0)healthAlerts.push({title:'Seguridad de MATTSYSTEM: revisar',message:healthMetrics.checks.security.lockedAccounts+' cuenta(s) tienen bloqueos activos. Revisá Centro de control.'});
       const dayPY=new Date().toLocaleDateString('es-PY',{timeZone:'America/Asuncion'});
       healthAlerts.push({technical:true,title:'Resumen diario de MATTSYSTEM',message:'Fecha PY: '+dayPY+'. Estado del control diario: '+(healthStatus==='critical'?'crítico':healthStatus==='warning'?'con advertencias':'sin alertas en las comprobaciones ejecutadas')+'. Respaldos válidos: '+healthMetrics.checks.backups.valid+'/'+healthMetrics.checks.backups.total+'. Fallos de creación: '+failed.length+'. Errores registrados (24 h): '+healthMetrics.checks.application.errors24h+'. Solicitudes lentas (24 h): '+healthMetrics.checks.application.slowApi24h+'. Cuentas bloqueadas: '+healthMetrics.checks.security.lockedAccounts+'. Licencias próximas a vencer: '+healthMetrics.checks.licenses.expiring7d+'. Abrí Centro técnico para consultar y generar el PDF. No equivale a una prueba de recuperación integral.'});
@@ -1006,7 +1008,7 @@ module.exports = async function handler(req, res) {
         const createdAlerts=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
           SELECT NULL,u.id,'system_activity',${alert.title},${alert.message} FROM app_users u
           WHERE u.active=TRUE AND u.is_platform_admin=TRUE
-          AND NOT EXISTS(SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.type='system_activity' AND n.title=${alert.title} AND n.message=${alert.message} AND n.created_at>NOW()-INTERVAL '24 hours')
+          AND NOT EXISTS(SELECT 1 FROM app_notifications n WHERE n.user_id=u.id AND n.type='system_activity' AND n.title=${alert.title} AND (n.created_at AT TIME ZONE 'America/Asuncion')::date=(NOW() AT TIME ZONE 'America/Asuncion')::date)
           RETURNING id,user_id`;
         if(createdAlerts.length)await sendWebPush(sql,createdAlerts.map(x=>x.user_id),alert.title,alert.message,'mattsystem-health-'+crypto.createHash('sha1').update(alert.title+alert.message).digest('hex').slice(0,20),{admin:true,technical:alert.technical===true});
       }
@@ -2291,7 +2293,8 @@ module.exports = async function handler(req, res) {
         sql`SELECT COUNT(*)::int AS payments_30d,COALESCE(SUM(amount),0)::numeric(14,2) AS paid_amount_30d FROM app_license_payments WHERE paid_at>NOW()-INTERVAL '30 days'`,
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours')::int AS events_24h,
           COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
-          COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h
+          COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h,
+          COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>10000)::int AS critical_api_24h
           FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'`,
         sql`SELECT COALESCE(ROUND(AVG(duration_ms))::int,0) AS avg_ms,
           COALESCE((percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int,0) AS p95_ms
@@ -2315,9 +2318,9 @@ module.exports = async function handler(req, res) {
           (SELECT COUNT(*)::int FROM app_business_versions bv JOIN businesses b ON b.id=bv.business_id WHERE b.active=TRUE AND bv.target_release_id IS NOT NULL AND bv.installed_release_id IS DISTINCT FROM bv.target_release_id) AS pending_business_updates,
           (SELECT COUNT(*)::int FROM app_version_upgrade_requests WHERE applied_at IS NULL AND status NOT IN ('applied','rejected','cancelled')) AS pending_upgrade_requests`
       ];
-      const [healthA,healthB,healthC,vercelDeployment]=await Promise.all([
+      const [healthA,healthB,healthC,vercelDeployment,routeSummary]=await Promise.all([
         sql.transaction(healthQueries.slice(0,6)),sql.transaction(healthQueries.slice(6,12)),
-        sql.transaction(healthQueries.slice(12)),getVercelDeploymentHealth()
+        sql.transaction(healthQueries.slice(12)),getVercelDeploymentHealth(),healthReview.routeSummary(sql)
       ]);
       const [database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus]=[...healthA,...healthB,...healthC];
       const dbPingStarted=Date.now();
@@ -2328,7 +2331,7 @@ module.exports = async function handler(req, res) {
       const checks={
         database:{status:schema.health_migration_applied===true?'operational':'warning',name:dbInfo.name,sizeBytes:Number(dbInfo.bytes||0),serverVersion:String(dbInfo.server_version||'').split(' ').slice(0,2).join(' '),pingMs:dbPingMs,appliedMigrations:Number(schema.applied_count||0),latestMigrationAt:schema.latest_applied_at||null,healthMigrationApplied:schema.health_migration_applied===true},
         backups:{status:Number(totals.active_businesses||0)===0?'not_applicable':Number(backup.total||0)===0?'unknown':Number(backup.valid)<Number(backup.total)||Number(cron.failures_30h||0)>0?'critical':backupAgeHours!==null&&backupAgeHours>30||Number(backup.businesses_missing_backup||0)>0?'warning':'operational',total:Number(backup.total||0),valid:Number(backup.valid||0),latestAt:backup.latest_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronFailures30h:Number(cron.failures_30h||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
-        application:{status:Number(ev.errors_24h||0)>0||Number(ev.slow_api_24h||0)>0?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
+        application:{status:Number(ev.errors_24h||0)>0||healthReview.shouldAlert(ev.slow_api_24h,ev.critical_api_24h)?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),criticalApi24h:Number(ev.critical_api_24h||0),routeSummary,avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
         security:{status:Number(security.locked_accounts||0)>0?'warning':'operational',lockedAccounts:Number(security.locked_accounts||0),accountsWithFailures:Number(security.accounts_with_failures||0),maxFailures:Number(security.max_failures||0)},
         deviceLimits:{status:Number(lic.device_limits_configured||0)===0?'not_applicable':Number(lic.device_limits_without_devices||0)>0?'warning':'operational',configured:Number(lic.device_limits_configured||0),withoutRegisteredDevices:Number(lic.device_limits_without_devices||0),enforcement:'verified',reason:Number(lic.device_limits_without_devices||0)>0?'Hay negocios con límite de dispositivos sin equipos registrados.':'Los negocios con límite de dispositivos tienen equipos activos registrados.'},
         modules:{status:Number(modules.active_unimplemented||0)>0?'critical':'operational',active:Number(modules.active||0),implemented:Number(modules.implemented||0),activeUnimplemented:Number(modules.active_unimplemented||0)},
@@ -2341,7 +2344,7 @@ module.exports = async function handler(req, res) {
       else if(Number(backup.valid)<Number(backup.total))alerts.push({level:'critical',title:'Hay respaldos con checksum inválido',detail:'Revisá la integridad de los respaldos antes de restaurar.'});
       if(backupAgeHours!==null&&backupAgeHours>30)alerts.push({level:'warning',title:'Respaldo interno desactualizado',detail:'El último respaldo interno tiene '+backupAgeHours+' horas.'});
       if(Number(ev.errors_24h||0)>0)alerts.push({level:'warning',title:'Errores de aplicación detectados',detail:Number(ev.errors_24h)+' errores registrados en las últimas 24 horas.'});
-      if(Number(ev.slow_api_24h||0)>0)alerts.push({level:'warning',title:'Solicitudes lentas detectadas',detail:Number(ev.slow_api_24h)===1?'Una solicitud superó los 5 segundos en las últimas 24 horas.':Number(ev.slow_api_24h)+' solicitudes superaron los 5 segundos en las últimas 24 horas.'});
+      if(Number(ev.slow_api_24h||0)>0)alerts.push({level:healthReview.shouldAlert(ev.slow_api_24h,ev.critical_api_24h)?'warning':'info',title:'Solicitudes lentas detectadas',detail:Number(ev.slow_api_24h)===1?'Una solicitud superó los 5 segundos en las últimas 24 horas.':Number(ev.slow_api_24h)+' solicitudes superaron los 5 segundos en las últimas 24 horas.'});
       if(Number(backup.businesses_missing_backup||0)>0)alerts.push({level:'warning',title:'Negocios sin respaldo reciente',detail:Number(backup.businesses_missing_backup)+' negocio(s) activos no tienen un respaldo en las últimas 30 horas.'});
       if(Number(cron.failures_30h||0)>0)alerts.push({level:'critical',title:'Falló una tarea de respaldo',detail:Number(cron.failures_30h)+' ejecución(es) fallidas registradas en las últimas 30 horas.'});
       if(Number(security.locked_accounts||0)>0)alerts.push({level:'warning',title:'Cuentas bloqueadas por seguridad',detail:Number(security.locked_accounts)+' cuenta(s) tienen un bloqueo activo por intentos fallidos.'});
@@ -3473,11 +3476,26 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    if(path==='/api/admin/notification-inbox'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(admin.is_platform_admin!==true)return send(res,403,{error:'Acceso reservado al administrador.'});
+      const sql=db();
+      if(req.method==='GET'){
+        let f;try{f=adminInbox.filters(new URL(req.url,'https://localhost').searchParams);}catch(error){return send(res,400,{error:error.message});}
+        return send(res,200,await adminInbox.list(sql,admin.id,f));
+      }
+      if(req.method==='PATCH'){
+        const r=await adminInbox.change(sql,admin.id,body(req));
+        if(r.error)return send(res,r.status,{error:r.error});
+        return send(res,200,r);
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
     if (path === '/api/notifications') {
       const user=await authenticated(req,res,false); if(!user) return;
       const sql=db();
       if(req.method==='GET'){
-        const rows=await sql`SELECT n.id,n.type,n.title,n.message,n.read_at,n.created_at,b.name AS business_name FROM app_notifications n LEFT JOIN businesses b ON b.id=n.business_id LEFT JOIN app_notification_preferences p ON p.user_id=n.user_id WHERE n.user_id=${user.id} AND (${user.is_platform_admin===true} OR n.type<>'system_activity') AND CASE WHEN n.type='system_activity' OR n.type='admin_message' OR n.type='license_expiry' OR n.type='employee_offboarding' THEN COALESCE((p.preferences->>'system')::boolean,TRUE) WHEN n.type='financial' THEN COALESCE((p.preferences->>'financial')::boolean,TRUE) ELSE COALESCE((p.preferences->>'support')::boolean,TRUE) END ORDER BY n.created_at DESC LIMIT 100`;
+        const rows=await sql`SELECT n.id,n.type,n.title,n.message,n.read_at,n.created_at,b.name AS business_name FROM app_notifications n LEFT JOIN businesses b ON b.id=n.business_id LEFT JOIN app_notification_preferences p ON p.user_id=n.user_id WHERE n.user_id=${user.id} AND n.archived_at IS NULL AND (${user.is_platform_admin===true} OR n.type<>'system_activity') AND CASE WHEN n.type='system_activity' OR n.type='admin_message' OR n.type='license_expiry' OR n.type='employee_offboarding' THEN COALESCE((p.preferences->>'system')::boolean,TRUE) WHEN n.type='financial' THEN COALESCE((p.preferences->>'financial')::boolean,TRUE) ELSE COALESCE((p.preferences->>'support')::boolean,TRUE) END ORDER BY n.created_at DESC LIMIT 100`;
         return send(res,200,{notifications:rows});
       }
       if(req.method==='PATCH'){
