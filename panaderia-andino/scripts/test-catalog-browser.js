@@ -9,7 +9,7 @@ const origin='https://catalog.test',slug='qa-tienda';
  try{
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
-  let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000},failOnce=true,accepting=true;
+  let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
   const products=[{id:pid,name:'Torta QA',price:12000,category:'Pastelería',available:true},{id:'33333333-3333-4333-8333-333333333333',name:'Producto agotado',price:8000,category:'Otros',available:false}];
   await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());
@@ -30,6 +30,13 @@ const origin='https://catalog.test',slug='qa-tienda';
   await page.locator('#brandLogo').waitFor({state:'visible'});
   assert.equal(await page.locator('meta[property="og:title"]').getAttribute('content'),'Tienda QA | Catálogo online');
   assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'),origin+'/catalogo/'+slug+'/logo');
+  await page.getByRole('heading',{name:'Bienvenidos a nuestra tienda'}).waitFor();
+  assert.equal(await page.locator('meta[property="og:description"]').getAttribute('content'),'Tu catálogo profesional');
+  assert.equal(await page.locator('#shopContacts a').count(),3);
+  assert.equal(new URL(await page.locator('#shopContacts a').nth(1).getAttribute('href')).pathname,'/595982123456');
+  const map=new URL(await page.locator('#shopMap').getAttribute('href'));assert.equal(map.origin,'https://www.google.com');assert.equal(map.searchParams.get('query'),'-25.5,-54.6');
+  assert.equal(await page.locator('#shopInstagram').getAttribute('href'),'https://www.instagram.com/tienda.qa/');
+  assert.match(await page.locator('#shopHours').textContent(),/08:00/);
   for(const width of [320,360,390,768,1024,1440]){
    await page.setViewportSize({width,height:900});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Horizontal overflow at '+width);
@@ -59,10 +66,11 @@ const origin='https://catalog.test',slug='qa-tienda';
   assert.match(await page.locator('#receipt').textContent(),/WEB-QA-001/);
   const wa=new URL(await page.locator('#whatsappOrder').getAttribute('href'));
   assert.equal(wa.origin,'https://wa.me');assert.equal(wa.pathname,'/595981123456');assert.match(wa.searchParams.get('text'),/WEB-QA-001/);assert.match(wa.searchParams.get('text'),/transferencia/);
-  business={...business,whatsapp:'',delivery:false,pickup:true};
+  business={...business,whatsapp:'',contacts:[],delivery:false,pickup:true,latitude:null,longitude:null,address:'',city:'',hours:'',instagram:'',deliveryInfo:''};
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#payment').options[1].disabled&&document.querySelector('#method').options[1].disabled);
   assert.equal(await page.locator('#payment').inputValue(),'cash');
+  assert.equal(await page.locator('#contactCard').isVisible(),false);assert.equal(await page.locator('#locationCard').isVisible(),false);assert.equal(await page.locator('#socialCard').isVisible(),false);
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
   await page.locator('#recipient').fill('Retiro QA');await page.locator('#phone').fill('0981123456');
   await page.locator('#prepareOrder').click();
