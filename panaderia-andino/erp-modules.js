@@ -638,6 +638,22 @@
     table?.querySelectorAll('tr').forEach(row=>{row.hidden=query!==''&&!row.textContent.toLowerCase().includes(query);});
   });
   document.addEventListener('submit',submitForm);
+  // Prefer the professional link from the existing availability page as well.
+  document.addEventListener('click',async event=>{
+    const copy=event.target.closest('#copyCatalogLink');
+    if(!copy||!catalogOwner()||!canModule('delivery'))return;
+    event.preventDefault();event.stopImmediatePropagation();
+    if(copy.disabled)return;copy.disabled=true;const scope=erpScope();
+    try{
+      const c=await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'GET'});
+      if(scope!==erpScope())return;
+      const link=c?.accepting?catalogLink(c.path):'';
+      if(link){try{await navigator.clipboard.writeText(link);window.alert('Enlace personalizado copiado.');}catch(_){window.prompt('Copiá el enlace de tu catálogo:',link);}return;}
+      window.alert('Publicá tu catálogo desde Pedidos y entregas > Mi catálogo online. El enlace se generará al guardar.');
+      window.dispatchEvent(new CustomEvent('panaderia:open-erp-module',{detail:{module:'delivery'}}));
+    }catch(error){if(scope===erpScope())window.alert(error.message||'No se pudo consultar tu catálogo.');}
+    finally{copy.disabled=false;}
+  },true);
   document.addEventListener('click',clickAction);
   window.addEventListener('panaderia:authenticated',event=>activate(event.detail||user()));
   window.addEventListener('panaderia:expenses-saved',event=>{

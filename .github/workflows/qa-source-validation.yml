@@ -75,3 +75,7 @@ jobs:
       - name: Verify commercial client reports and account isolation
         working-directory: panaderia-andino
         run: node scripts/test-client-commercial-browser.js
+
+      - name: Verify public catalog checkout, WhatsApp and six viewport sizes
+        working-directory: panaderia-andino
+        run: node scripts/test-catalog-browser.js
