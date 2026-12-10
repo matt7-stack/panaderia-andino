@@ -9156,7 +9156,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    try{await api('/api/business/devices',{method:'POST',body:JSON.stringify({deviceId:id})});notify('Dispositivo revocado correctamente.');await loadBusinessDevices();}
    catch(error){button.disabled=false;notify(error.message||'No se pudo revocar el dispositivo.');}
  });
- let licensePlanSettings=[],licensePlanModuleCatalog=[];
+ let licensePlanSettings=[],licensePlanModuleCatalog=[],licenseDraft=null;
  // BEGIN OWNER_LICENSE_PRESENTATION
  const licenseUiStatusNames={pending:'Pendiente',active:'Activa',suspended:'Suspendida',cancelled:'Cancelada',expired:'Vencida'};
  const licenseUiPlanNames={basic:'Básico',professional:'Profesional',enterprise:'Empresa'};
@@ -9225,15 +9225,20 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
  }
  function updateLicensePlanPreview(){
    const key=$('#licensePlan')?.value||'basic',plan=licensePlanSettings.find(x=>x.plan_key===key);syncLicensePlanCards();if($('#licenseCreateSubmit'))$('#licenseCreateSubmit').disabled=!licenseContextReady||!plan;if(!plan)return;
+   const businessSelect=$('#licenseBusiness'),businessId=businessSelect?.value||'',ownerId=window.PanaderiaAuth?.user?.id||null;
+   const sameBusiness=licenseDraft!==null&&licenseDraft.businessId===businessId&&licenseDraft.ownerId===ownerId;
+   const samePlan=sameBusiness&&licenseDraft.planKey===key;
+   if(!sameBusiness)licenseDraft={businessId,ownerId,planKey:key,addons:new Map()};
    const included=Array.isArray(plan.modules)?plan.modules:[];
    const extraBox=$('#licenseAdditionalModules');
    if(extraBox){
-     const selected=[...extraBox.querySelectorAll('[data-license-addon]:checked')].map(x=>x.dataset.licenseAddon);
-     const businessSelect=$('#licenseBusiness'),selectedBusiness=businessSelect?.selectedOptions?.[0];
-     let pending=[];try{pending=JSON.parse(selectedBusiness?.dataset.pendingAddons||'[]');}catch(_){}
-     const preselected=[...new Set([...selected,...pending.filter(key=>!included.includes(key))])];
+     // Only retain explicit choices from the same business, including deliberate unchecks.
+     if(sameBusiness)for(const input of extraBox.querySelectorAll('[data-license-addon]'))licenseDraft.addons.set(input.dataset.licenseAddon,input.checked);
+     const selectedBusiness=businessSelect?.selectedOptions?.[0];
+     let pending=[];try{const value=JSON.parse(selectedBusiness?.dataset?.pendingAddons||'[]');if(Array.isArray(value))pending=value;}catch(_){}
+     const chosen=moduleKey=>licenseDraft.addons.has(moduleKey)?licenseDraft.addons.get(moduleKey):pending.includes(moduleKey);
      const available=licensePlanModuleCatalog.filter(m=>m.implemented===true&&m.active!==false&&['core','addon'].includes(m.commercial_mode)&&!included.includes(m.module_key));
-     extraBox.innerHTML=available.length?available.map(m=>'<div class="col-12 col-md-6"><label class="border rounded p-2 d-flex gap-2 align-items-start h-100 bg-white"><input type="checkbox" class="form-check-input mt-1" data-license-addon="'+esc(m.module_key)+'" '+(preselected.includes(m.module_key)?'checked':'')+'><span class="flex-grow-1"><strong class="d-block">'+esc(m.title)+'</strong><small class="text-muted">'+(m.commercial_mode==='addon'?'Complemento':'Módulo del sistema no incluido en este plan')+' · Alta: Gs. '+Number(m.setup_price||0).toLocaleString('es-PY')+' · Mensual: Gs. '+Number(m.monthly_price||0).toLocaleString('es-PY')+'</small></span></label></div>').join(''):'<div class="col-12 text-muted small">No hay módulos adicionales disponibles para este plan.</div>';
+     extraBox.innerHTML=available.length?available.map(m=>'<div class="col-12 col-md-6"><label class="border rounded p-2 d-flex gap-2 align-items-start h-100 bg-white"><input type="checkbox" class="form-check-input mt-1" data-license-addon="'+esc(m.module_key)+'" '+(chosen(m.module_key)?'checked':'')+'><span class="flex-grow-1"><strong class="d-block">'+esc(m.title)+'</strong><small class="text-muted">'+(m.commercial_mode==='addon'?'Complemento':'Módulo del sistema no incluido en este plan')+' · Alta: Gs. '+Number(m.setup_price||0).toLocaleString('es-PY')+' · Mensual: Gs. '+Number(m.monthly_price||0).toLocaleString('es-PY')+'</small></span></label></div>').join(''):'<div class="col-12 text-muted small">No hay módulos adicionales disponibles para este plan.</div>';
      extraBox.querySelectorAll('[data-license-addon]').forEach(x=>x.addEventListener('change',updateLicensePlanPreview));
    }
    const extras=[...(extraBox?.querySelectorAll('[data-license-addon]:checked')||[])].map(x=>licensePlanModuleCatalog.find(m=>m.module_key===x.dataset.licenseAddon)).filter(Boolean);
@@ -9254,8 +9259,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    const tierDescription=$('#licenseConfigurationDescription');if(tierDescription)tierDescription.textContent=configurationDescriptions[configurationTier]||'Seleccioná un nivel para ver qué incluye.';
    const monthly=Number(plan.monthly_amount||0)+extras.reduce((n,m)=>n+Number(m.monthly_price||0),0);
    $('#licenseSetup').value=setup;$('#licenseMonthlyInput').value=monthly;
-   const userLimit=$('#licenseUserLimit');if(userLimit)userLimit.value=plan.user_limit===null||plan.user_limit===undefined?'':String(plan.user_limit);
-   const deviceLimit=$('#licenseDeviceLimit');if(deviceLimit)deviceLimit.value=plan.device_limit===null||plan.device_limit===undefined?'':String(plan.device_limit);
+   // Defaults apply on a new business or plan, not on an unrelated pricing change.
+   if(!samePlan){
+     const userLimit=$('#licenseUserLimit');if(userLimit)userLimit.value=plan.user_limit==null?'':String(plan.user_limit);
+     const deviceLimit=$('#licenseDeviceLimit');if(deviceLimit)deviceLimit.value=plan.device_limit==null?'':String(plan.device_limit);
+   }
+   licenseDraft.planKey=key;
    const names=included.map(k=>licensePlanModuleCatalog.find(m=>m.module_key===k)?.title||k);
    const preview=$('#licensePlanPreview'),limit=plan.user_limit?String(plan.user_limit)+' usuarios':'sin límite definido';
    if(preview)preview.textContent='Plan '+(plan.display_name||key)+': inicial Gs. '+Number(plan.setup_amount||0).toLocaleString('es-PY')+', mensual Gs. '+Number(plan.monthly_amount||0).toLocaleString('es-PY')+', '+limit+'. Módulos incluidos: '+names.join(', ')+'.';
@@ -9317,7 +9326,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    link.href=url;link.download='MATTSYSTEM-licencias-'+licenseUiDateKey(new Date())+'.csv';document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  });
  window.addEventListener('panaderia:logout',()=>{
-   licensePresentationUser=null;licenseContextReady=false;platformLicenseRows=[];licensePlanSettings=[];licensePlanModuleCatalog=[];
+   licensePresentationUser=null;licenseContextReady=false;platformLicenseRows=[];licensePlanSettings=[];licensePlanModuleCatalog=[];licenseDraft=null;
    for(const id of ['licenseCount','licenseActive','licenseTrialActive','licenseMonthly','msLicenseExpiring']){const el=$('#'+id);if(el)el.textContent='—';}
    for(const id of ['licensesTableBody','trialAccessTableBody','msLicensePlanCards','licensePlanSettingsList','licenseAdditionalModules','licensePriceSummary']){const el=$('#'+id);if(el)el.replaceChildren();}
    if($('#msLicenseExport'))$('#msLicenseExport').disabled=true;
@@ -9432,7 +9441,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
      const result=await api('/api/admin/licenses',{method:converting?'PATCH':'POST',body:JSON.stringify(payload)});
      // Clear conversion state immediately after a confirmed write so refreshing or
      // submitting again cannot accidentally resend a conversion that already succeeded.
-     form.reset();form.dataset.trialId='';$('#licenseStatus').disabled=false;$('#licenseSystem').readOnly=false;
+     licenseDraft=null;form.reset();form.dataset.trialId='';$('#licenseStatus').disabled=false;$('#licenseSystem').readOnly=false;
      $('#licenseSystem').value='Mattsystem';$('#licenseBillingDay').value=1;$('#licenseDurationType').value='year_1';
      updateLicenseCreateMode();updateLicenseDurationPreview();
      const refreshed=await loadLicenses();
