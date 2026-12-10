@@ -27,6 +27,9 @@
   function erpScope(){const u=user();return u?JSON.stringify([String(u.id||''),String(u.businessId||u.business_id||''),String(window.PanaderiaAuth?.selectedBusinessId||''),u.role||'']):null;}
   function user(){return window.PanaderiaAuth?.user||null;}
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
+  function catalogOwner(){const u=user();return !!u&&u.role==='admin'&&u.isPlatformAdmin!==true&&u.is_platform_admin!==true;}
+  function catalogWhatsapp(value){const n=String(value||'').trim();if(!n)return '';if(!/^\+?[0-9 ()-]+$/.test(n))return null;let digits=n.replace(/\D/g,'');if(/^09[0-9]{8}$/.test(digits))digits='595'+digits.slice(1);return /^[1-9][0-9]{7,14}$/.test(digits)?digits:null;}
+  function catalogLink(path){return typeof path==='string'&&/^\/catalogo\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)?location.origin+path:'';}
   // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
   function allowed(key){const u=user();if(!u)return false;if(manager())return true;return u.permissions?.[key]===true;}
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}
@@ -263,6 +266,23 @@
     const form=canManage?'<article class="panel settings-card mb-3"><h3>Registrar sucursal</h3><p class="text-muted small">Creá una sede adicional para organizar puntos de atención y asignar pedidos.</p><form data-erp-form="branches" class="row g-3"><div class="col-md-3"><label class="form-label">Código *</label><input class="form-control" name="code" maxlength="20" pattern="[A-Za-z0-9-]+" placeholder="SUC-02" required></div><div class="col-md-5"><label class="form-label">Nombre de la sucursal *</label><input class="form-control" name="name" maxlength="120" placeholder="Sucursal San Lorenzo" required></div><div class="col-md-4"><label class="form-label">Responsable</label><input class="form-control" name="managerName" maxlength="120" placeholder="Nombre del encargado"></div><div class="col-md-6"><label class="form-label">Dirección</label><input class="form-control" name="address" maxlength="250" placeholder="Dirección de la sucursal"></div><div class="col-md-3"><label class="form-label">Teléfono</label><input class="form-control" name="phone" maxlength="60" placeholder="Contacto"></div><div class="col-12"><button class="btn btn-bakery" type="submit">Guardar sucursal</button></div></form></article>':'';
     return '<div class="row g-3 mb-3"><div class="col-md-4"><article class="panel settings-card"><small class="text-muted">Sucursales registradas</small><h3 class="mb-0">'+branches.length+'</h3></article></div><div class="col-md-4"><article class="panel settings-card"><small class="text-muted">Activas</small><h3 class="mb-0">'+branches.filter(x=>x.active).length+'</h3></article></div><div class="col-md-4"><article class="panel settings-card"><small class="text-muted">Principal</small><h3 class="mb-0">'+esc(branches.find(x=>x.is_main)?.name||'Sin configurar')+'</h3></article></div></div>'+form+'<article class="panel settings-card"><div class="panel-heading"><div><h3>Directorio de sucursales</h3><p>La sucursal principal no se puede desactivar.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>SUCURSAL</th><th>DIRECCIÓN</th><th>TELÉFONO</th><th>RESPONSABLE</th><th>ESTADO</th><th>ACCIONES</th></tr></thead><tbody>'+(rows||'')+'</tbody></table></div>'+(branches.length?'':'<p class="text-muted small mb-0">No hay sucursales registradas.</p>')+'</article>';
   }
+  function renderCatalogSettings(data){
+    if(!catalogOwner())return '';
+    const c=data.catalogSettings;
+    if(!c||c.error)return '<article class="panel settings-card mb-3"><h3>Mi catálogo online</h3><p class="text-muted">No se pudo consultar la configuración. Los pedidos existentes siguen disponibles.</p><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-reload>Reintentar</button></article>';
+    const products=Array.isArray(c.products)?c.products:[],selected=new Set(c.productIds||[]),link=c.accepting?catalogLink(c.path):'';
+    const state=c.accepting?'Publicado':c.available?'Pausado':'No disponible con esta licencia';
+    const row=(p)=>'<label class="d-flex align-items-start gap-2 border-bottom py-2" data-catalog-product><input type="checkbox" class="form-check-input mt-1" name="productIds" value="'+esc(p.id)+'" '+(selected.has(String(p.id))?'checked':'')+'><span class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'Sin categoría')+' · '+money(p.price)+'</small></span><small class="'+(p.available?'text-success':'text-muted')+'">'+(p.available?'En stock':'No disponible')+'</small></label>';
+    return '<article class="panel settings-card mb-3"><div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3"><div><small class="text-muted">CONFIGURACIÓN COMERCIAL</small><h3 class="mb-1">Mi catálogo online</h3><p class="text-muted mb-0">Tu marca, tus productos, tus pedidos.</p></div><span class="badge '+(c.accepting?'bg-success':'bg-secondary')+'">'+esc(state)+'</span></div>'
+      +'<form data-erp-form="catalog-settings" class="row g-3"><div class="col-12"><div class="border rounded p-3"><h4 class="h6">1. Identidad y enlace personalizado</h4><p class="small text-muted">Se utiliza el nombre, logo y color que ya cargaste en la configuración de tu negocio. Los pedidos llegan a la sucursal principal.</p><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogEnabled" name="enabled" '+(c.enabled&&c.available?'checked':'')+' '+(!c.available?'disabled':'')+'><label class="form-check-label" for="catalogEnabled">Publicar catálogo y recibir pedidos</label></div>'
+      +(!c.available?'<p class="small text-muted mt-2">Se requieren una licencia activa y los módulos de productos, pedidos y entregas, ventas, inventario y caja.</p>':'')
+      +(link?'<div class="mt-2"><input class="form-control form-control-sm" aria-label="Enlace público" value="'+esc(link)+'" readonly><div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Ver catálogo</a><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-copy>Copiar enlace</button><button type="button" class="btn btn-sm btn-outline-success" data-catalog-share>Compartir por WhatsApp</button></div></div>':'<p class="small text-muted mt-2 mb-0">Tu enlace exclusivo se generará al guardar la primera publicación.</p>')+'</div></div>'
+      +'<div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h4 class="h6">2. WhatsApp del negocio (opcional)</h4><label for="catalogWhatsapp" class="form-label">Número comercial</label><div class="input-group"><input class="form-control" id="catalogWhatsapp" name="whatsapp" type="tel" autocomplete="off" maxlength="30" placeholder="+595 9XX XXX XXX" value="'+esc(c.whatsapp?('+'+c.whatsapp):'')+'"><button class="btn btn-outline-success" type="button" data-catalog-test-wa>Probar</button></div><small class="d-block text-muted mt-2">Dejá vacío para desactivar WhatsApp. El número será público. La transferencia se coordina por chat; no se solicitan claves ni se verifica el pago automáticamente.</small></div></div>'
+      +'<div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h4 class="h6">3. Recepción de pedidos</h4><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogPickup" name="pickup" '+(c.pickup!==false?'checked':'')+'><label class="form-check-label" for="catalogPickup">Retiro en el local</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogDelivery" name="delivery" '+(c.delivery!==false?'checked':'')+'><label class="form-check-label" for="catalogDelivery">Delivery</label></div><label class="form-label mt-2" for="catalogLimit">Límite diario de pedidos</label><input class="form-control" type="number" id="catalogLimit" name="dailyLimit" min="1" max="200" required value="'+esc(c.dailyLimit||30)+'"><small class="text-muted">Efectivo al retirar/recibir. Transferencia solo con WhatsApp configurado.</small></div></div>'
+      +'<div class="col-12"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6">4. Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div><input class="form-control form-control-sm mb-2" type="search" id="catalogProductSearch" placeholder="Buscar productos para publicar" aria-label="Buscar productos"><div style="max-height:320px;overflow-y:auto">'+(products.length?products.map(row).join(''):'<p class="text-muted">Todavía no hay productos activos en el inventario.</p>')+'</div><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios y la disponibilidad se obtienen del inventario; los pedidos no descuentan stock hasta registrar la venta.</small></div></div>'
+      +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">5. Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
+      +'<div class="col-12 d-flex flex-wrap align-items-center gap-2"><button class="btn btn-bakery" type="submit">Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>';
+  }
   function renderDelivery(data){
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
     const customerOptions='<option value="">Cliente ocasional</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.name,c.last_name].filter(Boolean).join(' '))+'</option>').join('');
@@ -277,7 +297,7 @@
     }).join('');
     const form=canManage?'<article class="panel settings-card mb-3"><h3>Crear pedido de entrega</h3><p class="text-muted small">Registrá el destinatario, la sucursal que prepara el pedido y los artículos. El pedido comienza en estado Pendiente; todavía no descuenta existencias ni registra una venta.</p><form data-erp-form="delivery" class="row g-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions+'</select></div><div class="col-md-4"><label class="form-label">Destinatario *</label><input class="form-control" name="recipientName" maxlength="120" required></div><div class="col-md-4"><label class="form-label">Teléfono</label><input class="form-control" name="phone" maxlength="60"></div><div class="col-md-6"><label class="form-label">Dirección de entrega *</label><input class="form-control" name="address" maxlength="250" required></div><div class="col-md-3"><label class="form-label">Sucursal que prepara</label><select class="form-select" name="branchId" required>'+branchOptions+'</select></div><div class="col-md-3"><label class="form-label">Fecha programada</label><input class="form-control" name="scheduledFor" type="datetime-local"></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Artículos del pedido</strong><button type="button" class="btn btn-sm btn-outline-bakery" data-erp-add-row="delivery">Agregar artículo</button></div><div id="erpDeliveryItems">'+deliveryItemRow()+'</div></div><div class="col-md-3"><label class="form-label">Costo de envío (Gs.)</label><input class="form-control" name="deliveryFee" type="number" min="0" step="1" value="0"></div>'+(allowed('delivery.discount')?'<div class="col-md-3"><label class="form-label">Descuento (Gs.)</label><input class="form-control" name="discount" type="number" min="0" step="1" value="0"></div>':'')+'<div class="col-md-3"><label class="form-label">Método de pago</label><select class="form-select" name="paymentMethod"><option value="">A definir</option><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>QR</option></select></div><div class="col-md-3"><label class="form-label">Observaciones</label><input class="form-control" name="notes" maxlength="1000"></div><div class="col-12"><button class="btn btn-bakery" type="submit">Registrar pedido</button></div></form></article>':'';
     const events=(data.events||[]).slice(0,30).map(event=>'<tr><td>'+new Date(event.created_at).toLocaleString('es-PY')+'</td><td>'+esc(event.order_number||'Pedido')+'</td><td>'+esc(event.event_type)+'</td><td>'+esc(event.actor_name||'Sistema')+'</td><td><small>'+esc(JSON.stringify(event.details||{}))+'</small></td></tr>').join('');
-    return '<div class="row g-3 mb-3"><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Pendientes</small><h3 class="mb-0">'+Number(summary.pending||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En preparación</small><h3 class="mb-0">'+Number(summary.inPreparation||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En camino</small><h3 class="mb-0">'+Number(summary.inRoute||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Entregados</small><h3 class="mb-0">'+Number(summary.delivered||0)+'</h3></article></div></div>'+form+'<article class="panel settings-card"><div class="panel-heading"><div><h3>Seguimiento de pedidos</h3><p>Actualizá cada pedido siguiendo el flujo operativo.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>PEDIDO</th><th>DESTINATARIO</th><th>DIRECCIÓN / SUCURSAL</th><th>ARTÍCULOS</th><th>TOTAL</th><th>ESTADO / ACCIÓN</th></tr></thead><tbody>'+itemRows+'</tbody></table></div>'+(orders.length?'':'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</article><article class="panel settings-card mt-3"><h3>Historial de movimientos de entrega</h3><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>FECHA</th><th>PEDIDO</th><th>EVENTO</th><th>USUARIO</th><th>DETALLE</th></tr></thead><tbody>'+events+'</tbody></table></div>'+(events?'':'<p class="text-muted small mb-0">Todavía no hay eventos de entrega.</p>')+'</article>';
+    return renderCatalogSettings(data)+'<div class="row g-3 mb-3"><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Pendientes</small><h3 class="mb-0">'+Number(summary.pending||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En preparación</small><h3 class="mb-0">'+Number(summary.inPreparation||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En camino</small><h3 class="mb-0">'+Number(summary.inRoute||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Entregados</small><h3 class="mb-0">'+Number(summary.delivered||0)+'</h3></article></div></div>'+form+'<article class="panel settings-card"><div class="panel-heading"><div><h3>Seguimiento de pedidos</h3><p>Actualizá cada pedido siguiendo el flujo operativo.</p></div></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>PEDIDO</th><th>DESTINATARIO</th><th>DIRECCIÓN / SUCURSAL</th><th>ARTÍCULOS</th><th>TOTAL</th><th>ESTADO / ACCIÓN</th></tr></thead><tbody>'+itemRows+'</tbody></table></div>'+(orders.length?'':'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</article><article class="panel settings-card mt-3"><h3>Historial de movimientos de entrega</h3><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>FECHA</th><th>PEDIDO</th><th>EVENTO</th><th>USUARIO</th><th>DETALLE</th></tr></thead><tbody>'+events+'</tbody></table></div>'+(events?'':'<p class="text-muted small mb-0">Todavía no hay eventos de entrega.</p>')+'</article>';
   }
   function renderModule(module,data){
     if(module==='products')return renderProducts(data);
@@ -322,12 +342,13 @@
     try{
       const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]=result;}));
       if(canRead(module)&&!(module==='receivables'&&next.receivables))fetchModule(module);
+      if(module==='delivery'&&catalogOwner())jobs.push(window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'GET'}).then(result=>{next.catalogSettings=result;},()=>{next.catalogSettings={error:true};}));
       if(['sales','purchases','inventory','recipes','production'].includes(module)&&canLoadProducts()&&!next.products)fetchModule('products');
       if(['sales','purchases'].includes(module)&&canModule('customers')&&!next.customers)fetchModule('customers');
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
       if(!fresh()||!canModule(module))return;
-      cache=next;content.innerHTML=renderModule(module,cache[module]||{});applyExperience(content);
+      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
     }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>';}
   }
   async function activate(user){
@@ -369,6 +390,18 @@
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
     const button=form.querySelector('button[type="submit"]');if(button)button.disabled=true;
     try{
+      if(module==='catalog-settings'){
+        if(!catalogOwner())throw Error('Solo el dueño puede configurar el catálogo.');
+        const scope=erpScope(),whatsapp=catalogWhatsapp(value('whatsapp')),productIds=fd.getAll('productIds').map(String),enabled=fd.has('enabled'),pickup=fd.has('pickup'),delivery=fd.has('delivery');
+        if(whatsapp===null)throw Error('Ingresá un número válido con código de país o un celular paraguayo.');
+        if(!pickup&&!delivery)throw Error('Seleccioná al menos una modalidad de entrega.');
+        if(productIds.length>500||(enabled&&!productIds.length))throw Error('Seleccioná entre 1 y 500 productos para publicar.');
+        if(whatsapp&&!window.confirm('Este número será visible públicamente para tus clientes. ¿Guardar la configuración?'))return;
+        await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'POST',body:JSON.stringify({enabled,whatsapp,productIds,pickup,delivery,dailyLimit:Number(value('dailyLimit'))})});
+        if(scope!==erpScope()||!catalogOwner())return;
+        if(currentModule==='delivery'){cache={};await loadModule('delivery');if(scope===erpScope()&&$('#catalogSettingsStatus'))$('#catalogSettingsStatus').textContent='Configuración guardada.';}
+        return;
+      }
       let payload={};
       if(module==='products')payload={name:value('name'),sku:value('sku'),category:value('category'),unit:value('unit')||'unidad',salePrice:Number(value('salePrice')),costPrice:Number(value('costPrice')),minStock:Number(value('minStock'))};
       if(module==='customers')payload={name:value('name'),document:value('document'),phone:value('phone'),email:value('email'),address:value('address')};
@@ -431,6 +464,20 @@
     const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item'))description.value=product.name||description.value;
   });
   async function clickAction(event){
+    if(event.target.closest('[data-catalog-reload]')){if(catalogOwner())await loadModule('delivery');return;}
+    if(event.target.closest('[data-catalog-test-wa]')){
+      if(!catalogOwner())return;
+      const n=catalogWhatsapp($('#catalogWhatsapp')?.value);
+      if(!n){window.alert('Ingresá un número válido para probar WhatsApp.');return;}
+      window.open('https://wa.me/'+n+'?text='+encodeURIComponent('Hola, estoy probando el contacto de mi catálogo.'),'_blank','noopener,noreferrer');return;
+    }
+    if(event.target.closest('[data-catalog-copy],[data-catalog-share]')){
+      const c=cache.catalogSettings,link=catalogOwner()&&c?.accepting?catalogLink(c.path):'';
+      if(!link)return;
+      if(event.target.closest('[data-catalog-share]'))window.open('https://wa.me/?text='+encodeURIComponent('Conocé nuestro catálogo y realizá tu pedido: '+link),'_blank','noopener,noreferrer');
+      else try{await navigator.clipboard.writeText(link);if($('#catalogSettingsStatus'))$('#catalogSettingsStatus').textContent='Enlace copiado.';}catch(_){window.prompt('Copiá tu enlace:',link);}
+      return;
+    }
     const branchUnassign=event.target.closest('[data-branch-unassign]');
     if(branchUnassign){
       const email=window.prompt('Correo del usuario al que se le quitará el acceso a esta sucursal:');
@@ -561,6 +608,16 @@
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='informe-mensual-gestion-negocio.csv';a.click();URL.revokeObjectURL(url);
   }
   document.addEventListener('input',event=>{
+    if(event.target?.id==='catalogProductSearch'){
+      const q=event.target.value.trim().toLocaleLowerCase('es');
+      event.target.closest('form')?.querySelectorAll('[data-catalog-product]').forEach(row=>{row.classList.toggle('d-none',!!q&&!row.textContent.toLocaleLowerCase('es').includes(q));});
+      return;
+    }
+    if(event.target?.name==='productIds'&&event.target.closest('[data-erp-form="catalog-settings"]')){
+      const count=event.target.closest('form').querySelectorAll('[name="productIds"]:checked').length;
+      if($('#catalogSelectedCount'))$('#catalogSelectedCount').textContent=count+' seleccionados';
+      return;
+    }
     if(event.target?.id!=='receivablesSearch')return;
     const query=event.target.value.trim().toLowerCase();
     const table=event.target.closest('.panel')?.querySelector('tbody');

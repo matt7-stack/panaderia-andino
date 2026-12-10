@@ -113,4 +113,14 @@ GRANT EXECUTE ON FUNCTION public.app_catalog_submit_order_v2(uuid,text,jsonb) TO
 -- Only the guarded wrapper is callable by the runtime role.
 REVOKE EXECUTE ON FUNCTION public.app_catalog_submit_order(uuid,text,jsonb) FROM mattsystem_app;
 REVOKE EXECUTE ON FUNCTION public.app_catalog_order_settings(uuid,text,jsonb) FROM mattsystem_app;
+CREATE OR REPLACE FUNCTION public.app_catalog_legacy_allowed(bid uuid)
+RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path=pg_catalog,public AS $f$
+ SELECT public.app_context_is_valid() AND public.app_context_public_catalog_business_id()=bid
+ AND public.app_context_user_id() IS NULL AND public.app_context_business_id() IS NULL AND NOT public.app_context_is_platform_admin()
+ AND EXISTS(SELECT 1 FROM public.businesses b WHERE b.id=bid AND b.active
+ AND NOT EXISTS(SELECT 1 FROM public.app_business_config c WHERE c.business_id=bid AND (c.catalog_slug IS NOT NULL OR c.catalog_orders_enabled))
+ AND NOT EXISTS(SELECT 1 FROM public.app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL))
+$f$;
+REVOKE ALL ON FUNCTION public.app_catalog_legacy_allowed(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.app_catalog_legacy_allowed(uuid) TO mattsystem_app;
 INSERT INTO public.schema_migrations(version) VALUES('109_catalog_public_identity') ON CONFLICT DO NOTHING;
