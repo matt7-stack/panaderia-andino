@@ -5,6 +5,9 @@ const crypto = require('node:crypto');
 const net = require('node:net');
 const businessBackup = require('../lib/business-backup');
 const catalogOrders = require('../lib/catalog-orders');
+const catalogIdentity = require('../lib/catalog-identity');
+const fs = require('node:fs');
+const nodePath = require('node:path');
 const { singleFlightTtl } = require('../lib/single-flight-ttl');
 const userAccessLinks = require('../lib/user-access-links');
 const businessExpenses = require('../lib/business-expenses');
@@ -544,6 +547,8 @@ module.exports = async function handler(req, res) {
   let path = routeSegments.length
     ? '/api/' + routeSegments.map(segment => String(segment).replace(/^\/+|\/+$/g, '')).filter(Boolean).join('/')
     : new URL(req.url, `https://${req.headers.host || 'localhost'}`).pathname;
+  const namedCatalog=new URL(req.url,'https://localhost').pathname.match(/^\/catalogo\/([a-z0-9-]+)(\/logo)?\/?$/);
+  if(namedCatalog)path=namedCatalog[2]?'/api/catalog/logo':'/api/catalog/page';
   // Authenticate internal cron before touching the database or public IP rate limiter.
   let backupCronAuthorized=false;
   if(path==='/api/internal/backup'){
@@ -4702,6 +4707,33 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    // Public storefront: use only fields returned by the narrow publication function.
+    if (['/api/catalog/page','/api/catalog/public','/api/catalog/logo'].includes(path)) {
+      if(!['GET','HEAD'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const slug=String(req.query?.slug||new URL(req.url,'https://localhost').searchParams.get('slug')||namedCatalog?.[1]||'');
+      if(!catalogIdentity.validSlug(slug))return send(res,404,{error:'Catálogo no disponible.'});
+      const part=path.endsWith('/page')?'page':path.endsWith('/logo')?'logo':'data';
+      const rows=await db()`SELECT public.app_catalog_public_profile(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${part},false) AS result`;
+      const result=rows[0]?.result;
+      if(!result)return send(res,404,{error:'Catálogo no disponible.'});
+      if(part==='data')return send(res,200,result);
+      if(part==='logo'){
+        const image=catalogIdentity.decodeLogo(result.logo);
+        if(!image)return send(res,404,{error:'Logo no disponible.'});
+        res.statusCode=200;res.setHeader('Content-Type',image.type);
+        res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
+        res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('Content-Length',String(image.bytes.length));
+        return res.end(requestMethod==='HEAD'?undefined:image.bytes);
+      }
+      const html=catalogIdentity.renderPage(fs.readFileSync(nodePath.join(__dirname,'../catalogo.html'),'utf8'),result,catalogIdentity.origin());
+      const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1]||'';
+      const hash=crypto.createHash('sha256').update(script).digest('base64');
+      res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');
+      res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff');
+      res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
+      res.setHeader('X-Robots-Tag','noindex, noarchive');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
+      return res.end(requestMethod==='HEAD'?undefined:html);
+    }
     // Public intake and private bearer receipt: no session impersonation, no client prices trusted.
     if (path === '/api/catalog/order' || path === '/api/catalog/order-status' || path === '/api/business/catalog-settings') {
       const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
@@ -4721,8 +4753,10 @@ module.exports = async function handler(req, res) {
         if(requestMethod==='POST'){
           try{changes=catalogOrders.normalizeSettings(body(req));}catch(err){return send(res,400,{error:err.message,code:err.code});}
         }
-        const rows=await db()`SELECT public.app_catalog_order_settings(${user.business_id}::uuid,${system},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;
-        return catalogReply(rows[0]?.result);
+        const rows=await db()`SELECT public.app_catalog_named_settings(${user.business_id}::uuid,${system},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;
+        const result=rows[0]?.result;
+        if(result&&!result.error&&result.slug)result.path=catalogIdentity.catalogPath(result.slug);
+        return catalogReply(result);
       }
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato de solicitud no permitido.'});
@@ -4737,14 +4771,18 @@ module.exports = async function handler(req, res) {
       let normalized;
       try{normalized=catalogOrders.normalizeOrder(input);}catch(err){return send(res,400,{error:err.message,code:err.code});}
       setRequestContext({publicCatalogBusinessId:normalized.businessId});
-      const rows=await db()`SELECT public.app_catalog_submit_order(${normalized.businessId}::uuid,${system},${JSON.stringify(normalized)}::jsonb) AS result`;
+      const rows=await db()`SELECT public.app_catalog_submit_order_v2(${normalized.businessId}::uuid,${system},${JSON.stringify(normalized)}::jsonb) AS result`;
       return catalogReply(rows[0]?.result);
     }
     if (path === '/api/data' && req.method === 'GET' && new URL(req.url, `https://${req.headers.host || 'localhost'}`).searchParams.has('catalogBusinessId')) {
       const businessId=String(new URL(req.url, `https://${req.headers.host || 'localhost'}`).searchParams.get('catalogBusinessId')||'').trim();
       if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(businessId)) return send(res,400,{error:'Falta identificar un negocio válido.'});
-      setRequestContext({ publicCatalogBusinessId: businessId });
+      setRequestContext({ publicCatalogBusinessId: businessId.toLowerCase() });
       const sql=db();
+      const published=await sql`SELECT public.app_catalog_public_profile(${businessId.toLowerCase()},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'data',true) AS result`;
+      if(published[0]?.result)return send(res,200,published[0].result);
+      const named=await sql`SELECT catalog_slug,catalog_orders_enabled FROM app_business_config WHERE business_id=${businessId}::uuid`;
+      if(named[0]?.catalog_slug||named[0]?.catalog_orders_enabled)return send(res,404,{error:'Catálogo no disponible.'});
       const rows=await sql`SELECT b.id,b.name,b.address,b.phone,st.data,st.updated_at::text AS updated_at FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id WHERE b.id=${businessId} AND b.active=TRUE LIMIT 1`;
       if(!rows.length) return send(res,404,{error:'No se encontró un negocio activa.'});
       const configRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules FROM app_business_config bc
@@ -4758,8 +4796,7 @@ module.exports = async function handler(req, res) {
         description:String(p.description||'').slice(0,300),price:Math.max(0,Number(p.price)||0),
         available:typeof p.available==='boolean'?p.available:Number(p.stock||0)>0
       })).filter(p=>p.name);
-      const settings=await sql`SELECT public.app_catalog_order_settings(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},NULL::jsonb) AS result`;
-      return send(res,200,{business:{id:rows[0].id,name:rows[0].name,address:rows[0].address||'',phone:rows[0].phone||''},products,acceptingOrders:settings[0]?.result?.accepting===true,updatedAt:rows[0].updated_at||null},{'Cache-Control':'no-store, max-age=0'});
+      return send(res,200,{business:{id:rows[0].id,name:rows[0].name,address:rows[0].address||'',phone:rows[0].phone||''},products,acceptingOrders:false,updatedAt:rows[0].updated_at||null},{'Cache-Control':'no-store, max-age=0'});
     }
     if (path === '/api/business/backups') {
       const user = await authenticated(req,res,false,true);

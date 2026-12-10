@@ -121,6 +121,14 @@
   ],
   "rewrites": [
     {
+      "source": "/catalogo/:slug/logo",
+      "destination": "/api/catalog/logo?slug=:slug"
+    },
+    {
+      "source": "/catalogo/:slug",
+      "destination": "/api/catalog/page?slug=:slug"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api/[...path]"
     }
@@ -133,5 +141,10 @@
   ],
   "regions": [
     "gru1"
-  ]
+  ],
+  "functions": {
+    "api/[...path].js": {
+      "includeFiles": "catalogo.html"
+    }
+  }
 }
