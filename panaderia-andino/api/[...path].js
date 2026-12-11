@@ -1177,7 +1177,7 @@ module.exports = async function handler(req, res) {
       const licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
       const rows=await sql`SELECT l.license_code,l.system_name,l.plan,l.configuration_plan,
         CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,
-        l.sold_at::text AS sold_at,l.created_at,COALESCE(l.expires_at,CASE WHEN l.is_trial=TRUE AND l.trial_started_at IS NOT NULL THEN (l.trial_started_at::date+GREATEST(COALESCE(l.trial_days,0),1))::date WHEN l.billing_cycle IS DISTINCT FROM 'permanent' AND l.monthly_amount>0 THEN (COALESCE(l.sold_at::date,l.created_at::date)+INTERVAL '1 month')::date ELSE NULL END)::text AS expires_at,COALESCE(l.sold_at::date,l.trial_started_at::date,l.created_at::date)::text AS license_start_date,l.setup_amount,l.configuration_amount,l.monthly_amount,l.annual_amount,l.billing_cycle,l.billing_day,
+        l.sold_at::text AS sold_at,l.created_at,COALESCE(l.expires_at,CASE WHEN l.is_trial=TRUE AND l.trial_started_at IS NOT NULL THEN (l.trial_started_at::date+GREATEST(COALESCE(l.trial_days,0),1))::date WHEN l.billing_cycle IS DISTINCT FROM 'permanent' AND l.monthly_amount>0 THEN (COALESCE(l.sold_at::date,l.created_at::date)+INTERVAL '1 month')::date ELSE NULL END)::text AS expires_at,COALESCE(l.sold_at::date,l.trial_started_at::date,l.created_at::date)::text AS license_start_date,l.setup_amount,l.configuration_amount,l.monthly_amount,l.annual_amount,l.billing_cycle,l.billing_term_years,l.billing_day,
         l.contract_reference,l.is_trial,l.trial_started_at,l.trial_days,l.device_limit,l.user_limit,l.modules,
         EXISTS(SELECT 1 FROM app_support_tickets t WHERE t.business_id=l.business_id AND t.subject='Solicitud de activación de licencia' AND t.status IN ('open','in_progress')) AS activation_requested
         FROM app_licenses l
@@ -1315,7 +1315,7 @@ module.exports = async function handler(req, res) {
       if(req.method==='GET'){
         const businessId=String(req.query?.businessId||'');
         if(!/^[0-9a-f-]{36}$/i.test(businessId))return send(res,400,{error:'Negocio no válido.'});
-        const rows=await sql`SELECT id,business_id,license_code,system_name,plan,status,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_day,user_limit,device_limit,modules,is_trial,created_at,updated_at FROM app_licenses WHERE business_id=${businessId} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) DESC,created_at DESC LIMIT 1`;
+        const rows=await sql`SELECT id,business_id,license_code,system_name,plan,status,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_term_years,billing_day,user_limit,device_limit,modules,is_trial,created_at,updated_at FROM app_licenses WHERE business_id=${businessId} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) DESC,created_at DESC LIMIT 1`;
         if(!rows.length)return send(res,404,{error:'Este negocio todavía no tiene una licencia registrada. Creá la licencia desde Licencias y ventas.'});
         return send(res,200,{license:rows[0]});
       }
@@ -1356,7 +1356,7 @@ module.exports = async function handler(req, res) {
         ), license_updated AS (
           UPDATE app_licenses SET plan=${plan},status=${status},setup_amount=${setup},configuration_plan=${configurationPlan},configuration_amount=${configurationAmount},monthly_amount=CASE WHEN billing_cycle='annual' THEN 0 ELSE ${monthly} END,annual_amount=CASE WHEN billing_cycle='annual' THEN COALESCE(${annualAmount}::numeric,annual_amount) ELSE annual_amount END,billing_day=${billingDay},user_limit=${userLimit},device_limit=${deviceLimit},modules=${JSON.stringify(authorizedModules)}::jsonb,updated_at=NOW()
           WHERE id=${id} AND business_id IN (SELECT business_id FROM config_updated)
-          RETURNING id,business_id,license_code,system_name,plan,status,sold_at,created_at,expires_at,setup_amount,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_day,user_limit,device_limit,modules,is_trial,updated_at
+          RETURNING id,business_id,license_code,system_name,plan,status,sold_at,created_at,expires_at,setup_amount,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_term_years,billing_day,user_limit,device_limit,modules,is_trial,updated_at
         ), audited AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
           SELECT business_id,${admin.id},'license.updated_by_business','license',id::text,${JSON.stringify({plan,status,setup_amount:setup,configuration_plan:configurationPlan,configuration_amount:configurationAmount,monthly_amount:monthly,annual_amount:annualAmount,user_limit:userLimit,device_limit:deviceLimit,modules:authorizedModules,is_trial:false})}::jsonb FROM license_updated RETURNING id
@@ -1528,7 +1528,7 @@ module.exports = async function handler(req, res) {
         const durationType=String(input.durationType||'year_1'),durationMonths=Object.prototype.hasOwnProperty.call(termMonths,durationType)?termMonths[durationType]:Number(input.durationMonths??12),durationDays=Number(input.durationDays??0);
         const validDuration=durationType==='custom_days'?Number.isInteger(durationDays)&&durationDays>=1&&durationDays<=3650:(durationMonths===null||Number.isInteger(durationMonths)&&durationMonths>=1&&durationMonths<=120);
         if(!/^[0-9a-f-]{36}$/i.test(businessId)||!['basic','professional','enterprise'].includes(plan)||!['pending','active','suspended'].includes(status)||!Number.isInteger(billingDay)||billingDay<1||billingDay>28||!validDuration||(includeConfiguration&&!['basic','professional','enterprise'].includes(configurationPlan)))return send(res,400,{error:'Datos de licencia no válidos. Elegí un nivel de configuración válido y verificá la duración.'});
-        const planRows=await sql`SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices,annual_discount_percent FROM app_license_plan_settings WHERE plan_key=${plan} LIMIT 1`;
+        const planRows=await sql`SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices,annual_discount_percent,permanent_price FROM app_license_plan_settings WHERE plan_key=${plan} LIMIT 1`;
         if(!planRows.length)return send(res,409,{error:'No existe una configuración para este tipo de licencia. Configurá los planes antes de emitir licencias.'});
         const hasUserLimit=Object.prototype.hasOwnProperty.call(input,'userLimit'),hasDeviceLimit=Object.prototype.hasOwnProperty.call(input,'deviceLimit');
         const userLimit=hasUserLimit?(input.userLimit===null||input.userLimit===''?null:Number(input.userLimit)):(planRows[0].user_limit===null?null:Number(planRows[0].user_limit));
@@ -1537,7 +1537,9 @@ module.exports = async function handler(req, res) {
         if(!(userLimit===null||(Number.isInteger(userLimit)&&userLimit>=1&&userLimit<=500))||!(deviceLimit===null||(Number.isInteger(deviceLimit)&&deviceLimit>=1&&deviceLimit<=100)))return send(res,400,{error:'Los límites deben ser enteros: usuarios de 1 a 500 y dispositivos de 1 a 100, o dejarlos sin límite.'});
         const configurationRows=includeConfiguration?await sql`SELECT configuration_amount FROM app_license_plan_settings WHERE plan_key=${configurationPlan} LIMIT 1`:[];
         if(includeConfiguration&&!configurationRows.length)return send(res,409,{error:'No existe el nivel de configuración seleccionado.'});
-        const planSetup=Number(planRows[0].setup_amount),configurationAmount=includeConfiguration?Number(configurationRows[0].configuration_amount||0):0,planMonthly=Number(planRows[0].monthly_amount),planModules=Array.isArray(planRows[0].modules)?planRows[0].modules:[];
+        const permanentContract=durationType==='permanent',billingTermYears=/^year_[1-5]$/.test(durationType)?Number(durationType.slice(-1)):1;
+        const planSetup=Number(permanentContract?planRows[0].permanent_price:planRows[0].setup_amount),configurationAmount=includeConfiguration?Number(configurationRows[0].configuration_amount||0):0,planMonthly=permanentContract?0:Number(planRows[0].monthly_amount),planModules=Array.isArray(planRows[0].modules)?planRows[0].modules:[];
+        if(permanentContract&&!(planSetup>0))return send(res,409,{error:'Configurá el precio de la licencia permanente antes de contratar.'});
         const requestedExtraModules=[...new Set((Array.isArray(input.additionalModules)?input.additionalModules:[]).map(x=>String(x).trim()).filter(Boolean))];
         if(requestedExtraModules.length>50||requestedExtraModules.some(key=>planModules.includes(key)))return send(res,400,{error:'Los módulos adicionales no son válidos o ya están incluidos en el plan.'});
         let extraModules=[],setup=planSetup,monthly=planMonthly;
@@ -1549,11 +1551,11 @@ module.exports = async function handler(req, res) {
           setup+=extraModules.reduce((sum,m)=>sum+Number(m.setup_price||0),0);
           monthly+=extraModules.reduce((sum,m)=>sum+Number(m.monthly_price||0),0);
         }
-        const billingCycle=durationType==='year_1'?'annual':durationType==='monthly'?'monthly':null;
+        const billingCycle=/^year_[1-5]$/.test(durationType)?'annual':permanentContract?'permanent':durationType==='monthly'?'monthly':null;
         const discount=Number(planRows[0].annual_discount_percent??0);
         const annualAmount=billingCycle==='annual'?Math.round(monthly*12*(1-discount/100)):0;
         const monthlyAmount=billingCycle==='annual'?0:monthly;
-        if(![setup,configurationAmount,monthly,annualAmount,monthlyAmount].every(v=>Number.isFinite(v)&&v>=0&&v<=1000000000)||!Number.isFinite(discount)||discount<0||discount>100)return send(res,409,{error:'El catálogo comercial tiene importes inválidos.'});
+        if(![setup,configurationAmount,monthly,annualAmount,monthlyAmount,annualAmount*billingTermYears].every(v=>Number.isFinite(v)&&v>=0&&v<=1000000000)||!Number.isFinite(discount)||discount<0||discount>100)return send(res,409,{error:'El catálogo comercial tiene importes inválidos.'});
         const licensedModules=[...new Set([...planModules,...requestedExtraModules])];
         const business=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
         if(!business.length)return send(res,404,{error:'El negocio seleccionado no existe.'});
@@ -1583,12 +1585,12 @@ module.exports = async function handler(req, res) {
               EXISTS(SELECT 1 FROM app_licenses trial WHERE trial.id=NULLIF(${trialId},'')::uuid AND trial.business_id=b.id AND trial.is_trial=TRUE AND LOWER(BTRIM(trial.system_name))=LOWER(BTRIM(${systemName}))) AS trial_exists
             FROM businesses b WHERE b.id=${businessId}
           ), license_created AS (
-            INSERT INTO app_licenses(id,business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_day,user_limit,device_limit,contract_reference,notes,created_by,modules)
-            SELECT ${licenseId},id,${code},${systemName},${plan},${status},CURRENT_DATE,CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,${setup},${configurationPlan},${configurationAmount},${monthlyAmount},${annualAmount},${billingCycle},${billingDay},${userLimit},${deviceLimit},${String(input.contractReference||'').slice(0,120)},${String(input.notes||'').slice(0,1000)},${admin.id},${JSON.stringify(licensedModules)}::jsonb
+            INSERT INTO app_licenses(id,business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_day,user_limit,device_limit,contract_reference,notes,created_by,modules,billing_term_years)
+            SELECT ${licenseId},id,${code},${systemName},${plan},${status},CURRENT_DATE,CASE WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (CURRENT_DATE + (${durationDays}::integer))::date ELSE (CURRENT_DATE + (${durationMonths}::integer * INTERVAL '1 month'))::date END,${setup},${configurationPlan},${configurationAmount},${monthlyAmount},${annualAmount},${billingCycle},${billingDay},${userLimit},${deviceLimit},${String(input.contractReference||'').slice(0,120)},${String(input.notes||'').slice(0,1000)},${admin.id},${JSON.stringify(licensedModules)}::jsonb,${billingTermYears}
             FROM commercial_context WHERE active AND available AND has_configuration
               AND (${status!=='active'}::boolean OR NOT other_active) AND (NOT ${convertingTrial}::boolean OR trial_exists)
             ON CONFLICT(id) DO UPDATE SET license_code=EXCLUDED.license_code,plan=EXCLUDED.plan,status=EXCLUDED.status,sold_at=EXCLUDED.sold_at,expires_at=EXCLUDED.expires_at,
-              setup_amount=EXCLUDED.setup_amount,configuration_plan=EXCLUDED.configuration_plan,configuration_amount=EXCLUDED.configuration_amount,monthly_amount=EXCLUDED.monthly_amount,annual_amount=EXCLUDED.annual_amount,billing_cycle=EXCLUDED.billing_cycle,
+              setup_amount=EXCLUDED.setup_amount,configuration_plan=EXCLUDED.configuration_plan,configuration_amount=EXCLUDED.configuration_amount,monthly_amount=EXCLUDED.monthly_amount,annual_amount=EXCLUDED.annual_amount,billing_cycle=EXCLUDED.billing_cycle,billing_term_years=EXCLUDED.billing_term_years,
               billing_day=EXCLUDED.billing_day,user_limit=EXCLUDED.user_limit,device_limit=EXCLUDED.device_limit,contract_reference=EXCLUDED.contract_reference,notes=EXCLUDED.notes,modules=EXCLUDED.modules,is_trial=FALSE,updated_at=NOW()
             WHERE ${convertingTrial}::boolean AND app_licenses.is_trial=TRUE AND app_licenses.business_id=EXCLUDED.business_id
             RETURNING *
@@ -1609,7 +1611,7 @@ module.exports = async function handler(req, res) {
           ), audited AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
             SELECT business_id,${admin.id},${convertingTrial?'license.trial_converted':'license.created'},'license',id::text,
-              jsonb_build_object('plan',plan,'status',status,'durationType',${durationType}::text,'expiresAt',expires_at,'setup_amount',setup_amount,'configuration_plan',configuration_plan,'configuration_amount',configuration_amount,'monthly_amount',monthly_amount,'annual_amount',annual_amount,'billingCycle',billing_cycle,'annualDiscountPercent',${discount}::numeric,'modules',modules,'additionalModules',${JSON.stringify(requestedExtraModules)}::jsonb,'isTrial',FALSE)
+              jsonb_build_object('plan',plan,'status',status,'durationType',${durationType}::text,'expiresAt',expires_at,'setup_amount',setup_amount,'configuration_plan',configuration_plan,'configuration_amount',configuration_amount,'monthly_amount',monthly_amount,'annual_amount',annual_amount,'billingCycle',billing_cycle,'billingTermYears',billing_term_years,'annualDiscountPercent',${discount}::numeric,'modules',modules,'additionalModules',${JSON.stringify(requestedExtraModules)}::jsonb,'isTrial',FALSE)
             FROM license_created RETURNING id
           ), notified AS (
             INSERT INTO app_notifications(business_id,user_id,type,title,message)
@@ -1692,9 +1694,9 @@ module.exports = async function handler(req, res) {
           const renewalRevision=input.action==='renew'&&input.renewalRevision!=null?input.renewalRevision:null;
           if(renewalRevision!==null&&(typeof renewalRevision!=='string'||renewalRevision.length<10||renewalRevision.length>64||!/^[0-9 :.+-]+$/.test(renewalRevision)))return send(res,400,{error:'Versión de licencia no válida. Actualizá la lista.'});
           if(renewalRevision!==null&&renewalKey===null)return send(res,400,{error:'Falta identificar la solicitud de renovación.'});
-          const current=await sql`SELECT id,business_id,billing_cycle FROM app_licenses WHERE id=${id} LIMIT 1`;
+          const current=await sql`SELECT id,business_id,billing_cycle,billing_term_years FROM app_licenses WHERE id=${id} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'Licencia no encontrada.'});
-          const cycle=current[0].billing_cycle,requiredTerm={monthly:'monthly',annual:'year_1',permanent:'permanent'}[cycle];
+          const cycle=current[0].billing_cycle,requiredTerm={monthly:'monthly',annual:'year_'+(Number(current[0].billing_term_years)||1),permanent:'permanent'}[cycle];
           if(changesDuration&&requiredTerm&&durationType!==requiredTerm)return send(res,409,{error:'La renovación debe conservar la modalidad comercial contratada. Para cambiarla, revisá primero las condiciones de la licencia.'});
           // Serialize activations for this business. The second statement reads
           // after the lock and commits entitlements, payment and audit together.
@@ -1710,7 +1712,7 @@ module.exports = async function handler(req, res) {
                 COALESCE(l.expires_at<CURRENT_DATE,FALSE) AS expired,
                 CASE WHEN ${input.action==='renew'}::boolean THEN GREATEST(CURRENT_DATE,l.expires_at) ELSE CURRENT_DATE END AS renewal_base,
                 CASE WHEN ${renewalKey}::text IS NULL THEN FALSE ELSE EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.business_id=l.business_id AND a.action='license.renewed' AND a.entity_type='license' AND a.entity_id=l.id::text AND a.details->>'renewalRequestId'=${renewalKey}::text) END AS renewal_replayed,
-                (${!changesDuration}::boolean OR l.billing_cycle IS NULL OR l.billing_cycle NOT IN ('monthly','annual','permanent') OR CASE l.billing_cycle WHEN 'monthly' THEN 'monthly' WHEN 'annual' THEN 'year_1' WHEN 'permanent' THEN 'permanent' END=${durationType}::text) AS renewal_cycle_valid,
+                (${!changesDuration}::boolean OR l.billing_cycle IS NULL OR l.billing_cycle NOT IN ('monthly','annual','permanent') OR CASE l.billing_cycle WHEN 'monthly' THEN 'monthly' WHEN 'annual' THEN 'year_'||COALESCE(l.billing_term_years,1)::text WHEN 'permanent' THEN 'permanent' END=${durationType}::text) AS renewal_cycle_valid,
                 (${renewalRevision}::text IS NULL OR l.updated_at::text=${renewalRevision}::text) AS renewal_revision_valid
               FROM app_licenses l WHERE l.id=${id}
             ), renewed AS (
