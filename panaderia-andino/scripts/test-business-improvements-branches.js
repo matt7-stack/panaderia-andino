@@ -43,7 +43,7 @@ function harness({ branchId = secondaryBranch, role = 'admin', permissions = {},
       this.form = { elements, dataset, querySelector: () => button };
     }
   };
-  const branchSelect = { id: 'erpBranchSelect', value: branchId, get selectedOptions() { return [{ textContent: this.value === mainBranch ? 'Principal' : this.value === 'all' ? 'Todas las sucursales' : 'Secundaria' }]; } };
+  const branchSelect = { id: 'erpBranchSelect', closest:()=>null, value: branchId, get selectedOptions() { return [{ textContent: this.value === mainBranch ? 'Principal' : this.value === 'all' ? 'Todas las sucursales' : 'Secundaria' }]; } };
   let panel;
   const refresh = { addEventListener(type, callback) { this[type] = callback; } };
   const page = { querySelector(selector) { return selector === '#businessImprovementPanel' ? panel : selector === '.page-heading' ? heading : null; } };
@@ -52,6 +52,7 @@ function harness({ branchId = secondaryBranch, role = 'admin', permissions = {},
     ['#page-erp', page], ['#erpBranchSelect', branchSelect], ['#businessImprovementStatus', status],
     ['#businessImprovementMetrics', metrics], ['#businessImprovementDetails', details], ['#refreshBusinessImprovement', refresh]
   ]);
+  if(erpModule)elements.set('#erpContent',{dataset:{erpActiveModule:erpModule}});
   function query(selector) { return selector === '#businessImprovementPanel' ? panel : elements.get(selector) || null; }
   const document = {
     querySelector: query,
@@ -86,7 +87,7 @@ function harness({ branchId = secondaryBranch, role = 'admin', permissions = {},
   if (erpModule) {
     context.testBranch = branchId; context.testModule = erpModule; context.testMainBranch = mainBranch;
     context.moduleLoads = moduleLoads;
-    const helper = erpSource.includes('  function selectModule(') ? between(erpSource, '  function selectModule(', '\n  async function api(') : '';
+    const helper = erpSource.includes('  function selectModule(') ? between(erpSource, '  function markActiveModule(', '\n  async function api(') : '';
     vm.runInContext(`
       const $=selector=>document.querySelector(selector);
       let activeBranchId=testBranch,currentModule=testModule,branchChoices=[{id:testMainBranch}],cache={};
@@ -182,15 +183,17 @@ test('una consulta fallida no se presenta como stock sano o caja cerrada', async
   assert.match(ui.status.textContent + ui.metrics.innerHTML + ui.details.innerHTML, /no disponible|No se pudo|no estuvieron disponibles/i);
 });
 
-test('salir del consolidado por una pestaña actualiza también el resumen y la caja', async () => {
+test('salir del consolidado por una pestaña muestra solo inventario de la nueva sucursal', async () => {
   const ui = harness({ branchId: 'all', erpModule: 'reports' });
   await ui.start();
   assert.equal(ui.details.form, null);
   await ui.tab('inventory');
   assert.equal(ui.branchSelect.value, mainBranch);
   assert.equal(ui.moduleLoads.at(-1).branchId, mainBranch);
-  assert.match(ui.details.innerHTML, new RegExp('cash-' + mainBranch));
-  assert.deepEqual(ui.requests.slice(-3).map(request => request.branchId), [mainBranch, mainBranch, mainBranch]);
+  assert.equal(ui.details.form,null);
+  assert.match(ui.details.innerHTML,new RegExp(mainBranch));
+  assert.doesNotMatch(ui.details.innerHTML,/Cierre y arqueo de caja/);
+  assert.equal(ui.requests.at(-1).module,'inventory');assert.equal(ui.requests.at(-1).branchId,mainBranch);
 });
 
 test('abrir un módulo por el menú sale del consolidado antes de consultar datos', async () => {
@@ -199,7 +202,7 @@ test('abrir un módulo por el menú sale del consolidado antes de consultar dato
   await ui.shortcut('sales');
   assert.equal(ui.branchSelect.value, mainBranch);
   assert.deepEqual(JSON.parse(JSON.stringify(ui.moduleLoads.at(-1))), { module: 'sales', branchId: mainBranch });
-  assert.match(ui.details.innerHTML, new RegExp('cash-' + mainBranch));
+  assert.equal(ui.details.form,null);assert.equal(ui.metrics.innerHTML,'');assert.equal(ui.details.innerHTML,'');
 });
 
 test('el rechazo del consolidado fuera de Informes conserva la sucursal y su resumen', async () => {
@@ -208,6 +211,9 @@ test('el rechazo del consolidado fuera de Informes conserva la sucursal y su res
   await ui.change('all');
   assert.equal(ui.branchSelect.value, secondaryBranch);
   assert(ui.requests.every(request => request.branchId === secondaryBranch));
-  assert.match(ui.details.innerHTML, new RegExp('cash-' + secondaryBranch));
+  assert(ui.requests.every(request => request.module === 'inventory'));
+  assert.match(ui.details.innerHTML,new RegExp(secondaryBranch));assert.equal(ui.details.form,null);
   assert.match(ui.alerts.at(-1), /solo.*Informes/);
 });
+
+test('Caja conserva el arqueo pero no consulta Inventario ni Informes',async()=>{const ui=harness({erpModule:'cash'});await ui.start();assert.deepEqual(ui.requests.map(r=>r.module),['cash']);assert.match(ui.details.innerHTML,new RegExp('cash-'+secondaryBranch));assert.doesNotMatch(ui.metrics.innerHTML,/Productos bajo mínimo|Resultado del mes/);});
