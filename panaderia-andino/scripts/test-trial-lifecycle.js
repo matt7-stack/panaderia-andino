@@ -39,7 +39,7 @@ function app(options={}){
     }
     if(sql.includes('SELECT trial_enabled,trial_days,device_limit FROM app_license_settings'))return [{trial_enabled:context.trial_enabled,trial_days:9,device_limit:4}];
     if(sql.includes('SELECT id,business_id,license_code,modules,is_trial,billing_cycle FROM app_licenses'))return [{...trial,is_trial:options.isTrial===true}];
-    if(sql.includes('SELECT id,business_id FROM app_licenses')||sql.includes('SELECT id,business_id,billing_cycle FROM app_licenses'))return [{id:LICENSE,business_id:BUSINESS,billing_cycle:null}];
+    if(sql.includes('SELECT id,business_id FROM app_licenses')||sql.includes('SELECT id,business_id,billing_cycle,billing_term_years FROM app_licenses'))return [{id:LICENSE,business_id:BUSINESS,billing_cycle:null}];
     if(sql.includes('SELECT id,is_trial FROM app_licenses'))return [];
     if(sql.includes('SELECT id FROM businesses WHERE'))return [{id:BUSINESS}];
     if(sql.includes('FROM app_quotations'))return [];
