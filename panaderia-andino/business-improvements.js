@@ -16,8 +16,8 @@ async function api(module,method='GET',body,branchId=selectedBranch()){
  return window.PanaderiaAuth.api(endpoint,opts);
 }
 function mount(){
- const page=$('#page-erp');if(!page||!user()||user().isPlatformAdmin===true&&!window.PanaderiaAuth?.selectedBusinessId)return false;
- if($('#businessImprovementPanel',page)){load();return true;}
+ const page=$('#erpContent')?.parentElement||$('#page-erp');if(!page||!user()||user().isPlatformAdmin===true&&!window.PanaderiaAuth?.selectedBusinessId)return false;
+ if($('#businessImprovementPanel')){load();return true;}
  const heading=$('.page-heading',page);if(!heading)return false;
  const panel=document.createElement('section');panel.id='businessImprovementPanel';panel.className='panel settings-card mb-3';
  panel.innerHTML='<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><p class="eyebrow mb-1">CONTROL Y MEJORA</p><h2 class="h5 mb-1">Resumen operativo</h2><p class="text-muted small mb-0">Indicadores disponibles según tu licencia y permisos.</p></div><button type="button" class="btn btn-sm btn-outline-bakery" id="refreshBusinessImprovement">Actualizar</button></div><div id="businessImprovementStatus" class="small text-muted mt-3">Preparando resumen…</div><div id="businessImprovementMetrics" class="row g-2 mt-1"></div><div id="businessImprovementDetails" class="mt-3"></div>';
@@ -34,10 +34,12 @@ async function load(){
  if(metrics)metrics.innerHTML='';
  if(details)details.innerHTML='';
  try{
-  const configured=modules(),jobs=[],requested=[];
-  const showInventory=!consolidated&&configured.includes('inventory')&&allowed('inventory.view');
-  const showCash=!consolidated&&configured.includes('cash')&&allowed('cash.view');
-  const showReports=configured.includes('reports')&&allowed('reports.view');
+  const configured=modules(),jobs=[],requested=[],u=user(),active=$('#erpContent')?.dataset.erpActiveModule||'';
+  const entitled=key=>configured.includes(key)&&(u?.isPlatformAdmin===true||(u?.license?.valid!==false&&(!Array.isArray(u?.license?.modules)||u.license.modules.includes(key))));
+  const only=key=>!active||active===key;
+  const showInventory=only('inventory')&&!consolidated&&entitled('inventory')&&allowed('inventory.view');
+  const showCash=only('cash')&&!consolidated&&entitled('cash')&&allowed('cash.view');
+  const showReports=only('reports')&&entitled('reports')&&allowed('reports.view');
   const panel=$('#businessImprovementPanel');if(panel)panel.hidden=!(showInventory||showCash||showReports);
   if(!(showInventory||showCash||showReports))return;
   for(const [module,enabled] of [['inventory',showInventory],['cash',showCash],['reports',showReports]]){
@@ -89,6 +91,7 @@ function init(){if(mount())return;const observer=new MutationObserver(()=>{if(mo
 document.addEventListener('DOMContentLoaded',init);
 document.addEventListener('change',event=>{if(event.target?.id==='erpBranchSelect')load();});
 window.addEventListener('panaderia:branch-changed',load);
+window.addEventListener('mattsystem:erp-module-changed',load);
 window.addEventListener('panaderia:expenses-saved',event=>{const scope=event.detail||{};if([scope.userId,scope.businessId,scope.branchId].join('|')===contextKey())load();});
 window.addEventListener('panaderia:authenticated',()=>{loadVersion++;init();});
 window.addEventListener('panaderia:business-addons-ready',load);

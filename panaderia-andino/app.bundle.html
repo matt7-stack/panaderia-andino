@@ -3595,7 +3595,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
         <!-- DISPONIBILIDAD DE PRODUCTOS -->
         <section class="page-view" id="page-productos" data-page="productos">
-          <div class="page-heading"><div><p class="eyebrow">CATÁLOGO PARA CLIENTES</p><h1><i class="bi bi-shop heading-page-icon"></i> Disponibilidad</h1><p class="page-subtitle">Indicá qué productos están disponibles. No necesitás contar entradas ni salidas.</p></div><div class="heading-actions"><button class="btn btn-outline-bakery" type="button" id="copyCatalogLink"><i class="bi bi-link-45deg"></i> Copiar enlace del catálogo</button></div></div>
+          <div class="page-heading"><div><p class="eyebrow">CATÁLOGO PARA CLIENTES</p><h1><i class="bi bi-shop heading-page-icon"></i> Disponibilidad</h1><p class="page-subtitle">Indicá qué productos ofrecés en tu catálogo. Las cantidades reales se gestionan en Inventario.</p></div><div class="heading-actions"><button class="btn btn-outline-bakery" type="button" id="copyCatalogLink"><i class="bi bi-link-45deg"></i> Copiar enlace del catálogo</button></div></div>
           <div class="summary-grid three-cards">
             <article class="summary-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-list-check"></i></span><span class="summary-tag">CATÁLOGO</span></div><p class="summary-label">Productos publicados</p><h2 id="productCount">0</h2></article>
             <article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-check-circle"></i></span><span class="summary-tag">DISPONIBLES</span></div><p class="summary-label">En stock</p><h2 id="availableProductCount">0</h2></article>
@@ -3632,7 +3632,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
             </div>
           </div>
           <article class="panel table-panel mt-3">
-            <div class="panel-heading"><div><h3>Productos del catálogo</h3><p>Usá el interruptor para marcar si hay o no hay. No se manejan cantidades.</p></div></div>
+            <div class="panel-heading"><div><h3>Productos del catálogo</h3><p>El interruptor controla la disponibilidad comercial, no modifica las cantidades de Inventario.</p></div></div>
             <div class="filter-bar"><div class="search-field"><i class="bi bi-search"></i><input id="productSearch" type="search" placeholder="Buscar por nombre..." aria-label="Buscar productos"></div><select class="form-select filter-select" id="productStatusFilter" aria-label="Filtrar disponibilidad"><option value="all">Todos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
             <div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>PRODUCTO</th><th>CATEGORÍA</th><th>PRECIO</th><th>DISPONIBILIDAD</th><th>ACCIONES</th></tr></thead><tbody id="productsTableBody"></tbody></table></div>
             <div class="table-bottom"><span id="productResultCount">0 productos</span><span class="text-muted">Los cambios se guardan en el negocio seleccionado.</span></div>
@@ -4953,11 +4953,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     }
     panel.hidden=false;
     panel.classList.add('licensed-module-modal-open');
+    panel.scrollTop=0;
     panel.setAttribute('role','dialog');panel.setAttribute('aria-modal','true');
     $$('.licensed-module-card').forEach(card=>card.classList.toggle('is-current',card.dataset.moduleKey===key));
     document.body.classList.add('licensed-module-modal-active');
     setText('#breadcrumbCurrent',meta[0]);
-    $('#closeLicensedModule')?.focus();
+    $('#closeLicensedModule')?.focus({preventScroll:true});
   }
   let opsScope=null;
   const opsNormalize=value=>String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
@@ -12537,6 +12538,36 @@ html body[data-ms-client-session][data-ms-experience="complete"]:not(.platform-a
 .ms-availability-photo-preview img{width:100%;height:100%;object-fit:cover}.ms-availability-photo-preview span{display:grid;gap:3px;place-items:center;font-size:11px;text-align:center;padding:4px}.ms-availability-photo-preview i{font-size:23px}
 .ms-availability-photo-fields{min-width:0}.ms-availability-photo-fields input[type=file]{max-width:100%;width:100%;min-width:0;min-height:44px}.ms-availability-photo-fields small,.ms-availability-photo-fields p{overflow-wrap:anywhere}
 @media(max-width:420px){.ms-availability-photo-card{grid-template-columns:minmax(0,1fr)}.ms-availability-photo-preview{width:min(100%,150px);aspect-ratio:4/3}}
+</style>
+<style id="ms-client-inventory-workspace-fix">
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading{position:static!important;inset:auto!important;z-index:auto!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel{overscroll-behavior:contain}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModuleContent [hidden]{display:none!important}
+#bulkExpensePanel[hidden],#businessImprovementPanel[hidden]{display:none!important}
+.ms-inventory-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0}
+.ms-inventory-summary>div{min-width:0;border:1px solid var(--ms-border,var(--line));border-radius:10px;padding:10px;background:var(--ms-accent-soft,transparent)}
+.ms-inventory-summary strong{display:block;font-size:clamp(18px,5vw,25px);line-height:1.2;color:var(--ms-accent-text,var(--ink))}
+.ms-inventory-summary small{display:block;font-size:11px;color:var(--ms-muted,var(--muted));overflow-wrap:anywhere}
+.ms-inventory-list{display:grid;gap:7px;margin-top:12px}
+.ms-inventory-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(55px,auto);gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--ms-border,var(--line));border-radius:10px;background:var(--ms-surface,var(--surface));min-width:0}
+.ms-inventory-item strong,.ms-inventory-item small{display:block;overflow-wrap:anywhere}
+.ms-inventory-item .ms-stock-value{text-align:right;font-weight:750;white-space:normal;overflow-wrap:anywhere}
+.ms-inventory-item .ms-stock-badge{font-size:11px;display:block;text-align:right;color:var(--ms-muted,var(--muted))}
+.ms-inventory-item[data-stock-state=low] .ms-stock-badge{color:var(--ms-brand-champagne,#ad822c)}
+.ms-inventory-item[data-stock-state=out] .ms-stock-value{color:var(--ms-muted,var(--muted))}
+.ms-inventory-item[data-stock-state=ok] .ms-stock-value{color:var(--ms-accent-text,var(--ink))}
+#msInventoryProducts .form-control{min-width:0;width:100%;max-width:100%}
+@media(max-width:767.98px){
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading{grid-template-columns:minmax(0,1fr) auto!important;gap:8px!important;padding:10px!important}
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel #closeLicensedModule{font-size:11px!important;padding:7px 9px!important;max-width:108px!important;justify-self:end!important}
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel #licensedModuleDescription{font-size:12px!important}
+ #bulkExpensePanel .table-responsive{overflow:visible!important}#bulkExpensePanel table,#bulkExpensePanel tbody{display:block!important;width:100%!important;min-width:0!important}#bulkExpensePanel thead{display:none!important}
+ #bulkExpensePanel .bulk-expense-row{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;padding:9px;border:1px solid var(--ms-border,var(--line));border-radius:10px;margin-bottom:10px}
+ #bulkExpensePanel .bulk-expense-row td{display:block!important;min-width:0!important;width:auto!important;padding:0!important;border:0!important}
+ #bulkExpensePanel .bulk-expense-row td::before{content:attr(data-label);display:block;font-size:11px;font-weight:650;margin-bottom:4px;color:var(--ms-muted,var(--muted))}
+ #bulkExpensePanel .bulk-expense-row td:nth-child(2),#bulkExpensePanel .bulk-expense-row td:nth-child(3){grid-column:1/-1}
+ #bulkExpensePanel .bulk-expense-row input,#bulkExpensePanel .bulk-expense-row select{width:100%!important;min-width:0!important;max-width:100%!important;min-height:42px!important;font-size:13px!important}
+}
 </style>
 </body>
 </html>

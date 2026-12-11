@@ -3962,6 +3962,15 @@ module.exports = async function handler(req, res) {
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
       if (req.method === 'GET') {
+        if(url.searchParams.get('branchContext')==='1'){
+          if(!canAny([...readPermissions[module],...writePermissions[module]]))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
+          return send(res,200,{branches:branchRows,activeBranchId:branchId});
+        }
+        if(url.searchParams.get('productOptions')==='1'&&['sales','purchases','production'].includes(module)){
+          if(!canAny([...readPermissions[module],...writePermissions[module]]))return send(res,403,{error:'No tenés permiso para consultar los productos de este módulo.'});
+          const rows=await sql`SELECT p.id,p.name,p.unit,p.sale_price,COALESCE(i.stock,0) AS stock,CASE WHEN ${module!=='sales'||canAny(['products.view','products.manage'])}::boolean THEN COALESCE(i.average_cost,p.cost_price) ELSE NULL END AS cost_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`;
+          return send(res,200,{products:rows});
+        }
         if (!canAny(readPermissions[module]) && !(module==='branches'&&branchRows.length)) return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
         if (module === 'branches') {
           const rows=await sql`SELECT b.id,b.code,b.name,b.address,b.phone,b.manager_name,b.is_main,b.active,b.created_at,b.updated_at
@@ -4207,7 +4216,7 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'inventory') {
           const productId=String(input.productId||''),type=String(input.movementType||''),quantity=Number(input.quantity),unitCost=Number(input.unitCost||0);
-          if(!/^[0-9a-f-]{36}$/i.test(productId)||!['entry','exit','adjustment','waste'].includes(type)||!Number.isFinite(quantity)||quantity<=0||!Number.isFinite(unitCost)||unitCost<0)return send(res,400,{error:'Datos de movimiento de inventario no válidos.'});
+          if(!/^[0-9a-f-]{36}$/i.test(productId)||!['entry','exit','adjustment','waste'].includes(type)||!Number.isFinite(quantity)||quantity<0||(type!=='adjustment'&&quantity===0)||!Number.isFinite(unitCost)||unitCost<0)return send(res,400,{error:'Datos de movimiento de inventario no válidos.'});
           await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} AND p.id=${productId} ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           const rows=await sql`WITH locked AS MATERIALIZED (
               SELECT i.product_id AS id,i.stock,i.average_cost AS cost_price FROM app_branch_inventory i JOIN app_products p ON p.business_id=i.business_id AND p.id=i.product_id WHERE i.product_id=${productId} AND i.business_id=${businessId} AND i.branch_id=${branchId} FOR UPDATE OF i

@@ -35,6 +35,7 @@
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(u.license?.isTrial===true&&(!Array.isArray(u.license.modules)||!u.license.modules.includes(key)))return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}
   function canRead(key){const m=labels[key];return !!m&&(manager()||m.read.some(allowed));}
   function canLoadProducts(){return manager()||['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'].some(allowed);}
+  function markActiveModule(module){const content=$('#erpContent');if(content&&content.dataset.erpActiveModule!==module){content.dataset.erpActiveModule=module;window.dispatchEvent(new CustomEvent('mattsystem:erp-module-changed',{detail:{module}}));}}
   function selectModule(module){
     currentModule=module;
     if(activeBranchId==='all'&&module!=='reports'){
@@ -42,12 +43,14 @@
       const select=$('#erpBranchSelect');if(select)select.value=activeBranchId;
       window.dispatchEvent(new CustomEvent('panaderia:branch-changed',{detail:{branchId:activeBranchId}}));
     }
+    markActiveModule(module);
   }
-  async function api(module,method,body){
+  async function api(module,method,body,query=''){
     const options={method:method||'GET'};
     if(body!==undefined)options.body=JSON.stringify({...body,module,...(module==='branches'?{}:{branchId:activeBranchId||undefined})});
     let endpoint=module==='receivables'?'/api/business/receivables':'/api/business/erp?module='+encodeURIComponent(module);
     if(module!=='branches'&&activeBranchId)endpoint+=(endpoint.includes('?')?'&':'?')+'branchId='+encodeURIComponent(activeBranchId);
+    if(query)endpoint+=(endpoint.includes('?')?'&':'?')+query;
     return window.PanaderiaAuth.api(endpoint,options);
   }
   function ensureUi(){
@@ -133,6 +136,7 @@
     const tabs=$('#erpTabs');if(!tabs)return;
     const available=Object.keys(labels).filter(canModule);
     if(!available.includes(currentModule))currentModule=available[0]||'';
+    markActiveModule(currentModule);
     const heading=tabs.parentElement?.querySelector('.page-heading');
     const title=heading?.querySelector('h1'),subtitle=heading?.querySelector('.page-subtitle'),eyebrow=heading?.querySelector('.eyebrow');
     if(title)title.textContent=labels[currentModule]?.title||'Gestión operativa';
@@ -145,17 +149,17 @@
       if(content)content.innerHTML='<div class="alert alert-info">Tu negocio todavía no tiene módulos operativos habilitados para esta cuenta. Si necesitás ampliar el servicio, solicitá los módulos al administrador.</div>';
     }
   }
-  function productOptions(selected){
-    const products=cache.products?.products||[];
+  function operationalProducts(){return cache[currentModule]?.products||cache.products?.products||[];}
+  function productOptions(selected,products=operationalProducts()){
     return '<option value="">Seleccionar producto</option>'+products.filter(p=>p.active!==false).map(p=>'<option value="'+esc(p.id)+'" '+(String(p.id)===String(selected||'')?'selected':'')+'>'+esc(p.name)+' · Stock '+Number(p.stock||0)+'</option>').join('');
   }
   function saleItemRow(){
-    const first=cache.products?.products?.find(p=>p.active!==false);
+    const first=operationalProducts().find(p=>p.active!==false);
     const canOverride=allowed('sales.price_override');
     return '<div class="row g-2 erp-line-item erp-sale-item align-items-end mb-2"><div class="col-md-5"><label class="form-label">Producto</label><select class="form-select" name="productId" required>'+productOptions()+'</select></div><div class="col-md-3"><label class="form-label">Cantidad</label><input class="form-control" name="quantity" type="number" value="1" min="0.01" step="0.01" required></div><div class="col-md-3"><label class="form-label">Precio unitario (Gs.)</label><input class="form-control" name="unitPrice" type="number" value="'+esc(first?.sale_price||0)+'" min="0" step="1" '+(canOverride?'':'readonly')+' required></div><div class="col-md-1"><button class="btn btn-outline-danger" type="button" data-erp-remove-row aria-label="Quitar artículo">×</button></div></div>';
   }
   function purchaseItemRow(){
-    const first=cache.products?.products?.find(p=>p.active!==false);
+    const first=operationalProducts().find(p=>p.active!==false);
     return '<div class="row g-2 erp-line-item erp-purchase-item align-items-end mb-2"><div class="col-md-5"><label class="form-label">Producto</label><select class="form-select" name="productId" required>'+productOptions()+'</select></div><div class="col-md-3"><label class="form-label">Cantidad</label><input class="form-control" name="quantity" type="number" value="1" min="0.01" step="0.01" required></div><div class="col-md-3"><label class="form-label">Costo unitario (Gs.)</label><input class="form-control" name="unitCost" type="number" value="'+esc(first?.cost_price||0)+'" min="0" step="1" required></div><div class="col-md-1"><button class="btn btn-outline-danger" type="button" data-erp-remove-row aria-label="Quitar artículo">×</button></div></div>';
   }
   function deliveryItemRow(){
@@ -203,9 +207,15 @@
   }
   function renderInventory(data){
     const canManage=allowed('inventory.manage');
+    const products=(Array.isArray(data.products)?data.products:[]).filter(p=>p.active!==false);
+    const stockState=p=>Number(p.stock||0)<=0?'out':Number(p.min_stock||0)>0&&Number(p.stock)<=Number(p.min_stock)?'low':'ok';
+    const low=products.filter(p=>stockState(p)==='low').length,out=products.filter(p=>stockState(p)==='out').length;
+    const quantity=n=>Number(n||0).toLocaleString('es-PY',{maximumFractionDigits:4});
+    const list=products.map(p=>'<div class="ms-inventory-item" data-stock-state="'+stockState(p)+'" data-stock-product="'+esc(p.id)+'"><div><strong>'+esc(p.name)+'</strong><small class="text-muted">'+esc(p.sku||'')+(p.sku?' · ':'')+esc(p.unit||'unidad')+(Number(p.min_stock)>0?' · Mínimo '+quantity(p.min_stock):'')+'</small></div><div class="ms-stock-value">'+quantity(p.stock)+'<span class="ms-stock-badge">'+(stockState(p)==='out'?'Sin stock':stockState(p)==='low'?'Stock bajo':'En stock')+'</span></div></div>').join('');
+    const summary='<article class="panel settings-card mb-3" id="msInventoryProducts"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><h3 class="mb-0">Existencias por sucursal</h3><button class="btn btn-outline-bakery btn-sm" type="button" data-erp-refresh-inventory>Actualizar</button></div><p class="text-muted small mb-2">Cantidades reales según los movimientos registrados. Disponibilidad comercial no equivale a existencias.</p><div class="ms-inventory-summary"><div><small>Productos</small><strong>'+products.length+'</strong></div><div><small>Sin stock</small><strong>'+out+'</strong></div><div><small>Stock bajo</small><strong>'+low+'</strong></div></div>'+(products.length?'<label class="form-label" for="msInventorySearch">Buscar producto</label><input class="form-control" type="search" id="msInventorySearch" placeholder="Nombre o código"><div class="ms-inventory-list">'+list+'</div><p id="msInventoryNoMatches" class="text-muted small mt-2" hidden>No se encontraron productos.</p>':'<p class="text-muted">Todavía no hay productos registrados en inventario.</p>')+(canModule('products')&&allowed('products.manage')&&user()?.isPlatformAdmin!==true?'<button class="btn btn-outline-bakery btn-sm mt-3" type="button" data-erp-open-availability><i class="bi bi-plus-circle"></i> Agregar producto en Disponibilidad</button>':'')+'</article>';
     const rows=(data.movements||[]).map(m=>'<tr><td>'+new Date(m.created_at).toLocaleString('es-PY')+'</td><td>' +esc(m.product_name)+'</td><td>'+esc(({entry:'Entrada',exit:'Salida',waste:'Pérdida de inventario',adjustment:'Ajuste',sale:'Venta',purchase:'Compra',production:'Producción',transfer:'Transferencia'})[m.movement_type]||m.movement_type)+'</td><td>'+Number(m.quantity)+'</td><td>'+money(m.unit_cost)+'</td><td>'+esc(m.reference||'—')+'</td></tr>');
-    const form=canManage?'<article class="panel settings-card"><h3>Registrar movimiento de stock</h3><form data-erp-form="inventory" class="row g-3"><div class="col-md-4"><label class="form-label">Producto</label><select class="form-select" name="productId" required>'+productOptions()+'</select></div><div class="col-md-4"><label class="form-label">Tipo</label><select class="form-select" name="movementType"><option value="entry">Entrada</option><option value="exit">Salida</option><option value="waste">Pérdida de inventario</option><option value="adjustment">Ajuste (nuevo stock)</option></select></div>'+formField('Cantidad','quantity','number','1','min="0.01" step="0.01" required')+formField('Costo unitario','unitCost','number','0','min="0" step="1"')+formField('Referencia','reference')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Guardar movimiento</button></div></form></article>':'';
-    return form+'<article class="panel settings-card mt-3"><h3>Historial de inventario</h3>'+table(['FECHA','PRODUCTO','TIPO','CANTIDAD','COSTO','REFERENCIA'],rows)+'</article>';
+    const form=canManage?'<article class="panel settings-card"><h3>Registrar movimiento de stock</h3><form data-erp-form="inventory" class="row g-3"><div class="col-md-4"><label class="form-label">Producto</label><select class="form-select" name="productId" required '+(!products.length?'disabled':'')+'>'+productOptions('',products)+'</select></div><div class="col-md-4"><label class="form-label">Tipo</label><select class="form-select" name="movementType"><option value="entry">Entrada</option><option value="exit">Salida</option><option value="waste">Pérdida de inventario</option><option value="adjustment">Ajuste (nuevo stock)</option></select></div>'+formField('Cantidad','quantity','number','1','min="0.01" step="0.01" required')+formField('Costo unitario','unitCost','number','0','min="0" step="1"')+formField('Referencia','reference')+'<div class="col-12"><button class="btn btn-bakery" type="submit" '+(!products.length?'disabled':'')+'>Guardar movimiento</button></div></form></article>':'';
+    return summary+form+'<article class="panel settings-card mt-3"><h3>Historial de inventario</h3>'+table(['FECHA','PRODUCTO','TIPO','CANTIDAD','COSTO','REFERENCIA'],rows)+'</article>';
   }
   function renderContacts(module,data){
     const isCustomer=module==='customers',title=isCustomer?'cliente':'proveedor',manageKey=isCustomer?'customers.manage':'suppliers.manage',canManage=allowed(manageKey);
@@ -356,15 +366,17 @@
   async function loadModule(module){
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
+    markActiveModule(module);
     const scope=erpScope(),branch=activeBranchId,revision=++erpLoadRevision;
     const fresh=()=>revision===erpLoadRevision&&scope===erpScope()&&branch===activeBranchId;
     const next={...cache},jobs=[];
     content.innerHTML='<p class="text-muted">Cargando '+esc(labels[module].title.toLowerCase())+'…</p>';
     try{
-      const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]=result;}));
+      const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]={...(next[key]||{}),...result};}));
       if(canRead(module)&&!(module==='receivables'&&next.receivables))fetchModule(module);
       if(module==='delivery'&&catalogOwner())jobs.push(window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'GET'}).then(result=>{next.catalogSettings=result;},()=>{next.catalogSettings={error:true};}));
-      if(['sales','purchases','inventory','recipes','production'].includes(module)&&canLoadProducts()&&!next.products)fetchModule('products');
+      // Inventory and recipes use the product list in their own branch-scoped response.
+      if(['sales','purchases','production'].includes(module)&&canLoadProducts())jobs.push(api(module,'GET',undefined,'productOptions=1').then(result=>{next[module]={...(next[module]||{}),products:result.products||[]};}));
       if(['sales','purchases'].includes(module)&&canModule('customers')&&!next.customers)fetchModule('customers');
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
@@ -385,8 +397,8 @@
         catch(error){
           // Single-branch cash operation does not require contracting branch
           // administration. Cash exposes only the already-authorized context.
-          if(!canModule('cash'))throw error;
-          result=await window.PanaderiaAuth.api('/api/business/erp?module=cash');
+          if(canModule('cash'))result=await window.PanaderiaAuth.api('/api/business/erp?module=cash');
+          else{const authorized=Object.keys(labels).find(key=>!['branches','receivables'].includes(key)&&canModule(key));if(!authorized)throw error;result=await window.PanaderiaAuth.api('/api/business/erp?module='+encodeURIComponent(authorized)+'&branchContext=1');}
         }
         if(!fresh())return;
         branchChoices=result.branches||[];
@@ -403,7 +415,7 @@
     if(!fresh())return;
     syncNavigation();renderTabs();syncRequestControls();
     window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{modules:receivablesEnabled?['receivables']:[],userId:user?.id||'',businessId:user?.businessId||'',licenseCode:user?.license?.code||''}}));
-    if(user&&canModule(currentModule))loadModule(currentModule);
+    if(user&&canModule(currentModule)&&($('#erpContent')?.closest('#licensedModuleContent')||$('#page-erp')?.classList.contains('active')))loadModule(currentModule);
   }
   async function compressCatalogImage(file,key){
     if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024)throw Error('Elegí una imagen JPG, PNG o WebP de hasta 15 MB.');
@@ -485,12 +497,12 @@
       if(module==='suppliers')payload={name:value('name'),ruc:value('ruc'),phone:value('phone'),email:value('email'),address:value('address')};
       if(module==='inventory')payload={productId:value('productId'),movementType:value('movementType'),quantity:Number(value('quantity')),unitCost:Number(value('unitCost')),reference:value('reference')};
       if(module==='sales'){
-        const product=(cache.products?.products||[]).find(p=>String(p.id)===value('productId'));
-        payload={customerId:value('customerId'),discount:Number(value('discount')),paymentMethod:value('paymentMethod'),items:[...form.querySelectorAll('.erp-sale-item')].map(row=>{const product=(cache.products?.products||[]).find(p=>String(p.id)===row.querySelector('[name="productId"]')?.value);return {productId:row.querySelector('[name="productId"]')?.value,description:product?.name||'',quantity:Number(row.querySelector('[name="quantity"]')?.value),unitPrice:Number(row.querySelector('[name="unitPrice"]')?.value)};})};
+        const product=operationalProducts().find(p=>String(p.id)===value('productId'));
+        payload={customerId:value('customerId'),discount:Number(value('discount')),paymentMethod:value('paymentMethod'),items:[...form.querySelectorAll('.erp-sale-item')].map(row=>{const product=operationalProducts().find(p=>String(p.id)===row.querySelector('[name="productId"]')?.value);return {productId:row.querySelector('[name="productId"]')?.value,description:product?.name||'',quantity:Number(row.querySelector('[name="quantity"]')?.value),unitPrice:Number(row.querySelector('[name="unitPrice"]')?.value)};})};
       }
       if(module==='purchases'){
-        const product=(cache.products?.products||[]).find(p=>String(p.id)===value('productId'));
-        payload={supplierId:value('supplierId'),documentNumber:value('documentNumber'),items:[...form.querySelectorAll('.erp-purchase-item')].map(row=>{const product=(cache.products?.products||[]).find(p=>String(p.id)===row.querySelector('[name="productId"]')?.value);return {productId:row.querySelector('[name="productId"]')?.value,description:product?.name||'',quantity:Number(row.querySelector('[name="quantity"]')?.value),unitCost:Number(row.querySelector('[name="unitCost"]')?.value)};})};
+        const product=operationalProducts().find(p=>String(p.id)===value('productId'));
+        payload={supplierId:value('supplierId'),documentNumber:value('documentNumber'),items:[...form.querySelectorAll('.erp-purchase-item')].map(row=>{const product=operationalProducts().find(p=>String(p.id)===row.querySelector('[name="productId"]')?.value);return {productId:row.querySelector('[name="productId"]')?.value,description:product?.name||'',quantity:Number(row.querySelector('[name="quantity"]')?.value),unitCost:Number(row.querySelector('[name="unitCost"]')?.value)};})};
       }
       if(module==='recipes')payload={name:value('name'),productId:value('productId'),yieldQuantity:Number(value('yieldQuantity')),instructions:value('instructions'),ingredients:[...form.querySelectorAll('.erp-recipe-ingredient')].map(row=>({productId:row.querySelector('[name="ingredientId"]')?.value,quantity:Number(row.querySelector('[name="ingredientQuantity"]')?.value),unit:row.querySelector('[name="ingredientUnit"]')?.value||'unidad'}))};
       if(module==='production')payload={recipeId:value('recipeId'),productId:value('productId'),plannedQuantity:Number(value('plannedQuantity')),notes:value('notes')};
@@ -520,6 +532,7 @@
     finally{if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
+    if(event.target?.closest('[data-erp-form="inventory"]')&&event.target.name==='movementType'){const qty=event.target.form?.elements.quantity;if(qty){qty.min=event.target.value==='adjustment'?'0':'0.01';if(event.target.value!=='adjustment'&&Number(qty.value)<=0)qty.value='1';}return;}
     if(event.target?.id==='catalogMediaKey'){refreshCatalogMediaEditor(event.target);return;}
     if(event.target?.id==='erpBranchSelect'){
       const next=String(event.target.value||'');
@@ -533,7 +546,7 @@
     }
     const select=event.target.closest('.erp-line-item select[name="productId"]');
     if(!select)return;
-    const product=(cache.products?.products||[]).find(p=>String(p.id)===select.value);
+    const product=operationalProducts().find(p=>String(p.id)===select.value);
     const row=select.closest('.erp-line-item');
     if(!product||!row)return;
     const price=row.querySelector('[name="unitPrice"]'),cost=row.querySelector('[name="unitCost"]');
@@ -542,6 +555,8 @@
     const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item'))description.value=product.name||description.value;
   });
   async function clickAction(event){
+    if(event.target.closest('[data-erp-refresh-inventory]')){if(currentModule==='inventory'&&canModule('inventory'))await loadModule('inventory');return;}
+    if(event.target.closest('[data-erp-open-availability]')){if(canModule('products')&&allowed('products.manage'))window.MattsystemOpenLicensedModule?.('products');return;}
     if(event.target.closest('[data-catalog-reload]')){if(catalogOwner())await loadModule('delivery');return;}
     if(event.target.closest('[data-catalog-test-wa]')){
       if(!catalogOwner())return;
@@ -698,6 +713,7 @@
     const url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='informe-mensual-gestion-negocio.csv';a.click();URL.revokeObjectURL(url);
   }
   document.addEventListener('input',event=>{
+    if(event.target?.id==='msInventorySearch'){const query=event.target.value.trim().toLocaleLowerCase('es');let visible=0;document.querySelectorAll('#msInventoryProducts [data-stock-product]').forEach(row=>{row.hidden=!!query&&!row.textContent.toLocaleLowerCase('es').includes(query);if(!row.hidden)visible++;});const empty=$('#msInventoryNoMatches');if(empty)empty.hidden=visible>0;return;}
     if(event.target?.id==='catalogProductSearch'){
       const q=event.target.value.trim().toLocaleLowerCase('es');
       event.target.closest('form')?.querySelectorAll('[data-catalog-product]').forEach(row=>{row.classList.toggle('d-none',!!q&&!row.textContent.toLocaleLowerCase('es').includes(q));});
@@ -745,7 +761,7 @@
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
     syncNavigation();
-    if(event.detail?.page==='erp')loadModule(currentModule);
+    if(event.detail?.page==='erp'&&!$('#erpContent')?.closest('#licensedModuleContent'))loadModule(currentModule);
   });
   Promise.resolve(window.PanaderiaAuthReady).then(activate).catch(()=>{});
 })();

@@ -31,7 +31,10 @@
   function syncControls(){
     const form=$('#bulkExpenseForm'),button=$('#saveBulkExpenses');if(!form||!button)return;
     const scope=context(),user=window.PanaderiaAuth?.user,pending=drafts.get(formScope)?.pending;
-    const allowed=!!user&&(user.isPlatformAdmin===true||(user.businessConfig?.modules||[]).includes('cash'))&&(user.isPlatformAdmin===true||user.role==='admin'||user.permissions?.['cash.manage']===true);
+    const erp=$('#erpContent'),activeModule=erp?.dataset.erpActiveModule;
+    const cashWorkspace=!erp||activeModule==='cash';
+    const licensed=user?.isPlatformAdmin===true||(user?.license?.valid!==false&&(!Array.isArray(user?.license?.modules)||user.license.modules.includes('cash')));
+    const allowed=!!user&&cashWorkspace&&licensed&&(user.isPlatformAdmin===true||(user.businessConfig?.modules||[]).includes('cash'))&&(user.isPlatformAdmin===true||user.role==='admin'||user.permissions?.['cash.manage']===true);
     $('#bulkExpensePanel').hidden=!allowed;
     const protocolReady=window.PanaderiaExpenseProtocol===1;
     const valid=protocolReady&&!!scope.businessId&&!!scope.branchId&&scope.branchId!=='all'&&scopeKey(scope)===formScope;
@@ -66,14 +69,15 @@
       <td><select class="form-select form-select-sm" data-expense-payment required>${values.payment&&!payments.includes(values.payment)?'<option value="" selected>Seleccioná un medio de pago</option>':''}${payments.map(x=>`<option value="${esc(x)}" ${x===(values.payment||'Efectivo')?'selected':''}>${esc(x)}</option>`).join('')}</select></td>
       <td><select class="form-select form-select-sm" data-expense-cash-mode aria-label="Tratamiento del efectivo"><option value="current" ${values.cashMode!=='historical'?'selected':''}>Caja actual</option><option value="historical" ${values.cashMode==='historical'?'selected':''}>Histórico sin caja</option></select></td>
       <td><button class="btn btn-outline-danger btn-sm" type="button" data-remove-expense-row aria-label="Quitar gasto"><i class="bi bi-trash"></i></button></td>`;
+    ['Fecha contable','Concepto','Categoría','Importe (Gs.)','Pago','Efectivo','Quitar'].forEach((label,i)=>{if(row.cells[i])row.cells[i].dataset.label=label;});
     body.appendChild(row); updateCount();
   }
   function updateCount() { const count=$$('.bulk-expense-row').length; const el=$('#bulkExpenseCount'); if(el)el.textContent=`${count} ${count===1?'gasto cargado':'gastos cargados'}`; }
   function mountPanel() {
-    const page=$('#page-erp');if(!page)return false;
+    const page=$('#erpContent')?.parentElement||$('#page-erp');if(!page)return false;
     let panel=$('#bulkExpensePanel');
     if(!panel){
-      panel=document.createElement('article');panel.id='bulkExpensePanel';panel.className='panel settings-card mb-3';
+      panel=document.createElement('article');panel.id='bulkExpensePanel';panel.className='panel settings-card mb-3';panel.hidden=true;
       panel.innerHTML='<h2 class="h5">Gastos por sucursal</h2><p id="bulkExpenseScope" class="small fw-semibold"></p><p class="text-muted small">Cada gasto se guarda una sola vez en el historial de Caja y en Informes. Transferencia, tarjeta y QR no descuentan efectivo. Caja actual exige fecha de hoy en Paraguay y una caja abierta. Para gastos anteriores, elegí Histórico sin caja: conserva la fecha contable y no modifica cajas actuales ni cerradas.</p><form id="bulkExpenseForm"><div class="table-responsive"><table class="table table-sm align-middle"><thead><tr><th>FECHA CONTABLE</th><th>CONCEPTO</th><th>CATEGORÍA</th><th>IMPORTE Gs.</th><th>PAGO</th><th>EFECTIVO</th><th></th></tr></thead><tbody id="bulkExpenseRows"></tbody></table></div><div class="d-flex flex-wrap align-items-center gap-2"><button id="addBulkExpenseRow" class="btn btn-outline-bakery btn-sm" type="button">Agregar gasto</button><span id="bulkExpenseCount" class="small text-muted"></span><button id="saveBulkExpenses" class="btn btn-bakery ms-auto" type="submit">Guardar gastos</button></div></form><div class="d-flex flex-wrap gap-2 mt-3"><button id="viewBulkExpenseHistory" class="btn btn-outline-bakery btn-sm" type="button">Ver gastos de esta sucursal</button><button id="discardBulkExpensePending" class="btn btn-outline-secondary btn-sm" type="button" hidden>Descartar comprobación pendiente</button></div><p class="small text-muted mt-3 mb-0">Los movimientos anteriores sin sucursal siguen disponibles en <a href="#movimientos">Movimientos</a>. No se incorporan automáticamente a los informes por sucursal.</p>';
     }
     const heading=page.querySelector('.page-heading');
@@ -143,6 +147,8 @@
   window.addEventListener('panaderia:authenticated',()=>{initialize();syncContext();});
   window.addEventListener('panaderia:business-addons-ready',()=>{initialize();syncContext();});
   window.addEventListener('panaderia:branch-changed',syncContext);
+  window.addEventListener('mattsystem:erp-module-changed',syncContext);
+  window.addEventListener('panaderia:open-erp-module',syncContext);
   window.addEventListener('panaderia:open-expense-form',event=>{
     initialize();syncContext();
     const panel=$('#bulkExpensePanel');if(!panel||panel.hidden)return;
