@@ -83,6 +83,15 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
     },html);
     const trialCards=()=>page.locator('#licensedModulesGrid [data-module-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.moduleKey).sort());
     assert.deepEqual(await trialCards(),['movements','products']);
+    // Regression: the production navigation calls the assistance banner after applying license visibility.
+    await page.evaluate(html=>{
+      const start=html.indexOf('  function updateAdminSupportBanner() {');
+      const end=html.indexOf('  let supportOpening=false;',start);
+      if(start<0||end<start)throw Error('Assistance banner function missing');
+      const banner=document.createElement('div');banner.id='adminSupportBanner';document.body.append(banner);
+      const helpers='const $=s=>document.querySelector(s),$=s=>Array.from(document.querySelectorAll(s));const cloudBusinesses=[],cloudReady=false;function setText(){}';
+      (new Function(helpers+String.fromCharCode(10)+html.slice(start,end)+';updateAdminSupportBanner();'))();
+    },html);
     for(const key of ['dashboard','movimientos','productos','modulos'])assert.equal(await page.locator('.nav-menu [data-page-link="'+key+'"]').evaluate(el=>el.hidden),false);
     for(const key of ['notas','empleados','erp'])assert.equal(await page.locator('.nav-menu [data-page-link="'+key+'"]').evaluate(el=>el.hidden),true);
     await page.evaluate(()=>{
@@ -103,6 +112,26 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
     await page.evaluate(()=>{window.PanaderiaAuth.user={...window.PanaderiaAuth.user,role:'admin',license:{valid:true,isTrial:true,plan:'basic',modules:['dashboard']}};window.dispatchEvent(new Event('panaderia:authenticated'));});
     assert.deepEqual(await trialCards(),[]);
     assert.equal(await page.locator('#businessToolsNav').evaluate(el=>el.hidden),true);
+    // Header and brand must work even if an active trial lacks a recognized plan identifier.
+    await page.evaluate(html=>{
+      const source=new DOMParser().parseFromString(html,'text/html');
+      document.body.prepend(source.querySelector('.topbar.account-topbar'));
+      document.querySelector('#topbarCurrentDate').textContent='11/12/2026';
+      window.PanaderiaAuth.user={...window.PanaderiaAuth.user,license:{valid:true,isTrial:true,modules:['dashboard']}};
+      window.dispatchEvent(new Event('panaderia:authenticated'));
+    },html);
+    assert.equal(await page.evaluate(()=>document.body.dataset.msClientSession),'true');
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});
+      const bounds=await page.evaluate(()=>{
+        const date=document.querySelector('#topbarCurrentDate'),account=document.querySelector('#accountMenuToggle');
+        const a=date.getBoundingClientRect(),b=account.getBoundingClientRect();
+        return {date:a.width,account:b.width,delta:Math.abs((a.top+a.bottom-b.top-b.bottom)/2),right:b.right,viewport:innerWidth,visible:getComputedStyle(account.querySelector('.account-trigger-label')).display};
+      });
+      assert(bounds.date>0&&bounds.account>0&&bounds.delta<=3&&bounds.right<=width+2,'Date/account alignment '+JSON.stringify(bounds));
+      assert.notEqual(bounds.visible,'none','Account label missing');
+    }
+    await page.evaluate(()=>document.querySelector('.topbar.account-topbar').remove());
     await page.evaluate(()=>document.querySelector('.nav-menu').remove());
     console.log('PASS trial navigation: active license only, staff permissions, no stale addon, hidden categories, colored cards');
 
