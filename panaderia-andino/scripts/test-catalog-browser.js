@@ -98,6 +98,67 @@ const origin='https://catalog.test',slug='qa-tienda';
   business={...business,mapUrl:'https://maps.app.goo.gl.evil.test/x'};
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#shopMap').hidden);
+  // Gastronomic menu: two configurations of the same dish, correct per-size totals,
+  // server-side quote parity, availability changes, and a real submitted payload.
+  const gastro=await browser.newPage({viewport:{width:390,height:844}}),gastroErrors=[],gastroPosts=[];
+  gastro.on('pageerror',e=>gastroErrors.push(e.message));
+  const spec={sizes:[{id:'mediana',label:'Mediana',price:45000,maxFlavors:1,available:true},{id:'familiar',label:'Familiar',price:80000,maxFlavors:2,available:true}],groups:[{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'catupiry',label:'Catupiry',extra:10000,bySize:{familiar:12000},available:true}]},{id:'bordes',label:'Bordes',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'cheddar',label:'Cheddar',extra:8000,bySize:{},available:true}]}],allowNotes:true};
+  const gastroBusiness={id:bid,slug:'qa-pizza',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,deliveryFee:0,whatsapp:'',salesMode:'orders'};
+  let dish={id:pid,name:'Pizza QA',price:45000,category:'Pizzas',available:true,menuSpec:spec};
+  await gastro.route('**/*',async route=>{
+    const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
+    if(url.pathname==='/catalogo/qa-pizza')return route.fulfill({contentType:'text/html',body:identity.renderPage(html,{business:gastroBusiness},origin)});
+    if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business:gastroBusiness,products:[dish],acceptingOrders:true}});
+    if(url.pathname==='/api/catalog/order'){
+      const payload=require('../lib/catalog-orders').normalizeOrder(route.request().postDataJSON());
+      for(const item of payload.items){assert.equal(item.productId,pid);assert.equal(require('../lib/catalog-menu').quoteMenuSelection(dish.menuSpec,item.selection,dish.price).unitPrice,item.expectedPrice);}
+      gastroPosts.push(payload);const subtotal=payload.items.reduce((a,x)=>a+x.quantity*x.expectedPrice,0);
+      return route.fulfill({status:201,json:{orderNumber:'WEB-PIZZA-QA',subtotal,total:subtotal,status:'pending'}});
+    }
+    return route.fulfill({status:404,body:'Not found'});
+  });
+  await gastro.goto(origin+'/catalogo/qa-pizza');
+  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  const dialog=gastro.locator('#menuDialog');
+  await dialog.waitFor({state:'visible'});
+  assert(await gastro.locator('#menuAdd').isDisabled());
+  await dialog.locator('input[value=muzzarella]').check();
+  assert(await dialog.locator('input[value=catupiry]').isDisabled(),'One flavor in medium');
+  await dialog.locator('input[value=familiar]').check();
+  await dialog.locator('input[value=catupiry]').check();
+  await dialog.locator('input[value=cheddar]').check();
+  await gastro.locator('#menuNotes').fill('Sin cebolla');
+  assert.match(await gastro.locator('#menuPrice').textContent(),/100[.\s]?000/);
+  for(const width of [320,390,768,1440]){await gastro.setViewportSize({width,height:900});assert(await gastro.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Gastro dialog overflow '+width);}
+  await gastro.locator('#menuAdd').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.match(await gastro.locator('#cartLines').textContent(),/Sin cebolla/);
+  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await dialog.locator('input[value=muzzarella]').check();
+  assert.match(await gastro.locator('#menuPrice').textContent(),/45[.\s]?000/);
+  await gastro.locator('#menuAdd').click();
+  assert.equal(await gastro.locator('.cart-line').count(),2);
+  assert.match(await gastro.locator('#cartTotal').textContent(),/145[.\s]?000/);
+  dish={...dish,menuSpec:{...spec,sizes:spec.sizes.map(s=>s.id==='familiar'?{...s,price:81000}:s)}};
+  await gastro.locator('#refreshCatalog').click();
+  await gastro.waitForFunction(()=>document.querySelector('#cartNotice').textContent.includes('cambiaron'));
+  assert(await gastro.locator('#prepareOrder').isDisabled());
+  assert.equal(gastroPosts.length,0);
+  await gastro.locator('.cart-line').first().getByRole('button',{name:'Quitar una unidad de Pizza QA'}).click();
+  assert.equal(await gastro.locator('.cart-line').count(),1);
+  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await dialog.locator('input[value=familiar]').check();
+  await dialog.locator('input[value=catupiry]').check();
+  await gastro.locator('#menuAdd').click();
+  assert.equal(await gastro.locator('.cart-line').count(),2);
+  await gastro.locator('#recipient').fill('Cliente QA');await gastro.locator('#phone').fill('0981123456');
+  await gastro.locator('#prepareOrder').click();
+  await gastro.locator('#receipt').waitFor({state:'visible'});
+  assert.equal(gastroPosts.length,1);assert.equal(gastroPosts[0].items.length,2);
+  assert.equal(gastroPosts[0].items.find(i=>i.selection.sizeId==='familiar').expectedPrice,93000);
+  assert.deepEqual(gastroErrors,[]);await gastro.close();
+  console.log('PASS gastronomic public cart: two configurations, size flavor limits, size prices, extras, notes, price refresh, actual submission and four viewports.');
+
   // Test the legacy public availability catalog without ordering modules.
   const legacy=await browser.newPage({viewport:{width:390,height:844}}),legacyErrors=[],assetRequests=[];
   legacy.on('pageerror',e=>legacyErrors.push(e.message));
