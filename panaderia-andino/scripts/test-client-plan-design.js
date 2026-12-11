@@ -32,3 +32,26 @@ test('login and session use the selected license plan and existing entitlement f
   assert.match(html,/No modifica permisos ni licencia/);
   assert(!/fetch\(|\.api\(|localStorage|sessionStorage/.test(script));
 });
+
+test('trial only exposes actual license modules, not templates or unrelated addon responses',()=>{
+ const start=html.indexOf('  const BUSINESS_MODULE_META={'),end=html.indexOf('  let activeLicensedModule=null;',start);
+ assert.ok(start>=0&&end>start);
+ const ctx=vm.createContext({});
+ vm.runInContext(html.slice(start,end)+'\nthis.keys=licensedModuleKeys;this.available=clientModuleAvailable;this.page=clientPageAllowed;this.operational=clientOperationalKeys;this.setAddon=u=>{addonScope=clientModuleScope(u);enabledBusinessAddons.add("receivables");};',ctx);
+ const u={id:'qa',businessId:'b',role:'admin',license:{valid:true,isTrial:true,modules:['dashboard','movements','products','__proto__']},businessConfig:{modules:['dashboard','movements','products','employees','cash','inventory','delivery'],licensedModules:['employees','cash']}};
+ assert.deepEqual(Array.from(ctx.keys(u)),['dashboard','movements','products']);
+ ctx.setAddon(u);assert.deepEqual(Array.from(ctx.operational(u)),['movements','products']);
+ assert.equal(ctx.page(u,'empleados'),false);assert.equal(ctx.available(u,'receivables'),false);assert.equal(ctx.page(u,'movimientos'),true);
+ const staff={...u,role:'supervisor',permissions:{'products.view':true}};
+ assert.deepEqual(Array.from(ctx.operational(staff)),['products']);
+ assert.equal(ctx.page({...u,license:{valid:false,modules:['dashboard','products']}},'productos'),false);
+ assert.deepEqual(Array.from(ctx.keys({...u,license:{valid:true,isTrial:true}})),[]);
+ const paid={...u,license:{...u.license,isTrial:false}};
+ ctx.setAddon(paid);assert.equal(ctx.available(paid,'receivables'),true);
+ assert.equal(ctx.available({...paid,id:'other'},'receivables'),false);
+ assert.equal(ctx.page({...u,license:{valid:true,isTrial:true,modules:['dashboard']}},'modulos'),false);
+ assert.match(api,/isTrial:u\.license_is_trial === true/);
+ const erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ assert.match(erp,/Pérdida de inventario/);assert.doesNotMatch(erp,/>Merma<|Cantidad de merma/);
+ assert.match(html,/ms-client-visual-refresh-20261211/);
+});

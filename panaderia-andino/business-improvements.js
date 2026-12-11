@@ -20,7 +20,7 @@ function mount(){
  if($('#businessImprovementPanel',page)){load();return true;}
  const heading=$('.page-heading',page);if(!heading)return false;
  const panel=document.createElement('section');panel.id='businessImprovementPanel';panel.className='panel settings-card mb-3';
- panel.innerHTML='<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><p class="eyebrow mb-1">CONTROL Y MEJORA</p><h2 class="h5 mb-1">Resumen operativo</h2><p class="text-muted small mb-0">Alertas de stock, mermas, caja y resultados. Los módulos se consultan según tu licencia y permisos.</p></div><button type="button" class="btn btn-sm btn-outline-bakery" id="refreshBusinessImprovement">Actualizar</button></div><div id="businessImprovementStatus" class="small text-muted mt-3">Preparando resumen…</div><div id="businessImprovementMetrics" class="row g-2 mt-1"></div><div id="businessImprovementDetails" class="mt-3"></div>';
+ panel.innerHTML='<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><p class="eyebrow mb-1">CONTROL Y MEJORA</p><h2 class="h5 mb-1">Resumen operativo</h2><p class="text-muted small mb-0">Indicadores disponibles según tu licencia y permisos.</p></div><button type="button" class="btn btn-sm btn-outline-bakery" id="refreshBusinessImprovement">Actualizar</button></div><div id="businessImprovementStatus" class="small text-muted mt-3">Preparando resumen…</div><div id="businessImprovementMetrics" class="row g-2 mt-1"></div><div id="businessImprovementDetails" class="mt-3"></div>';
  heading.insertAdjacentElement('afterend',panel);
  $('#refreshBusinessImprovement',panel).addEventListener('click',load);
  load();return true;
@@ -38,6 +38,8 @@ async function load(){
   const showInventory=!consolidated&&configured.includes('inventory')&&allowed('inventory.view');
   const showCash=!consolidated&&configured.includes('cash')&&allowed('cash.view');
   const showReports=configured.includes('reports')&&allowed('reports.view');
+  const panel=$('#businessImprovementPanel');if(panel)panel.hidden=!(showInventory||showCash||showReports);
+  if(!(showInventory||showCash||showReports))return;
   for(const [module,enabled] of [['inventory',showInventory],['cash',showCash],['reports',showReports]]){
    if(enabled){requested.push(module);jobs.push(api(module,'GET',undefined,branchId).then(x=>[module,x]));}
   }
@@ -52,7 +54,7 @@ async function load(){
   const months=data.reports?.months||[],month=months[months.length-1]||{};
   const cards=[];
   if(showInventory&&data.inventory)cards.push(metric('Productos bajo mínimo',String(low.length),low.length?'Requieren reposición':'Sin alertas de stock'));
-  if(showInventory&&data.inventory)cards.push(metric('Mermas registradas',String(wastes.length),wasteQty.toLocaleString('es-PY')+' unidades en el historial'));
+  if(showInventory&&data.inventory)cards.push(metric('Pérdidas registradas',String(wastes.length),wasteQty.toLocaleString('es-PY')+' unidades en el historial'));
   if(showCash&&data.cash)cards.push(metric('Estado de caja',open?'Abierta':'Cerrada',open?'Apertura '+money(open.opening_amount):'No hay sesión abierta'));
   if(showReports&&data.reports)cards.push(metric('Resultado del mes',money(month.net_profit),'Estimación según ventas, costos y gastos registrados'));
   const moduleNames={inventory:'Inventario',cash:'Caja',reports:'Informes'};
@@ -61,7 +63,7 @@ async function load(){
   let html='';
   if(showInventory&&data.inventory)html+='<div class="border rounded-3 p-3 mb-2"><strong>Alertas de reposición</strong>'+(low.length?'<div class="table-responsive mt-2"><table class="table table-sm mb-0"><thead><tr><th>Producto</th><th>Existencia</th><th>Mínimo</th></tr></thead><tbody>'+low.slice(0,12).map(p=>'<tr><td>'+esc(p.name)+'</td><td>'+esc(p.stock)+' '+esc(p.unit||'')+'</td><td>'+esc(p.min_stock)+'</td></tr>').join('')+'</tbody></table></div>':'<p class="small text-muted mb-0 mt-2">No hay productos por debajo del mínimo configurado.</p>')+'</div>';
   if(showCash&&data.cash)html+='<div class="border rounded-3 p-3 mb-2"><strong>Cierre y arqueo de caja</strong>'+(open?'<p class="small text-muted mt-1 mb-2">Apertura: '+money(open.opening_amount)+' · Iniciada: '+esc(open.opened_at?new Date(open.opened_at).toLocaleString('es-PY'):'')+'</p>'+(allowed('cash.close')?'<form id="businessImprovementCloseCash" class="row g-2 align-items-end" data-context-key="'+esc(scope)+'"><input type="hidden" name="sessionId" value="'+esc(open.id)+'"><input type="hidden" name="branchId" value="'+esc(open.branch_id||branchId)+'"><div class="col-sm-6"><label class="form-label small" for="businessImprovementClosingAmount">Efectivo contado al cierre</label><input class="form-control" id="businessImprovementClosingAmount" name="closingAmount" type="number" min="0" step="1" required></div><div class="col-sm-6"><button class="btn btn-outline-danger" type="submit">Cerrar caja y calcular diferencia</button></div></form>':'<p class="small text-muted mb-0">Tu rol puede consultar caja, pero no tiene permiso para cerrarla.</p>'):'<p class="small text-muted mb-0 mt-2">No hay una caja abierta. Abrila desde el módulo Caja.</p>')+'</div>';
-  if(showInventory&&data.inventory)html+='<div class="border rounded-3 p-3 mb-2"><strong>Control de mermas</strong><p class="small text-muted mb-0 mt-1">Se registraron '+wastes.length+' movimientos de merma, con un total de '+wasteQty.toLocaleString('es-PY')+' unidades. El detalle y la carga se realizan desde Inventario.</p></div>';
+  if(showInventory&&data.inventory)html+='<div class="border rounded-3 p-3 mb-2"><strong>Pérdidas de inventario</strong><p class="small text-muted mb-0 mt-1">Se registraron '+wastes.length+' movimientos de pérdida, con un total de '+wasteQty.toLocaleString('es-PY')+' unidades. El detalle y la carga se realizan desde Inventario.</p></div>';
   if(consolidated)html='<p class="small text-muted">Informe consolidado. Seleccioná una sucursal para consultar inventario o gestionar su caja.</p>'+html;
   if(details)details.innerHTML=html||'<p class="small text-muted">No hay información operativa disponible.</p>';
   const branchName=$('#erpBranchSelect')?.selectedOptions?.[0]?.textContent||'Sucursal predeterminada';

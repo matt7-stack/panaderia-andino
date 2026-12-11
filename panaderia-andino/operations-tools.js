@@ -139,9 +139,9 @@
   const enabledModules=()=>Array.isArray(currentUser?.businessConfig?.modules)?currentUser.businessConfig.modules:[];
   const canViewAttachments=()=>cache.canViewAttachments===true||(enabledModules().includes('movements')&&(isManager()||currentUser?.permissions?.['cash.view']===true||currentUser?.permissions?.['cash.manage']===true));
   const canAddAttachment=()=>cache.canAddAttachment===true||(enabledModules().includes('movements')&&(isManager()||currentUser?.permissions?.['cash.manage']===true));
-  const importTargets=()=>Array.isArray(cache.importTargets)?cache.importTargets:(isManager()?['movements','products','invoices','customers','suppliers'].filter(key=>enabledModules().includes(key)):[]);
+  const importTargets=()=>{const targets=Array.isArray(cache.importTargets)?cache.importTargets:(isManager()?['movements','products','invoices','customers','suppliers'].filter(key=>enabledModules().includes(key)):[]);return currentUser?.license?.isTrial===true?targets.filter(key=>enabledModules().includes(key)):targets;};
   const importTargetLabels={movements:'Ingresos y gastos',products:'Disponibilidad / productos',invoices:'Ventas y cuentas de clientes',customers:'Clientes',suppliers:'Proveedores'};
-  const tabs = () => [['tasks','Agenda de tareas'],...(canViewAttachments()?[['attachments','Comprobantes']]:[]),...(isManager()&&importTargets().length?[['import','Importar datos']]:[]),['offline','Modo sin conexión']];
+  const tabs = () => [...(currentUser?.license?.isTrial!==true||enabledModules().includes('employees')?[['tasks','Agenda de tareas']]:[]),...(canViewAttachments()&&(currentUser?.license?.isTrial!==true||enabledModules().includes('movements'))?[['attachments','Comprobantes']]:[]),...(isManager()&&importTargets().length?[['import','Importar datos']]:[]),['offline','Modo sin conexión']];
   const tabDetails={
     tasks:{icon:'calendar-check',description:'Asigná y seguí las tareas del equipo.'},
     attachments:{icon:'file-earmark-text',description:'Consultá y adjuntá comprobantes.'},
@@ -224,11 +224,11 @@
   };
   const init = async () => {
     await Promise.resolve(window.PanaderiaAuthReady).catch(()=>null);currentUser=window.PanaderiaAuth?.user||null;
-    const nav=document.getElementById('businessToolsNav');
+    const nav=document.getElementById('businessUtilityButton');
     const hasBusiness=!!(currentUser?.businessId||currentUser?.business_id);
-    if(nav)nav.hidden=!currentUser||currentUser.isPlatformAdmin===true||!hasBusiness;
+    if(nav)nav.hidden=!currentUser||currentUser.isPlatformAdmin===true||!hasBusiness||currentUser.license?.valid!==true||!enabledModules().length;
     applyScope();
-    if(!currentUser||currentUser.isPlatformAdmin===true||!hasBusiness)return;
+    if(!currentUser||currentUser.isPlatformAdmin===true||!hasBusiness||currentUser.license?.valid!==true){close();return;}
     if(root){syncQueue();return;}
     addStyles();if(!nav)return;
     root=document.createElement('div');root.id='businessToolsModal';root.setAttribute('aria-hidden','true');

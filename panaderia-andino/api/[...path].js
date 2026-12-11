@@ -381,12 +381,12 @@ async function currentUser(req) {
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
   const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
       lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status, lic.plan AS license_plan,
-      lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules,
+      lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules, lic.is_trial AS license_is_trial,
       bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules
     FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id
     LEFT JOIN app_business_config bc ON bc.business_id=u.business_id
     LEFT JOIN LATERAL (
-      SELECT l.license_code, l.system_name, l.status, l.expires_at, l.modules, l.device_limit, l.plan,
+      SELECT l.license_code, l.system_name, l.status, l.expires_at, l.modules, l.device_limit, l.plan, l.is_trial,
         (l.status='active' AND (l.expires_at IS NULL OR l.expires_at >= CURRENT_DATE)) AS is_valid
       FROM app_licenses l
       WHERE l.business_id=u.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${licenseSystem}))
@@ -533,6 +533,7 @@ const publicUser = u => ({
     systemName:u.license_system_name || 'Mattsystem',
     status:!u.license_status ? 'missing' : (u.license_status === 'active' && u.license_is_valid !== true ? 'expired' : u.license_status),
     valid:u.license_is_valid === true,
+    isTrial:u.license_is_trial === true,
     expiresAt:u.license_expires_at || null,
     modules:Array.isArray(u.license_modules) && u.license_is_valid === true ? u.license_modules : (Array.isArray(u.license_modules) ? [] : null)
   },
@@ -4572,7 +4573,7 @@ module.exports = async function handler(req, res) {
           if(input.action==='complete'){
             await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
             const produced=Number(input.producedQuantity),waste=Number(input.wasteQuantity||0),consumed=produced+waste;
-            if(!Number.isFinite(produced)||produced<=0||!Number.isFinite(waste)||waste<0)return send(res,400,{error:'Ingresá cantidades producidas y de merma válidas.'});
+            if(!Number.isFinite(produced)||produced<=0||!Number.isFinite(waste)||waste<0)return send(res,400,{error:'Ingresá cantidades producidas y pérdidas de producción válidas.'});
             const batchCheck=await sql`SELECT b.id,COALESCE(b.product_id,r.product_id) AS product_id FROM app_production_batches b LEFT JOIN app_recipes r ON r.business_id=b.business_id AND r.id=b.recipe_id WHERE b.id=${id} AND b.business_id=${businessId} AND b.branch_id=${branchId} AND b.status IN ('planned','in_progress') LIMIT 1`;
             if(!batchCheck.length)return send(res,404,{error:'Lote no encontrado o ya finalizado.'});
             if(!batchCheck[0].product_id)return send(res,400,{error:'El lote no tiene un producto de salida asociado.'});

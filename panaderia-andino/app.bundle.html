@@ -3520,7 +3520,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
         <!-- CENTRO DE MÓDULOS -->
         <section class="page-view" id="page-modulos" data-page="modulos">
-          <div class="page-heading"><div><p class="eyebrow">HERRAMIENTAS DE TU NEGOCIO</p><h1><i class="bi bi-grid-3x3-gap heading-page-icon"></i> Gestión operativa</h1><p class="page-subtitle">Elegí un módulo para abrirlo aquí mismo, sin salir de esta pantalla.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">HERRAMIENTAS DE TU NEGOCIO</p><h1><i class="bi bi-grid-3x3-gap heading-page-icon"></i> Gestión operativa</h1><p class="page-subtitle">Elegí una herramienta incluida en tu licencia para comenzar a trabajar.</p></div><button type="button" class="btn btn-outline-bakery" id="businessUtilityButton" hidden><i class="bi bi-tools" aria-hidden="true"></i> Herramientas del negocio</button></div>
           <div id="opsToolbar" hidden><div class="ops-field"><label for="opsSearch">Buscar herramienta</label><input id="opsSearch" type="search" placeholder="Nombre o función" autocomplete="off"></div><div class="ops-field"><label for="opsCategory">Categoría</label><select id="opsCategory"><option value="">Todas las categorías</option></select></div><p id="opsCount" role="status" aria-live="polite"></p></div>
           <div id="licensedModulesGrid" class="licensed-modules-grid" aria-label="Módulos disponibles"></div>
           <div id="opsNoMatches" class="empty-state compact" hidden><strong>No encontramos herramientas</strong><span>Probá otra búsqueda o categoría.</span><button type="button" class="btn btn-outline-bakery btn-sm" id="opsReset">Limpiar filtros</button></div>
@@ -4829,7 +4829,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     dashboard:['Panel principal','house-door','Resumen y actividad del negocio.'],
     movements:['Ingresos y gastos','arrow-left-right','Registrá y consultá los movimientos financieros.'],
     invoices:['Notas y cobros','receipt','Administrá notas emitidas, recibidas y sus cobros.'],
-    products:['Disponibilidad','box-seam','Consultá y actualizá la disponibilidad de productos.'],
+    products:['Productos y costos','box-seam','Consultá productos, costos y disponibilidad.'],
     sales:['Ventas','cart','Herramientas para registrar y consultar ventas.'],
     inventory:['Inventario','boxes','Controlá existencias y movimientos de stock.'],
     customers:['Clientes','people','Consultá y administrá la información de clientes.'],
@@ -4846,14 +4846,52 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     delivery:['Pedidos y entregas','bicycle','Consultá las herramientas de pedidos y entregas.']
   };
   const enabledBusinessAddons=new Set();
+  let addonScope=null;
+  function clientModuleScope(user){return JSON.stringify([user?.id||'',user?.businessId||'',user?.license?.code||'',user?.license?.valid===true,user?.license?.isTrial===true,user?.license?.modules||[]]);}
   function licensedModuleKeys(user){
     const config=user?.businessConfig||{},license=user?.license||{};
-    // configuredModules es una plantilla, no un permiso comercial. Solo se muestran
-    // módulos concedidos por una licencia vigente (incluida la prueba gratuita).
-    const entitled=license.valid===true&&Array.isArray(license.modules)?license.modules:[];
-    return [...new Set([...entitled,...(Array.isArray(config.modules)?config.modules:[]),...(Array.isArray(config.licensedModules)?config.licensedModules:[])])]
-      .filter(key=>Object.prototype.hasOwnProperty.call(BUSINESS_MODULE_META,key));
+    if(user?.isPlatformAdmin===true||user?.is_platform_admin===true||license.valid!==true)return [];
+    // Use the active license snapshot, never the industry template.
+    const entitled=Array.isArray(license.modules)?license.modules:license.isTrial===true?[]:
+      Array.isArray(config.licensedModules)?config.licensedModules:
+      (Array.isArray(config.modules)?config.modules.filter(key=>key==='dashboard'):[]);
+    return [...new Set(entitled)].filter(key=>Object.prototype.hasOwnProperty.call(BUSINESS_MODULE_META,key));
   }
+  const clientModulePermissions={
+    movements:['cash.view','cash.manage'],invoices:['sales.view','sales.create','sales.cancel'],
+    products:['products.view','products.manage','inventory.view','inventory.manage'],
+    sales:['sales.view','sales.create'],inventory:['inventory.view','inventory.manage'],
+    customers:['customers.view','customers.manage'],suppliers:['suppliers.view','suppliers.manage'],
+    purchases:['purchases.view','purchases.create'],recipes:['recipes.view','recipes.manage'],
+    production:['production.view','production.manage'],cash:['cash.view','cash.manage','cash.open','cash.close'],
+    reports:['reports.view','reports.export'],employees:['employees.view','employees.manage'],
+    receivables:['receivables.view','receivables.manage'],branches:['branches.view','branches.manage'],delivery:['delivery.view','delivery.manage']
+  };
+  function clientModuleAvailable(user,key){
+    if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true||user.license?.valid!==true)return false;
+    const licensed=licensedModuleKeys(user).includes(key),trial=user.license.isTrial===true;
+    if(key==='receivables'){
+      if(addonScope!==clientModuleScope(user)||!enabledBusinessAddons.has(key)||(trial&&!licensed))return false;
+    }else if(!licensed)return false;
+    if(key==='users')return user.role==='admin'&&licensedModuleKeys(user).includes('employees');
+    if(key==='employees'&&user.role==='employee')return false;
+    if(user.role==='admin'||key==='dashboard')return true;
+    return (clientModulePermissions[key]||[]).some(permission=>user.permissions?.[permission]===true);
+  }
+  function clientOperationalKeys(user){
+    return Object.keys(BUSINESS_MODULE_META).filter(key=>key!=='dashboard'&&clientModuleAvailable(user,key));
+  }
+  function clientErpKeys(user){
+    return clientOperationalKeys(user).filter(key=>!['movements','invoices','employees','users'].includes(key));
+  }
+  function clientPageAllowed(user,page){
+    const map={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
+    if(Object.hasOwn(map,page))return clientModuleAvailable(user,map[page]);
+    if(page==='modulos')return clientOperationalKeys(user).length>0;
+    if(page==='erp')return clientErpKeys(user).length>0;
+    return true;
+  }
+  function clientSafePage(user){return clientPageAllowed(user,'dashboard')?'dashboard':clientPageAllowed(user,'modulos')?'modulos':'info';}
   let activeLicensedModule=null;
   function closeLicensedModule(){
     if(!activeLicensedModule)return;
@@ -4870,25 +4908,16 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     setText('#breadcrumbCurrent','Gestión operativa');
   }
   function openLicensedModule(key){
-    const user=window.PanaderiaAuth?.user,modules=licensedModuleKeys(user);
-    if(user?.isPlatformAdmin===true)return;
-    const moduleEnabled=modules.includes(key)||enabledBusinessAddons.has(key);
-    if(user?.role==='employee'){
-      const p=user.permissions&&typeof user.permissions==='object'?user.permissions:{};
-      const required={movements:['cash.view','cash.manage'],invoices:['sales.view','sales.create','sales.cancel'],products:['products.view','products.manage','inventory.view','inventory.manage'],inventory:['inventory.view','inventory.manage'],sales:['sales.view','sales.create'],employees:['employees.view','employees.manage'],users:['users.manage']};
-      if(key==='users'||(required[key]&&!required[key].some(permission=>p[permission]===true))){notify('Tu usuario no tiene permisos para abrir este módulo.');return;}
-    }
+    const user=window.PanaderiaAuth?.user;
+    if(!clientModuleAvailable(user,key)){notify('Este módulo no está habilitado para tu licencia o tus permisos.');return;}
     const meta=BUSINESS_MODULE_META[key];if(!meta)return;
     closeLicensedModule();
     const panel=$('#licensedModulePanel'),content=$('#licensedModuleContent');
     if(!panel||!content)return;
     const pageFor={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',users:'empleados',sales:'erp',inventory:'erp',customers:'erp',suppliers:'erp',purchases:'erp',recipes:'erp',production:'erp',cash:'erp',reports:'erp',receivables:'erp',branches:'erp',delivery:'erp'};
-    const page=pageFor[key],source=page?document.querySelector('[data-page="'+page+'"]'):null;
+    const page=key==='products'&&(user.role==='admin'||['products.view','products.manage'].some(p=>user.permissions?.[p]===true))?'erp':pageFor[key],source=page?document.querySelector('[data-page="'+page+'"]'):null;
     setText('#licensedModuleTitle',meta[0]);setText('#licensedModuleDescription',meta[2]);
-    if(!moduleEnabled){
-      content.innerHTML='<div class="module-upgrade-state"><span class="module-upgrade-icon"><i class="bi bi-lock-fill"></i></span><p class="eyebrow mb-1">MÓDULO ADICIONAL</p><h3>'+meta[0]+'</h3><p>Este apartado no está incluido en la licencia actual de tu negocio. Podés consultar con MATTSYSTEM para conocer cómo habilitarlo.</p><span class="module-upgrade-note"><i class="bi bi-info-circle"></i> No se activará ni generará cargos automáticamente.</span></div>';
-      activeLicensedModule={source:null,marker:null,content,key};
-    }else if(source){
+    if(source){
       const marker=document.createComment('licensed-module-content-'+key);
       source.insertBefore(marker,source.firstChild);
       while(marker.nextSibling)content.appendChild(marker.nextSibling);
@@ -4965,35 +4994,34 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(!host||!toggle)return;
     const isPlatformAdmin=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
     const hasClientContext=!!user&&!isPlatformAdmin;
-    const licensed=licensedModuleKeys(user);
-    const entitled=key=>licensed.includes(key)||enabledBusinessAddons.has(key);
+    const entitled=key=>clientModuleAvailable(user,key);
     if(activeLicensedModule&&!entitled(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
     const moduleGroups=[
-      {title:'Ventas y abastecimiento',description:'Clientes, proveedores, compras y ventas.',icon:'shop',keys:['sales','customers','suppliers','purchases']},
-      {title:'Productos e inventario',description:'Disponibilidad, existencias y control de stock.',icon:'boxes',keys:['products','inventory']},
-      {title:'Finanzas y control',description:'Movimientos, caja, notas, saldos e informes.',icon:'wallet2',keys:['movements','invoices','cash','receivables','reports']},
-      {title:'Producción',description:'Recetas y procesos de producción.',icon:'gear-wide-connected',keys:['recipes','production']},
-      {title:'Equipo de trabajo',description:'Empleados, usuarios y permisos del negocio.',icon:'people',keys:['employees','users']},
-      {title:'Sucursales y entregas',description:'Organización de locales, pedidos y entregas.',icon:'diagram-3',keys:['branches','delivery']}
+      {title:'Ventas y abastecimiento',tone:'blue',icon:'shop',keys:['sales','customers','suppliers','purchases']},
+      {title:'Productos e inventario',tone:'teal',icon:'boxes',keys:['products','inventory']},
+      {title:'Finanzas y control',tone:'green',icon:'wallet2',keys:['movements','invoices','cash','receivables','reports']},
+      {title:'Producción',tone:'amber',icon:'gear-wide-connected',keys:['recipes','production']},
+      {title:'Equipo de trabajo',tone:'purple',icon:'people',keys:['employees','users']},
+      {title:'Sucursales y entregas',tone:'slate',icon:'diagram-3',keys:['branches','delivery']}
     ];
     moduleGroups.forEach(group=>{
       const keys=group.keys.filter(key=>BUSINESS_MODULE_META[key]&&entitled(key));
       if(!keys.length)return;
-      const section=document.createElement('section');section.className='module-category';section.dataset.opsCategory=group.title;
+      const section=document.createElement('section');section.className='module-category';section.dataset.opsCategory=group.title;section.dataset.opsTone=group.tone;
       const heading=document.createElement('div');heading.className='module-category-heading';
-      heading.innerHTML='<span class="module-category-icon"><i class="bi bi-'+group.icon+'"></i></span><div><h2>'+group.title+'</h2><p>'+group.description+'</p></div>';
+      heading.innerHTML='<span class="module-category-icon"><i class="bi bi-'+group.icon+'"></i></span><div><h2>'+group.title+'</h2><p>'+(keys.length===1?'1 módulo habilitado':keys.length+' módulos habilitados')+'</p></div>';
       const grid=document.createElement('div');grid.className='module-category-grid';
       keys.forEach(key=>{
         const meta=BUSINESS_MODULE_META[key];if(!meta)return;
         const button=document.createElement('button');button.type='button';button.className='licensed-module-card';button.dataset.moduleKey=key;
         button.setAttribute('aria-label',meta[0]+' · Abrir módulo');
-        button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small><span class="licensed-module-card-status"><i class="bi bi-check-circle-fill"></i> Incluido en tu licencia</span></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
+        button.innerHTML='<span class="licensed-module-card-icon"><i class="bi bi-'+meta[1]+'"></i></span><span class="licensed-module-card-copy"><strong>'+meta[0]+'</strong><small>'+meta[2]+'</small><span class="licensed-module-card-status"><i class="bi bi-check-circle-fill"></i> '+(user.license?.isTrial===true?'Incluido en tu prueba':'Incluido en tu licencia')+'</span></span><i class="bi bi-arrow-up-right licensed-module-card-arrow" aria-hidden="true"></i>';
         button.addEventListener('click',()=>openLicensedModule(key));grid.appendChild(button);
       });
       section.append(heading,grid);host.appendChild(section);
     });
-    const visible=hasClientContext;
+    const visible=hasClientContext&&clientOperationalKeys(user).length>0;
     toggle.hidden=!visible;
     toggle.setAttribute('aria-hidden',String(!visible));
     if(empty)empty.hidden=!(visible&&host.children.length===0);
@@ -5002,16 +5030,19 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const legacyGroup=document.getElementById('licensedModuleNavGroup');if(legacyGroup)legacyGroup.remove();
   }
   function syncBusinessModuleNavigation() {
-    const user=window.PanaderiaAuth?.user;
-    const modules=licensedModuleKeys(user);
-    const pageModules={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
-    $$('.nav-menu [data-page-link]').forEach(link=>{
-      const module=pageModules[link.dataset.pageLink];
-      if(module&&Array.isArray(modules))link.hidden=!modules.includes(module);
-    });
-    if(Array.isArray(modules)){
+    const user=window.PanaderiaAuth?.user,platform=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
+    const scope=clientModuleScope(user);
+    if(scope!==addonScope){enabledBusinessAddons.clear();addonScope=scope;}
+    const ai=$('#mattAiButton');
+    if(ai)ai.hidden=!platform&&!(user?.license?.valid===true&&Array.isArray(user.license.modules)&&user.license.modules.includes('matt_ai'));
+    if(!platform){
+      const pages=['dashboard','movimientos','notas','productos','empleados','modulos','erp'];
+      $$('.nav-menu [data-page-link]').forEach(link=>{
+        const page=link.dataset.pageLink;
+        if(pages.includes(page)){link.hidden=page==='erp'||!clientPageAllowed(user,page);link.setAttribute('aria-hidden',String(link.hidden));}
+      });
       const usersTab=$('[data-settings-tab="users"]'),usersPanel=$('[data-settings-panel="users"]');
-      const showUsers=modules.includes('users')&&modules.includes('employees')&&user?.role==='admin';
+      const showUsers=clientModuleAvailable(user,'users');
       if(usersTab)usersTab.hidden=!showUsers;
       if(usersPanel)usersPanel.hidden=!showUsers;
     }
@@ -5020,10 +5051,16 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   window.MattsystemRefreshLicensedModules=syncBusinessModuleNavigation;
   window.MattsystemOpenLicensedModule=openLicensedModule;
   window.addEventListener('panaderia:pagenavigate',event=>{if(event.detail?.page==='modulos')setTimeout(syncBusinessModuleNavigation,0);});
-  window.addEventListener('panaderia:authenticated',()=>syncBusinessModuleNavigation());
+  window.addEventListener('panaderia:authenticated',()=>{
+    syncBusinessModuleNavigation();
+    const u=window.PanaderiaAuth?.user,view=document.querySelector('.page-view.active');
+    if(u&&!u.isPlatformAdmin&&!u.is_platform_admin&&view&&!clientPageAllowed(u,view.dataset.page))pageNavigate(clientSafePage(u));
+  });
   window.addEventListener('panaderia:business-addons-ready',event=>{
-    enabledBusinessAddons.clear();
-    (Array.isArray(event.detail?.modules)?event.detail.modules:[]).forEach(key=>enabledBusinessAddons.add(String(key)));
+    const u=window.PanaderiaAuth?.user;
+    if(!u||String(event.detail?.userId||'')!==String(u.id||'')||String(event.detail?.businessId||'')!==String(u.businessId||'')||String(event.detail?.licenseCode||'')!==String(u.license?.code||''))return;
+    addonScope=clientModuleScope(u);enabledBusinessAddons.clear();
+    (Array.isArray(event.detail?.modules)?event.detail.modules:[]).forEach(key=>{if(key==='receivables')enabledBusinessAddons.add(key);});
     syncBusinessModuleNavigation();
   });
   Promise.resolve(window.PanaderiaAuthReady).then(()=>{if(window.PanaderiaAuth?.user)syncBusinessModuleNavigation();}).catch(()=>{});
@@ -5125,9 +5162,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     syncBusinessModuleNavigation();
     if(page!=='modulos')closeLicensedModule();
     if(page==='modulos'&&currentUser?.isPlatformAdmin===true)return;
-    const pageModules={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
-    const requestedModule=pageModules[page];
-    if(currentUser?.isPlatformAdmin!==true&&requestedModule&&Array.isArray(currentUser?.businessConfig?.modules)&&!currentUser.businessConfig.modules.includes(requestedModule))page='dashboard';
+    if(currentUser&&currentUser.isPlatformAdmin!==true&&!clientPageAllowed(currentUser,page))page=clientSafePage(currentUser);
     if (page === 'administracion' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'salud-sistema' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'admin-contracts' && currentUser?.isPlatformAdmin !== true) return;
@@ -5472,8 +5507,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     return uid&&bid?{u,key:'mattsystem_dashboard_preferences_v1:'+encodeURIComponent(String(bid)+':'+String(uid))}:null;
   }
   function msAllowedFavorites(u){
-    const modules=Array.isArray(u.businessConfig?.modules)?u.businessConfig.modules:null;
-    return msFavoriteDefinitions.filter(([page,,module])=>(page!=='configuracion'||u.role==='admin')&&(!module||!modules||modules.includes(module))&&(page!=='modulos'||!modules||modules.length>0));
+    return msFavoriteDefinitions.filter(([page,,module])=>(page!=='configuracion'||u.role==='admin')&&(!module||clientModuleAvailable(u,module))&&clientPageAllowed(u,page));
   }
   function msLoadDashboardPrefs(scope){
     const allowed=msAllowedFavorites(scope.u),keys=allowed.map(d=>d[0]),defaults=keys.slice(0,3);
@@ -11930,7 +11964,7 @@ html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locke
     const plan=user&&!user.isPlatformAdmin&&!user.is_platform_admin&&user.license?.valid===true&&Object.prototype.hasOwnProperty.call(variants,user.license.plan)?user.license.plan:null;
     if(plan)document.body.dataset.msClientPlan=plan;else delete document.body.dataset.msClientPlan;
     const label=document.getElementById('msClientPlanLabel');
-    if(label){label.textContent=plan?variants[plan]:'';label.hidden=!plan;}
+    if(label){label.textContent=plan?(user.license.isTrial===true?'Prueba gratuita · ':'')+variants[plan]:'';label.hidden=!plan;}
   }
   window.addEventListener('panaderia:authenticated',applyClientPlan);
   window.addEventListener('panaderia:pagenavigate',applyClientPlan);
@@ -12060,6 +12094,88 @@ html body[data-ms-client-plan="enterprise"]:not(.platform-admin):not(.auth-locke
 html body .page-content :is(#page-notas,#licensedModuleContent) .invoice-toolbar:has(#msInvoiceStatusFilter){display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:9px;align-items:end}
 html body .page-content :is(#page-notas,#licensedModuleContent) .invoice-toolbar:has(#msInvoiceStatusFilter)>*{min-width:0;max-width:100%;width:auto}
 @media(max-width:767.98px){.ms-repeat-block .btn,.ms-daily-filter-prefs .btn,#msInvoiceClearFilters{min-height:44px!important}.ms-repeat-block .btn{width:100%}html body .page-content :is(#page-notas,#licensedModuleContent) .invoice-toolbar:has(#msInvoiceStatusFilter){grid-template-columns:minmax(0,1fr)}}
+</style>
+<style id="ms-client-visual-refresh-20261211">
+/* Client-only: consistent hierarchy and controls, with permission flags intact. */
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked){
+ --ms-canvas:#f1f6f7;--ms-surface:#fff;--ms-text:#183345;--ms-muted:#526c7b;--ms-border:#d6e2e8;
+ --ms-accent:#087a75;--ms-accent-strong:#076560;--ms-accent-text:#075f5c;--ms-accent-soft:#e5f4f2;
+ --ms-control:#fff;--ms-shadow:0 4px 16px rgba(21,50,66,.065);--ms-radius:14px;
+}
+html[data-mattsystem-theme="dark"] body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked){
+ --ms-canvas:#14202c;--ms-surface:#1b2937;--ms-text:#e3edf4;--ms-muted:#b0c4d1;--ms-border:#3a4e60;
+ --ms-accent:#15877c;--ms-accent-strong:#0e7369;--ms-accent-text:#a1eee1;--ms-accent-soft:#223e40;
+ --ms-control:#202f3e;--ms-shadow:0 4px 16px rgba(0,0,0,.15);
+}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .main-content{background:var(--ms-canvas)!important;min-width:0}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .sidebar{background:linear-gradient(170deg,#15394b 0%,#102837 75%)!important;border-right:1px solid #28495b!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .sidebar .nav-menu{gap:5px}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .sidebar .nav-link:not([hidden]){border-radius:10px!important;min-height:44px!important;color:#d5e5ed!important;font-weight:600;gap:10px}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .sidebar .nav-link.active{background:#0a746e!important;color:#fff!important;box-shadow:inset 3px 0 #8de4d5!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .sidebar .nav-link i{color:#9adfd5!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .topbar{background:var(--ms-surface)!important;border-bottom:1px solid var(--ms-border)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content{min-width:0;overflow-wrap:anywhere}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-heading{
+ background:var(--ms-surface)!important;border:1px solid var(--ms-border)!important;border-inline-start:4px solid var(--client-tier-accent,var(--ms-accent))!important;
+ border-radius:var(--ms-radius)!important;padding:17px!important;box-shadow:var(--ms-shadow);gap:12px!important;flex-wrap:wrap;align-items:center;
+}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-heading>div{min-width:0;flex:1 1 200px}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-heading h1{color:var(--ms-text)!important;line-height:1.25}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-heading .eyebrow{color:var(--ms-accent-text)!important;letter-spacing:.08em}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-heading .page-subtitle{color:var(--ms-muted)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .heading-page-icon{color:var(--ms-accent-text)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.panel,.summary-card,.invoice-summary-card,.table-panel,.invoices-panel,.settings-card){background:var(--ms-surface)!important;border-color:var(--ms-border)!important;border-radius:var(--ms-radius)!important;min-width:0;max-width:100%;box-shadow:var(--ms-shadow)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.panel-heading,.table-heading,.invoice-toolbar,.filter-bar){background:var(--ms-accent-soft)!important;border-color:var(--ms-border)!important;min-width:0;gap:10px}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.panel-heading,.heading-actions,.table-bottom,.invoice-toolbar){flex-wrap:wrap;align-items:center}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.btn,.settings-tab,.invoice-tab,.ms-daily-action){max-width:100%;white-space:normal;overflow-wrap:anywhere}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .btn-bakery{background:var(--ms-accent-strong)!important;border-color:var(--ms-accent-strong)!important;color:#fff!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .btn-outline-bakery{background:var(--ms-surface)!important;border-color:var(--ms-accent)!important;color:var(--ms-accent-text)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .btn:not(.icon-button):not(.btn-close):not(.btn-link){border-radius:9px;min-height:42px;line-height:1.25}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.form-control,.form-select,#opsSearch,#opsCategory,.filter-select){min-width:0;max-width:100%;border:1px solid var(--ms-border)!important;background-color:var(--ms-control)!important;color:var(--ms-text)!important;border-radius:9px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.form-control,.form-select,#opsSearch,#opsCategory,.filter-select):focus-visible{outline:2px solid var(--ms-accent)!important;outline-offset:2px}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.form-label,.ops-field label){color:var(--ms-text)!important;font-weight:650;line-height:1.35}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.data-table,.invoice-table,.table) thead th{background:var(--ms-accent-soft)!important;color:var(--ms-text)!important;border-color:var(--ms-border)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .table-responsive{max-width:100%;min-width:0;overflow-x:auto!important;overscroll-behavior-x:contain}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .row>*{min-width:0}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .settings-tabs .settings-tab.active{background:var(--ms-accent-soft)!important;color:var(--ms-accent-text)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #opsToolbar{background:var(--ms-surface)!important;border:1px solid var(--ms-border)!important;border-radius:var(--ms-radius)!important;padding:13px!important;box-shadow:var(--ms-shadow);gap:12px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid{grid-template-columns:minmax(0,1fr)!important;gap:16px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .module-category{--ops-accent:#14786e;--ops-tint:#e6f5f2;border:1px solid var(--ms-border)!important;border-radius:var(--ms-radius)!important;background:var(--ms-surface)!important;padding:15px!important;min-width:0;box-shadow:var(--ms-shadow)}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid [data-ops-tone="blue"]{--ops-accent:#265c9c;--ops-tint:#eaf2ff}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid [data-ops-tone="green"]{--ops-accent:#237044;--ops-tint:#e9f6ed}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid [data-ops-tone="amber"]{--ops-accent:#955b0c;--ops-tint:#fff2df}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid [data-ops-tone="purple"]{--ops-accent:#65469a;--ops-tint:#f3edff}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid [data-ops-tone="slate"]{--ops-accent:#3e6580;--ops-tint:#eaf1f7}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .module-category-heading{padding:0 0 12px!important;margin:0 0 10px!important;border-bottom:1px solid var(--ms-border);gap:10px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .module-category-heading h2{color:var(--ms-text)!important;font-size:16px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .module-category-heading p{color:var(--ms-muted)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid :is(.module-category-icon,.licensed-module-card-icon){background:var(--ops-tint)!important;color:var(--ops-accent)!important;border-radius:12px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:10px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .licensed-module-card:not([hidden]){background:var(--ms-surface)!important;color:var(--ms-text)!important;border:1px solid var(--ms-border)!important;border-radius:12px!important;min-height:100px!important;padding:12px!important;gap:10px!important;align-items:center!important;box-shadow:none!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card:hover{border-color:var(--ops-accent)!important;background:var(--ms-accent-soft)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-icon{width:42px!important;height:42px!important;flex:0 0 42px!important;font-size:19px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-copy strong{color:var(--ms-text)!important;font-size:14px!important;line-height:1.35!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-copy small{color:var(--ms-muted)!important;line-height:1.4!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-status{color:var(--ms-accent-text)!important;font-size:11px!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-arrow{color:var(--ms-muted)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulePanel{background:var(--ms-surface)!important;border-color:var(--ms-border)!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading{background:var(--ms-accent-soft)!important;border-radius:12px;padding:14px;gap:10px}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModuleContent>.page-heading>div:first-child{display:none!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModuleContent>.page-heading:not(:has(button:not([hidden]),a:not([hidden]),input:not([hidden]),select:not([hidden]))){display:none!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModuleContent #erpTabs{display:none!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) :is(.page-content,.sidebar,#accountMenuPanel) [hidden]{display:none!important}
+html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #accountMenuPanel{background:var(--ms-surface)!important;border-color:var(--ms-border)!important;max-width:calc(100vw - 24px)}
+@media(max-width:1100px){html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+@media(max-width:767.98px){
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .page-heading{padding:12px!important;gap:9px!important;align-items:flex-start}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.page-heading,.panel-heading,.heading-actions) .btn:not(.icon-button){min-height:44px!important}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:minmax(0,1fr)!important}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .module-category{padding:11px!important}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #opsToolbar{display:grid;grid-template-columns:minmax(0,1fr)!important;padding:11px!important}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading{padding:11px}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content :is(.settings-tabs,.invoice-tabs){max-width:100%;min-width:0}
+ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) .page-content .erp-line-item .btn{min-height:44px}
+}
 </style>
 </body>
 </html>

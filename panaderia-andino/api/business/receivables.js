@@ -30,6 +30,7 @@ module.exports = async function receivablesHandler(req, res) {
       return send(res, 403, { error: 'Este complemento solo está disponible para cuentas vinculadas a un negocio.' });
     }
 
+    if(user.license_is_trial===true&&(!Array.isArray(user.license_modules)||!user.license_modules.includes('receivables')))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Cuentas por cobrar no está incluido en esta prueba gratuita.'});
     const businessId = String(user.business_id);
     const sql = db();
     if (!(await requireAddon(sql, businessId))) {
