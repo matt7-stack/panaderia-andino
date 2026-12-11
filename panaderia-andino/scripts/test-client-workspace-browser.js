@@ -83,12 +83,22 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
       const content=document.createElement('div');content.className='page-content';main.append(content);
       for(const key of headerPages){
         const original=source.getElementById('page-'+key),section=original.cloneNode(false);
-        section.classList.remove('active');section.append(original.querySelector('.page-heading').cloneNode(true));content.append(section);
+        section.classList.remove('active');section.append(original.querySelector('.page-heading').cloneNode(true));
+        if(key==='dashboard'){
+          const daily=original.querySelector('#msClientDaily').cloneNode(true);daily.hidden=false;
+          for(const [label,description] of [['Registrar ingreso','Movimiento general'],['Registrar gasto','Por sucursal'],['Nueva nota','Comprobante interno']]){
+            const button=document.createElement('button'),symbol=document.createElement('i'),copy=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small');
+            button.type='button';button.className='ms-daily-action';symbol.className='bi bi-plus-circle';title.textContent=label;hint.textContent=description;copy.append(title,hint);button.append(symbol,copy);daily.querySelector('#msClientDailyActions').append(button);
+          }
+          section.append(daily);
+        }
+        content.append(section);
       }
       const utility=document.getElementById('businessUtilityButton');utility.hidden=false;
       const install=document.createElement('button');install.className='btn btn-bakery';install.textContent='Instalar app (PWA)';document.getElementById('releaseRefresh').after(install);
       document.getElementById('releasePushToggle').textContent='Desactivar notificaciones';
       document.getElementById('topbarCurrentDate').textContent='11/12/2026';
+      document.getElementById('monthFilter').value='2026-12';
       window.PanaderiaAuth={user:null};
     },{html,headerPages});
     await headerPage.addScriptTag({content:script});
@@ -117,6 +127,18 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
             assert(m.headingRight<=width+2&&m.overflow<=2,'Horizontal overflow '+detail);
             assert.match(m.background,/linear-gradient/,'Missing corporate header '+detail);
             assert.equal(m.titleColor,'rgb(241, 245, 249)','Unreadable header '+detail);
+            if(id==='dashboard'){
+              const d=await headerPage.evaluate(()=>{
+                const help=document.getElementById('msClientDailyHelp');
+                const hb=help.getBoundingClientRect(),parent=help.closest('.ms-daily-head').getBoundingClientRect(),month=document.getElementById('monthFilter'),mb=month.getBoundingClientRect(),mp=month.parentElement.getBoundingClientRect();
+                const actions=[...document.querySelectorAll('#msClientDailyActions .ms-daily-action')].map(el=>{const r=el.getBoundingClientRect(),i=el.firstElementChild.getBoundingClientRect(),copy=el.lastElementChild.getBoundingClientRect();return {height:r.height,left:i.left-r.left,textGap:copy.left-i.right,justify:getComputedStyle(el).justifyContent};});
+                return {helpHeight:hb.height,helpWidth:hb.width,helpRight:hb.right,parentRight:parent.right,whiteSpace:getComputedStyle(help).whiteSpace,monthWidth:mb.width,monthRight:mb.right,monthContainerRight:mp.right,monthValue:month.value,actions};
+              });
+              const dd=JSON.stringify({plan,theme,width,d});
+              assert(d.helpHeight>=43&&d.helpHeight<=60&&d.helpWidth>=85&&d.helpRight<=d.parentRight+1&&d.whiteSpace==='nowrap','Dashboard search label '+dd);
+              assert(d.monthWidth>=160&&d.monthRight<=d.monthContainerRight+1&&d.monthValue==='2026-12','Month control truncated '+dd);
+              assert(d.actions.length===3&&d.actions.every(a=>a.height>=57&&a.height<=95&&a.left>=5&&a.left<=20&&a.textGap>=4&&a.textGap<=18&&a.justify==='flex-start'),'Daily shortcuts alignment '+dd);
+            }
           }
         }
       }
