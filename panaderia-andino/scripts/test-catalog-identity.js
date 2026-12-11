@@ -107,3 +107,27 @@ test('variant quotation uses the highest flavor surcharge, actual size price and
  assert.equal(quoteMenuSelection({sizes:[],groups:[],allowNotes:false},{sizeId:null,choices:{},notes:''},25000).unitPrice,25000);
  assert.throws(()=>quoteMenuSelection({sizes:[],groups:[],allowNotes:false},{sizeId:null,choices:{},notes:'sin sal'},25000));
 });
+
+test('public intake accepts different configurations of a dish without accepting customer prices',()=>{
+ const a={sizeId:'familiar',choices:{sabores:['pepperoni','muzzarella'],extras:[]},notes:'Sin cebolla'};
+ const b={sizeId:'mediana',choices:{sabores:['catupiry']},notes:''};
+ const items=[{productId:pid,quantity:1,expectedPrice:89000,selection:a},{productId:pid,quantity:2,expectedPrice:55000,selection:b}];
+ const result=orders.normalizeOrder({...req,items});
+ assert.equal(result.items.length,2);
+ assert.deepEqual(result.items.find(x=>x.selection.sizeId==='familiar').selection.choices,{sabores:['muzzarella','pepperoni']});
+ assert.deepEqual(orders.normalizeOrder({...req,items:[...items].reverse()}),result);
+ for(const selection of [{...a,choices:{sabores:['pepperoni','pepperoni']}},{...a,sizeId:'<script>'},{...a,notes:'a'.repeat(301)},{...a,price:1}])assert.throws(()=>orders.normalizeOrder({...req,items:[{...items[0],selection}]}));
+ assert.throws(()=>orders.normalizeOrder({...req,items:[items[0],{...items[0],selection:{...a,choices:{sabores:['muzzarella','pepperoni']}}}]}));
+ assert.throws(()=>orders.normalizeOrder({...req,items:[{...items[0],quantity:80},{...items[1],quantity:20}]}));
+ assert.deepEqual(orders.normalizeOrder(req).items,req.items);
+});
+test('published variants stay independent from editable drafts; intake computes snapshots before insertion',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/121_catalog_gastronomic_quote.sql'),'utf8');
+ assert.match(sql,/live_type text NOT NULL DEFAULT 'commercial'/);
+ assert.match(sql,/published_spec jsonb/);
+ assert.match(sql,/app_catalog_menu_quote\(spec,item->'selection',p\.sale_price\)/);
+ assert.match(sql,/p\.stock<total_qty/);
+ assert.match(sql,/price<>\(item->>'expectedPrice'\)::numeric/);
+ assert.match(sql,/'menuSelections',menu_snapshot/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION public\.app_catalog_submit_order\(uuid,text,jsonb\) FROM PUBLIC,mattsystem_app/);
+});

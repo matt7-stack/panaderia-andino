@@ -49,6 +49,18 @@ function normalizeDraft(input){
  }
  invalid();
 }
+// Canonical selection sent by the public cart. It contains IDs, never trusted prices or labels.
+function normalizeSelection(selection){
+ object(selection,['sizeId','choices','notes']);
+ const sizeId=selection.sizeId===null?null:id(selection.sizeId);
+ if(!selection.choices||typeof selection.choices!=='object'||Array.isArray(selection.choices)||Object.keys(selection.choices).length>6)invalid();
+ const choices=Object.fromEntries(Object.keys(selection.choices).sort().map(key=>{
+  id(key);const values=list(selection.choices[key],20).map(id).sort();
+  if(new Set(values).size!==values.length)invalid();
+  return [key,values];
+ }).filter(([,values])=>values.length));
+ return {sizeId,choices,notes:text(selection.notes??'',300,0)};
+}
 // Integer quote for a single plate. Flavors can charge only the highest surcharge;
 // other groups can sum their selected options. A selection is never a sale.
 function quoteMenuSelection(input,selection,basePrice){
@@ -72,4 +84,4 @@ function quoteMenuSelection(input,selection,basePrice){
  }
  return {unitPrice:amount,size:size?.label||'',groups:summary,notes};
 }
-module.exports={normalizeSpec,normalizeDraft,quoteMenuSelection,UUID};
+module.exports={normalizeSpec,normalizeDraft,normalizeSelection,quoteMenuSelection,UUID};

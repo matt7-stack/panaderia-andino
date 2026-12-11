@@ -1,5 +1,6 @@
 'use strict';
 const {normalizeProfile}=require('./catalog-profile');
+const {normalizeSelection}=require('./catalog-menu');
 // A public request is an unconfirmed order, never a sale or a payment.
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const V4=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -19,12 +20,19 @@ function normalizeOrder(input){
  if(!Number.isSafeInteger(expectedDeliveryFee)||expectedDeliveryFee<0||expectedDeliveryFee>1000000||(method==='pickup'&&expectedDeliveryFee!==0))invalid();
  if(!['cash','transfer'].includes(paymentPreference))invalid();
  if(typeof businessId!=='string'||!UUID.test(businessId)||typeof requestId!=='string'||!V4.test(requestId)||!['pickup','delivery'].includes(method)||!Array.isArray(items)||items.length<1||items.length>20)invalid();
- const seen=new Set();
+ const seen=new Set(),quantities=new Map();
  const normalized=items.map(item=>{
-  if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.productId!=='string'||!PRODUCT_ID.test(item.productId)||seen.has(item.productId)||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>99||!Number.isSafeInteger(item.expectedPrice)||item.expectedPrice<1||item.expectedPrice>1000000000)invalid();
-  seen.add(item.productId);
-  return {productId:item.productId,quantity:item.quantity,expectedPrice:item.expectedPrice};
- }).sort((a,b)=>a.productId<b.productId?-1:a.productId>b.productId?1:0);
+  if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.productId!=='string'||!PRODUCT_ID.test(item.productId)||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>99||!Number.isSafeInteger(item.expectedPrice)||item.expectedPrice<1||item.expectedPrice>1000000000)invalid();
+  const line={productId:item.productId,quantity:item.quantity,expectedPrice:item.expectedPrice};
+  if(Object.hasOwn(item,'selection')){
+   try{line.selection=normalizeSelection(item.selection);}catch(_){invalid();}
+  }
+  const key=item.productId+'|'+(line.selection?JSON.stringify(line.selection):'');
+  if(seen.has(key))invalid();seen.add(key);
+  const quantity=(quantities.get(item.productId)||0)+item.quantity;
+  if(quantity>99)invalid();quantities.set(item.productId,quantity);
+  return line;
+ }).sort((a,b)=>{const x=a.productId+'|'+(a.selection?JSON.stringify(a.selection):''),y=b.productId+'|'+(b.selection?JSON.stringify(b.selection):'');return x<y?-1:x>y?1:0;});
  if(normalized.reduce((sum,x)=>sum+x.quantity*x.expectedPrice,0)>1000000000)invalid();
  const phone=text(input.phone,30,6);
  if(!/^\+?[0-9 ()-]+$/.test(phone)||phone.replace(/\D/g,'').length<6||phone.replace(/\D/g,'').length>18)invalid();
