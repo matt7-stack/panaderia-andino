@@ -4216,6 +4216,19 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
   let selectedBusinessId = localStorage.getItem('pa_selected_business_id') || '';
   let healthRequestSample=0;
+  let loginAttemptVersion=0;
+  // SESSION_PROBE_RECOVERY_BEGIN
+  function sessionProbeTimeout(started,now,attempt){
+    return Math.max(0,Math.min(attempt===1?7500:15000,15000-(now-started)));
+  }
+  function sessionProbeTiming(response,elapsed,attempts){
+    const raw=response?.headers?.get?.('Server-Timing')||'';
+    const match=/(?:^|,)\s*auth;dur=(\d+(?:\.\d+)?)(?:\s*[,;]|\s*$)/i.exec(raw);
+    const server=match?Math.round(Number(match[1])):null;
+    const diagnostic=server!==null&&Number.isFinite(server)&&server>=0&&server<=elapsed+1000?' · servidor '+server+' ms · resto '+Math.max(0,elapsed-server)+' ms':' · tiempo del servidor no disponible';
+    return diagnostic+' · '+attempts+' intento'+(attempts===1?'':'s');
+  }
+  // SESSION_PROBE_RECOVERY_END
   function reportHealthEvent(category,message,durationMs){
     try{
       if(String(location.pathname||'').startsWith('/health'))return;
@@ -4252,23 +4265,31 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const requestMethod=String(options.method||'GET').toUpperCase();
     let response,fetchError=null;
     const maxNetworkAttempts=requestMethod==='GET'?2:1;
+    const sessionProbe=path==='/api/auth/me'&&requestMethod==='GET',probeVersion=loginAttemptVersion;
+    let attempts=0;
     for(let attempt=1;attempt<=maxNetworkAttempts;attempt++){
+      const budget=sessionProbe?sessionProbeTimeout(apiStartedAt,performance.now(),attempt):15000;
+      if(sessionProbe&&(budget<=0||probeVersion!==loginAttemptVersion))break;
+      attempts=attempt;
       const controller=new AbortController();
-      const timeout=setTimeout(()=>controller.abort(),15000);
+      const timeout=setTimeout(()=>controller.abort(),budget);
       try{
         response=await fetch(path,{credentials:'same-origin',cache:'no-store',...options,headers,signal:controller.signal});
         fetchError=null;
         break;
       }catch(error){
         fetchError=error;
-        if(error?.name==='AbortError'||attempt===maxNetworkAttempts)break;
+        if(attempt===maxNetworkAttempts||(!sessionProbe&&error?.name==='AbortError'))break;
+        // Only the idempotent startup session GET may retry a timeout. No mutation retries.
+        if(sessionProbe&&(navigator.onLine===false||document.hidden||probeVersion!==loginAttemptVersion||sessionProbeTimeout(apiStartedAt,performance.now(),attempt+1)<700))break;
         await new Promise(resolve=>setTimeout(resolve,350*attempt));
       }finally{clearTimeout(timeout);}
     }
+    if(sessionProbe&&probeVersion!==loginAttemptVersion)throw new Error('La comprobación inicial fue sustituida por un acceso manual.');
     if(fetchError){
       const failedDuration=Math.round(performance.now()-apiStartedAt);
       if(fetchError.name==='AbortError'){
-        if(failedDuration>=5000)reportHealthEvent('api_slow',String(path)+' fue cancelada por tiempo de espera',failedDuration);
+        if(failedDuration>=5000)reportHealthEvent('api_slow',String(path)+' fue cancelada por tiempo de espera'+(sessionProbe?' · '+attempts+' intento(s) · sin respuesta del servidor':''),failedDuration);
         throw new Error('El servidor tardó demasiado en responder. Reintentá en unos segundos.');
       }
       reportHealthEvent('api_error',String(path)+': '+(fetchError?.message||'fallo de red'));
@@ -4278,7 +4299,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(path!=='/api/health/events'){
       healthRequestSample=(healthRequestSample+1)%5;
       if(healthRequestSample===0&&apiDuration<5000)reportHealthEvent('api_request',String(path),apiDuration);
-      if(apiDuration>=5000)reportHealthEvent('api_slow',String(path)+' tardó '+apiDuration+' ms',apiDuration);
+      if(apiDuration>=5000)reportHealthEvent('api_slow',String(path)+' tardó '+apiDuration+' ms'+(sessionProbe?sessionProbeTiming(response,apiDuration,attempts):''),apiDuration);
     }
     let result = {};
     try { result = await response.json(); } catch (_) {
@@ -4392,7 +4413,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     try{const response=await fetch('/api/support',{credentials:'same-origin',cache:'no-store'});if(response.ok){const result=await response.json();setLinks(result.settings||result);}}catch(error){console.warn('No se pudo cargar el contacto de soporte desde el login:',error.message);}
   }
 
-  function showLogin(message = '') {
+  function showLogin(message = '', deferSupport = false) {
     gate.classList.remove('auth-gate-hidden');
     document.body.classList.add('auth-locked');
     document.documentElement.classList.add('auth-locked');
@@ -4401,7 +4422,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     document.getElementById('loginForgotAccess').addEventListener('click',event=>{const help=document.getElementById('forgotAccessHelp');help.hidden=!help.hidden;event.currentTarget.setAttribute('aria-expanded',String(!help.hidden));});
     showMessage(message);
     // La activación permanece disponible incluso sin licencia ni prueba gratuita.
-    loadLoginSupportLinks();
+    if(!deferSupport)loadLoginSupportLinks();
     const passwordInput = document.getElementById('authPassword');
     const passwordToggle = content.querySelector('.auth-password-toggle');
     passwordToggle.addEventListener('click', () => {
@@ -4429,6 +4450,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         loginForm.dataset.submitting = 'false';
         return;
       }
+      loginAttemptVersion++;
       loginButton.disabled = true;
       loginButton.setAttribute('aria-busy', 'true');
       loginButton.querySelector('.auth-submit-label').textContent = 'Verificando acceso...';
@@ -4622,12 +4644,21 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   };
 
   // Mostrar el formulario de inmediato; la validación de sesión puede ocultarlo si ya existe una sesión activa.
-  if (accessToken) showAccessPassword(); else if (recoveryToken) showRecovery(); else showLogin();
+  if (accessToken) showAccessPassword(); else if (recoveryToken) showRecovery(); else showLogin('',true);
 
   window.PanaderiaAuthReady = (async () => {
     if (recoveryToken || accessToken) return null;
+    const probeVersion=loginAttemptVersion;
+    const loginReplaced=()=>probeVersion!==loginAttemptVersion||Boolean(window.PanaderiaAuth?.user);
+    const keepLogin=(message='')=>{
+      // Keep typed credentials and avoid a competing support request during session validation.
+      if(!document.getElementById('loginForm'))return;
+      showMessage(message);
+      loadLoginSupportLinks();
+    };
     try {
       const current = await api('/api/auth/me');
+      if(loginReplaced())return window.PanaderiaAuth?.user||null;
       if (current.authenticated && current.user) {
         try {
           establish(current.user);
@@ -4648,13 +4679,17 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         return current.user;
       }
       const status = await api('/api/auth/status');
+      if(loginReplaced())return window.PanaderiaAuth?.user||null;
       if (!status.adminExists && activationToken) showSetup();
-      else if (!status.adminExists) showLogin('La cuenta administradora todavía no fue activada. Necesitás el enlace de activación inicial.');
-      else showLogin();
+      else if (!status.adminExists) keepLogin('La cuenta administradora todavía no fue activada. Necesitás el enlace de activación inicial.');
+      else keepLogin();
       return null;
     } catch (error) {
-      showLogin('No se pudo conectar con el servidor. Verificá la conexión y volvé a cargar la página.');
+      if(loginReplaced())return window.PanaderiaAuth?.user||null;
+      keepLogin('No se pudo conectar con el servidor. Verificá la conexión y volvé a cargar la página.');
       return null;
+    } finally {
+      if(probeVersion!==loginAttemptVersion&&!window.PanaderiaAuth?.user&&document.getElementById('loginForm'))loadLoginSupportLinks();
     }
   })();
 })();
