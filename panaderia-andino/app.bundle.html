@@ -3520,7 +3520,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
         <!-- CENTRO DE MÓDULOS -->
         <section class="page-view" id="page-modulos" data-page="modulos">
-          <div class="page-heading"><div><p class="eyebrow">HERRAMIENTAS DE TU NEGOCIO</p><h1><i class="bi bi-grid-3x3-gap heading-page-icon"></i> Gestión operativa</h1><p class="page-subtitle">Elegí una herramienta incluida en tu licencia para comenzar a trabajar.</p></div><button type="button" class="btn btn-outline-bakery" id="businessUtilityButton" hidden><i class="bi bi-tools" aria-hidden="true"></i> Herramientas del negocio</button></div>
+          <div class="page-heading"><div><p class="eyebrow">HERRAMIENTAS DE TU NEGOCIO</p><h1><i class="bi bi-grid-3x3-gap heading-page-icon"></i> Gestión operativa</h1><p class="page-subtitle" id="msOpsExperienceDescription">Elegí una herramienta incluida en tu licencia para comenzar a trabajar.</p><p id="msOpsExperienceLabel" class="ms-experience-mode-label" hidden aria-live="polite"></p></div><button type="button" class="btn btn-outline-bakery" id="businessUtilityButton" hidden><i class="bi bi-tools" aria-hidden="true"></i> Herramientas del negocio</button></div>
           <div id="opsToolbar" hidden><div class="ops-field"><label for="opsSearch">Buscar herramienta</label><input id="opsSearch" type="search" placeholder="Nombre o función" autocomplete="off"></div><div class="ops-field"><label for="opsCategory">Categoría</label><select id="opsCategory"><option value="">Todas las categorías</option></select></div><p id="opsCount" role="status" aria-live="polite"></p></div>
           <div id="licensedModulesGrid" class="licensed-modules-grid" aria-label="Módulos disponibles"></div>
           <div id="opsNoMatches" class="empty-state compact" hidden><strong>No encontramos herramientas</strong><span>Probá otra búsqueda o categoría.</span><button type="button" class="btn btn-outline-bakery btn-sm" id="opsReset">Limpiar filtros</button></div>
@@ -3534,13 +3534,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         <!-- DASHBOARD -->
         <section class="page-view active" id="page-dashboard" data-page="dashboard">
           <div class="page-heading">
-            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><p id="msClientPlanLabel" class="ms-client-plan-label" hidden></p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
+            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><p id="msClientPlanLabel" class="ms-client-plan-label" hidden></p><p id="msDashboardExperienceLabel" class="ms-experience-mode-label" hidden aria-live="polite"></p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
             <button class="btn btn-bakery" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo movimiento</button>
           </div>
 
           <section id="readinessBusinessIdentity" class="panel settings-card mb-3" hidden><div class="d-flex gap-3 align-items-center flex-wrap"><img id="readinessBusinessLogo" alt="Logo del negocio" width="48" height="48" style="object-fit:contain" hidden><div><small class="text-muted">Tu negocio</small><h2 id="readinessBusinessTitle" class="h5 mb-0"></h2></div></div></section>
           <section id="msClientDaily" class="panel settings-card mb-3" hidden>
- <div class="ms-daily-head"><div><h3>¿Qué necesitás hacer?</h3><p>Accesos a las tareas de todos los días, según tu licencia y permisos.</p></div><button type="button" id="msClientDailyHelp" class="btn btn-sm btn-outline-bakery"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
+ <div class="ms-daily-head"><div><h3>¿Qué necesitás hacer?</h3><p id="msExperienceDailyDescription">Accesos a las tareas de todos los días, según tu licencia y permisos.</p></div><button type="button" id="msClientDailyHelp" class="btn btn-sm btn-outline-bakery"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
  <div id="msClientDailyActions" class="ms-daily-grid"></div><p id="msClientDailyEmpty" class="small text-muted mb-0 mt-2" hidden>Usá el buscador para encontrar los apartados disponibles en tu cuenta.</p>
  </section>
           <section id="readinessOnboarding" class="panel settings-card mb-3" hidden><details id="msOnboardingDetails" open><summary class="ms-onboard-summary"><span><strong>Primeros pasos</strong><small id="msOnboardingHint">Configurá tu negocio a tu ritmo.</small></span><strong id="readinessOnboardingPercent">0%</strong></summary><progress id="readinessOnboardingProgress" max="100" value="0" aria-label="Progreso de configuración"></progress><div id="readinessOnboardingSteps" class="d-grid gap-2 mt-2"></div></details></section>
@@ -5578,7 +5578,11 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
   // END CLIENT_DAILY_HELPERS
   // Nivel de experiencia: preferencia individual por usuario y negocio en este dispositivo.
-  const msExperienceLevels={simple:{limit:5,label:'Simple',hint:'Solo accesos esenciales y una pantalla más despejada.'},intermediate:{limit:7,label:'Intermedio',hint:'Accesos esenciales y herramientas adicionales.'},complete:{limit:99,label:'Completo',hint:'Todas las herramientas que tu licencia y permisos permiten.'}};
+  const msExperienceLevels={
+    simple:{limit:3,label:'Simple',hint:'Inicio esencial, herramientas en lista y detalles desplegables.',daily:'Elegí una tarea frecuente. Los demás módulos siguen en Gestión operativa.',ops:'Lista compacta de todas las herramientas habilitadas.'},
+    intermediate:{limit:5,label:'Intermedio',hint:'Inicio con indicadores del mes, actividad reciente y herramientas organizadas.',daily:'Tareas frecuentes y controles de seguimiento del negocio.',ops:'Herramientas organizadas por categoría, con descripción.'},
+    complete:{limit:99,label:'Completo',hint:'Inicio con gráficos, informes y todos los accesos disponibles.',daily:'Todos los accesos cotidianos que tu licencia y permisos permiten.',ops:'Vista completa de módulos, categorías y detalles de licencia.'}
+  };
   function msExperienceScope(user=window.PanaderiaAuth?.user){
     if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true||!['admin','supervisor'].includes(user.role))return null;
     const uid=user.id||user.userId||user.user_id,bid=user.businessId||user.business_id;
@@ -5659,7 +5663,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     }
   }
   function msExperienceModuleDetails(level){
-    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate'],['#msSmartSummary','Resumen inteligente','intermediate'],['#msDashboardFavorites','Personalizar inicio','simple'],['.invoice-summary-grid','Totales de notas','simple']];
+    const targets=[['#movementCategoryFilter','Filtros adicionales','simple'],['#employeePaymentsTableBody','Historial de pagos','simple'],['#exportMovements','Exportación','intermediate'],['#copyCatalogLink','Compartir catálogo','intermediate'],['#msSmartSummary','Resumen inteligente','intermediate'],['#msDashboardFavorites','Personalizar inicio','simple'],['.invoice-summary-grid','Totales de notas','simple'],['#page-dashboard .summary-grid','Resumen financiero del mes','simple'],['#page-dashboard .chart-panel','Gráfico de ingresos y gastos','intermediate'],['#page-dashboard .recent-panel','Últimos movimientos','simple'],['#msDailyFilterPrefs','Recordar filtros','intermediate']];
     for(const [selector,label,threshold] of targets){
       const node=document.querySelector(selector);if(!node)continue;
       const target=selector==='#employeePaymentsTableBody'?node.closest('section'):node;if(!target)continue;
@@ -5668,6 +5672,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         wrap=document.createElement('details');wrap.className='ms-experience-details';
         const summary=document.createElement('summary');summary.textContent=label;wrap.appendChild(summary);
         target.before(wrap);wrap.appendChild(target);
+        if(target.classList.contains('chart-panel'))wrap.addEventListener('toggle',()=>{if(wrap.open&&typeof chartInstance!=='undefined')chartInstance?.resize();});
       }
       const collapsed=level==='simple'||(level==='intermediate'&&threshold==='intermediate');
       wrap.hidden=false;
@@ -5683,6 +5688,11 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const key=msExperienceScope(user),welcome=$('#msExperienceWelcome');if(welcome){const chosen=!!msExperienceLocal(key);if(!eligible||chosen||msExperienceRemotePending||msExperienceRemoteKey!==key){if(welcome.open)welcome.close();}else if(cloudReady&&!welcome.open){try{welcome.showModal();}catch(_){}}}
     const select=$('#msExperienceLevel'),hint=$('#msExperienceLevelHint');
     if(select){select.value=level;select.disabled=msExperienceSaving||msExperienceRemotePending;}if(hint){hint.hidden=!eligible;hint.textContent=(msExperiencePending(key)?'Pendiente de sincronizar. ': '')+config.hint+' No modifica permisos ni licencia.';}
+    for(const id of ['msDashboardExperienceLabel','msOpsExperienceLabel']){
+      const node=document.getElementById(id);if(node){node.hidden=!eligible;node.textContent='Experiencia: '+config.label;}
+    }
+    setText('#msExperienceDailyDescription',eligible?config.daily:'Accesos a las tareas de todos los días, según tu licencia y permisos.');
+    setText('#msOpsExperienceDescription',eligible?config.ops:'Elegí una herramienta incluida en tu licencia para comenzar a trabajar.');
     msExperienceModuleDetails(user&&!user.isPlatformAdmin&&!user.is_platform_admin?level:'complete');
     window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level}}));
     if(msExperienceRenderedScope!==key||msExperienceRenderedLevel!==level){msExperienceRenderedScope=key;msExperienceRenderedLevel=level;if(typeof msRenderClientDaily==='function')msRenderClientDaily();}
@@ -5701,13 +5711,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const user=window.PanaderiaAuth?.user;
     const visible=!!(cloudReady&&user&&user.isPlatformAdmin!==true&&user.is_platform_admin!==true);
     root.hidden=!visible;list.replaceChildren();if(!visible)return;
-    const tasks=msClientTaskDefinitions(user,licensedModuleKeys(user),msExperienceLevels[msExperienceGet(user)].limit);
+    const tasks=msClientTaskDefinitions(user,clientOperationalKeys(user),msExperienceLevels[msExperienceGet(user)].limit);
     for(const [key,label,description,icon] of tasks){
       const button=document.createElement('button'),symbol=document.createElement('i'),copy=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small');
       button.type='button';button.className='ms-daily-action';symbol.className='bi bi-'+icon;symbol.setAttribute('aria-hidden','true');title.textContent=label;hint.textContent=description;copy.append(title,hint);button.append(symbol,copy);
       button.addEventListener('click',()=>{
         const current=window.PanaderiaAuth?.user;
-        if(!cloudReady||!msClientTaskDefinitions(current,licensedModuleKeys(current),msExperienceLevels[msExperienceGet(current)].limit).some(item=>item[0]===key))return;
+        if(!cloudReady||!msClientTaskDefinitions(current,clientOperationalKeys(current),msExperienceLevels[msExperienceGet(current)].limit).some(item=>item[0]===key))return;
         if(key==='income'||key==='expense'){openMovementModal(key);return;}
         if(key==='note'){pageNavigate('notas');openInvoiceModal('','issued');return;}
         if(key==='employees'){pageNavigate('empleados');return;}
@@ -12401,6 +12411,37 @@ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licens
  html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading #closeLicensedModule{justify-self:start!important;min-height:44px!important}
  html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModuleContent>.page-heading{display:grid;grid-template-columns:minmax(0,1fr);justify-items:stretch;align-items:start!important}
  html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModuleContent>.page-heading>.heading-actions{width:100%!important;min-height:0!important;flex:none!important}
+}
+</style>
+
+<style id="ms-distinct-client-experience">
+/* Experience is presentation only. License, trial, permission and hidden-state gates remain unchanged. */
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-mode-label:not([hidden]){display:inline-flex;align-items:center;max-width:100%;width:fit-content;margin:2px 0 7px 6px;padding:4px 9px;border:1px solid var(--ms-border);border-radius:7px;background:var(--ms-accent-soft);color:var(--ms-accent-text);font-size:12px;font-weight:700;line-height:1.4}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-details:not(.ms-experience-expanded)>summary{box-sizing:border-box;display:flex;align-items:center;gap:8px;min-height:44px;padding:9px 12px;border:1px solid var(--ms-border);border-radius:9px;background:var(--ms-surface);color:var(--ms-accent-text);font-size:13px;font-weight:650;list-style:none;cursor:pointer}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-details:not(.ms-experience-expanded)>summary::-webkit-details-marker{display:none}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-details:not(.ms-experience-expanded)>summary::before{content:'+';font-size:17px;line-height:1}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-details:not(.ms-experience-expanded)[open]>summary{margin-bottom:8px}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-details:not(.ms-experience-expanded)[open]>summary::before{content:'−'}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-details.ms-experience-expanded>summary{display:none!important}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-experience-details:not(.ms-experience-expanded){grid-column:1/-1;margin:5px 0 12px}
+html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) #page-dashboard .ms-experience-details:not(.ms-experience-expanded):not([open])>:not(summary){display:none!important}
+html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:minmax(0,1fr)!important;gap:6px!important}
+html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .licensed-module-card:not([hidden]){min-height:54px!important;padding:8px 12px!important;border-radius:9px!important}
+html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-copy small{display:none!important}
+html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #licensedModulesGrid .licensed-module-card-icon{width:34px!important;height:34px!important;flex-basis:34px!important}
+html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #page-dashboard #msClientDaily .ms-daily-action small{display:none!important}
+html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #page-dashboard #msClientDaily .ms-daily-action:not([hidden]){min-height:48px!important;padding:8px 10px!important}
+html body[data-ms-client-session][data-ms-experience="intermediate"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+html body[data-ms-client-session][data-ms-experience="intermediate"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .licensed-module-card:not([hidden]){min-height:82px!important;padding:10px!important}
+html body[data-ms-client-session][data-ms-experience="complete"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .licensed-module-card:not([hidden]){min-height:112px!important;padding:14px!important}
+@media(min-width:768px){
+ html body[data-ms-client-session][data-ms-experience="simple"]:not(.platform-admin):not(.auth-locked) #page-dashboard #msClientDaily .ms-daily-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+ html body[data-ms-client-session][data-ms-experience="intermediate"]:not(.platform-admin):not(.auth-locked) #page-dashboard #msClientDaily .ms-daily-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ html body[data-ms-client-session][data-ms-experience="complete"]:not(.platform-admin):not(.auth-locked) #page-dashboard #msClientDaily .ms-daily-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+}
+@media(max-width:767.98px){
+ html body[data-ms-client-session][data-ms-experience="intermediate"]:not(.platform-admin):not(.auth-locked) #page-modulos #licensedModulesGrid .module-category-grid{grid-template-columns:minmax(0,1fr)!important}
+ html body[data-ms-client-session][data-ms-experience]:not(.platform-admin):not(.auth-locked) .ms-experience-mode-label:not([hidden]){margin-left:0}
 }
 </style>
 </body>
