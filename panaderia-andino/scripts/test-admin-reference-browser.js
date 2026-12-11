@@ -73,9 +73,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await amount('Pago inicial total'),500000);
   await branches.check();
   assert.equal(await amount('Pago inicial total'),520000);
-  assert.equal(await amount('Mensualidad total'),150000);
-  assert.equal(await amount('Proyección anual de mensualidades'),1800000);
-  assert.equal(await amount('Total estimado del primer año'),2320000);
+  assert.equal(await amount('Tarifa mensual de referencia'),150000);
+  assert.equal(await amount('Cobros mensuales adicionales'),0);
+  assert.equal(await amount('Importe anual contratado'),1800000);
+  assert.equal(await amount('Total del primer año'),2320000);
   await config.uncheck();
   assert.equal(await tier.isDisabled(),true);assert.equal(await tier.isVisible(),false);
   assert.equal(await amount('Pago inicial total'),120000);
@@ -96,7 +97,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   }
   await licensePage.locator('#licensePlan').selectOption('professional');
   assert.equal(await branches.count(),0,'Plan-included add-on must not be charged twice');
-  assert.equal(await amount('Mensualidad total'),200000);
+  assert.equal(await amount('Tarifa mensual de referencia'),200000);
   assert.equal(await users.inputValue(),'15');assert.equal(await devices.inputValue(),'8');
   await licensePage.locator('#licensePlan').selectOption('basic');
   assert.equal(await branches.isChecked(),true,'Explicit add-on choice should survive plan changes');
@@ -106,7 +107,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await users.inputValue(),'5');assert.equal(await devices.inputValue(),'2');
   await licensePage.locator('#licensePlan').selectOption('enterprise');
   assert.equal(await users.inputValue(),'');assert.equal(await devices.inputValue(),'');
-  assert.equal(await amount('Mensualidad total'),320000);
+  assert.equal(await amount('Tarifa mensual de referencia'),320000);
   assert.deepEqual(licenseErrors,[]);await licensePage.close();
   console.log('PASS license registration: independent setup fee, yearly totals, custom quotas, explicit add-on choices, business isolation and five viewport sizes');
 
