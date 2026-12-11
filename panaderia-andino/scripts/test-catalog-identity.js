@@ -144,7 +144,7 @@ test('kitchen has an independent permission and a restricted database projection
  assert.match(sql,/app_catalog_intake_entitled\(bid,sys\)/);
  assert.match(sql,/live_type='gastronomic'/);
  assert.match(sql,/\{"delivery\.kitchen":true\}/);
- const projection=sql.slice(sql.indexOf("IF op='queue'"),sql.indexOf("ELSIF op='status'"));
+ const projection=sql.slice(sql.indexOf("IF op='queue'"),sql.indexOf("ELSIF op='status'")).replace(/--[^\n]*/g,'');
  for(const field of ['recipient_name','phone','address','unit_price','line_total','payment_method','subtotal','total_amount'])assert.ok(!projection.includes(field.replace('_','_')),'Kitchen projection exposes '+field);
  assert.match(sql,/o\.status='confirmed' AND next_status='preparing'/);
  assert.match(sql,/o\.status='preparing' AND next_status='ready'/);
