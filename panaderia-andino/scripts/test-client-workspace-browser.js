@@ -59,12 +59,70 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
           assert(metrics.heading>0&&metrics.headingRight<=width+2,'Heading overflow '+JSON.stringify({plan,theme,width,id,metrics}));
           assert(metrics.doc<=width+2,'Document overflow '+JSON.stringify({plan,theme,width,id,metrics}));
           assert.deepEqual(metrics.hiddenControls,[],'Hidden controls exposed '+id);
-          if(width<768)assert(metrics.buttonHeights.every(h=>h>=43),'Touch control too small '+JSON.stringify({plan,width,id,metrics}));
+          if(width<768)assert(metrics.buttonHeights.every(h=>h>=43&&h<=72),'Touch control height outside compact range '+JSON.stringify({plan,width,id,metrics}));
           if(id==='movimientos'&&width===1440)assert.equal(metrics.filterCols,plan==='basic'?1:3,'Plan-specific filters');
         }
       }
     }
   }
+
+    // Full application shell, actual heading markup, real CSS. Catch the large vertical gaps
+    // and stretched controls reported by a signed-in customer, including standalone buttons.
+    const headerPage=await browser.newPage({viewport:{width:390,height:850}});
+    await headerPage.route('**/*',r=>r.abort());
+    await headerPage.setContent('<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>.d-flex{display:flex!important}.flex-wrap{flex-wrap:wrap!important}.gap-2{gap:.5rem!important}.d-none{display:none!important}</style></head><body></body></html>');
+    const headerPages=['dashboard','movimientos','notas','productos','empleados','modulos','notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades'];
+    await headerPage.evaluate(({html,headerPages})=>{
+      const source=new DOMParser().parseFromString(html,'text/html');
+      for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
+      const shell=document.createElement('div');shell.className='app-shell';
+      shell.append(source.querySelector('.sidebar'));
+      const main=document.createElement('main');main.className='main-content';
+      main.append(source.querySelector('.topbar.account-topbar'));
+      document.body.append(shell);shell.append(main);
+      const content=document.createElement('div');content.className='page-content';main.append(content);
+      for(const key of headerPages){
+        const original=source.getElementById('page-'+key),section=original.cloneNode(false);
+        section.classList.remove('active');section.append(original.querySelector('.page-heading').cloneNode(true));content.append(section);
+      }
+      const utility=document.getElementById('businessUtilityButton');utility.hidden=false;
+      const install=document.createElement('button');install.className='btn btn-bakery';install.textContent='Instalar app (PWA)';document.getElementById('releaseRefresh').after(install);
+      document.getElementById('releasePushToggle').textContent='Desactivar notificaciones';
+      document.getElementById('topbarCurrentDate').textContent='11/12/2026';
+      window.PanaderiaAuth={user:null};
+    },{html,headerPages});
+    await headerPage.addScriptTag({content:script});
+    for(const plan of ['basic','professional','enterprise',null]){
+      await headerPage.evaluate(plan=>{window.PanaderiaAuth.user={role:'admin',license:{valid:true,isTrial:true,plan,modules:['dashboard','movements','invoices','products','employees']}};window.dispatchEvent(new Event('panaderia:authenticated'));},plan);
+      for(const theme of ['light','dark']){
+        await headerPage.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+        for(const width of [320,360,390,430,768,1440]){
+          await headerPage.setViewportSize({width,height:850});
+          for(const id of headerPages){
+            const m=await headerPage.evaluate(id=>{
+              for(const section of document.querySelectorAll('.page-view'))section.classList.toggle('active',section.id==='page-'+id);
+              const root=document.getElementById('page-'+id),h=root.querySelector('.page-heading'),r=h.getBoundingClientRect();
+              const title=h.querySelector('h1'),sub=h.querySelector('.page-subtitle'),copy=title.parentElement;
+              const shown=el=>!el.hidden&&getComputedStyle(el).display!=='none'&&el.getBoundingClientRect().width>0;
+              const buttons=[...h.querySelectorAll('button,a.btn')].filter(shown).map(el=>{const b=el.getBoundingClientRect();return {h:b.height,t:b.top,b:b.bottom,l:b.left,r:b.right};});
+              const contentBottom=Math.max(title.getBoundingClientRect().bottom,sub?.getBoundingClientRect().bottom||0);
+              const copyBottom=copy.getBoundingClientRect().bottom;
+              const lastBottom=Math.max(contentBottom,...buttons.map(b=>b.b));
+              return {headingHeight:r.height,headingRight:r.right,copyGap:copyBottom-contentBottom,bottomGap:r.bottom-lastBottom,buttons,background:getComputedStyle(h).backgroundImage,titleColor:getComputedStyle(title).color,overflow:document.documentElement.scrollWidth-innerWidth};
+            },id);
+            const detail=JSON.stringify({plan,theme,width,id,m});
+            assert(m.headingHeight>0&&m.headingHeight<=265,'Oversized heading '+detail);
+            assert(m.copyGap<=12&&m.bottomGap<=26,'Empty heading space '+detail);
+            assert(m.buttons.every(b=>b.h>=43&&b.h<=72&&b.r<=m.headingRight+1),'Oversized or overflowing button '+detail);
+            assert(m.headingRight<=width+2&&m.overflow<=2,'Horizontal overflow '+detail);
+            assert.match(m.background,/linear-gradient/,'Missing corporate header '+detail);
+            assert.equal(m.titleColor,'rgb(241, 245, 249)','Unreadable header '+detail);
+          }
+        }
+      }
+    }
+    await headerPage.close();
+    console.log('PASS compact client headers: all 12 sections, four trial/plan cases, six viewports, light/dark, bounded control heights and no blank space');
 
     // Render the real licensed navigation and cards against deliberately stale configuration.
     await page.evaluate(html=>{
