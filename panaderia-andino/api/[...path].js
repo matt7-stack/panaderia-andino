@@ -4852,7 +4852,7 @@ module.exports = async function handler(req, res) {
       catch(error){if(error.code==='42883')return send(res,503,{error:'El editor gastronómico todavía no está habilitado.',code:'MENU_MIGRATION'});throw error;}
       const result=rows[0]?.result;
       if(!result)return send(res,503,{error:'No se pudo consultar el menú.'});
-      if(result.error){const status={forbidden:403,invalid:400,not_found:404,unavailable:409,capacity:409}[result.error]||503;return send(res,status,{error:status===409?'Revisá la licencia, modalidad o límite del menú.':'No se pudo guardar o consultar el borrador.',code:'MENU_'+String(result.error).toUpperCase()});}
+      if(result.error){const status={forbidden:403,invalid:400,not_found:404,unavailable:409,capacity:409,active_orders:409,catalog_inactive:409,no_drafts:409}[result.error]||503;const messages={active_orders:'Finalizá los pedidos activos antes de cambiar de modalidad.',catalog_inactive:'Publicá primero el catálogo con recepción de pedidos online habilitada.',no_drafts:'Guardá al menos un plato que esté seleccionado en los productos publicados.'};return send(res,status,{error:messages[result.error]||(status===409?'Revisá la licencia, modalidad o límite del menú.':'No se pudo guardar o consultar el borrador.'),code:'MENU_'+String(result.error).toUpperCase()});}
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
     if(path==='/api/business/catalog-media'){

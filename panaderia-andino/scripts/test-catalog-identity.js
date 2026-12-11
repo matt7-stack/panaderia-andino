@@ -178,3 +178,18 @@ test('gastronomic alerts notify only new orders and ready transitions',()=>{
  assert.match(ui,/schedule\(30000\)/);assert.match(ui,/document\.visibilityState==='visible'/);
  assert.match(ui,/navigator\.onLine!==false/);assert.match(ui,/officePulse=1/);
 });
+
+test('menu activation is explicit, authorized and keeps saved drafts separate',()=>{
+ const lib=require('../lib/catalog-menu');
+ assert.deepEqual(lib.normalizeDraft({action:'publish',confirmed:true}),{action:'publish',confirmed:true});
+ for(const bad of [{action:'publish'},{action:'publish',confirmed:false},{action:'publish',confirmed:true,type:'gastronomic'}])assert.throws(()=>lib.normalizeDraft(bad));
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/124_catalog_menu_activation.sql'),'utf8');
+ assert.match(sql,/app_catalog_owner\(bid\) IS NOT TRUE/);
+ assert.match(sql,/app_catalog_intake_entitled\(bid,sys\)/);
+ assert.match(sql,/FOR UPDATE/);
+ assert.match(sql,/active_orders/);
+ assert.match(sql,/cfg\.catalog_product_ids \? d\.product_id::text/);
+ assert.match(sql,/published_spec=CASE/);
+ assert.match(sql,/live_type=kind/);
+ assert.match(sql,/changes->'confirmed' IS DISTINCT FROM 'true'::jsonb/);
+});

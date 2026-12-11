@@ -43,6 +43,7 @@ function normalizeSpec(input){
 function normalizeDraft(input){
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
  if(input.action==='type'){object(input,['action','type']);if(!['commercial','gastronomic'].includes(input.type))invalid();return {action:'type',type:input.type};}
+ if(input.action==='publish'){object(input,['action','confirmed']);if(input.confirmed!==true)invalid();return {action:'publish',confirmed:true};}
  if(input.action==='product'){
   object(input,['action','key','spec']);if(typeof input.key!=='string'||!UUID.test(input.key))invalid();
   return {action:'product',key:input.key,spec:normalizeSpec(input.spec)};

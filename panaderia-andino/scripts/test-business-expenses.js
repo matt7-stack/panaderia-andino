@@ -130,7 +130,7 @@ test('ERP initializes the principal branch from cash when the branch addon is no
   const user={id:USER,businessId:BUSINESS,role:'admin'};
   const context=vm.createContext({branchChoices:[],activeBranchId:'stale-branch',receivablesEnabled:false,cache:{},currentModule:'cash',
     ensureUi:()=>true,api:async module=>{requests.push(module);throw Object.assign(new Error('Module not licensed'),{status:403});},canModule:module=>module==='cash',manager:()=>true,$:()=>select,esc:String,
-    syncNavigation:()=>{},renderTabs:()=>{},syncRequestControls:()=>{},loadModule:module=>loaded.push(module),
+    syncNavigation:()=>{},renderTabs:()=>{},syncRequestControls:()=>{},loadModule:module=>loaded.push(module),stopGastroPulse:()=>{},gastroSound:false,deliveryKitchenView:false,
     CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}},window:{dispatchEvent:()=>{},PanaderiaAuth:{user,api:async endpoint=>{requests.push(endpoint);return{activeBranchId:BRANCH,branches:[{id:BRANCH,name:'Principal',code:'MAIN'}]};}}}});
   vm.runInContext(between(source,'  let erpLoadRevision=','  function manager()')+'\n'+between(source,'  async function activate(user){','  async function submitForm(event){')+'\nthis.activateCash=activate;',context);
   await context.activateCash(user);assert.equal(select.value,BRANCH);assert.equal(context.activeBranchId,BRANCH);assert.match(select.innerHTML,/Principal/);
