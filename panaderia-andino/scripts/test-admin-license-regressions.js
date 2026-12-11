@@ -50,8 +50,8 @@ function load(options = {}) {
     if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('app_platform_maintenance')) return [{active:false}];
-    if (text.includes('SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices,annual_discount_percent FROM app_license_plan_settings')) {
-      return [{setup_amount:100,configuration_amount:0,monthly_amount:10,user_limit:null,device_limit:null,modules:['dashboard','products'],module_prices:{},annual_discount_percent:15}];
+    if (text.includes('SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices,annual_discount_percent,permanent_price FROM app_license_plan_settings')) {
+      return [{setup_amount:100,configuration_amount:0,monthly_amount:10,user_limit:null,device_limit:null,modules:['dashboard','products'],module_prices:{},annual_discount_percent:15,permanent_price:options.permanentPrice??1200}];
     }
     if (text.includes('SELECT module_key,monthly_price,setup_price,commercial_mode FROM app_module_catalog')) {
       return [{module_key:'branches',monthly_price:5,setup_price:10,commercial_mode:'addon'}];
@@ -72,7 +72,7 @@ function load(options = {}) {
     if (text.includes('FROM app_branches')) return [{id:'00000000-0000-4000-8000-000000000104',code:'MAIN',name:'Synthetic main',is_main:true,active:true,can_operate:true}];
     if (/FROM app_delivery_orders|FROM app_delivery_events|FROM app_customers|FROM app_products/.test(text)) return [];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
-    if (/^\s*SELECT id,business_id(?:,billing_cycle)? FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID,billing_cycle:options.billingCycle??null}];
+    if (/^\s*SELECT id,business_id(?:,billing_cycle,billing_term_years)? FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID,billing_cycle:options.billingCycle??null,billing_term_years:options.billingTermYears??1}];
     if (text.includes('SELECT target.id AS target_id')) {
       if(activation.license&&addonState&&license.modules.includes(addonState.module_key||'branches')){
         const guard=query.sql.match(/AND\s*\(\$(\d+)::boolean\s+OR\s+a\.status NOT IN \('suspended','cancelled'\)\)/i);
@@ -114,10 +114,10 @@ function load(options = {}) {
         addonState={...addonState,...addon};
         addonWrites.push(addon);
       }
-      const billing=query.sql.match(/END,\$\d+,\$\d+,\$\d+,(\$\d+),(\$\d+),(\$\d+),\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+::jsonb\s+FROM commercial_context/);
+      const billing=query.sql.match(/END,(\$\d+),\$\d+,\$\d+,(\$\d+),(\$\d+),(\$\d+),\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+::jsonb,(\$\d+)\s+FROM commercial_context/);
       assert.ok(billing,'license must persist monthly, annual and cycle columns');
       const amountAt=i=>query.values[Number(billing[i].slice(1))-1];
-      const saved={...license,status:addon.status==='active'?'active':'pending',modules:['dashboard','products','branches'],monthly_amount:amountAt(1),annual_amount:amountAt(2),billing_cycle:amountAt(3)};
+      const saved={...license,status:addon.status==='active'?'active':'pending',modules:['dashboard','products','branches'],setup_amount:amountAt(1),monthly_amount:amountAt(2),annual_amount:amountAt(3),billing_cycle:amountAt(4),billing_term_years:amountAt(5)};
       return text.includes('WITH commercial_context AS')?[{active:true,available:true,has_configuration:true,other_active:false,trial_exists:false,license:saved}]:[saved];
     }
     // Historical handler fixture: it changed the license before checking configuration.
@@ -411,5 +411,56 @@ test('safe renewal interface pins request and revision and prevents uncertain pa
 test('annual issuance includes addons and applies catalog discount without monthly billing',async()=>{
   const app=load();const response=await app.request('/api/admin/licenses','POST',{businessId:BUSINESS_ID,plan:'enterprise',status:'active',durationType:'year_1',additionalModules:['branches']});
   assert.equal(response.statusCode,201,JSON.stringify(response.body));
-  assert.equal(response.body.license.billing_cycle,'annual');assert.equal(response.body.license.monthly_amount,0);assert.equal(response.body.license.annual_amount,153);
+  assert.equal(response.body.license.billing_cycle,'annual');assert.equal(response.body.license.monthly_amount,0);assert.equal(response.body.license.annual_amount,153);assert.equal(response.body.license.billing_term_years,1);
+});
+
+
+test('prepaid terms from two to five years keep the discounted annual rate and exact contract duration',async()=>{
+  for(let years=2;years<=5;years++){
+    const app=load(),response=await app.request('/api/admin/licenses','POST',{businessId:BUSINESS_ID,plan:'enterprise',status:'active',durationType:'year_'+years,additionalModules:['branches']});
+    assert.equal(response.statusCode,201,JSON.stringify(response.body));
+    const l=response.body.license;
+    assert.equal(l.billing_cycle,'annual');assert.equal(l.billing_term_years,years);
+    assert.equal(l.monthly_amount,0);assert.equal(l.annual_amount,153);
+    assert.equal(l.annual_amount*l.billing_term_years,153*years);
+    const q=app.queries.find(q=>q.text.includes('license_created AS ('));
+    assert.ok(q.values.includes(years*12));assert.match(q.text,/INTERVAL '1 month'/);
+    assert.match(q.text,/billing_term_years=EXCLUDED.billing_term_years/);
+  }
+});
+
+test('permanent issuance uses the permanent catalog price and only addon recurring charges',async()=>{
+  const payload={businessId:BUSINESS_ID,plan:'enterprise',status:'active',durationType:'permanent',additionalModules:['branches']};
+  const app=load(),response=await app.request('/api/admin/licenses','POST',payload);
+  assert.equal(response.statusCode,201,JSON.stringify(response.body));
+  const l=response.body.license;assert.equal(l.billing_cycle,'permanent');assert.equal(l.setup_amount,1210);assert.equal(l.monthly_amount,5);assert.equal(l.annual_amount,0);
+  assert.match(app.queries.find(q=>q.text.includes('license_created AS (')).text,/='permanent' THEN NULL/);
+  const invalid=load({permanentPrice:0});
+  assert.equal((await invalid.request('/api/admin/licenses','POST',payload)).statusCode,409);
+  assert.equal(invalid.queries.some(q=>q.text.includes('license_created AS (')),false);
+});
+
+test('multi-year renewal refuses a shorter term and accepts the same contracted term',async()=>{
+  for(let years=2;years<=5;years++){
+    const app=load({billingCycle:'annual',billingTermYears:years});
+    const wrong=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:'year_1',amount:0});
+    assert.equal(wrong.statusCode,409);
+    assert.equal(app.queries.some(q=>q.text.includes('UPDATE app_licenses')),false);
+    const ok=await app.request('/api/admin/licenses','PATCH',{id:LICENSE_ID,action:'renew',durationType:'year_'+years,amount:0});
+    assert.equal(ok.statusCode,200,JSON.stringify(ok.body));
+    const q=app.queries.find(q=>q.text.includes('SELECT target.id AS target_id'));
+    assert.ok(q.values.includes(years*12));assert.match(q.text,/COALESCE\(l\.billing_term_years,1\)/);
+  }
+});
+
+test('license table formats full period and permanent amount without false base monthly charge',()=>{
+  const html=fs.readFileSync(path.resolve(__dirname,'../app.bundle.html'),'utf8');
+  const helper=html.split('\n').find(l=>l.includes("const amount=x=>x.billing_cycle==='annual'"));
+  assert.ok(helper);
+  const amount=vm.runInNewContext(helper+'\namount',{licenseUiMoney:x=>String(x)});
+  assert.equal(amount({billing_cycle:'annual',annual_amount:153,billing_term_years:3,monthly_amount:0}),'459 / 3 años');
+  assert.equal(amount({billing_cycle:'annual',annual_amount:153,monthly_amount:0}),'153 / año');
+  assert.equal(amount({billing_cycle:'permanent',setup_amount:1200,monthly_amount:0}),'1200 · pago único');
+  assert.equal(amount({billing_cycle:'permanent',setup_amount:1210,monthly_amount:5}),'1210 · pago único + 5 / mes en complementos');
+  assert.equal(amount({billing_cycle:'monthly',monthly_amount:15}),'15 / mes');
 });
