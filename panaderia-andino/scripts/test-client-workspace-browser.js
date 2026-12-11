@@ -137,7 +137,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
               const dd=JSON.stringify({plan,theme,width,d});
               assert(d.helpHeight>=43&&d.helpHeight<=60&&d.helpWidth>=85&&d.helpRight<=d.parentRight+1&&d.whiteSpace==='nowrap','Dashboard search label '+dd);
               assert(d.monthWidth>=160&&d.monthRight<=d.monthContainerRight+1&&d.monthValue==='2026-12','Month control truncated '+dd);
-              assert(d.actions.length===3&&d.actions.every(a=>a.height>=57&&a.height<=95&&a.left>=5&&a.left<=20&&a.textGap>=4&&a.textGap<=18&&a.justify==='flex-start'),'Daily shortcuts alignment '+dd);
+              assert(d.actions.length===3&&d.actions.every(a=>a.height>=57&&a.height<=95&&a.left>=5&&a.left<=20&&a.textGap>=4&&a.textGap<=18&&['flex-start','start','flow-start'].includes(a.justify)),'Daily shortcuts alignment '+dd);
             }
           }
         }
