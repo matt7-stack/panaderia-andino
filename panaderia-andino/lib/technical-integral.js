@@ -107,7 +107,7 @@ async function snapshot(sql,email){
  group('Protección de cuentas',[row('Migración 106 registrada',r.account_migration===true),row('Políticas restrictivas 106 (de 4)',n(r.account_policies)),row('Certificación de seguridad','No realizada')])];
 }
 function deployment(info){
- return group('Despliegue e infraestructura',[row('Dominio oficial','mattsystem.vercel.app'),row('Despliegue activo comprobado',info?.activeVerified===true?true:null),row('Commit activo',/^[a-f0-9]{40}$/i.test(info?.active?.commit||'')?info.active.commit:null),row('Commit de ejecución',/^[a-f0-9]{40}$/i.test(info?.running?.commit||'')?info.running.commit:null),row('Historial de despliegues disponible',info?.historyAvailable===true?true:null),row('Logs externos y disponibilidad continua','No consultados')]);
+ return group('Despliegue e infraestructura',[row('Dominio oficial','mattsystem.bbroot.com'),row('Despliegue activo comprobado',info?.activeVerified===true?true:null),row('Commit activo',/^[a-f0-9]{40}$/i.test(info?.active?.commit||'')?info.active.commit:null),row('Commit de ejecución',/^[a-f0-9]{40}$/i.test(info?.running?.commit||'')?info.running.commit:null),row('Historial de despliegues disponible',info?.historyAvailable===true?true:null),row('Logs externos y disponibilidad continua','No consultados')]);
 }
 async function generate({sql,format,actor,env,info,emailStatus,started=Date.now()}){
  if(!Object.hasOwn(FORMATS,format))throw TypeError('Unsupported format');

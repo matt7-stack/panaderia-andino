@@ -183,7 +183,7 @@ const getVercelDeploymentHealth = singleFlightTtl(fetchVercelDeploymentHealth, {
 /* Real deployment history is independent of the commercial HTML package registry.
  * Never infer that the latest READY build is the one serving the production domain. */
 async function getVersionDeployments() {
-  const domain='mattsystem.vercel.app';
+  const domain='mattsystem.bbroot.com';
   const token=String(process.env.VERCEL_API_TOKEN||'').trim();
   const projectId=String(process.env.VERCEL_PROJECT_ID||process.env.VERCEL_PROJECT_NAME||'').trim();
   const teamId=String(process.env.VERCEL_TEAM_ID||'').trim();

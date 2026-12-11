@@ -3800,7 +3800,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
               <strong>Entorno de esta sesión</strong><div id="versionRunningDeployment" class="small mt-1 mb-2">Consultando…</div>
               <div class="d-flex flex-wrap gap-2 my-2"><button type="button" id="readinessReleaseCheck" class="btn btn-outline-bakery btn-sm">Comprobación previa a publicar</button><a id="readinessRollbackLink" class="btn btn-outline-bakery btn-sm" target="_blank" rel="noopener noreferrer" hidden>Consultar versión recuperable</a></div><p id="readinessReleaseCheckStatus" class="small text-muted" role="status">Verificación técnica; las pruebas de GitHub y la promoción se realizan por separado.</p><div id="versionDeploymentHistory" class="table-responsive small" aria-live="polite">Consultando historial de publicaciones…</div>
               <small class="text-muted d-block mb-2">Hasta 20 despliegues. Un despliegue listo no implica que esté activo ni que un cliente haya instalado un paquete.</small>
-              <div class="d-flex flex-wrap gap-3"><a href="https://mattsystem.vercel.app" target="_blank" rel="noopener noreferrer">Abrir producción</a><a href="https://vercel.com/mattaye2831-7602/mattsystem" target="_blank" rel="noopener noreferrer">Administrar despliegues en Vercel</a></div>
+              <div class="d-flex flex-wrap gap-3"><a href="https://mattsystem.bbroot.com" target="_blank" rel="noopener noreferrer">Abrir producción</a><a href="https://vercel.com/mattaye2831-7602/mattsystem" target="_blank" rel="noopener noreferrer">Administrar despliegues en Vercel</a></div>
             </div></details>
           </article>
         </section>
@@ -6227,7 +6227,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const auth=window.PanaderiaAuth||{};
     const businessId=auth.selectedBusinessId||auth.user?.businessId||auth.user?.business_id;
     if(!businessId){notify('No se pudo identificar el negocio. Ingresá con una cuenta vinculada a un negocio.');return;}
-    const link=window.location.origin+'/catalogo.html?businessId='+encodeURIComponent(businessId);
+    const link=(['https://mattsystem.vercel.app','https://mattsystem-gestion.com','https://mattsystem.bbroot.com'].includes(window.location.origin)?'https://mattsystem.bbroot.com':window.location.origin)+'/catalogo.html?businessId='+encodeURIComponent(businessId);
     try{await navigator.clipboard.writeText(link);notify('Enlace del catálogo copiado. Compartilo con tus clientes.');}
     catch(error){window.prompt('Copiá el enlace del catálogo:',link);}
   });
@@ -10773,7 +10773,7 @@ syncPage();
 <script src="/quick-guide.js" defer></script>
 <script src="/matt-ai.js?v=67" defer></script>
 <script src="/matt-ai-admin.js?v=69" defer></script>
-<script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",location.origin).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
+<script>document.getElementById("copyCommercialPortal")?.addEventListener("click",async()=>{const url=new URL("/comercial.html",(['https://mattsystem.vercel.app','https://mattsystem-gestion.com','https://mattsystem.bbroot.com'].includes(location.origin)?'https://mattsystem.bbroot.com':location.origin)).href;const status=document.getElementById("commercialPortalStatus");try{await navigator.clipboard.writeText(url);status.textContent="Enlace copiado.";}catch(_){status.textContent=url;}});</script>
 
 <style id="ms-ui-premium-v1">
 /* MATTSYSTEM UI Premium. Shared visual tokens; no changes to navigation, authorization or business logic. */

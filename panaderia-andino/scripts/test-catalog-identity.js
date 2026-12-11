@@ -25,3 +25,20 @@ test('catalog image updates allow safe bounded raster files and discard untruste
 test('professional catalog cover metadata uses same-origin public asset',()=>{const out=identity.renderPage('<title>Catálogo del negocio</title>',{business:{slug:'tienda',name:'Tienda',hasCover:true,hasLogo:true}},'https://example.com');assert.ok(out.includes('https://example.com/api/catalog/asset?slug=tienda&amp;key=cover'));});
 
 test('production catalog metadata uses the public domain; previews stay isolated',()=>{assert.equal(identity.origin({VERCEL_ENV:'production',VERCEL_PROJECT_PRODUCTION_URL:'mattsystem.vercel.app'}),'https://mattsystem.bbroot.com');assert.equal(identity.origin({VERCEL_ENV:'preview',VERCEL_URL:'preview-example.vercel.app'}),'https://preview-example.vercel.app');const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');const line=src.split('\n').find(s=>s.includes('function catalogLink(path)'));assert.ok(line);for(const [origin,expected] of [['https://mattsystem.vercel.app','https://mattsystem.bbroot.com'],['https://mattsystem.bbroot.com','https://mattsystem.bbroot.com'],['https://preview-example.vercel.app','https://preview-example.vercel.app']]){const ctx=vm.createContext({location:{origin}});const link=new vm.Script(line+'\n catalogLink').runInContext(ctx);assert.equal(link('/catalogo/tienda'),expected+'/catalogo/tienda');assert.equal(link('//evil.test'), '');}});
+
+test('public portal links use the new official domain without redirecting previews or sessions',async()=>{
+ const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+ const inline=[...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(m=>m[1]).find(s=>s.startsWith('document.getElementById("copyCommercialPortal")'));
+ assert.ok(inline);
+ for(const [origin,expected] of [['https://mattsystem.vercel.app','https://mattsystem.bbroot.com'],['https://mattsystem.bbroot.com','https://mattsystem.bbroot.com'],['https://mattsystem-gestion.com','https://mattsystem.bbroot.com'],['https://preview-example.vercel.app','https://preview-example.vercel.app']]){
+  let callback,copied;const status={};const ctx=vm.createContext({URL,location:{origin},document:{getElementById:id=>id==='copyCommercialPortal'?{addEventListener:(event,fn)=>{callback=fn;}}:status},navigator:{clipboard:{writeText:async text=>{copied=text;}}}});
+  new vm.Script(inline).runInContext(ctx);await callback();assert.equal(copied,expected+'/comercial.html');assert.equal(status.textContent,'Enlace copiado.');
+ }
+ assert.ok(html.includes('href="https://mattsystem.bbroot.com"'));
+ assert.ok(html.includes('destination.origin!==window.location.origin'));
+ const api=fs.readFileSync(path.join(root,'api/[...path].js'),'utf8');
+ assert.ok(api.includes("const domain='mattsystem.bbroot.com';"));
+ assert.ok(api.includes("fetchSite === 'cross-site' || fetchSite === 'same-site'"));
+ const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
+ assert.equal(manifest.start_url,'/app.bundle.html');assert.equal(manifest.scope,'/');
+});
