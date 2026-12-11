@@ -42,3 +42,22 @@ test('public portal links use the new official domain without redirecting previe
  const manifest=JSON.parse(fs.readFileSync(path.join(root,'manifest.webmanifest'),'utf8'));
  assert.equal(manifest.start_url,'/app.bundle.html');assert.equal(manifest.scope,'/');
 });
+
+test('availability photos preserve tenant scope, shared quota, and separate image storage',()=>{
+ const root=path.join(__dirname,'..'),sql=fs.readFileSync(path.join(root,'migrations/116_availability_product_photos.sql'),'utf8'),api=fs.readFileSync(path.join(root,'api/[...path].js'),'utf8'),app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),catalog=fs.readFileSync(path.join(root,'catalogo.html'),'utf8');
+ assert.match(sql,/app_catalog_owner\(bid\) IS NOT TRUE/);
+ assert.match(sql,/l\.modules \? 'products'/);
+ assert.match(sql,/app_catalog_image_limit\(bid,sys\)/);
+ assert.match(sql,/app_catalog_image_valid\(image_value,k\)/);
+ assert.match(sql,/app_catalog_legacy_allowed\(bid\) IS NOT TRUE/);
+ assert.match(sql,/ON CONFLICT\(business_id,asset_key\) DO UPDATE SET image=EXCLUDED.image,updated_at=now\(\)/);
+ assert.match(sql,/app_availability_product_exists\(bid,k\)/);
+ assert.match(api,/if\(path==='\/api\/business\/availability-photo'\)/);
+ assert.match(api,/hasImage:photoKeys\.has/);
+ assert.match(catalog,/'businessId='\+encodeURIComponent\(business\.id\)/);
+ assert.match(app,/id="msAvailabilityPhoto" accept="image\/jpeg,image\/png,image\/webp"/);
+ assert.match(app,/await flushCloudWrite\(\)/);
+ assert.match(app,/msAvailabilityPhotoCurrent\(ctx,revision\)/);
+ assert.match(app,/MattsystemCompressCatalogImage\(file,record\.id\)/);
+ assert.doesNotMatch(app,/record\.image\s*=|record\.photo\s*=/);
+});

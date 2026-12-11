@@ -110,8 +110,10 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
    const fragment=document.createDocumentFragment();
    for(const p of visible){
      const card=node('article',undefined,'item'+(p.available?'':' unavailable'));
-     if(p.hasImage&&validId(p.id)&&typeof business?.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(business.slug)){
-       const photo=node('img',undefined,'product-photo');photo.alt=p.name;photo.loading='lazy';photo.decoding='async';photo.width=480;photo.height=360;photo.addEventListener('error',()=>photo.remove(),{once:true});photo.src='/api/catalog/asset?slug='+encodeURIComponent(business.slug)+'&key='+encodeURIComponent(p.id);card.append(photo);
+     if(p.hasImage&&validId(p.id)){
+       const named=typeof business?.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(business.slug);
+       const legacy=!named&&validId(business?.id);
+       if(named||legacy){const photo=node('img',undefined,'product-photo');photo.alt=p.name;photo.loading='lazy';photo.decoding='async';photo.width=480;photo.height=360;photo.addEventListener('error',()=>photo.remove(),{once:true});photo.src='/api/catalog/asset?'+(named?'slug='+encodeURIComponent(business.slug):'businessId='+encodeURIComponent(business.id))+'&key='+encodeURIComponent(p.id);card.append(photo);}
      }
      if(p.featured||p.promotion){const badges=node('div',undefined,'product-badges');if(p.featured)badges.append(node('span','Destacado','product-tag'));if(p.promotion)badges.append(node('span',p.promotion,'product-tag'));card.append(badges);}
      if(p.category)card.append(node('span',p.category,'category'));

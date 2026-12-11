@@ -4751,14 +4751,39 @@ module.exports = async function handler(req, res) {
     if(path==='/api/catalog/asset'){
       if(!['GET','HEAD'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
       const query=new URL(req.url,'https://localhost').searchParams;
-      const slug=String(req.query?.slug||query.get('slug')||''),key=String(req.query?.key||query.get('key')||'');
-      if(!catalogIdentity.validSlug(slug)||!catalogMedia.validKey(key))return send(res,404,{error:'Imagen no disponible.'});
-      const rows=await db()`SELECT public.app_catalog_public_asset(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${key}) AS image`;
-      const image=catalogIdentity.decodeLogo(rows[0]?.image);
+      const slug=String(req.query?.slug||query.get('slug')||''),key=String(req.query?.key||query.get('key')||''),legacyId=String(query.get('businessId')||'').toLowerCase();
+      if(!catalogMedia.validKey(key)||(!slug&&(!catalogOrders.UUID.test(legacyId)||key==='cover'))||(slug&&!catalogIdentity.validSlug(slug)))return send(res,404,{error:'Imagen no disponible.'});
+      let rawImage;
+      if(slug){const rows=await db()`SELECT public.app_catalog_public_asset(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${key}) AS image`;rawImage=rows[0]?.image;}
+      else{
+        setRequestContext({publicCatalogBusinessId:legacyId});
+        try{const rows=await db()`SELECT public.app_availability_media_public(${legacyId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${key}) AS result`;rawImage=rows[0]?.result?.image;}
+        catch(error){if(error.code!=='42883')throw error;}
+      }
+      const image=catalogIdentity.decodeLogo(rawImage);
       if(!image)return send(res,404,{error:'Imagen no disponible.'});
       res.statusCode=200;res.setHeader('Content-Type',image.type);res.setHeader('Content-Length',String(image.bytes.length));
       res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Content-Security-Policy',"default-src 'none'; sandbox");
       return res.end(requestMethod==='HEAD'?undefined:image.bytes);
+    }
+    if(path==='/api/business/availability-photo'){
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede editar las fotografías.'});
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem'),input=requestMethod==='POST'?body(req):null;
+      const key=requestMethod==='POST'?input?.key:new URL(req.url,'https://localhost').searchParams.get('key');
+      if(typeof key!=='string'||key==='cover'||!catalogMedia.validKey(key))return send(res,400,{error:'Producto inválido.'});
+      let changes=null;
+      if(requestMethod==='POST'){
+        if(!['replace','remove'].includes(input?.imageAction))return send(res,400,{error:'Acción de imagen inválida.'});
+        try{changes=catalogMedia.normalizeMedia({key,imageAction:input.imageAction,image:input.image,description:'',promotion:'',featured:false});}catch(err){return send(res,400,{error:err.message,code:err.code});}
+      }
+      let rows;
+      try{rows=await db()`SELECT public.app_availability_media_owner(${user.business_id}::uuid,${system},${key},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;}
+      catch(error){if(error.code==='42883')return send(res,503,{error:'La función de fotografías todavía no está habilitada.',code:'AVAILABILITY_MEDIA_MIGRATION'});throw error;}
+      const result=rows[0]?.result;if(!result)return send(res,503,{error:'No se pudo consultar la fotografía.'});
+      if(result.error){const messages={capacity:'Alcanzaste el límite de fotografías de tu licencia.',unavailable:'La carga de fotos requiere Productos en una licencia activa.',not_found:'Guardá y sincronizá el producto antes de agregar la foto.',forbidden:'Acceso no autorizado.',invalid:'Fotografía inválida.'};return send(res,({capacity:409,unavailable:409,not_found:404,forbidden:403,invalid:400}[result.error]||503),{error:messages[result.error]||'No se pudo guardar la fotografía.',code:'CATALOG_'+String(result.error).toUpperCase()});}
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
     if(path==='/api/business/catalog-media'){
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
@@ -4856,10 +4881,14 @@ module.exports = async function handler(req, res) {
       const configured=configRows[0]?.configured_modules,licensed=configRows[0]?.licensed_modules;
       if(Array.isArray(configured)&&(!configured.includes('products')||(Array.isArray(licensed)&&!licensed.includes('products'))))return send(res,403,{error:'El catálogo público no está incluido en la configuración de este negocio.'});
       const data=rows[0].data&&typeof rows[0].data==='object'?rows[0].data:{};
+      let photoKeys=new Set();
+      try{const mediaRows=await sql`SELECT public.app_availability_media_public(${businessId.toLowerCase()}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},NULL) AS result`;photoKeys=new Set(Array.isArray(mediaRows[0]?.result?.keys)?mediaRows[0].result.keys:[]);}
+      catch(error){if(error.code!=='42883')throw error;}
       const products=(Array.isArray(data.products)?data.products:[]).filter(p=>p&&p.active!==false).map(p=>({
         id:String(p.id||''),name:String(p.name||'').slice(0,100),category:String(p.category||'').slice(0,60),
         description:String(p.description||'').slice(0,300),price:Math.max(0,Number(p.price)||0),
-        available:typeof p.available==='boolean'?p.available:Number(p.stock||0)>0
+        available:typeof p.available==='boolean'?p.available:Number(p.stock||0)>0,
+        hasImage:photoKeys.has(String(p.id||''))
       })).filter(p=>p.name);
       return send(res,200,{business:{id:rows[0].id,name:rows[0].name,address:rows[0].address||'',phone:rows[0].phone||''},products,acceptingOrders:false,updatedAt:rows[0].updated_at||null},{'Cache-Control':'no-store, max-age=0'});
     }

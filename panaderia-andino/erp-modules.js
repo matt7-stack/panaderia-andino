@@ -426,6 +426,7 @@
       throw Error('No se pudo reducir la imagen al tamaño permitido. Elegí otra fotografía.');
     }finally{URL.revokeObjectURL(url);}
   }
+  window.MattsystemCompressCatalogImage=compressCatalogImage;
   function refreshCatalogMediaEditor(select){
     const form=select.closest('[data-erp-form="catalog-media"]');if(!form||!catalogOwner())return;
     const row=(Array.isArray(cache.catalogSettings?.media)?cache.catalogSettings.media:[]).find(x=>x.key===select.value)||{};
