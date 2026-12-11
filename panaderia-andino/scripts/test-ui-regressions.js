@@ -350,7 +350,7 @@ test('el wrapper publicado conserva los conflictos y protege los cambios locales
   const localData = { movements: [{ id: 'local-pending', amount: 15000 }] };
   const serverUpdatedAt = '2026-12-03T18:00:00.000Z';
   const context = vm.createContext({
-    selectedBusinessId: '', healthRequestSample: 0,
+    selectedBusinessId: '', healthRequestSample: 0, loginAttemptVersion: 0,
     cloudConflict: false, state: localData, STORAGE_KEY: 'regression-data',
     performance: { now: () => 0 }, AbortController, setTimeout, clearTimeout,
     console, reportHealthEvent() {}, notify: message => notices.push(message),
