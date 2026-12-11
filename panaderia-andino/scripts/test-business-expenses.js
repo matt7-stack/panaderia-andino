@@ -126,7 +126,7 @@ test('cash without branch addon returns only the authorized operational branch c
 });
 
 test('ERP initializes the principal branch from cash when the branch addon is not licensed',async()=>{
-  const source=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),select={value:'',innerHTML:'',hidden:false,replaceChildren(){this.innerHTML='';}},requests=[],loaded=[];
+  const source=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),select={value:'',innerHTML:'',hidden:false,replaceChildren(){this.innerHTML='';},closest:selector=>selector==='#licensedModuleContent'?{}:null},requests=[],loaded=[];
   const user={id:USER,businessId:BUSINESS,role:'admin'};
   const context=vm.createContext({branchChoices:[],activeBranchId:'stale-branch',receivablesEnabled:false,cache:{},currentModule:'cash',
     ensureUi:()=>true,api:async module=>{requests.push(module);throw Object.assign(new Error('Module not licensed'),{status:403});},canModule:module=>module==='cash',manager:()=>true,$:()=>select,esc:String,
