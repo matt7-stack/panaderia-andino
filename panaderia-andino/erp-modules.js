@@ -302,6 +302,88 @@
     const cards=[1,2].map(n=>'<div class="border rounded p-2"><strong>Producto '+n+'</strong>'+(form.elements.profile_showPrices.checked?'<p class="mb-1">Gs. 25.000</p>':'')+(form.elements.profile_showStock.checked?'<small>Disponible</small>':'')+(mode==='orders'?'<div class="small fw-bold">Agregar al carrito</div>':mode==='whatsapp'?'<div class="small fw-bold">Consultar</div>':'')+'</div>').join('');
     preview.innerHTML='<div class="rounded p-3 mb-2" style="color:white;background:'+esc(color)+'"><strong>'+esc(val('profile_headline')||'Bienvenidos a nuestro comercio')+'</strong></div><div class="d-flex flex-wrap gap-1 small mb-2">'+nav+'</div><div style="display:grid;gap:8px;grid-template-columns:'+((layout==='list'||preview.dataset.size==='mobile')?'minmax(0,1fr)':'repeat(2,minmax(0,1fr))')+'">'+cards+'</div>';
   }
+  // Private, on-demand gastronomic editor. Drafts never alter public prices or live orders.
+  function menuDraftAccess(){return catalogOwner()&&canModule('delivery');}
+  function renderMenuDraft(c){
+    if(!menuDraftAccess()||!c?.available)return '';
+    const products=Array.isArray(c.products)?c.products:[];
+    const options=products.map(p=>'<option value="'+esc(p.id)+'" data-price="'+esc(p.price??'')+'">'+esc(p.name)+(p.category?' · '+esc(p.category):'')+'</option>').join('');
+    return '<article class="panel settings-card mb-3" data-menu-draft><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><div><small class="text-muted">MODALIDAD DEL CATÁLOGO</small><h3>Menú gastronómico</h3><p class="small text-muted mb-2">Elegí catálogo comercial o prepará un menú con variantes por plato.</p></div><span class="badge bg-secondary">Borrador privado</span></div><button type="button" class="btn btn-outline-bakery btn-sm" data-menu-action="open">Configurar modalidad y platos</button><div data-menu-body hidden><fieldset data-menu-fields class="border-0 p-0 m-0" style="min-width:0"><div class="border rounded p-3 mb-3"><label class="form-label" for="msMenuType">Tipo de catálogo</label><select class="form-select" id="msMenuType"><option value="commercial">Catálogo comercial</option><option value="gastronomic">Menú gastronómico</option></select><button type="button" class="btn btn-bakery btn-sm mt-2" data-menu-action="type">Guardar modalidad</button><p class="small text-muted mt-2 mb-0">Cambiar la modalidad del borrador conserva tus productos y configuraciones guardadas. No activa pedidos gastronómicos todavía.</p></div><div data-menu-gastro hidden><div class="row g-2 align-items-end mb-3"><div class="col-12 col-md-8"><label class="form-label" for="msMenuProduct">Plato o producto del inventario</label><select class="form-select" id="msMenuProduct"><option value="">Seleccionar plato</option>'+options+'</select></div><div class="col-12 col-md-4"><button type="button" class="btn btn-outline-bakery w-100" data-menu-action="load">Cargar plato</button></div></div><section data-menu-product hidden><div class="border rounded p-3 mb-3"><h4 class="h6 mb-1" data-menu-product-name></h4><p class="small text-muted mb-0">Personalización de este plato. El precio base del inventario no se modifica.</p></div><div class="border rounded p-3 mb-3"><div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><h4 class="h6 mb-0">Tamaños y precios</h4><button class="btn btn-sm btn-outline-bakery" type="button" data-menu-action="add-size">+ Tamaño</button></div><p class="small text-muted mt-2">Si no agregás tamaños, se utiliza el precio base del producto.</p><div data-menu-sizes></div></div><div class="border rounded p-3 mb-3"><h4 class="h6">Sabores, ingredientes y adicionales</h4><p class="small text-muted">Definí cuántas opciones puede elegir el cliente y cómo se suman los recargos. También sirve para combos, guarniciones y bebidas.</p><div class="d-flex flex-wrap gap-2 mb-2"><button class="btn btn-sm btn-outline-bakery" type="button" data-menu-action="add-flavors">+ Grupo de sabores</button><button class="btn btn-sm btn-outline-bakery" type="button" data-menu-action="add-group">+ Grupo de opciones</button></div><div data-menu-groups></div></div><label class="form-check-label d-block mb-3"><input type="checkbox" class="form-check-input me-2" data-menu-notes> Permitir indicaciones especiales</label><button type="button" class="btn btn-bakery w-100" data-menu-action="save">Guardar borrador del plato</button></section></div></fieldset></div><p class="small text-muted mt-2 mb-0" data-menu-status role="status">La configuración no se publica todavía.</p></article>';
+  }
+  const menuNewId=()=>Array.from(crypto.getRandomValues(new Uint32Array(3)),n=>n.toString(16).padStart(8,'0')).join('');
+  function menuInput(key,label,value,max,type='text',min=0){
+    return '<label class="form-label w-100 mb-0 small">'+esc(label)+'<input class="form-control form-control-sm" data-menu-value="'+key+'" type="'+type+'" '+(type==='number'?'min="'+min+'" max="'+max+'" step="1" inputmode="numeric"':'maxlength="'+max+'"')+' value="'+esc(value??'')+'"></label>';
+  }
+  function menuSelect(key,label,value,choices){
+    return '<label class="form-label w-100 mb-0 small">'+esc(label)+'<select class="form-select form-select-sm" data-menu-value="'+key+'">'+choices.map(([v,n])=>'<option value="'+v+'" '+(v===value?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>';
+  }
+  function menuAvailable(value){return '<label class="form-check-label small"><input type="checkbox" class="form-check-input me-1" data-menu-value="available" '+(value===true?'checked':'')+'> Disponible</label>';}
+  function renderMenuSpec(panel,spec){
+    const col=(body,classes='col-12 col-md-6')=>'<div class="'+classes+'">'+body+'</div>';
+    const remove=(action,label)=>'<button type="button" class="btn btn-sm btn-outline-danger" data-menu-action="'+action+'">'+esc(label)+'</button>';
+    const sizes=spec.sizes||[],groups=spec.groups||[];
+    $('[data-menu-sizes]',panel).innerHTML=sizes.map(s=>'<div data-menu-size="'+esc(s.id)+'" class="border rounded p-2 mb-2"><div class="row g-2">'+col(menuInput('label','Nombre del tamaño',s.label,60))+col(menuInput('price','Precio base (Gs.)',s.price,1000000000,'number',1))+col(menuInput('maxFlavors','Máximo de sabores',s.maxFlavors,4,'number',1))+col('<div class="d-flex flex-wrap gap-2 align-items-center justify-content-between pt-1">'+menuAvailable(s.available)+remove('remove-size','Quitar tamaño')+'</div>')+'</div></div>').join('')||'<p class="small text-muted mb-0">Sin tamaños adicionales.</p>';
+    $('[data-menu-groups]',panel).innerHTML=groups.map(g=>{
+      const options=(g.options||[]).map(o=>'<div data-menu-option="'+esc(o.id)+'" class="border rounded p-2 mt-2"><div class="row g-2">'+col(menuInput('label','Nombre de la opción',o.label,80))+col(menuInput('extra','Recargo general (Gs.)',o.extra,1000000000,'number'))+'</div><div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-2">'+menuAvailable(o.available)+remove('remove-option','Quitar opción')+'</div>'+(sizes.length?'<details class="mt-2"><summary class="small">Recargos por tamaño (opcional)</summary><div class="row g-2 mt-1">'+sizes.map((s,i)=>col('<label class="form-label w-100 small mb-0">'+esc(s.label||'Tamaño '+(i+1))+'<input type="number" min="0" max="1000000000" step="1" inputmode="numeric" data-menu-size-ref="'+esc(s.id)+'" class="form-control form-control-sm" placeholder="Recargo general" value="'+esc(o.bySize?.[s.id]??'')+'"></label>')).join('')+'</div></details>':'')+'</div>').join('');
+      return '<div data-menu-group="'+esc(g.id)+'" class="border rounded p-3 mb-3"><div class="row g-2">'+col(menuInput('label','Nombre del grupo',g.label,80))+col(menuSelect('kind','Tipo de selección',g.kind,[['flavors','Sabores combinables'],['options','Opciones y adicionales']]))+col(menuInput('min','Mínimo de opciones',g.min,20,'number'))+col(menuInput('max','Máximo de opciones',g.max,20,'number',1))+col(menuSelect('pricing','Cómo calcular los recargos',g.pricing,[['sum','Sumar recargos'],['max','Cobrar solo el mayor recargo']]),'col-12')+'</div><div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mt-3"><strong class="small">Opciones del grupo</strong>'+remove('remove-group','Quitar grupo')+'</div><div data-menu-options>'+options+'</div><button type="button" class="btn btn-sm btn-outline-bakery mt-2" data-menu-action="add-option">+ Opción</button></div>';
+    }).join('')||'<p class="small text-muted mb-0">Sin grupos de personalización.</p>';
+    $('[data-menu-notes]',panel).checked=spec.allowNotes===true;
+  }
+  function readMenuSpec(panel,strict=false){
+    const val=(row,key)=>$('[data-menu-value="'+key+'"]',row)?.value??'';
+    const checked=(row,key)=>$('[data-menu-value="'+key+'"]',row)?.checked===true;
+    const num=(v,label)=>{if(!strict)return v;if(!/^[0-9]+$/.test(v)||!Number.isSafeInteger(Number(v)))throw Error('Ingresá un número entero válido en '+label+'.');return Number(v);};
+    const sizes=[...panel.querySelectorAll('[data-menu-size]')].map(row=>({id:row.dataset.menuSize,label:val(row,'label').trim(),price:num(val(row,'price'),'precio del tamaño'),maxFlavors:num(val(row,'maxFlavors'),'máximo de sabores'),available:checked(row,'available')}));
+    const groups=[...panel.querySelectorAll('[data-menu-group]')].map(row=>({id:row.dataset.menuGroup,label:val(row,'label').trim(),kind:val(row,'kind'),min:num(val(row,'min'),'mínimo'),max:num(val(row,'max'),'máximo'),pricing:val(row,'pricing'),options:[...row.querySelectorAll('[data-menu-option]')].map(o=>({id:o.dataset.menuOption,label:val(o,'label').trim(),extra:num(val(o,'extra'),'recargo general'),available:checked(o,'available'),bySize:Object.fromEntries([...o.querySelectorAll('[data-menu-size-ref]')].filter(i=>i.value!=='').map(i=>[i.dataset.menuSizeRef,num(i.value,'recargo por tamaño')]))}))}));
+    return {sizes,groups,allowNotes:$('[data-menu-notes]',panel).checked};
+  }
+  function editMenuStructure(panel,button,action){
+    const spec=readMenuSpec(panel),sizeId=button.closest('[data-menu-size]')?.dataset.menuSize,groupId=button.closest('[data-menu-group]')?.dataset.menuGroup,optionId=button.closest('[data-menu-option]')?.dataset.menuOption;
+    const group=spec.groups.find(g=>g.id===groupId),newOption=()=>({id:menuNewId(),label:'',extra:'0',bySize:{},available:true});
+    if(action==='add-size'){if(spec.sizes.length>=8)throw Error('Podés guardar hasta 8 tamaños por plato.');spec.sizes.push({id:menuNewId(),label:'',price:panel.dataset.basePrice||'',maxFlavors:'1',available:true});}
+    else if(action==='remove-size'){spec.sizes=spec.sizes.filter(s=>s.id!==sizeId);for(const g of spec.groups)for(const o of g.options)delete o.bySize[sizeId];}
+    else if(action==='add-flavors'||action==='add-group'){if(spec.groups.length>=6)throw Error('Podés guardar hasta 6 grupos.');const flavors=action==='add-flavors';if(flavors&&spec.groups.some(g=>g.kind==='flavors'))throw Error('Ya existe un grupo de sabores.');spec.groups.push({id:menuNewId(),label:flavors?'Sabores':'',kind:flavors?'flavors':'options',min:flavors?'1':'0',max:'1',pricing:flavors?'max':'sum',options:[newOption()]});}
+    else if(action==='remove-group')spec.groups=spec.groups.filter(g=>g.id!==groupId);
+    else if(action==='add-option'&&group){if(group.options.length>=20)throw Error('Podés guardar hasta 20 opciones por grupo.');group.options.push(newOption());}
+    else if(action==='remove-option'&&group){group.options=group.options.filter(o=>o.id!==optionId);}
+    else return;
+    renderMenuSpec(panel,spec);panel.dataset.dirty='true';$('[data-menu-status]',panel).textContent='Cambios sin guardar.';
+  }
+  async function handleMenuDraftClick(event){
+    const button=event.target.closest('[data-menu-action]'),panel=button?.closest('[data-menu-draft]');
+    if(!panel||!menuDraftAccess()||panel.dataset.busy==='true')return;
+    const action=button.dataset.menuAction,status=$('[data-menu-status]',panel),scope=erpScope();
+    const valid=()=>panel.isConnected&&scope===erpScope()&&menuDraftAccess();
+    const mode=$('#msMenuType',panel),product=$('#msMenuProduct',panel),editor=$('[data-menu-product]',panel),fields=$('[data-menu-fields]',panel);
+    if(!['open','type','load','save'].includes(action)){
+      if(!editor.hidden)try{editMenuStructure(panel,button,action);}catch(error){status.textContent=error.message;}
+      return;
+    }
+    if(action==='load'&&!product.value){status.textContent='Seleccioná un plato.';return;}
+    if(action==='save'&&(editor.hidden||!panel.dataset.loadedKey||mode.value!=='gastronomic'))return;
+    if((action==='load'||action==='type'&&mode.value==='commercial')&&panel.dataset.dirty==='true'&&!window.confirm('Hay cambios sin guardar. ¿Descartarlos?'))return;
+    panel.dataset.busy='true';fields.disabled=true;button.disabled=true;status.textContent='Consultando menú…';
+    try{
+      const endpoint='/api/business/catalog-menu-draft';
+      let result;
+      if(action==='open')result=await window.PanaderiaAuth.api(endpoint,{method:'GET'});
+      if(action==='type')result=await window.PanaderiaAuth.api(endpoint,{method:'POST',body:JSON.stringify({action:'type',type:mode.value})});
+      if(action==='load'){if(mode.value!=='gastronomic')throw Error('Guardá primero la modalidad gastronómica.');const key=product.value;result=await window.PanaderiaAuth.api(endpoint+'?key='+encodeURIComponent(key),{method:'GET'});if(result?.key!==key)throw Error('No se pudo identificar el plato.');}
+      if(action==='save'){const key=panel.dataset.loadedKey,spec=readMenuSpec(panel,true);result=await window.PanaderiaAuth.api(endpoint,{method:'POST',body:JSON.stringify({action:'product',key,spec})});if(result?.key!==key)throw Error('No se pudo verificar el plato guardado.');}
+      if(!valid())return;
+      if(!result||!['commercial','gastronomic'].includes(result.type)||result.draftOnly!==true)throw Error('No se pudo verificar el borrador.');
+      mode.value=result.type;$('[data-menu-gastro]',panel).hidden=result.type!=='gastronomic';
+      if(action==='open'){$('[data-menu-body]',panel).hidden=false;button.hidden=true;status.textContent='Modalidad actual cargada.';}
+      if(action==='type'){if(result.type==='commercial'){editor.hidden=true;delete panel.dataset.loadedKey;delete panel.dataset.dirty;}status.textContent='Modalidad guardada como borrador privado.';}
+      if(action==='load'){if(result.type!=='gastronomic')throw Error('Elegí la modalidad gastronómica.');panel.dataset.loadedKey=result.key;panel.dataset.basePrice=product.selectedOptions[0]?.dataset.price||'';$('[data-menu-product-name]',panel).textContent=product.selectedOptions[0]?.textContent||'Plato';renderMenuSpec(panel,result.spec||{sizes:[],groups:[],allowNotes:true});editor.hidden=false;delete panel.dataset.dirty;status.textContent=result.spec?'Borrador guardado cargado.':'Nuevo borrador del plato.';}
+      if(action==='save'){renderMenuSpec(panel,result.spec);delete panel.dataset.dirty;status.textContent='Borrador del plato guardado. No publicado.';}
+    }catch(error){if(valid())status.textContent=error.message||'No se pudo guardar la configuración.';}
+    finally{fields.disabled=false;button.disabled=false;delete panel.dataset.busy;}
+  }
+  function markMenuDraftDirty(event){
+    const editor=event.target.closest('[data-menu-product]'),panel=editor?.closest('[data-menu-draft]');
+    if(panel&&menuDraftAccess()&&!editor.hidden){panel.dataset.dirty='true';$('[data-menu-status]',panel).textContent='Cambios sin guardar.';}
+  }
   function renderCatalogSettings(data){
     if(!catalogOwner())return '';
     const c=data.catalogSettings;
@@ -320,7 +402,7 @@
     const locationFields='<div class="row g-2"><div class="col-12 col-md-6">'+field('address','Dirección pública',200,'Calle y número del local')+'</div><div class="col-12 col-md-6">'+field('city','Ciudad y país',100,'Ciudad del Este, Paraguay')+'</div><div class="col-12 col-md-6"><label class="form-label mt-2" for="catalogLat">Latitud (opcional)</label><input class="form-control" type="number" id="catalogLat" name="profile_latitude" min="-90" max="90" step="any" value="'+esc(pf.latitude??'')+'"></div><div class="col-12 col-md-6"><label class="form-label mt-2" for="catalogLon">Longitud (opcional)</label><input class="form-control" type="number" id="catalogLon" name="profile_longitude" min="-180" max="180" step="any" value="'+esc(pf.longitude??'')+'"></div></div><small class="d-block text-muted mt-2">Copiá las coordenadas de tu local desde Google Maps si querés una ubicación exacta. Si las dejás vacías, se usa la dirección pública. No se solicita la ubicación de tu dispositivo.</small>'+field('hours','Horarios de atención',180,'Lun a sáb, 08:00 a 19:00')+field('instagram','Usuario de Instagram (sin @)',30,'nombre_del_negocio')+field('deliveryInfo','Zonas y condiciones de entrega',300,'Entrega en zonas habilitadas, consultar disponibilidad');
     const mapFields=field('mapUrl','Enlace de Google Maps (opcional)',1500,'https://maps.app.goo.gl/...')+'<div class="d-flex flex-wrap gap-2 mt-2"><button type="button" class="btn btn-outline-primary btn-sm" data-catalog-map="search">Buscar en Google Maps</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-map="view">Ver ubicación</button><button type="button" class="btn btn-outline-danger btn-sm" data-catalog-map="clear">Eliminar ubicación</button></div><small class="text-muted d-block mt-2">Buscá tu comercio, copiá su enlace desde Compartir y pegalo aquí. El enlace tiene prioridad sobre las coordenadas y la dirección. No se utiliza una API de pago.</small>';
     const row=(p)=>'<label class="d-flex align-items-start gap-2 border-bottom py-2" data-catalog-product><input type="checkbox" class="form-check-input mt-1" name="productIds" value="'+esc(p.id)+'" '+(selected.has(String(p.id))?'checked':'')+'><span class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'Sin categoría')+' · '+money(p.price)+'</small></span><small class="'+(p.available?'text-success':'text-muted')+'">'+(p.available?'En stock':'No disponible')+'</small></label>';
-    return '<article class="panel settings-card mb-3"><div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3"><div><small class="text-muted">CONFIGURACIÓN COMERCIAL</small><h3 class="mb-1">Mi catálogo online</h3><p class="text-muted mb-0">Tu marca, tus productos, tus pedidos.</p></div><span class="badge '+(c.accepting?'bg-success':'bg-secondary')+'">'+esc(state)+'</span></div>'
+    return renderMenuDraft(c)+'<article class="panel settings-card mb-3"><div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3"><div><small class="text-muted">CONFIGURACIÓN COMERCIAL</small><h3 class="mb-1">Mi catálogo online</h3><p class="text-muted mb-0">Tu marca, tus productos, tus pedidos.</p></div><span class="badge '+(c.accepting?'bg-success':'bg-secondary')+'">'+esc(state)+'</span></div>'
       +'<form data-erp-form="catalog-settings" class="row g-3"><div class="col-12"><div class="border rounded p-3"><h4 class="h6">1. Identidad y enlace personalizado</h4><p class="small text-muted">Se utiliza el nombre, logo y color que ya cargaste en la configuración de tu negocio. Los pedidos llegan a la sucursal principal.</p>'+identityFields+'<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="catalogEnabled" name="enabled" '+(c.enabled&&c.available?'checked':'')+' '+(!c.available?'disabled':'')+'><label class="form-check-label" for="catalogEnabled">Publicar catálogo</label></div>'
       +(!c.available?'<p class="small text-muted mt-2">Se requieren una licencia activa y los módulos de productos, pedidos y entregas, ventas, inventario y caja.</p>':'')
       +(link?'<div class="mt-2"><input class="form-control form-control-sm" aria-label="Enlace público" value="'+esc(link)+'" readonly><div class="d-flex flex-wrap gap-2 mt-2"><a class="btn btn-sm btn-outline-primary" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer">Ver catálogo</a><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-copy>Copiar enlace</button><button type="button" class="btn btn-sm btn-outline-success" data-catalog-share>Compartir por WhatsApp</button></div></div>':'<p class="small text-muted mt-2 mb-0">Tu enlace exclusivo se generará al guardar la primera publicación.</p>')+'</div></div>'
@@ -587,8 +669,9 @@
     if(cost)cost.value=product.cost_price||0;
     const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item'))description.value=product.name||description.value;
   });
-  document.addEventListener('input',event=>{const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
+  document.addEventListener('input',event=>{markMenuDraftDirty(event);const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
   async function clickAction(event){
+    if(event.target.closest('[data-menu-action]')){await handleMenuDraftClick(event);return;}
     if(event.target.closest('[data-erp-refresh-inventory]')){if(currentModule==='inventory'&&canModule('inventory'))await loadModule('inventory');return;}
     if(event.target.closest('[data-erp-open-availability]')){if(canModule('products')&&allowed('products.manage'))window.MattsystemOpenLicensedModule?.('products');return;}
     if(event.target.closest('[data-catalog-reload]')){if(catalogOwner())await loadModule('delivery');return;}

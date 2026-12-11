@@ -193,6 +193,80 @@ const origin='https://catalog.test',slug='qa-tienda';
   assert.deepEqual(photoErrors,[]);await photo.close();
   console.log('PASS availability photo browser: actual form, six license/trial cases, four viewports, real compression, persistence order, retry without duplicate, replacement, removal, denied roles and legacy public product image.');
 
+
+  // Real owner draft controls, mocked authenticated transport with server-side validator.
+  const menuLib=require('../lib/catalog-menu'),menuSrc=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+  const start=menuSrc.indexOf('  function menuDraftAccess(){'),end=menuSrc.indexOf('  function renderCatalogSettings(data){',start);
+  assert(start>=0&&end>start);
+  const editorPage=await browser.newPage({viewport:{width:390,height:844}}),editorErrors=[],menuCalls=[];
+  editorPage.on('pageerror',e=>editorErrors.push(e.message));
+  await editorPage.route(origin+'/editor-qa',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:16px system-ui}input,select,button{max-width:100%}label{display:block}input:not([type=checkbox]),select{display:block;width:100%}.border{border:1px solid #ddd}.p-3{padding:12px}.p-2{padding:8px}[hidden]{display:none!important}</style><main id="editor"></main>'}));
+  let draftType='commercial',draftSpec=null;
+  await editorPage.exposeFunction('qaMenuApi',async (url,options)=>{
+    menuCalls.push({url,options});const body=options.body?JSON.parse(options.body):null;
+    if(body){const data=menuLib.normalizeDraft(body);if(data.action==='type')draftType=data.type;else{assert.equal(data.key,pid);assert.equal(draftType,'gastronomic');draftSpec=data.spec;}}
+    const key=body?.key||new URL(url,origin).searchParams.get('key');
+    return {type:draftType,key,spec:key?draftSpec:null,draftOnly:true};
+  });
+  await editorPage.goto(origin+'/editor-qa');
+  await editorPage.evaluate(({source,pid})=>{
+    const $=(selector,root=document)=>root.querySelector(selector);
+    const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let permitted=true,scope='owner-a';
+    const catalogOwner=()=>permitted,canModule=()=>permitted,erpScope=()=>scope;
+    window.PanaderiaAuth={api:(url,options)=>window.qaMenuApi(url,options)};
+    // Load the exact editor implementation without unrelated application boot code.
+    const setup=new Function('$','esc','catalogOwner','canModule','erpScope','pid',source+'\nconst c={available:true,products:[{id:pid,name:"Pizza QA",category:"Pizzas",price:45000}]}; document.querySelector("#editor").innerHTML=renderMenuDraft(c);document.addEventListener("click",handleMenuDraftClick);document.addEventListener("input",markMenuDraftDirty);window.qaMenuRender=()=>renderMenuDraft(c);');
+    setup($,esc,catalogOwner,canModule,erpScope,pid);window.qaDeny=()=>{permitted=false;scope='employee';};
+  },{source:menuSrc.slice(start,end),pid});
+  await editorPage.locator('[data-menu-action=open]').click();
+  await editorPage.locator('#msMenuType').waitFor({state:'visible'});
+  assert.equal(await editorPage.locator('[data-menu-gastro]').isVisible(),false);
+  await editorPage.locator('#msMenuType').selectOption('gastronomic');
+  await editorPage.locator('[data-menu-action=type]').click();
+  await editorPage.locator('#msMenuProduct').waitFor({state:'visible'});
+  await editorPage.locator('#msMenuProduct').selectOption(pid);
+  await editorPage.locator('[data-menu-action=load]').click();
+  await editorPage.locator('[data-menu-product]').waitFor({state:'visible'});
+  await editorPage.locator('[data-menu-action=add-size]').click();
+  const size=editorPage.locator('[data-menu-size]');
+  await size.locator('[data-menu-value=label]').fill('Familiar');
+  await size.locator('[data-menu-value=price]').fill('80000');
+  await size.locator('[data-menu-value=maxFlavors]').fill('2');
+  await editorPage.locator('[data-menu-action=add-flavors]').click();
+  let group=editorPage.locator('[data-menu-group]').first();
+  await group.locator('[data-menu-option] [data-menu-value=label]').first().fill('Muzzarella');
+  await group.locator('[data-menu-action=add-option]').click();
+  await group.locator('[data-menu-option] [data-menu-value=label]').last().fill('Catupiry');
+  await group.locator('[data-menu-option] [data-menu-value=extra]').last().fill('10000');
+  await group.locator('[data-menu-value=max]').fill('2');
+  await group.locator('[data-menu-option]').last().locator('summary').click();
+  await group.locator('[data-menu-option]').last().locator('[data-menu-size-ref]').fill('12000');
+  await editorPage.locator('[data-menu-action=add-group]').click();
+  group=editorPage.locator('[data-menu-group]').last();
+  await group.locator('[data-menu-value=label]').first().fill('Borde');
+  await group.locator('[data-menu-option] [data-menu-value=label]').fill('Cheddar');
+  await group.locator('[data-menu-option] [data-menu-value=extra]').fill('8000');
+  await editorPage.locator('[data-menu-action=save]').click();
+  await editorPage.waitForFunction(()=>document.querySelector('[data-menu-status]').textContent.includes('Borrador del plato guardado'));
+  assert.equal(draftSpec.sizes[0].price,80000);assert.equal(draftSpec.groups[0].options.length,2);
+  assert.equal(draftSpec.groups[0].options[1].bySize[draftSpec.sizes[0].id],12000);
+  assert.equal(menuLib.quoteMenuSelection(draftSpec,{sizeId:draftSpec.sizes[0].id,choices:{[draftSpec.groups[0].id]:draftSpec.groups[0].options.map(o=>o.id),[draftSpec.groups[1].id]:[draftSpec.groups[1].options[0].id]},notes:'Sin cebolla'},45000).unitPrice,100000);
+  for(const width of [320,390,768,1440]){await editorPage.setViewportSize({width,height:900});assert(await editorPage.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Menu editor overflow '+width);}
+  await editorPage.locator('[data-menu-action=load]').click();
+  await editorPage.waitForFunction(()=>document.querySelector('[data-menu-status]').textContent.includes('Borrador guardado cargado'));
+  assert.equal(await editorPage.locator('[data-menu-size] [data-menu-value=label]').inputValue(),'Familiar');
+  await editorPage.locator('#msMenuType').selectOption('commercial');
+  await editorPage.locator('[data-menu-action=type]').click();
+  await editorPage.waitForFunction(()=>document.querySelector('[data-menu-gastro]').hidden);
+  assert(draftSpec,'Changing type must preserve the saved draft');
+  const beforeDenied=menuCalls.length;
+  await editorPage.evaluate(()=>{window.qaDeny();document.querySelector('[data-menu-action=type]').click();});
+  assert.equal(await editorPage.evaluate(()=>window.qaMenuRender()),'');
+  assert.equal(menuCalls.length,beforeDenied);
+  assert.deepEqual(editorErrors,[]);await editorPage.close();
+  console.log('PASS gastronomic draft editor: actual controls, private mode, sizes, flavors, per-size pricing, reload, preserved drafts and denied roles.');
+
   assert.deepEqual(errors,[]);
   console.log('Catalog browser QA passed: 6 viewports, logo, metadata, delivery fee reconfirmation, retry identity, WhatsApp, cash pickup and hidden inactive checkout.');
  }finally{await browser.close();}
