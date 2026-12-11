@@ -65,6 +65,47 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
       }
     }
   }
+
+    // Render the real licensed navigation and cards against deliberately stale configuration.
+    await page.evaluate(html=>{
+      const source=new DOMParser().parseFromString(html,'text/html');
+      const nav=source.querySelector('.nav-menu');document.body.append(nav);
+      const erpNav=document.createElement('a');erpNav.dataset.pageLink='erp';erpNav.className='nav-link';nav.append(erpNav);
+      window.PanaderiaAuth.user={id:'trial-qa',businessId:'business-qa',role:'admin',license:{valid:true,isTrial:true,plan:'basic',code:'synthetic',modules:['dashboard','movements','products']},businessConfig:{modules:['dashboard','movements','products','employees','inventory','sales','delivery'],licensedModules:['sales','inventory']}};
+      window.dispatchEvent(new Event('panaderia:authenticated'));
+      for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-modulos');
+      const start=html.indexOf('  const BUSINESS_MODULE_META={'),end=html.indexOf('  // BEGIN ADMIN_HOME:',start);
+      if(start<0||end<start)throw Error('Licensed module renderer missing');
+      const helpers='const $=s=>document.querySelector(s),$=s=>Array.from(document.querySelectorAll(s));function setText(s,v){const e=$(s);if(e)e.textContent=v;}function notify(m){window.lastDenied=m;}function pageNavigate(){}';
+      // Execute the actual application functions, with only external navigation and toast mocked.
+      (new Function(helpers+'\\n'+html.slice(start,end)))();
+      window.MattsystemRefreshLicensedModules();
+    },html);
+    const trialCards=()=>page.locator('#licensedModulesGrid [data-module-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.moduleKey).sort());
+    assert.deepEqual(await trialCards(),['movements','products']);
+    for(const key of ['dashboard','movimientos','productos','modulos'])assert.equal(await page.locator('.nav-menu [data-page-link="'+key+'"]').evaluate(el=>el.hidden),false);
+    for(const key of ['notas','empleados','erp'])assert.equal(await page.locator('.nav-menu [data-page-link="'+key+'"]').evaluate(el=>el.hidden),true);
+    await page.evaluate(()=>{
+      window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{userId:'trial-qa',businessId:'business-qa',licenseCode:'synthetic',modules:['receivables']}}));
+      window.MattsystemOpenLicensedModule('inventory');
+    });
+    assert.deepEqual(await trialCards(),['movements','products']);
+    assert.match(await page.evaluate(()=>window.lastDenied),/no está habilitado/);
+    assert.equal(await page.locator('#licensedModulePanel').evaluate(el=>el.hidden),true);
+    const tones=await page.locator('#licensedModulesGrid .module-category').evaluateAll(nodes=>nodes.map(n=>getComputedStyle(n).getPropertyValue('--ops-accent').trim()));
+    assert.equal(new Set(tones).size,2,'Distinct category colors');
+    await page.locator('#opsSearch').fill('imposible-de-encontrar');
+    assert.equal(await page.locator('#licensedModulesGrid .licensed-module-card:not([hidden])').count(),0);
+    for(const group of await page.locator('#licensedModulesGrid .module-category').all())assert.equal(await group.evaluate(n=>getComputedStyle(n).display),'none');
+    await page.locator('#opsSearch').fill('');
+    await page.evaluate(()=>{window.PanaderiaAuth.user={...window.PanaderiaAuth.user,role:'supervisor',permissions:{'products.view':true}};window.dispatchEvent(new Event('panaderia:authenticated'));});
+    assert.deepEqual(await trialCards(),['products']);
+    await page.evaluate(()=>{window.PanaderiaAuth.user={...window.PanaderiaAuth.user,role:'admin',license:{valid:true,isTrial:true,plan:'basic',modules:['dashboard']}};window.dispatchEvent(new Event('panaderia:authenticated'));});
+    assert.deepEqual(await trialCards(),[]);
+    assert.equal(await page.locator('#businessToolsNav').evaluate(el=>el.hidden),true);
+    await page.evaluate(()=>document.querySelector('.nav-menu').remove());
+    console.log('PASS trial navigation: active license only, staff permissions, no stale addon, hidden categories, colored cards');
+
     // The same controls are moved, not duplicated, when a licensed tool opens.
     await page.evaluate(()=>{
       const src=document.querySelector('#page-movimientos'),dst=document.querySelector('#licensedModuleContent');

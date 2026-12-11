@@ -129,7 +129,10 @@ if (!apiSource.includes("lic.modules AS license_modules") ||
 }
 if (!html.includes("trialToggle.checked=false") ||
     !html.includes("trialDaysInput.disabled=true") ||
-    !html.includes("const entitled=license.valid===true&&Array.isArray(license.modules)?license.modules:[]")) {
+    !html.includes("license.valid!==true)return []") ||
+    !html.includes("const entitled=Array.isArray(license.modules)?license.modules:license.isTrial===true?[]:") ||
+    !html.includes("const entitled=key=>clientModuleAvailable(user,key)") ||
+    !apiSource.includes("lic.is_trial AS license_is_trial")) {
   throw new Error('La creación debe iniciar sin prueba automática y mostrar módulos solo con derechos de licencia vigentes.');
 }
 if (!apiSource.includes("path === '/api/business/tools'") ||
