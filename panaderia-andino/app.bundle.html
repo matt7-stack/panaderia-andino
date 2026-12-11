@@ -12313,6 +12313,13 @@ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-c
  html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content .invoice-summary-card{padding:11px!important}
  html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .topbar #breadcrumbCurrent{display:block!important;min-width:0!important;max-width:100%!important;text-overflow:ellipsis!important;overflow:hidden!important;white-space:nowrap!important}
 }
+
+/* Three release actions fit in two compact rows on narrow phones. */
+@media(max-width:767.98px){
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content #page-novedades>.page-heading>div:last-child:has(>button){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:7px!important;align-items:stretch!important;justify-items:stretch!important;width:100%!important}
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content #page-novedades>.page-heading>div:last-child:has(>button)>.btn:not([hidden]):not(.d-none){width:100%!important;min-width:0!important;max-width:100%!important;height:auto!important;min-height:44px!important;align-self:stretch!important;justify-self:stretch!important;padding:8px 6px!important;overflow-wrap:anywhere}
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content #page-novedades>.page-heading>div:last-child:has(>button)>.btn:last-child:nth-child(odd){grid-column:1/-1}
+}
 </style>
 </body>
 </html>
