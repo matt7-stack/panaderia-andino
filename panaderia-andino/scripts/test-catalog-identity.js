@@ -193,3 +193,20 @@ test('menu activation is explicit, authorized and keeps saved drafts separate',(
  assert.match(sql,/live_type=kind/);
  assert.match(sql,/changes->'confirmed' IS DISTINCT FROM 'true'::jsonb/);
 });
+
+test('independent catalog is a licensed products workspace and does not grant delivery intake',()=>{
+ const root=path.join(__dirname,'..');
+ const sql=fs.readFileSync(path.join(root,'migrations/125_catalog_independent_display.sql'),'utf8');
+ const app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+ const ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ assert.match(app,/data-page-link="catalogo" data-catalog-navigation hidden/);
+ assert.match(app,/data-open-catalog data-catalog-navigation hidden/);
+ assert.match(app,/page==='catalogo'\)return user\?\.role==='admin'&&clientModuleAvailable\(user,'products'\)/);
+ assert.match(ui,/function canConfigureCatalog\(\)\{return catalogOwner\(\)&&user\(\)\?\.license\?\.valid===true&&canModule\('products'\)/);
+ assert.match(sql,/app_availability_media_entitled/);
+ assert.match(sql,/app_catalog_owner\(bid\) IS NOT TRUE/);
+ assert.match(sql,/changes#>>'\{profile,salesMode\}' NOT IN \('browse','whatsapp'\)/);
+ assert.match(sql,/'acceptingOrders',orders_entitled AND/);
+ assert.ok(!sql.includes('CREATE OR REPLACE FUNCTION public.app_catalog_submit_order'));
+ assert.match(sql,/p\.business_id=bid AND p\.active/);
+});
