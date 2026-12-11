@@ -82,6 +82,22 @@ const origin='https://catalog.test',slug='qa-tienda';
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#cartPanel').hidden);
   await page.setViewportSize({width:390,height:844});assert.equal(await page.locator('#cartShortcut').isVisible(),false);
+  // Explicit storefront options: no checkout, direct maps, private sections and ordered navigation.
+  business={...business,whatsapp:'595981123456',mapUrl:'https://maps.app.goo.gl/Example1',sections:['products','location','faq','about'],faq:'Consultá el horario.',about:'Nuestra historia',template:'restaurant',layout:'list',salesMode:'whatsapp',showPrices:false,showStock:false};
+  await page.locator('#refreshCatalog').click();
+  await page.waitForFunction(()=>document.body.dataset.catalogLayout==='list'&&document.querySelector('#shopMap').getAttribute('href')==='https://maps.app.goo.gl/Example1');
+  assert.equal(await page.locator('#catalogGrid .price').count(),0);
+  assert.equal(await page.locator('#availability').isVisible(),false);
+  assert.equal(await page.locator('#cartPanel').isVisible(),false);
+  assert.equal(await page.locator('#contactCard').isVisible(),false);
+  assert.equal(await page.locator('#faqCard').isVisible(),true);
+  assert.equal(await page.locator('#aboutCard').isVisible(),true);
+  assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Productos','Ubicación','Preguntas frecuentes','Nosotros']);
+  assert.equal(await page.locator('#catalogGrid a.wa').count(),2);
+  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Custom storefront overflow '+width);}
+  business={...business,mapUrl:'https://maps.app.goo.gl.evil.test/x'};
+  await page.locator('#refreshCatalog').click();
+  await page.waitForFunction(()=>document.querySelector('#shopMap').hidden);
   // Test the legacy public availability catalog without ordering modules.
   const legacy=await browser.newPage({viewport:{width:390,height:844}}),legacyErrors=[],assetRequests=[];
   legacy.on('pageerror',e=>legacyErrors.push(e.message));

@@ -23,10 +23,23 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 #shopCoverFigure{margin:0 0 12px}#shopCover{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:14px;background:#ffffff20}#shopCoverCaption{font-size:12px;padding-top:5px;overflow-wrap:anywhere}.shop-hero:has(#shopCoverFigure:not([hidden])) .hero-detail{flex:0 1 420px;max-width:420px}.promo-banner{background:white;border:1px solid var(--border);border-left:5px solid var(--accent);border-radius:12px;padding:15px 19px;color:var(--accent);font-weight:750;margin:8px 0 20px;overflow-wrap:anywhere}.product-photo{width:100%;aspect-ratio:4/3;height:auto;object-fit:cover;border-radius:10px;background:#f1f2f4}.product-badges{display:flex;flex-wrap:wrap;gap:5px}.product-tag{color:var(--accent);background:#f3f5f6;border-radius:8px;border:1px solid #dce0e4;font-size:11px;padding:3px 7px;font-weight:700;overflow-wrap:anywhere;max-width:100%}
+/* Storefront options: the same real product data, alternate presentation only. */
+body[data-catalog-layout="list"] #catalogGrid{grid-template-columns:minmax(0,1fr)}
+body[data-catalog-layout="list"] .item{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+body[data-catalog-layout="list"] .product-photo{grid-row:span 5;max-width:180px}
+body[data-catalog-layout="list"] .item:not(:has(.product-photo)){grid-template-columns:minmax(0,1fr)}
+body[data-catalog-template="fashion"] .item{border-radius:5px}
+body[data-catalog-template="distribution"] .item{border-radius:8px}
+body[data-catalog-template="restaurant"] .product-photo{aspect-ratio:16/10}
+body[data-catalog-template="bakery"] .product-photo{border-radius:18px}
+body[data-catalog-template="market"] .item{gap:7px}
+body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)}
+.shop-nav a{padding:4px 0}.info-card{scroll-margin-top:20px}
+@media(max-width:520px){body[data-catalog-layout="list"] .item{grid-template-columns:minmax(0,1fr)}body[data-catalog-layout="list"] .product-photo{grid-row:auto;max-width:none}}
 </style>
 </head>
 <body>
-<header class="top"><div class="shop-header"><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><div class="shop-nav"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></div></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" hidden><img id="shopCover" alt="" width="640" height="360"><figcaption id="shopCoverCaption"></figcaption></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div></div></div></header>
+<header class="top" id="inicio"><div class="shop-header"><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" hidden><img id="shopCover" alt="" width="640" height="360"><figcaption id="shopCoverCaption"></figcaption></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div></div></div></header>
 <main>
 <div id="shopPromotion" class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
 <div class="toolbar"><span id="catalogStatus" role="status">Consultando disponibilidad…</span><button type="button" id="refreshCatalog">Actualizar</button><button class="cart-shortcut" id="cartShortcut" type="button" hidden>Ver carrito (0)</button></div>
@@ -46,7 +59,7 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
 </form>
 <section id="summary" class="summary" hidden><div class="receipt" id="receipt" role="status"></div><a id="whatsappOrder" class="wa" target="_blank" rel="noopener noreferrer" hidden>Coordinar por WhatsApp</a><p class="muted">El pedido ya está registrado, pendiente de confirmación. Abrir WhatsApp no confirma un pago ni envía el mensaje automáticamente.</p></section>
 </aside></div>
-<section id="comercio" class="shop-info" aria-label="Información del comercio" hidden><div class="section-heading"><div><small>ESTAMOS PARA AYUDARTE</small><h2>Conocé nuestro comercio</h2></div></div><div class="info-grid"><article class="info-card" id="contactCard" hidden><h3>Contactanos</h3><p class="muted">Elegí el área que necesitás.</p><div id="shopContacts" class="contact-list"></div></article><article class="info-card" id="locationCard" hidden><h3>Visitanos</h3><p id="shopAddress"></p><a id="shopMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Cómo llegar · Google Maps ↗</a><p id="shopHours" class="muted"></p></article><article class="info-card" id="deliveryCard" hidden><h3>Entregas y retiros</h3><p id="shopDeliveryInfo"></p></article><article class="info-card" id="socialCard" hidden><h3>Seguinos</h3><a id="shopInstagram" class="info-link" target="_blank" rel="noopener noreferrer">Instagram ↗</a></article></div></section></main>
+<section id="comercio" class="shop-info" aria-label="Información del comercio" hidden><div class="section-heading"><div><small>ESTAMOS PARA AYUDARTE</small><h2>Conocé nuestro comercio</h2></div></div><div class="info-grid"><article class="info-card" id="contactCard" hidden><h3>Contactanos</h3><p class="muted">Elegí el área que necesitás.</p><div id="shopContacts" class="contact-list"></div></article><article class="info-card" id="locationCard" hidden><h3>Visitanos</h3><p id="shopAddress"></p><a id="shopMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Cómo llegar · Google Maps ↗</a><p id="shopHours" class="muted"></p></article><article class="info-card" id="hoursCard" hidden><h3>Horarios de atención</h3><p id="hoursText"></p></article><article class="info-card" id="aboutCard" hidden><h3>Sobre nosotros</h3><p id="aboutText"></p></article><article class="info-card" id="branchesCard" hidden><h3>Sucursales</h3><p id="branchesText"></p></article><article class="info-card" id="paymentCard" hidden><h3>Métodos de pago</h3><p id="paymentText"></p></article><article class="info-card" id="offersCard" hidden><h3>Ofertas y promociones</h3><div id="offersText"></div><a href="#productos" class="info-link">Ver productos</a></article><article class="info-card" id="faqCard" hidden><h3>Preguntas frecuentes</h3><p id="faqText"></p></article><article class="info-card" id="deliveryCard" hidden><h3>Entregas y retiros</h3><p id="shopDeliveryInfo"></p></article><article class="info-card" id="socialCard" hidden><h3>Seguinos</h3><a id="shopInstagram" class="info-link" target="_blank" rel="noopener noreferrer">Instagram ↗</a></article></div></section></main>
 <footer class="foot">Disponibilidad sujeta a cambios. Tecnología MATTSYSTEM.</footer>
 <script>
 (() => {
@@ -55,6 +68,11 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
  let businessId=(params.get('businessId')||'').toLowerCase(),orderMode=false,pendingSubmission=null,submitting=false,preparing=false;
  const validWhatsapp=v=>typeof v==='string'&&/^[1-9][0-9]{7,14}$/.test(v);
  const $=id=>document.getElementById(id);
+ const sectionKeys=["home","products","offers","about","hours","location","branches","contact","payment","delivery","social","faq"];
+ const customSections=b=>Array.isArray(b?.sections)?b.sections.filter((k,i,a)=>sectionKeys.includes(k)&&a.indexOf(k)===i):null;
+ const showSection=(b,key)=>!customSections(b)||customSections(b).includes(key);
+ const safeMap=v=>typeof v==='string'&&v.length<=1500&&/^https:\/\/(?:(?:www\.)?google\.com(?:\.py)?\/maps(?:[\/?#]|$)|maps\.google\.com(?:\.py)?(?:\/maps(?:[\/?#]|$)|\/?[?#]|\/?$)|maps\.app\.goo\.gl\/[A-Za-z0-9_-]+(?:[?#]|$)|goo\.gl\/maps\/[A-Za-z0-9_-]+(?:[?#]|$))/i.test(v)&&!/[\s\\\u0000-\u001f\u007f-\u009f]/.test(v)?v:'';
+ const storefrontTemplates=["general","restaurant","bakery","fashion","market","distribution","services"];
  const cart=new Map();
  let products=[],business=null,loading=false,loaded=false,fresh=false,lastRead=0,prepared='';
  const money=value=>'Gs. '+new Intl.NumberFormat('es-PY',{maximumFractionDigits:0}).format(value);
@@ -109,36 +127,45 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
    grid.replaceChildren();
    const fragment=document.createDocumentFragment();
    for(const p of visible){
-     const card=node('article',undefined,'item'+(p.available?'':' unavailable'));
+     const card=node('article',undefined,'item'+(p.available||business?.showStock===false?'':' unavailable'));
      if(p.hasImage&&validId(p.id)){
        const named=typeof business?.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(business.slug);
        const legacy=!named&&validId(business?.id);
        if(named||legacy){const photo=node('img',undefined,'product-photo');photo.alt=p.name;photo.loading='lazy';photo.decoding='async';photo.width=480;photo.height=360;photo.addEventListener('error',()=>photo.remove(),{once:true});photo.src='/api/catalog/asset?'+(named?'slug='+encodeURIComponent(business.slug):'businessId='+encodeURIComponent(business.id))+'&key='+encodeURIComponent(p.id);card.append(photo);}
      }
-     if(p.featured||p.promotion){const badges=node('div',undefined,'product-badges');if(p.featured)badges.append(node('span','Destacado','product-tag'));if(p.promotion)badges.append(node('span',p.promotion,'product-tag'));card.append(badges);}
+     if(showSection(business,'offers')&&(p.featured||p.promotion)){const badges=node('div',undefined,'product-badges');if(p.featured)badges.append(node('span','Destacado','product-tag'));if(p.promotion)badges.append(node('span',p.promotion,'product-tag'));card.append(badges);}
      if(p.category)card.append(node('span',p.category,'category'));
-     card.append(node('h2',p.name),node('p',p.description,'description'),node('div',priced(p)?money(p.price):'Consultar precio','price'),node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
+     card.append(node('h2',p.name),node('p',p.description,'description'));
+     if(business?.showPrices!==false)card.append(node('div',priced(p)?money(p.price):'Consultar precio','price'));
+     if(business?.showStock!==false)card.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
+     if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
      if(orderMode&&buyable(p)){const add=button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');add.disabled=!fresh||!!pendingSubmission||submitting||preparing;card.append(add);}
      fragment.append(card);
    }
    grid.append(fragment);$('productCount').textContent=visible.length+' '+(visible.length===1?'producto':'productos');$('catalogMessage').hidden=visible.length>0;$('catalogMessage').textContent=products.length?'No hay productos que coincidan con la búsqueda.':'Todavía no hay productos publicados.';
  }
  function renderShopProfile(b){
-   const cover=$('shopCover'),figure=$('shopCoverFigure');
+   const cover=$('shopCover'),figure=$('shopCoverFigure'),sections=customSections(b);
+   document.body.dataset.catalogLayout=b.layout==='list'?'list':'grid';
+   document.body.dataset.catalogTemplate=storefrontTemplates.includes(b.template)?b.template:'general';
+   $('availability').hidden=b.showStock===false;if(b.showStock===false)$('availability').value='';
+   document.querySelector('.hero-copy').hidden=!showSection(b,'home');
+   document.querySelector('.hero-detail').hidden=!showSection(b,'home');
+   document.querySelector('.shop-hero').hidden=!showSection(b,'home');
    const hasCover=b.hasCover===true&&typeof b.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.slug);
    if(hasCover){
      const src='/api/catalog/asset?slug='+encodeURIComponent(b.slug)+'&key=cover';
      if(cover.getAttribute('src')!==src){figure.hidden=true;cover.onload=()=>{figure.hidden=false;};cover.onerror=()=>{figure.hidden=true;};cover.src=src;}
      $('shopCoverCaption').textContent=clean(b.coverDescription,300);cover.alt=clean(b.coverDescription,300)||'Presentación del comercio';
    }else{figure.hidden=true;cover.removeAttribute('src');}
-   $('shopPromotion').textContent=clean(b.promotion,80);$('shopPromotion').hidden=!$('shopPromotion').textContent;
+   $('shopPromotion').textContent=clean(b.promotion,80);$('shopPromotion').hidden=!showSection(b,'offers')||!$('shopPromotion').textContent;
    $('shopHeadline').textContent=clean(b.headline,100)||'Encontrá tus productos favoritos';
    $('shopDescription').textContent=clean(b.description,400)||'Explorá el catálogo y prepará tu pedido online.';
    const address=[clean(b.address,200),clean(b.city,100)].filter(Boolean).join(' · ');
-   $('businessContact').textContent=address||'Productos y disponibilidad';
+   $('businessContact').textContent=(showSection(b,'location')&&address)||'Productos y disponibilidad';
    const services=$('shopServices');services.replaceChildren();
-   if(b.pickup===true)services.append(node('span','Retiro en el local'));
-   if(b.delivery===true)services.append(node('span','Delivery disponible'));
+   if(showSection(b,'delivery')&&b.pickup===true)services.append(node('span','Retiro en el local'));
+   if(showSection(b,'delivery')&&b.delivery===true)services.append(node('span','Delivery disponible'));
    if(orderMode)services.append(node('span','Pedidos online'));
    const contacts=$('shopContacts');contacts.replaceChildren();
    const seen=new Set();
@@ -149,21 +176,40 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
      const a=node('a',undefined,'contact-link');a.target='_blank';a.rel='noopener noreferrer';a.href='https://wa.me/'+c.number+'?text='+encodeURIComponent('Hola, quiero hacer una consulta sobre el catálogo de '+clean(b.name,140)+'.');
      const content=node('span');content.append(node('strong',label),node('br'),node('small','+'+c.number));a.append(content,node('span','↗','contact-arrow'));contacts.append(a);
    }
-   $('contactCard').hidden=!contacts.childElementCount;
+   $('contactCard').hidden=!showSection(b,'contact')||!contacts.childElementCount;
    const coordinates=typeof b.latitude==='number'&&typeof b.longitude==='number'&&Number.isFinite(b.latitude)&&Number.isFinite(b.longitude)&&Math.abs(b.latitude)<=90&&Math.abs(b.longitude)<=180;
-   const location=coordinates?b.latitude+','+b.longitude:address;
+   const location=coordinates?b.latitude+','+b.longitude:address,mapLink=safeMap(b.mapUrl);
    $('shopAddress').textContent=address||'';
-   $('shopHours').textContent=clean(b.hours,180)?'Horarios: '+clean(b.hours,180):'';
-   const map=$('shopMap');map.hidden=!location;map.removeAttribute('href');if(location)map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(location);
-   $('locationCard').hidden=!address&&!coordinates&&!clean(b.hours,180);
+   $('shopHours').textContent=!sections&&clean(b.hours,180)?'Horarios: '+clean(b.hours,180):'';
+   const map=$('shopMap');map.hidden=!showSection(b,'location')||(!mapLink&&!location);map.removeAttribute('href');if(mapLink)map.href=mapLink;else if(location)map.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(location);
+   $('locationCard').hidden=!showSection(b,'location')||(!address&&!coordinates&&!mapLink&&(!!sections||!clean(b.hours,180)));
    const conditions=clean(b.deliveryInfo,300);
    $('shopDeliveryInfo').textContent=conditions||[b.pickup===true?'Retiro en el local.':'',b.delivery===true?'Delivery: '+(Number(b.deliveryFee)===0?'gratuito':money(Number(b.deliveryFee)||0))+'.':''].filter(Boolean).join(' ');
-   $('deliveryCard').hidden=!$('shopDeliveryInfo').textContent;
+   $('deliveryCard').hidden=!showSection(b,'delivery')||!$('shopDeliveryInfo').textContent;
    const ig=$('shopInstagram'),handle=clean(b.instagram,30),valid=/^[A-Za-z0-9_.]{1,30}$/.test(handle);
    ig.removeAttribute('href');if(valid){ig.href='https://www.instagram.com/'+handle+'/';ig.textContent='@'+handle+' ↗';}
-   $('socialCard').hidden=!valid;
-   $('comercio').hidden=['contactCard','locationCard','deliveryCard','socialCard'].every(id=>$(id).hidden);
-   $('shopContactNav').hidden=$('comercio').hidden;
+   $('socialCard').hidden=!showSection(b,'social')||!valid;
+   for(const [key,id,textId,value] of [['hours','hoursCard','hoursText',clean(b.hours,180)],['about','aboutCard','aboutText',clean(b.about,600)],['branches','branchesCard','branchesText',clean(b.branchesInfo,600)],['faq','faqCard','faqText',clean(b.faq,800)],['payment','paymentCard','paymentText',orderMode?'Efectivo al recibir o retirar'+(validWhatsapp(b.whatsapp)?' · Transferencia coordinada por WhatsApp':''):'']]){
+     $(textId).textContent=value;$(id).hidden=!sections||!showSection(b,key)||!value;
+   }
+   const offers=$('offersText');offers.replaceChildren();
+   if(clean(b.promotion,80))offers.append(node('p',clean(b.promotion,80)));
+   for(const p of products.filter(p=>p.promotion||p.featured).slice(0,12))offers.append(node('p',p.name+' — '+(p.promotion||'Destacado')));
+   $('offersCard').hidden=!sections||!showSection(b,'offers')||!offers.childElementCount;
+   const cardIds={offers:'offersCard',about:'aboutCard',hours:'hoursCard',location:'locationCard',branches:'branchesCard',contact:'contactCard',payment:'paymentCard',delivery:'deliveryCard',social:'socialCard',faq:'faqCard'};
+   const infoGrid=document.querySelector('.info-grid'),nav=$('shopNav');
+   $('comercio').hidden=Object.values(cardIds).every(id=>$(id).hidden);
+   if(sections){
+     for(const key of sections)if(cardIds[key])infoGrid.append($(cardIds[key]));
+     const labels={home:'Inicio',products:'Productos',offers:'Ofertas',about:'Nosotros',hours:'Horarios',location:'Ubicación',branches:'Sucursales',contact:'Contacto',payment:'Pagos',delivery:'Entregas',social:'Redes',faq:'Preguntas frecuentes'};
+     nav.replaceChildren();
+     for(const key of [...new Set([...sections,'products'])]){
+       const id=key==='home'?'inicio':key==='products'?'productos':cardIds[key];if(!id||$(id).hidden)continue;
+       const link=node('a',labels[key]);link.href='#'+id;nav.append(link);
+     }
+   }else{
+     nav.replaceChildren();const p=node('a','Productos');p.href='#productos';const c=node('a','Contacto');c.id='shopContactNav';c.href='#comercio';c.hidden=$('comercio').hidden;nav.append(p,c);
+   }
  }
  function renderCategories(){
    const select=$('category'),old=select.value;
@@ -179,7 +225,7 @@ button{border:1px solid var(--border);border-radius:8px;background:white;color:v
      const response=await fetch(slug?'/api/catalog/public?slug='+encodeURIComponent(slug):'/api/data?catalogBusinessId='+encodeURIComponent(businessId),{cache:'no-store',credentials:'omit',referrerPolicy:'no-referrer'});
      const result=await response.json();
      if(!response.ok||!result?.business||!Array.isArray(result.products)||(slug?result.business.slug!==slug:String(result.business.id)!==businessId))throw new Error('Catálogo no disponible.');
-     business=result.business;businessId=String(business.id);orderMode=result.acceptingOrders===true;
+     business=result.business;businessId=String(business.id);orderMode=result.acceptingOrders===true&&(!business.salesMode||business.salesMode==='orders');
      $('layout').classList.toggle('order-mode',orderMode);$('cartPanel').hidden=!orderMode&&!pendingSubmission;$('cartShortcut').hidden=!orderMode;
      $('brandMark').hidden=false;$('brandInitials').textContent=clean(business.name,140).split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'C';
      if(/^#[0-9a-f]{6}$/i.test(business.color||''))document.documentElement.style.setProperty('--accent',business.color);

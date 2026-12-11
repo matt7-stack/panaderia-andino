@@ -61,3 +61,12 @@ test('availability photos preserve tenant scope, shared quota, and separate imag
  assert.match(app,/MattsystemCompressCatalogImage\(file,record\.id\)/);
  assert.doesNotMatch(app,/record\.image\s*=|record\.photo\s*=/);
 });
+
+test('storefront options preserve explicit section order, legacy profile, map safety and mode constraints',()=>{
+ const extra={mapUrl:'https://maps.app.goo.gl/AbC123',sections:['products','location','about'],template:'restaurant',layout:'list',salesMode:'whatsapp',showPrices:false,showStock:false,about:'Nuestra historia',branchesInfo:'Centro',faq:'Consultar horarios'};
+ assert.deepEqual(normalizeProfile({...pro,...extra},settings.whatsapp),{...pro,...extra});
+ for(const mapUrl of ['http://www.google.com/maps/place/x','https://www.google.com.evil.test/maps','https://www.google.com@evil.test/maps','https://www.google.com/url?q=evil','https://maps.app.goo.gl.evil.test/x','javascript:alert(1)','https://www.google.com/maps\\evil','https://www.google.com/maps\n'])assert.throws(()=>normalizeProfile({...pro,mapUrl},settings.whatsapp));
+ for(const x of [{sections:['about']},{sections:['products','products']},{sections:['products','unknown']},{template:'invalid'},{layout:'invalid'},{salesMode:'invalid'},{showPrices:'false'},{faq:'a'.repeat(801)}])assert.throws(()=>normalizeProfile({...pro,...x},settings.whatsapp));
+ assert.throws(()=>normalizeProfile({...pro,contacts:[],salesMode:'whatsapp'},''));
+ for(const mapUrl of ['https://www.google.com/maps/place/Local','https://maps.google.com/?q=local','https://goo.gl/maps/ABC123','https://www.google.com.py/maps/search/?api=1&query=Local'])assert.equal(normalizeProfile({...pro,mapUrl},settings.whatsapp).mapUrl,mapUrl);
+});

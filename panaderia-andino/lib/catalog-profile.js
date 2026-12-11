@@ -1,6 +1,10 @@
 'use strict';
 const COLORS=['','#176b65','#24496b','#633d83','#8b4726','#414b56','#18181b','#9d174d'];
 const PHONE=/^[1-9][0-9]{7,14}$/;
+const CATALOG_SECTIONS=['home','products','offers','about','hours','location','branches','contact','payment','delivery','social','faq'];
+const CATALOG_TEMPLATES=['general','restaurant','bakery','fashion','market','distribution','services'];
+const MAP_URL=/^https:\/\/(?:(?:www\.)?google\.com(?:\.py)?\/maps(?:[\/?#]|$)|maps\.google\.com(?:\.py)?(?:\/maps(?:[\/?#]|$)|\/?[?#]|\/?$)|maps\.app\.goo\.gl\/[A-Za-z0-9_-]+(?:[?#]|$)|goo\.gl\/maps\/[A-Za-z0-9_-]+(?:[?#]|$))/i;
+function validMapUrl(v){return typeof v==='string'&&v.length<=1500&&(!v||(MAP_URL.test(v)&&!(/[\s\\\u0000-\u001f\u007f-\u009f]/.test(v))));}
 function normalizeProfile(input,primary){
  const invalid=()=>{const e=new Error('Revisá la información pública, los contactos y la ubicación de tu catálogo.');e.code='CATALOG_INVALID_REQUEST';e.status=400;throw e;};
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
@@ -15,6 +19,12 @@ function normalizeProfile(input,primary){
  const lat=input.latitude??null,lon=input.longitude??null;
  if(!(lat===null&&lon===null)&&!(Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180))invalid();
  out.latitude=lat===null?null:Number(lat.toFixed(6));out.longitude=lon===null?null:Number(lon.toFixed(6));
+ if(Object.hasOwn(input,'mapUrl')){if(!validMapUrl(input.mapUrl))invalid();out.mapUrl=input.mapUrl;}
+ if(Object.hasOwn(input,'sections')){if(!Array.isArray(input.sections)||input.sections.length>CATALOG_SECTIONS.length||!input.sections.includes('products')||new Set(input.sections).size!==input.sections.length||input.sections.some(x=>!CATALOG_SECTIONS.includes(x)))invalid();out.sections=input.sections.slice();}
+ for(const [key,values] of Object.entries({template:CATALOG_TEMPLATES,layout:['grid','list'],salesMode:['orders','whatsapp','browse']})){if(Object.hasOwn(input,key)){if(!values.includes(input[key]))invalid();out[key]=input[key];}}
+ if(out.salesMode==='whatsapp'&&!primary)invalid();
+ for(const key of ['showPrices','showStock']){if(Object.hasOwn(input,key)){if(typeof input[key]!=='boolean')invalid();out[key]=input[key];}}
+ for(const [key,max] of Object.entries({about:600,branchesInfo:600,faq:800})){if(Object.hasOwn(input,key)){const v=input[key];if(typeof v!=='string'||v.length>max||/[\u0000-\u001f\u007f-\u009f]/.test(v))invalid();out[key]=v.trim();}}
  if(!Array.isArray(input.contacts)||input.contacts.length>4||(input.contacts.length&&!primary))invalid();
  const seen=new Set([primary]);
  out.contacts=input.contacts.map(contact=>{
@@ -23,4 +33,4 @@ function normalizeProfile(input,primary){
  });
  return out;
 }
-module.exports={normalizeProfile,COLORS};
+module.exports={normalizeProfile,COLORS,validMapUrl,CATALOG_SECTIONS,CATALOG_TEMPLATES};
