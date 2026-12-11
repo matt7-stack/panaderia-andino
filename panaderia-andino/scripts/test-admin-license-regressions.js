@@ -114,7 +114,7 @@ function load(options = {}) {
         addonState={...addonState,...addon};
         addonWrites.push(addon);
       }
-      const billing=query.sql.match(/\$\d+,\$\d+,\$\d+,(\$\d+),(\$\d+),(\$\d+),\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+\s+FROM commercial_context/);
+      const billing=query.sql.match(/END,\$\d+,\$\d+,\$\d+,(\$\d+),(\$\d+),(\$\d+),\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+::jsonb\s+FROM commercial_context/);
       assert.ok(billing,'license must persist monthly, annual and cycle columns');
       const amountAt=i=>query.values[Number(billing[i].slice(1))-1];
       const saved={...license,status:addon.status==='active'?'active':'pending',modules:['dashboard','products','branches'],monthly_amount:amountAt(1),annual_amount:amountAt(2),billing_cycle:amountAt(3)};
