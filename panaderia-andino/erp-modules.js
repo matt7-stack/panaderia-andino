@@ -29,7 +29,7 @@
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
   function catalogOwner(){const u=user();return !!u&&u.role==='admin'&&u.isPlatformAdmin!==true&&u.is_platform_admin!==true;}
   function catalogWhatsapp(value){const n=String(value||'').trim();if(!n)return '';if(!/^\+?[0-9 ()-]+$/.test(n))return null;let digits=n.replace(/\D/g,'');if(/^09[0-9]{8}$/.test(digits))digits='595'+digits.slice(1);return /^[1-9][0-9]{7,14}$/.test(digits)?digits:null;}
-  function catalogLink(path){return typeof path==='string'&&/^\/catalogo\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)?location.origin+path:'';}
+  function catalogLink(path){const origin=['https://mattsystem.vercel.app','https://mattsystem-gestion.com','https://mattsystem.bbroot.com'].includes(location.origin)?'https://mattsystem.bbroot.com':location.origin;return typeof path==='string'&&/^\/catalogo\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)?origin+path:'';}
   // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
   function allowed(key){const u=user();if(!u)return false;if(manager())return true;return u.permissions?.[key]===true;}
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}

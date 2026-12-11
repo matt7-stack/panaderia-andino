@@ -3,6 +3,8 @@ const SLUG=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const validSlug=v=>typeof v==='string'&&v.length<=80&&SLUG.test(v);
 const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function origin(env=process.env){
+ // Public production links are stable even when a legacy alias is used.
+ if(env.VERCEL_ENV==='production')return 'https://mattsystem.bbroot.com';
  const host=env.VERCEL_ENV==='preview'?env.VERCEL_URL:env.VERCEL_PROJECT_PRODUCTION_URL;
  return 'https://'+(typeof host==='string'&&/^[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?\.[a-z]{2,}$/i.test(host)?host:'mattsystem.vercel.app');
 }
