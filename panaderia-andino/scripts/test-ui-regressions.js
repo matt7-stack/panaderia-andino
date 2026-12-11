@@ -288,7 +288,7 @@ test('cuentas por cobrar envía la sucursal en una URL válida y conserva el con
     activeBranchId: branchId,
     window: { PanaderiaAuth: { api: async (endpoint, options) => { requests.push({ endpoint, options }); return {}; } } }
   });
-  vm.runInContext(sourceBetween(source, '  async function api(module,method,body){', '\n  function ensureUi') + '\nthis.callApi = api;', context);
+  vm.runInContext(sourceBetween(source, '  async function api(module,method,body,query=', '\n  function ensureUi') + '\nthis.callApi = api;', context);
   await context.callApi('receivables');
   await context.callApi('receivables', 'PATCH', { action: 'reverse_payment', paymentId: 'synthetic-payment' });
   await context.callApi('inventory');
@@ -306,6 +306,11 @@ test('cuentas por cobrar envía la sucursal en una URL válida y conserva el con
   context.activeBranchId = '';
   await context.callApi('receivables');
   assert.equal(requests.at(-1).endpoint, '/api/business/receivables');
+  await context.callApi('sales','GET',undefined,'productOptions=1');
+  const optionsUrl=new URL(requests.at(-1).endpoint,'https://qa.example.invalid');
+  assert.equal(optionsUrl.searchParams.get('module'),'sales');assert.equal(optionsUrl.searchParams.get('productOptions'),'1');
+  context.activeBranchId=branchId;await context.callApi('sales','GET',undefined,'productOptions=1');
+  assert.equal(new URL(requests.at(-1).endpoint,'https://qa.example.invalid').searchParams.get('branchId'),branchId);
 });
 
 test('el formulario de cobros interpreta el ejemplo 200.000 como doscientos mil guaraníes', async () => {
@@ -778,11 +783,11 @@ test('Easy Experience conserva la elección pendiente incluso después de recarg
 });
 
 test('ERP descarta respuestas lentas de otra sucursal y no reemplaza el contenido vigente',async()=>{
-  const src=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),content={innerHTML:''},pending=[];
-  const ctx=vm.createContext({$:()=>content,activeBranchId:'a',erpLoadRevision:0,erpScope:()=> 'user-business',cache:{},labels:{cash:{title:'Caja'}},canModule:()=>true,canRead:()=>true,canLoadProducts:()=>false,esc:String,api:()=>new Promise(resolve=>pending.push(resolve)),renderModule:(_m,data)=>data.value,applyExperience:()=>{}});
-  vm.runInContext(sourceBetween(src,'  async function loadModule(module){','  async function activate(user){')+'\nthis.load=loadModule;',ctx);
+  const src=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),content={innerHTML:'',dataset:{}},pending=[],events=[];
+  const ctx=vm.createContext({$:()=>content,activeBranchId:'a',erpLoadRevision:0,erpScope:()=> 'user-business',cache:{},labels:{cash:{title:'Caja'}},canModule:()=>true,canRead:()=>true,canLoadProducts:()=>false,esc:String,api:()=>new Promise(resolve=>pending.push(resolve)),renderModule:(_m,data)=>data.value,applyExperience:()=>{},window:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}}});
+  vm.runInContext(sourceBetween(src,'  function markActiveModule(module){','  function selectModule(module){')+'\n'+sourceBetween(src,'  async function loadModule(module){','  async function activate(user){')+'\nthis.load=loadModule;',ctx);
   const first=ctx.load('cash');ctx.activeBranchId='b';ctx.cache={};const second=ctx.load('cash');pending[1]({value:'Sucursal B'});await second;pending[0]({value:'Sucursal A'});await first;
-  assert.equal(content.innerHTML,'Sucursal B');assert.equal(ctx.cache.cash.value,'Sucursal B');
+  assert.equal(content.innerHTML,'Sucursal B');assert.equal(ctx.cache.cash.value,'Sucursal B');assert.equal(content.dataset.erpActiveModule,'cash');assert.equal(events.length,1);
 });
 
 
@@ -934,4 +939,18 @@ test('las respuestas de empleados no sobreviven a un cambio de sesión y los enl
  assert.equal(node('businessEmployeeCreateForm').resetCalled,true);
  assert.equal(controls.checkbox.checked,false);
  assert.equal(dialog.removed,true);assert.equal(node('private-link').value,'');
+});
+
+test('inventory renders the authorized branch product list without borrowing products from another module',()=>{
+ const src=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ const context=vm.createContext({cache:{products:{products:[{id:'stale',name:'Otro listado',stock:999}]}},currentModule:'inventory',allowed:()=>true,canModule:()=>true,user:()=>({role:'admin'}),esc:v=>String(v??'').replace(/</g,'&lt;'),money:String,formField:()=>'',table:()=>''});
+ vm.runInContext(sourceBetween(src,'  function operationalProducts(){','  function saleItemRow(){')+'\n'+sourceBetween(src,'  function renderInventory(data){','  function renderContacts(module,data){')+'\nthis.render=renderInventory;',context);
+ const data={products:[{id:'a',name:'Pan',stock:12,min_stock:2,unit:'unidad'},{id:'b',name:'Leche',stock:0,min_stock:3},{id:'c',name:'Harina',stock:2,min_stock:5},{id:'d',name:'Inactivo',active:false}],movements:[]};
+ const markup=context.render(data);
+ assert.match(markup,/Existencias por sucursal/);assert.match(markup,/data-stock-state="ok" data-stock-product="a"/);
+ assert.match(markup,/data-stock-state="out" data-stock-product="b"/);assert.match(markup,/data-stock-state="low" data-stock-product="c"/);
+ assert.match(markup,/Pan · Stock 12/);assert.doesNotMatch(markup,/Otro listado|Inactivo|value="stale"/);
+ assert.match(context.render({products:[],movements:[]}),/Guardar movimiento/);
+ assert.match(context.render({products:[],movements:[]}),/type="submit" disabled/);
+ context.allowed=()=>false;assert.doesNotMatch(context.render(data),/data-erp-form="inventory"|data-erp-open-availability/);
 });
