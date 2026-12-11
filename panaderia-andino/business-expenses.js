@@ -1,7 +1,7 @@
 'use strict';
 (() => {
   const categories = [
-    'Materia prima','Insumos y mercadería','Envases y embalajes','Servicios básicos','Agua','Electricidad',
+    'Insumos y mercadería','Materia prima','Envases y embalajes','Servicios básicos','Agua','Electricidad',
     'Internet y telefonía','Alquiler','Salarios','Cargas sociales','Honorarios profesionales','Impuestos y tasas',
     'Contabilidad','Transporte y flete','Combustible','Mantenimiento','Reparaciones','Limpieza','Seguridad','Seguros',
     'Publicidad y marketing','Comisiones bancarias','Intereses y préstamos','Software y suscripciones',
@@ -63,8 +63,8 @@
     const body = $('#bulkExpenseRows'); if (!body) return;
     const row = document.createElement('tr'); row.className = 'bulk-expense-row';
     row.innerHTML = `<td><input class="form-control form-control-sm" type="date" data-expense-date required max="${today()}" aria-label="Fecha contable" value="${esc(values.date || today())}"></td>
-      <td><input class="form-control form-control-sm" type="text" data-expense-description maxlength="100" placeholder="Ej. Compra de harina" required value="${esc(values.description || '')}"></td>
-      <td><select class="form-select form-select-sm" data-expense-category>${[...categories,...(values.category&&!categories.includes(values.category)?[values.category]:[])].map(x=>`<option value="${esc(x)}" ${x===(values.category||'Materia prima')?'selected':''}>${esc(x)}</option>`).join('')}</select></td>
+      <td><input class="form-control form-control-sm" type="text" data-expense-description maxlength="100" placeholder="Concepto del gasto" required value="${esc(values.description || '')}"></td>
+      <td><select class="form-select form-select-sm" data-expense-category>${[...categories,...(values.category&&!categories.includes(values.category)?[values.category]:[])].map(x=>`<option value="${esc(x)}" ${x===(values.category||'Insumos y mercadería')?'selected':''}>${esc(x)}</option>`).join('')}</select></td>
       <td><input class="form-control form-control-sm" type="number" data-expense-amount min="1" max="999999999999" step="1" inputmode="numeric" placeholder="0" required value="${esc(values.amount || '')}"></td>
       <td><select class="form-select form-select-sm" data-expense-payment required>${values.payment&&!payments.includes(values.payment)?'<option value="" selected>Seleccioná un medio de pago</option>':''}${payments.map(x=>`<option value="${esc(x)}" ${x===(values.payment||'Efectivo')?'selected':''}>${esc(x)}</option>`).join('')}</select></td>
       <td><select class="form-select form-select-sm" data-expense-cash-mode aria-label="Tratamiento del efectivo"><option value="current" ${values.cashMode!=='historical'?'selected':''}>Caja actual</option><option value="historical" ${values.cashMode==='historical'?'selected':''}>Histórico sin caja</option></select></td>
