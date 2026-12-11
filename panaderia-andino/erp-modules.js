@@ -402,7 +402,7 @@
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
       if(!fresh()||!canModule(module))return;
-      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
+      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);if(module==='delivery')refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));
     }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>';}
   }
   async function activate(user){
@@ -560,7 +560,6 @@
     }catch(error){window.alert(error.message||'No se pudo guardar el registro.');}
     finally{if(button)button.disabled=false;}
   }
-  document.addEventListener('input',event=>{const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
   document.addEventListener('change',event=>{
     const catalogForm=event.target?.closest('[data-erp-form="catalog-settings"]');if(catalogForm&&catalogOwner()){
       if(event.target.id==='catalogTemplate'){const template=catalogTemplates.find(x=>x[0]===event.target.value);if(template&&catalogForm.elements.profile_color)catalogForm.elements.profile_color.value=template[2];}
@@ -588,6 +587,7 @@
     if(cost)cost.value=product.cost_price||0;
     const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item'))description.value=product.name||description.value;
   });
+  document.addEventListener('input',event=>{const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
   async function clickAction(event){
     if(event.target.closest('[data-erp-refresh-inventory]')){if(currentModule==='inventory'&&canModule('inventory'))await loadModule('inventory');return;}
     if(event.target.closest('[data-erp-open-availability]')){if(canModule('products')&&allowed('products.manage'))window.MattsystemOpenLicensedModule?.('products');return;}
