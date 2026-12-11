@@ -651,7 +651,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
  const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
- const login=html.match(/function showLogin\(message = ''\) \{[\s\S]*?content\.innerHTML = `([\s\S]*?)`;/)?.[1];
+ const login=html.match(/function showLogin\(message = '', deferSupport = false\) \{[\s\S]*?content\.innerHTML = `([\s\S]*?)`;/)?.[1];
  assert(gate&&login);
  const markup=gate.replace('<div id="authContent"></div>','<div id="authContent">'+login+'</div>');
  const page=await browser.newPage();
