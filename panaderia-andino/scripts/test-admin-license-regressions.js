@@ -50,8 +50,8 @@ function load(options = {}) {
     if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('app_platform_maintenance')) return [{active:false}];
-    if (text.includes('SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices FROM app_license_plan_settings')) {
-      return [{setup_amount:100,configuration_amount:0,monthly_amount:10,user_limit:null,device_limit:null,modules:['dashboard','products'],module_prices:{}}];
+    if (text.includes('SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices,annual_discount_percent FROM app_license_plan_settings')) {
+      return [{setup_amount:100,configuration_amount:0,monthly_amount:10,user_limit:null,device_limit:null,modules:['dashboard','products'],module_prices:{},annual_discount_percent:15}];
     }
     if (text.includes('SELECT module_key,monthly_price,setup_price,commercial_mode FROM app_module_catalog')) {
       return [{module_key:'branches',monthly_price:5,setup_price:10,commercial_mode:'addon'}];
@@ -114,7 +114,10 @@ function load(options = {}) {
         addonState={...addonState,...addon};
         addonWrites.push(addon);
       }
-      const saved={...license,status:addon.status==='active'?'active':'pending',modules:['dashboard','products','branches']};
+      const billing=query.sql.match(/\$\d+,\$\d+,\$\d+,(\$\d+),(\$\d+),(\$\d+),\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+,\$\d+\s+FROM commercial_context/);
+      assert.ok(billing,'license must persist monthly, annual and cycle columns');
+      const amountAt=i=>query.values[Number(billing[i].slice(1))-1];
+      const saved={...license,status:addon.status==='active'?'active':'pending',modules:['dashboard','products','branches'],monthly_amount:amountAt(1),annual_amount:amountAt(2),billing_cycle:amountAt(3)};
       return text.includes('WITH commercial_context AS')?[{active:true,available:true,has_configuration:true,other_active:false,trial_exists:false,license:saved}]:[saved];
     }
     // Historical handler fixture: it changed the license before checking configuration.
@@ -402,4 +405,11 @@ test('safe renewal interface pins request and revision and prevents uncertain pa
  await context.submitSafeLicenseRenewal(button);
  assert.equal(calls.length,2);assert.deepEqual(calls[0],calls[1]);assert.equal(calls[0].renewalRevision,license.renewal_revision);assert.equal(refresh,1);
  assert.match(alerts.at(-1),/correctamente/);
+});
+
+
+test('annual issuance includes addons and applies catalog discount without monthly billing',async()=>{
+  const app=load();const response=await app.request('/api/admin/licenses','POST',{businessId:BUSINESS_ID,plan:'enterprise',status:'active',durationType:'year_1',additionalModules:['branches']});
+  assert.equal(response.statusCode,201,JSON.stringify(response.body));
+  assert.equal(response.body.license.billing_cycle,'annual');assert.equal(response.body.license.monthly_amount,0);assert.equal(response.body.license.annual_amount,153);
 });
