@@ -3539,7 +3539,7 @@ module.exports = async function handler(req, res) {
       const configured=moduleRows[0]?.configured_modules,licensed=moduleRows[0]?.licensed_modules;
       const enabledModules=Array.isArray(configured)?(Array.isArray(licensed)?configured.filter(key=>licensed.includes(key)):configured):null;
       if(Array.isArray(enabledModules)&&(!enabledModules.includes('users')||!enabledModules.includes('employees')))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'La gestión de usuarios y empleados no está incluida en la configuración contratada.'});
-      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount'];
+      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen'];
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
         const rows=await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending FROM app_users
@@ -3972,9 +3972,26 @@ module.exports = async function handler(req, res) {
         recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage']
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
+      const kitchenResult=async(op,id=null,status=null)=>{
+        try{
+          const rows=await sql`SELECT public.app_catalog_kitchen_board(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,${op},${id}::uuid,${status}) AS result`;
+          return rows[0]?.result||{error:'unavailable'};
+        }catch(error){if(error.code==='42883')return op==='info'?{enabled:false,canView:false,canOperate:false}:{error:'unavailable'};throw error;}
+      };
+      if(module==='delivery'&&url.searchParams.get('kitchen')==='1'){
+        // Never call the general delivery loader for a kitchen-only account.
+        if(user.is_platform_admin===true||!can('delivery.kitchen'))return send(res,403,{error:'No tenés permiso de cocina.'});
+        if(!['GET','PATCH'].includes(req.method))return send(res,405,{error:'Método no permitido.'});
+        const id=req.method==='PATCH'?String(input.id||''):null,status=req.method==='PATCH'?String(input.status||''):null;
+        if(req.method==='PATCH'&&(input.action!=='kitchen_status'||!catalogOrders.UUID.test(id)||!['preparing','ready'].includes(status)))return send(res,400,{error:'Acción de cocina inválida.'});
+        const result=await kitchenResult(req.method==='GET'?'queue':'status',id,status);
+        const errors={forbidden:[403,'No tenés acceso a esta cocina o sucursal.'],unavailable:[409,'El menú gastronómico no está habilitado.'],not_found:[404,'No se encontró el pedido.'],invalid:[400,'Acción inválida.'],conflict:[409,'El pedido cambió de estado. Actualizá las órdenes.']};
+        if(result.error){const [http,error]=errors[result.error]||[503,'No se pudo consultar cocina.'];return send(res,http,{error,code:'KITCHEN_'+String(result.error).toUpperCase()});}
+        return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+      }
       if (req.method === 'GET') {
         if(url.searchParams.get('branchContext')==='1'){
-          if(!canAny([...readPermissions[module],...writePermissions[module]]))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
+          if(!canAny([...readPermissions[module],...writePermissions[module]])&&!(module==='delivery'&&can('delivery.kitchen')&&user.is_platform_admin!==true))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
           return send(res,200,{branches:branchRows,activeBranchId:branchId});
         }
         if(url.searchParams.get('productOptions')==='1'&&['sales','purchases','production'].includes(module)){
@@ -3991,7 +4008,7 @@ module.exports = async function handler(req, res) {
           return send(res,200,{branches:rows});
         }
         if (module === 'delivery') {
-          const [orders,customers,products,branches,events]=await Promise.all([
+          const [orders,customers,products,branches,events,kitchen]=await Promise.all([
             sql`SELECT o.*,b.name AS branch_name,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
@@ -4007,7 +4024,8 @@ module.exports = async function handler(req, res) {
             sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,o.order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
               LEFT JOIN app_users u ON u.id=e.actor_user_id
-              WHERE e.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY e.created_at DESC LIMIT 500`
+              WHERE e.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY e.created_at DESC LIMIT 500`,
+            user.is_platform_admin===true?Promise.resolve({enabled:false,canView:false}):kitchenResult('info')
           ]);
           const summary={
             total:orders.length,
@@ -4016,7 +4034,7 @@ module.exports = async function handler(req, res) {
             inRoute:orders.filter(x=>x.status==='out_for_delivery').length,
             delivered:orders.filter(x=>x.status==='delivered').length
           };
-          return send(res,200,{orders,customers,products,branches,events,summary});
+          return send(res,200,{orders,customers,products,branches,events,summary,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
         if (module === 'products') {
           const full=can('products.view')||can('products.manage');
@@ -4518,6 +4536,9 @@ module.exports = async function handler(req, res) {
             return send(res,status,{error,code:'CATALOG_'+String(result?.error||'unavailable').toUpperCase()});
           }
           if(input.action!=='status')return send(res,400,{error:'Identificá la acción solicitada.'});
+          if(user.is_platform_admin!==true&&!can('delivery.kitchen')&&['preparing','ready'].includes(nextStatus)){
+            const kitchen=await kitchenResult('info');if(kitchen.enabled===true)return send(res,403,{error:'La preparación y el aviso de pedido listo corresponden a cocina.'});
+          }
           const transitions={pending:['confirmed','cancelled'],confirmed:['preparing','cancelled'],preparing:['ready','cancelled'],ready:['out_for_delivery','delivered','cancelled'],out_for_delivery:['delivered'],delivered:[],cancelled:[]};
           const [,current,rows]=await sql.transaction([
             sql`SELECT id FROM app_delivery_orders WHERE id=${id}::uuid AND business_id=${businessId} AND branch_id=${branchId} FOR UPDATE`,

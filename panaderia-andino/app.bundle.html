@@ -4905,7 +4905,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     purchases:['purchases.view','purchases.create'],recipes:['recipes.view','recipes.manage'],
     production:['production.view','production.manage'],cash:['cash.view','cash.manage','cash.open','cash.close'],
     reports:['reports.view','reports.export'],employees:['employees.view','employees.manage'],
-    receivables:['receivables.view','receivables.manage'],branches:['branches.view','branches.manage'],delivery:['delivery.view','delivery.manage']
+    receivables:['receivables.view','receivables.manage'],branches:['branches.view','branches.manage'],delivery:['delivery.view','delivery.manage','delivery.kitchen']
   };
   function clientModuleAvailable(user,key){
     if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true||user.license?.valid!==true)return false;

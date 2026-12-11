@@ -17,7 +17,8 @@
     { title: 'Informes', items: [['reports.view', 'Consultar informes'], ['reports.export', 'Exportar informes']] },
     { title: 'Cuentas por cobrar', items: [['receivables.view', 'Consultar cuentas por cobrar'], ['receivables.manage', 'Registrar deudas y pagos']] },
     { title: 'Sucursales', items: [['branches.view', 'Consultar sucursales'], ['branches.manage', 'Administrar sucursales']] },
-    { title: 'Pedidos y entregas', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] }
+    { title: 'Pedidos y entregas', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] },
+    { title: 'Cocina (menú gastronómico)', items: [['delivery.kitchen', 'Consultar órdenes, iniciar preparación y marcar como listo (sin importes ni datos de contacto)']] }
   ];
   const allPermissionKeys = groups.flatMap(group => group.items.map(item => item[0]));
   let loading = false, sessionEpoch = 0;

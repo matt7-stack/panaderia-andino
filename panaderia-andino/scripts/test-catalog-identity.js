@@ -131,3 +131,34 @@ test('published variants stay independent from editable drafts; intake computes 
  assert.match(sql,/'menuSelections',menu_snapshot/);
  assert.match(sql,/REVOKE ALL ON FUNCTION public\.app_catalog_submit_order\(uuid,text,jsonb\) FROM PUBLIC,mattsystem_app/);
 });
+
+test('kitchen has an independent permission and a restricted database projection',()=>{
+ const root=path.join(__dirname,'..');
+ const sql=fs.readFileSync(path.join(root,'migrations/122_catalog_kitchen_board.sql'),'utf8');
+ const api=fs.readFileSync(path.join(root,'api/[...path].js'),'utf8');
+ const ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ const employee=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
+ assert.match(sql,/app_context_business_id\(\)=bid/);
+ assert.match(sql,/app_user_can_view_branch\(bid,branch\)/);
+ assert.match(sql,/app_user_can_operate_branch\(bid,branch\)/);
+ assert.match(sql,/app_catalog_intake_entitled\(bid,sys\)/);
+ assert.match(sql,/live_type='gastronomic'/);
+ assert.match(sql,/\{"delivery\.kitchen":true\}/);
+ const projection=sql.slice(sql.indexOf("IF op='queue'"),sql.indexOf("ELSIF op='status'"));
+ for(const field of ['recipient_name','phone','address','unit_price','line_total','payment_method','subtotal','total_amount'])assert.ok(!projection.includes(field.replace('_','_')),'Kitchen projection exposes '+field);
+ assert.match(sql,/o\.status='confirmed' AND next_status='preparing'/);
+ assert.match(sql,/o\.status='preparing' AND next_status='ready'/);
+ assert.match(sql,/FOR UPDATE/);
+ assert.match(sql,/'duplicate',true/);
+ assert.match(api,/url\.searchParams\.get\('kitchen'\)==='1'/);
+ assert.match(api,/delivery:\['delivery\.view','delivery\.manage'\]/);
+ assert.match(ui,/kitchenOnly\(\)\|\|deliveryKitchenView/);
+ assert.match(employee,/'delivery\.kitchen'/);
+ const start=ui.indexOf('  function renderKitchenBoard(data){'),end=ui.indexOf('  function renderDelivery(data){',start);
+ const source=ui.slice(start,end);
+ const context=vm.createContext({esc:v=>String(v??'').replace(/</g,'&lt;'),canDeliveryOffice:()=>false,money:v=>'Gs. '+v,allowed:()=>false});
+ vm.runInContext(source+'\nthis.render=renderKitchenBoard;',context);
+ const output=context.render({canOperate:true,orders:[{id:pid,orderNumber:'WEB-QA',status:'confirmed',recipient_name:'SECRET_CLIENT',phone:'SECRET_PHONE',total:123456789,items:[{description:'Pizza <script>',quantity:2,unit_price:123456789}]}]});
+ assert.match(output,/Iniciar preparación/);assert.match(output,/Pizza &lt;script>/);assert.ok(!output.includes('SECRET_CLIENT'));assert.ok(!output.includes('SECRET_PHONE'));assert.ok(!output.includes('123456789'));
+ assert.ok(!context.render({canOperate:false,orders:[{id:pid,orderNumber:'QA',status:'confirmed',items:[]}]}).includes('data-kitchen-order'));
+});
