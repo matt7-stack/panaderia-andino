@@ -24,7 +24,7 @@
   let activeBranchId = '';
   let branchChoices = [];
   let erpLoadRevision=0,erpActivationRevision=0,erpSessionScope=null;
-  function erpScope(){const u=user();return u?JSON.stringify([String(u.id||''),String(u.businessId||u.business_id||''),String(window.PanaderiaAuth?.selectedBusinessId||''),u.role||'']):null;}
+  function erpScope(){const u=user();return u?JSON.stringify([String(u.id||''),String(u.businessId||u.business_id||''),String(window.PanaderiaAuth?.selectedBusinessId||''),u.role||'',u.license?.code||'',u.license?.valid===true,u.license?.isTrial===true,u.license?.modules||[]]):null;}
   function user(){return window.PanaderiaAuth?.user||null;}
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
   function catalogOwner(){const u=user();return !!u&&u.role==='admin'&&u.isPlatformAdmin!==true&&u.is_platform_admin!==true;}

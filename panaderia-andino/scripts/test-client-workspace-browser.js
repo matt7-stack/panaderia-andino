@@ -76,7 +76,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
       for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-modulos');
       const start=html.indexOf('  const BUSINESS_MODULE_META={'),end=html.indexOf('  // BEGIN ADMIN_HOME:',start);
       if(start<0||end<start)throw Error('Licensed module renderer missing');
-      const helpers='const $=s=>document.querySelector(s),$=s=>Array.from(document.querySelectorAll(s));function setText(s,v){const e=$(s);if(e)e.textContent=v;}function notify(m){window.lastDenied=m;}function pageNavigate(){}';
+      const helpers='const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));function setText(s,v){const e=$(s);if(e)e.textContent=v;}function notify(m){window.lastDenied=m;}function pageNavigate(){}';
       // Execute the actual application functions, with only external navigation and toast mocked.
       (new Function(helpers+'\\n'+html.slice(start,end)))();
       window.MattsystemRefreshLicensedModules();

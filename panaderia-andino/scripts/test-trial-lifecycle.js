@@ -33,7 +33,10 @@ function app(options={}){
     if(sql.includes('WITH edit_context AS MATERIALIZED'))return [{is_trial:options.isTrial===true,has_configuration:context.has_configuration,business_active:context.active,other_active:context.other_active,expired:options.expired===true,license:options.otherActive||options.expired||!context.active?null:commercial}];
     if(sql.includes('SELECT target.id AS target_id'))return [{target_id:LICENSE,has_configuration:context.has_configuration,business_active:context.active,other_active:context.other_active,expired:options.expired===true,is_trial:options.isTrial===true,license:options.isTrial||!context.active?null:commercial,payment_recorded:0}];
     if(sql.includes('FROM app_license_plan_settings'))return options.planMissing?[]:[{modules,setup_amount:100,monthly_amount:10,configuration_amount:0,user_limit:10,device_limit:3,module_prices:{}}];
-    if(sql.includes('FROM app_module_catalog'))return modules.map(module_key=>({module_key}));
+    if(sql.includes('FROM app_module_catalog')){
+      if(sql.includes("commercial_mode IN ('core','addon')"))return (options.extraCatalog||[]).filter(key=>query.values.some(v=>typeof v==='string'&&v.includes(JSON.stringify(key)))).map(module_key=>({module_key}));
+      return modules.map(module_key=>({module_key}));
+    }
     if(sql.includes('SELECT trial_enabled,trial_days,device_limit FROM app_license_settings'))return [{trial_enabled:context.trial_enabled,trial_days:9,device_limit:4}];
     if(sql.includes('SELECT id,business_id,license_code,modules,is_trial FROM app_licenses'))return [{...trial,is_trial:options.isTrial===true}];
     if(sql.includes('SELECT id,business_id FROM app_licenses')||sql.includes('SELECT id,business_id,billing_cycle FROM app_licenses'))return [{id:LICENSE,business_id:BUSINESS,billing_cycle:null}];
@@ -138,4 +141,29 @@ test('conversion UI changes mode for the selected business and resets consent wi
   assert.equal(node('#licenseCreateForm').dataset.trialId,'');assert.equal(node('#licenseConversionNotice').hidden,true);assert.equal(node('#licenseConversionConfirmed').checked,false);assert.equal(node('#licenseStatus').disabled,false);assert.equal(node('#licenseStatus').value,'pending');
   assert.equal(node('#licenseCreateSubmit').disabled,false,'A loaded plan permits registration');
   context.licensePlanSettings=[];context.update();assert.equal(node('#licenseCreateSubmit').disabled,true,'An unavailable plan must not permit registration');
+});
+
+test('existing trial can include extra implemented modules without contracting or charging them',async()=>{
+ const instance=app({extraCatalog:['reports','branches']}),response=await instance.request('/api/admin/business-trial','POST',{...trialInput,trialAdditionalModules:['reports','branches','reports']});
+ assert.equal(response.statusCode,201,JSON.stringify(response.body));
+ const write=instance.queries.find(q=>q.text.includes('WITH trial_context AS MATERIALIZED'));
+ assert.ok(write.values.includes(JSON.stringify([...modules,'reports','branches'])));
+ assert.match(write.text,/0,0,1,2,device_limit/);
+ assert.doesNotMatch(write.text,/INSERT INTO app_business_addons|INSERT INTO app_license_payments/);
+});
+test('trial extra grant rejects invalid, duplicate plan and unavailable catalog modules before writing',async()=>{
+ for(const extra of [['dashboard'],['nonexistent'],['delivery'],['reports','INVALID!'],{bad:true}]){
+  const instance=app({extraCatalog:['reports','delivery']}),response=await instance.request('/api/admin/business-trial','POST',{...trialInput,trialAdditionalModules:extra});
+  assert.equal(response.statusCode,400,JSON.stringify(response.body));
+  assert.equal(instance.queries.some(q=>q.text.includes('WITH trial_context AS MATERIALIZED')),false);
+ }
+});
+test('catalog trial grant migration retains paid addon, active license, module and maintenance checks',()=>{
+ const migration=fs.readFileSync(path.resolve(__dirname,'../migrations/115_custom_trial_catalog_entitlement.sql'),'utf8');
+ assert.match(migration,/l\.is_trial IS TRUE OR EXISTS/);
+ assert.match(migration,/l\.status='active'/);assert.match(migration,/l\.expires_at>=CURRENT_DATE/);
+ assert.match(migration,/a\.contracted AND a\.enabled AND a\.status='active'/);
+ assert.match(migration,/l\.modules \?& ARRAY\['products','delivery','sales','inventory','cash'\]/);
+ assert.match(migration,/app_platform_maintenance/);assert.match(migration,/REVOKE ALL/);
+ assert.doesNotMatch(migration,/INSERT INTO|UPDATE public\.app_business_addons/);
 });

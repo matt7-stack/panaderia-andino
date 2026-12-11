@@ -831,7 +831,7 @@ module.exports = async function handler(req, res) {
         const rows=await sql`WITH changed AS (INSERT INTO app_platform_settings(setting_key,enabled,display_name,updated_by,updated_at) VALUES('matt_ai',${input.enabled},'Matt AI',${user.id},NOW()) ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING enabled), audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${user.id},'assistant.global_status','platform_settings','matt_ai',jsonb_build_object('enabled',enabled) FROM changed RETURNING id) SELECT enabled FROM changed`;
         return send(res,200,{enabled:rows[0]?.enabled===true});
       }
-      const addon=admin?[]:await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${user.business_id} AND a.module_key='matt_ai' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`;
+      const addon=admin?[]:user.license_is_trial===true?await sql`SELECT 1 FROM app_module_catalog m WHERE m.module_key='matt_ai' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`:await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${user.business_id} AND a.module_key='matt_ai' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`;
       const capability=assistant.allowed(user,globalEnabled,addon.length>0);
       if(requestMethod==='GET'){
         let branches=[],summary=null;
@@ -1254,12 +1254,19 @@ module.exports = async function handler(req, res) {
       if(input.trialOptInConfirmed!==true)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente que querés iniciar la prueba gratuita.'});
       const sql=db(),systemName=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
       const plans=await sql`SELECT modules FROM app_license_plan_settings WHERE plan_key=${plan} LIMIT 1`;
-      const modules=[...new Set((Array.isArray(plans[0]?.modules)?plans[0].modules:[]).map(String))];
-      if(!modules.length)return send(res,409,{error:'El plan seleccionado no tiene módulos configurados.'});
-      const valid=await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
-      if(valid.length!==modules.length)return send(res,409,{error:'El plan contiene módulos que no están disponibles para la prueba.'});
+      const planModules=[...new Set((Array.isArray(plans[0]?.modules)?plans[0].modules:[]).map(String))];
+      if(!planModules.length)return send(res,409,{error:'El plan seleccionado no tiene módulos configurados.'});
+      const valid=await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(planModules)}::jsonb))`;
+      if(valid.length!==planModules.length)return send(res,409,{error:'El plan contiene módulos que no están disponibles para la prueba.'});
+      if(input.trialAdditionalModules!==undefined&&(!Array.isArray(input.trialAdditionalModules)||input.trialAdditionalModules.length>50||input.trialAdditionalModules.some(key=>typeof key!=='string'||!/^[a-z_]{1,60}$/.test(key))))return send(res,400,{error:'Seleccioná módulos adicionales de prueba válidos.'});
+      const extras=[...new Set(input.trialAdditionalModules||[])];
+      if(extras.some(key=>planModules.includes(key)))return send(res,400,{error:'Un módulo adicional ya está incluido en el plan de prueba.'});
+      const availableExtras=extras.length?await sql`SELECT module_key FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode IN ('core','addon') AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(extras)}::jsonb))`:[];
+      if(availableExtras.length!==extras.length||extras.some(key=>!availableExtras.some(row=>row.module_key===key)))return send(res,400,{error:'Uno o más módulos adicionales no están disponibles para probar.'});
+      const modules=[...planModules,...extras];
       if(modules.some(key=>['sales','inventory','purchases','recipes','production'].includes(key))&&!modules.includes('products'))return send(res,409,{error:'El plan requiere Productos y costos.'});
       if(modules.includes('users')&&!modules.includes('employees'))return send(res,409,{error:'El plan requiere Empleados y pagos para gestionar usuarios.'});
+      if(modules.includes('delivery')&&!['products','sales','inventory','cash'].every(key=>modules.includes(key)))return send(res,400,{error:'Para probar pedidos y catálogo, incluí también Productos y costos, Ventas, Inventario y Caja.'});
       const code='TRIAL-'+crypto.randomBytes(8).toString('hex').toUpperCase();
       const [,rows]=await sql.transaction([
         sql`SELECT pg_advisory_xact_lock(hashtextextended('mattsystem-license:' || ${businessId}::text,0))`,
@@ -1587,9 +1594,9 @@ module.exports = async function handler(req, res) {
             WHERE EXCLUDED.status='active' OR app_business_addons.status IN ('pending','not_contracted')
             RETURNING module_key
           ), config_updated AS (
-            UPDATE app_business_config bc SET modules=COALESCE((SELECT jsonb_agg(d.module_key ORDER BY d.first_seen) FROM (
+            UPDATE app_business_config bc SET modules=CASE WHEN ${convertingTrial}::boolean THEN license_created.modules ELSE COALESCE((SELECT jsonb_agg(d.module_key ORDER BY d.first_seen) FROM (
               SELECT module_key,MIN(position) AS first_seen FROM jsonb_array_elements_text(COALESCE(bc.modules,'[]'::jsonb)||license_created.modules) WITH ORDINALITY AS selected(module_key,position) GROUP BY module_key
-            ) d),'[]'::jsonb),updated_by=${admin.id},updated_at=NOW()
+            ) d),'[]'::jsonb) END,updated_by=${admin.id},updated_at=NOW()
             FROM license_created WHERE bc.business_id=license_created.business_id AND license_created.status='active' RETURNING bc.business_id
           ), audited AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
@@ -3000,14 +3007,15 @@ module.exports = async function handler(req, res) {
         if(!planModules.length||validModules.length!==planModules.length)return send(res,409,{error:'El plan contiene módulos no disponibles. Revisá las condiciones comerciales antes de crear el negocio.'});
         const requestedCoreModules=[...new Set((Array.isArray(input.additionalCoreModules)?input.additionalCoreModules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const requestedAddons=[...new Set((Array.isArray(input.additionalModules)?input.additionalModules:[]).map(x=>String(x).trim()).filter(Boolean))];
-        if(activateTrial&&(requestedAddons.length||requestedCoreModules.length))return send(res,400,{error:'Las pruebas gratuitas incluyen exclusivamente los módulos del plan elegido; los módulos adicionales y complementos se contratan al emitir una licencia comercial.'});
+        if(activateTrial&&(requestedAddons.length+requestedCoreModules.length>50||requestedAddons.some(key=>planModules.includes(key))))return send(res,400,{error:'Revisá los módulos adicionales de la prueba.'});
         if(requestedCoreModules.some(key=>planModules.includes(key)))return send(res,400,{error:'Los módulos adicionales no incluidos no pueden repetirse entre los módulos del plan.'});
         const coreRows=requestedCoreModules.length?await sql`SELECT module_key,setup_price,monthly_price FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='core' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedCoreModules)}::jsonb))`:[];
         if(coreRows.length!==requestedCoreModules.length)return send(res,400,{error:'Uno o más módulos adicionales del plan no están disponibles o implementados.'});
         const addonRows=requestedAddons.length?await sql`SELECT module_key,monthly_price,setup_price FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND commercial_mode='addon' AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(requestedAddons)}::jsonb))`:[];
         if(addonRows.length!==requestedAddons.length)return send(res,400,{error:'Uno o más complementos seleccionados no están disponibles para contratación.'});
-        const selectedModules=planModules;
         const licensedModules=[...new Set([...planModules,...requestedCoreModules,...requestedAddons])];
+        const selectedModules=activateTrial?licensedModules:planModules;
+        if(activateTrial&&licensedModules.includes('delivery')&&!['products','sales','inventory','cash'].every(key=>licensedModules.includes(key)))return send(res,400,{error:'Para probar pedidos y catálogo, incluí también Productos y costos, Ventas, Inventario y Caja.'});
         const moduleOverrides=planRows[0].module_prices&&typeof planRows[0].module_prices==='object'?planRows[0].module_prices:{};
         const moduleCharge=(row,kind)=>{const override=moduleOverrides[row.module_key]||{};return Number(override[kind]??row[kind==='setup'?'setup_price':'monthly_price']??0);};
         const extraRows=[...coreRows,...addonRows];
@@ -3916,7 +3924,7 @@ module.exports = async function handler(req, res) {
         if(!config||!Array.isArray(config.configured_modules)||!config.configured_modules.includes(module))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'Este módulo no está incluido en la configuración contratada. Solicitá una ampliación al administrador.'});
         if(!Array.isArray(config.licensed_modules)||!config.licensed_modules.includes(module))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Este módulo no está habilitado en la licencia de tu negocio. Contactá al administrador.'});
         if(['branches','delivery'].includes(module)){
-          const addon=await sql`SELECT 1 FROM app_business_addons a
+          const addon=user.license_is_trial===true?await sql`SELECT 1 FROM app_module_catalog m WHERE m.module_key=${module} AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`:await sql`SELECT 1 FROM app_business_addons a
             JOIN app_module_catalog m ON m.module_key=a.module_key
             WHERE a.business_id=${businessId} AND a.module_key=${module}
               AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active'

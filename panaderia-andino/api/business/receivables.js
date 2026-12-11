@@ -33,7 +33,9 @@ module.exports = async function receivablesHandler(req, res) {
     if(user.license_is_trial===true&&(!Array.isArray(user.license_modules)||!user.license_modules.includes('receivables')))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Cuentas por cobrar no está incluido en esta prueba gratuita.'});
     const businessId = String(user.business_id);
     const sql = db();
-    if (!(await requireAddon(sql, businessId))) {
+    const temporaryAddon=user.license_is_trial===true&&user.license_is_valid===true&&user.license_modules.includes('receivables')&&Array.isArray(user.business_modules)&&user.business_modules.includes('receivables');
+    const addonEnabled=temporaryAddon?(await sql`SELECT 1 FROM app_module_catalog m WHERE m.module_key='receivables' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`).length>0:await requireAddon(sql,businessId);
+    if (!addonEnabled) {
       return send(res, 403, { code: 'ADDON_INACTIVE', error: 'Cuentas por cobrar no está contratado y activado para este negocio.' });
     }
 
