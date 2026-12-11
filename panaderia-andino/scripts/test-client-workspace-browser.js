@@ -89,7 +89,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
       const end=html.indexOf('  let supportOpening=false;',start);
       if(start<0||end<start)throw Error('Assistance banner function missing');
       const banner=document.createElement('div');banner.id='adminSupportBanner';document.body.append(banner);
-      const helpers='const $=s=>document.querySelector(s),$=s=>Array.from(document.querySelectorAll(s));const cloudBusinesses=[],cloudReady=false;function setText(){}';
+      const helpers='const $=s=>document.querySelector(s);const cloudBusinesses=[],cloudReady=false;function setText(){}';
       (new Function(helpers+String.fromCharCode(10)+html.slice(start,end)+';updateAdminSupportBanner();'))();
     },html);
     for(const key of ['dashboard','movimientos','productos','modulos'])assert.equal(await page.locator('.nav-menu [data-page-link="'+key+'"]').evaluate(el=>el.hidden),false);
