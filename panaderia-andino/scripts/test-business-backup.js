@@ -304,3 +304,18 @@ test('daily cron escalates even one critical request',async()=>{
  assert.equal(r.payload.healthSnapshot,'warning');
  assert(h.calls.some(c=>c.statement.startsWith('INSERT INTO app_notifications')&&c.values.includes('Rendimiento de MATTSYSTEM: revisar')));
 });
+
+test('gastronomic backup extends v2 without changing the operational schema fingerprint',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/123_catalog_menu_backup_extension.sql'),'utf8');
+ assert.ok(!sql.includes('CREATE OR REPLACE FUNCTION app_private.operational_backup_tables'));
+ assert.ok(!sql.includes('CREATE OR REPLACE FUNCTION app_private.operational_backup_schema'));
+ assert.match(sql,/''catalogMenu'',app_private\.catalog_menu_backup_extension\(\$1\)/);
+ assert.match(sql,/IF snapshot \? 'catalogMenu' THEN/);
+ assert.match(sql,/app_private\.catalog_menu_backup_valid\(menu_extension\) IS NOT TRUE/);
+ assert.match(sql,/IF menu_extension IS NOT NULL THEN/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION app_private\.restore_catalog_menu_extension\(uuid,jsonb\) FROM PUBLIC,mattsystem_app/);
+ assert.match(sql,/WHERE business_id=bid/);
+ assert.ok(sql.indexOf('safety := app_private.operational_backup_payload')<sql.indexOf('PERFORM app_private.restore_catalog_menu_extension'));
+ assert.match(sql,/BACKUP_CHECKSUM_MISMATCH/);
+ assert.match(sql,/BACKUP_BRANCH_ACCESS_CONFLICT/);
+});

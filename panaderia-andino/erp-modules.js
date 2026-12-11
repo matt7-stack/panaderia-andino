@@ -425,8 +425,9 @@
   function gastroVisible(panel){
     return !!panel&&panel.isConnected&&currentModule==='delivery'&&canModule('delivery')&&document.visibilityState==='visible'&&navigator.onLine!==false&&panel.getClientRects().length>0;
   }
+  function gastroPulseOrders(data,kitchen){return (data.orders||[]).filter(o=>kitchen||['pending','confirmed','preparing','ready'].includes(o.status)).map(o=>kitchen?o:{id:o.id,order_number:o.order_number,recipient_name:o.recipient_name,address:o.address,total:o.total,status:o.status,updated_at:o.updated_at});}
   function gastroSnapshot(data,kitchen){
-    return new Map((data.orders||[]).map(o=>[String(o.id),String(o.status)]));
+    return new Map(gastroPulseOrders(data,kitchen).map(o=>[String(o.id),String(o.status)]));
   }
   function gastroChanges(previous,current,kitchen){
     if(!previous)return [];
@@ -451,6 +452,7 @@
     const selector=kitchen?'[data-kitchen-board]':'[data-gastro-cashier]',panel=$('#erpContent')?.querySelector(selector);
     if(!panel)return;
     gastroKnown=gastroSnapshot(initial,kitchen);
+    let lastOrders=JSON.stringify(gastroPulseOrders(initial,kitchen));
     const epoch=gastroPulseEpoch,scope=erpScope(),branch=activeBranchId;
     const valid=()=>epoch===gastroPulseEpoch&&scope===erpScope()&&branch===activeBranchId;
     const schedule=delay=>{if(valid())gastroPulseTimer=setTimeout(tick,delay);};
@@ -458,14 +460,15 @@
       gastroPulseTimer=null;if(!valid())return;
       const before=$('#erpContent')?.querySelector(selector);
       if(!before||!before.isConnected||currentModule!=='delivery')return;
-      if(!gastroVisible(before)||gastroPulseBusy||before.querySelector('button:disabled')||before.contains(document.activeElement)&&document.activeElement?.matches('input,select,textarea,button')){schedule(30000);return;}
+      if(!gastroVisible(before)||gastroPulseBusy||before.querySelector('button:disabled')||before.contains(document.activeElement)&&document.activeElement?.matches('input,select,textarea')){schedule(30000);return;}
       gastroPulseBusy=true;let delay=30000;
       try{
         const data=await api('delivery','GET',undefined,kitchen?'kitchen=1':'officePulse=1');
         if(!valid()||!gastroVisible(before)||$('#erpContent')?.querySelector(selector)!==before)return;
         if(kitchen?data.enabled!==true:data.kitchen?.enabled!==true){stopGastroPulse();await loadModule('delivery');return;}
         const current=gastroSnapshot(data,kitchen),changes=gastroChanges(gastroKnown,current,kitchen);
-        const changed=JSON.stringify([...current])!==JSON.stringify([...gastroKnown]);
+        const nextOrders=JSON.stringify(gastroPulseOrders(data,kitchen)),changed=nextOrders!==lastOrders||JSON.stringify([...current])!==JSON.stringify([...gastroKnown]);
+        lastOrders=nextOrders;
         gastroKnown=current;
         if(changed){
           const wrapper=document.createElement('div');wrapper.innerHTML=kitchen?renderKitchenBoard(data):renderGastroCashier(data);

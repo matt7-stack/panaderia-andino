@@ -165,7 +165,7 @@ test('kitchen has an independent permission and a restricted database projection
 
 test('gastronomic alerts notify only new orders and ready transitions',()=>{
  const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
- const begin=ui.indexOf('  function gastroSnapshot('),end=ui.indexOf('  function gastroSoundButton(',begin);
+ const begin=ui.indexOf('  function gastroPulseOrders('),end=ui.indexOf('  function gastroSoundButton(',begin);
  const context=vm.createContext({});
  vm.runInContext(ui.slice(begin,end)+'\nthis.changes=gastroChanges;this.snapshot=gastroSnapshot;',context);
  const before=context.snapshot({orders:[{id:'a',status:'confirmed'},{id:'b',status:'preparing'}]},false);
