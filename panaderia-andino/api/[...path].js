@@ -7,6 +7,7 @@ const businessBackup = require('../lib/business-backup');
 const catalogOrders = require('../lib/catalog-orders');
 const catalogIdentity = require('../lib/catalog-identity');
 const catalogMedia = require('../lib/catalog-media');
+const catalogMenu = require('../lib/catalog-menu');
 const adminInbox = require('../lib/admin-notification-inbox');
 const healthReview = require('../lib/health-review');
 const fs = require('node:fs');
@@ -4802,6 +4803,26 @@ module.exports = async function handler(req, res) {
       catch(error){if(error.code==='42883')return send(res,503,{error:'La función de fotografías todavía no está habilitada.',code:'AVAILABILITY_MEDIA_MIGRATION'});throw error;}
       const result=rows[0]?.result;if(!result)return send(res,503,{error:'No se pudo consultar la fotografía.'});
       if(result.error){const messages={capacity:'Alcanzaste el límite de fotografías de tu licencia.',unavailable:'La carga de fotos requiere Productos en una licencia activa.',not_found:'Guardá y sincronizá el producto antes de agregar la foto.',forbidden:'Acceso no autorizado.',invalid:'Fotografía inválida.'};return send(res,({capacity:409,unavailable:409,not_found:404,forbidden:403,invalid:400}[result.error]||503),{error:messages[result.error]||'No se pudo guardar la fotografía.',code:'CATALOG_'+String(result.error).toUpperCase()});}
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+    }
+    if(path==='/api/business/catalog-menu-draft'){
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede configurar el menú.'});
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+      let key=null,changes=null;
+      if(requestMethod==='POST'){
+        try{changes=catalogMenu.normalizeDraft(body(req));}catch(err){return send(res,400,{error:err.message,code:err.code});}
+        if(changes.action==='product')key=changes.key;
+      }else{
+        key=new URL(req.url,'https://localhost').searchParams.get('key');
+        if(key!==null&&!catalogMenu.UUID.test(key))return send(res,400,{error:'Producto inválido.'});
+      }
+      let rows;try{rows=await db()`SELECT public.app_catalog_menu_draft_owner(${user.business_id}::uuid,${system},${key},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;}
+      catch(error){if(error.code==='42883')return send(res,503,{error:'El editor gastronómico todavía no está habilitado.',code:'MENU_MIGRATION'});throw error;}
+      const result=rows[0]?.result;
+      if(!result)return send(res,503,{error:'No se pudo consultar el menú.'});
+      if(result.error){const status={forbidden:403,invalid:400,not_found:404,unavailable:409,capacity:409}[result.error]||503;return send(res,status,{error:status===409?'Revisá la licencia, modalidad o límite del menú.':'No se pudo guardar o consultar el borrador.',code:'MENU_'+String(result.error).toUpperCase()});}
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
     if(path==='/api/business/catalog-media'){

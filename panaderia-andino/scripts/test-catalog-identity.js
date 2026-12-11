@@ -70,3 +70,40 @@ test('storefront options preserve explicit section order, legacy profile, map sa
  assert.throws(()=>normalizeProfile({...pro,contacts:[],salesMode:'whatsapp'},''));
  for(const mapUrl of ['https://www.google.com/maps/place/Local','https://maps.google.com/?q=local','https://goo.gl/maps/ABC123','https://www.google.com.py/maps/search/?api=1&query=Local'])assert.equal(normalizeProfile({...pro,mapUrl},settings.whatsapp).mapUrl,mapUrl);
 });
+
+const {normalizeSpec,normalizeDraft,quoteMenuSelection}=require('../lib/catalog-menu');
+const pizza={sizes:[{id:'mediana',label:'Mediana',price:45000,maxFlavors:2,available:true},{id:'familiar',label:'Familiar',price:80000,maxFlavors:4,available:true}],groups:[
+ {id:'sabores',label:'Sabores',kind:'flavors',min:1,max:3,pricing:'max',options:[
+  {id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'pepperoni',label:'Pepperoni',extra:7000,bySize:{familiar:9000},available:true},{id:'catupiry',label:'Catupiry',extra:10000,bySize:{familiar:12000},available:true}]},
+ {id:'borde',label:'Tipo de borde',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso',extra:10000,bySize:{},available:true}]},
+ {id:'extras',label:'Adicionales',kind:'options',min:0,max:2,pricing:'sum',options:[{id:'bacon',label:'Bacon',extra:8000,bySize:{},available:true},{id:'aceitunas',label:'Aceitunas',extra:5000,bySize:{},available:true}]}
+],allowNotes:true};
+test('gastronomic menu drafts are canonical, bounded and mode-specific',()=>{
+ assert.deepEqual(normalizeSpec(pizza),pizza);
+ assert.deepEqual(normalizeDraft({action:'type',type:'gastronomic'}),{action:'type',type:'gastronomic'});
+ assert.deepEqual(normalizeDraft({action:'product',key:pid,spec:pizza}),{action:'product',key:pid,spec:pizza});
+ assert.throws(()=>normalizeDraft({action:'type',type:'unknown'}));
+ assert.throws(()=>normalizeDraft({action:'product',key:'foreign',spec:pizza}));
+ const variants=[
+  x=>x.sizes.push(x.sizes[0]),x=>x.sizes[0].price=-1,x=>x.sizes[0].maxFlavors=5,
+  x=>x.groups[0].options[0].bySize={unknown:400},x=>x.groups[0].options[0].extra=0.5,
+  x=>x.groups[0].min=3,x=>x.groups[1].max=2,x=>x.groups[1].kind='flavors',
+  x=>x.groups[0].options[0].label='bad\ntext',x=>x.allowNotes='true',x=>x.groups[0].options.push(x.groups[0].options[0])
+ ];
+ for(const edit of variants){const x=structuredClone(pizza);edit(x);assert.throws(()=>normalizeSpec(x));}
+});
+test('variant quotation uses the highest flavor surcharge, actual size price and selected extras',()=>{
+ const choice={sizeId:'familiar',choices:{sabores:['muzzarella','pepperoni','catupiry'],borde:['queso'],extras:['bacon','aceitunas']},notes:'Sin cebolla'};
+ const quote=quoteMenuSelection(pizza,choice,10000);
+ assert.equal(quote.unitPrice,115000);assert.equal(quote.size,'Familiar');assert.equal(quote.notes,'Sin cebolla');
+ assert.deepEqual(quote.groups[0].options,['Muzzarella','Pepperoni','Catupiry']);
+ assert.throws(()=>quoteMenuSelection(pizza,{...choice,sizeId:'mediana'},45000));
+ assert.throws(()=>quoteMenuSelection(pizza,{...choice,choices:{sabores:['pepperoni','pepperoni']}},45000));
+ assert.throws(()=>quoteMenuSelection(pizza,{...choice,choices:{sabores:['catupiry'],extraInventado:['gratis']}},45000));
+ assert.throws(()=>quoteMenuSelection(pizza,{...choice,choices:{sabores:[]}},45000));
+ assert.throws(()=>quoteMenuSelection(pizza,{...choice,expectedPrice:1},45000));
+ const unavailable=structuredClone(pizza);unavailable.groups[0].options[1].available=false;
+ assert.throws(()=>quoteMenuSelection(unavailable,choice,45000));
+ assert.equal(quoteMenuSelection({sizes:[],groups:[],allowNotes:false},{sizeId:null,choices:{},notes:''},25000).unitPrice,25000);
+ assert.throws(()=>quoteMenuSelection({sizes:[],groups:[],allowNotes:false},{sizeId:null,choices:{},notes:'sin sal'},25000));
+});
