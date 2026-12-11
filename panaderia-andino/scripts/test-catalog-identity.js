@@ -156,9 +156,25 @@ test('kitchen has an independent permission and a restricted database projection
  assert.match(employee,/'delivery\.kitchen'/);
  const start=ui.indexOf('  function renderKitchenBoard(data){'),end=ui.indexOf('  function renderDelivery(data){',start);
  const source=ui.slice(start,end);
- const context=vm.createContext({esc:v=>String(v??'').replace(/</g,'&lt;'),canDeliveryOffice:()=>false,money:v=>'Gs. '+v,allowed:()=>false});
+ const context=vm.createContext({esc:v=>String(v??'').replace(/</g,'&lt;'),canDeliveryOffice:()=>false,money:v=>'Gs. '+v,allowed:()=>false,gastroSoundButton:()=>''});
  vm.runInContext(source+'\nthis.render=renderKitchenBoard;',context);
  const output=context.render({canOperate:true,orders:[{id:pid,orderNumber:'WEB-QA',status:'confirmed',recipient_name:'SECRET_CLIENT',phone:'SECRET_PHONE',total:123456789,items:[{description:'Pizza <script>',quantity:2,unit_price:123456789}]}]});
  assert.match(output,/Iniciar preparación/);assert.match(output,/Pizza &lt;script>/);assert.ok(!output.includes('SECRET_CLIENT'));assert.ok(!output.includes('SECRET_PHONE'));assert.ok(!output.includes('123456789'));
  assert.ok(!context.render({canOperate:false,orders:[{id:pid,orderNumber:'QA',status:'confirmed',items:[]}]}).includes('data-kitchen-order'));
+});
+
+test('gastronomic alerts notify only new orders and ready transitions',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const begin=ui.indexOf('  function gastroSnapshot('),end=ui.indexOf('  function gastroSoundButton(',begin);
+ const context=vm.createContext({});
+ vm.runInContext(ui.slice(begin,end)+'\nthis.changes=gastroChanges;this.snapshot=gastroSnapshot;',context);
+ const before=context.snapshot({orders:[{id:'a',status:'confirmed'},{id:'b',status:'preparing'}]},false);
+ const after=context.snapshot({orders:[{id:'a',status:'confirmed'},{id:'b',status:'ready'},{id:'c',status:'pending'},{id:'d',status:'confirmed'}]},false);
+ const plain=v=>JSON.parse(JSON.stringify(v));
+ assert.deepEqual(plain(context.changes(null,after,false)),[]);
+ assert.deepEqual(plain(context.changes(before,after,false)),[{id:'b',state:'ready'},{id:'c',state:'pending'}]);
+ assert.deepEqual(plain(context.changes(before,after,true)),[{id:'d',state:'confirmed'}]);
+ assert.deepEqual(plain(context.changes(after,after,true)),[]);
+ assert.match(ui,/schedule\(30000\)/);assert.match(ui,/document\.visibilityState==='visible'/);
+ assert.match(ui,/navigator\.onLine!==false/);assert.match(ui,/officePulse=1/);
 });

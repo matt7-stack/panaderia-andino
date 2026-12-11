@@ -19,6 +19,7 @@
   };
   let currentModule = 'products';
   let deliveryKitchenView=false;
+  let gastroPulseTimer=null,gastroPulseEpoch=0,gastroPulseBusy=false,gastroAudio=null,gastroSound=false,gastroKnown=null;
   let cache = {};
   let loading = false;
   let receivablesEnabled = false;
@@ -417,6 +418,65 @@
       +'<div class="col-12"><div class="border rounded p-3"><h4 class="h6">6. Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
       +'<div class="col-12 d-flex flex-wrap align-items-center gap-2"><button class="btn btn-bakery" type="submit">Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+mediaEditor;
   }
+  function stopGastroPulse(){
+    if(gastroPulseTimer!==null)clearTimeout(gastroPulseTimer);
+    gastroPulseTimer=null;gastroPulseEpoch++;gastroPulseBusy=false;gastroKnown=null;
+  }
+  function gastroVisible(panel){
+    return !!panel&&panel.isConnected&&currentModule==='delivery'&&canModule('delivery')&&document.visibilityState==='visible'&&navigator.onLine!==false&&panel.getClientRects().length>0;
+  }
+  function gastroSnapshot(data,kitchen){
+    return new Map((data.orders||[]).map(o=>[String(o.id),String(o.status)]));
+  }
+  function gastroChanges(previous,current,kitchen){
+    if(!previous)return [];
+    return [...current].filter(([id,state])=>kitchen?state==='confirmed'&&!previous.has(id):((state==='pending'&&!previous.has(id))||(state==='ready'&&previous.get(id)!=='ready'))).map(([id,state])=>({id,state}));
+  }
+  function gastroSoundButton(){return '<button type="button" class="btn btn-sm btn-outline-secondary" data-gastro-sound aria-pressed="'+(gastroSound?'true':'false')+'">'+(gastroSound?'Sonido activado':'Activar sonido')+'</button>';}
+  async function enableGastroSound(button){
+    try{
+      if(gastroSound){gastroSound=false;button.textContent='Activar sonido';button.setAttribute('aria-pressed','false');return;}
+      const Audio=window.AudioContext||window.webkitAudioContext;if(!Audio)throw Error('El navegador no admite alertas sonoras.');
+      if(!gastroAudio)gastroAudio=new Audio();
+      await gastroAudio.resume();gastroSound=gastroAudio.state==='running';
+      button.textContent=gastroSound?'Sonido activado':'Activar sonido';button.setAttribute('aria-pressed',String(gastroSound));
+    }catch(e){window.alert(e.message||'No se pudo activar el sonido.');}
+  }
+  function playGastroSound(){
+    if(!gastroSound||gastroAudio?.state!=='running')return;
+    try{const t=gastroAudio.currentTime,osc=gastroAudio.createOscillator(),gain=gastroAudio.createGain();osc.type='sine';osc.frequency.setValueAtTime(660,t);osc.frequency.setValueAtTime(880,t+.16);gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.12,t+.02);gain.gain.exponentialRampToValueAtTime(.001,t+.35);osc.connect(gain);gain.connect(gastroAudio.destination);osc.start(t);osc.stop(t+.36);}catch(_){}
+  }
+  function startGastroPulse(initial,kitchen){
+    stopGastroPulse();
+    const selector=kitchen?'[data-kitchen-board]':'[data-gastro-cashier]',panel=$('#erpContent')?.querySelector(selector);
+    if(!panel)return;
+    gastroKnown=gastroSnapshot(initial,kitchen);
+    const epoch=gastroPulseEpoch,scope=erpScope(),branch=activeBranchId;
+    const valid=()=>epoch===gastroPulseEpoch&&scope===erpScope()&&branch===activeBranchId;
+    const schedule=delay=>{if(valid())gastroPulseTimer=setTimeout(tick,delay);};
+    async function tick(){
+      gastroPulseTimer=null;if(!valid())return;
+      const before=$('#erpContent')?.querySelector(selector);
+      if(!before||!before.isConnected||currentModule!=='delivery')return;
+      if(!gastroVisible(before)||gastroPulseBusy||before.querySelector('button:disabled')||before.contains(document.activeElement)&&document.activeElement?.matches('input,select,textarea,button')){schedule(30000);return;}
+      gastroPulseBusy=true;let delay=30000;
+      try{
+        const data=await api('delivery','GET',undefined,kitchen?'kitchen=1':'officePulse=1');
+        if(!valid()||!gastroVisible(before)||$('#erpContent')?.querySelector(selector)!==before)return;
+        if(kitchen?data.enabled!==true:data.kitchen?.enabled!==true){stopGastroPulse();await loadModule('delivery');return;}
+        const current=gastroSnapshot(data,kitchen),changes=gastroChanges(gastroKnown,current,kitchen);
+        const changed=JSON.stringify([...current])!==JSON.stringify([...gastroKnown]);
+        gastroKnown=current;
+        if(changed){
+          const wrapper=document.createElement('div');wrapper.innerHTML=kitchen?renderKitchenBoard(data):renderGastroCashier(data);
+          const next=wrapper.firstElementChild;
+          if(next){before.replaceWith(next);if(changes.length){const notice=next.querySelector('[data-kitchen-notice],[data-gastro-notice]');if(notice)notice.textContent=changes.length+' '+(kitchen?'orden(es) nueva(s) para preparar.':'pedido(s) nuevo(s) o listo(s).');playGastroSound();}}
+        }
+      }catch(_){delay=60000;const notice=before.querySelector('[data-kitchen-notice],[data-gastro-notice]');if(valid()&&notice)notice.textContent='No se pudo actualizar. Reintentando al recuperar la conexión.';}
+      finally{if(valid()){gastroPulseBusy=false;schedule(delay);}}
+    }
+    schedule(30000);
+  }
   function renderKitchenBoard(data){
     const orders=Array.isArray(data?.orders)?data.orders:[];
     const states=[['confirmed','Por preparar','bg-primary'],['preparing','En preparación','bg-warning text-dark'],['ready','Listos','bg-success']];
@@ -429,14 +489,14 @@
         return '<article class="panel settings-card mb-2" style="min-width:0;overflow-wrap:anywhere"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><strong style="font-size:1rem">#'+esc(String(o.orderNumber||'').replace(/^WEB-/,''))+'</strong><small class="text-muted">'+esc(date(o.createdAt))+'</small></div>'+(o.scheduledFor?'<p class="small text-muted mt-1 mb-0">Programado: '+esc(date(o.scheduledFor))+'</p>':'')+'<ul class="list-unstyled mt-2 mb-2">'+items.map(i=>'<li class="border-bottom py-2" style="white-space:pre-line"><strong>'+esc(i.quantity)+' × </strong>'+esc(i.description)+'</li>').join('')+'</ul>'+(o.notes?'<p class="small text-muted border rounded p-2 mb-2" style="white-space:pre-line"><strong>Indicaciones:</strong> '+esc(o.notes)+'</p>':'')+(next&&data.canOperate?'<button type="button" class="btn '+(next==='ready'?'btn-success':'btn-bakery')+' w-100" data-kitchen-order="'+esc(o.id)+'" data-kitchen-status="'+next+'">'+(next==='ready'?'Marcar como listo':'Iniciar preparación')+'</button>':'')+'</article>';
       }).join('')+(rows.length?'':'<p class="small text-muted mb-1">Sin órdenes.</p>')+'</div></section>';
     }).join('');
-    return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Panel de cocina</h3><p class="small text-muted mb-0">Órdenes confirmadas de esta sucursal. No incluye datos financieros ni de contacto.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
+    return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Panel de cocina</h3><p class="small text-muted mb-0">Órdenes confirmadas de esta sucursal. No incluye datos financieros ni de contacto.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+gastroSoundButton()+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
   }
   function renderGastroCashier(data){
     if(data.kitchen?.enabled!==true)return '';
     const all=Array.isArray(data.orders)?data.orders:[];
     const states=[['pending','Nuevos'],['confirmed','Confirmados'],['preparing','En cocina'],['ready','Listos']];
     const next=all.filter(o=>['pending','ready'].includes(o.status)).slice(0,12);
-    return '<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Central de pedidos</h3><p class="small text-muted mb-0">Confirmá las solicitudes y coordiná la entrega con cocina.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+(data.kitchen.canView?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div>'+next.map(o=>'<div class="border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(o.order_number)+'</strong><small class="d-block text-muted">'+esc(o.recipient_name)+' · '+money(o.total)+'</small><small class="d-block">'+esc(o.status==='pending'?'Esperando confirmación':'Preparado por cocina')+'</small></div>'+(allowed('delivery.manage')?'<button type="button" class="btn btn-sm '+(o.status==='pending'?'btn-bakery':'btn-outline-success')+'" data-cashier-order="'+esc(o.id)+'" data-cashier-status="'+(o.status==='pending'?'confirmed':o.address==='Retiro en el local'?'delivered':'out_for_delivery')+'">'+(o.status==='pending'?'Confirmar y enviar a cocina':o.address==='Retiro en el local'?'Marcar retirado':'Enviar a reparto')+'</button>':'')+'</div>').join('')+(next.length?'':'<p class="small text-muted mb-0">No hay pedidos nuevos o listos para entregar.</p>')+'</article>';
+    return '<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Central de pedidos</h3><p class="small text-muted mb-0">Confirmá las solicitudes y coordiná la entrega con cocina.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+gastroSoundButton()+(data.kitchen.canView?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div>'+next.map(o=>'<div class="border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(o.order_number)+'</strong><small class="d-block text-muted">'+esc(o.recipient_name)+' · '+money(o.total)+'</small><small class="d-block">'+esc(o.status==='pending'?'Esperando confirmación':'Preparado por cocina')+'</small></div>'+(allowed('delivery.manage')?'<button type="button" class="btn btn-sm '+(o.status==='pending'?'btn-bakery':'btn-outline-success')+'" data-cashier-order="'+esc(o.id)+'" data-cashier-status="'+(o.status==='pending'?'confirmed':o.address==='Retiro en el local'?'delivered':'out_for_delivery')+'">'+(o.status==='pending'?'Confirmar y enviar a cocina':o.address==='Retiro en el local'?'Marcar retirado':'Enviar a reparto')+'</button>':'')+'</div>').join('')+(next.length?'':'<p class="small text-muted mb-0">No hay pedidos nuevos o listos para entregar.</p>')+'<p class="small text-muted mt-2 mb-0" data-gastro-notice role="status"></p></article>';
   }
   function renderDelivery(data){
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
@@ -491,6 +551,7 @@
   }
   window.addEventListener('mattsystem:experience-changed',()=>applyExperience());
   async function loadModule(module){
+    stopGastroPulse();
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
     markActiveModule(module);
@@ -501,7 +562,7 @@
     try{
       if(module==='delivery'&&(kitchenOnly()||deliveryKitchenView)){
         const data=await api('delivery','GET',undefined,'kitchen=1');if(!fresh()||!canModule('delivery'))return;
-        content.innerHTML=renderKitchenBoard(data);return;
+        content.innerHTML=renderKitchenBoard(data);startGastroPulse(data,true);return;
       }
       const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]={...(next[key]||{}),...result};}));
       if(canRead(module)&&!(module==='receivables'&&next.receivables))fetchModule(module);
@@ -512,14 +573,14 @@
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
       if(!fresh()||!canModule(module))return;
-      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);if(module==='delivery')refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));
+      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);if(module==='delivery'){refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));if(next.delivery?.kitchen?.enabled)startGastroPulse(next.delivery,false);}
     }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>'+(module==='delivery'&&deliveryKitchenView&&canDeliveryOffice()?'<button type="button" class="btn btn-outline-bakery" data-kitchen-return>Volver a pedidos</button>':'');}
   }
   async function activate(user){
     if(!ensureUi())return;
     const scope=erpScope(),activation=++erpActivationRevision;
     const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
-    if(scope!==erpSessionScope){deliveryKitchenView=false;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
+    if(scope!==erpSessionScope){stopGastroPulse();gastroSound=false;deliveryKitchenView=false;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -699,6 +760,7 @@
   });
   document.addEventListener('input',event=>{markMenuDraftDirty(event);const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
   async function clickAction(event){
+    const soundControl=event.target.closest('[data-gastro-sound]');if(soundControl){await enableGastroSound(soundControl);return;}
     const kitchenControl=event.target.closest('[data-kitchen-open],[data-kitchen-return],[data-kitchen-refresh],[data-kitchen-office-refresh],[data-kitchen-order],[data-cashier-order]');
     if(kitchenControl){
       if(currentModule!=='delivery'||!canModule('delivery')||kitchenControl.disabled)return;

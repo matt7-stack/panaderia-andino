@@ -3989,6 +3989,15 @@ module.exports = async function handler(req, res) {
         if(result.error){const [http,error]=errors[result.error]||[503,'No se pudo consultar cocina.'];return send(res,http,{error,code:'KITCHEN_'+String(result.error).toUpperCase()});}
         return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
       }
+      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('officePulse')==='1'){
+        if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
+        const kitchen=await kitchenResult('info');
+        if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
+        const orders=await sql`SELECT o.id,o.order_number,o.recipient_name,o.address,o.total,o.status,o.updated_at
+          FROM app_delivery_orders o WHERE o.business_id=${businessId} AND o.branch_id=${branchId}
+          AND o.status IN ('pending','confirmed','preparing','ready') ORDER BY o.created_at DESC LIMIT 500`;
+        return send(res,200,{orders,kitchen},{'Cache-Control':'no-store, max-age=0'});
+      }
       if (req.method === 'GET') {
         if(url.searchParams.get('branchContext')==='1'){
           if(!canAny([...readPermissions[module],...writePermissions[module]])&&!(module==='delivery'&&can('delivery.kitchen')&&user.is_platform_admin!==true))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});

@@ -149,7 +149,7 @@ if (!apiSource.includes("canViewAttachments,canAddAttachment,importTargets") ||
 if (!apiSource.includes("WHERE app_state.updated_at IS NOT DISTINCT FROM") ||
     !apiSource.includes("fileBytes.subarray(0,5).toString('ascii')==='%PDF-'") ||
     !apiSource.includes("configured.filter(key=>key==='dashboard')") ||
-    !apiSource.includes("const [orders,customers,products,branches,events]") ||
+    !apiSource.includes("const [orders,customers,products,branches,events,kitchen]") ||
     !apiSource.includes("input.name===undefined}::boolean") ||
     !apiSource.includes("input.address===undefined}::boolean") ||
     !apiSource.includes("input.phone===undefined}::boolean") ||
