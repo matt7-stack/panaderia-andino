@@ -78,7 +78,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
       if(start<0||end<start)throw Error('Licensed module renderer missing');
       const helpers='const $=s=>document.querySelector(s),$$=s=>Array.from(document.querySelectorAll(s));function setText(s,v){const e=$(s);if(e)e.textContent=v;}function notify(m){window.lastDenied=m;}function pageNavigate(){}';
       // Execute the actual application functions, with only external navigation and toast mocked.
-      (new Function(helpers+'\\n'+html.slice(start,end)))();
+      (new Function(helpers+String.fromCharCode(10)+html.slice(start,end)))();
       window.MattsystemRefreshLicensedModules();
     },html);
     const trialCards=()=>page.locator('#licensedModulesGrid [data-module-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.moduleKey).sort());

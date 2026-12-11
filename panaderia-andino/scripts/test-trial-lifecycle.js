@@ -167,3 +167,17 @@ test('catalog trial grant migration retains paid addon, active license, module a
  assert.match(migration,/app_platform_maintenance/);assert.match(migration,/REVOKE ALL/);
  assert.doesNotMatch(migration,/INSERT INTO|UPDATE public\.app_business_addons/);
 });
+
+test('both trial selectors provide bulk selection and do not carry trial extras into commercial activation',()=>{
+ for(const id of ['businessTrialSelectAll','businessTrialClearAll','existingTrialSelectAll','existingTrialClearAll'])assert.ok(html.includes('id="'+id+'"'));
+ assert.match(html,/mode!==previousActivationMode&&\(trial\|\|previousActivationMode==='trial'\)/);
+});
+test('a basic plan trial can request every implemented non-plan module, including addons',async()=>{
+ const extras=['movements','invoices','sales','inventory','customers','suppliers','purchases','recipes','production','cash','reports','receivables','branches','delivery','matt_ai'];
+ const instance=app({extraCatalog:extras});
+ const response=await instance.request('/api/admin/business-trial','POST',{...trialInput,trialAdditionalModules:extras});
+ assert.equal(response.statusCode,201,JSON.stringify(response.body));
+ const write=instance.queries.find(q=>q.text.includes('WITH trial_context AS MATERIALIZED'));
+ assert.ok(write.values.includes(JSON.stringify([...modules,...extras])));
+ assert.doesNotMatch(write.text,/INSERT INTO app_business_addons|INSERT INTO app_license_payments/);
+});

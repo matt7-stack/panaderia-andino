@@ -240,6 +240,13 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal(await page.locator('#businessActivateTrial').isVisible(),true);
     assert.equal(await page.locator('[data-business-addon="branches"]').isDisabled(),false);
     assert.equal(await page.locator('[data-business-addon="branches"]').isChecked(),false);
+    const allTrialExtras=page.locator('[data-business-core-extra],[data-business-addon]');
+    assert.ok(await allTrialExtras.count()>2,'Trial exposes all available non-plan modules');
+    await page.locator('#businessTrialSelectAll').click();
+    assert.equal(await page.locator('[data-business-core-extra]:checked,[data-business-addon]:checked').count(),await allTrialExtras.count());
+    assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
+    await page.locator('#businessTrialClearAll').click();
+    assert.equal(await page.locator('[data-business-core-extra]:checked,[data-business-addon]:checked').count(),0);
     await page.locator('[data-business-addon="branches"]').check();
     await page.locator('[data-business-core-extra="reports"]').check();
     assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
@@ -252,6 +259,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.deepEqual(payload.additionalCoreModules,['reports']);assert.deepEqual(payload.additionalModules,['branches']);
     await page.locator('#businessActivationMode').selectOption('pending');
     assert.equal(await page.locator('[data-business-addon="branches"]').isChecked(),false,'Trial extras must not become a paid contract by switching mode');
+    assert.equal(await page.locator('#businessTrialExtraActions').isVisible(),false);
     await page.locator('[data-business-addon="receivables"]').check();
     await page.evaluate(()=>window.qaSubmit());
     payload=await page.evaluate(()=>window.qaCalls.at(-1));
