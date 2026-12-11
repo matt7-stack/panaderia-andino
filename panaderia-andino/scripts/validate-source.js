@@ -169,12 +169,12 @@ const deviceMigration = fs.readFileSync(path.join(root, 'migrations/056_device_r
 if (!apiSource.includes('user_limit,device_limit,modules,annual_discount_percent,permanent_price,full_sale_price,module_prices,updated_at')) {
   throw new Error('La respuesta al guardar planes debe devolver el límite de dispositivos actualizado.');
 }
-if (!apiSource.includes('device_limit,modules,module_prices FROM app_license_plan_settings') ||
+if (!apiSource.includes('device_limit,modules,module_prices,annual_discount_percent FROM app_license_plan_settings') ||
     !apiSource.includes('planModulePrices[module.module_key]')) {
   throw new Error('La emisión de licencias debe calcular los módulos extra con los precios definidos para ese plan.');
 }
 const commercialLicenseSource=apiSource.slice(apiSource.indexOf("if(path==='/api/admin/licenses')"),apiSource.indexOf("if(path==='/api/admin/license-payments')"));
-if (!commercialLicenseSource.includes('device_limit,modules,module_prices FROM app_license_plan_settings') ||
+if (!commercialLicenseSource.includes('device_limit,modules,module_prices,annual_discount_percent FROM app_license_plan_settings') ||
     !commercialLicenseSource.includes('planRows[0].device_limit') ||
     commercialLicenseSource.includes("SELECT device_limit FROM app_license_settings WHERE setting_key='default'")) {
   throw new Error('La emisión de licencias debe heredar el límite de dispositivos del plan seleccionado; NULL representa ilimitado.');
