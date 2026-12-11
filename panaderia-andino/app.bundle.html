@@ -8841,7 +8841,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     // Only platform assistance owns these visibility flags. Client navigation is governed by the active license and role.
     if(user?.isPlatformAdmin!==true)return;
     const businessPages=['dashboard','movimientos','notas','notificaciones','productos','empleados','erp','configuracion','guia-uso'];
-    $('.nav-menu [data-page-link]').forEach(link=>{
+    document.querySelectorAll('.nav-menu [data-page-link]').forEach(link=>{
       if(businessPages.includes(link.dataset.pageLink)) link.hidden=!visible;
     });
     const monthPicker=$('#globalMonthPicker');
