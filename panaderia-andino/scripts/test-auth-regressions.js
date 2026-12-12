@@ -255,6 +255,13 @@ test('an authorized device keeps its valid session',async()=>{
   const app=load({deviceValid:true}); const response=await request(app,'/api/auth/me','GET',{}, {cookie:sessionCookie()+'; pa_device='+'d'.repeat(43)});
   assert.equal(response.statusCode,200);assert.equal(response.body.authenticated,true);
 });
+test('disabled catalog remains hidden without invalidating the client session',async()=>{
+  const app=load({deviceLimit:null,catalogEnabled:false});
+  const response=await request(app,'/api/auth/me');
+  assert.equal(response.statusCode,200);
+  assert.equal(response.body.authenticated,true);
+  assert.equal(response.body.user.businessConfig.catalogEnabled,false);
+});
 test('an unlimited-device license does not require a device cookie',async()=>{
   const app=load({deviceLimit:null}); const response=await request(app,'/api/auth/me'); assert.equal(response.statusCode,200);
 });
