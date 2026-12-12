@@ -677,16 +677,21 @@ if (!deviceLimitMigration.includes('ADD COLUMN IF NOT EXISTS device_limit') ||
   throw new Error('La migración de límites de dispositivos debe validar el rango y registrar su versión.');
 }
 
-// Keep historical industry values in migrations and API, but remove commercial choices from the UI.
+// Industry describes the business, not the commercial entitlement.
 const industryMigration = fs.readFileSync(path.join(root, 'migrations/048_industry_library_templates.sql'), 'utf8');
 if (!industryMigration.includes('comercios_generales') ||
-    !html.includes('id="businessIndustry" value="comercios_generales"') ||
+    !html.includes('<select id="businessIndustry"') ||
+    !html.includes('<select id="editBusinessIndustry"') ||
     !html.includes('id="businessConfigMode" value="template"') ||
-    /<label[^>]*>\s*Rubro/i.test(html) ||
-    /id="(?:quoteIndustry|pipelineIndustry|editBusinessIndustry)"/.test(html) ||
+    !html.includes("industry: $('#businessIndustry').value") ||
+    !html.includes("industry:$('#editBusinessIndustry').value") ||
+    /id="(?:quoteIndustry|pipelineIndustry)"/.test(html) ||
     !apiSource.includes("const industry='comercios_generales'") ||
+    !apiSource.includes("const industry=String(input.industry||'comercios_generales')") ||
+    !apiSource.includes("const planModules=[...new Set((Array.isArray(planRows[0].modules)") ||
+    !apiSource.includes("const selectedModules=activateTrial?licensedModules:planModules") ||
     !apiSource.includes("input.moduleExpansion===true&&!modules.length")) {
-  throw new Error('Los flujos comerciales deben utilizar planes de licencia sin exigir rubros ni complementos.');
+  throw new Error('Los rubros deben configurarse por negocio sin cambiar los derechos del plan ni los flujos comerciales.');
 }
 const billingMigration = fs.readFileSync(path.join(root, 'migrations/068_license_billing_cycle.sql'), 'utf8');
 if (!billingMigration.includes('billing_cycle text') || !billingMigration.includes('annual_amount numeric') ||
