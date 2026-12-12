@@ -212,3 +212,19 @@ test('independent catalog is a licensed products workspace and does not grant de
 });
 
 test('custom storefront colors and personal phrases are preserved safely',()=>{for(const color of ['#ffffff','#123abc','#000000',''])assert.equal(normalizeProfile({...pro,color},settings.whatsapp).color,color);assert.equal(normalizeProfile({...pro,color:'#ABCDEF'},settings.whatsapp).color,'#abcdef');const headline='Tu estilo, tus reglas',description='Gracias por elegirnos';const p=normalizeProfile({...pro,headline,description},settings.whatsapp);assert.equal(p.headline,headline);assert.equal(p.description,description);});
+
+test('independent catalog permission guards storefront without rewriting licenses or catalog content',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/137_catalog_permission.sql'),'utf8');
+ const fn=name=>{const body=sql.match(new RegExp('CREATE OR REPLACE FUNCTION public\\.'+name+'\\([^]*?\\$f\\$;'));assert.ok(body,name);return body[0];};
+ const admin=fn('app_catalog_permission_admin');
+ assert.match(admin,/app_context_is_valid\(\).*app_context_is_platform_admin\(\)/);
+ assert.match(admin,/FOR UPDATE/);
+ assert.match(admin,/ON CONFLICT\(business_id\) DO UPDATE SET enabled=EXCLUDED.enabled/);
+ assert.match(sql,/REVOKE ALL ON public\.app_catalog_permissions FROM PUBLIC,mattsystem_app/);
+ assert.match(fn('app_catalog_permission_enabled'),/coalesce\(\(SELECT p.enabled[^]*?,true\)/);
+ for(const name of ['app_catalog_display_published','app_catalog_named_settings','app_catalog_media_owner','app_catalog_menu_draft_owner','app_catalog_promotions_owner','app_catalog_legacy_allowed','app_catalog_submit_order'])assert.match(fn(name),/app_catalog_permission_enabled\(/,name);
+ assert.match(fn('app_catalog_public_profile'),/app_catalog_display_published\(cfg,sys\)/);
+ assert.doesNotMatch(admin,/\b(?:DELETE FROM|UPDATE public\.app_licenses|UPDATE public\.app_business_config)\b/i);
+ assert.match(fn('app_catalog_profile_valid'),/\[0-9A-Fa-f\]\{6\}/);
+ assert.match(fn('app_catalog_public_profile'),/\[0-9A-Fa-f\]\{6\}/);
+});
