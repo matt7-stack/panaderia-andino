@@ -172,6 +172,12 @@ async function checkPrivateShell(browser){
   assert.equal(await page.getByRole('button',{name:'Agregar Producto agotado al carrito'}).count(),0);
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
   await page.getByRole('button',{name:'Agregar una unidad de Torta QA'}).click();
+  await page.getByRole('button',{name:'Eliminar Torta QA del carrito'}).click();
+  assert.equal(await page.locator('.cart-line').count(),0);
+  assert.match(await page.locator('#cartTotal').textContent(),/Gs\.\s*0/);
+  assert.equal(await page.locator('#prepareOrder').isDisabled(),true);
+  await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  await page.getByRole('button',{name:'Agregar una unidad de Torta QA'}).click();
   await page.locator('#recipient').fill('Cliente QA');
   await page.locator('#phone').fill('0981123456');
   await page.locator('#method').selectOption('delivery');
@@ -270,7 +276,7 @@ async function checkPrivateShell(browser){
   await gastro.waitForFunction(()=>document.querySelector('#cartNotice').textContent.includes('cambiaron'));
   assert(await gastro.locator('#prepareOrder').isDisabled());
   assert.equal(gastroPosts.length,0);
-  await gastro.locator('.cart-line').first().getByRole('button',{name:'Quitar una unidad de Pizza QA'}).click();
+  await gastro.locator('.cart-line').first().getByRole('button',{name:'Eliminar Pizza QA del carrito'}).click();
   assert.equal(await gastro.locator('.cart-line').count(),1);
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
   await dialog.locator('input[value=familiar]').check();
