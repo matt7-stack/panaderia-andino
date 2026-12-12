@@ -51,6 +51,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
 .menu-dialog-footer button{width:100%;background:var(--accent);color:white;border:1px solid var(--accent)}
 .menu-dialog textarea{width:100%;resize:vertical}.menu-detail{display:block;overflow-wrap:anywhere;white-space:pre-line}
 @media(max-width:520px){.menu-dialog-header,.menu-dialog-body,.menu-dialog-footer{padding:14px}.menu-dialog-header h2{font-size:19px}}
+.promotion-prices{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin:.25rem 0}.promotion-prices del{font-size:.85rem}.promotion-saving{display:block;font-size:.82rem;font-weight:600;color:var(--accent,#176b65);overflow-wrap:anywhere}
 </style>
 </head>
 <body>
@@ -109,6 +110,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
  const fold=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');
  const validId=v=>typeof v==='string'&&/^[a-zA-Z0-9_-]{1,100}$/.test(v);
  const priced=p=>Number.isSafeInteger(p.price)&&p.price>0&&p.price<=1000000000;
+ const promoPrice=p=>Number.isSafeInteger(p.price)&&p.price>0&&Number.isSafeInteger(p.originalPrice)&&p.originalPrice>p.price&&p.originalPrice<=1000000000&&!p.menuSpec&&!!p.promotionName;
  const stockLimit=p=>Number.isInteger(p.orderLimit)?p.orderLimit:99;
  const cartCount=pid=>[...cart.values()].filter(x=>x.productId===pid).reduce((sum,x)=>sum+x.count,0);
  const buyable=p=>stockLimit(p)>0&&p.available===true&&priced(p)&&validId(p.id)&&(!p.menuSpec||!p.menuSpec.sizes.length||p.menuSpec.sizes.some(s=>s.available));
@@ -210,7 +212,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
  function normalize(rows){
    const counts=new Map();
    for(const p of rows)if(p&&validId(p.id))counts.set(p.id,(counts.get(p.id)||0)+1);
-   return rows.filter(p=>p&&typeof p.name==='string'&&p.name.trim()).slice(0,5000).map(p=>({id:validId(p.id)&&counts.get(p.id)===1?p.id:'',name:clean(p.name,100),category:clean(p.category,60),description:clean(p.description,300),featured:p.featured===true,promotion:clean(p.promotion,80),hasImage:p.hasImage===true,price:typeof p.price==='number'?p.price:0,orderLimit:Number.isInteger(p.orderLimit)?Math.max(0,Math.min(99,p.orderLimit)):null,available:p.available===true&&(!(business?.menuType==='gastronomic'&&p.menuSpec)||!!normalizeMenuSpec(p.menuSpec)),menuSpec:business?.menuType==='gastronomic'&&p.menuSpec?normalizeMenuSpec(p.menuSpec):null}));
+   return rows.filter(p=>p&&typeof p.name==='string'&&p.name.trim()).slice(0,5000).map(p=>({id:validId(p.id)&&counts.get(p.id)===1?p.id:'',name:clean(p.name,100),category:clean(p.category,60),description:clean(p.description,300),featured:p.featured===true,promotion:clean(p.promotion,80),promotionName:clean(p.promotionName,80),originalPrice:Number.isSafeInteger(p.originalPrice)?p.originalPrice:null,hasImage:p.hasImage===true,price:typeof p.price==='number'?p.price:0,orderLimit:Number.isInteger(p.orderLimit)?Math.max(0,Math.min(99,p.orderLimit)):null,available:p.available===true&&(!(business?.menuType==='gastronomic'&&p.menuSpec)||!!normalizeMenuSpec(p.menuSpec)),menuSpec:business?.menuType==='gastronomic'&&p.menuSpec?normalizeMenuSpec(p.menuSpec):null}));
  }
  function changeQuantity(id,delta,newLine=null){
    if(!orderMode||pendingSubmission||submitting||preparing)return false;
@@ -234,6 +236,8 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
      const row=node('div',undefined,'cart-line'),left=node('div'),q=node('div',undefined,'quantity');
      left.append(node('strong',line.name),node('span',money(line.price*line.count),'muted'));
      if(line.details)left.append(node('span',line.details,'muted menu-detail'));
+     const product=products.find(p=>p.id===line.productId);
+     if(valid&&!line.selection&&product&&promoPrice(product))left.append(node('span','Oferta · Ahorrás '+money((product.originalPrice-product.price)*line.count),'promotion-saving'));
      if(!valid)left.append(node('div','Producto cambiado o no disponible. Quitalo y volvé a agregarlo.','warning'));
      const minus=button('−',()=>changeQuantity(id,-1),'Quitar una unidad de '+line.name),plus=button('+',()=>changeQuantity(id,1),'Agregar una unidad de '+line.name);
      if(!valid){minus.textContent='Quitar';minus.style.width='auto';minus.onclick=()=>{if(!pendingSubmission&&!submitting&&!preparing){cart.delete(id);invalidate();renderCart();}};}
@@ -265,7 +269,11 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
      card.append(node('h2',p.name),node('p',p.description,'description'));
      if(business?.showPrices!==false){
        const activeSizes=p.menuSpec?.sizes.filter(s=>s.available)||[],baseLabel=p.menuSpec?(activeSizes.length?'Desde '+money(Math.min(...activeSizes.map(s=>s.price))):p.menuSpec.sizes.length?'No disponible':'Base '+money(p.price)):priced(p)?money(p.price):'Consultar precio';
-       card.append(node('div',baseLabel,'price'));
+       if(promoPrice(p)){
+         const prices=node('div',undefined,'promotion-prices'),original=node('del',money(p.originalPrice),'muted'),saving=node('span','Ahorrás '+money(p.originalPrice-p.price),'promotion-saving');
+         prices.append(original,node('div',baseLabel,'price'),saving);card.append(prices);
+         const offer=node('span',p.promotionName,'product-tag');card.append(offer);
+       }else card.append(node('div',baseLabel,'price'));
      }
      if(business?.showStock!==false)card.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
