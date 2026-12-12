@@ -967,7 +967,7 @@
     finally{if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
-    if(event.target?.matches('[data-catalog-logo-file]')){const file=event.target.files?.[0],panel=event.target.closest('[data-catalog-branding]');if(file)void saveCatalogBranding(panel,'replace',file);return;}
+    if(event.target?.matches?.('[data-catalog-logo-file]')){const file=event.target.files?.[0],panel=event.target.closest('[data-catalog-branding]');if(file)void saveCatalogBranding(panel,'replace',file);return;}
     const catalogForm=event.target?.closest('[data-erp-form="catalog-settings"]');if(catalogForm&&catalogOwner()){
       if(event.target.id==='catalogTemplate'){const template=catalogTemplates.find(x=>x[0]===event.target.value);if(template&&catalogForm.elements.profile_color)catalogForm.elements.profile_color.value=template[2];}
       refreshCatalogDesignPreview(catalogForm);
