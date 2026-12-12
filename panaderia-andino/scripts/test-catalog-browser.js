@@ -4,9 +4,64 @@ const html=fs.readFileSync(path.join(__dirname,'..','catalogo.html'),'utf8');
 const bid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X1Z0AAAAASUVORK5CYII=','base64');
 const origin='https://catalog.test',slug='qa-tienda';
+// Test the exact shipped HTML before scripts and the actual auth guard with synthetic users.
+async function checkPrivateShell(browser){
+ const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
+ const css=app.match(/<style id="ms-auth-first-paint">([\s\S]*?)<\/style>/)?.[1];
+ const start=app.indexOf('// BEGIN MS_AUTH_SHELL_GUARD'),end=app.indexOf('// END MS_AUTH_SHELL_GUARD',start);
+ assert(css&&start>=0&&end>start);
+ const source=app.slice(start,end);
+ const cold=await browser.newContext({javaScriptEnabled:false,viewport:{width:390,height:844}});
+ try{
+  await cold.route('**/*',route=>route.request().url()==='https://auth-shell-qa.invalid/'?route.fulfill({contentType:'text/html; charset=utf-8',body:app}):route.abort());
+  const initial=await cold.newPage();
+  await initial.goto('https://auth-shell-qa.invalid/',{waitUntil:'domcontentloaded'});
+  assert.equal(await initial.locator('.app-shell').count(),1);
+  assert(await initial.locator('.app-shell').isHidden(),'Private panel must not appear before JS/credentials');
+  assert.equal(await initial.locator('.app-shell').getAttribute('aria-hidden'),'true');
+  assert.notEqual(await initial.locator('.app-shell').getAttribute('inert'),null);
+ }finally{await cold.close();}
+ const page=await browser.newPage();
+ try{
+  await page.route('**/*',r=>r.abort());
+  await page.setContent('<!doctype html><html class="auth-locked"><head><style>'+css+'</style></head><body class="auth-locked"><div class="app-shell" hidden inert aria-hidden="true"><button id="private">Panel privado</button></div><div id="gate"><input id="credentials"></div></body></html>');
+  await page.evaluate(source=>{
+    const gate=document.querySelector('#gate');
+    window.PanaderiaAuth={user:null};
+    window.qaGuard=new Function('gate',source+'\nreturn {lockPrivateShell,unlockPrivateShell};')(gate);
+    window.qaGuard.lockPrivateShell();
+  },source);
+  const locked=async()=>{
+    assert(await page.locator('.app-shell').isHidden());
+    assert.equal(await page.locator('.app-shell').getAttribute('aria-hidden'),'true');
+    assert.notEqual(await page.locator('.app-shell').getAttribute('inert'),null);
+    assert.equal(await page.locator('html').getAttribute('data-ms-authenticated'),null);
+  };
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900});
+    await locked();
+    for(const invalid of [null,{id:'expired',license:{valid:false}},{id:'revoked',active:false,license:{valid:true}},{id:'missing-license'}]){
+      assert(await page.evaluate(user=>{window.PanaderiaAuth.user=user;try{window.qaGuard.unlockPrivateShell(user);return false;}catch(_){return true;}},invalid));
+      await locked();
+    }
+    for(const user of [{id:'verified-owner',license:{valid:true}},{id:'verified-platform',isPlatformAdmin:true}]){
+      await page.evaluate(user=>{window.PanaderiaAuth.user=user;window.qaGuard.unlockPrivateShell(user);},user);
+      assert(await page.locator('#private').isVisible());
+      assert.equal(await page.locator('html').getAttribute('data-ms-authenticated'),'true');
+      assert.equal(await page.locator('.app-shell').getAttribute('inert'),null);
+      await page.evaluate(()=>{window.PanaderiaAuth.user=null;window.qaGuard.lockPrivateShell();});
+      await locked();
+    }
+    assert(await page.evaluate(()=>{const u={id:'different',license:{valid:true}};window.PanaderiaAuth.user={...u};try{window.qaGuard.unlockPrivateShell(u);return false;}catch(_){return true;}}));
+    await locked();
+  }
+ }finally{await page.close();}
+ console.log('PASS real HTML before JavaScript and credentials; actual private shell guard at four widths, invalid sessions, verified users and relock');
+}
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
+  await checkPrivateShell(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
   let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
@@ -267,6 +322,8 @@ const origin='https://catalog.test',slug='qa-tienda';
   const menuLib=require('../lib/catalog-menu'),menuSrc=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
   const start=menuSrc.indexOf('  function menuDraftAccess(){'),end=menuSrc.indexOf('  function renderCatalogSettings(data){',start);
   assert(start>=0&&end>start);
+  const industryGate=menuSrc.split('\n').find(line=>line.trim().startsWith('function gastroBusiness(){'));
+  assert(industryGate,'Actual industry gate must exist');
   const editorPage=await browser.newPage({viewport:{width:390,height:844}}),editorErrors=[],menuCalls=[];
   editorPage.on('pageerror',e=>editorErrors.push(e.message));
   await editorPage.route(origin+'/editor-qa',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:16px system-ui}input,select,button{max-width:100%}label{display:block}input:not([type=checkbox]),select{display:block;width:100%}.border{border:1px solid #ddd}.p-3{padding:12px}.p-2{padding:8px}[hidden]{display:none!important}</style><main id="editor"></main>'}));
@@ -278,16 +335,16 @@ const origin='https://catalog.test',slug='qa-tienda';
     return {type:draftType,key,spec:key?draftSpec:null,draftOnly:true};
   });
   await editorPage.goto(origin+'/editor-qa');
-  await editorPage.evaluate(({source,pid})=>{
+  await editorPage.evaluate(({source,industryGate,pid})=>{
     const $=(selector,root=document)=>root.querySelector(selector);
     const esc=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-    let permitted=true,scope='owner-a';
-    const catalogOwner=()=>permitted,canModule=()=>permitted,erpScope=()=>scope;
+    let permitted=true,scope='owner-a',industry='restaurantes';
+    const catalogOwner=()=>permitted,canModule=key=>permitted&&key==='delivery',erpScope=()=>scope,user=()=>({businessConfig:{industry}});
     window.PanaderiaAuth={api:(url,options)=>window.qaMenuApi(url,options)};
     // Load the exact editor implementation without unrelated application boot code.
-    const setup=new Function('$','esc','catalogOwner','canModule','erpScope','pid',source+'\nconst c={available:true,products:[{id:pid,name:"Pizza QA",category:"Pizzas",price:45000}]}; document.querySelector("#editor").innerHTML=renderMenuDraft(c);document.addEventListener("click",handleMenuDraftClick);document.addEventListener("input",markMenuDraftDirty);window.qaMenuRender=()=>renderMenuDraft(c);');
-    setup($,esc,catalogOwner,canModule,erpScope,pid);window.qaDeny=()=>{permitted=false;scope='employee';};
-  },{source:menuSrc.slice(start,end),pid});
+    const setup=new Function('$','esc','catalogOwner','canModule','erpScope','user','pid',industryGate+'\n'+source+'\nconst c={available:true,products:[{id:pid,name:"Pizza QA",category:"Pizzas",price:45000}]}; document.querySelector("#editor").innerHTML=renderMenuDraft(c);document.addEventListener("click",handleMenuDraftClick);document.addEventListener("input",markMenuDraftDirty);window.qaMenuRender=()=>renderMenuDraft(c);');
+    setup($,esc,catalogOwner,canModule,erpScope,user,pid);window.qaDeny=()=>{permitted=false;scope='employee';};window.qaIndustry=value=>{industry=value;};
+  },{source:menuSrc.slice(start,end),industryGate,pid});
   await editorPage.locator('[data-menu-action=open]').click();
   await editorPage.locator('#msMenuType').waitFor({state:'visible'});
   assert.equal(await editorPage.locator('[data-menu-gastro]').isVisible(),false);
@@ -330,6 +387,11 @@ const origin='https://catalog.test',slug='qa-tienda';
   await editorPage.waitForFunction(()=>document.querySelector('[data-menu-gastro]').hidden);
   assert(draftSpec,'Changing type must preserve the saved draft');
   const beforeDenied=menuCalls.length;
+  await editorPage.evaluate(()=>{window.qaIndustry('ferreterias');document.querySelector('[data-menu-action=type]').click();});
+  assert.equal(await editorPage.evaluate(()=>window.qaMenuRender()),'','Non-gastronomic industry cannot configure dishes');
+  assert.equal(menuCalls.length,beforeDenied);
+  await editorPage.evaluate(()=>window.qaIndustry('cafeterias_bares'));
+  assert.match(await editorPage.evaluate(()=>window.qaMenuRender()),/Menú gastronómico/);
   await editorPage.evaluate(()=>{window.qaDeny();document.querySelector('[data-menu-action=type]').click();});
   assert.equal(await editorPage.evaluate(()=>window.qaMenuRender()),'');
   assert.equal(menuCalls.length,beforeDenied);
