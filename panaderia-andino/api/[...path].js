@@ -4901,6 +4901,31 @@ module.exports = async function handler(req, res) {
       if(result.error){const status={forbidden:403,invalid:400,not_found:404,unavailable:409,capacity:409,active_orders:409,catalog_inactive:409,no_drafts:409}[result.error]||503;const messages={active_orders:'Finalizá los pedidos activos antes de cambiar de modalidad.',catalog_inactive:'Publicá primero el catálogo con recepción de pedidos online habilitada.',no_drafts:'Guardá al menos un plato que esté seleccionado en los productos publicados.'};return send(res,status,{error:messages[result.error]||(status===409?'Revisá la licencia, modalidad o límite del menú.':'No se pudo guardar o consultar el borrador.'),code:'MENU_'+String(result.error).toUpperCase()});}
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
+    if(path==='/api/business/catalog-branding'){
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede personalizar el logo.'});
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+      let changes=null;
+      if(requestMethod==='POST'){
+        const input=body(req);
+        if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['action','image'].includes(k))||!['inherit','hide','replace'].includes(input.action))return send(res,400,{error:'Acción de logo inválida.'});
+        if(input.action==='replace'){
+          const image=catalogIdentity.decodeLogo(input.image);
+          if(!image||!['image/png','image/jpeg','image/webp'].includes(image.type)||image.bytes.length<16||image.bytes.length>96*1024)return send(res,400,{error:'Elegí una imagen JPG, PNG o WebP de hasta 96 KB después de comprimirla.'});
+          changes={action:'replace',image:input.image};
+        }else{
+          if(Object.hasOwn(input,'image'))return send(res,400,{error:'Acción de logo inválida.'});
+          changes={action:input.action};
+        }
+      }
+      let rows;try{rows=await db()`SELECT public.app_catalog_logo_owner(${user.business_id}::uuid,${system},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;}
+      catch(error){if(error.code==='42883')return send(res,503,{error:'La personalización del logo requiere la migración 138.'});throw error;}
+      const result=rows[0]?.result;
+      if(!result)return send(res,503,{error:'No se pudo consultar el logo.'});
+      if(result.error)return send(res,({forbidden:403,unavailable:409,invalid:400}[result.error]||503),{error:'No se pudo guardar o consultar el logo.',code:'CATALOG_'+String(result.error).toUpperCase()});
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+    }
     if(path==='/api/business/catalog-media'){
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       const user=await authenticated(req,res,false);
