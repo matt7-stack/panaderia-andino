@@ -4168,16 +4168,21 @@ module.exports = async function handler(req, res) {
         if (module === 'delivery') {
           const raw=Array.isArray(input.items)?input.items:[];
           const recipientName=String(input.recipientName||'').trim().slice(0,120);
-          const address=String(input.address||'').trim().slice(0,250);
+          // Existing delivery clients can omit fulfillment; only explicit local/pickup
+          // requests use the canonical address markers consumed by the order workflow.
+          const fulfillment=input.fulfillment===undefined?'delivery':input.fulfillment;
+          if(!['local','pickup','delivery'].includes(fulfillment))return send(res,400,{error:'Seleccioná una modalidad de pedido válida.'});
+          const address=fulfillment==='local'?'Consumo en el local':fulfillment==='pickup'?'Retiro en el local':String(input.address||'').trim().slice(0,250);
           const phone=String(input.phone||'').trim().slice(0,60)||null;
           const customerId=String(input.customerId||'')||null;
           const idempotencyKey=String(input.idempotencyKey||'').trim().slice(0,128);
           const canOverrideDeliveryPrice=manager||permissions['delivery.price_override']===true;
           const canDiscountDelivery=manager||permissions['delivery.discount']===true;
           const requestedDeliveryFee=Number(input.deliveryFee??0),discount=Number(input.discount??0);
-          if(!recipientName||!address||raw.length<1||raw.length>40||idempotencyKey.length<8||
+          if(recipientName.length<2||/[\u0000-\u001f\u007f-\u009f]/.test(recipientName)||!address||raw.length<1||raw.length>40||idempotencyKey.length<8||
              !Number.isFinite(requestedDeliveryFee)||requestedDeliveryFee<0||!Number.isFinite(discount)||discount<0)
-            return send(res,400,{error:'Completá destinatario, dirección, artículos e importes válidos.'});
+            return send(res,400,{error:'Completá el nombre del cliente, la dirección si corresponde, los artículos y los importes.'});
+          if(fulfillment!=='delivery'&&requestedDeliveryFee!==0)return send(res,400,{error:'Los pedidos en el local o para retirar no tienen costo de envío.'});
           if(!canOverrideDeliveryPrice&&requestedDeliveryFee!==0)
             return send(res,403,{error:'No tenés autorización para modificar el costo de envío.'});
           if(!canDiscountDelivery&&discount>0)
@@ -4220,7 +4225,7 @@ module.exports = async function handler(req, res) {
             ? await sql`SELECT id FROM app_branches WHERE id=${branchId} AND business_id=${businessId} AND active=TRUE LIMIT 1`
             : await sql`SELECT id FROM app_branches WHERE business_id=${businessId} AND is_main=TRUE AND active=TRUE LIMIT 1`;
           if(!branch.length)return send(res,400,{error:'Seleccioná una sucursal activa para preparar el pedido.'});
-          if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
+          if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)&&item.can_operate===true))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
           let scheduledFor=null;
           if(input.scheduledFor){
             const parsed=new Date(input.scheduledFor);
@@ -4230,7 +4235,7 @@ module.exports = async function handler(req, res) {
           const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_price,0);
           if(discount>subtotal+deliveryFee)return send(res,400,{error:'El descuento no puede superar el subtotal más el envío.'});
           const total=subtotal+deliveryFee-discount;
-          const orderNumber='PED-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+Date.now().toString(36).toUpperCase();
+          const orderNumber='PED-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(4).toString('hex').toUpperCase();
           const itemJson=JSON.stringify(items);
           const orderId=crypto.randomUUID();
           // Child RLS policies read the parent table. A separate statement in
@@ -4590,7 +4595,7 @@ module.exports = async function handler(req, res) {
               UPDATE app_delivery_orders o SET status=${nextStatus},updated_at=NOW(),
               delivered_at=CASE WHEN ${nextStatus}='delivered' THEN NOW() ELSE delivered_at END
               WHERE o.id=${id}::uuid AND o.business_id=${businessId} AND o.branch_id=${branchId}
-              AND (CASE o.status WHEN 'pending' THEN ${nextStatus} IN ('confirmed','cancelled') WHEN 'confirmed' THEN ${nextStatus} IN ('preparing','cancelled') WHEN 'preparing' THEN ${nextStatus} IN ('ready','cancelled') WHEN 'ready' THEN ${nextStatus} IN ('out_for_delivery','cancelled') OR (${nextStatus}='delivered' AND o.address='Retiro en el local') WHEN 'out_for_delivery' THEN ${nextStatus}='delivered' ELSE false END)
+              AND (CASE o.status WHEN 'pending' THEN ${nextStatus} IN ('confirmed','cancelled') WHEN 'confirmed' THEN ${nextStatus} IN ('preparing','cancelled') WHEN 'preparing' THEN ${nextStatus} IN ('ready','cancelled') WHEN 'ready' THEN ${nextStatus}='cancelled' OR (${nextStatus}='delivered' AND o.address IN ('Retiro en el local','Consumo en el local')) OR (${nextStatus}='out_for_delivery' AND o.address NOT IN ('Retiro en el local','Consumo en el local')) WHEN 'out_for_delivery' THEN ${nextStatus}='delivered' ELSE false END)
               AND (${nextStatus}<>'cancelled' OR NOT EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created'))
               RETURNING o.*
             ),logged AS (
