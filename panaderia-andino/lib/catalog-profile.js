@@ -25,6 +25,13 @@ function normalizeProfile(input,primary){
  if(Object.hasOwn(input,'mapUrl')){if(!validMapUrl(input.mapUrl))invalid();out.mapUrl=input.mapUrl;}
  if(Object.hasOwn(input,'sections')){if(!Array.isArray(input.sections)||input.sections.length>CATALOG_SECTIONS.length||!input.sections.includes('products')||new Set(input.sections).size!==input.sections.length||input.sections.some(x=>!CATALOG_SECTIONS.includes(x)))invalid();out.sections=input.sections.slice();}
  for(const [key,values] of Object.entries({template:CATALOG_TEMPLATES,layout:['grid','list'],salesMode:['orders','whatsapp','browse']})){if(Object.hasOwn(input,key)){if(!values.includes(input[key]))invalid();out[key]=input[key];}}
+ if(Object.hasOwn(input,'appearance')){
+  const a=input.appearance,values={style:['classic','minimal','elegant','modern','commercial'],font:['system','serif','rounded'],buttons:['default','square','pill'],photos:['default','square','wide','portrait'],density:['default','compact','comfortable']};
+  if(!a||typeof a!=='object'||Array.isArray(a)||Object.keys(a).some(k=>k!=='background'&&!Object.hasOwn(values,k)))invalid();
+  out.appearance={};
+  for(const [key,allowed] of Object.entries(values)){if(Object.hasOwn(a,key)){if(!allowed.includes(a[key]))invalid();out.appearance[key]=a[key];}}
+  if(Object.hasOwn(a,'background')){if(typeof a.background!=='string'||!/^(?:#[0-9a-fA-F]{6})?$/.test(a.background))invalid();out.appearance.background=a.background.toLowerCase();}
+ }
  if(out.salesMode==='whatsapp'&&!primary)invalid();
  for(const key of ['showPrices','showStock']){if(Object.hasOwn(input,key)){if(typeof input[key]!=='boolean')invalid();out[key]=input[key];}}
  for(const [key,max] of Object.entries({about:600,branchesInfo:600,faq:800})){if(Object.hasOwn(input,key)){const v=input[key];if(typeof v!=='string'||v.length>max||/[\u0000-\u001f\u007f-\u009f]/.test(v))invalid();out[key]=v.trim();}}
