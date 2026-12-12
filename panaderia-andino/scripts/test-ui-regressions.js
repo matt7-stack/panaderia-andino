@@ -73,14 +73,26 @@ test('el formulario de acceso valida ambas contraseñas y vuelve al login normal
   const nodes=Object.fromEntries(['accessBackToLogin','accessPassword','accessPasswordConfirm','authEmail','authPassword'].map(id=>[id,element()]));
   const form={addEventListener:(type,handler)=>{handlers[type]=handler;},querySelector:()=>button};
   nodes.accessPasswordForm=form;
-  const context=vm.createContext({accessToken:'b'.repeat(43),gate:{classList:{remove(){}}},content:{innerHTML:''},
-    document:{body:{classList:{add(){}}},documentElement:{classList:{add(){}}},getElementById:id=>nodes[id]},
+  const securityNode=()=>{const attributes=new Map(),classes=new Set();return {hidden:false,inert:false,attributes,classes,setAttribute:(key,value)=>attributes.set(key,value),removeAttribute:key=>attributes.delete(key),classList:{add:key=>classes.add(key),remove:key=>classes.delete(key)}};};
+  const rootNode=securityNode(),body=securityNode(),shell=securityNode(),gate=securityNode();
+  rootNode.setAttribute('data-ms-authenticated','true');
+  gate.classList.add('auth-gate-hidden');
+  const context=vm.createContext({accessToken:'b'.repeat(43),gate,content:{innerHTML:''},
+    document:{body,documentElement:rootNode,querySelector:selector=>selector==='.app-shell'?shell:null,getElementById:id=>nodes[id]},
     window:{PanaderiaAuth:{user:{id:'previous-session'}}},
     showMessage:(...values)=>messages.push(values),showLogin:()=>{loginShown++;},
     api:async(path,options)=>{requests.push({path,body:JSON.parse(options.body)});return {ok:true,email:'new-user@example.invalid'};}
   });
-  vm.runInContext(sourceBetween(html,'  function showAccessPassword() {','\n  function showRecovery() {')+'\nthis.show=showAccessPassword;',context);
+  const guard=sourceBetween(html,'  function lockPrivateShell() {','  // END MS_AUTH_SHELL_GUARD');
+  vm.runInContext(guard+'\n'+sourceBetween(html,'  function showAccessPassword() {','\n  function showRecovery() {')+'\nthis.show=showAccessPassword;',context);
   context.show();
+  assert.equal(shell.hidden,true);
+  assert.equal(shell.inert,true);
+  assert.equal(shell.attributes.get('aria-hidden'),'true');
+  assert.equal(rootNode.attributes.has('data-ms-authenticated'),false);
+  assert.equal(rootNode.classes.has('auth-locked'),true);
+  assert.equal(body.classes.has('auth-locked'),true);
+  assert.equal(gate.classes.has('auth-gate-hidden'),false);
   nodes.accessPassword.value='valid-personal-password';nodes.accessPasswordConfirm.value='different-personal-password';
   await handlers.submit({preventDefault(){},currentTarget:form});
   assert.equal(requests.length,0);assert.match(messages.at(-1)[0],/no coinciden/);
@@ -92,6 +104,9 @@ test('el formulario de acceso valida ambas contraseñas y vuelve al login normal
   assert.deepEqual(requests,[{path:'/api/auth/access-link',body:{token:'b'.repeat(43),password:'valid-personal-password'}}]);
   assert.equal(context.accessToken,'');assert.equal(context.window.PanaderiaAuth.user,null);
   assert.equal(loginShown,1);assert.equal(nodes.authEmail.value,'new-user@example.invalid');assert.equal(nodes.authPassword.focused,true);
+  assert.equal(shell.hidden,true,'El formulario no debe revelar el panel privado después de guardar la contraseña.');
+  assert.equal(shell.inert,true);
+  assert.equal(rootNode.attributes.has('data-ms-authenticated'),false);
   assert.equal(messages.at(-1)[1],true,'La confirmación de contraseña guardada debe mostrarse como éxito.');
 });
 
