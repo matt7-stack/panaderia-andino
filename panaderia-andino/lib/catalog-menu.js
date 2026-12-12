@@ -33,7 +33,13 @@ function normalizeSpec(input){
   }));
   const max=integer(group.max,1,Math.min(options.length,group.kind==='flavors'?4:20)),min=integer(group.min,0,max);
   if(group.kind==='flavors'&&sizes.some(s=>s.maxFlavors<min))invalid();
-  return {id:id(group.id),label:text(group.label,80),kind:group.kind,min,max,pricing:group.pricing,options};
+  const normalized={id:id(group.id),label:text(group.label,80),kind:group.kind,min,max,pricing:group.pricing,options};
+  // Reserved identifier used only by the pizza template. Legacy groups are unaffected.
+  if(normalized.id==='ms-pizza-border-free-v1'){
+   const labels={'with-border':'Con borde','without-border':'Sin borde'};
+   if(normalized.label!=='Borde'||normalized.kind!=='options'||min!==1||max!==1||normalized.pricing!=='sum'||options.length!==2||options.some(o=>!Object.hasOwn(labels,o.id)||o.label!==labels[o.id]||o.extra!==0||Object.keys(o.bySize).length!==0||o.available!==true))invalid();
+  }
+  return normalized;
  }));
  if(groups.filter(g=>g.kind==='flavors').length>1)invalid();
  const spec={sizes,groups,allowNotes:bool(input.allowNotes)};
