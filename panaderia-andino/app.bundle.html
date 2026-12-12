@@ -12823,6 +12823,26 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 #page-catalogo .ms-catalog-workspace [hidden]{display:none!important}
 @media(max-width:1100px){#page-catalogo .ms-catalog-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){#page-catalogo .ms-catalog-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#page-catalogo .ms-catalog-tab{padding:9px;min-height:54px}#page-catalogo .ms-catalog-tab i{flex-basis:26px;height:26px;font-size:14px}#page-catalogo .ms-catalog-tab small{display:none}#page-catalogo .ms-catalog-days{grid-template-columns:minmax(0,1fr)}#page-catalogo .ms-catalog-savebar{position:static}#page-catalogo .ms-catalog-savebar .btn{flex:1 1 100%}}
+
+#page-catalogo .ms-catalog-overview{display:grid;gap:12px}
+#page-catalogo .ms-catalog-summary,#page-catalogo .ms-catalog-checklist{min-width:0;padding:14px;border:1px solid var(--ms-ui-border,#d7e0e7);background:var(--ms-ui-surface,#fff);border-radius:11px}
+#page-catalogo .ms-catalog-summary{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+#page-catalogo .ms-catalog-summary>div{min-width:0}
+#page-catalogo .ms-catalog-overview-actions{display:flex;flex-wrap:wrap;gap:6px}
+#page-catalogo .ms-catalog-overview-actions .btn{min-height:36px;white-space:normal}
+#page-catalogo .ms-catalog-public-link{width:100%;overflow-wrap:anywhere;color:var(--ms-ui-muted,#60717d);font-size:11px}
+#page-catalogo .ms-catalog-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#page-catalogo .ms-catalog-metric{display:flex;align-items:center;gap:9px;min-width:0;padding:12px;border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:10px;background:var(--ms-ui-surface,#fff)}
+#page-catalogo .ms-catalog-metric>i{flex:0 0 30px;display:grid;place-items:center;height:30px;border-radius:8px;background:var(--ms-ui-accent-soft,#e7f4f2);color:var(--ms-ui-accent,#176b65)}
+#page-catalogo .ms-catalog-metric>div{min-width:0}
+#page-catalogo .ms-catalog-metric strong{display:block;font-size:19px;color:var(--ms-ui-ink,#162c3b);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#page-catalogo .ms-catalog-metric small{display:block;font-size:11px;color:var(--ms-ui-muted,#60717d);overflow-wrap:anywhere}
+#page-catalogo .ms-catalog-tip{width:100%;display:flex;align-items:center;gap:9px;text-align:left;padding:9px 0;border:0;border-bottom:1px solid var(--ms-ui-border,#d7e0e7);color:var(--ms-ui-ink,#162c3b);background:transparent;font:inherit;font-size:12px}
+#page-catalogo .ms-catalog-tip span{flex:1;min-width:0;overflow-wrap:anywhere}
+#page-catalogo .ms-catalog-tip i{color:var(--ms-ui-accent,#176b65)}
+#page-catalogo .ms-catalog-tip:focus-visible{outline:2px solid var(--ms-ui-focus,#176b65);outline-offset:2px}
+@media(max-width:1000px){#page-catalogo .ms-catalog-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){#page-catalogo .ms-catalog-metric{padding:9px;gap:6px}#page-catalogo .ms-catalog-metric>i{flex-basis:24px;height:24px}#page-catalogo .ms-catalog-metric strong{font-size:17px}#page-catalogo .ms-catalog-summary,#page-catalogo .ms-catalog-checklist{padding:11px}}
 /* END MS_CATALOG_WORKSPACE */
 
 @media(max-width:1100px){#page-configuracion .settings-grid{grid-template-columns:minmax(0,1fr)!important}}
