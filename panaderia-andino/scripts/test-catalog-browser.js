@@ -4,6 +4,76 @@ const html=fs.readFileSync(path.join(__dirname,'..','catalogo.html'),'utf8');
 const bid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-222222222222';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X1Z0AAAAASUVORK5CYII=','base64');
 const origin='https://catalog.test',slug='qa-tienda';
+
+async function checkCatalogWorkspace(browser){
+ const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8'),src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const css=app.match(/\/\* BEGIN MS_CATALOG_WORKSPACE \*\/([\s\S]*?)\/\* END MS_CATALOG_WORKSPACE \*\//)?.[1];
+ const group=app.match(/<script id="mattsystem-client-menu-organization-20261202">([\s\S]*?)<\/script>/)?.[1];
+ const choices=app.match(/<select id="businessIndustry"[^>]*>(.*?)<\/select>/s)?.[1];
+ assert(css&&group&&choices);
+ const industries=[...choices.matchAll(/<option value="([^"]+)">/g)].map(m=>m[1]);
+ assert.equal(industries.length,21);
+ const begin=src.indexOf('  function catalogScheduleFields(pf){'),end=src.indexOf('  function stopGastroPulse(){',begin);
+ const designStart=src.indexOf('  const catalogSections='),designEnd=src.indexOf('  // Private, on-demand gastronomic editor',designStart);
+ const gate=src.split('\n').find(l=>l.trim().startsWith('function gastroBusiness(){'));
+ const menuAccess=src.split('\n').find(l=>l.trim().startsWith('function menuDraftAccess(){'));
+ assert(begin>=0&&end>begin&&designStart>=0&&designEnd>designStart&&gate&&menuAccess);
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  await page.route('**/*',r=>r.abort());
+  await page.setContent('<!doctype html><style>*,*::before,*::after{box-sizing:border-box}body{margin:0;padding:10px}input,select,textarea{max-width:100%;min-width:0}button{white-space:normal}article{padding:10px}.row{display:flex;flex-wrap:wrap;gap:8px}.col-12{width:100%}.col-6{width:calc(50% - 4px)}.form-control,.form-select{width:100%}.d-flex{display:flex;flex-wrap:wrap;gap:6px}.d-none,[hidden]{display:none!important}.border{border:1px solid #ccc;padding:8px}'+css+'</style><nav class="nav-menu"><a data-page-link="productos" class="nav-link">Disponibilidad</a><a data-page-link="catalogo" class="nav-link" hidden>Mi catálogo online</a><a data-page-link="empleados" class="nav-link">Empleados</a></nav><section id="page-catalogo" class="active"><div id="catalogPageContent"></div></section>');
+  await page.evaluate(({group,source,design,gate,menuAccess})=>{
+    window.PanaderiaAuth={user:{role:'admin',businessConfig:{industry:'comercios_generales'}}};window.PanaderiaAuthReady=Promise.resolve();
+    new Function(group)();
+    const content=document.querySelector('#catalogPageContent'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const user=()=>window.PanaderiaAuth.user,catalogOwner=()=>user().role==='admin',canModule=key=>key==='delivery'&&window.qaOrders;
+    const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+
+      'let catalogWorkspaceStep="general";function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,render(c){catalogWorkspaceStep="general";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
+    const api=setup(content,esc,user,catalogOwner,canModule,n=>'Gs. '+n,()=>'/catalogo/qa',()=>true);
+    window.qaWorkspace={guide:api.guide,render(industry,orders,role='admin'){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{}});}};
+    window.confirm=()=>true;
+  },{group,source:src.slice(begin,end),design:src.slice(designStart,designEnd),gate,menuAccess});
+  await page.waitForFunction(()=>document.querySelector('[data-page-link="productos"]').nextElementSibling?.dataset.pageLink==='catalogo'&&document.querySelector('[data-page-link="catalogo"]').parentElement.dataset.clientNavGroup);
+  for(const industry of industries){
+    for(const orders of [false,true]){
+      await page.evaluate(({industry,orders})=>window.qaWorkspace.render(industry,orders),{industry,orders});
+      assert.equal(await page.locator('[data-catalog-step="orders"]').count(),orders?1:0);
+      assert.equal(await page.locator('[data-catalog-step="menu"]').count(),orders&&['restaurantes','cafeterias_bares'].includes(industry)?1:0);
+      assert.equal(await page.locator('[data-catalog-step="general"][aria-pressed="true"]').count(),1);
+      assert.equal(await page.locator('[data-catalog-pane]:not([hidden])').count(),1);
+      assert.equal(await page.locator('.ms-catalog-industry').textContent(),await page.evaluate(k=>window.qaWorkspace.guide(k).join(' · ').replace(' · '+window.qaWorkspace.guide(k)[1],'') ,industry));
+    }
+  }
+  await page.evaluate(()=>window.qaWorkspace.render('empresas_servicios',true));
+  await page.locator('#catalogProfile_headline').fill('Servicio QA');
+  await page.locator('[data-catalog-step="products"]').click();
+  await page.locator('[data-catalog-products-bulk="select"]').click();
+  assert.equal(await page.locator('#catalogSelectedCount').textContent(),'2 seleccionados');
+  await page.locator('[data-catalog-step="hours"]').click();
+  await page.locator('#scheduleOpen0_0').fill('08:00');
+  await page.locator('#scheduleClose0_0').fill('18:00');
+  await page.locator('[data-catalog-hours-copy="weekdays"]').click();
+  assert.equal(await page.locator('#scheduleOpen4_0').inputValue(),'08:00');
+  assert.equal(await page.locator('#scheduleOpen5_0').inputValue(),'');
+  await page.locator('[data-catalog-step="general"]').click();
+  assert.equal(await page.locator('#catalogProfile_headline').inputValue(),'Servicio QA');
+  assert.match(await page.locator('[data-catalog-dirty]').textContent(),/sin guardar/);
+  const values=await page.locator('[data-erp-form="catalog-settings"]').evaluate(form=>{const fd=new FormData(form);return {headline:fd.get('profile_headline'),products:fd.getAll('productIds'),hours:fd.get('scheduleOpen4_0')};});
+  assert.deepEqual(values,{headline:'Servicio QA',products:['a','b'],hours:'08:00'});
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900});
+    for(const key of ['general','products','design','contacts','hours','orders','photos','promotions']){
+      await page.locator('[data-catalog-step="'+key+'"]').click();
+      assert.equal(await page.locator('[data-catalog-step][aria-pressed="true"]').count(),1);
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Catalog horizontal overflow at '+width+' '+key);
+    }
+  }
+  await page.evaluate(()=>window.qaWorkspace.render('restaurantes',true,'employee'));
+  assert.equal(await page.locator('[data-catalog-step]').count(),0);
+  console.log('PASS catalog workspace: 21 industry values, 42 entitlement combinations, ordered navigation, retained form data, bulk product selection, weekday copy, four viewport sizes and owner-only access');
+ }finally{await page.close();}
+}
+
 // Test the exact shipped HTML before scripts and the actual auth guard with synthetic users.
 async function checkPrivateShell(browser){
  const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
@@ -62,6 +132,7 @@ async function checkPrivateShell(browser){
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
   await checkPrivateShell(browser);
+  await checkCatalogWorkspace(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
   let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;

@@ -10587,7 +10587,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
  const nav=document.querySelector('.nav-menu');if(!nav)return;
  const groups=[
   {title:'Inicio',ids:['dashboard']},
-  {title:'Gestión del negocio',ids:['movimientos','notas','productos','empleados','modulos']},
+  {title:'Gestión del negocio',ids:['movimientos','notas','productos','catalogo','empleados','modulos']},
   {title:'Cuenta y ayuda',ids:['notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades']}
  ];
  function arrange(){
@@ -10601,7 +10601,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
    let section=nav.querySelector('[data-client-nav-group="'+key+'"]');
    if(!section){section=document.createElement('div');section.className='client-nav-section';section.dataset.clientNavGroup=key;const heading=document.createElement('div');heading.className='client-nav-heading';heading.textContent=group.title;section.appendChild(heading);nav.appendChild(section);}
    group.ids.forEach(id=>{
-    const link=nav.querySelector(':scope > a[data-page-link="'+id+'"]');
+    const link=nav.querySelector(':scope > a[data-page-link="'+id+'"]')||section.querySelector(':scope > a[data-page-link="'+id+'"]');
     if(link)section.appendChild(link);
    });
   });
@@ -12722,6 +12722,42 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 #page-catalogo .form-control,#page-catalogo .form-select{min-height:42px}
 #page-catalogo .input-group>.form-control{width:1%;min-width:0}
 #page-catalogo [hidden],#page-configuracion [hidden]{display:none!important}
+
+/* BEGIN MS_CATALOG_WORKSPACE */
+#page-catalogo .ms-catalog-workspace{min-width:0;display:grid;gap:14px}
+#page-catalogo .ms-catalog-workspace>article{margin-bottom:0!important}
+#page-catalogo .ms-catalog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#page-catalogo .ms-catalog-industry{margin:8px 0 0;color:var(--ms-ui-muted,#60717d);font-size:12px;line-height:1.5}
+#page-catalogo .ms-catalog-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:16px 0}
+#page-catalogo .ms-catalog-tab{display:flex;align-items:center;gap:9px;text-align:left;min-height:66px;padding:10px;border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:11px;background:var(--ms-ui-surface,#fff);color:var(--ms-ui-ink,#162c3b);min-width:0;line-height:1.25;font:inherit;cursor:pointer}
+#page-catalogo .ms-catalog-tab i{display:grid;place-items:center;flex:0 0 32px;height:32px;border-radius:8px;background:var(--ms-ui-accent-soft,#e7f4f2);color:var(--ms-ui-accent,#176b65);font-size:17px}
+#page-catalogo .ms-catalog-tab span{min-width:0}
+#page-catalogo .ms-catalog-tab strong{display:block;font-size:13px;overflow-wrap:anywhere}
+#page-catalogo .ms-catalog-tab small{display:block;font-size:11px;color:var(--ms-ui-muted,#60717d);margin-top:3px;overflow-wrap:anywhere}
+#page-catalogo .ms-catalog-tab[aria-pressed=true]{border-color:var(--ms-ui-accent,#176b65);background:var(--ms-ui-accent-soft,#e7f4f2);box-shadow:inset 0 -2px var(--ms-ui-accent,#176b65)}
+#page-catalogo .ms-catalog-tab:focus-visible{outline:2px solid var(--ms-ui-focus,#176b65);outline-offset:2px}
+#page-catalogo .ms-catalog-subtitle{margin:0 0 12px;color:var(--ms-ui-muted,#60717d);font-size:13px}
+#page-catalogo .ms-catalog-workspace form[data-erp-form="catalog-settings"]{margin:0;max-width:100%;min-width:0}
+#page-catalogo [data-catalog-pane]{width:100%;padding:0;min-width:0}
+#page-catalogo [data-catalog-pane]>.border{background:var(--ms-ui-surface,#fff);border-color:var(--ms-ui-border,#d7e0e7)!important;border-radius:12px!important;padding:clamp(12px,2vw,20px)!important}
+#page-catalogo [data-catalog-pane] h4{font-size:16px;font-weight:650;color:var(--ms-ui-ink,#162c3b);margin-bottom:10px}
+#page-catalogo .ms-catalog-savebar{position:sticky;bottom:0;z-index:2;display:flex;align-items:center;flex-wrap:wrap;gap:10px;padding:12px;border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:10px;background:var(--ms-ui-surface,#fff);box-shadow:0 -2px 12px #0d273010}
+#page-catalogo .ms-catalog-savebar .btn{min-height:42px}
+#page-catalogo .ms-catalog-quick{padding:12px;margin-bottom:14px;border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:10px;background:var(--ms-ui-subtle,#f5f8f9)}
+#page-catalogo .ms-catalog-quick .btn{flex:1 1 150px;min-height:40px;text-align:left}
+#page-catalogo .ms-catalog-optional{border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:9px;padding:10px;margin-top:10px}
+#page-catalogo .ms-catalog-optional>summary{cursor:pointer;font-weight:600;color:var(--ms-ui-ink,#162c3b)}
+#page-catalogo .ms-catalog-day{background:var(--ms-ui-subtle,#f5f8f9);border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:10px;padding:12px;min-width:0}
+#page-catalogo .ms-catalog-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:12px 0}
+#page-catalogo .ms-catalog-day input[type=time]{min-width:0;width:100%}
+#page-catalogo .ms-catalog-day .ms-catalog-optional{background:var(--ms-ui-surface,#fff)}
+#page-catalogo .ms-catalog-product-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+#page-catalogo .ms-catalog-product-actions .btn{min-height:36px}
+#page-catalogo .ms-catalog-workspace [hidden]{display:none!important}
+@media(max-width:1100px){#page-catalogo .ms-catalog-nav{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){#page-catalogo .ms-catalog-nav{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}#page-catalogo .ms-catalog-tab{padding:9px;min-height:54px}#page-catalogo .ms-catalog-tab i{flex-basis:26px;height:26px;font-size:14px}#page-catalogo .ms-catalog-tab small{display:none}#page-catalogo .ms-catalog-days{grid-template-columns:minmax(0,1fr)}#page-catalogo .ms-catalog-savebar{position:static}#page-catalogo .ms-catalog-savebar .btn{flex:1 1 100%}}
+/* END MS_CATALOG_WORKSPACE */
+
 @media(max-width:1100px){#page-configuracion .settings-grid{grid-template-columns:minmax(0,1fr)!important}}
 @media(max-width:700px){html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-configuracion>.settings-tabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}#page-configuracion .form-actions>.btn{flex:1 1 140px}#page-configuracion .settings-card{padding:12px!important}#page-catalogo .settings-card{padding:12px!important}}
 </style>
