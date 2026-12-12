@@ -4985,6 +4985,35 @@ module.exports = async function handler(req, res) {
       if(result.error){const errors={forbidden:[403,'No tenés permiso.'],unavailable:[409,'La licencia no habilita el catálogo.'],invalid:[400,'Revisá los productos y la vigencia.'],capacity:[409,'Se alcanzó el máximo de promociones.'],not_found:[404,'No se encontró la promoción.']};const [status,error]=errors[result.error]||[503,'No se pudo guardar la promoción.'];return send(res,status,{error,code:'PROMOTION_'+String(result.error).toUpperCase()});}
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
+    // Anonymous catalog analytics: shared global IP rate limiter runs before these routes.
+    if(path==='/api/catalog/analytics'||path==='/api/business/catalog-analytics'){
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+      let rows;
+      if(path==='/api/business/catalog-analytics'){
+        if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
+        const user=await authenticated(req,res,false);if(!user)return;
+        if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede consultar estadísticas.'});
+        const q=new URL(req.url,'https://localhost').searchParams;
+        const start=q.get('start'),end=q.get('end');
+        const validDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v;
+        if(!validDate(start)||!validDate(end)||end<start||(Date.parse(end)-Date.parse(start))/86400000>90)return send(res,400,{error:'Período inválido.'});
+        rows=await db()`SELECT public.app_catalog_analytics_owner(${user.business_id}::uuid,${system},${start}::date,${end}::date) AS result`;
+      }else{
+        if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+        if(!sameOrigin(req)||!requestIp(req))return send(res,403,{error:'Solicitud no permitida.'});
+        if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato no permitido.'});
+        const input=body(req);
+        if(!input||typeof input!=='object'||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),'utf8')>4096||!catalogOrders.UUID.test(String(input.businessId||''))||!Array.isArray(input.events)||input.events.length<1||input.events.length>20||Object.keys(input).some(k=>!['businessId','events'].includes(k)))return send(res,400,{error:'Eventos inválidos.'});
+        const events=input.events;
+        if(events.some(e=>!e||typeof e!=='object'||Array.isArray(e)||Object.keys(e).some(k=>!['type','productId'].includes(k))||!['visit','product_view','cart_add','whatsapp_click'].includes(e.type)||(['product_view','cart_add'].includes(e.type)?typeof e.productId!=='string'||!catalogOrders.UUID.test(e.productId):Object.hasOwn(e,'productId'))))return send(res,400,{error:'Eventos inválidos.'});
+        setRequestContext({publicCatalogBusinessId:input.businessId.toLowerCase()});
+        rows=await db()`SELECT public.app_catalog_analytics_record(${input.businessId}::uuid,${system},${JSON.stringify(events)}::jsonb) AS result`;
+      }
+      const result=rows[0]?.result;
+      if(!result||typeof result!=='object')return send(res,503,{error:'Estadísticas temporalmente no disponibles.'});
+      if(result.error)return send(res,({forbidden:403,invalid:400,unavailable:409})[result.error]||503,{error:'No se pudo procesar la solicitud de estadísticas.'});
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+    }
     // Private configuration drafts; the business ID always comes from authenticated context.
     if(path==='/api/business/catalog-draft'){
       if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
