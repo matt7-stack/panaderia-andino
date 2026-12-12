@@ -28,9 +28,9 @@ async function checkCatalogWorkspace(browser){
     const content=document.querySelector('#catalogPageContent'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const user=()=>window.PanaderiaAuth.user,catalogOwner=()=>user().role==='admin',canModule=key=>key==='delivery'&&window.qaOrders;
     const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+
-      'let catalogWorkspaceStep="general";function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,render(c){catalogWorkspaceStep="general";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
+      'let catalogWorkspaceStep="overview";function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,render(c){catalogWorkspaceStep="overview";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
     const api=setup(content,esc,user,catalogOwner,canModule,n=>'Gs. '+n,()=>'/catalogo/qa',()=>true);
-    window.qaWorkspace={guide:api.guide,render(industry,orders,role='admin'){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{}});}};
+    window.qaWorkspace={guide:api.guide,render(industry,orders,role='admin',settings={}){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{},...settings});}};
     window.confirm=()=>true;
   },{group,source:src.slice(begin,end),design:src.slice(designStart,designEnd),gate,menuAccess});
   await page.waitForFunction(()=>document.querySelector('[data-page-link="productos"]').nextElementSibling?.dataset.pageLink==='catalogo'&&document.querySelector('[data-page-link="catalogo"]').parentElement.dataset.clientNavGroup);
@@ -39,12 +39,22 @@ async function checkCatalogWorkspace(browser){
       await page.evaluate(({industry,orders})=>window.qaWorkspace.render(industry,orders),{industry,orders});
       assert.equal(await page.locator('[data-catalog-step="orders"]').count(),orders?1:0);
       assert.equal(await page.locator('[data-catalog-step="menu"]').count(),orders&&['restaurantes','cafeterias_bares'].includes(industry)?1:0);
-      assert.equal(await page.locator('[data-catalog-step="general"][aria-pressed="true"]').count(),1);
+      assert.equal(await page.locator('[data-catalog-step="overview"][aria-pressed="true"]').count(),1);
       assert.equal(await page.locator('[data-catalog-pane]:not([hidden])').count(),1);
       assert.equal(await page.locator('.ms-catalog-industry').textContent(),await page.evaluate(k=>window.qaWorkspace.guide(k).join(' · ').replace(' · '+window.qaWorkspace.guide(k)[1],'') ,industry));
     }
   }
   await page.evaluate(()=>window.qaWorkspace.render('empresas_servicios',true));
+  assert.equal(await page.locator('[data-catalog-metric="box-seam"]').textContent(),'0');
+  assert.equal(await page.locator('[data-erp-form="catalog-settings"]').isVisible(),false);
+  assert.equal(await page.locator('[data-catalog-pane="overview"] [data-catalog-jump="products"]').count(),1);
+  await page.evaluate(()=>window.qaWorkspace.render('empresas_servicios',true,'admin',{productIds:['a','b'],imageCount:2,imageLimit:40,enabled:true,accepting:true,profile:{salesMode:'browse',headline:'Servicios'}}));
+  for(const [key,value] of [['box-seam','2'],['check-circle','1'],['dash-circle','1'],['image','2 / 40']])assert.equal(await page.locator('[data-catalog-metric="'+key+'"]').textContent(),value);
+  assert.equal(await page.locator('[data-catalog-pane="overview"] [data-catalog-copy]').count(),1);
+  assert.equal(await page.locator('[data-catalog-pane="overview"] [data-catalog-share]').count(),1);
+  assert.equal(await page.locator('[data-catalog-pane="overview"] [data-catalog-jump="contacts"]').count(),0);
+  await page.evaluate(()=>window.qaWorkspace.render('empresas_servicios',true));
+  await page.locator('[data-catalog-step="general"]').click();
   await page.locator('#catalogProfile_headline').fill('Servicio QA');
   await page.locator('[data-catalog-step="products"]').click();
   await page.locator('[data-catalog-products-bulk="select"]').click();
@@ -62,7 +72,7 @@ async function checkCatalogWorkspace(browser){
   assert.deepEqual(values,{headline:'Servicio QA',products:['a','b'],hours:'08:00'});
   for(const width of [320,390,768,1440]){
     await page.setViewportSize({width,height:900});
-    for(const key of ['general','products','design','contacts','hours','orders','photos','promotions']){
+    for(const key of ['overview','general','products','design','contacts','hours','orders','photos','promotions']){
       await page.locator('[data-catalog-step="'+key+'"]').click();
       assert.equal(await page.locator('[data-catalog-step][aria-pressed="true"]').count(),1);
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Catalog horizontal overflow at '+width+' '+key);
