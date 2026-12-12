@@ -1,7 +1,8 @@
 <!-- Mattsystem | Versión 2.0.1 | Resumen de notas emitidas y guía actualizada -->
 <!doctype html>
-<html lang="es-PY">
+<html lang="es-PY" class="auth-locked">
 <head>
+  <style id="ms-auth-first-paint">html:not([data-ms-authenticated="true"]) body .app-shell,html.auth-locked body .app-shell,html body.auth-locked .app-shell{display:none!important;visibility:hidden!important;pointer-events:none!important}#msAuthBoot{position:fixed;inset:0;z-index:2999;display:grid;place-content:center;gap:12px;padding:24px;background:#f4f7fb;color:#172438;text-align:center;font:16px/1.5 system-ui,sans-serif}#msAuthBoot[hidden]{display:none!important}</style>
   <script>
     (function(){
       const showBootError = (message) => {
@@ -3350,7 +3351,8 @@ html[data-mattsystem-theme="dark"] body.platform-admin:not(.admin-support-mode) 
 html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-mode) .page-content :is(#page-admin-matt-ai,#page-reportes-globales,#page-admin-equipo,#page-admin-commercial,#page-admin-cotizador,#page-admin-support,#page-admin-version-published,#page-admin-contracts,#page-admin-precios)[data-admin-reference="1"] .btn-bakery:not(:disabled){background:linear-gradient(112deg,#075d66,#08757d)!important;color:#fff!important}
 </style>
 </head>
-<body>
+<body class="auth-locked">
+<div id="msAuthBoot" role="status"><strong>MATTSYSTEM</strong><span>Preparando acceso seguro…</span><noscript>Activá JavaScript para iniciar sesión.</noscript></div>
 <dialog id="mattsystemLegalDialog" aria-labelledby="mattsystemLegalTitle"><header class="legal-dialog-header"><div><small>MATTSYSTEM · Información legal</small><h2 id="mattsystemLegalTitle">Información legal</h2></div><button type="button" id="mattsystemLegalClose" aria-label="Cerrar ventana" autofocus>&times;</button></header><div id="mattsystemLegalBody" class="legal-dialog-body"></div><footer class="legal-dialog-footer"><button type="button" id="mattsystemLegalDone">Cerrar</button></footer></dialog>
 <template id="legal-template-terminos"><p class="draft"><strong>Versión preliminar para revisión · 04/12/2026.</strong> Datos y condiciones comerciales declarados por el titular. Pendientes de regularización: RUC, domicilio comercial completo, alojamiento habilitado para uso comercial y revisión jurídica. Este documento no acredita aceptación contractual ni sustituye el contrato particular.</p><section id="titular" aria-labelledby="provider-title"><h2 id="provider-title">Titular y contacto</h2><p><strong>MATTSYSTEM</strong> · Mathias Alberto Fernández Silva, desarrollador independiente (persona física).</p><p>Domicilio comercial declarado: Ciudad del Este, Alto Paraná, Paraguay. Dirección completa y RUC pendientes de regularización.</p><p>Correo: <a href="mailto:matt7atx@gmail.com">matt7atx@gmail.com</a><br>WhatsApp: <a href="https://wa.me/595987426497" target="_blank" rel="noopener noreferrer">+595 987 426497</a></p><p>Consultas, ventas, soporte, cancelaciones, reclamos y solicitudes de privacidad: por los canales anteriores. Atención según disponibilidad, sin horario fijo ni plazo de respuesta garantizado.</p></section><section id="terminos" aria-labelledby="terms-title"><h2 id="terms-title">Términos y condiciones</h2>
 <h3>1. Servicio y contratación</h3><p>MATTSYSTEM es una herramienta de gestión empresarial accesible por Internet. Las funciones, usuarios, dispositivos autorizados, vigencia y soporte dependen de la licencia y propuesta comercial aceptada. Antes de contratar, el cliente debe conocer la identidad del proveedor, el precio total, la modalidad de pago y las condiciones de entrega y recibir una copia de lo acordado.</p>
@@ -3391,7 +3393,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
  dialog.addEventListener('close',()=>{body.replaceChildren();if(trigger?.isConnected)trigger.focus();trigger=null;});
 })();
 </script>
-  <div class="app-shell">
+  <div class="app-shell" hidden inert aria-hidden="true">
     <aside class="sidebar" id="sidebar">
       <a class="brand brand-icon-only" href="#dashboard" data-page-link="dashboard" aria-label="Inicio">
         <span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="MATTSYSTEM" width="54" height="54" style="display:block;width:54px;height:54px;border-radius:14px;object-fit:contain"></span>
@@ -4182,6 +4184,32 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   gate.setAttribute('aria-labelledby', 'authTitle');
   gate.innerHTML = '<section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=4" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia de acceso"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label><p class="auth-footnote"><i class="bi bi-shield-check" aria-hidden="true"></i> Acceso privado · Datos protegidos</p><p class="auth-commercial-link"><a href="/comercial.html">Conocer planes y licencias <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></p><nav class="mattsystem-legal-links auth-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav><section id="authCookieNotice" class="auth-cookie-notice" aria-label="Aviso de cookies" hidden><p>Usamos cookies necesarias para mantener tu sesión y reconocer dispositivos. <a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Más información</a>.</p><button id="authCookieUnderstood" type="button">Entendido</button></section></section>';
   document.body.appendChild(gate);
+  // BEGIN MS_AUTH_SHELL_GUARD
+  function lockPrivateShell() {
+    const root=document.documentElement,shell=document.querySelector('.app-shell');
+    root.removeAttribute('data-ms-authenticated');
+    root.classList.add('auth-locked');
+    document.body.classList.add('auth-locked');
+    if(shell){shell.hidden=true;shell.inert=true;shell.setAttribute('aria-hidden','true');}
+  }
+  function verifiedUserCanEnter(user) {
+    if(!user||typeof user.id!=='string'||!user.id||user.active===false)return false;
+    return user.isPlatformAdmin===true||user.is_platform_admin===true||user.license?.valid===true;
+  }
+  function unlockPrivateShell(user) {
+    if(!verifiedUserCanEnter(user)||window.PanaderiaAuth?.user!==user){lockPrivateShell();throw Error('No se pudo verificar una sesión habilitada.');}
+    const shell=document.querySelector('.app-shell');
+    if(!shell)throw Error('No se encontró el panel privado.');
+    shell.hidden=false;shell.inert=false;shell.removeAttribute('aria-hidden');
+    document.body.classList.remove('auth-locked');
+    document.documentElement.classList.remove('auth-locked');
+    document.documentElement.setAttribute('data-ms-authenticated','true');
+    gate.classList.add('auth-gate-hidden');
+  }
+  // END MS_AUTH_SHELL_GUARD
+  lockPrivateShell();
+  window.addEventListener('pagehide',event=>{if(event.persisted)lockPrivateShell();});
+  window.addEventListener('pageshow',event=>{if(event.persisted){lockPrivateShell();location.reload();}});
   // Cookie notice is informational; acknowledgement is not contractual consent.
   (function initCookieNotice(){
     const notice=document.getElementById('authCookieNotice'),button=document.getElementById('authCookieUnderstood');
@@ -4353,6 +4381,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
 
   function showAccessPassword() {
+    lockPrivateShell();
     gate.classList.remove('auth-gate-hidden');
     document.body.classList.add('auth-locked');
     document.documentElement.classList.add('auth-locked');
@@ -4379,6 +4408,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
 
   function showRecovery() {
+    lockPrivateShell();
     gate.classList.remove('auth-gate-hidden');
     document.body.classList.add('auth-locked');
     document.documentElement.classList.add('auth-locked');
@@ -4420,6 +4450,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
 
   function showLogin(message = '', deferSupport = false) {
+    lockPrivateShell();
     gate.classList.remove('auth-gate-hidden');
     document.body.classList.add('auth-locked');
     document.documentElement.classList.add('auth-locked');
@@ -4472,16 +4503,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
           console.error('Falló la preparación completa del panel; aplicando activación segura:', activationError);
           const authenticatedUser = result.user;
           const isPlatformAdmin = authenticatedUser.isPlatformAdmin === true || authenticatedUser.is_platform_admin === true;
-          const inactiveBusinessLicense = !isPlatformAdmin && authenticatedUser.license && authenticatedUser.license.valid !== true;
-          if (inactiveBusinessLicense) throw activationError;
+          if (!verifiedUserCanEnter(authenticatedUser)) throw activationError;
           authenticatedUser.isPlatformAdmin = isPlatformAdmin;
           window.PanaderiaAuth.user = authenticatedUser;
-          document.body.classList.remove('auth-locked');
-          document.documentElement.classList.remove('auth-locked');
           document.body.classList.toggle('platform-admin', isPlatformAdmin);
-          gate.classList.add('auth-gate-hidden');
           if(!isPlatformAdmin||window.location.hash!=='#admin-matt-ai')window.location.hash = isPlatformAdmin ? '#administracion' : '#dashboard';
           window.dispatchEvent(new CustomEvent('panaderia:authenticated', { detail: authenticatedUser }));
+          unlockPrivateShell(authenticatedUser);
         }
       } catch (error) {
         showMessage(error && error.message ? error.message : 'No se pudo iniciar sesión. Volvé a intentarlo.');
@@ -4508,6 +4536,8 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
 
   function showSetup() {
+    lockPrivateShell();
+    gate.classList.remove('auth-gate-hidden');
     document.body.classList.add('auth-locked');
     document.documentElement.classList.add('auth-locked');
     content.innerHTML = `<div class="auth-heading"><span>PRIMER ACCESO</span><h1 id="authTitle">Activar administrador</h1><p>Creá tu cuenta principal. Solo esta cuenta podrá agregar nuevos usuarios.</p></div><form id="setupForm" class="auth-form"><label for="authName">Tu nombre</label><input id="authName" name="name" autocomplete="name" required maxlength="70" placeholder="Nombre y apellido"><label for="authSetupEmail">Correo electrónico</label><input id="authSetupEmail" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="tu@correo.com"><label for="authPassword">Crear contraseña</label><input id="authPassword" name="password" type="password" autocomplete="new-password" minlength="12" required placeholder="Mínimo 12 caracteres"><label for="authConfirm">Confirmar contraseña</label><input id="authConfirm" name="confirm" type="password" autocomplete="new-password" minlength="12" required><div id="authError" class="auth-error" role="alert" hidden></div><button class="auth-submit" type="submit">Activar mi cuenta <span>→</span></button></form>`;
@@ -4531,10 +4561,10 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   function establish(user) {
     // Normalizar el indicador de administrador de plataforma; nunca inferirlo solo por role='admin'.
     user.isPlatformAdmin = user.isPlatformAdmin === true || user.is_platform_admin === true;
-    if (user.isPlatformAdmin !== true && user.license && user.license.valid !== true) {
+    if (!verifiedUserCanEnter(user)) {
       window.PanaderiaAuth.user = null;
       document.body.classList.add('auth-locked');
-      const status = user.license.status || 'missing';
+      const status = user.license?.status || 'missing';
       const messages = {
         missing: 'Este negocio todavía no tiene una licencia activa para Gestión de Negocio. Contactá al administrador para activar el servicio.',
         pending: 'La licencia de este negocio está pendiente de activación.',
@@ -4546,15 +4576,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       return;
     }
     window.PanaderiaAuth.user = user;
-    document.body.classList.remove('auth-locked');
-    document.documentElement.classList.remove('auth-locked');
     document.body.classList.toggle('platform-admin', user.isPlatformAdmin === true);
     if (new URLSearchParams(location.search).has('signedout')) {
       const cleanUrl = new URL(location.href);
       cleanUrl.searchParams.delete('signedout');
       history.replaceState(history.state, '', cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
     }
-    gate.classList.add('auth-gate-hidden');
     const name = document.getElementById('topUserName');
     if (name) name.textContent = user.name;
     const meta = document.querySelector('.user-meta small');
@@ -4602,6 +4629,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     // La navegación se ejecuta desde el segundo módulo cuando ya está inicializado.
     if (platformAdmin && window.location.hash !== '#admin-matt-ai') window.location.hash = '#administracion';
     else if (user.role !== 'admin' && window.location.hash === '#configuracion') window.location.hash = '#dashboard';
+    unlockPrivateShell(user);
   }
 
   window.PanaderiaAuth = {
@@ -4630,6 +4658,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         } finally { clearTimeout(timeout); }
         if (!response.ok) throw new Error('El servidor rechazó el cierre de sesión (' + response.status + ').');
         this.user = null;
+        lockPrivateShell();
         try { localStorage.removeItem('pa_selected_business_id'); } catch (_) {}
         completed = true;
         window.location.replace('/?signedout=' + Date.now());
@@ -4652,6 +4681,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
   // Mostrar el formulario de inmediato; la validación de sesión puede ocultarlo si ya existe una sesión activa.
   if (accessToken) showAccessPassword(); else if (recoveryToken) showRecovery(); else showLogin('',true);
+  document.getElementById('msAuthBoot').hidden=true;
 
   window.PanaderiaAuthReady = (async () => {
     if (recoveryToken || accessToken) return null;
@@ -4673,17 +4703,17 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
           // Si falla una tarea secundaria de la interfaz, no bloquear una sesión
           // que el servidor ya confirmó como válida.
           console.error('Error al preparar el panel autenticado:', activationError);
+          if(!verifiedUserCanEnter(current.user)){showLogin('No se pudo verificar una sesión habilitada.');return null;}
           window.PanaderiaAuth.user = current.user;
           current.user.isPlatformAdmin = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true;
-          document.body.classList.remove('auth-locked');
-          document.documentElement.classList.remove('auth-locked');
           document.body.classList.toggle('platform-admin', current.user.isPlatformAdmin === true || current.user.is_platform_admin === true);
           const healthNav = document.getElementById('adminHealthNav');
           if (healthNav) healthNav.hidden = true;
-          gate.classList.add('auth-gate-hidden');
           if(!current.user.isPlatformAdmin||window.location.hash!=='#admin-matt-ai')window.location.hash = current.user.isPlatformAdmin === true || current.user.is_platform_admin === true ? '#administracion' : '#dashboard';
+          window.dispatchEvent(new CustomEvent('panaderia:authenticated',{detail:current.user}));
+          unlockPrivateShell(current.user);
         }
-        return current.user;
+        return window.PanaderiaAuth.user||null;
       }
       const status = await api('/api/auth/status');
       if(loginReplaced())return window.PanaderiaAuth?.user||null;
@@ -4693,6 +4723,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       return null;
     } catch (error) {
       if(loginReplaced())return window.PanaderiaAuth?.user||null;
+      lockPrivateShell();
       keepLogin('No se pudo conectar con el servidor. Verificá la conexión y volvé a cargar la página.');
       return null;
     } finally {
