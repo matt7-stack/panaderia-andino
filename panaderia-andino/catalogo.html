@@ -84,6 +84,8 @@ body[data-appearance-style] :is(.toolbar,.foot){background:#fff;color:#374151;bo
 body[data-appearance-style] .section-heading{background:#fff;color:#22252b;border-radius:8px;padding:8px}
 @media(max-width:520px){body[data-appearance-density="comfortable"] .grid{gap:12px}body[data-appearance-density="comfortable"] .item{padding:14px}}
 
+.product-share{background:#fff!important;color:var(--accent)!important;border:1px solid var(--border)!important;font-size:12px;min-height:36px;padding:6px 9px;margin-top:0!important}.item[data-linked-product]:focus{outline:3px solid var(--accent);outline-offset:3px;scroll-margin-top:16px}
+#productLinkStatus{padding:8px 10px;margin:0 0 10px;border-radius:8px;background:white;color:#374151;font-size:13px}
 </style>
 </head>
 <body>
@@ -93,7 +95,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
 <div id="shopPromotion" class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
 <div class="toolbar"><span id="catalogStatus" role="status">Consultando disponibilidad…</span><button type="button" id="refreshCatalog">Actualizar</button><button class="cart-shortcut" id="cartShortcut" type="button" hidden>Ver carrito (0)</button></div>
 <div class="filters"><input id="search" type="search" placeholder="Buscar productos" aria-label="Buscar productos" maxlength="100"><select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select><select id="availability" aria-label="Filtrar por disponibilidad"><option value="">Todos los productos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
-<div class="layout" id="layout"><section><div id="catalogMessage" class="message" role="status">Cargando catálogo…</div><div class="grid" id="catalogGrid"></div></section>
+<p id="productLinkStatus" role="status" hidden></p><div class="layout" id="layout"><section><div id="catalogMessage" class="message" role="status">Cargando catálogo…</div><div class="grid" id="catalogGrid"></div></section>
 <aside class="panel cart-panel" id="cartPanel" hidden><h2>Tu carrito</h2><p class="muted">Prepará una solicitud. El negocio debe confirmar la disponibilidad, el precio final y la fecha. No es una venta ni una reserva.</p><div id="cartLines" aria-live="polite"></div><div class="total"><span>Subtotal</span><span id="cartSubtotal">Gs. 0</span></div><div id="deliveryFeeRow" class="total" hidden><span>Delivery</span><span id="cartFee">Gs. 0</span></div><div class="total"><strong>Total estimado</strong><strong id="cartTotal">Gs. 0</strong></div><p id="cartNotice" class="warning" role="status"></p>
 <form id="orderForm">
 <label for="recipient">Nombre</label><input id="recipient" autocomplete="name" minlength="2" maxlength="100" required>
@@ -335,7 +337,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
  function catalogCategoryCompare(a,b,order){
    const rank=v=>order?.custom?(order.categories.get(v)??Infinity):Infinity;
    const x=rank(a),y=rank(b);if(x!==y)return x<y?-1:1;
-   if(!a!==!b)return a? -1:1;
+   if(Boolean(a)!==Boolean(b))return a?-1:1;
    return a.localeCompare(b,'es',{sensitivity:'base'});
  }
  function orderedCatalogProducts(rows){
@@ -350,13 +352,39 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
      return a.name.localeCompare(b.name,'es',{sensitivity:'base'})||a.id.localeCompare(b.id);
    });
  }
+ function productShareUrl(id){
+   const url=new URL(location.pathname,location.origin);
+   if(!slug)url.searchParams.set('businessId',businessId);
+   url.hash='producto-'+id;return url.href;
+ }
+ function productLinkStatus(message){const el=$('productLinkStatus');el.textContent=message;el.hidden=!message;}
+ async function shareProduct(p){
+   if(!validId(p.id)||!fresh||scheduleClosed||!products.some(x=>x.id===p.id))return;
+   const url=productShareUrl(p.id);
+   if(typeof navigator.share==='function'){
+     try{await navigator.share({title:p.name,text:p.name,url});return;}catch(error){if(error?.name==='AbortError')return;}
+   }
+   try{await navigator.clipboard.writeText(url);productLinkStatus('Enlace del producto copiado.');}catch(_){window.prompt('Copiá el enlace del producto:',url);}
+ }
+ let lastProductTarget='';
+ function showLinkedProduct(force=false){
+   const match=location.hash.match(/^#producto-([A-Za-z0-9_-]{1,100})$/),id=match?.[1]||'';
+   if(!id){lastProductTarget='';return;}
+   if(!loaded||!fresh||scheduleClosed||(!force&&lastProductTarget===id))return;
+   lastProductTarget=id;
+   const p=products.find(x=>x.id===id);
+   if(!p){productLinkStatus('Este producto ya no está publicado o no se encuentra disponible en el catálogo.');return;}
+   $('search').value='';$('category').value='';$('availability').value='';renderProducts();
+   const card=document.getElementById('producto-'+p.id);
+   if(card){productLinkStatus('Producto compartido: '+p.name);card.focus({preventScroll:true});card.scrollIntoView({block:'center',behavior:'instant'});}
+ }
  function renderProducts(){
    const grid=$('catalogGrid'),query=fold($('search').value),category=$('category').value,availability=$('availability').value;
    const visible=orderedCatalogProducts(products.filter(p=>(!query||fold(p.name+' '+p.category+' '+p.description).includes(query))&&(!category||p.category===category)&&(!availability||(availability==='available'?p.available:!p.available))));
    grid.replaceChildren();
    const fragment=document.createDocumentFragment();
    for(const p of visible){
-     const card=node('article',undefined,'item'+(p.available||business?.showStock===false?'':' unavailable'));
+     const card=node('article',undefined,'item'+(p.available||business?.showStock===false?'':' unavailable'));if(validId(p.id)){card.id='producto-'+p.id;card.tabIndex=-1;card.dataset.linkedProduct='';}
      if(p.hasImage&&validId(p.id)){
        const named=typeof business?.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(business.slug);
        const legacy=!named&&validId(business?.id);
@@ -377,6 +405,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
      if(business?.showStock!==false)card.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
      if(orderMode&&buyable(p)){const add=p.menuSpec?button('Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');add.disabled=!fresh||!!pendingSubmission||submitting||preparing;card.append(add);}
+     if(validId(p.id)){const share=button('Compartir producto',()=>shareProduct(p),'Compartir '+p.name);share.className='product-share';share.disabled=!fresh;card.append(share);}
      fragment.append(card);
    }
    grid.append(fragment);$('productCount').textContent=visible.length+' '+(visible.length===1?'producto':'productos');$('catalogMessage').hidden=visible.length>0;$('catalogMessage').textContent=products.length?'No hay productos que coincidan con la búsqueda.':'Todavía no hay productos publicados.';
@@ -501,7 +530,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
      if(before!==JSON.stringify(products))invalidate();
      $('businessName').textContent=clean(business.name,140)||'Catálogo';document.title=$('businessName').textContent+' | Catálogo';
      renderShopProfile(business);
-     renderCategories();renderProducts();applySchedule(result.schedule);$('catalogStatus').textContent=scheduleClosed?'Cerrado por horario':'Actualizado: '+new Intl.DateTimeFormat('es-PY',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+     renderCategories();renderProducts();applySchedule(result.schedule);showLinkedProduct();$('catalogStatus').textContent=scheduleClosed?'Cerrado por horario':'Actualizado: '+new Intl.DateTimeFormat('es-PY',{hour:'2-digit',minute:'2-digit'}).format(new Date());
      return true;
    }catch(_){
      fresh=false;invalidate();$('catalogStatus').textContent='No se pudo actualizar. Intentá de nuevo.';
@@ -522,6 +551,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
    const added=changeQuantity(menuLineKey(p.id,selection),1,{productId:p.id,name:p.name,price:quote.price,details:quote.details,selection,count:0});
    if(added)closeMenu();else $('menuError').textContent=$('cartNotice').textContent||'Actualizá el menú antes de agregar el plato.';
  });
+ window.addEventListener('hashchange',()=>{productLinkStatus('');showLinkedProduct(true);});
  $('refreshCatalog').addEventListener('click',()=>{if(!pendingSubmission&&!submitting)loadCatalog();});
  for(const id of ['search','category','availability'])$(id).addEventListener(id==='search'?'input':'change',renderProducts);
  $('orderForm').addEventListener('input',invalidate);
