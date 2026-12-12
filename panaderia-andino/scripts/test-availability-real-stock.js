@@ -1,0 +1,5 @@
+'use strict';
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..'),read=p=>fs.readFileSync(path.join(root,p),'utf8'),html=read('app.bundle.html'),api=read('api/[...path].js'),sql=read('migrations/127_availability_real_stock.sql');
+test('availability does not use a manual stock toggle',()=>{assert.match(html,/id="productStock"/);assert.doesNotMatch(html,/id="productAvailable"/);assert.doesNotMatch(html,/data-toggle-product/);assert.match(html,/const qty=stockFor\(product\)/);assert.match(html,/productId:record.id,quantity,expectedStock/);});
+test('stock is adjusted in the same inventory as sales with tenant, license, branch and concurrency checks',()=>{for(const token of ['app_context_is_valid()','actor.permissions','app_user_can_operate_branch','lic.modules','FOR UPDATE','old_qty IS DISTINCT FROM expected_qty','UPDATE public.app_branch_inventory','INSERT INTO public.app_inventory_movements','availability.stock_adjusted'])assert.ok(sql.includes(token),token);assert.match(api,/app_availability_stock/);assert.match(api,/available:availableIds.has/);});
