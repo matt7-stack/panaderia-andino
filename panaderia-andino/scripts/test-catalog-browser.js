@@ -28,7 +28,7 @@ async function checkCatalogWorkspace(browser){
     const content=document.querySelector('#catalogPageContent'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const user=()=>window.PanaderiaAuth.user,catalogOwner=()=>user().role==='admin',canModule=key=>key==='delivery'&&window.qaOrders;
     const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+
-      'let catalogWorkspaceStep="general";function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,render(c){catalogWorkspaceStep="general";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
+      'let catalogWorkspaceStep="general";function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,render(c){catalogWorkspaceStep="general";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
     const api=setup(content,esc,user,catalogOwner,canModule,n=>'Gs. '+n,()=>'/catalogo/qa',()=>true);
     window.qaWorkspace={guide:api.guide,render(industry,orders,role='admin'){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{}});}};
     window.confirm=()=>true;
@@ -68,6 +68,12 @@ async function checkCatalogWorkspace(browser){
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Catalog horizontal overflow at '+width+' '+key);
     }
   }
+  await page.locator('[data-catalog-step="design"]').click();
+  assert.equal(await page.locator('[data-catalog-branding]').count(),1);
+  assert.equal(await page.locator('[data-catalog-brand-action="replace"]').count(),1);
+  assert.equal(await page.locator('[data-catalog-brand-action="inherit"]').count(),1);
+  assert.equal(await page.locator('[data-catalog-brand-action="hide"]').count(),1);
+  assert.equal(await page.locator('[data-catalog-edit-identity]').count(),0);
   await page.evaluate(()=>window.qaWorkspace.render('restaurantes',true,'employee'));
   assert.equal(await page.locator('[data-catalog-step]').count(),0);
   console.log('PASS catalog workspace: 21 industry values, 42 entitlement combinations, ordered navigation, retained form data, bulk product selection, weekday copy, four viewport sizes and owner-only access');
