@@ -14,6 +14,13 @@ function validDate(v){
  if(!Number.isFinite(n.getTime())||n.toISOString().slice(0,10)!==v)invalid();
  return v;
 }
+// Accept coordinates only, never a caller-controlled navigation URL.
+function normalizeDeliveryLocation(location){
+ if(!location||typeof location!=='object'||Array.isArray(location)||Object.keys(location).length!==2||!Object.hasOwn(location,'latitude')||!Object.hasOwn(location,'longitude'))invalid();
+ const {latitude,longitude}=location;
+ if(typeof latitude!=='number'||typeof longitude!=='number'||!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)invalid();
+ return {latitude:Math.round(latitude*1e6)/1e6,longitude:Math.round(longitude*1e6)/1e6};
+}
 function normalizeOrder(input){
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
  const {businessId,requestId,items,method,paymentPreference,expectedDeliveryFee}=input;
@@ -40,7 +47,14 @@ function normalizeOrder(input){
  if(normalized.reduce((sum,x)=>sum+(x.expectedLineTotal??x.quantity*x.expectedPrice),0)>1000000000)invalid();
  const phone=text(input.phone,30,6);
  if(!/^\+?[0-9 ()-]+$/.test(phone)||phone.replace(/\D/g,'').length<6||phone.replace(/\D/g,'').length>18)invalid();
- return {businessId:businessId.toLowerCase(),requestId:requestId.toLowerCase(),items:normalized,method,paymentPreference,expectedDeliveryFee,recipient:text(input.recipient,100,2),phone,address:method==='delivery'?text(input.address,200,3):'',date:validDate(input.date),notes:text(input.notes??'',300)};
+ let location;
+ if(Object.hasOwn(input,'location')){
+  if(method!=='delivery')invalid();
+  location=normalizeDeliveryLocation(input.location);
+ }
+ const address=method==='delivery'?(location?(text(input.address??'',200)||'Ubicación GPS'):text(input.address,200,3)):'';
+ if(method==='delivery'&&address.length<3)invalid();
+ return {businessId:businessId.toLowerCase(),requestId:requestId.toLowerCase(),items:normalized,method,paymentPreference,expectedDeliveryFee,recipient:text(input.recipient,100,2),phone,address,date:validDate(input.date),notes:text(input.notes??'',300),...(location?{location}:{})};
 }
 function normalizeSettings(input){
  if(!input||!Number.isSafeInteger(input.deliveryFee)||input.deliveryFee<0||input.deliveryFee>1000000||typeof input.enabled!=='boolean'||!Number.isInteger(input.dailyLimit)||input.dailyLimit<1||input.dailyLimit>200)invalid();
@@ -52,4 +66,4 @@ function normalizeSettings(input){
  if(Object.prototype.hasOwnProperty.call(input,'profile'))result.profile=normalizeProfile(input.profile,input.whatsapp);
  return result;
 }
-module.exports={normalizeOrder,normalizeSettings,UUID,V4};
+module.exports={normalizeOrder,normalizeSettings,normalizeDeliveryLocation,UUID,V4};
