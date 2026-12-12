@@ -271,6 +271,21 @@ body[data-catalog-template][data-appearance-style="minimal"] :is(.item,.info-car
 body[data-catalog-template][data-appearance-style] .toolbar{background:white;color:#374151;border-radius:8px}
 body[data-catalog-template][data-appearance-style] .section-heading{background:white;color:#22252b;border-radius:8px}
 
+
+/* Keep shopping at the top; all secondary business details remain available below the products. */
+.shop-back-top{font-size:12px;font-weight:650;color:inherit;text-decoration:none;flex:none}
+.shop-back-top:hover,.shop-info-nav a:hover{text-decoration:underline}
+.shop-info-nav{display:flex;flex-wrap:wrap;gap:8px 16px;padding:0 0 16px;margin-bottom:16px;border-bottom:1px solid var(--border)}
+.shop-info-nav a{font-size:12px;font-weight:650;color:var(--catalog-bg-ink);text-decoration:none;overflow-wrap:anywhere}
+body[data-catalog-template] .shop-info{margin-top:40px;padding-top:24px}
+body[data-catalog-template] .shop-info .info-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+body[data-catalog-template] .shop-info .info-card{padding:16px;box-shadow:none}
+body[data-catalog-template] .shop-info .info-card h3{font-size:15px;margin-bottom:8px}
+body[data-catalog-template] .shop-info .info-card p{font-size:13px;line-height:1.55;margin:6px 0;overflow-wrap:anywhere}
+body[data-catalog-template] .shop-info .info-card :is(.contact-link,.info-link){font-size:13px}
+body[data-catalog-template] .shop-info .info-card .contact-link{padding:9px 10px}
+body[data-catalog-template] .hero-detail:not(:has(#shopCoverFigure:not([hidden]),#restaurantStatus:not([hidden]),#restaurantMethods:not([hidden]),#shopServices:not(:empty))){display:none}
+@media(max-width:520px){body[data-catalog-template] .shop-info{margin-top:28px;padding-top:18px}body[data-catalog-template] .shop-info .info-grid{grid-template-columns:minmax(0,1fr);gap:10px}.shop-info-nav{gap:6px 12px}.shop-back-top{font-size:11px}}
 </style>
 </head>
 <body>
@@ -295,7 +310,7 @@ body[data-catalog-template][data-appearance-style] .section-heading{background:w
 </form>
 <section id="summary" class="summary" hidden><div class="receipt" id="receipt" role="status"></div><a id="whatsappOrder" class="wa" target="_blank" rel="noopener noreferrer" hidden>Coordinar por WhatsApp</a><p class="muted">El pedido ya está registrado, pendiente de confirmación. Abrir WhatsApp no confirma un pago ni envía el mensaje automáticamente.</p></section>
 </aside></div>
-<section id="comercio" class="shop-info" aria-label="Información del comercio" hidden><div class="section-heading"><div><small>ESTAMOS PARA AYUDARTE</small><h2>Conocé nuestro comercio</h2></div></div><div class="info-grid"><article class="info-card" id="contactCard" hidden><h3>Contactanos</h3><p class="muted">Elegí el área que necesitás.</p><div id="shopContacts" class="contact-list"></div></article><article class="info-card" id="locationCard" hidden><h3>Visitanos</h3><p id="shopAddress"></p><a id="shopMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Cómo llegar · Google Maps ↗</a><p id="shopHours" class="muted"></p></article><article class="info-card" id="hoursCard" hidden><h3>Horarios de atención</h3><p id="hoursText"></p></article><article class="info-card" id="aboutCard" hidden><h3>Sobre nosotros</h3><p id="aboutText"></p></article><article class="info-card" id="branchesCard" hidden><h3>Sucursales</h3><p id="branchesText"></p></article><article class="info-card" id="paymentCard" hidden><h3>Métodos de pago</h3><p id="paymentText"></p></article><article class="info-card" id="offersCard" hidden><h3>Ofertas y promociones</h3><div id="offersText"></div><a href="#productos" class="info-link">Ver productos</a></article><article class="info-card" id="faqCard" hidden><h3>Preguntas frecuentes</h3><p id="faqText"></p></article><article class="info-card" id="deliveryCard" hidden><h3>Entregas y retiros</h3><p id="shopDeliveryInfo"></p></article><article class="info-card" id="socialCard" hidden><h3>Seguinos</h3><a id="shopInstagram" class="info-link" target="_blank" rel="noopener noreferrer">Instagram ↗</a></article></div></section></main>
+<section id="comercio" class="shop-info" aria-label="Información del comercio" hidden><div class="section-heading"><div><small>ESTAMOS PARA AYUDARTE</small><h2>Información del comercio</h2></div><a href="#inicio" class="shop-back-top">Volver arriba ↑</a></div><nav id="shopInfoNav" class="shop-info-nav" aria-label="Información y contacto" hidden></nav><div class="info-grid"><article class="info-card" id="contactCard" hidden><h3>Contactanos</h3><p class="muted">Elegí el área que necesitás.</p><div id="shopContacts" class="contact-list"></div></article><article class="info-card" id="locationCard" hidden><h3>Visitanos</h3><p id="shopAddress"></p><a id="shopMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Cómo llegar · Google Maps ↗</a><p id="shopHours" class="muted"></p></article><article class="info-card" id="hoursCard" hidden><h3>Horarios de atención</h3><p id="hoursText"></p></article><article class="info-card" id="aboutCard" hidden><h3>Sobre nosotros</h3><p id="aboutText"></p></article><article class="info-card" id="branchesCard" hidden><h3>Sucursales</h3><p id="branchesText"></p></article><article class="info-card" id="paymentCard" hidden><h3>Métodos de pago</h3><p id="paymentText"></p></article><article class="info-card" id="offersCard" hidden><h3>Ofertas y promociones</h3><div id="offersText"></div><a href="#productos" class="info-link">Ver productos</a></article><article class="info-card" id="faqCard" hidden><h3>Preguntas frecuentes</h3><p id="faqText"></p></article><article class="info-card" id="deliveryCard" hidden><h3>Entregas y retiros</h3><p id="shopDeliveryInfo"></p></article><article class="info-card" id="socialCard" hidden><h3>Seguinos</h3><a id="shopInstagram" class="info-link" target="_blank" rel="noopener noreferrer">Instagram ↗</a></article></div></section></main>
 <dialog class="menu-dialog" id="menuDialog" aria-labelledby="menuDishName"><div class="menu-dialog-header"><div><small class="muted">PERSONALIZÁ TU PEDIDO</small><h2 id="menuDishName"></h2></div><button type="button" id="menuClose" aria-label="Cerrar personalización">Cerrar</button></div><div class="menu-dialog-body"><p id="menuDishDescription" class="muted"></p><div id="menuSizes"></div><div id="menuGroups"></div><div id="menuNotesField" hidden><label for="menuNotes">Indicaciones especiales (opcional)</label><textarea id="menuNotes" maxlength="300" rows="2" placeholder="Ej.: sin cebolla"></textarea></div><p id="menuError" class="warning" role="status"></p></div><div class="menu-dialog-footer"><div class="total"><span>Precio por unidad</span><strong id="menuPrice">—</strong></div><button type="button" id="menuAdd" disabled>Agregar al carrito</button></div></dialog>
 <footer class="foot">Disponibilidad sujeta a cambios. Tecnología MATTSYSTEM.</footer>
 <script>
@@ -726,7 +741,8 @@ body[data-catalog-template][data-appearance-style] .section-heading{background:w
    }else{document.querySelector('.brand-name small').textContent='Tienda online';$('search').setAttribute('aria-label','Buscar productos');}
    const methods=$('restaurantMethods');methods.hidden=!restaurant||!orderMode||!showSection(b,'delivery');for(const el of methods.querySelectorAll('[data-method]'))el.hidden=b[el.dataset.method]!==true;
    const address=[clean(b.address,200),clean(b.city,100)].filter(Boolean).join(' · ');
-   $('businessContact').textContent=(showSection(b,'location')&&address)||'Productos y disponibilidad';
+   // Detailed addresses and contact information belong in the lower information area.
+   $('businessContact').hidden=true;$('businessContact').textContent='';
    const services=$('shopServices');services.replaceChildren();
    if(showSection(b,'delivery')&&b.pickup===true)services.append(node('span','Retiro en el local'));
    if(showSection(b,'delivery')&&b.delivery===true)services.append(node('span','Delivery disponible'));
@@ -763,17 +779,23 @@ body[data-catalog-template][data-appearance-style] .section-heading{background:w
    const cardIds={offers:'offersCard',about:'aboutCard',hours:'hoursCard',location:'locationCard',branches:'branchesCard',contact:'contactCard',payment:'paymentCard',delivery:'deliveryCard',social:'socialCard',faq:'faqCard'};
    const infoGrid=document.querySelector('.info-grid'),nav=$('shopNav');
    $('comercio').hidden=Object.values(cardIds).every(id=>$(id).hidden);
+   const labels={home:'Inicio',products:restaurant||document.body.dataset.catalogTemplate==='general'?'Productos':format.nav,offers:'Ofertas',about:'Nosotros',hours:'Horarios',location:'Ubicación',branches:'Sucursales',contact:'Contacto',payment:'Pagos',delivery:'Entregas',social:'Redes',faq:'Preguntas frecuentes'};
+   const infoNav=$('shopInfoNav'),visibleInfo=Object.keys(cardIds).filter(k=>!$(cardIds[k]).hidden),topKeys=['home','products','offers'];
+   nav.replaceChildren();infoNav.replaceChildren();
+   const addLink=(parent,key,id,label)=>{const link=node('a',label||labels[key]);link.href='#'+id;parent.append(link);return link;};
    if(sections){
      for(const key of sections)if(cardIds[key])infoGrid.append($(cardIds[key]));
-     const labels={home:'Inicio',products:restaurant||document.body.dataset.catalogTemplate==='general'?'Productos':format.nav,offers:'Ofertas',about:'Nosotros',hours:'Horarios',location:'Ubicación',branches:'Sucursales',contact:'Contacto',payment:'Pagos',delivery:'Entregas',social:'Redes',faq:'Preguntas frecuentes'};
-     nav.replaceChildren();
      for(const key of [...new Set([...sections,'products'])]){
        const id=key==='home'?'inicio':key==='products'?'productos':cardIds[key];if(!id||$(id).hidden)continue;
-       const link=node('a',labels[key]);link.href='#'+id;nav.append(link);
+       if(topKeys.includes(key))addLink(nav,key,id);else addLink(infoNav,key,id);
      }
    }else{
-     nav.replaceChildren();const p=node('a',restaurant||document.body.dataset.catalogTemplate==='general'?'Productos':format.nav);p.href='#productos';const c=node('a','Contacto');c.id='shopContactNav';c.href='#comercio';c.hidden=$('comercio').hidden;nav.append(p,c);
+     addLink(nav,'products','productos');
+     for(const key of visibleInfo)if(key!=='offers')addLink(infoNav,key,cardIds[key]);
    }
+   if(visibleInfo.some(k=>k!=='offers')){const c=addLink(nav,'contact','comercio','Información');c.id='shopContactNav';}
+   infoNav.hidden=!infoNav.childElementCount;
+
  }
  function renderCategories(){
    const select=$('category'),old=select.value;
