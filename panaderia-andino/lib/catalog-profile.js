@@ -3,7 +3,7 @@ const {normalizeSchedule}=require('./catalog-schedule');
 const COLORS=['','#176b65','#24496b','#633d83','#8b4726','#414b56','#18181b','#9d174d'];
 const PHONE=/^[1-9][0-9]{7,14}$/;
 const CATALOG_SECTIONS=['home','products','offers','about','hours','location','branches','contact','payment','delivery','social','faq'];
-const CATALOG_TEMPLATES=['general','restaurant','bakery','fashion','market','distribution','services'];
+const CATALOG_TEMPLATES=["general","restaurant","cafe","bakery","market","fashion","hardware","technology","butcher","fresh","pharmacy","distribution","workshop","salon","aesthetics","repair","services","custom","minimarket","grocery","retail"];
 const MAP_URL=/^https:\/\/(?:(?:www\.)?google\.com(?:\.py)?\/maps(?:[\/?#]|$)|maps\.google\.com(?:\.py)?(?:\/maps(?:[\/?#]|$)|\/?[?#]|\/?$)|maps\.app\.goo\.gl\/[A-Za-z0-9_-]+(?:[?#]|$)|goo\.gl\/maps\/[A-Za-z0-9_-]+(?:[?#]|$))/i;
 function validMapUrl(v){return typeof v==='string'&&v.length<=1500&&(!v||(MAP_URL.test(v)&&!(/[\s\\\u0000-\u001f\u007f-\u009f]/.test(v))));}
 function normalizeProfile(input,primary){
