@@ -1,0 +1,11 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {normalizeOrder,normalizeDeliveryLocation}=require('../lib/catalog-orders');
+const base={businessId:'123e4567-e89b-42d3-a456-426614174000',requestId:'123e4567-e89b-42d3-a456-426614174001',items:[{productId:'product_1',quantity:1,expectedPrice:10000}],method:'delivery',paymentPreference:'cash',expectedDeliveryFee:5000,recipient:'María González',phone:'0981123456',address:'',notes:''};
+test('GPS delivery coordinates are accepted and rounded to six decimals',()=>{const n=normalizeOrder({...base,location:{latitude:-25.516712345,longitude:-54.616712345}});assert.deepEqual(n.location,{latitude:-25.516712,longitude:-54.616712});assert.equal(n.address,'Ubicación GPS');});
+test('legacy address-only delivery remains valid',()=>{const n=normalizeOrder({...base,address:'Av. Principal 123'});assert.equal(n.address,'Av. Principal 123');assert.equal('location' in n,false);});
+test('GPS is not accepted for pickup',()=>{assert.throws(()=>normalizeOrder({...base,method:'pickup',expectedDeliveryFee:0,location:{latitude:0,longitude:0}}));});
+test('latitude and longitude bounds are enforced',()=>{assert.throws(()=>normalizeDeliveryLocation({latitude:91,longitude:0}));assert.throws(()=>normalizeDeliveryLocation({latitude:0,longitude:181}));});
+test('unknown keys and non-numeric coordinates are rejected',()=>{assert.throws(()=>normalizeDeliveryLocation({latitude:0,longitude:0,url:'https://example.com'}));assert.throws(()=>normalizeDeliveryLocation({latitude:'0',longitude:0}));});
+test('GPS coordinates must be finite and complete',()=>{assert.throws(()=>normalizeDeliveryLocation({latitude:NaN,longitude:0}));assert.throws(()=>normalizeDeliveryLocation({latitude:0}));});
