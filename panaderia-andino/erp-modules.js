@@ -588,7 +588,7 @@
       +'<div class="col-12" data-catalog-pane="orders" '+(c.ordersAvailable===false?'hidden':'')+'><div class="border rounded p-3"><h4 class="h6">Recepción de pedidos</h4><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogPickup" name="pickup" '+(c.pickup!==false?'checked':'')+'><label class="form-check-label" for="catalogPickup">Retiro en el local</label></div><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogDelivery" name="delivery" '+(c.delivery!==false?'checked':'')+'><label class="form-check-label" for="catalogDelivery">Delivery</label></div><label class="form-label mt-2" for="catalogDeliveryFee">Costo fijo de delivery (Gs.)</label><input class="form-control" type="number" id="catalogDeliveryFee" name="deliveryFee" min="0" max="1000000" step="1" required value="'+esc(c.deliveryFee??0)+'"><small class="text-muted">0 = envío gratuito. El importe se agrega al total.</small><label class="form-label mt-2" for="catalogLimit">Límite diario de pedidos</label><input class="form-control" type="number" id="catalogLimit" name="dailyLimit" min="1" max="200" required value="'+esc(c.dailyLimit||30)+'"><small class="text-muted">Efectivo al retirar/recibir. Transferencia solo con WhatsApp configurado.</small></div></div>'
       +'<div class="col-12" data-catalog-pane="contacts"><div class="border rounded p-3"><h4 class="h6">Ubicación y redes</h4>'+locationFields+mapFields+'</div></div><div class="col-12" data-catalog-pane="hours">'+catalogScheduleFields(pf)+'</div>'
       +'<div class="col-12" data-catalog-pane="design"><div class="border rounded p-3"><h4 class="h6">Diseño y presentación</h4>'+catalogDesignFields(pf,field,c.ordersAvailable!==false)+'</div></div>'
-      +'<div class="col-12" data-catalog-pane="products"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6" data-catalog-products-heading>Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div>'+filters+'<div class="ms-catalog-product-actions"><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-products-bulk="select">Seleccionar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-bulk="clear">Quitar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-reset>Limpiar filtros</button></div><small class="text-muted d-block mb-2" data-catalog-visible-count role="status"></small><div data-catalog-product-list style="max-height:420px;overflow-y:auto">'+products.map(row).join('')+'</div><p data-catalog-no-products class="small text-muted mt-2" hidden>No hay productos que coincidan con los filtros.</p><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios corresponden a tus productos. En modo pedidos, el stock se descuenta al registrar la venta.</small></div></div>'
+      +'<div class="col-12" data-catalog-pane="products"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6" data-catalog-products-heading>Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div>'+filters+'<div class="ms-catalog-product-actions"><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-products-bulk="select">Seleccionar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-bulk="clear">Quitar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-reset>Limpiar filtros</button></div><small class="text-muted d-block mb-2" data-catalog-visible-count role="status"></small><div data-catalog-product-list style="max-height:420px;overflow-y:auto">'+products.map(row).join('')+'</div><p data-catalog-no-products class="small text-muted mt-2" hidden>No hay productos que coincidan con los filtros.</p><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios corresponden a tus productos. En modo pedidos, el stock se descuenta al registrar la venta.</small>'+catalogOrderingFields(pf)+'</div></div>'
       +'<div class="col-12" data-catalog-pane="orders" '+(c.ordersAvailable===false?'hidden':'')+'><div class="border rounded p-3"><h4 class="h6">Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
       +'<div class="col-12 ms-catalog-savebar"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+(c.available&&catalogPageActive()?'<article class="panel settings-card mb-3" id="catalogPromotionsPanel"></article>':'')+mediaEditor;
   }
@@ -617,6 +617,30 @@
     tiendas:['Tienda','Productos','Presentá artículos, fotografías y promociones.']
   };
   function catalogWorkspaceGuide(industry){return Object.prototype.hasOwnProperty.call(catalogIndustryGuidance,industry)?catalogIndustryGuidance[industry]:catalogIndustryGuidance.otro_rubro;}
+  function catalogOrderingFields(pf){
+    const o=pf.ordering||{};
+    return '<div class="border rounded p-3 mt-3" data-catalog-ordering><h5 class="h6">Orden de la tienda pública</h5><p class="small text-muted">Organizá los productos seleccionados. No modifica el inventario ni los precios.</p><label class="form-label" for="catalogPublicOrderMode">Orden de publicación</label><select class="form-select" id="catalogPublicOrderMode" name="ordering_mode"><option value="default" '+(o.mode!=='custom'?'selected':'')+'>Automático</option><option value="custom" '+(o.mode==='custom'?'selected':'')+'>Personalizado</option></select><label class="form-check mt-2"><input type="checkbox" name="ordering_featured" class="form-check-input" '+(o.featuredFirst!==false?'checked':'')+'> Mostrar destacados primero</label><input type="hidden" name="ordering_products" value="'+esc(JSON.stringify(Array.isArray(o.products)?o.products:[]))+'"><input type="hidden" name="ordering_categories" value="'+esc(JSON.stringify(Array.isArray(o.categories)?o.categories:[]))+'"><div data-catalog-order-editor hidden><p class="small text-muted mt-2">Usá las flechas para cambiar el orden. Las categorías agrupan los productos; los destacados tienen prioridad si activás esa opción.</p><details class="ms-catalog-optional"><summary>Categorías</summary><div data-catalog-order-list="categories" class="mt-2"></div></details><details class="ms-catalog-optional"><summary>Productos</summary><div data-catalog-order-list="products" class="mt-2" style="max-height:380px;overflow-y:auto"></div></details></div><small class="text-muted d-block mt-2">Los cambios se aplican al guardar la configuración.</small></div>';
+  }
+  function catalogOrderingValues(form){
+    const read=key=>{try{const a=JSON.parse(form.elements.namedItem('ordering_'+key)?.value||'[]');return Array.isArray(a)?a:[];}catch(_){return [];}};
+    const mode=form.elements.namedItem('ordering_mode')?.value==='custom'?'custom':'default';
+    const rows=[...form.querySelectorAll('[data-catalog-product]')].filter(row=>row.querySelector('[name="productIds"]')?.checked);
+    const ids=new Set(rows.map(row=>row.querySelector('[name="productIds"]').value)),categories=new Set(rows.map(row=>row.dataset.productCategory.slice(0,60)));
+    return {mode,featuredFirst:form.elements.namedItem('ordering_featured')?.checked!==false,products:read('products').filter(v=>ids.has(v)),categories:read('categories').filter(v=>categories.has(v))};
+  }
+  function refreshCatalogOrdering(form){
+    const editor=form?.querySelector('[data-catalog-order-editor]');if(!editor)return;
+    const o=catalogOrderingValues(form),rows=[...form.querySelectorAll('[data-catalog-product]')].filter(row=>row.querySelector('[name="productIds"]')?.checked).sort((a,b)=>Number(a.dataset.productIndex)-Number(b.dataset.productIndex));
+    editor.hidden=o.mode!=='custom';
+    if(editor.hidden)return;
+    const names=new Map(rows.map(row=>[row.querySelector('[name="productIds"]').value,row.dataset.productName]));
+    const cats=[...new Set(rows.map(row=>row.dataset.productCategory.slice(0,60)))].sort((a,b)=>a.localeCompare(b,'es'));
+    for(const [key,values,labels] of [['categories',cats,new Map(cats.map(v=>[v,v||'Sin categoría']))],['products',[...names.keys()],names]]){
+      const order=[...new Set([...o[key],...values])].slice(0,500),input=form.elements.namedItem('ordering_'+key),list=editor.querySelector('[data-catalog-order-list="'+key+'"]');
+      input.value=JSON.stringify(order);
+      list.innerHTML=order.length?order.map((v,i)=>'<div class="d-flex align-items-center gap-2 border-bottom py-2" data-catalog-order-row><span class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere">'+esc(labels.get(v))+'</span><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-order-move="'+key+':'+i+':-1" aria-label="Subir '+esc(labels.get(v))+'" '+(i===0?'disabled':'')+'>↑</button><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-order-move="'+key+':'+i+':1" aria-label="Bajar '+esc(labels.get(v))+'" '+(i===order.length-1?'disabled':'')+'>↓</button></div>').join(''):'<p class="small text-muted">Seleccioná productos primero.</p>';
+    }
+  }
   function refreshCatalogProductFilters(form){
     if(!form)return;
     const rows=[...form.querySelectorAll('[data-catalog-product]')],list=form.querySelector('[data-catalog-product-list]');if(!list)return;
@@ -636,7 +660,7 @@
     const count=form.querySelector('#catalogSelectedCount');if(count)count.textContent=selected+' seleccionados';
     const summary=form.querySelector('[data-catalog-visible-count]');if(summary)summary.textContent=visible+' de '+rows.length+' productos · '+selected+' seleccionados';
     const empty=form.querySelector('[data-catalog-no-products]');if(empty)empty.hidden=visible>0;
-    form.querySelectorAll('[data-catalog-products-bulk]').forEach(button=>{button.disabled=visible===0;});
+    form.querySelectorAll('[data-catalog-products-bulk]').forEach(button=>{button.disabled=visible===0;});refreshCatalogOrdering(form);
   }
   function catalogWorkspaceSnapshot(form){
     if(!form)return '';
@@ -700,6 +724,14 @@
         inputs.forEach(el=>{el.checked=check;});refreshCatalogProductFilters(form);
       }
       if(event.target.closest('[data-catalog-products-reset]')){for(const control of form.querySelectorAll('[data-catalog-product-filter]')){if(control.tagName==='SELECT')control.selectedIndex=0;else control.value='';}refreshCatalogProductFilters(form);}
+      const move=event.target.closest('[data-catalog-order-move]');
+      if(move&&!move.disabled){
+        const [key,i,d]=move.dataset.catalogOrderMove.split(':'),index=Number(i),next=index+Number(d);
+        if(['products','categories'].includes(key)){
+          const input=form.elements.namedItem('ordering_'+key),order=JSON.parse(input.value);
+          if(index>=0&&index<order.length&&next>=0&&next<order.length){[order[index],order[next]]=[order[next],order[index]];input.value=JSON.stringify(order);refreshCatalogOrdering(form);form.querySelector('[data-catalog-order-move="'+key+':'+next+':'+d+'"]')?.focus();}
+        }
+      }
       const copy=event.target.closest('[data-catalog-hours-copy]');
       if(copy){
         const fields=d=>['scheduleOpen'+d+'_0','scheduleClose'+d+'_0','scheduleOpen'+d+'_1','scheduleClose'+d+'_1'].map(name=>form.elements.namedItem(name)),source=fields(0).map(el=>el.value),last=copy.dataset.catalogHoursCopy==='weekdays'?4:6;
@@ -714,6 +746,7 @@
         if(e.target.name==='productIds'&&e.target.checked&&form.querySelectorAll('[name="productIds"]:checked').length>500){e.target.checked=false;window.alert('Podés publicar hasta 500 productos.');}
         refreshCatalogProductFilters(form);
       }
+      if(e.target?.matches?.('[name="ordering_mode"],[name="ordering_featured"]'))refreshCatalogOrdering(form);
       queueMicrotask(()=>catalogWorkspaceRefreshState(content));
     });
     setCatalogWorkspaceStep(content,catalogWorkspaceStep);
@@ -976,7 +1009,7 @@
         if(form.querySelector('#catalogSectionOrder')){
           profile.mapUrl=String(value('profile_mapUrl')||'').trim();if(!validCatalogMap(profile.mapUrl))throw Error('Pegá un enlace HTTPS válido de Google Maps.');
           profile.sections=catalogChosenSections(form);
-          profile.template=value('profile_template');profile.layout=value('profile_layout');profile.salesMode=value('profile_salesMode');if(form.elements.namedItem('appearance_style'))profile.appearance=catalogAppearanceValues(form);
+          profile.template=value('profile_template');profile.layout=value('profile_layout');profile.salesMode=value('profile_salesMode');if(form.elements.namedItem('appearance_style'))profile.appearance=catalogAppearanceValues(form);if(form.elements.namedItem('ordering_mode'))profile.ordering=catalogOrderingValues(form);
           profile.showPrices=fd.has('profile_showPrices');profile.showStock=fd.has('profile_showStock');
           for(const key of ['about','branchesInfo','faq'])profile[key]=String(value('profile_'+key)||'').trim();
           if(profile.salesMode==='whatsapp'&&!whatsapp)throw Error('Configurá WhatsApp principal para recibir consultas.');
