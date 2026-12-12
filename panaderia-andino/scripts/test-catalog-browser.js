@@ -201,8 +201,8 @@ const origin='https://catalog.test',slug='qa-tienda';
   const harness=[
    "const $=s=>document.querySelector(s);let state={products:[]},cloudReady=true,cloudSaving=false,cloudConflict=false,cloudSaveTimer=null,pending=false;",
    "const setText=(s,v)=>{const n=$(s);if(n)n.textContent=v;};const notify=m=>window.qa.lastNotice=m;const updateCounters=()=>{};const msDailyMatches=()=>true;const escapeHTML=v=>String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));const money=String,parseGsAmount=Number,makeId=()=> '22222222-2222-4222-8222-222222222222';const confirmDelete=()=>true;",
-   "window.qa={calls:[],stored:{},records:[],failPhoto:false,lastNotice:''};const saveState=()=>{pending=true;return true;};const cloudHasPendingWrite=()=>pending;async function flushCloudWrite(){window.qa.records=JSON.parse(JSON.stringify(state.products));window.qa.calls.push('sync');pending=false;}",
-   "window.PanaderiaAuth={user:null,api:async(url,options)=>{const q=window.qa;if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.key))throw Error('Product not synchronized');q.calls.push(p);if(q.failPhoto){q.failPhoto=false;throw Error('Límite alcanzado');}if(p.imageAction==='remove')delete q.stored[p.key];else q.stored[p.key]=p.image;return {hasImage:!!q.stored[p.key]};}const k=new URL(url,'https://qa.test').searchParams.get('key');return {hasImage:!!q.stored[k],image:q.stored[k],imageCount:Object.keys(q.stored).length,imageLimit:100};}};"
+   "window.qa={calls:[],stored:{},stocks:{},records:[],failPhoto:false,lastNotice:''};const saveState=()=>{pending=true;return true;};const cloudHasPendingWrite=()=>pending;async function flushCloudWrite(){window.qa.records=JSON.parse(JSON.stringify(state.products));window.qa.calls.push('sync');pending=false;}",
+   "window.PanaderiaAuth={user:null,api:async(url,options)=>{const q=window.qa;if(url==='/api/business/availability-stock'){if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.productId))throw Error('Stock product not synchronized');if((q.stocks[p.productId]??0)!==p.expectedStock)throw Error('Stock changed');q.calls.push({stockChange:p});q.stocks[p.productId]=p.quantity;return {stock:p.quantity};}return {canManage:window.PanaderiaAuth.user?.role==='admin',branchName:'Sucursal QA',products:q.records.map(r=>({id:r.id,stock:q.stocks[r.id]??0}))};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.key))throw Error('Product not synchronized');q.calls.push(p);if(q.failPhoto){q.failPhoto=false;throw Error('Límite alcanzado');}if(p.imageAction==='remove')delete q.stored[p.key];else q.stored[p.key]=p.image;return {hasImage:!!q.stored[p.key]};}const k=new URL(url,'https://qa.test').searchParams.get('key');return {hasImage:!!q.stored[k],image:q.stored[k],imageCount:Object.keys(q.stored).length,imageLimit:100};}};"
   ].join('\n');
   await photo.addScriptTag({content:harness+'\n'+app.slice(gateStart,gateEnd)+'\n'+erp.slice(compressionStart,compressionEnd)+'\n'+app.slice(formStart,formEnd)+'\nwindow.qaUser=(u)=>{window.PanaderiaAuth.user=u;window.dispatchEvent(new Event("panaderia:authenticated"));renderProducts();};window.qaState=()=>state.products;'});
   const owner={id:'owner-qa',businessId:bid,role:'admin',license:{valid:true,isTrial:true,plan:'basic',modules:['dashboard','products']},businessConfig:{modules:['dashboard','products']}};
@@ -216,19 +216,23 @@ const origin='https://catalog.test',slug='qa-tienda';
    assert(rect&&rect.x>=-1&&rect.x+rect.width<=width+2,'Photo input overflow '+width);
   }
   await photo.evaluate(u=>window.qaUser(u),owner);
+  await photo.waitForFunction(()=>!document.querySelector('#productStock').disabled&&document.querySelector('#msAvailabilityStockStatus').textContent.includes('Stock actualizado'));
   const file=Buffer.from(await photo.evaluate(()=>{const c=document.createElement('canvas');c.width=160;c.height=100;const ctx=c.getContext('2d');ctx.fillStyle='#176b65';ctx.fillRect(0,0,160,100);return c.toDataURL('image/png').split(',')[1];}),'base64');
   const attachment={name:'qa.png',mimeType:'image/png',buffer:file};
   await photo.locator('#productName').fill('Producto con foto');
   await photo.locator('#productPrice').fill('10000');
+  await photo.locator('#productStock').fill('5');
   await photo.locator('#msAvailabilityPhoto').setInputFiles(attachment);
   assert(await photo.locator('#msAvailabilityPhotoPreview').isVisible());
   await photo.locator('#saveProductButton').click();
   await photo.waitForFunction(()=>window.qa.lastNotice==='Producto y fotografía guardados.');
   const created=await photo.evaluate(()=>({records:window.qa.records,calls:window.qa.calls}));
   assert.equal(created.records.length,1);assert.equal(created.records[0].id,pid);assert(!('image' in created.records[0]));
-  assert.equal(created.calls[0],'sync');assert.equal(created.calls[1].imageAction,'replace');
-  assert.match(created.calls[1].image,/^data:image\/(jpeg|webp);base64,/);
-  assert(Buffer.from(created.calls[1].image.split(',')[1],'base64').length<=96*1024);
+  assert.equal(created.calls[0],'sync');assert.deepEqual(created.calls[1].stockChange,{productId:pid,quantity:5,expectedStock:0});assert.equal(created.calls[2].imageAction,'replace');
+  assert.match(created.calls[2].image,/^data:image\/(jpeg|webp);base64,/);
+  assert(Buffer.from(created.calls[2].image.split(',')[1],'base64').length<=96*1024);
+  assert.match(await photo.locator('#productsTableBody').textContent(),/En stock.*5 disponibles/);
+  assert.equal(await photo.evaluate(()=>window.qa.stocks[window.qa.records[0].id]),5);
   await photo.locator('[data-edit-product]').click();
   await photo.waitForFunction(()=>document.querySelector('#msAvailabilityPhotoStatus').textContent.includes('Fotografía guardada.'));
   assert(await photo.locator('#msAvailabilityPhotoPreview').isVisible());
@@ -243,16 +247,20 @@ const origin='https://catalog.test',slug='qa-tienda';
   assert.equal((await photo.evaluate(()=>window.qaState())).length,1);
   await photo.locator('[data-edit-product]').click();
   await photo.waitForFunction(()=>!document.querySelector('#msAvailabilityRemoveLabel').hidden);
+  assert.equal(await photo.locator('#productStock').inputValue(),'5');
+  await photo.locator('#productStock').fill('0');
   await photo.locator('#msAvailabilityRemovePhoto').check();
   await photo.locator('#saveProductButton').click();
   await photo.waitForFunction(()=>window.qa.lastNotice==='Producto actualizado y fotografía quitada.');
   assert.equal(await photo.evaluate(()=>Object.keys(window.qa.stored).length),0);
+  assert.match(await photo.locator('#productsTableBody').textContent(),/Sin stock.*0 disponibles/);
+  assert.deepEqual(await photo.evaluate(()=>window.qa.calls.filter(c=>c.stockChange).map(c=>c.stockChange)),[{productId:pid,quantity:5,expectedStock:0},{productId:pid,quantity:0,expectedStock:5}]);
   for(const user of [{...owner,role:'employee',permissions:{'products.manage':true}},{...owner,role:'supervisor',permissions:{'products.manage':true}},{...owner,isPlatformAdmin:true},{...owner,license:{...owner.license,valid:false}},{...owner,license:{...owner.license,modules:['dashboard']}}]){
    await photo.evaluate(u=>window.qaUser(u),user);
    assert(!(await photo.locator('#msAvailabilityPhoto').isVisible()),'Unauthorized photo input visible');
   }
   assert.deepEqual(photoErrors,[]);await photo.close();
-  console.log('PASS availability photo browser: actual form, six license/trial cases, four viewports, real compression, persistence order, retry without duplicate, replacement, removal, denied roles and legacy public product image.');
+  console.log('PASS availability photo and real-stock browser: actual form, six license/trial cases, four viewports, real compression, product-stock-photo persistence order, compare-and-set quantities, retry without duplicate, replacement, removal, positive and zero stock labels, denied roles and legacy public product image.');
 
 
   // Real owner draft controls, mocked authenticated transport with server-side validator.
