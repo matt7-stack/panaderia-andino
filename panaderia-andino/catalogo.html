@@ -53,12 +53,21 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
 @media(max-width:520px){.menu-dialog-header,.menu-dialog-body,.menu-dialog-footer{padding:14px}.menu-dialog-header h2{font-size:19px}}
 .promotion-prices{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin:.25rem 0}.promotion-prices del{font-size:.85rem}.promotion-saving{display:block;font-size:.82rem;font-weight:600;color:var(--accent,#176b65);overflow-wrap:anywhere}
 
+/* Accessible brand palette, keeping the chosen color in the hero and primary actions. */
+:root{--catalog-brand:#176b65;--catalog-brand-ink:#fff;--catalog-hero:linear-gradient(125deg,#176b65,#202c34);--catalog-bg-ink:#22252b}
+.top{background:var(--catalog-hero);color:var(--catalog-brand-ink)}
+.top .shop-nav a,.top .hero-kicker,.top .service-tags span{color:var(--catalog-brand-ink)}
+.top .shop-header{border-bottom-color:currentColor}
+.top .service-tags span{border-color:currentColor}
+.primary,.item button,.menu-dialog-footer button{background:var(--catalog-brand);color:var(--catalog-brand-ink);border-color:var(--accent)}
+.item,.panel,.message,.info-card{color:#22252b}
+.item.unavailable{color:#666}
 /* Optional, independent storefront appearance. */
 body[data-appearance-style="minimal"]{--appearance-bg:#fff;--appearance-radius:4px;--appearance-shadow:none}
 body[data-appearance-style="elegant"]{--appearance-bg:#f5f1e9;--appearance-radius:8px;--appearance-shadow:0 3px 14px #46391e15}
 body[data-appearance-style="modern"]{--appearance-bg:#eef3f9;--appearance-radius:16px;--appearance-shadow:0 4px 18px #23395014}
 body[data-appearance-style="commercial"]{--appearance-bg:#fff5e8;--appearance-radius:12px;--appearance-shadow:0 3px 10px #65411d12}
-body[data-appearance-style]{background:var(--catalog-custom-bg,var(--appearance-bg,#f7f8fa));color:#22252b}
+body[data-appearance-style]{background:var(--catalog-custom-bg,var(--appearance-bg,#f7f8fa));color:var(--catalog-bg-ink)}
 body[data-appearance-style]:not([data-appearance-style="classic"]) :is(.item,.panel,.info-card,.message){border-radius:var(--appearance-radius);box-shadow:var(--appearance-shadow)}
 body[data-appearance-font="serif"]{font-family:Georgia,"Times New Roman",serif}
 body[data-appearance-font="rounded"]{font-family:ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif}
@@ -348,12 +357,24 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
    }
    grid.append(fragment);$('productCount').textContent=visible.length+' '+(visible.length===1?'producto':'productos');$('catalogMessage').hidden=visible.length>0;$('catalogMessage').textContent=products.length?'No hay productos que coincidan con la búsqueda.':'Todavía no hay productos publicados.';
  }
+ function catalogLuminance(color){
+   const rgb=color.slice(1).match(/../g).map(x=>parseInt(x,16)/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4);
+   return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];
+ }
+ function applyCatalogPalette(color){
+   const brand=typeof color==='string'&&/^#[0-9a-f]{6}$/i.test(color)?color:'#176b65',light=catalogLuminance(brand)>.179;
+   let accent=brand;
+   if(light){const rgb=brand.slice(1).match(/../g).map(v=>parseInt(v,16));for(let step=0;step<24&&catalogLuminance(accent)>.175;step++)accent='#'+rgb.map(v=>Math.floor(v*Math.pow(.90,step+1)).toString(16).padStart(2,'0')).join('');}
+   const root=document.documentElement.style;
+   root.setProperty('--catalog-brand',brand);root.setProperty('--accent',accent);root.setProperty('--catalog-brand-ink',light?'#000000':'#ffffff');
+   root.setProperty('--catalog-hero',light?brand:'linear-gradient(125deg,'+brand+',#202c34)');
+ }
  function applyStorefrontAppearance(b){
    const a=b?.appearance&&typeof b.appearance==='object'&&!Array.isArray(b.appearance)?b.appearance:{};
    const allowed={style:['classic','minimal','elegant','modern','commercial'],font:['system','serif','rounded'],buttons:['default','square','pill'],photos:['default','square','wide','portrait'],density:['default','compact','comfortable']};
-   for(const [key,values] of Object.entries(allowed)){const attr='data-appearance-'+key;document.body.removeAttribute(attr);if(values.includes(a[key]))document.body.setAttribute(attr,a[key]);}
-   document.body.style.removeProperty('--catalog-custom-bg');
-   if(typeof a.background==='string'&&/^#[0-9a-f]{6}$/i.test(a.background)){document.body.style.setProperty('--catalog-custom-bg',a.background);if(!document.body.hasAttribute('data-appearance-style'))document.body.setAttribute('data-appearance-style','classic');}
+   for(const [key,values] of Object.entries(allowed)){const attr='data-appearance-'+key;document.body.removeAttribute(attr);if(values.includes(a[key])&&a[key]!==values[0])document.body.setAttribute(attr,a[key]);}
+   document.body.style.removeProperty('--catalog-custom-bg');document.body.style.removeProperty('--catalog-bg-ink');
+   if(typeof a.background==='string'&&/^#[0-9a-f]{6}$/i.test(a.background)){document.body.style.setProperty('--catalog-custom-bg',a.background);document.body.style.setProperty('--catalog-bg-ink',catalogLuminance(a.background)>.179?'#000000':'#ffffff');if(!document.body.hasAttribute('data-appearance-style'))document.body.setAttribute('data-appearance-style','classic');}
  }
  function renderShopProfile(b){
    applyStorefrontAppearance(b);
@@ -440,7 +461,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
      business=result.business;businessId=String(business.id);orderMode=result.acceptingOrders===true&&(!business.salesMode||business.salesMode==='orders');
      $('layout').classList.toggle('order-mode',orderMode);$('cartPanel').hidden=!orderMode&&!pendingSubmission;$('cartShortcut').hidden=!orderMode;
      $('brandMark').hidden=false;$('brandInitials').textContent=clean(business.name,140).split(/\s+/).slice(0,2).map(w=>w[0]||'').join('').toUpperCase()||'C';
-     if(/^#[0-9a-f]{6}$/i.test(business.color||''))document.documentElement.style.setProperty('--accent',business.color);
+     applyCatalogPalette(business.color);
      const image=$('brandLogo'),imageSlug=business.slug;
      if(business.hasLogo&&typeof imageSlug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(imageSlug)){
        const src='/catalogo/'+imageSlug+'/logo';
