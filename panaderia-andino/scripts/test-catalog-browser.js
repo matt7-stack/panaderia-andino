@@ -119,6 +119,16 @@ async function checkCatalogWorkspace(browser){
   await page.locator('#catalogProductSelection').selectOption('featured');
   assert.equal(await page.locator('[data-catalog-product]:visible').count(),1);
   assert.match(await page.locator('[data-catalog-dirty]').textContent(),/Configuración guardada/);
+  for(const [industry,template] of Object.entries({"comercios_generales":"general","restaurantes":"restaurant","cafeterias_bares":"cafe","panaderias":"bakery","despensas_minimercados":"market","tiendas_ropa_calzados":"fashion","ferreterias":"hardware","electronica_tecnologia":"technology","carnicerias_pollerias":"butcher","fruterias_verdulerias":"fresh","farmacias":"pharmacy","distribuidoras":"distribution","talleres_mecanicos":"workshop","barberias_peluquerias":"salon","centros_estetica":"aesthetics","reparacion_celulares_computadoras":"repair","empresas_servicios":"services","otro_rubro":"custom","minimercados":"minimarket","despensas":"grocery","tiendas":"retail"})){
+    await page.evaluate(industry=>window.qaWorkspace.render(industry,true,'admin',{productIds:['a','b']}),industry);
+    await page.locator('[data-catalog-step="design"]').click();
+    assert.equal(await page.locator('#catalogTemplate').inputValue(),template);
+    assert.equal(await page.locator('#catalogTemplate option').count(),21);
+    assert.equal(await page.locator('#catalogDesignPreview').getAttribute('data-template'),template);
+  }
+  await page.evaluate(()=>window.qaWorkspace.render('restaurantes',true,'admin',{profile:{template:'general'}}));
+  await page.locator('[data-catalog-step="design"]').click();
+  assert.equal(await page.locator('#catalogTemplate').inputValue(),'general','Saved templates must not be overwritten by recommendation');
   await page.evaluate(()=>window.qaWorkspace.render('restaurantes',true,'employee'));
   assert.equal(await page.locator('[data-catalog-step]').count(),0);
   console.log('PASS catalog workspace: 21 industry values, 42 entitlement combinations, ordered navigation, retained form data, bulk product selection, weekday copy, four viewport sizes and owner-only access');
@@ -220,6 +230,31 @@ async function checkPrivateShell(browser){
    await page.setViewportSize({width,height:900});
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Horizontal overflow at '+width);
   }
+  // All published templates use the exact same inventory and checkout, including mobile.
+  const formats=[["general","Nuestros productos","Buscar productos"],["restaurant","Nuestra carta","Buscar un plato"],["cafe","Bebidas y especialidades","Buscar bebidas o alimentos"],["bakery","Panadería y confitería","Buscar panes, tortas o productos"],["market","Productos del supermercado","Buscar artículos"],["fashion","Nuestras colecciones","Buscar prendas y calzados"],["hardware","Materiales y herramientas","Buscar materiales o herramientas"],["technology","Equipos y accesorios","Buscar equipos o accesorios"],["butcher","Cortes y productos","Buscar cortes o productos"],["fresh","Frutas y verduras","Buscar frutas o verduras"],["pharmacy","Productos publicados","Buscar productos"],["distribution","Mercadería y suministros","Buscar mercadería"],["workshop","Servicios y repuestos","Buscar servicios o repuestos"],["salon","Servicios de belleza","Buscar servicios"],["aesthetics","Tratamientos y servicios","Buscar tratamientos o servicios"],["repair","Reparaciones y repuestos","Buscar reparaciones"],["services","Nuestros servicios","Buscar servicios"],["custom","Productos y servicios","Buscar productos o servicios"],["minimarket","Compra rápida","Buscar un artículo"],["grocery","Artículos de despensa","Buscar artículos"],["retail","Nuestros artículos","Buscar artículos"]];
+  const originalBusiness=business;
+  for(const [template,heading,search] of formats){
+    business={...originalBusiness,template,headline:'',description:''};
+    await page.locator('#refreshCatalog').click();
+    await page.waitForFunction(({template})=>document.body.dataset.catalogTemplate===template&&!document.querySelector('#refreshCatalog').disabled,{template});
+    assert.equal(await page.locator('#productos h2').textContent(),heading);
+    assert.equal(await page.locator('#search').getAttribute('placeholder'),search);
+    for(const width of [320,390,768,1440]){
+      await page.setViewportSize({width,height:900});
+      assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Template overflow '+template+' at '+width);
+    }
+    assert.equal(await page.locator('#catalogGrid .item').count(),2);
+    const category=page.locator('#restaurantCategories button[data-category="Pastelería"]');
+    await category.click();
+    assert.equal(await page.locator('#catalogGrid .item').count(),1);
+    await page.locator('#restaurantCategories button[data-category=""]').click();
+    assert.equal(await page.locator('#catalogGrid .item').count(),2);
+    assert.equal(await page.getByRole('button',{name:'Agregar Producto agotado al carrito'}).count(),0);
+  }
+  business=originalBusiness;
+  await page.locator('#refreshCatalog').click();
+  await page.waitForFunction(()=>document.body.dataset.catalogTemplate==='general'&&!document.querySelector('#refreshCatalog').disabled);
+  console.log('PASS all 21 public catalog templates, 84 responsive viewport combinations and category navigation');
   assert.equal(await page.getByRole('button',{name:'Agregar Producto agotado al carrito'}).count(),0);
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
   await page.getByRole('button',{name:'Agregar una unidad de Torta QA'}).click();
