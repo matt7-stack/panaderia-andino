@@ -52,6 +52,29 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
 .menu-dialog textarea{width:100%;resize:vertical}.menu-detail{display:block;overflow-wrap:anywhere;white-space:pre-line}
 @media(max-width:520px){.menu-dialog-header,.menu-dialog-body,.menu-dialog-footer{padding:14px}.menu-dialog-header h2{font-size:19px}}
 .promotion-prices{display:flex;flex-direction:column;align-items:flex-start;gap:3px;margin:.25rem 0}.promotion-prices del{font-size:.85rem}.promotion-saving{display:block;font-size:.82rem;font-weight:600;color:var(--accent,#176b65);overflow-wrap:anywhere}
+
+/* Optional, independent storefront appearance. */
+body[data-appearance-style="minimal"]{--appearance-bg:#fff;--appearance-radius:4px;--appearance-shadow:none}
+body[data-appearance-style="elegant"]{--appearance-bg:#f5f1e9;--appearance-radius:8px;--appearance-shadow:0 3px 14px #46391e15}
+body[data-appearance-style="modern"]{--appearance-bg:#eef3f9;--appearance-radius:16px;--appearance-shadow:0 4px 18px #23395014}
+body[data-appearance-style="commercial"]{--appearance-bg:#fff5e8;--appearance-radius:12px;--appearance-shadow:0 3px 10px #65411d12}
+body[data-appearance-style]{background:var(--catalog-custom-bg,var(--appearance-bg,#f7f8fa));color:#22252b}
+body[data-appearance-style]:not([data-appearance-style="classic"]) :is(.item,.panel,.info-card,.message){border-radius:var(--appearance-radius);box-shadow:var(--appearance-shadow)}
+body[data-appearance-font="serif"]{font-family:Georgia,"Times New Roman",serif}
+body[data-appearance-font="rounded"]{font-family:ui-rounded,"Arial Rounded MT Bold",system-ui,sans-serif}
+body[data-appearance-buttons="square"] :is(button,.hero-action,.wa){border-radius:3px}
+body[data-appearance-buttons="pill"] :is(button,.hero-action,.wa){border-radius:28px}
+body[data-appearance-photos="square"] .product-photo{aspect-ratio:1/1}
+body[data-appearance-photos="wide"] .product-photo{aspect-ratio:16/9}
+body[data-appearance-photos="portrait"] .product-photo{aspect-ratio:3/4}
+body[data-appearance-density="compact"] .grid{gap:8px}
+body[data-appearance-density="compact"] .item{padding:10px;gap:6px}
+body[data-appearance-density="comfortable"] .grid{gap:18px}
+body[data-appearance-density="comfortable"] .item{padding:20px;gap:12px}
+body[data-appearance-style] :is(.toolbar,.foot){background:#fff;color:#374151;border-radius:8px;padding:8px}
+body[data-appearance-style] .section-heading{background:#fff;color:#22252b;border-radius:8px;padding:8px}
+@media(max-width:520px){body[data-appearance-density="comfortable"] .grid{gap:12px}body[data-appearance-density="comfortable"] .item{padding:14px}}
+
 </style>
 </head>
 <body>
@@ -325,7 +348,15 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
    }
    grid.append(fragment);$('productCount').textContent=visible.length+' '+(visible.length===1?'producto':'productos');$('catalogMessage').hidden=visible.length>0;$('catalogMessage').textContent=products.length?'No hay productos que coincidan con la búsqueda.':'Todavía no hay productos publicados.';
  }
+ function applyStorefrontAppearance(b){
+   const a=b?.appearance&&typeof b.appearance==='object'&&!Array.isArray(b.appearance)?b.appearance:{};
+   const allowed={style:['classic','minimal','elegant','modern','commercial'],font:['system','serif','rounded'],buttons:['default','square','pill'],photos:['default','square','wide','portrait'],density:['default','compact','comfortable']};
+   for(const [key,values] of Object.entries(allowed)){const attr='data-appearance-'+key;document.body.removeAttribute(attr);if(values.includes(a[key]))document.body.setAttribute(attr,a[key]);}
+   document.body.style.removeProperty('--catalog-custom-bg');
+   if(typeof a.background==='string'&&/^#[0-9a-f]{6}$/i.test(a.background)){document.body.style.setProperty('--catalog-custom-bg',a.background);if(!document.body.hasAttribute('data-appearance-style'))document.body.setAttribute('data-appearance-style','classic');}
+ }
  function renderShopProfile(b){
+   applyStorefrontAppearance(b);
    const cover=$('shopCover'),figure=$('shopCoverFigure'),sections=customSections(b);
    document.body.dataset.catalogLayout=b.layout==='list'?'list':'grid';
    document.body.dataset.catalogTemplate=storefrontTemplates.includes(b.template)?b.template:'general';
