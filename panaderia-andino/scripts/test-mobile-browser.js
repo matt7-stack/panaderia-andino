@@ -192,7 +192,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       const metrics=await page.evaluate(()=>{
         const rect=selector=>document.querySelector(selector).getBoundingClientRect();
         const dialog=rect('#simpleModal .modal-dialog'),first=rect('#simpleName');
-        const fields=['#businessInitialVersion','#simpleAddress','#simplePhone','#simpleEmail','#simpleRuc','#simpleOwner'].map(rect);
+        const fields=['#businessInitialVersion','#businessIndustry','#simpleAddress','#simplePhone','#simpleEmail','#simpleRuc','#simpleOwner'].map(rect);
         const body=document.querySelector('#simpleModalFields');
         return {left:dialog.left,right:innerWidth-dialog.right,dialogWidth:dialog.width,bodyOverflow:body.scrollWidth-body.clientWidth,fields:fields.map(r=>({leftDiff:Math.abs(r.left-first.left),rightDiff:Math.abs(r.right-first.right)})),scrollable:body.scrollHeight>body.clientHeight};
       });
@@ -204,8 +204,11 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     }
     await page.setViewportSize({width:390,height:844});
     assert.equal(await page.locator('#businessActivationMode').inputValue(),'pending');
-    assert.equal(await page.locator('#businessIndustry').isVisible(),false,'Industry must not be a required visible choice');
-    assert.equal(await page.locator('#businessIndustry').inputValue(),'comercios_generales');
+    const industry=page.locator('#businessIndustry');
+    assert.equal(await industry.isVisible(),true,'Business industry must be configurable independently of licensing');
+    assert.equal(await industry.inputValue(),'comercios_generales');
+    const availableIndustries=await industry.locator('option').evaluateAll(options=>options.map(o=>o.value));
+    for(const key of ['restaurantes','panaderias','despensas_minimercados','ferreterias','empresas_servicios','otro_rubro'])assert(availableIndustries.includes(key),'Missing business industry: '+key);
     assert.equal(await page.locator('#businessConfigMode').isVisible(),false);
     assert.equal(await page.locator('#businessCommercialConfirmed').isDisabled(),true);
     assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
@@ -216,13 +219,22 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     let totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
     assert.equal(totals.initial,1600000);
     assert.equal(totals.monthly,185000);
+    const originalPricing=JSON.parse(JSON.stringify(totals));
+    const originalPlan=await page.locator('#businessLicensePlan').inputValue();
+    for(const rubro of ['restaurantes','panaderias','ferreterias','restaurantes']){
+      await industry.selectOption(rubro);
+      assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window.__mattsystemUpdateBusinessPricingSummary()))),originalPricing,'Industry must not change pricing');
+      assert.equal(await page.locator('#businessLicensePlan').inputValue(),originalPlan);
+      assert.equal(await page.locator('[data-business-core-extra="reports"]').isChecked(),true);
+      assert.equal(await page.locator('[data-business-addon="branches"]').isChecked(),true);
+    }
     assert.equal(await page.locator('#businessCommercialConfirmed').isVisible(),true);
     await page.evaluate(()=>window.qaSubmit());
     assert.equal(await page.evaluate(()=>window.qaCalls.length),0,'Must require confirmation');
     await page.locator('#businessCommercialConfirmed').check();
     await page.evaluate(()=>window.qaSubmit());
     let payload=await page.evaluate(()=>window.qaCalls.at(-1));
-    assert.equal(payload.industry,'comercios_generales');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'commercial');assert.equal(payload.commercialConfirmed,true);
+    assert.equal(payload.industry,'restaurantes');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'commercial');assert.equal(payload.commercialConfirmed,true);
     assert.deepEqual(payload.additionalCoreModules,['reports']);assert.deepEqual(payload.additionalModules,['branches']);
     await page.locator('#businessCommercialDuration').selectOption('year_1');
     assert.equal(await page.locator('#businessCommercialConfirmed').isChecked(),false);
@@ -253,24 +265,30 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal(await page.locator('#businessActivateTrial').isChecked(),false);
     totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
     assert.equal(totals.initial,0);assert.equal(totals.monthly,0);
+    await industry.selectOption('panaderias');
+    assert.equal(await page.locator('[data-business-core-extra="reports"]').isChecked(),true);
+    assert.equal(await page.locator('[data-business-addon="branches"]').isChecked(),true);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(JSON.stringify(window.__mattsystemUpdateBusinessPricingSummary()))),JSON.parse(JSON.stringify(totals)));
     await page.locator('#businessActivateTrial').check();
     await page.evaluate(()=>window.qaSubmit());
     payload=await page.evaluate(()=>window.qaCalls.at(-1));
-    assert.equal(payload.industry,'comercios_generales');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'trial');assert.equal(payload.activateTrial,true);assert.equal(payload.trialOptInConfirmed,true);
+    assert.equal(payload.industry,'panaderias');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'trial');assert.equal(payload.activateTrial,true);assert.equal(payload.trialOptInConfirmed,true);
     assert.deepEqual(payload.additionalCoreModules,['reports']);assert.deepEqual(payload.additionalModules,['branches']);
     await page.locator('#businessActivationMode').selectOption('pending');
     assert.equal(await page.locator('[data-business-addon="branches"]').isChecked(),false,'Trial extras must not become a paid contract by switching mode');
     assert.equal(await page.locator('#businessTrialExtraActions').isVisible(),false);
     await page.locator('[data-business-addon="receivables"]').check();
+    await industry.selectOption('ferreterias');
+    assert.equal(await page.locator('[data-business-addon="receivables"]').isChecked(),true);
     await page.evaluate(()=>window.qaSubmit());
     payload=await page.evaluate(()=>window.qaCalls.at(-1));
-    assert.equal(payload.industry,'comercios_generales');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'pending');assert.equal(payload.activateTrial,false);
+    assert.equal(payload.industry,'ferreterias');assert.equal(payload.configMode,'template');assert.equal(payload.activationMode,'pending');assert.equal(payload.activateTrial,false);
     assert.deepEqual(payload.additionalModules,['receivables']);
     await page.locator('#businessLicensePlan').selectOption('enterprise');
     assert.equal(await page.locator('[data-business-core-extra]').count(),0);
     assert.equal(await page.locator('[data-business-addon="receivables"]').isChecked(),true);
     assert.deepEqual(errors,[],'No browser errors when exercising business wizard');
-    console.log('PASS exact released business wizard: pending, paid monthly and annual, free trial, additional modules, catalog calculation, validation and submit payload');
+    console.log('PASS exact released business wizard: independent industry, unchanged prices and module choices, pending, paid monthly and annual, free trial, catalog calculation, validation and submit payload');
     // Exercise the actual commercial pipeline with synthetic catalog and saved quotations.
     const pipelineSection=html.match(/<section class="page-view" id="page-admin-commercial"[\s\S]*?<\/section>/)[0].replace('class="page-view"','class="page-view active"');
     const pipelineScript=html.match(/<script id="mattsystem-commercial-pipeline-and-price-history-20261128">([\s\S]*?)<\/script>/)[1];

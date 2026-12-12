@@ -43,6 +43,7 @@ jobs:
         working-directory: panaderia-andino
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Install Chromium for isolated browser tests
+        id: chromium_setup
         working-directory: panaderia-andino
         run: |
           browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
@@ -56,26 +57,33 @@ jobs:
         working-directory: panaderia-andino
         run: node scripts/test-performance-browser.js
       - name: Verify expense form retries and branch changes
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: npm run test:browser
       - name: Verify mobile readability across viewports
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-mobile-browser.js
       - name: Verify Easy Experience in a real Chromium browser
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-experience-browser.js
       - name: Verify Matt AI guided actions and suspension
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-matt-ai-browser.js
 
       - name: Verify technical report downloads, archives and responsive center
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-technical-center-browser.js
 
       - name: Verify commercial client reports and account isolation
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-client-commercial-browser.js
 
       - name: Verify public catalog checkout, WhatsApp and six viewport sizes
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-catalog-browser.js
