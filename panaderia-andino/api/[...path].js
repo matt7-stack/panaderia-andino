@@ -4915,7 +4915,7 @@ module.exports = async function handler(req, res) {
       const catalogReply=result=>{
         if(!result||typeof result!=='object')return send(res,503,{error:'El servicio de pedidos no está disponible.',code:'CATALOG_UNAVAILABLE'});
         if(!result.error)return send(res,path==='/api/catalog/order'&&!result.duplicate?201:200,result);
-        const errors={forbidden:[403,'Solicitud no autorizada.'],invalid:[400,'Revisá los datos de la solicitud.'],unavailable:[409,'Este negocio no está recibiendo pedidos.'],capacity:[409,'Se alcanzó el límite diario. Consultá al negocio.'],changed:[409,'Cambió el precio o la disponibilidad. Actualizá el carrito.'],conflict:[409,'La solicitud ya fue utilizada con otros datos.'],not_found:[404,'No se encontró la solicitud.'],rate:[429,'Demasiadas solicitudes. Intentá más tarde.']};
+        const errors={forbidden:[403,'Solicitud no autorizada.'],invalid:[400,'Revisá los datos de la solicitud.'],unavailable:[409,'Este negocio no está recibiendo pedidos.'],closed:[409,'El negocio está cerrado. Volvé en el próximo horario de apertura.'],capacity:[409,'Se alcanzó el límite diario. Consultá al negocio.'],changed:[409,'Cambió el precio o la disponibilidad. Actualizá el carrito.'],conflict:[409,'La solicitud ya fue utilizada con otros datos.'],not_found:[404,'No se encontró la solicitud.'],rate:[429,'Demasiadas solicitudes. Intentá más tarde.']};
         const [status,error]=errors[result.error]||[503,'No se pudo consultar el servicio de pedidos.'];
         return send(res,status,{error,code:'CATALOG_'+String(result.error).toUpperCase()});
       };
