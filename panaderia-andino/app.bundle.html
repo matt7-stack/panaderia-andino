@@ -4608,7 +4608,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         (page === 'erp' && Object.values(employeePermissions).some(value => value === true));
       link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['admin-control','admin-tecnico','admin-inicio','administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-version-published','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','actividad','seguridad','admin-security-overview','reportes-globales'].includes(page));
       if (!platformAdmin && user.role !== 'admin' && page === 'configuracion') link.hidden = true;
-      if(page==='catalogo')link.hidden=platformAdmin||user.role!=='admin'||user.license?.valid!==true||!user.businessConfig?.modules?.includes('products')||!user.license?.modules?.includes('products');
+      if(page==='catalogo')link.hidden=platformAdmin||user.role!=='admin'||user.businessConfig?.catalogEnabled!==true||user.license?.valid!==true||!user.businessConfig?.modules?.includes('products')||!user.license?.modules?.includes('products');
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
     ['adminHomeNav','adminLicensesNav','adminQuoteNav','adminPricesNav','adminCommercialNav','adminContractsNav','adminBusinessesNav','adminUsersNav','msPlatformTeamNav','adminNotificationsNav','adminSupportSettingsNav','adminActivityNav','adminSecurityNav','adminTechnicalNav','adminSecurityOverviewNav','adminHealthNav','adminReportsNav','adminCenterNav','adminMattAiNav','adminVersionPublishedNav'].forEach(id=>{const el=document.getElementById(id);if(el)el.hidden=!platformAdmin;});
@@ -4963,7 +4963,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     return clientOperationalKeys(user).filter(key=>!['movements','invoices','employees','users'].includes(key));
   }
   function clientPageAllowed(user,page){
-    if(page==='catalogo')return user?.role==='admin'&&clientModuleAvailable(user,'products');
+    if(page==='catalogo')return user?.role==='admin'&&user.businessConfig?.catalogEnabled===true&&clientModuleAvailable(user,'products');
     if(page==='pedidos')return clientModuleAvailable(user,'delivery')&&(user?.role==='admin'||user?.permissions?.['delivery.view']===true||user?.permissions?.['delivery.manage']===true||(['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&user?.permissions?.['delivery.kitchen']===true));
     const map={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
     if(Object.hasOwn(map,page))return clientModuleAvailable(user,map[page]);
