@@ -542,7 +542,38 @@
   function catalogScheduleFields(pf){
     const schedule=pf.schedule||{enabled:false,days:[]},names=['Lunes','Martes','Miércoles','Jueves','Viernes','Sábado','Domingo'];
     const turn=(d,i)=>{const x=schedule.days?.[d]?.[i]||{};return '<div class="row g-2"><div class="col-6"><label class="form-label small" for="scheduleOpen'+d+'_'+i+'">Apertura</label><input type="time" class="form-control" id="scheduleOpen'+d+'_'+i+'" name="scheduleOpen'+d+'_'+i+'" value="'+esc(x.open||'')+'"></div><div class="col-6"><label class="form-label small" for="scheduleClose'+d+'_'+i+'">Cierre</label><input type="time" class="form-control" id="scheduleClose'+d+'_'+i+'" name="scheduleClose'+d+'_'+i+'" value="'+esc(x.close||'')+'"></div></div>';};
-    return '<div class="border rounded p-3"><h4 class="h6">Horarios de funcionamiento</h4><label class="form-check form-switch mb-3"><input type="checkbox" class="form-check-input" name="scheduleEnabled" '+(schedule.enabled?'checked':'')+'> Abrir y cerrar automáticamente</label><p class="small text-muted">Hora de Paraguay. Dejá ambos campos vacíos si el día no abre. Si el cierre es anterior a la apertura, termina al día siguiente.</p><div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-bakery btn-sm" type="button" data-catalog-hours-copy="weekdays">Copiar lunes a días hábiles</button><button class="btn btn-outline-bakery btn-sm" type="button" data-catalog-hours-copy="all">Copiar lunes a toda la semana</button></div><div class="ms-catalog-days">'+names.map((name,d)=>'<div class="ms-catalog-day"><strong>'+name+'</strong>'+turn(d,0)+'<details class="ms-catalog-optional" '+(schedule.days?.[d]?.[1]?.open||schedule.days?.[d]?.[1]?.close?'open':'')+'><summary>Segundo turno (opcional)</summary><div class="mt-2">'+turn(d,1)+'</div></details></div>').join('')+'</div><small class="text-muted">Al desactivar el horario automático, el catálogo permanece publicado todo el día. Los pedidos existentes se conservan.</small></div>';
+    return '<div class="border rounded p-3"><h4 class="h6">Horarios de funcionamiento</h4><label class="form-check form-switch mb-3"><input type="checkbox" class="form-check-input" name="scheduleEnabled" '+(schedule.enabled?'checked':'')+'> Abrir y cerrar automáticamente</label><p class="small text-muted">Hora de Paraguay. Dejá ambos campos vacíos si el día no abre. Si el cierre es anterior a la apertura, termina al día siguiente.</p><div class="d-flex gap-2 flex-wrap"><button class="btn btn-outline-bakery btn-sm" type="button" data-catalog-hours-copy="weekdays">Copiar lunes a días hábiles</button><button class="btn btn-outline-bakery btn-sm" type="button" data-catalog-hours-copy="all">Copiar lunes a toda la semana</button></div><div class="ms-catalog-days">'+names.map((name,d)=>'<div class="ms-catalog-day"><strong>'+name+'</strong>'+turn(d,0)+'<details class="ms-catalog-optional" '+(schedule.days?.[d]?.[1]?.open||schedule.days?.[d]?.[1]?.close?'open':'')+'><summary>Segundo turno (opcional)</summary><div class="mt-2">'+turn(d,1)+'</div></details></div>').join('')+'</div><small class="text-muted">Al desactivar el horario semanal, el catálogo permanece publicado todo el día, salvo fechas especiales y vacaciones. Los pedidos existentes se conservan.</small></div>'+catalogCalendarFields(schedule);
+  }
+  function catalogCalendarRow(entry={}){
+    const slots=Array.isArray(entry.slots)?entry.slots:[],mode=slots.length?'special':'closed';
+    const fields=[0,1].map(i=>'<div class="row g-2 mt-1"><div class="col-6"><label class="form-label small">Apertura '+(i+1)+'<input type="time" class="form-control" data-calendar-open="'+i+'" value="'+esc(slots[i]?.open||'')+'"></label></div><div class="col-6"><label class="form-label small">Cierre '+(i+1)+'<input type="time" class="form-control" data-calendar-close="'+i+'" value="'+esc(slots[i]?.close||'')+'"></label></div></div>').join('');
+    return '<div class="border rounded p-2 mb-2" data-catalog-calendar-row><div class="d-flex flex-wrap justify-content-between align-items-center gap-2"><strong class="small">Fecha especial</strong><button type="button" class="btn btn-sm btn-outline-danger" data-catalog-calendar-remove aria-label="Quitar fecha especial">Quitar</button></div><div class="row g-2 mt-1"><div class="col-12 col-md-6"><label class="form-label small">Fecha<input class="form-control" type="date" min="2000-01-01" max="2099-12-31" required data-calendar-date value="'+esc(entry.date||'')+'"></label></div><div class="col-12 col-md-6"><label class="form-label small">Atención<select class="form-select" data-calendar-mode><option value="closed" '+(mode==='closed'?'selected':'')+'>Cerrado todo el día</option><option value="special" '+(mode==='special'?'selected':'')+'>Horario especial</option></select></label></div></div><div data-calendar-turns '+(mode==='closed'?'hidden':'')+'>'+fields+'<small class="text-muted">Segundo turno opcional. Usá 00:00 para cerrar a medianoche. No se admiten turnos que continúen al día siguiente en fechas especiales.</small></div></div>';
+  }
+  function catalogCalendarFields(schedule){
+    const exceptions=Array.isArray(schedule?.exceptions)?schedule.exceptions:[],vacation=schedule?.vacation||{};
+    return '<div class="border rounded p-3 mt-3" data-catalog-calendar><h4 class="h6">Feriados y fechas especiales</h4><p class="small text-muted">Configurá hasta 24 días con un horario distinto o cierre completo, aunque el horario semanal esté desactivado.</p><div data-catalog-calendar-list>'+exceptions.map(catalogCalendarRow).join('')+'</div><div class="d-flex flex-wrap align-items-center gap-2"><button class="btn btn-sm btn-outline-bakery" type="button" data-catalog-calendar-add>+ Agregar fecha</button><small class="text-muted" data-catalog-calendar-count role="status">'+exceptions.length+'/24 fechas</small></div><div class="border-top mt-3 pt-3"><h4 class="h6">Modo vacaciones</h4><p class="small text-muted">Cierra el catálogo durante todo el período, incluyendo el último día. Al terminar, retoma el horario habitual o especial que corresponda.</p><div class="row g-2"><div class="col-12 col-md-6"><label class="form-label small">Desde<input type="date" class="form-control" min="2000-01-01" max="2099-12-31" name="vacationFrom" value="'+esc(vacation.from||'')+'"></label></div><div class="col-12 col-md-6"><label class="form-label small">Hasta (inclusive)<input type="date" class="form-control" min="2000-01-01" max="2099-12-31" name="vacationTo" value="'+esc(vacation.to||'')+'"></label></div></div><button type="button" class="btn btn-sm btn-outline-secondary mt-2" data-catalog-vacation-clear>Quitar vacaciones</button><small class="text-muted d-block mt-2">Los cierres no eliminan pedidos ni cambian el stock. Guardá la configuración para aplicar los cambios.</small></div></div>';
+  }
+  function catalogCalendarValues(form){
+    const time=/^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/,date=v=>/^20[0-9]{2}-[0-9]{2}-[0-9]{2}$/.test(v)&&Number.isFinite(Date.parse(v+'T00:00:00Z'))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+    const rows=[...form.querySelectorAll('[data-catalog-calendar-row]')],seen=new Set();
+    if(rows.length>24)throw Error('Podés configurar hasta 24 fechas especiales.');
+    const exceptions=rows.map(row=>{
+      const d=row.querySelector('[data-calendar-date]').value,mode=row.querySelector('[data-calendar-mode]').value;
+      if(!date(d)||seen.has(d))throw Error('Completá una fecha válida y no repitas fechas especiales.');seen.add(d);
+      if(mode==='closed')return {date:d,slots:[]};
+      const slots=[0,1].flatMap(i=>{const open=row.querySelector('[data-calendar-open="'+i+'"]').value,close=row.querySelector('[data-calendar-close="'+i+'"]').value;if(!open&&!close)return [];if(!time.test(open)||!time.test(close)||(close!=='00:00'&&close<=open))throw Error('Revisá los turnos de la fecha '+d+'. El cierre debe ser posterior a la apertura.');return [{open,close}];}).sort((a,b)=>a.open.localeCompare(b.open));
+      if(!slots.length||(slots.length===2&&(slots[0].close==='00:00'||slots[1].open<slots[0].close)))throw Error('Completá los horarios especiales sin turnos superpuestos para '+d+'.');
+      return {date:d,slots};
+    }).sort((a,b)=>a.date.localeCompare(b.date));
+    const from=form.elements.namedItem('vacationFrom')?.value||'',to=form.elements.namedItem('vacationTo')?.value||'';
+    if((from||to)&&(!date(from)||!date(to)||from>to||Date.parse(to)-Date.parse(from)>365*86400000))throw Error('Revisá las fechas de vacaciones. El período debe ser de hasta 366 días inclusive.');
+    return {exceptions,vacation:from&&to?{from,to}:null};
+  }
+  function refreshCatalogCalendar(form){
+    const box=form?.querySelector('[data-catalog-calendar]');if(!box)return;
+    const rows=[...box.querySelectorAll('[data-catalog-calendar-row]')];
+    for(const row of rows){const turns=row.querySelector('[data-calendar-turns]'),closed=row.querySelector('[data-calendar-mode]').value==='closed';turns.hidden=closed;for(const field of turns.querySelectorAll('input'))field.disabled=closed;}
+    const add=box.querySelector('[data-catalog-calendar-add]');add.disabled=rows.length>=24;box.querySelector('[data-catalog-calendar-count]').textContent=rows.length+'/24 fechas';
   }
   function catalogOverview(c,products,selected,link,state){
     const listed=products.filter(p=>selected.has(String(p.id))),available=listed.filter(p=>!!p.available).length;
@@ -707,7 +738,7 @@
     const heading=form.querySelector('[data-catalog-products-heading]');if(heading)heading.textContent=guide[1]+' publicados';
     const general=form.querySelector('[data-catalog-pane="general"]>.border');
     if(general){const quick=document.createElement('div');quick.className='ms-catalog-quick';quick.innerHTML='<p class="small mb-2"><strong>Configurá tu catálogo en 4 pasos</strong></p><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="products">1. Elegir qué mostrar</button><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="design">2. Personalizar diseño</button><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="contacts">3. Configurar atención</button><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="general">4. Revisar y publicar</button></div>';general.prepend(quick);}
-    refreshCatalogProductFilters(form);
+    refreshCatalogProductFilters(form);refreshCatalogCalendar(form);
     for(const f of workspace.querySelectorAll('form'))catalogWorkspaceMarkClean(f);
     let pendingInvalid=false;
     workspace.addEventListener('invalid',event=>{
@@ -732,6 +763,10 @@
           if(index>=0&&index<order.length&&next>=0&&next<order.length){[order[index],order[next]]=[order[next],order[index]];input.value=JSON.stringify(order);refreshCatalogOrdering(form);form.querySelector('[data-catalog-order-move="'+key+':'+next+':'+d+'"]')?.focus();}
         }
       }
+      const calendarAdd=event.target.closest('[data-catalog-calendar-add]'),calendarRemove=event.target.closest('[data-catalog-calendar-remove]');
+      if(calendarAdd&&!calendarAdd.disabled){const list=form.querySelector('[data-catalog-calendar-list]');list.insertAdjacentHTML('beforeend',catalogCalendarRow());refreshCatalogCalendar(form);list.lastElementChild.querySelector('[data-calendar-date]').focus();}
+      if(calendarRemove){calendarRemove.closest('[data-catalog-calendar-row]')?.remove();refreshCatalogCalendar(form);}
+      if(event.target.closest('[data-catalog-vacation-clear]')){form.elements.namedItem('vacationFrom').value='';form.elements.namedItem('vacationTo').value='';}
       const copy=event.target.closest('[data-catalog-hours-copy]');
       if(copy){
         const fields=d=>['scheduleOpen'+d+'_0','scheduleClose'+d+'_0','scheduleOpen'+d+'_1','scheduleClose'+d+'_1'].map(name=>form.elements.namedItem(name)),source=fields(0).map(el=>el.value),last=copy.dataset.catalogHoursCopy==='weekdays'?4:6;
@@ -747,6 +782,7 @@
         refreshCatalogProductFilters(form);
       }
       if(e.target?.matches?.('[name="ordering_mode"],[name="ordering_featured"]'))refreshCatalogOrdering(form);
+      if(e.target?.matches?.('[data-calendar-mode]'))refreshCatalogCalendar(form);
       queueMicrotask(()=>catalogWorkspaceRefreshState(content));
     });
     setCatalogWorkspaceStep(content,catalogWorkspaceStep);
@@ -1005,7 +1041,7 @@
         const profile={};
         for(const key of ['headline','description','hours','address','city','deliveryInfo','instagram','color'])profile[key]=String(value('profile_'+key)||'').trim();
         profile.instagram=profile.instagram.replace(/^@/,'');
-        profile.schedule={enabled:fd.has('scheduleEnabled'),days:Array.from({length:7},(_,d)=>[0,1].flatMap(i=>{const open=String(value('scheduleOpen'+d+'_'+i)||''),close=String(value('scheduleClose'+d+'_'+i)||'');if(!open&&!close)return [];if(!open||!close||open===close)throw Error('Completá una apertura y un cierre diferentes para cada turno.');return [{open,close}];}))};
+        profile.schedule={...catalogCalendarValues(form),enabled:fd.has('scheduleEnabled'),days:Array.from({length:7},(_,d)=>[0,1].flatMap(i=>{const open=String(value('scheduleOpen'+d+'_'+i)||''),close=String(value('scheduleClose'+d+'_'+i)||'');if(!open&&!close)return [];if(!open||!close||open===close)throw Error('Completá una apertura y un cierre diferentes para cada turno.');return [{open,close}];}))};
         if(form.querySelector('#catalogSectionOrder')){
           profile.mapUrl=String(value('profile_mapUrl')||'').trim();if(!validCatalogMap(profile.mapUrl))throw Error('Pegá un enlace HTTPS válido de Google Maps.');
           profile.sections=catalogChosenSections(form);
