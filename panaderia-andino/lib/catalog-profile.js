@@ -17,7 +17,8 @@ function normalizeProfile(input,primary){
   if(typeof v!=='string'||v.length>max||/[\u0000-\u001f\u007f-\u009f]/.test(v))invalid();
   out[key]=v.trim();
  }
- if(!/^([A-Za-z0-9_.]{1,30})?$/.test(out.instagram)||!COLORS.includes(out.color))invalid();
+ if(!/^([A-Za-z0-9_.]{1,30})?$/.test(out.instagram)||!/^(?:#[0-9a-fA-F]{6})?$/.test(out.color))invalid();
+ out.color=out.color.toLowerCase();
  const lat=input.latitude??null,lon=input.longitude??null;
  if(!(lat===null&&lon===null)&&!(Number.isFinite(lat)&&Number.isFinite(lon)&&lat>=-90&&lat<=90&&lon>=-180&&lon<=180))invalid();
  out.latitude=lat===null?null:Number(lat.toFixed(6));out.longitude=lon===null?null:Number(lon.toFixed(6));
