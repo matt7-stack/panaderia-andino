@@ -118,6 +118,27 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
  const params=new URLSearchParams(location.search);
  const slug=location.pathname.match(/^\/catalogo\/([a-z0-9-]+)\/?$/)?.[1]||'';
  let businessId=(params.get('businessId')||'').toLowerCase(),orderMode=false,pendingSubmission=null,submitting=false,preparing=false;
+ // Best-effort anonymous telemetry, bounded and never awaited by shopping actions.
+ const analyticsQueue=[],analyticsSeen=new Set();let analyticsTimer=null,analyticsBusy=false,analyticsBudget=120;
+ const analyticsUuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
+ function flushAnalytics(){
+   if(analyticsTimer!==null){clearTimeout(analyticsTimer);analyticsTimer=null;}
+   if(analyticsBusy||!analyticsQueue.length||!analyticsUuid(businessId))return;
+   const events=analyticsQueue.splice(0,20);analyticsBusy=true;
+   Promise.resolve().then(()=>fetch('/api/catalog/analytics',{method:'POST',headers:{'Content-Type':'application/json'},credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer',keepalive:true,body:JSON.stringify({businessId,events})})).catch(()=>{}).finally(()=>{analyticsBusy=false;if(analyticsQueue.length&&analyticsTimer===null)analyticsTimer=setTimeout(flushAnalytics,15000);});
+ }
+ function trackAnalytics(type,productId){
+   if(!fresh||!analyticsUuid(businessId)||analyticsBudget<=0||analyticsQueue.length>=40)return;
+   if(productId!==undefined&&!analyticsUuid(productId))return;
+   const once=type==='visit'||type==='product_view',key=type+':'+(productId||'');
+   if(once&&analyticsSeen.has(key))return;
+   if(once)analyticsSeen.add(key);
+   analyticsBudget--;analyticsQueue.push(productId?{type,productId}:{type});
+   if(analyticsTimer===null)analyticsTimer=setTimeout(flushAnalytics,15000);
+ }
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')flushAnalytics();});
+ window.addEventListener('pagehide',flushAnalytics);
+ document.addEventListener('click',e=>{const a=e.target?.closest?.('a[href]');if(a&&/^https:\/\/wa\.me\//i.test(a.href))trackAnalytics('whatsapp_click');});
  const validWhatsapp=v=>typeof v==='string'&&/^[1-9][0-9]{7,14}$/.test(v);
  const $=id=>document.getElementById(id);
  const sectionKeys=["home","products","offers","about","hours","location","branches","contact","payment","delivery","social","faq"];
@@ -355,6 +376,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
    if(delta>0&&(cartCount(line.productId)+delta>stockLimit(p)||!canAddStock(line))){$('cartNotice').textContent='No hay más unidades disponibles para este producto.';return false;}
    const count=Math.max(0,Math.min(99,(existing?.count||0)+delta));
    if(!count)cart.delete(id);else cart.set(id,{...line,count});
+   if(delta>0&&count>(existing?.count||0))trackAnalytics('cart_add',line.productId);
    writeCartMemory();invalidate();renderCart();return true;
  }
  function renderCart(){
@@ -435,7 +457,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
    if(!p){productLinkStatus('Este producto ya no está publicado o no se encuentra disponible en el catálogo.');return;}
    $('search').value='';$('category').value='';$('availability').value='';renderProducts();
    const card=document.getElementById('producto-'+p.id);
-   if(card){productLinkStatus('Producto compartido: '+p.name);card.focus({preventScroll:true});card.scrollIntoView({block:'center',behavior:'instant'});}
+   if(card){trackAnalytics('product_view',p.id);productLinkStatus('Producto compartido: '+p.name);card.focus({preventScroll:true});card.scrollIntoView({block:'center',behavior:'instant'});}
  }
  function renderProducts(){
    const grid=$('catalogGrid'),query=fold($('search').value),category=$('category').value,availability=$('availability').value;
@@ -465,6 +487,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';card.append(a);}
      if(orderMode&&buyable(p)){const add=p.menuSpec?button('Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');add.disabled=!fresh||!!pendingSubmission||submitting||preparing;card.append(add);}
      if(validId(p.id)){const share=button('Compartir producto',()=>shareProduct(p),'Compartir '+p.name);share.className='product-share';share.disabled=!fresh;card.append(share);}
+     card.addEventListener('click',()=>trackAnalytics('product_view',p.id));
      fragment.append(card);
    }
    grid.append(fragment);$('productCount').textContent=visible.length+' '+(visible.length===1?'producto':'productos');$('catalogMessage').hidden=visible.length>0;$('catalogMessage').textContent=products.length?'No hay productos que coincidan con la búsqueda.':'Todavía no hay productos publicados.';
@@ -589,7 +612,7 @@ body[data-appearance-style] .section-heading{background:#fff;color:#22252b;borde
      if(before!==JSON.stringify(products))invalidate();
      $('businessName').textContent=clean(business.name,140)||'Catálogo';document.title=$('businessName').textContent+' | Catálogo';
      renderShopProfile(business);
-     renderCategories();renderProducts();applySchedule(result.schedule);showLinkedProduct();$('catalogStatus').textContent=scheduleClosed?'Cerrado por horario':'Actualizado: '+new Intl.DateTimeFormat('es-PY',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+     trackAnalytics('visit');renderCategories();renderProducts();applySchedule(result.schedule);showLinkedProduct();$('catalogStatus').textContent=scheduleClosed?'Cerrado por horario':'Actualizado: '+new Intl.DateTimeFormat('es-PY',{hour:'2-digit',minute:'2-digit'}).format(new Date());
      return true;
    }catch(_){
      fresh=false;invalidate();$('catalogStatus').textContent='No se pudo actualizar. Intentá de nuevo.';
