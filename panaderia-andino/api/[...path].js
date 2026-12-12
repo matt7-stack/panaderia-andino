@@ -1571,7 +1571,7 @@ module.exports = async function handler(req, res) {
         if(linkedQuote.length){
           if(!['accepted','converted'].includes(linkedQuote[0].status))return send(res,409,{error:'La cotización asociada todavía no fue aceptada. No se puede emitir la licencia hasta confirmar la aceptación comercial.'});
           const config=await sql`SELECT modules,industry_key,config_mode FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
-          if(!config.length||JSON.stringify(linkedQuote[0].modules||[])!==JSON.stringify(config[0].modules||[])||linkedQuote[0].industry_key!==config[0].industry_key||linkedQuote[0].config_mode!==config[0].config_mode)return send(res,409,{error:'La configuración del negocio cambió después de la cotización. Generá y obtené la aceptación de una cotización actualizada.'});
+          if(!config.length||JSON.stringify(linkedQuote[0].modules||[])!==JSON.stringify(config[0].modules||[])||linkedQuote[0].config_mode!==config[0].config_mode)return send(res,409,{error:'La configuración del negocio cambió después de la cotización. Generá y obtené la aceptación de una cotización actualizada.'});
         }
         const code='MTS-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();
         const licenseId=convertingTrial?trialId:crypto.randomUUID();
@@ -2540,9 +2540,9 @@ module.exports = async function handler(req, res) {
         return send(res,200,{config:rows[0],modules:catalog,addons});
       }
       if(req.method==='PUT'){
-        const input=body(req),businessId=String(input.businessId||''),industry='comercios_generales',mode=String(input.configMode||'template'),modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
+        const input=body(req),businessId=String(input.businessId||''),industry=input.industry==null?null:String(input.industry),mode=String(input.configMode||'template'),modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
-        if(!/^[0-9a-f-]{36}$/i.test(businessId)||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!modules.length||modules.length>50)return send(res,400,{error:'La configuración del negocio no es válida.'});
+        if(!/^[0-9a-f-]{36}$/i.test(businessId)||(industry!==null&&!industries.includes(industry))||!['template','custom','hybrid'].includes(mode)||!modules.length||modules.length>50)return send(res,400,{error:'La configuración del negocio no es válida.'});
         const valid=await sql`SELECT module_key,active FROM app_module_catalog WHERE implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
         if(valid.length!==modules.length)return send(res,400,{error:'La selección contiene módulos inexistentes o no implementados.'});
         const currentConfig=await sql`SELECT modules FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
@@ -2554,8 +2554,8 @@ module.exports = async function handler(req, res) {
         const business=await sql`SELECT id FROM businesses WHERE id=${businessId} LIMIT 1`;
         if(!business.length)return send(res,404,{error:'No se encontró el negocio.'});
         const rows=await sql`INSERT INTO app_business_config(business_id,industry_key,config_mode,modules,created_by,updated_by)
-          VALUES(${businessId},${industry},${mode},${JSON.stringify(modules)}::jsonb,${admin.id},${admin.id})
-          ON CONFLICT(business_id) DO UPDATE SET config_mode=EXCLUDED.config_mode,modules=EXCLUDED.modules,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+          VALUES(${businessId},COALESCE(${industry},'comercios_generales'),${mode},${JSON.stringify(modules)}::jsonb,${admin.id},${admin.id})
+          ON CONFLICT(business_id) DO UPDATE SET industry_key=COALESCE(${industry},app_business_config.industry_key),config_mode=EXCLUDED.config_mode,modules=EXCLUDED.modules,updated_by=EXCLUDED.updated_by,updated_at=NOW()
           RETURNING business_id,industry_key,config_mode,modules,updated_at`;
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'business.modules_updated','business',${businessId},${JSON.stringify({industry,mode,modules})}::jsonb)`;
         return send(res,200,{config:rows[0]});
@@ -2989,7 +2989,7 @@ module.exports = async function handler(req, res) {
       if(req.method==='POST'){
         const input=body(req); const name=String(input.name||'').trim().slice(0,120);
         const slug=String(input.slug||name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
-        const industry='comercios_generales',configMode=String(input.configMode||'template');
+        const industry=String(input.industry||'comercios_generales'),configMode=String(input.configMode||'template');
         const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!name||!slug) return send(res,400,{error:'Ingresá el nombre del negocio.'});
         if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná una modalidad de configuración válida.'});
