@@ -22,7 +22,7 @@
   function gastroBusiness(){return ['restaurantes','cafeterias_bares'].includes(user()?.businessConfig?.industry);}
   let gastroPulseTimer=null,gastroPulseEpoch=0,gastroPulseBusy=false,gastroAudio=null,gastroSound=false,gastroKnown=null;
   let cache = {};
-  let catalogPageData=null,catalogPageRevision=0,catalogPageScope=null,catalogWorkspaceStep='overview';
+  let catalogPageData=null,catalogPageRevision=0,catalogPageScope=null,catalogWorkspaceStep='overview',catalogDraft=null,catalogDraftReady=false,catalogDraftBusy=false;
   let loading = false;
   let receivablesEnabled = false;
   let activeBranchId = '';
@@ -476,15 +476,16 @@
   function syncCatalogNavigation(){
     const permitted=canConfigureCatalog();
     for(const el of document.querySelectorAll('[data-catalog-navigation]')){el.hidden=!permitted;el.setAttribute('aria-hidden',String(!permitted));}
-    const scope=erpScope();if(scope!==catalogPageScope||!permitted){catalogPageScope=scope;catalogPageData=null;catalogWorkspaceStep='overview';catalogPageRevision++;$('#catalogPageContent')?.replaceChildren();}
+    const scope=erpScope();if(scope!==catalogPageScope||!permitted){catalogPageScope=scope;catalogPageData=null;catalogDraft=null;catalogDraftReady=false;catalogDraftBusy=false;catalogWorkspaceStep='overview';catalogPageRevision++;$('#catalogPageContent')?.replaceChildren();}
   }
   async function loadCatalogPage(){
     const content=$('#catalogPageContent');if(!content||!catalogPageActive()||!canConfigureCatalog())return;
     const revision=++catalogPageRevision,scope=erpScope(),valid=()=>revision===catalogPageRevision&&scope===erpScope()&&canConfigureCatalog()&&catalogPageActive();
     content.innerHTML='<p class="text-muted" role="status">Cargando tu catálogo…</p>';
     try{
-      const data=await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'GET'});
-      if(!valid())return;catalogPageData=data;content.innerHTML=renderCatalogSettings({catalogSettings:data});organizeCatalogWorkspace(content);applyExperience(content);
+      const [data,draftResult]=await Promise.all([window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'GET'}),window.PanaderiaAuth.api('/api/business/catalog-draft',{method:'GET'}).catch(()=>null)]);
+      if(!valid())return;catalogPageData=data;catalogDraftReady=!!draftResult&&Object.hasOwn(draftResult,'draft');catalogDraft=catalogDraftReady?draftResult.draft:null;
+      content.innerHTML=renderCatalogSettings({catalogSettings:data,catalogDraft:catalogDraft,draftReady:catalogDraftReady});organizeCatalogWorkspace(content);applyExperience(content);
       refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));
       void loadCatalogPromotions();
     }catch(_){if(valid()){catalogPageData=null;content.innerHTML=renderCatalogSettings({catalogSettings:{error:true}});}}
@@ -589,12 +590,21 @@
     }
     return '<section data-catalog-pane="overview" class="ms-catalog-overview" aria-label="Resumen del catálogo"><div class="ms-catalog-summary"><div><h4 class="h6 mb-1">Tu tienda online</h4><p class="small text-muted mb-0">'+esc(state)+'</p></div><div class="ms-catalog-overview-actions">'+(link?'<a class="btn btn-sm btn-outline-bakery" href="'+esc(link)+'" target="_blank" rel="noopener noreferrer"><i class="bi bi-eye me-1" aria-hidden="true"></i> Ver catálogo</a><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-copy>Copiar enlace</button><button type="button" class="btn btn-sm btn-outline-success" data-catalog-share>Compartir</button>':'<button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="general">Revisar publicación</button>')+'</div>'+(link?'<small class="ms-catalog-public-link" title="'+esc(link)+'">'+esc(link)+'</small><small data-catalog-share-status role="status" class="text-muted"></small>':'')+'</div><div class="ms-catalog-metrics" aria-label="Resumen de la configuración guardada">'+metrics.map(([icon,value,label])=>'<div class="ms-catalog-metric"><i class="bi bi-'+icon+'" aria-hidden="true"></i><div><strong data-catalog-metric="'+esc(icon)+'">'+esc(value)+'</strong><small>'+esc(label)+'</small></div></div>').join('')+'</div><div class="ms-catalog-checklist"><h4 class="h6 mb-2">'+(tips.length?'Sugerencias de configuración':'Configuración revisada')+'</h4>'+(tips.length?tips.map(([key,label])=>'<button type="button" class="ms-catalog-tip" data-catalog-jump="'+esc(key)+'"><i class="bi bi-arrow-right-circle" aria-hidden="true"></i><span>'+esc(label)+'</span><i class="bi bi-chevron-right" aria-hidden="true"></i></button>').join(''):'<p class="small text-muted mb-0">Tu catálogo tiene los datos básicos configurados.</p>')+'<small class="text-muted d-block mt-2">El resumen refleja los últimos datos guardados.</small></div></section>';
   }
+  function catalogDraftBanner(draft,ready,live,products){
+    if(ready===undefined)return '';
+    if(!ready)return '<div class="border rounded p-3 mb-3"><strong>Borradores temporalmente no disponibles</strong><p class="small text-muted mb-2">No se publicarán cambios sin confirmación. Volvé a cargar la configuración.</p><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-reload>Reintentar</button></div>';
+    if(!draft)return '<div class="border rounded p-3 mb-3" data-catalog-draft-banner><strong>Sin borrador guardado</strong><p class="small text-muted mb-0">Guardá un borrador para revisar tus cambios antes de publicarlos. Las fotos, logo, promociones y platos se administran por separado.</p></div>';
+    const s=draft.settings||{},p=s.profile||{},selected=new Set(s.productIds||[]),active=products.filter(x=>selected.has(String(x.id))),missing=selected.size-active.length;
+    const date=new Date(draft.updatedAt),stamp=Number.isFinite(date.getTime())?date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}):'';
+    const review=[['Publicación',s.enabled?'Visible al público':'Pausado'],['Productos seleccionados',String(selected.size)],['Disponibles actualmente',String(active.filter(x=>x.available).length)],['Modalidad',({orders:'Pedidos online',browse:'Solo catálogo',whatsapp:'Consultas por WhatsApp'})[p.salesMode]||'Pedidos online'],['Frase',p.headline||'Sin frase'],['Contacto principal',s.whatsapp||'Sin WhatsApp'],['Horarios especiales',String(p.schedule?.exceptions?.length||0)],['Vacaciones',p.schedule?.vacation?p.schedule.vacation.from+' a '+p.schedule.vacation.to:'Sin vacaciones']];
+    return '<div class="border rounded p-3 mb-3" data-catalog-draft-banner><strong>Borrador privado guardado</strong><p class="small text-muted mb-2">'+esc(stamp)+' · Los compradores siguen viendo la versión publicada.</p>'+(draft.conflict?'<p class="text-danger small">La configuración publicada cambió desde que se guardó el borrador. Revisá los datos publicados y descartá este borrador antes de crear uno nuevo.</p>':'')+(missing?'<p class="text-danger small">Hay '+missing+' productos que ya no están disponibles para publicación.</p>':'')+'<details class="ms-catalog-optional"><summary>Revisar borrador</summary><div class="mt-2">'+review.map(([k,v])=>'<div class="d-flex flex-wrap justify-content-between gap-2 border-bottom py-1 small"><span>'+esc(k)+'</span><strong style="overflow-wrap:anywhere;min-width:0">'+esc(v)+'</strong></div>').join('')+'<small class="text-muted d-block mt-2">Revisá también el diseño y los contactos en sus secciones. Los precios y stock son los del inventario vigente.</small></div></details><div class="d-flex gap-2 flex-wrap mt-3"><button type="button" class="btn btn-bakery btn-sm" data-catalog-draft-action="publish" '+(draft.conflict||missing?'disabled':'')+'>Publicar borrador</button><button type="button" class="btn btn-outline-danger btn-sm" data-catalog-draft-action="discard">Descartar borrador</button></div><small class="text-muted d-block mt-2" data-catalog-draft-status role="status"></small></div>';
+  }
   function renderCatalogSettings(data){
     if(!catalogOwner())return '';
-    const c=data.catalogSettings;
-    if(!c||c.error)return '<article class="panel settings-card mb-3"><h3>Mi catálogo online</h3><p class="text-muted">No se pudo consultar la configuración. Los pedidos existentes siguen disponibles.</p><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-reload>Reintentar</button></article>';
-    const products=Array.isArray(c.products)?c.products:[],selected=new Set(c.productIds||[]),link=c.accepting?catalogLink(c.path):'';
-    const state=c.accepting?(c.scheduleOpen===false?'Cerrado por horario':'Publicado'):c.available?'Pausado':'No disponible con esta licencia';
+    const live=data.catalogSettings,draft=data.catalogDraft,c=draft?.settings?{...live,...draft.settings}:live;
+    if(!live||live.error)return '<article class="panel settings-card mb-3"><h3>Mi catálogo online</h3><p class="text-muted">No se pudo consultar la configuración. Los pedidos existentes siguen disponibles.</p><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-reload>Reintentar</button></article>';
+    const products=Array.isArray(c.products)?c.products:[],selected=new Set(c.productIds||[]),link=live.accepting?catalogLink(live.path):'';
+    const state=live.accepting?(live.scheduleOpen===false?'Cerrado por horario':'Publicado'):live.available?'Pausado':'No disponible con esta licencia';
     const pf=c.profile&&typeof c.profile==='object'?c.profile:{},contacts=Array.isArray(pf.contacts)?pf.contacts.slice(0,4):[];
     const imageLimit=Number(c.imageLimit)||0,imageCount=Number(c.imageCount)||0,media=Array.isArray(c.media)?c.media:[];
     const mediaOptions='<option value="cover">Portada del catálogo</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+(selected.has(String(p.id))?'':' (no publicado)')+'</option>').join('');
@@ -611,8 +621,8 @@
     const filters='<div class="row g-2 mb-2"><div class="col-12"><label class="form-label small" for="catalogProductSearch">Buscar productos</label><input class="form-control form-control-sm" type="search" id="catalogProductSearch" data-catalog-product-filter placeholder="Nombre o categoría"></div><div class="col-12 col-md-6"><label class="form-label small" for="catalogProductCategory">Categoría</label><select class="form-select form-select-sm" id="catalogProductCategory" data-catalog-product-filter><option value="all">Todas las categorías</option>'+categories.map(category=>'<option value="'+esc('category:'+category)+'">'+esc(category||'Sin categoría')+'</option>').join('')+'</select></div><div class="col-12 col-md-6"><label class="form-label small" for="catalogProductStatus">Disponibilidad</label><select class="form-select form-select-sm" id="catalogProductStatus" data-catalog-product-filter><option value="all">Todas</option><option value="available">En stock</option><option value="unavailable">No disponible</option></select></div><div class="col-12 col-md-6"><label class="form-label small" for="catalogProductSelection">Publicación</label><select class="form-select form-select-sm" id="catalogProductSelection" data-catalog-product-filter><option value="all">Todos</option><option value="selected">Seleccionados</option><option value="unselected">Sin seleccionar</option><option value="featured">Destacados</option></select></div><div class="col-12 col-md-6"><label class="form-label small" for="catalogProductSort">Orden de esta lista</label><select class="form-select form-select-sm" id="catalogProductSort" data-catalog-product-filter><option value="original">Original</option><option value="name">Nombre A–Z</option><option value="category">Categoría y nombre</option><option value="price-asc">Menor precio</option><option value="price-desc">Mayor precio</option></select></div></div>';
     const row=(p,index)=>'<label class="d-flex align-items-start gap-2 border-bottom py-2" data-catalog-product data-product-index="'+index+'" data-product-name="'+esc(p.name||'')+'" data-product-category="'+esc(String(p.category||'').trim())+'" data-product-price="'+esc(Number.isFinite(Number(p.price))?Number(p.price):0)+'" data-product-available="'+String(!!p.available)+'" data-product-featured="'+String(featuredIds.has(String(p.id)))+'"><input type="checkbox" class="form-check-input mt-1" name="productIds" value="'+esc(p.id)+'" '+(selected.has(String(p.id))?'checked':'')+'><span class="flex-grow-1" style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'Sin categoría')+' · '+money(p.price)+'</small>'+(featuredIds.has(String(p.id))?'<small class="d-block text-muted"><i class="bi bi-star-fill me-1" aria-hidden="true"></i>Destacado</small>':'')+'</span><small class="'+(p.available?'text-success':'text-muted')+'">'+(p.available?'En stock':'No disponible')+'</small></label>';
     return (c.ordersAvailable!==false?renderMenuDraft(c):'')+'<article class="panel settings-card mb-3"><div class="d-flex justify-content-between flex-wrap align-items-center gap-2 mb-3"><div><small class="text-muted">CONFIGURACIÓN COMERCIAL</small><h3 class="mb-1">Configuración de tu catálogo</h3><p class="text-muted mb-0">Elegí una sección para empezar.</p></div><span class="badge '+(c.accepting?'bg-success':'bg-secondary')+'">'+esc(state)+'</span></div>'
-      +catalogOverview(c,products,selected,link,state)
-      +'<form data-erp-form="catalog-settings" class="row g-3"><div class="col-12" data-catalog-pane="general"><div class="border rounded p-3"><h4 class="h6">Identidad y publicación</h4><p class="small text-muted">El nombre corresponde a tu negocio. Personalizá el logo desde Diseño y elegí cómo atender a tus clientes.</p>'+identityFields+'<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="catalogEnabled" name="enabled" '+(c.enabled&&c.available?'checked':'')+' '+(!c.available?'disabled':'')+'><label class="form-check-label" for="catalogEnabled">Publicar catálogo</label></div>'
+      +catalogDraftBanner(draft,data.draftReady,live,products)+catalogOverview(live,products,new Set(live.productIds||[]),link,state)
+      +'<form data-erp-form="catalog-settings" class="row g-3"><div class="col-12" data-catalog-pane="general"><div class="border rounded p-3"><h4 class="h6">Identidad y publicación</h4><p class="small text-muted">El nombre corresponde a tu negocio. Personalizá el logo desde Diseño y elegí cómo atender a tus clientes.</p>'+identityFields+'<div class="form-check mt-3"><input class="form-check-input" type="checkbox" id="catalogEnabled" name="enabled" '+(c.enabled&&c.available?'checked':'')+' '+(!c.available?'disabled':'')+'><label class="form-check-label" for="catalogEnabled">Catálogo visible al aplicar los cambios</label></div>'
       +(!c.available?'<p class="small text-muted mt-2">Se requiere una licencia activa con Disponibilidad.</p>':c.ordersAvailable===false?'<p class="small text-muted mt-2">Podés publicar productos y servicios o recibir consultas por WhatsApp. El carrito de pedidos y cocina requieren los módulos correspondientes.</p>':'')
       +(link?'<div class="mt-2"><button class="btn btn-sm btn-outline-bakery" type="button" data-catalog-jump="overview">Ver enlace y compartir</button></div>':'<p class="small text-muted mt-2 mb-0">Tu enlace exclusivo se generará al guardar la primera publicación.</p>')+'</div></div>'
       +'<div class="col-12" data-catalog-pane="contacts"><div class="border rounded p-3"><h4 class="h6">Contactos comerciales</h4><label for="catalogWhatsapp" class="form-label">WhatsApp principal · Pedidos y pagos</label><div class="input-group"><input class="form-control" id="catalogWhatsapp" name="whatsapp" type="tel" autocomplete="off" maxlength="30" placeholder="+595 9XX XXX XXX" value="'+esc(c.whatsapp?('+'+c.whatsapp):'')+'"><button class="btn btn-outline-success" type="button" data-catalog-test-wa>Probar</button></div><small class="d-block text-muted mt-2">Dejá todos los números vacíos para desactivar WhatsApp. Los contactos adicionales son para consultas; la transferencia se coordina únicamente con el número principal. Todos los números guardados serán públicos.</small><details class="ms-catalog-optional" '+(contacts.length?'open':'')+'><summary>Contactos adicionales ('+contacts.length+'/4)</summary>'+contactRows+'</details></div></div>'
@@ -621,7 +631,7 @@
       +'<div class="col-12" data-catalog-pane="design"><div class="border rounded p-3"><h4 class="h6">Diseño y presentación</h4>'+catalogDesignFields(pf,field,c.ordersAvailable!==false)+'</div></div>'
       +'<div class="col-12" data-catalog-pane="products"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6" data-catalog-products-heading>Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div>'+filters+'<div class="ms-catalog-product-actions"><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-products-bulk="select">Seleccionar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-bulk="clear">Quitar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-reset>Limpiar filtros</button></div><small class="text-muted d-block mb-2" data-catalog-visible-count role="status"></small><div data-catalog-product-list style="max-height:420px;overflow-y:auto">'+products.map(row).join('')+'</div><p data-catalog-no-products class="small text-muted mt-2" hidden>No hay productos que coincidan con los filtros.</p><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios corresponden a tus productos. En modo pedidos, el stock se descuenta al registrar la venta.</small>'+catalogOrderingFields(pf)+'</div></div>'
       +'<div class="col-12" data-catalog-pane="orders" '+(c.ordersAvailable===false?'hidden':'')+'><div class="border rounded p-3"><h4 class="h6">Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
-      +'<div class="col-12 ms-catalog-savebar"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> Guardar configuración</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+(c.available&&catalogPageActive()?'<article class="panel settings-card mb-3" id="catalogPromotionsPanel"></article>':'')+mediaEditor;
+      +'<div class="col-12 ms-catalog-savebar"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> '+(data.draftReady===undefined?'Guardar configuración':'Guardar borrador')+'</button><small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+(c.available&&catalogPageActive()?'<article class="panel settings-card mb-3" id="catalogPromotionsPanel"></article>':'')+mediaEditor;
   }
   // BEGIN MS_CATALOG_WORKSPACE
   const catalogIndustryGuidance={
@@ -702,7 +712,7 @@
   function catalogWorkspaceOtherDraft(form){const workspace=form.closest('.ms-catalog-workspace');return !!workspace&&([...workspace.querySelectorAll('form')].some(other=>other!==form&&catalogWorkspaceDirty(other))||!!workspace.querySelector('[data-menu-draft][data-dirty="true"]'));}
   function catalogWorkspaceRefreshState(content){
     const status=content.querySelector('[data-catalog-dirty]');
-    if(status)status.textContent=catalogWorkspaceDirty(content.querySelector('[data-erp-form="catalog-settings"]'))?'Cambios de configuración sin guardar':'Configuración guardada';
+    if(status)status.textContent=catalogWorkspaceDirty(content.querySelector('[data-erp-form="catalog-settings"]'))?'Cambios de configuración sin guardar':content.querySelector('[data-catalog-draft-action="publish"]')?'Borrador guardado · no publicado':'Configuración guardada';
   }
   function setCatalogWorkspaceStep(content,key){
     const buttons=[...content.querySelectorAll('[data-catalog-step]')];if(!buttons.length)return;
@@ -1033,6 +1043,7 @@
       }
       if(module==='catalog-settings'){
         if(!catalogOwner())throw Error('Solo el dueño puede configurar el catálogo.');
+        if(catalogPageActive()&&!catalogDraftReady)throw Error('No se pudo verificar el borrador. Volvé a cargar antes de guardar.');
         if(catalogWorkspaceOtherDraft(form)&&!window.confirm('Hay cambios sin guardar en fotos, promociones o platos. ¿Descartarlos y guardar solo la configuración?'))return;
         const scope=erpScope(),whatsapp=catalogWhatsapp(value('whatsapp')),productIds=fd.getAll('productIds').map(String),enabled=fd.has('enabled'),pickup=fd.has('pickup'),delivery=fd.has('delivery');
         if(whatsapp===null)throw Error('Ingresá un número válido con código de país o un celular paraguayo.');
@@ -1061,10 +1072,17 @@
           if(!whatsapp)throw Error('Configurá primero el WhatsApp principal para pedidos y pagos.');
           seen.add(number);profile.contacts.push({label,number});
         }
-        if(enabled&&!window.confirm('El catálogo mostrará públicamente los datos comerciales que acabás de configurar. ¿Guardar?'))return;
-        await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'POST',body:JSON.stringify({enabled,whatsapp,productIds,pickup,delivery,deliveryFee:Number(value('deliveryFee')),dailyLimit:Number(value('dailyLimit')),profile})});
-        if(scope!==erpScope()||!catalogOwner())return;
-        if(catalogPageActive()){await loadCatalogPage();if(scope===erpScope()&&$('#catalogSettingsStatus'))$('#catalogSettingsStatus').textContent='Configuración guardada.';}
+        const settings={enabled,whatsapp,productIds,pickup,delivery,deliveryFee:Number(value('deliveryFee')),dailyLimit:Number(value('dailyLimit')),profile};
+        if(catalogPageActive()){
+          if(catalogDraftBusy)return;catalogDraftBusy=true;
+          try{await window.PanaderiaAuth.api('/api/business/catalog-draft',{method:'POST',body:JSON.stringify({action:'save',revision:catalogDraft?.revision||null,settings})});
+          if(scope!==erpScope()||!catalogOwner())return;
+          await loadCatalogPage();if(scope===erpScope()&&$('#catalogSettingsStatus'))$('#catalogSettingsStatus').textContent='Borrador privado guardado. Revisalo antes de publicar.';}
+          finally{if(scope===erpScope())catalogDraftBusy=false;}
+        }else{
+          if(enabled&&!window.confirm('El catálogo mostrará públicamente los datos comerciales que acabás de configurar. ¿Guardar?'))return;
+          await window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'POST',body:JSON.stringify(settings)});
+        }
         return;
       }
       let payload={};
@@ -1345,6 +1363,23 @@
     const query=event.target.value.trim().toLowerCase();
     const table=event.target.closest('.panel')?.querySelector('tbody');
     table?.querySelectorAll('tr').forEach(row=>{row.hidden=query!==''&&!row.textContent.toLowerCase().includes(query);});
+  });
+  document.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-catalog-draft-action]');if(!button||!canConfigureCatalog()||!catalogPageActive()||!catalogDraftReady||!catalogDraft||catalogDraftBusy||button.disabled)return;
+    event.preventDefault();const action=button.dataset.catalogDraftAction,scope=erpScope(),content=$('#catalogPageContent'),form=content?.querySelector('[data-erp-form="catalog-settings"]');
+    if(!['publish','discard'].includes(action)||!form)return;
+    if(action==='publish'&&catalogWorkspaceDirty(form)){window.alert('Guardá primero los cambios del formulario en el borrador.');return;}
+    if(catalogWorkspaceOtherDraft(form)&&!window.confirm('Hay cambios sin guardar en otras secciones. ¿Continuar y descartarlos?'))return;
+    if(!window.confirm(action==='publish'?'¿Publicar el borrador guardado? Los compradores verán la configuración aplicada.':'¿Descartar el borrador privado y sus cambios sin guardar? La configuración publicada no se modificará.'))return;
+    catalogDraftBusy=true;button.disabled=true;
+    const status=content.querySelector('[data-catalog-draft-status]');
+    try{
+      await window.PanaderiaAuth.api('/api/business/catalog-draft',{method:'POST',body:JSON.stringify({action,revision:catalogDraft.revision})});
+      if(scope!==erpScope()||!canConfigureCatalog()||!catalogPageActive())return;
+      await loadCatalogPage();
+      if(scope===erpScope()){const banner=$('[data-catalog-draft-banner]');if(banner){const message=document.createElement('p');message.className='small text-success mb-0 mt-2';message.setAttribute('role','status');message.textContent=action==='publish'?'Configuración publicada.':'Borrador descartado.';banner.appendChild(message);}}
+    }catch(error){if(scope===erpScope()&&status)status.textContent=error.message||'No se pudo completar la operación.';}
+    finally{if(scope===erpScope())catalogDraftBusy=false;button.disabled=false;}
   });
   document.addEventListener('submit',submitForm);
   // Prefer the professional link from the existing availability page as well.
