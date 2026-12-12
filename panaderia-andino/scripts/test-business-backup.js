@@ -319,3 +319,21 @@ test('gastronomic backup extends v2 without changing the operational schema fing
  assert.match(sql,/BACKUP_CHECKSUM_MISMATCH/);
  assert.match(sql,/BACKUP_BRANCH_ACCESS_CONFLICT/);
 });
+
+test('catalog branding backup remains optional, tenant scoped and independent of live authorization',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/139_catalog_branding_backup.sql'),'utf8');
+ assert.ok(!sql.includes('CREATE OR REPLACE FUNCTION app_private.operational_backup_tables'));
+ assert.ok(!sql.includes('CREATE OR REPLACE FUNCTION app_private.operational_backup_schema'));
+ assert.match(sql,/''catalogBranding'',app_private\.catalog_branding_backup_extension\(\$1\)/);
+ assert.match(sql,/IF snapshot \? 'catalogBranding' THEN/);
+ assert.match(sql,/app_private\.catalog_branding_backup_valid\(branding_extension\) IS NOT TRUE/);
+ assert.match(sql,/IF branding_extension IS NOT NULL THEN/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION app_private\.restore_catalog_branding_extension\(uuid,jsonb\) FROM PUBLIC,mattsystem_app/);
+ assert.match(sql,/WHERE business_id=bid/);
+ assert.match(sql,/ON CONFLICT\(business_id\) DO UPDATE SET image=EXCLUDED.image/);
+ assert.match(sql,/app_catalog_image_valid\(extension->>'image','logo'\)/);
+ assert.ok(sql.indexOf('safety := app_private.operational_backup_payload')<sql.indexOf('PERFORM app_private.restore_catalog_branding_extension'));
+ assert.doesNotMatch(sql,/app_catalog_permissions|catalog_orders_enabled|UPDATE public\.app_licenses/);
+ assert.match(sql,/BACKUP_CHECKSUM_MISMATCH/);
+ assert.match(sql,/''catalogMenu'',app_private\.catalog_menu_backup_extension\(\$1\)/);
+});
