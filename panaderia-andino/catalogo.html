@@ -828,7 +828,7 @@ body[data-catalog-template] .shop-info .info-card:has(.shop-info-detail){padding
    if(visibleInfo.some(k=>k!=='offers')){const c=addLink(nav,'contact','comercio','Información');c.id='shopContactNav';}
    infoNav.hidden=!infoNav.childElementCount;
    // Preserve deep-link access to collapsed information.
-   const target=location.hash.slice(1);if(Object.values(cardIds).includes(target)){const detail=$(target)?.querySelector('details');if(detail&&!$(target).hidden)detail.open=true;}
+   const target=window.location.hash.slice(1);if(Object.values(cardIds).includes(target)){const detail=$(target)?.querySelector('details');if(detail&&!$(target).hidden)detail.open=true;}
 
  }
  function renderCategories(){
