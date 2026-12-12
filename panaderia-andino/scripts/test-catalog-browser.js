@@ -28,7 +28,7 @@ async function checkCatalogWorkspace(browser){
     const content=document.querySelector('#catalogPageContent'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const user=()=>window.PanaderiaAuth.user,catalogOwner=()=>user().role==='admin',canModule=key=>key==='delivery'&&window.qaOrders;
     const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+
-      'let catalogWorkspaceStep="overview";function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,appearance(){const form=content.querySelector('[data-erp-form="catalog-settings"]');refreshCatalogDesignPreview(form);return catalogAppearanceValues(form);},render(c){catalogWorkspaceStep="overview";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
+      'let catalogWorkspaceStep="overview";function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,appearance(){const form=content.querySelector("[data-erp-form=catalog-settings]");refreshCatalogDesignPreview(form);return catalogAppearanceValues(form);},render(c){catalogWorkspaceStep="overview";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
     const api=setup(content,esc,user,catalogOwner,canModule,n=>'Gs. '+n,()=>'/catalogo/qa',()=>true);
     window.qaWorkspace={guide:api.guide,appearance:api.appearance,render(industry,orders,role='admin',settings={}){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{},...settings});}};
     window.confirm=()=>true;
@@ -57,6 +57,19 @@ async function checkCatalogWorkspace(browser){
   await page.locator('[data-catalog-step="general"]').click();
   await page.locator('#catalogProfile_headline').fill('Servicio QA');
   await page.locator('[data-catalog-step="products"]').click();
+  await page.locator('[data-catalog-products-bulk="select"]').click();
+  assert.equal(await page.locator('#catalogSelectedCount').textContent(),'2 seleccionados');
+  await page.locator('#catalogProductStatus').selectOption('unavailable');
+  assert.equal(await page.locator('[data-catalog-product]:visible').count(),1);
+  await page.locator('[data-catalog-products-bulk="clear"]').click();
+  assert.equal(await page.locator('#catalogSelectedCount').textContent(),'1 seleccionados');
+  await page.locator('#catalogProductStatus').selectOption('all');
+  await page.locator('#catalogProductSelection').selectOption('selected');
+  assert.equal(await page.locator('[data-catalog-product]:visible').count(),1);
+  await page.locator('[data-catalog-products-reset]').click();
+  await page.locator('#catalogProductSort').selectOption('price-desc');
+  assert.equal(await page.locator('[data-catalog-product]').first().getAttribute('data-product-name'),'Otro QA');
+  await page.locator('[data-catalog-products-reset]').click();
   await page.locator('[data-catalog-products-bulk="select"]').click();
   assert.equal(await page.locator('#catalogSelectedCount').textContent(),'2 seleccionados');
   await page.locator('[data-catalog-step="hours"]').click();
@@ -95,6 +108,17 @@ async function checkCatalogWorkspace(browser){
   assert.equal(await page.locator('#catalogDesignPreview').evaluate(el=>el.style.backgroundColor),'rgb(255, 255, 255)');
   await page.locator('#catalogAppearance_background').fill('red');
   assert.equal(await page.locator('#catalogAppearance_background').evaluate(el=>el.validity.patternMismatch),true);
+  await page.evaluate(()=>window.qaWorkspace.render('empresas_servicios',true,'admin',{products:[{id:'a',name:'Café',category:'Bebidas',price:1000,available:true},{id:'b',name:'Pan',category:'Panadería',price:2000,available:false}],media:[{key:'a',featured:true}]}));
+  await page.locator('[data-catalog-step="products"]').click();
+  await page.locator('#catalogProductSearch').fill('cafe');
+  assert.equal(await page.locator('[data-catalog-product]:visible').count(),1);
+  await page.locator('[data-catalog-products-reset]').click();
+  await page.locator('#catalogProductCategory').selectOption('category:Panadería');
+  assert.equal(await page.locator('[data-catalog-product]:visible').count(),1);
+  await page.locator('[data-catalog-products-reset]').click();
+  await page.locator('#catalogProductSelection').selectOption('featured');
+  assert.equal(await page.locator('[data-catalog-product]:visible').count(),1);
+  assert.match(await page.locator('[data-catalog-dirty]').textContent(),/Configuración guardada/);
   await page.evaluate(()=>window.qaWorkspace.render('restaurantes',true,'employee'));
   assert.equal(await page.locator('[data-catalog-step]').count(),0);
   console.log('PASS catalog workspace: 21 industry values, 42 entitlement combinations, ordered navigation, retained form data, bulk product selection, weekday copy, four viewport sizes and owner-only access');
