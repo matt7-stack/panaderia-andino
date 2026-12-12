@@ -485,7 +485,7 @@
     try{
       const [data,draftResult]=await Promise.all([window.PanaderiaAuth.api('/api/business/catalog-settings',{method:'GET'}),window.PanaderiaAuth.api('/api/business/catalog-draft',{method:'GET'}).catch(()=>null)]);
       if(!valid())return;catalogPageData=data;catalogDraftReady=!!draftResult&&Object.hasOwn(draftResult,'draft');catalogDraft=catalogDraftReady?draftResult.draft:null;
-      content.innerHTML=renderCatalogSettings({catalogSettings:data,catalogDraft:catalogDraft,draftReady:catalogDraftReady});organizeCatalogWorkspace(content);applyExperience(content);
+      content.innerHTML=renderCatalogSettings({catalogSettings:data,catalogDraft:catalogDraft,draftReady:catalogDraftReady});organizeCatalogWorkspace(content,data);applyExperience(content);
       refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));
       void loadCatalogPromotions();
     }catch(_){if(valid()){catalogPageData=null;content.innerHTML=renderCatalogSettings({catalogSettings:{error:true}});}}
@@ -719,8 +719,8 @@
     const get=k=>parts.find(p=>p.type===k).value;
     const d=new Date(get('year')+'-'+get('month')+'-'+get('day')+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);
   }
-  function catalogAnalyticsPane(){
-    const pane=document.createElement('article');pane.className='panel settings-card mb-3';pane.dataset.catalogPane='analytics';
+  function catalogAnalyticsPane(settings){
+    const pane=document.createElement('article');pane.className='panel settings-card mb-3';pane.dataset.catalogPane='analytics';pane.msAnalyticsProducts=Array.isArray(settings?.products)?settings.products:[];
     pane.innerHTML='<h4 class="h6 mb-1">Estadísticas comerciales</h4><p class="small text-muted">Conocé el rendimiento de tu catálogo publicado.</p><div class="d-flex flex-wrap gap-2 mb-3">'+[[1,'Hoy'],[7,'7 días'],[30,'30 días']].map(([n,label])=>'<button type="button" class="btn btn-sm btn-outline-bakery" data-analytics-period="'+n+'">'+label+'</button>').join('')+'</div><div class="row g-2 align-items-end"><div class="col-12 col-sm-5"><label class="form-label small" for="catalogAnalyticsFrom">Desde</label><input class="form-control form-control-sm" type="date" id="catalogAnalyticsFrom" max="'+catalogAnalyticsDate()+'" value="'+catalogAnalyticsDate(-6)+'"></div><div class="col-12 col-sm-5"><label class="form-label small" for="catalogAnalyticsTo">Hasta</label><input class="form-control form-control-sm" type="date" id="catalogAnalyticsTo" max="'+catalogAnalyticsDate()+'" value="'+catalogAnalyticsDate()+'"></div><div class="col-12 col-sm-2"><button type="button" class="btn btn-sm btn-bakery w-100" data-analytics-load>Ver</button></div></div><p class="small text-muted mt-3" role="status" data-analytics-status></p><div data-analytics-results></div>';
     pane.addEventListener('click',event=>{const period=event.target.closest('[data-analytics-period]');if(period){pane.querySelector('#catalogAnalyticsFrom').value=catalogAnalyticsDate(1-Number(period.dataset.analyticsPeriod));pane.querySelector('#catalogAnalyticsTo').value=catalogAnalyticsDate();}if(period||event.target.closest('[data-analytics-load]'))void loadCatalogAnalytics(pane);});
     return pane;
@@ -740,7 +740,7 @@
       const num=v=>Math.max(0,Number(v)||0),fmt=v=>num(v).toLocaleString('es-PY'),sum=k=>data.daily.filter(x=>x.event_type===k).reduce((a,x)=>a+num(x.total),0);
       const metrics=[['Visitas',fmt(sum('visit'))],['Consultas de productos',fmt(sum('product_view'))],['Agregados al carrito',fmt(sum('cart_add'))],['Clics en WhatsApp',fmt(sum('whatsapp_click'))],['Pedidos recibidos',fmt(data.orders?.received)],['Ventas completadas',fmt(data.sales?.completed)],['Importe de ventas',money(num(data.sales?.total))],['Pedidos con ofertas',fmt(data.orders?.withPromotion)]];
       const visits=new Map();for(const x of data.daily)if(x.event_type==='visit')visits.set(x.day,num(x.total));
-      const max=Math.max(1,...visits.values()),names=new Map((catalogPageData?.products||[]).map(p=>[String(p.id),p.name]));
+      const max=Math.max(1,...visits.values()),names=new Map((pane.msAnalyticsProducts||[]).map(p=>[String(p.id),p.name]));
       const bars=[...visits].sort(([a],[b])=>a.localeCompare(b)).map(([d,v])=>'<div class="d-flex align-items-center gap-2 mb-2"><small style="min-width:80px">'+esc(d.slice(8)+'/'+d.slice(5,7))+'</small><div class="progress flex-grow-1" style="height:8px"><div class="progress-bar bg-success" style="width:'+Math.min(100,100*v/max)+'%"></div></div><small>'+esc(fmt(v))+'</small></div>').join('');
       const products=data.products.map(p=>'<div class="border-bottom py-2 d-flex flex-wrap justify-content-between gap-2"><strong class="small" style="overflow-wrap:anywhere;min-width:0">'+esc(names.get(p.product_key)||'Producto no disponible')+'</strong><small>'+esc(fmt(p.views))+' consultas · '+esc(fmt(p.cart_adds))+' agregados</small></div>').join('');
       results.innerHTML='<div class="ms-catalog-metrics">'+metrics.map(([label,value])=>'<div class="ms-catalog-metric"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(value)+'</strong><small>'+esc(label)+'</small></div></div>').join('')+'</div><div class="border rounded p-3 mt-3"><h5 class="h6">Visitas por día</h5>'+(bars||'<p class="small text-muted mb-0">Todavía no hay visitas registradas.</p>')+'</div><div class="border rounded p-3 mt-3"><h5 class="h6">Productos más consultados</h5>'+(products||'<p class="small text-muted mb-0">Todavía no hay consultas registradas.</p>')+'</div><p class="small text-muted mt-3">Las interacciones son estimaciones anónimas desde la activación del registro. Un clic en WhatsApp no equivale a un mensaje ni a una venta. Los pedidos se cuentan por recepción y las ventas por su registro de cobro.</p>';
@@ -761,13 +761,13 @@
     if(key==='analytics'){const pane=content.querySelector('[data-catalog-pane="analytics"]');if(pane&&!pane.msAnalyticsLoaded)void loadCatalogAnalytics(pane);}
     catalogWorkspaceRefreshState(content);
   }
-  function organizeCatalogWorkspace(content){
+  function organizeCatalogWorkspace(content,settings=null){
     const form=content.querySelector('[data-erp-form="catalog-settings"]');if(!form)return;
     const guide=catalogWorkspaceGuide(user()?.businessConfig?.industry),card=form.parentElement,menu=content.querySelector('[data-menu-draft]'),media=content.querySelector('[data-erp-form="catalog-media"]')?.closest('article'),promotions=content.querySelector('#catalogPromotionsPanel');
     const sections=[['overview','house','Inicio','Resumen y accesos rápidos'],['general','shop-window','General','Identidad, publicación y enlace'],['products','box-seam',guide[1],guide[2]],['design','palette','Diseño','Plantilla, colores y vista previa'],['contacts','geo-alt','Contacto y ubicación','WhatsApp, dirección y redes'],['hours','clock','Horarios','Apertura y cierre automático'],['orders','bag-check','Pedidos y entregas','Delivery, retiro y cobros'],['photos','image','Fotos y portada','Presentación comercial'],['promotions','tags','Promociones','Descuentos y ofertas'],['menu','journal-text','Menú gastronómico','Platos, tamaños y sabores'],['analytics','bar-chart','Estadísticas','Visitas, pedidos y ventas']];
     const workspace=document.createElement('div');workspace.className='ms-catalog-workspace';content.prepend(workspace);workspace.appendChild(card);
     for(const [node,key] of [[media,'photos'],[promotions,'promotions'],[menu,'menu']])if(node){node.dataset.catalogPane=key;workspace.appendChild(node);}
-    if(catalogPageData?.available)workspace.appendChild(catalogAnalyticsPane());
+    if(settings?.available)workspace.appendChild(catalogAnalyticsPane(settings));
     for(const pane of workspace.querySelectorAll('[data-catalog-pane]'))pane.dataset.catalogAllowed=String(!pane.hidden);
     const header=card.firstElementChild;header.classList.add('ms-catalog-head');
     const label=document.createElement('p');label.className='ms-catalog-industry';label.textContent=guide[0]+' · '+guide[2];header.firstElementChild.appendChild(label);
