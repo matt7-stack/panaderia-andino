@@ -12,7 +12,8 @@ const head = html.slice(0, html.indexOf('</head>')); // Exclude printable-docume
 const styles = Array.from(head.matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi), match => match[0]).join('\n');
 assert.match(styles, /mattsystem-mobile-readable-v54/);
 
-const pageMarkup = `<!doctype html><html lang="es"><head>
+// Synthetic authenticated dashboard: preserve the real first-paint guard in imported CSS.
+const pageMarkup = `<!doctype html><html lang="es" data-ms-authenticated="true"><head>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0}.row{display:flex;flex-wrap:wrap}.row>.col-6{flex:0 0 50%;max-width:50%}@media(min-width:992px){.row>.col-lg-4{flex:0 0 33.333%;max-width:33.333%}}</style>
 ${styles}</head><body class="platform-admin"><div class="app-shell">
@@ -376,7 +377,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const logoutStart=html.indexOf("  const logoutTopButton = document.getElementById('logoutTopButton');");
   const logoutEnd=html.indexOf('  // Formularios de movimientos',logoutStart);
   assert(header&&accountScript&&dateScript&&logoutStart>=0&&logoutEnd>logoutStart);
-  const fixture=admin=>'<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>.d-none{display:none!important}body{margin:0}</style>'+styles+clientStyle+'</head><body class="'+(admin?'platform-admin':'')+'"><div class="app-shell"><main class="main-content">'+header+'<main style="min-height:900px"><button id="outside">Otra acción</button></main></main></div>'+accountScript+dateScript+'</body></html>';
+  const fixture=admin=>'<!doctype html><html lang="es" data-ms-authenticated="true"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>.d-none{display:none!important}body{margin:0}</style>'+styles+clientStyle+'</head><body class="'+(admin?'platform-admin':'')+'"><div class="app-shell"><main class="main-content">'+header+'<main style="min-height:900px"><button id="outside">Otra acción</button></main></main></div>'+accountScript+dateScript+'</body></html>';
   for(const admin of [true,false]){
    for(const width of [320,375,390,575,767,768,1024,1440]){
     await page.setViewportSize({width,height:850});await page.setContent(fixture(admin));

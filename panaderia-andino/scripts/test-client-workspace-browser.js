@@ -102,8 +102,9 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
       window.PanaderiaAuth={user:null};
     },{html,headerPages});
     await headerPage.addScriptTag({content:script});
+    assert(await headerPage.locator('.app-shell').isHidden(),'The private shell must start locked in the visual fixture');
     for(const plan of ['basic','professional','enterprise',null]){
-      await headerPage.evaluate(plan=>{window.PanaderiaAuth.user={role:'admin',license:{valid:true,isTrial:true,plan,modules:['dashboard','movements','invoices','products','employees']}};window.dispatchEvent(new Event('panaderia:authenticated'));},plan);
+      await headerPage.evaluate(plan=>{window.PanaderiaAuth.user={role:'admin',license:{valid:true,isTrial:true,plan,modules:['dashboard','movements','invoices','products','employees']}};document.documentElement.setAttribute('data-ms-authenticated','true');window.dispatchEvent(new Event('panaderia:authenticated'));},plan);
       for(const theme of ['light','dark']){
         await headerPage.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
         for(const width of [320,360,390,430,768,1440]){

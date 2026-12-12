@@ -75,6 +75,10 @@ async function main(){
     const visual=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,reducedMotion:'reduce'});
     try {
       await visual.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+inlineStyles+'</style></head><body class="platform-admin"><div class="app-shell"><main class="main-content"><div class="page-content"><section class="page-view active" id="page-admin-commercial" data-admin-reference="1"><div class="page-heading"><div><p class="eyebrow">GESTIÓN COMERCIAL</p><h1>Seguimiento de ventas</h1><p class="page-subtitle">Propuestas de clientes</p></div><button class="btn btn-outline-bakery" type="button">Actualizar</button></div><div class="summary-grid admin-business-overview" id="salesPipelineSummary">'+Array.from({length:4},(_,i)=>'<article class="summary-card"><p class="summary-label">'+['Prospectos','En negociación','Ventas ganadas','Valor estimado'][i]+'</p><h2>'+['12','4','3','Gs. 123.456.789.000'][i]+'</h2></article>').join('')+'</div><article class="panel settings-card"><div class="panel-heading"><div><h3>Nuevo prospecto</h3><p>Información de prueba</p></div></div><label class="form-label" for="qaName">Contacto</label><input id="qaName" class="form-control" value="Ejemplo"><button id="qaSave" class="btn btn-bakery" type="button">Guardar</button><div id="qaHidden" hidden>Contenido oculto</div></article></section></div></main></div></body></html>',{waitUntil:'domcontentloaded'});
+      // This isolated layout fixture imports the actual first-paint security CSS.
+      assert(await visual.locator('.app-shell').isHidden(),'An unauthenticated fixture must keep the shell hidden');
+      await visual.evaluate(()=>document.documentElement.setAttribute('data-ms-authenticated','true'));
+      assert(await visual.locator('.app-shell').isVisible());
       for(const width of [320,390,768,1440]){
         await visual.setViewportSize({width,height:900});
         const dimensions=await visual.evaluate(()=>{
