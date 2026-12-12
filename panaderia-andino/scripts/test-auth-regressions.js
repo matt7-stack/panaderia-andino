@@ -38,6 +38,7 @@ function load(options = {}) {
     if (options.offline) throw new Error('Synthetic database unavailable');
     if (text.includes("set_config('app.user_id'")) return [{}];
     if (text.includes('app_api_rate_limits')) return [{request_count:1,retry_after:300}];
+    if(text.includes('public.app_catalog_permission_current(')){assert.equal(query.values[0],BUSINESS_ID);return [{enabled:options.catalogEnabled!==false}];}
     if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
     if(text.includes('public.app_personal_session_list('))return [{sessions:[{id:EMPLOYEE_ID,label:'Synthetic other session',is_current:false},{id:USER_ID,label:'Synthetic current session',is_current:true}]}];
     if(text.includes('public.app_personal_session_revoke(')){assert.equal(query.values[0],EMPLOYEE_ID);assert.match(query.values[1],/^[a-f0-9]{64}$/);return [{revoked:!options.sessionTargetMissing}];}
