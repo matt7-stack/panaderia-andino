@@ -27,14 +27,9 @@ BEGIN
   IF jsonb_typeof(p->'components') IS DISTINCT FROM 'array' THEN RETURN false; END IF;
   IF jsonb_array_length(p->'components') NOT BETWEEN 2 AND 20 OR jsonb_array_length(p->'components')<>jsonb_array_length(p->'productIds') THEN RETURN false; END IF;
   FOR x IN SELECT value FROM jsonb_array_elements(p->'components') LOOP
-   IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR (x-ARRAY['productId','quantity'])<>'{}'::jsonb OR jsonb_typeof(x->'productId') IS DISTINCT FROM 'string' OR NOT (p->'productIds' ? (x->>'productId')) OR jsonb_typeof(x->'quantity') IS DISTINCT FROM 'number' OR coalesce(x->>'quantity','') !~ '^[1-9][0-9]?
- IF jsonb_typeof(p->'amount') IS DISTINCT FROM 'number' OR p->>'amount' !~ '^[0-9]{1,10}$' THEN RETURN false; END IF;
- amount:=(p->>'amount')::numeric;
- RETURN amount BETWEEN 1 AND CASE WHEN p->>'type'='percent' THEN 99 ELSE 1000000000 END;
-EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow OR invalid_text_representation THEN RETURN false;
-END $f$; THEN RETURN false; END IF;
+   IF jsonb_typeof(x) IS DISTINCT FROM 'object' OR (x-ARRAY['productId','quantity'])<>'{}'::jsonb OR jsonb_typeof(x->'productId') IS DISTINCT FROM 'string' OR NOT (p->'productIds' ? (x->>'productId')) OR jsonb_typeof(x->'quantity') IS DISTINCT FROM 'number' OR coalesce(x->>'quantity','') !~ '^[1-9][0-9]?$' THEN RETURN false; END IF;
   END LOOP;
-  IF (SELECT count(DISTINCT x->>'productId') FROM jsonb_array_elements(p->'components') AS x)<>jsonb_array_length(p->'components') THEN RETURN false; END IF;
+  IF (SELECT count(DISTINCT c.value->>'productId') FROM jsonb_array_elements(p->'components') AS c(value))<>jsonb_array_length(p->'components') THEN RETURN false; END IF;
  END IF;
  IF p->>'type' IN ('2x1','3x2') THEN RETURN NOT (p ? 'amount'); END IF;
  IF jsonb_typeof(p->'amount') IS DISTINCT FROM 'number' OR p->>'amount' !~ '^[0-9]{1,10}$' THEN RETURN false; END IF;
