@@ -4985,6 +4985,27 @@ module.exports = async function handler(req, res) {
       if(result.error){const errors={forbidden:[403,'No tenés permiso.'],unavailable:[409,'La licencia no habilita el catálogo.'],invalid:[400,'Revisá los productos y la vigencia.'],capacity:[409,'Se alcanzó el máximo de promociones.'],not_found:[404,'No se encontró la promoción.']};const [status,error]=errors[result.error]||[503,'No se pudo guardar la promoción.'];return send(res,status,{error,code:'PROMOTION_'+String(result.error).toUpperCase()});}
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
+    // Private configuration drafts; the business ID always comes from authenticated context.
+    if(path==='/api/business/catalog-draft'){
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño del negocio puede administrar borradores.'});
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+      let action='get',revision=null,changes=null;
+      if(requestMethod==='POST'){
+        if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato de solicitud no permitido.'});
+        const input=body(req);
+        if(!input||typeof input!=='object'||Array.isArray(input)||JSON.stringify(input).length>180000||Object.keys(input).some(k=>!['action','revision','settings'].includes(k))||!['save','discard','publish'].includes(input.action)||(input.revision!==null&&!catalogOrders.UUID.test(String(input.revision||''))))return send(res,400,{error:'Borrador inválido.',code:'CATALOG_DRAFT_INVALID'});
+        action=input.action;revision=input.revision;
+        if(action==='save'){try{changes=catalogOrders.normalizeSettings(input.settings);}catch(err){return send(res,400,{error:err.message,code:err.code});}}
+        else if(Object.hasOwn(input,'settings'))return send(res,400,{error:'Solicitud inválida.'});
+      }
+      const rows=await db()`SELECT public.app_catalog_config_draft(${user.business_id}::uuid,${system},${action},${revision}::uuid,${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;
+      const result=rows[0]?.result;
+      if(!result||typeof result!=='object')return send(res,503,{error:'No se pudo consultar el borrador.'});
+      if(result.error){const errors={forbidden:[403,'No tenés permiso.'],invalid:[400,'Revisá la configuración y los productos.'],unavailable:[409,'La licencia no habilita el catálogo.'],conflict:[409,'Cambió el catálogo o el borrador desde otro dispositivo. Volvé a cargar antes de continuar.'],not_found:[404,'El borrador ya no existe.']};const [status,error]=errors[result.error]||[503,'No se pudo guardar el borrador.'];return send(res,status,{error,code:'CATALOG_DRAFT_'+String(result.error).toUpperCase()});}
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+    }
     // Public intake and private bearer receipt: no session impersonation, no client prices trusted.
     if (path === '/api/catalog/order' || path === '/api/catalog/order-status' || path === '/api/business/catalog-settings') {
       const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
