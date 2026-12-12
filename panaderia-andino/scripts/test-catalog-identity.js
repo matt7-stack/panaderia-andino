@@ -201,8 +201,8 @@ test('independent catalog is a licensed products workspace and does not grant de
  const ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
  assert.match(app,/data-page-link="catalogo" data-catalog-navigation hidden/);
  assert.match(app,/data-open-catalog data-catalog-navigation hidden/);
- assert.match(app,/page==='catalogo'\)return user\?\.role==='admin'&&clientModuleAvailable\(user,'products'\)/);
- assert.match(ui,/function canConfigureCatalog\(\)\{return catalogOwner\(\)&&user\(\)\?\.license\?\.valid===true&&canModule\('products'\)/);
+ assert.match(app,/page==='catalogo'\)return user\?\.role==='admin'&&user\.businessConfig\?\.catalogEnabled===true&&clientModuleAvailable\(user,'products'\)/);
+ assert.match(ui,/function canConfigureCatalog\(\)\{return catalogOwner\(\)&&user\(\)\?\.businessConfig\?\.catalogEnabled===true&&user\(\)\?\.license\?\.valid===true&&canModule\('products'\)/);
  assert.match(sql,/app_availability_media_entitled/);
  assert.match(sql,/app_catalog_owner\(bid\) IS NOT TRUE/);
  assert.match(sql,/changes#>>'\{profile,salesMode\}' NOT IN \('browse','whatsapp'\)/);
@@ -228,3 +228,5 @@ test('independent catalog permission guards storefront without rewriting license
  assert.match(fn('app_catalog_profile_valid'),/\[0-9A-Fa-f\]\{6\}/);
  assert.match(fn('app_catalog_public_profile'),/\[0-9A-Fa-f\]\{6\}/);
 });
+
+test('license editor exposes a separate permission save without changing commercial terms',()=>{const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');assert.match(app,/id="editLicenseCatalogEnabled"/);assert.match(app,/id="saveCatalogPermission"/);assert.match(app,/JSON\.stringify\(\{businessId:business\.id,enabled\}\)/);});
