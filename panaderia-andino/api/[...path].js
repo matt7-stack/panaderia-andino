@@ -510,6 +510,17 @@ async function notifyPlatformAdmins(businessId,type,title,message,dedupeMinutes=
 }
 const validEmail = value => typeof value === 'string' && value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 const validPassword = value => typeof value === 'string' && value.length >= 12 && value.length <= 200;
+// Read only during login/session refresh; catalog mutations are independently guarded in SQL.
+async function attachCatalogPermission(user){
+  if(!user||user.is_platform_admin===true||!user.business_id)return;
+  user.catalog_enabled=false;
+  try{
+    const rows=await db()`SELECT public.app_catalog_permission_current(${user.business_id}::uuid) AS enabled`;
+    user.catalog_enabled=rows[0]?.enabled===true;
+  }catch(error){
+    if(error.code!=='42883')throw error; // Older schema: hide only the catalog.
+  }
+}
 const publicUser = u => ({
   id:u.id, name:u.name, email:u.email, role:u.role, active:u.active,
   businessId:u.business_id || null, businessName:u.business_name || null,
@@ -518,6 +529,7 @@ const publicUser = u => ({
   passwordSetupPending:u.password_setup_pending === true,
   accessLinkExpiresAt:u.access_link_expires_at || null,
   businessConfig:u.is_platform_admin === true || (!u.business_industry && !(u.license_is_valid === true && Array.isArray(u.license_modules))) ? null : {
+    catalogEnabled:u.catalog_enabled===true,
     industry:u.business_industry || 'general',
     mode:u.business_config_mode || 'legacy',
     configuredModules:Array.isArray(u.business_modules)?u.business_modules:[],
@@ -1310,6 +1322,23 @@ module.exports = async function handler(req, res) {
       await notifyAdminEmail('trial_started',result.license.id);
       return send(res,201,{license:result.license,trialStarted:true});
     }
+    if(path==='/api/admin/catalog-permission'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      if(!['GET','PATCH'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const input=requestMethod==='PATCH'?body(req):{};
+      const businessId=String(requestMethod==='GET'?req.query?.businessId||'':input.businessId||'').toLowerCase();
+      if(!catalogOrders.UUID.test(businessId)||(requestMethod==='PATCH'&&typeof input.enabled!=='boolean'))return send(res,400,{error:'Revisá el negocio y el permiso del catálogo.'});
+      let rows;
+      try{rows=await db()`SELECT public.app_catalog_permission_admin(${businessId}::uuid,${requestMethod==='PATCH'?input.enabled:null}::boolean) AS result`;}
+      catch(error){if(error.code==='42883')return send(res,503,{error:'La configuración independiente del catálogo requiere la migración 137.'});throw error;}
+      const result=rows[0]?.result;
+      if(!result||result.error)return send(res,result?.error==='forbidden'?403:404,{error:'No se pudo consultar o modificar el catálogo de este negocio.'});
+      if(requestMethod==='PATCH'){
+        try{await db()`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'catalog.permission_updated','business',${businessId},${JSON.stringify({enabled:result.enabled})}::jsonb)`;}
+        catch(error){console.warn('Catalog permission audit unavailable',String(error.code||'unknown'));}
+      }
+      return send(res,200,result);
+    }
     if(path==='/api/admin/business-license'){
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();
@@ -2012,6 +2041,7 @@ module.exports = async function handler(req, res) {
       if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
       const started=Date.now();
       await ensureSchema(); const user = await currentUser(req);
+      await attachCatalogPermission(user);
       const timing=require('../lib/health-telemetry').sessionTiming(started,Date.now());
       // Only coarse duration, never user identity, cookie, device or business details.
       if(timing.slow)console.warn('MATTSYSTEM auth/me server duration ms:',timing.duration);
@@ -2250,6 +2280,7 @@ module.exports = async function handler(req, res) {
       await sql`DELETE FROM app_login_attempts WHERE email=${email}`;
       if (ipHash) await sql`DELETE FROM app_login_ip_attempts WHERE ip_hash=${ipHash}`;
       try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(${u.business_id||null},${u.id},'auth.login_success','authentication',${u.id},${JSON.stringify({email:u.email})}::jsonb,${requestIp(req)})`; } catch (logError) { console.error('No se pudo registrar el acceso:',logError); }
+      await attachCatalogPermission(u);
       return send(res,200,{user:publicUser(u)},{'Set-Cookie':issuedDeviceToken ? [issuedCookie,deviceTokenCookieHeader(issuedDeviceToken)] : issuedCookie});
     }
     if (path === '/api/admin/database-info' && req.method === 'GET') {
