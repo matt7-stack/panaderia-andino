@@ -4920,7 +4920,7 @@ module.exports = async function handler(req, res) {
         if(input.id!=null&&!catalogOrders.UUID.test(String(input.id)))return send(res,400,{error:'Identificador inválido.'});
         pid=input.id||null;
         try{changes=require('../lib/catalog-promotions').normalizePromotion(input.definition);}catch(err){return send(res,400,{error:err.message,code:err.code});}
-        if(!['percent','fixed','price'].includes(changes.type))return send(res,400,{error:'Este tipo de promoción aún no está habilitado.'});
+        if(!['percent','fixed','price','2x1','3x2'].includes(changes.type))return send(res,400,{error:'Este tipo de promoción aún no está habilitado.'});
       }
       const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
       const rows=await db()`SELECT public.app_catalog_promotions_owner(${user.business_id}::uuid,${system},${pid}::uuid,${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;
