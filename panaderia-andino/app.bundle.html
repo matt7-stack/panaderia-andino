@@ -8089,7 +8089,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
               <div class="col-12 col-md-6"><label class="form-label" for="editLicenseBillingDay">Día de facturación (1–28)</label><input class="form-control" id="editLicenseBillingDay" type="number" min="1" max="28" step="1" required></div>
               <div class="col-12 col-md-6"><label class="form-label" for="editLicenseUsers">Límite de usuarios (vacío = sin límite)</label><input class="form-control" id="editLicenseUsers" type="number" min="1" max="500" step="1"></div>
               <div class="col-12 col-md-6"><label class="form-label" for="editLicenseDevices">Límite de dispositivos (vacío = sin límite)</label><input class="form-control" id="editLicenseDevices" type="number" min="1" max="100" step="1"></div>
-              <div class="col-12"><label class="form-label">Módulos habilitados</label><div id="editLicenseModules" class="row g-2 border rounded p-2 mx-0"></div><small class="text-muted">Podés agregar o quitar módulos. Solo se ofrecen módulos implementados.</small></div><div class="col-12"><div class="small text-muted">Código actual: <strong>${val(license.license_code)}</strong>. La fecha de creación se conserva.</div></div>
+              <div class="col-12"><div class="border rounded p-3"><h4 class="h6 mb-2">Catálogo online</h4><label class="form-check"><input type="checkbox" class="form-check-input" id="editLicenseCatalogEnabled" disabled><span class="form-check-label">Habilitar Mi catálogo online</span></label><p class="small text-muted mt-2 mb-2">Al desactivarlo, se oculta del menú y se bloquea la página pública. Se conservan sus datos y no cambia el precio de la licencia.</p><button type="button" class="btn btn-sm btn-outline-bakery" id="saveCatalogPermission" disabled>Guardar permiso del catálogo</button><p id="catalogPermissionStatus" class="small mt-2 mb-0" role="status">Consultando permiso…</p></div></div><div class="col-12"><label class="form-label">Módulos habilitados</label><div id="editLicenseModules" class="row g-2 border rounded p-2 mx-0"></div><small class="text-muted">Podés agregar o quitar módulos. Solo se ofrecen módulos implementados.</small></div><div class="col-12"><div class="small text-muted">Código actual: <strong>${val(license.license_code)}</strong>. La fecha de creación se conserva.</div></div>
             </div>
             <p id="businessLicenseEditError" class="text-danger small mt-3 mb-0" role="alert"></p>
             <div class="d-flex justify-content-end gap-2 mt-4"><button type="button" class="btn btn-outline-secondary" data-license-modal-close>Cancelar</button><button type="submit" class="btn btn-bakery" id="saveBusinessLicenseButton"><i class="bi bi-check2"></i> Guardar cambios</button></div>
@@ -8108,6 +8108,30 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         form.querySelector('#editLicenseBillingDay').value=license.billing_day||1;
         form.querySelector('#editLicenseUsers').value=license.user_limit??'';
         form.querySelector('#editLicenseDevices').value=license.device_limit??'';
+        const catalogToggle=form.querySelector('#editLicenseCatalogEnabled'),catalogSave=form.querySelector('#saveCatalogPermission'),catalogStatus=form.querySelector('#catalogPermissionStatus');
+        const catalogPath='/api/admin/catalog-permission';
+        let savedCatalog=null;
+        const syncCatalogControl=()=>{catalogSave.disabled=savedCatalog===null||catalogToggle.checked===savedCatalog;};
+        catalogToggle.addEventListener('change',syncCatalogControl);
+        catalogSave.addEventListener('click',async()=>{
+          if(savedCatalog===null||catalogSave.disabled)return;
+          const enabled=catalogToggle.checked;
+          if(!enabled&&!window.confirm('¿Deshabilitar el catálogo de este negocio? Sus datos se conservarán.'))return;
+          catalogSave.disabled=true;catalogToggle.disabled=true;
+          try{
+            const result=await window.PanaderiaAuth.api(catalogPath,{method:'PATCH',body:JSON.stringify({businessId:business.id,enabled})});
+            if(result.enabled!==enabled)throw new Error('El servidor no confirmó el permiso.');
+            savedCatalog=result.enabled;
+            catalogStatus.textContent=savedCatalog?'Catálogo habilitado.':'Catálogo deshabilitado. Configuración conservada.';
+          }catch(error){catalogStatus.textContent=error.message||'No se pudo guardar el permiso.';}
+          finally{catalogToggle.disabled=false;syncCatalogControl();}
+        });
+        window.PanaderiaAuth.api(catalogPath+'?businessId='+encodeURIComponent(business.id)).then(result=>{
+          if(typeof result.enabled!=='boolean')throw new Error('Permiso no disponible.');
+          savedCatalog=result.enabled;catalogToggle.checked=savedCatalog;catalogToggle.disabled=false;
+          catalogStatus.textContent=savedCatalog?'Catálogo habilitado.':'Catálogo deshabilitado.';
+          syncCatalogControl();
+        }).catch(error=>{catalogStatus.textContent=error.message||'No se pudo consultar el permiso.';});
         const moduleHost=form.querySelector('#editLicenseModules');
         const currentModules=Array.isArray(license.modules)?license.modules:[];
         moduleHost.innerHTML=(planCatalog.modules||[]).filter(item=>item.implemented===true).map(item=>'<div class="col-12 col-md-6"><label class="form-check d-flex align-items-center gap-2"><input class="form-check-input m-0" type="checkbox" data-edit-license-module="'+val(item.module_key)+'" '+(currentModules.includes(item.module_key)?'checked':'')+'><span class="small">'+val(item.title)+'</span></label></div>').join('')||'<p class="small text-muted mb-0">No hay módulos disponibles.</p>';
@@ -8116,6 +8140,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         form.addEventListener('submit',async event=>{
           event.preventDefault();
           const save=form.querySelector('#saveBusinessLicenseButton'),error=form.querySelector('#businessLicenseEditError');
+          if(savedCatalog!==null&&catalogToggle.checked!==savedCatalog){error.textContent='Guardá primero el permiso del catálogo con su botón independiente, o revertí la casilla.';return;}
           save.disabled=true;save.innerHTML='<span class="spinner-border spinner-border-sm me-1"></span> Guardando…';error.textContent='';
           const number=(id)=>Number(form.querySelector(id).value);
           const optionalNumber=(id)=>form.querySelector(id).value.trim()===''?null:number(id);
