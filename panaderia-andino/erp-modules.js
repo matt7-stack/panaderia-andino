@@ -401,7 +401,7 @@
     const editor=event.target.closest('[data-menu-product]'),panel=editor?.closest('[data-menu-draft]');
     if(panel&&menuDraftAccess()&&!editor.hidden){panel.dataset.dirty='true';$('[data-menu-status]',panel).textContent='Cambios sin guardar.';}
   }
-  function canConfigureCatalog(){return catalogOwner()&&user()?.license?.valid===true&&canModule('products')&&Array.isArray(user()?.license?.modules)&&user().license.modules.includes('products');}
+  function canConfigureCatalog(){return catalogOwner()&&user()?.businessConfig?.catalogEnabled===true&&user()?.license?.valid===true&&canModule('products')&&Array.isArray(user()?.license?.modules)&&user().license.modules.includes('products');}
   function catalogPageActive(){return $('#page-catalogo')?.classList.contains('active')===true;}
   function syncCatalogNavigation(){
     const permitted=canConfigureCatalog();
