@@ -1,4 +1,5 @@
 'use strict';
+const {normalizeSchedule}=require('./catalog-schedule');
 const COLORS=['','#176b65','#24496b','#633d83','#8b4726','#414b56','#18181b','#9d174d'];
 const PHONE=/^[1-9][0-9]{7,14}$/;
 const CATALOG_SECTIONS=['home','products','offers','about','hours','location','branches','contact','payment','delivery','social','faq'];
@@ -10,6 +11,7 @@ function normalizeProfile(input,primary){
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
  const limits={headline:100,description:400,hours:180,address:200,city:100,deliveryInfo:300,instagram:30,color:7};
  const out={};
+ if(Object.hasOwn(input,'schedule'))out.schedule=normalizeSchedule(input.schedule);
  for(const [key,max] of Object.entries(limits)){
   const v=input[key]??'';
   if(typeof v!=='string'||v.length>max||/[\u0000-\u001f\u007f-\u009f]/.test(v))invalid();
