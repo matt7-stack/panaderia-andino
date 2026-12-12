@@ -47,6 +47,7 @@ function load(options = {}) {
       if (text.includes('AS business_active')) result.business_active = options.businessActive !== false;
       return [result];
     }
+    if(text.includes('public.app_catalog_permission_current(')){assert.equal(query.values[0],BUSINESS_ID);return [{enabled:options.catalogEnabled!==false}];}
     if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('app_platform_maintenance')) return [{active:false}];
