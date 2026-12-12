@@ -24,6 +24,10 @@ function normalizeOrder(input){
  const normalized=items.map(item=>{
   if(!item||typeof item!=='object'||Array.isArray(item)||typeof item.productId!=='string'||!PRODUCT_ID.test(item.productId)||!Number.isSafeInteger(item.quantity)||item.quantity<1||item.quantity>99||!Number.isSafeInteger(item.expectedPrice)||item.expectedPrice<1||item.expectedPrice>1000000000)invalid();
   const line={productId:item.productId,quantity:item.quantity,expectedPrice:item.expectedPrice};
+  if(Object.hasOwn(item,'expectedLineTotal')){
+   if(!Number.isSafeInteger(item.expectedLineTotal)||item.expectedLineTotal<1||item.expectedLineTotal>1000000000||item.expectedLineTotal>item.quantity*item.expectedPrice)invalid();
+   line.expectedLineTotal=item.expectedLineTotal;
+  }
   if(Object.hasOwn(item,'selection')){
    try{line.selection=normalizeSelection(item.selection);}catch(_){invalid();}
   }
@@ -33,7 +37,7 @@ function normalizeOrder(input){
   if(quantity>99)invalid();quantities.set(item.productId,quantity);
   return line;
  }).sort((a,b)=>{const x=a.productId+'|'+(a.selection?JSON.stringify(a.selection):''),y=b.productId+'|'+(b.selection?JSON.stringify(b.selection):'');return x<y?-1:x>y?1:0;});
- if(normalized.reduce((sum,x)=>sum+x.quantity*x.expectedPrice,0)>1000000000)invalid();
+ if(normalized.reduce((sum,x)=>sum+(x.expectedLineTotal??x.quantity*x.expectedPrice),0)>1000000000)invalid();
  const phone=text(input.phone,30,6);
  if(!/^\+?[0-9 ()-]+$/.test(phone)||phone.replace(/\D/g,'').length<6||phone.replace(/\D/g,'').length>18)invalid();
  return {businessId:businessId.toLowerCase(),requestId:requestId.toLowerCase(),items:normalized,method,paymentPreference,expectedDeliveryFee,recipient:text(input.recipient,100,2),phone,address:method==='delivery'?text(input.address,200,3):'',date:validDate(input.date),notes:text(input.notes??'',300)};
