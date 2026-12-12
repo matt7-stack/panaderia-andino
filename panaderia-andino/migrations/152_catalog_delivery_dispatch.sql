@@ -145,3 +145,6 @@ $function$;
 INSERT INTO public.schema_migrations(version,applied_at)
 VALUES('152_catalog_delivery_dispatch',now())
 ON CONFLICT(version) DO NOTHING;
+
+REVOKE ALL ON FUNCTION public.app_catalog_delivery_board(uuid,text,uuid,text,uuid,text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.app_catalog_delivery_board(uuid,text,uuid,text,uuid,text) TO mattsystem_app, panaderia_owner;
