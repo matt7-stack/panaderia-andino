@@ -255,10 +255,29 @@ async function checkPrivateShell(browser){
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.body.dataset.catalogTemplate==='general'&&!document.querySelector('#refreshCatalog').disabled);
   console.log('PASS all 21 public catalog templates, 84 responsive viewport combinations and category navigation');
+  assert.equal(await page.locator('#cartShortcut').isVisible(),false,'Empty cart must not display a floating icon');
+  assert.equal(await page.locator('#whatsappShortcut').isVisible(),true,'Configured WhatsApp remains visible');
+  assert.equal(new URL(await page.locator('#whatsappShortcut').getAttribute('href')).pathname,'/595981123456');
   assert.equal(await page.getByRole('button',{name:'Agregar Producto agotado al carrito'}).count(),0);
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  assert.equal(await page.locator('#cartShortcut').isVisible(),true);
+  assert.equal(await page.locator('#cartShortcutCount').textContent(),'1');
+  for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:900});
+    const boxes=await page.evaluate(()=>[document.querySelector('#whatsappShortcut'),document.querySelector('#cartShortcut')].map(el=>{const r=el.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom,width:r.width,height:r.height};}));
+    assert(boxes[0].right<boxes[1].left,'Floating buttons must not overlap at '+width);
+    for(const box of boxes){assert(box.left>=0&&box.right<=width&&box.top>=0&&box.bottom<=900,'Shortcut outside viewport');assert(box.width>=44&&Math.abs(box.height-box.width)<1,'Shortcut must remain circular');}
+  }
+  await page.locator('#cartShortcut').click();
+  assert.equal(await page.locator('#cartHeading').evaluate(el=>el===document.activeElement),true);
   await page.getByRole('button',{name:'Agregar una unidad de Torta QA'}).click();
+  assert.equal(await page.locator('#cartShortcutCount').textContent(),'2');
+  await page.getByRole('button',{name:'Quitar una unidad de Torta QA'}).click();
+  assert.equal(await page.locator('#cartShortcutCount').textContent(),'1');
   await page.getByRole('button',{name:'Eliminar Torta QA del carrito'}).click();
+  assert.equal(await page.locator('#cartShortcut').isVisible(),false,'Removing last item hides the cart');
+  assert.equal(await page.locator('#whatsappShortcut').isVisible(),true);
+  console.log('PASS floating cart appears only with items; count, cart navigation and independent WhatsApp shortcut at four screen widths');
   assert.equal(await page.locator('.cart-line').count(),0);
   assert.match(await page.locator('#cartTotal').textContent(),/Gs\.\s*0/);
   assert.equal(await page.locator('#prepareOrder').isDisabled(),true);
@@ -290,7 +309,7 @@ async function checkPrivateShell(browser){
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#payment').options[1].disabled&&document.querySelector('#method').options[1].disabled);
   assert.equal(await page.locator('#payment').inputValue(),'cash');
-  assert.equal(await page.locator('#contactCard').isVisible(),false);assert.equal(await page.locator('#locationCard').isVisible(),false);assert.equal(await page.locator('#socialCard').isVisible(),false);
+  assert.equal(await page.locator('#contactCard').isVisible(),false);assert.equal(await page.locator('#locationCard').isVisible(),false);assert.equal(await page.locator('#socialCard').isVisible(),false);assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'No valid contact number means no shortcut');
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
   await page.locator('#recipient').fill('Retiro QA');await page.locator('#phone').fill('0981123456');
   await page.locator('#prepareOrder').click();
@@ -310,7 +329,9 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#contactCard').isVisible(),false);
   assert.equal(await page.locator('#faqCard').isVisible(),true);
   assert.equal(await page.locator('#aboutCard').isVisible(),true);
-  assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Productos','Ubicación','Preguntas frecuentes','Nosotros']);
+  assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Productos','Información']);
+  assert.deepEqual(await page.locator('#shopInfoNav a').allTextContents(),['Ubicación','Preguntas frecuentes','Nosotros']);
+  assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'A hidden contact section must not expose a floating contact link');
   assert.equal(await page.locator('#catalogGrid a.wa').count(),2);
   for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Custom storefront overflow '+width);}
   business={...business,mapUrl:'https://maps.app.goo.gl.evil.test/x'};
