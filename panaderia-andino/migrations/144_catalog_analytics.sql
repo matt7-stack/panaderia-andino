@@ -24,4 +24,29 @@ BEGIN
 END $f$;
 REVOKE ALL ON FUNCTION public.app_catalog_analytics_owner(uuid,text,date,date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.app_catalog_analytics_owner(uuid,text,date,date) TO mattsystem_app;
+-- Public ingestion requires signed catalog context; HTTP layer must rate-limit requests.
+CREATE OR REPLACE FUNCTION public.app_catalog_analytics_record(bid uuid,sys text,events jsonb)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public AS $f$
+DECLARE cfg public.app_business_config%ROWTYPE; e jsonb; k text; p text; d date:=(clock_timestamp() AT TIME ZONE 'America/Asuncion')::date;
+BEGIN
+ IF (public.app_context_is_valid() AND public.app_context_public_catalog_business_id()=bid AND public.app_context_user_id() IS NULL AND public.app_context_business_id() IS NULL AND NOT public.app_context_is_platform_admin()) IS NOT TRUE THEN RETURN jsonb_build_object('error','forbidden'); END IF;
+ SELECT * INTO cfg FROM public.app_business_config WHERE business_id=bid;
+ IF NOT FOUND OR public.app_catalog_display_published(cfg,sys) IS NOT TRUE THEN RETURN jsonb_build_object('error','unavailable'); END IF;
+ IF jsonb_typeof(events) IS DISTINCT FROM 'array' OR octet_length(events::text)>4096 THEN RETURN jsonb_build_object('error','invalid'); END IF;
+ IF jsonb_array_length(events) NOT BETWEEN 1 AND 20 THEN RETURN jsonb_build_object('error','invalid'); END IF;
+ FOR e IN SELECT value FROM jsonb_array_elements(events) LOOP
+  k:=e->>'type';p:=coalesce(e->>'productId','');
+  IF jsonb_typeof(e) IS DISTINCT FROM 'object' OR k IS NULL OR k NOT IN ('visit','product_view','cart_add','whatsapp_click') THEN RETURN jsonb_build_object('error','invalid'); END IF;
+  IF k IN ('product_view','cart_add') THEN
+   IF NOT EXISTS(SELECT 1 FROM public.app_products a WHERE a.business_id=bid AND a.active AND a.id::text=p AND cfg.catalog_product_ids ? p) THEN RETURN jsonb_build_object('error','invalid'); END IF;
+  ELSIF p<>'' THEN RETURN jsonb_build_object('error','invalid');
+  END IF;
+ END LOOP;
+ INSERT INTO public.app_catalog_analytics_daily(business_id,day,event_type,product_key,total)
+ SELECT bid,d,value->>'type',coalesce(value->>'productId',''),count(*) FROM jsonb_array_elements(events) GROUP BY 3,4 ORDER BY 3,4
+ ON CONFLICT(business_id,day,event_type,product_key) DO UPDATE SET total=app_catalog_analytics_daily.total+EXCLUDED.total;
+ RETURN jsonb_build_object('accepted',true);
+END $f$;
+REVOKE ALL ON FUNCTION public.app_catalog_analytics_record(uuid,text,jsonb) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.app_catalog_analytics_record(uuid,text,jsonb) TO mattsystem_app;
 INSERT INTO public.schema_migrations(version) VALUES('144_catalog_analytics') ON CONFLICT DO NOTHING;
