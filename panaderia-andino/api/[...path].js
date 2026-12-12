@@ -3570,7 +3570,7 @@ module.exports = async function handler(req, res) {
       const configured=moduleRows[0]?.configured_modules,licensed=moduleRows[0]?.licensed_modules;
       const enabledModules=Array.isArray(configured)?(Array.isArray(licensed)?configured.filter(key=>licensed.includes(key)):configured):null;
       if(Array.isArray(enabledModules)&&(!enabledModules.includes('users')||!enabledModules.includes('employees')))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'La gestión de usuarios y empleados no está incluida en la configuración contratada.'});
-      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen'];
+      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen','delivery.dispatch'];
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
         const rows=await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending FROM app_users
@@ -3995,12 +3995,12 @@ module.exports = async function handler(req, res) {
         customers:['customers.view','customers.manage'], suppliers:['suppliers.view','suppliers.manage'],
         purchases:['purchases.view','purchases.create'], recipes:['recipes.view','recipes.manage'],
         production:['production.view','production.manage'], cash:['cash.view','cash.manage','cash.open','cash.close'],
-        reports:['reports.view','reports.export'], branches:['branches.view','branches.manage'], delivery:['delivery.view','delivery.manage']
+        reports:['reports.view','reports.export'], branches:['branches.view','branches.manage'], delivery:['delivery.view','delivery.manage','delivery.dispatch']
       };
       const writePermissions = {
         products:['products.manage'], sales:['sales.create'], inventory:['inventory.manage'],
         customers:['customers.manage'], suppliers:['suppliers.manage'], purchases:['purchases.create'],
-        recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage']
+        recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage','delivery.dispatch']
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
       const kitchenResult=async(op,id=null,status=null)=>{
