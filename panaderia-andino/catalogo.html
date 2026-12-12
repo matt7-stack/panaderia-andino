@@ -56,6 +56,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
 <body>
 <header class="top" id="inicio"><div class="shop-header"><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" hidden><img id="shopCover" alt="" width="640" height="360"><figcaption id="shopCoverCaption"></figcaption></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div></div></div></header>
 <main>
+<section id="closedNotice" class="message" role="status" hidden style="padding:32px 16px;text-align:center"><h2>Estamos cerrados</h2><p id="closedNext">Volvé durante nuestro horario de atención.</p></section>
 <div id="shopPromotion" class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
 <div class="toolbar"><span id="catalogStatus" role="status">Consultando disponibilidad…</span><button type="button" id="refreshCatalog">Actualizar</button><button class="cart-shortcut" id="cartShortcut" type="button" hidden>Ver carrito (0)</button></div>
 <div class="filters"><input id="search" type="search" placeholder="Buscar productos" aria-label="Buscar productos" maxlength="100"><select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select><select id="availability" aria-label="Filtrar por disponibilidad"><option value="">Todos los productos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
@@ -90,7 +91,19 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
  const safeMap=v=>typeof v==='string'&&v.length<=1500&&/^https:\/\/(?:(?:www\.)?google\.com(?:\.py)?\/maps(?:[\/?#]|$)|maps\.google\.com(?:\.py)?(?:\/maps(?:[\/?#]|$)|\/?[?#]|\/?$)|maps\.app\.goo\.gl\/[A-Za-z0-9_-]+(?:[?#]|$)|goo\.gl\/maps\/[A-Za-z0-9_-]+(?:[?#]|$))/i.test(v)&&!/[\s\\\u0000-\u001f\u007f-\u009f]/.test(v)?v:'';
  const storefrontTemplates=["general","restaurant","bakery","fashion","market","distribution","services"];
  const cart=new Map();
- let products=[],business=null,loading=false,loaded=false,fresh=false,lastRead=0,prepared='';
+ let products=[],business=null,loading=false,loaded=false,fresh=false,lastRead=0,prepared='',scheduleTimer=null,scheduleClosed=false;
+ function applySchedule(status){
+   clearTimeout(scheduleTimer);scheduleClosed=status?.enabled===true&&status.open!==true;
+   $('closedNotice').hidden=!scheduleClosed;
+   const next=Date.parse(status?.nextOpenAt||'');$('closedNext').textContent=Number.isFinite(next)?'Próxima apertura: '+new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',weekday:'long',hour:'2-digit',minute:'2-digit'}).format(new Date(next)):'Volvé durante nuestro horario de atención.';
+   for(const el of document.querySelectorAll('.shop-hero,#shopNav,#shopPromotion,#productos,.filters,#layout,#comercio'))el.style.display=scheduleClosed?'none':'';
+   if(scheduleClosed&&pendingSubmission)$('layout').style.display='';
+   const boundary=Date.parse(status?.nextChangeAt||''),server=Date.parse(status?.serverTime||'');
+   if(status?.enabled===true&&Number.isFinite(boundary)&&Number.isFinite(server))scheduleTimer=setTimeout(()=>{
+     if(status.open===true){orderMode=false;fresh=false;applySchedule({...status,open:false,nextChangeAt:null});renderCart();renderProducts();}
+     if(document.visibilityState==='visible'&&!submitting)loadCatalog();
+   },Math.max(100,Math.min(2147483000,boundary-server)));
+ }
  const money=value=>'Gs. '+new Intl.NumberFormat('es-PY',{maximumFractionDigits:0}).format(value);
  const clean=(v,n)=>typeof v==='string'?v.trim().slice(0,n):'';
  const fold=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es');
@@ -361,7 +374,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
      if(before!==JSON.stringify(products))invalidate();
      $('businessName').textContent=clean(business.name,140)||'Catálogo';document.title=$('businessName').textContent+' | Catálogo';
      renderShopProfile(business);
-     renderCategories();renderProducts();$('catalogStatus').textContent='Actualizado: '+new Intl.DateTimeFormat('es-PY',{hour:'2-digit',minute:'2-digit'}).format(new Date());
+     renderCategories();renderProducts();applySchedule(result.schedule);$('catalogStatus').textContent=scheduleClosed?'Cerrado por horario':'Actualizado: '+new Intl.DateTimeFormat('es-PY',{hour:'2-digit',minute:'2-digit'}).format(new Date());
      return true;
    }catch(_){
      fresh=false;invalidate();$('catalogStatus').textContent='No se pudo actualizar. Intentá de nuevo.';
@@ -412,7 +425,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
      const response=await fetch('/api/catalog/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(pendingSubmission),credentials:'omit',cache:'no-store',referrerPolicy:'no-referrer'});
      const result=await response.json();
      if(!response.ok){
-       if(response.status>=400&&response.status<500&&['CATALOG_INVALID','CATALOG_INVALID_REQUEST','CATALOG_UNAVAILABLE','CATALOG_CAPACITY','CATALOG_CHANGED','CATALOG_FORBIDDEN'].includes(result.code)){
+       if(response.status>=400&&response.status<500&&['CATALOG_INVALID','CATALOG_INVALID_REQUEST','CATALOG_UNAVAILABLE','CATALOG_CLOSED','CATALOG_CAPACITY','CATALOG_CHANGED','CATALOG_FORBIDDEN'].includes(result.code)){
          pendingSubmission=null;$('cartNotice').textContent=clean(result.error,200)||'Revisá el pedido.';return;
        }
        throw new Error('uncertain');
@@ -434,7 +447,7 @@ body[data-catalog-template="services"] .item{border-left:3px solid var(--accent)
  });
  loadCatalog();
  // Avoid idle polling. Refresh when returning to the tab or before submission.
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false&&!pendingSubmission&&!submitting&&Date.now()-lastRead>=90000)loadCatalog();});
+ document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false&&!submitting&&(scheduleClosed||Date.now()-lastRead>=90000))loadCatalog();});
  window.addEventListener('offline',()=>{fresh=false;invalidate();if(loaded)renderProducts();renderCart();if(menuProduct)updateMenuPrice();});
 })();
 </script>
