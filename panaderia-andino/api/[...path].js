@@ -4009,6 +4009,24 @@ module.exports = async function handler(req, res) {
           return rows[0]?.result||{error:'unavailable'};
         }catch(error){if(error.code==='42883')return op==='info'?{enabled:false,canView:false,canOperate:false}:{error:'unavailable'};throw error;}
       };
+      if(module==='delivery'&&url.searchParams.get('dispatch')==='1'){
+        if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar los repartos.'});
+        if(!['GET','PATCH'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+        const id=requestMethod==='PATCH'?String(input.id||''):null;
+        const status=requestMethod==='PATCH'?String(input.status||''):'';
+        if(requestMethod==='PATCH'&&(input.action!=='dispatch_status'||!catalogOrders.UUID.test(id)||!['out_for_delivery','delivered'].includes(status)))return send(res,400,{error:'Acción de reparto inválida.'});
+        let result;
+        try{
+          const rows=await sql`SELECT public.app_catalog_delivery_board(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,${requestMethod==='GET'?'queue':'status'},${id}::uuid,${status||null}) AS result`;
+          result=rows[0]?.result||{error:'unavailable'};
+        }catch(error){
+          if(error.code==='42883')return send(res,503,{error:'El tablero de repartos requiere la migración 152.',code:'DELIVERY_DISPATCH_MIGRATION'});
+          throw error;
+        }
+        const errors={forbidden:[403,'No tenés acceso a los repartos de esta sucursal.'],unavailable:[409,'El catálogo gastronómico no está habilitado.'],not_found:[404,'No se encontró el pedido de delivery.'],invalid:[400,'Acción de reparto inválida.'],conflict:[409,'El pedido cambió de estado. Actualizá la lista.']};
+        if(result.error){const [http,error]=errors[result.error]||[503,'No se pudo consultar el tablero de repartos.'];return send(res,http,{error,code:'DELIVERY_DISPATCH_'+String(result.error).toUpperCase()});}
+        return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+      }
       if(module==='delivery'&&url.searchParams.get('kitchen')==='1'){
         // Never call the general delivery loader for a kitchen-only account.
         if(user.is_platform_admin===true||!can('delivery.kitchen'))return send(res,403,{error:'No tenés permiso de cocina.'});
