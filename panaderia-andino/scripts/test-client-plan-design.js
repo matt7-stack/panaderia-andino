@@ -55,3 +55,47 @@ test('trial only exposes actual license modules, not templates or unrelated addo
  assert.match(erp,/Pérdida de inventario/);assert.doesNotMatch(erp,/>Merma<|Cantidad de merma/);
  assert.match(html,/ms-client-visual-refresh-20261211/);
 });
+
+test('industry names are consistent across 21 profiles and never mutate license data',()=>{
+ const code=html.match(/<script id="ms-industry-profiles">([\s\S]*?)<\/script>/)[1];
+ const window={};vm.runInNewContext(code,{window});
+ const profile=window.MattsystemIndustryProfiles;
+ const expected=[
+ ['restaurantes','Inventario de cocina','Pedidos y cocina','Mi menú online'],
+ ['cafeterias_bares','Stock de alimentos y bebidas','Pedidos y cocina','Mi carta online'],
+ ['panaderias','Stock de ingredientes y productos','Pedidos y entregas','Mi catálogo online'],
+ ['despensas_minimercados','Stock y reposición','Pedidos y entregas','Mi tienda online'],
+ ['ferreterias','Stock de materiales','Pedidos y despacho','Mi catálogo online'],
+ ['distribuidoras','Stock de mercadería','Pedidos y distribución','Mi catálogo mayorista'],
+ ['barberias_peluquerias','Stock de productos e insumos','Pedidos de servicios','Mis servicios online']
+ ];
+ const user=industry=>({role:'admin',license:{valid:true,plan:'basic',modules:['cash','inventory','products','delivery']},businessConfig:{industry,modules:['cash','inventory','products','delivery']}});
+ assert.equal(profile.keys().length,21);
+ for(const id of profile.keys()){
+   const u=user(id),before=JSON.stringify(u),keys=u.license.modules.slice();
+   for(const key of keys)assert.equal(typeof profile.title(u,key,key),'string');
+   assert.equal(profile.pageTitle(u,'pedidos','Pedidos'),profile.title(u,'delivery','Pedidos'));
+   assert.equal(profile.pageTitle(u,'productos','Disponibilidad'),profile.title(u,'products','Disponibilidad'));
+   assert.equal(JSON.stringify(u),before);
+   assert.deepEqual(u.license.modules,keys);
+ }
+ for(const [id,inventory,delivery,catalog] of expected){
+   const u=user(id);
+   assert.equal(profile.title(u,'inventory','Inventario'),inventory);
+   assert.equal(profile.pageTitle(u,'pedidos','Pedidos'),delivery);
+   assert.equal(profile.pageTitle(u,'catalogo','Mi catálogo online'),catalog);
+ }
+ const restaurant=user('restaurantes');
+ assert.equal(profile.title({...restaurant,role:'employee',permissions:{'delivery.kitchen':true}},'delivery','Pedidos'),'Cocina');
+ assert.equal(profile.title({...restaurant,role:'employee',permissions:{'delivery.dispatch':true}},'delivery','Pedidos'),'Repartos');
+ assert.equal(profile.title({...restaurant,role:'employee',permissions:{'delivery.manage':true}},'delivery','Pedidos'),'Pedidos y cocina');
+ assert.equal(profile.title({...restaurant,isPlatformAdmin:true},'inventory','Inventario'),'Inventario');
+ assert.equal(profile.title({...restaurant,is_platform_admin:true},'inventory','Inventario'),'Inventario');
+ assert.equal(profile.title(user('unknown'),'inventory','Inventario'),'Inventario');
+ const erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ const staff=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
+ assert.match(erp,/esc\(moduleTitle\(key\)\)/);
+ assert.match(erp,/data-erp-tab="\'\+key/);
+ assert.match(staff,/MattsystemIndustryProfiles\?\.title\(authUser\(\),group\.module/);
+ assert.match(staff,/data-permission="\'\s*\+\s*escapeHtml\(key\)/);
+});

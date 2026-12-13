@@ -6,18 +6,18 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[char]));
   const groups = [
-    { title: 'Ventas y notas', items: [['sales.view', 'Ver ventas y notas'], ['sales.create', 'Registrar ventas y notas'], ['sales.cancel', 'Anular ventas']] },
+    { title: 'Ventas y notas', module: 'sales', items: [['sales.view', 'Ver ventas y notas'], ['sales.create', 'Registrar ventas y notas'], ['sales.cancel', 'Anular ventas']] },
     { title: 'Autorizaciones comerciales', items: [['sales.price_override', 'Modificar precios de venta'], ['sales.discount', 'Aplicar descuentos en ventas'], ['delivery.price_override', 'Modificar precios y envío de pedidos'], ['delivery.discount', 'Aplicar descuentos en pedidos']] },
-    { title: 'Productos', items: [['products.view', 'Ver productos'], ['products.manage', 'Administrar productos']] },
-    { title: 'Inventario', items: [['inventory.view', 'Consultar existencias'], ['inventory.manage', 'Registrar movimientos de stock']] },
+    { title: 'Productos', module: 'products', items: [['products.view', 'Ver productos'], ['products.manage', 'Administrar productos']] },
+    { title: 'Inventario', module: 'inventory', items: [['inventory.view', 'Consultar existencias'], ['inventory.manage', 'Registrar movimientos de stock']] },
     { title: 'Clientes y proveedores', items: [['customers.view', 'Ver clientes'], ['customers.manage', 'Administrar clientes'], ['suppliers.view', 'Ver proveedores'], ['suppliers.manage', 'Administrar proveedores']] },
-    { title: 'Compras', items: [['purchases.view', 'Ver compras'], ['purchases.create', 'Registrar compras']] },
-    { title: 'Caja y finanzas', items: [['cash.view', 'Ver movimientos de caja'], ['cash.manage', 'Registrar movimientos de caja'], ['cash.open', 'Abrir caja'], ['cash.close', 'Cerrar caja']] },
+    { title: 'Compras', module: 'purchases', items: [['purchases.view', 'Ver compras'], ['purchases.create', 'Registrar compras']] },
+    { title: 'Caja y finanzas', module: 'cash', items: [['cash.view', 'Ver movimientos de caja'], ['cash.manage', 'Registrar movimientos de caja'], ['cash.open', 'Abrir caja'], ['cash.close', 'Cerrar caja']] },
     { title: 'Producción', items: [['recipes.view', 'Ver recetas'], ['recipes.manage', 'Administrar recetas'], ['production.view', 'Ver producción'], ['production.manage', 'Registrar producción']] },
     { title: 'Informes', items: [['reports.view', 'Consultar informes'], ['reports.export', 'Exportar informes']] },
     { title: 'Cuentas por cobrar', items: [['receivables.view', 'Consultar cuentas por cobrar'], ['receivables.manage', 'Registrar deudas y pagos']] },
     { title: 'Sucursales', items: [['branches.view', 'Consultar sucursales'], ['branches.manage', 'Administrar sucursales']] },
-    { title: 'Pedidos y entregas', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] },
+    { title: 'Pedidos y entregas', module: 'delivery', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] },
     { title: 'Cocina (menú gastronómico)', items: [['delivery.kitchen', 'Consultar órdenes, iniciar preparación y marcar como listo (sin importes ni datos de contacto)']] },
     { title: 'Repartidor (menú gastronómico)', gastronomic: true, items: [['delivery.dispatch', 'Consultar únicamente repartos, abrir ubicación GPS y marcar en camino o entregado']] }
   ];
@@ -86,7 +86,7 @@
           '><span class="form-check-label">' + escapeHtml(label) + '</span></label>';
       }).join('');
       return '<div class="col-12 col-lg-6"><div class="border rounded-3 p-2 h-100"><strong class="d-block mb-2">' +
-        escapeHtml(group.title) + '</strong><div class="d-grid gap-2">' + items + '</div></div></div>';
+        escapeHtml(group.module ? (window.MattsystemIndustryProfiles?.title(authUser(),group.module,group.title)||group.title) : group.title) + '</strong><div class="d-grid gap-2">' + items + '</div></div></div>';
     }).join('');
   }
   function readPermissions(container) {

@@ -69,6 +69,7 @@ function load(options = {}) {
       const modules=options.modules||['dashboard','products'];
       return [{configured_modules:modules,licensed_modules:modules}];
     }
+    if (text.includes("SELECT commercial_mode FROM app_module_catalog WHERE module_key='delivery'")) return options.deliveryMode==='inactive'?[]:[{commercial_mode:options.deliveryMode||'addon'}];
     if (text.includes('SELECT 1 FROM app_business_addons')) return options.addonActive === false ? [] : [{enabled:1}];
     if (text.includes('FROM app_branches')) return [{id:'00000000-0000-4000-8000-000000000104',code:'MAIN',name:'Synthetic main',is_main:true,active:true,can_operate:true}];
     if (/FROM app_delivery_orders|FROM app_delivery_events|FROM app_customers|FROM app_products/.test(text)) return [];
@@ -287,6 +288,22 @@ test('suspended branch and delivery addons deny ERP even while their modules rem
     assert.equal(response.body.code,'ADDON_INACTIVE');
     assert.equal(app.queries.some(query=>query.text.includes('FROM app_branches')),false);
   }
+});
+
+test('included order operations use the actual license, not a legacy addon record', async () => {
+  const allowed=load({platformAdmin:false,modules:['products','sales','inventory','cash','delivery'],deliveryMode:'core',addonActive:false});
+  const ok=await allowed.request('/api/business/erp?module=delivery&branchContext=1','GET',{});
+  assert.equal(ok.statusCode,200);
+  assert.equal(ok.body.branches.length,1);
+  assert.equal(allowed.queries.some(q=>q.text.includes('SELECT 1 FROM app_business_addons')),false);
+  const unlicensed=load({platformAdmin:false,modules:['cash','products','sales','inventory'],deliveryMode:'core',addonActive:true});
+  const denied=await unlicensed.request('/api/business/erp?module=delivery&branchContext=1','GET',{});
+  assert.equal(denied.statusCode,403);
+  assert.equal(denied.body.code,'MODULE_NOT_INCLUDED');
+  const inactive=load({platformAdmin:false,modules:['delivery'],deliveryMode:'inactive',addonActive:true});
+  const unavailable=await inactive.request('/api/business/erp?module=delivery&branchContext=1','GET',{});
+  assert.equal(unavailable.statusCode,403);
+  assert.equal(unavailable.body.code,'MODULE_NOT_INCLUDED');
 });
 
 test('an active branches addon still permits the owner to read the branch selector', async () => {

@@ -30,6 +30,9 @@
   let erpLoadRevision=0,erpActivationRevision=0,erpSessionScope=null;
   function erpScope(){const u=user();return u?JSON.stringify([String(u.id||''),String(u.businessId||u.business_id||''),String(window.PanaderiaAuth?.selectedBusinessId||''),u.role||'',u.license?.code||'',u.license?.valid===true,u.license?.isTrial===true,u.license?.modules||[]]):null;}
   function user(){return window.PanaderiaAuth?.user||null;}
+  // Display names come from the current tenant profile; requests still use stable keys.
+  function moduleTitle(key,fallback=labels[key]?.title||'Gestión operativa'){return window.MattsystemIndustryProfiles?.title(user(),key,fallback)||fallback;}
+  function catalogPageTitle(){return window.MattsystemIndustryProfiles?.pageTitle(user(),'catalogo','Mi catálogo online')||'Mi catálogo online';}
   function manager(){const u=user();return !!u&&(u.isPlatformAdmin===true||u.role==='admin');}
   function catalogOwner(){const u=user();return !!u&&u.role==='admin'&&u.isPlatformAdmin!==true&&u.is_platform_admin!==true;}
   function catalogWhatsapp(value){const n=String(value||'').trim();if(!n)return '';if(!/^\+?[0-9 ()-]+$/.test(n))return null;let digits=n.replace(/\D/g,'');if(/^09[0-9]{8}$/.test(digits))digits='595'+digits.slice(1);return /^[1-9][0-9]{7,14}$/.test(digits)?digits:null;}
@@ -109,7 +112,7 @@
         const money=value=>'Gs. '+Number(value||0).toLocaleString('es-PY',{maximumFractionDigits:0});
         const quote=['sent','accepted'].includes(r.quotation_status)?'<div class="small mt-1">Alta: '+money(r.quotation_setup_amount)+' · Mensual: '+money(r.quotation_monthly_amount)+' · Anual: '+money(r.quotation_annual_amount)+'</div>':'';
         const actions=r.status==='quoted'&&r.quotation_status==='sent'&&['admin','supervisor'].includes(user()?.role)?'<div class="d-flex gap-2 mt-2"><button type="button" class="btn btn-sm btn-success" data-module-quote-response="accept" data-id="'+esc(r.id)+'">Aceptar cotización</button><button type="button" class="btn btn-sm btn-outline-secondary" data-module-quote-response="reject" data-id="'+esc(r.id)+'">Rechazar</button></div>':'';
-        return '<div class="py-2 border-bottom"><div class="d-flex justify-content-between gap-2"><span>'+esc(r.module_title||r.module_key)+'</span><small class="text-muted">'+esc(status)+'</small></div>'+quote+actions+'</div>';
+        return '<div class="py-2 border-bottom"><div class="d-flex justify-content-between gap-2"><span>'+esc(moduleTitle(r.module_key,r.module_title||r.module_key))+'</span><small class="text-muted">'+esc(status)+'</small></div>'+quote+actions+'</div>';
       }).join('')+'</div>':'<small class="text-muted d-block mt-3">Todavía no tenés solicitudes de módulos.</small>';
     }catch(error){target.innerHTML='<small class="text-danger">'+esc(error.message||'No se pudieron cargar las solicitudes.')+'</small>';}
   }
@@ -122,7 +125,7 @@
       const pending=new Set((history.requests||[]).filter(r=>['requested','quoted'].includes(r.status)).map(r=>r.module_key));
       const dependentOnProducts=['sales','inventory','purchases','recipes','production'];
       const available=(catalog.modules||[]).filter(m=>!enabled.includes(m.module_key)&&!pending.has(m.module_key)&&(!dependentOnProducts.includes(m.module_key)||enabled.includes('products'))&&(m.module_key!=='users'||enabled.includes('employees')));
-      select.innerHTML=available.map(m=>'<option value="'+esc(m.module_key)+'">'+esc(m.title)+'</option>').join('');
+      select.innerHTML=available.map(m=>'<option value="'+esc(m.module_key)+'">'+esc(moduleTitle(m.module_key,m.title))+'</option>').join('');
       select.disabled=!available.length;if(button)button.disabled=!available.length;
       if(!available.length)select.innerHTML='<option value="">No hay módulos adicionales disponibles para solicitar</option>';
     }catch(error){
@@ -147,11 +150,11 @@
     markActiveModule(currentModule);
     const heading=tabs.parentElement?.querySelector('.page-heading');
     const title=heading?.querySelector('h1'),subtitle=heading?.querySelector('.page-subtitle'),eyebrow=heading?.querySelector('.eyebrow');
-    if(title)title.textContent=directOrdersPage?'Pedidos':labels[currentModule]?.title||'Gestión operativa';
+    if(title)title.textContent=directOrdersPage?moduleTitle('delivery','Pedidos'):moduleTitle(currentModule);
     if(eyebrow)eyebrow.textContent='HERRAMIENTAS DE TU NEGOCIO';
     if(subtitle)subtitle.textContent='Consultá y registrá las operaciones autorizadas de este módulo.';
     const branchBar=$('#erpBranchBar');if(branchBar)branchBar.hidden=!canModule('branches')&&branchChoices.length<2;
-    tabs.innerHTML=available.map(key=>'<button type="button" class="btn btn-sm '+(key===currentModule?'btn-bakery':'btn-outline-bakery')+'" data-erp-tab="'+key+'">'+esc(labels[key].title)+'</button>').join('');
+    tabs.innerHTML=available.map(key=>'<button type="button" class="btn btn-sm '+(key===currentModule?'btn-bakery':'btn-outline-bakery')+'" data-erp-tab="'+key+'">'+esc(moduleTitle(key))+'</button>').join('');
     if(!available.length){
       const content=$('#erpContent');
       if(content)content.innerHTML='<div class="alert alert-info">Tu negocio todavía no tiene módulos operativos habilitados para esta cuenta. Si necesitás ampliar el servicio, solicitá los módulos al administrador.</div>';
@@ -857,7 +860,7 @@
     for(const pane of workspace.querySelectorAll('[data-catalog-pane]'))pane.dataset.catalogAllowed=String(!pane.hidden);
     const header=card.firstElementChild;header.classList.add('ms-catalog-head');
     const label=document.createElement('p');label.className='ms-catalog-industry';label.textContent=guide[0]+' · '+guide[2];header.firstElementChild.appendChild(label);
-    const nav=document.createElement('nav');nav.className='ms-catalog-nav';nav.setAttribute('aria-label','Secciones de Mi catálogo online');
+    const nav=document.createElement('nav');nav.className='ms-catalog-nav';nav.setAttribute('aria-label','Secciones de '+catalogPageTitle());
     for(const [key,icon,title,description] of sections){
       if(!workspace.querySelector('[data-catalog-pane="'+key+'"][data-catalog-allowed="true"]'))continue;
       const button=document.createElement('button');button.type='button';button.className='ms-catalog-tab';button.dataset.catalogStep=key;button.dataset.description=description;button.setAttribute('aria-pressed','false');
@@ -1094,7 +1097,7 @@
     const scope=erpScope(),branch=activeBranchId,revision=++erpLoadRevision;
     const fresh=()=>revision===erpLoadRevision&&scope===erpScope()&&branch===activeBranchId;
     const next={...cache},jobs=[];
-    content.innerHTML='<p class="text-muted">Cargando '+esc(labels[module].title.toLowerCase())+'…</p>';
+    content.innerHTML='<p class="text-muted">Cargando '+esc(moduleTitle(module).toLowerCase())+'…</p>';
     try{
       if(module==='delivery'&&dispatchOnly()&&!deliveryKitchenView){
         const board=await api('delivery','GET',undefined,'dispatch=1');if(!fresh()||!canModule('delivery'))return;
