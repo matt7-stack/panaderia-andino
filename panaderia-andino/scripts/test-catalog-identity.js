@@ -277,7 +277,7 @@ test('quick pizza form builds valid four sizes, bounded flavors and free border'
  assert.ok(start>=0&&end>start);
  let n=0;const make=vm.runInNewContext(source.slice(start,end)+'\nbuildQuickPizzaSpec',{menuNewId:()=>('quick'+(++n)),pizzaBorderGroupId:'ms-pizza-border-free-v1'});
  const {normalizeSpec,quoteMenuSelection}=require('../lib/catalog-menu');
- const spec=normalizeSpec(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni'));
+ const spec=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni'))));
  assert.deepEqual(spec.sizes.map(s=>s.price),[25000,40000,55000,80000]);
  assert.deepEqual(spec.sizes.map(s=>s.maxFlavors),[1,2,2,2]);
  assert.ok(spec.groups[0].options.every(o=>o.extra===0));
