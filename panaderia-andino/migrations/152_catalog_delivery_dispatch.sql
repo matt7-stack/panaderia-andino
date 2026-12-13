@@ -36,9 +36,11 @@ BEGIN
 
  can_view := actor.role='admin'
   OR coalesce(actor.permissions @> '{"delivery.view":true}'::jsonb,false)
-  OR coalesce(actor.permissions @> '{"delivery.manage":true}'::jsonb,false);
+  OR coalesce(actor.permissions @> '{"delivery.manage":true}'::jsonb,false)
+  OR coalesce(actor.permissions @> '{"delivery.dispatch":true}'::jsonb,false);
  can_manage := actor.role='admin'
-  OR coalesce(actor.permissions @> '{"delivery.manage":true}'::jsonb,false);
+  OR coalesce(actor.permissions @> '{"delivery.manage":true}'::jsonb,false)
+  OR coalesce(actor.permissions @> '{"delivery.dispatch":true}'::jsonb,false);
 
  IF NOT can_view
     OR NOT EXISTS(SELECT 1 FROM public.app_branches b WHERE b.business_id=bid AND b.id=branch AND b.active)
