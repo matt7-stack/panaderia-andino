@@ -969,3 +969,31 @@ test('inventory renders the authorized branch product list without borrowing pro
  assert.match(context.render({products:[],movements:[]}),/type="submit" disabled/);
  context.allowed=()=>false;assert.doesNotMatch(context.render(data),/data-erp-form="inventory"|data-erp-open-availability/);
 });
+
+test('startup authentication independently recovers transient session and status failures',async()=>{
+ const code=sourceBetween(html,'  // AUTH_STARTUP_RESILIENCE_BEGIN','  // AUTH_STARTUP_RESILIENCE_END');
+ const context=vm.createContext({});
+ vm.runInContext(code+'\nthis.read=readInitialAuth;',context);
+ const run=async sequence=>{
+  const calls=[];
+  const result=await context.read(async endpoint=>{
+   calls.push(endpoint);
+   const value=sequence.shift();
+   if(value instanceof Error)throw value;
+   return value;
+  },()=>true);
+  return {result:JSON.parse(JSON.stringify(result)),calls};
+ };
+ const missing={authenticated:false},exists={adminExists:true},user={id:'verified-user'};
+ assert.deepEqual(await run([missing,new Error('status timeout')]),{result:{kind:'login'},calls:['/api/auth/me','/api/auth/status']});
+ assert.deepEqual(await run([new Error('session timeout'),exists,missing]),{result:{kind:'login'},calls:['/api/auth/me','/api/auth/status','/api/auth/me']});
+ assert.deepEqual((await run([new Error('session timeout'),exists,{authenticated:true,user}])).result,{kind:'session',user});
+ assert.deepEqual((await run([missing,{adminExists:false}])).result,{kind:'setup'});
+ assert.deepEqual((await run([new Error('offline'),new Error('offline')])).result,{kind:'unverified'});
+ assert.deepEqual((await run([{authenticated:true,user}])).calls,['/api/auth/me']);
+ let active=true,calls=0;
+ const replaced=await context.read(async()=>{calls++;active=false;return missing;},()=>active);
+ assert.equal(replaced.kind,'superseded');assert.equal(calls,1);
+ assert.match(html,/const maxNetworkAttempts=requestMethod==='GET'\?2:1/);
+ assert.match(html,/path==='\/api\/auth\/login'&&requestMethod==='POST'\?30000:15000/);
+});

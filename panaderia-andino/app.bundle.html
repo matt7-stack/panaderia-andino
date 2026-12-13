@@ -4363,7 +4363,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const sessionProbe=path==='/api/auth/me'&&requestMethod==='GET',probeVersion=loginAttemptVersion;
     let attempts=0;
     for(let attempt=1;attempt<=maxNetworkAttempts;attempt++){
-      const budget=sessionProbe?sessionProbeTimeout(apiStartedAt,performance.now(),attempt):15000;
+      const budget=sessionProbe?sessionProbeTimeout(apiStartedAt,performance.now(),attempt):path==='/api/auth/login'&&requestMethod==='POST'?30000:15000;
       if(sessionProbe&&(budget<=0||probeVersion!==loginAttemptVersion))break;
       attempts=attempt;
       const controller=new AbortController();
@@ -4744,6 +4744,29 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   if (accessToken) showAccessPassword(); else if (recoveryToken) showRecovery(); else showLogin('',true);
   document.getElementById('msAuthBoot').hidden=true;
 
+  // AUTH_STARTUP_RESILIENCE_BEGIN
+  // A failed optional status lookup must never be reported as a broken login.
+  // Recover a transient session lookup once when the independent status endpoint responds.
+  async function readInitialAuth(call,active){
+    let current=null,status=null,sessionFailed=false;
+    try{current=await call('/api/auth/me');}
+    catch(_){sessionFailed=true;}
+    if(!active())return {kind:'superseded'};
+    if(current?.authenticated===true&&current.user)return {kind:'session',user:current.user};
+    if(current?.authenticated!==false)sessionFailed=true;
+    try{status=await call('/api/auth/status');}catch(_){}
+    if(!active())return {kind:'superseded'};
+    if(status?.adminExists===false)return {kind:'setup'};
+    if(sessionFailed&&status?.adminExists===true){
+      try{current=await call('/api/auth/me');}catch(_){}
+      if(!active())return {kind:'superseded'};
+      if(current?.authenticated===true&&current.user)return {kind:'session',user:current.user};
+    }
+    // Only announce an uncertain connection if neither endpoint verified it.
+    return {kind:sessionFailed&&typeof status?.adminExists!=='boolean'?'unverified':'login'};
+  }
+  // AUTH_STARTUP_RESILIENCE_END
+
   window.PanaderiaAuthReady = (async () => {
     if (recoveryToken || accessToken) return null;
     const probeVersion=loginAttemptVersion;
@@ -4755,9 +4778,10 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       loadLoginSupportLinks();
     };
     try {
-      const current = await api('/api/auth/me');
-      if(loginReplaced())return window.PanaderiaAuth?.user||null;
-      if (current.authenticated && current.user) {
+      const initial = await readInitialAuth(api,()=>!loginReplaced());
+      if(loginReplaced()||initial.kind==='superseded')return window.PanaderiaAuth?.user||null;
+      if (initial.kind==='session') {
+        const current={user:initial.user};
         try {
           establish(current.user);
         } catch (activationError) {
@@ -4776,16 +4800,15 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         }
         return window.PanaderiaAuth.user||null;
       }
-      const status = await api('/api/auth/status');
-      if(loginReplaced())return window.PanaderiaAuth?.user||null;
-      if (!status.adminExists && activationToken) showSetup();
-      else if (!status.adminExists) keepLogin('La cuenta administradora todavía no fue activada. Necesitás el enlace de activación inicial.');
+      if(initial.kind==='setup'&&activationToken)showSetup();
+      else if(initial.kind==='setup')keepLogin('La cuenta administradora todavía no fue activada. Necesitás el enlace de activación inicial.');
+      else if(initial.kind==='unverified')keepLogin('No se pudo comprobar tu sesión automáticamente. Podés ingresar con tu correo y contraseña sin recargar la página.');
       else keepLogin();
       return null;
     } catch (error) {
       if(loginReplaced())return window.PanaderiaAuth?.user||null;
       lockPrivateShell();
-      keepLogin('No se pudo conectar con el servidor. Verificá la conexión y volvé a cargar la página.');
+      keepLogin('No se pudo comprobar tu sesión automáticamente. Podés intentar ingresar sin recargar la página.');
       return null;
     } finally {
       if(probeVersion!==loginAttemptVersion&&!window.PanaderiaAuth?.user&&document.getElementById('loginForm'))loadLoginSupportLinks();
