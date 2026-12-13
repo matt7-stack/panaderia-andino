@@ -53,6 +53,8 @@ BEGIN
     WHERE c.business_id=bid AND c.live_type='gastronomic')
   AND public.app_catalog_intake_entitled(bid,sys) IS TRUE;
 
+ can_manage := can_manage AND public.app_user_can_operate_branch(bid,branch) IS TRUE;
+
  IF op='info' THEN
   RETURN jsonb_build_object('enabled',enabled,'canView',enabled AND can_view,
    'canManage',enabled AND can_manage);
@@ -109,7 +111,7 @@ BEGIN
 
  ELSIF op='status' THEN
   IF NOT can_manage THEN RETURN jsonb_build_object('error','forbidden'); END IF;
-  IF oid IS NULL OR next_status NOT IN ('out_for_delivery','delivered') THEN
+  IF oid IS NULL OR next_status IS NULL OR next_status NOT IN ('out_for_delivery','delivered') THEN
    RETURN jsonb_build_object('error','invalid');
   END IF;
 
