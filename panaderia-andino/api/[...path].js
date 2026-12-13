@@ -4262,10 +4262,11 @@ module.exports = async function handler(req, res) {
           const [rows]=await sql.transaction([
             sql`INSERT INTO app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
                 scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key)
-              VALUES(${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
+              SELECT ${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
                 ${scheduledFor},'pending',${subtotal},${deliveryFee},${discount},${total},
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
-                ${user.id},${idempotencyKey})
+                ${user.id},${idempotencyKey}
+              WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
               ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *`,
             sql`WITH created AS (
               SELECT * FROM app_delivery_orders WHERE id=${orderId} AND business_id=${businessId} AND branch_id=${branch[0].id}
@@ -4282,7 +4283,7 @@ module.exports = async function handler(req, res) {
           ]);
           if(!rows.length){
             const existing=await sql`SELECT * FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branch[0].id} AND idempotency_key=${idempotencyKey} LIMIT 1`;
-            if(!existing.length)return send(res,409,{error:'No se pudo registrar el pedido. Intentá nuevamente.'});
+            if(!existing.length)return send(res,409,{error:'La modalidad no está disponible o el pedido no se pudo registrar. Actualizá la pantalla e intentá nuevamente.'});
             if(Number(existing[0].total)!==total||existing[0].recipient_name!==recipientName||existing[0].address!==address)
               return send(res,409,{error:'La clave de envío ya fue utilizada para otro pedido. Actualizá el formulario e intentá nuevamente.'});
             return send(res,200,{order:existing[0],duplicate:true});
