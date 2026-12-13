@@ -246,3 +246,27 @@ test('owner can retain editable private delivery bands without changing fixed ch
   {mode:'manual',active:true},{mode:'fixed',outside:'unexpected'},null
  ])assert.throws(()=>orders.normalizeSettings({...settings,profile:{...pro,deliveryTariffDraft}}));
 });
+
+test('automatic delivery uses custom GPS bands, pickup, minimum and free delivery',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../catalogo.html'),'utf8');
+ const a=html.indexOf(' function publicDeliveryQuote('),b=html.indexOf(' function needsDeliveryGps(',a);assert(a>=0&&b>a);
+ const quote=new Function(html.slice(a,b)+';return publicDeliveryQuote;')();
+ const store={delivery:true,deliveryFee:5000,deliveryOrigin:{latitude:0,longitude:0},deliveryTariff:{mode:'distance',bands:[{maxMeters:1000,fee:5000},{maxMeters:3000,fee:8000}],minimumSubtotal:10000,freeFrom:100000,outside:'manual'}};
+ const gps={latitude:0,longitude:0.01};
+ assert.equal(quote(store,'delivery',gps,60000).total,68000);
+ assert.equal(quote(store,'delivery',gps,100000).fee,0);
+ assert.equal(quote(store,'pickup',null,60000).total,60000);
+ assert.equal(quote(store,'delivery',null,60000).state,'location_required');
+ assert.equal(quote(store,'delivery',{latitude:0,longitude:1},60000).state,'manual');
+ assert.equal(quote(store,'delivery',gps,9000).state,'below_minimum');
+ assert.equal(quote({delivery:true,deliveryFee:5000},'delivery',null,60000).total,65000);
+ assert.equal(quote(store,'delivery',{latitude:0,longitude:0},60000).fee,5000);
+ assert.equal(quote({...store,delivery:false},'delivery',gps,60000).state,'unavailable');
+});
+test('activation requires explicit policy and public location',()=>{
+ const policy={mode:'distance',bands:[{maxMeters:1500,fee:7000}]};
+ assert.equal(normalizeProfile({...pro,deliveryTariffDraft:policy,deliveryTariffActive:true},settings.whatsapp).deliveryTariffActive,true);
+ assert.throws(()=>normalizeProfile({...pro,deliveryTariffDraft:policy,deliveryTariffActive:true,latitude:null,longitude:null},settings.whatsapp));
+ assert.throws(()=>normalizeProfile({...pro,deliveryTariffDraft:policy,deliveryTariffActive:true,sections:['products']},settings.whatsapp));
+ assert.throws(()=>normalizeProfile({...pro,deliveryTariffDraft:{mode:'manual'},deliveryTariffActive:true},settings.whatsapp));
+});

@@ -29,6 +29,14 @@ function normalizeProfile(input,primary){
  const limits={headline:100,description:400,hours:180,address:200,city:100,deliveryInfo:300,instagram:30,color:7};
  const out={};
  if(Object.hasOwn(input,'deliveryTariffDraft'))out.deliveryTariffDraft=normalizeDeliveryTariffDraft(input.deliveryTariffDraft);
+ if(Object.hasOwn(input,'deliveryTariffActive')){
+  if(typeof input.deliveryTariffActive!=='boolean')invalid();
+  out.deliveryTariffActive=input.deliveryTariffActive;
+  if(out.deliveryTariffActive){
+   if(!out.deliveryTariffDraft||!['fixed','distance'].includes(out.deliveryTariffDraft.mode))invalid();
+   if(out.deliveryTariffDraft.mode==='distance'&&(!Number.isFinite(input.latitude)||!Number.isFinite(input.longitude)||(Array.isArray(input.sections)&&!input.sections.includes('location'))))invalid();
+  }
+ }
  if(Object.hasOwn(input,'schedule'))out.schedule=normalizeSchedule(input.schedule);
  for(const [key,max] of Object.entries(limits)){
   const v=input[key]??'';
