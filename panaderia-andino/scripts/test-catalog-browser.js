@@ -299,6 +299,15 @@ async function checkPrivateShell(browser){
   assert.equal(posts.length,0,'Must confirm changed delivery fee');
   assert.match(await page.locator('#cartTotal').textContent(),/30[.\s]?000/);
   await page.locator('#prepareOrder').click();
+  await page.locator('#orderReviewDialog').waitFor({state:'visible'});
+  assert.equal(posts.length,0,'Review must not submit the order');
+  assert.match(await page.locator('#orderReviewTotal').textContent(),/30[.\s]?000/);
+  assert.match(await page.locator('#orderReviewItems').textContent(),/2 × Torta QA/);
+  await page.locator('#orderReviewEdit').click();
+  assert.equal(posts.length,0,'Editing must not submit');
+  await page.locator('#prepareOrder').click();
+  await page.locator('#orderReviewDialog').waitFor({state:'visible'});
+  await page.locator('#orderReviewConfirm').click();
   await page.waitForFunction(()=>document.querySelector('#cartNotice').textContent.includes('Reintentá el mismo pedido'));
   assert.equal(posts.length,1);
   assert.equal(await page.locator('#recipient').isDisabled(),true);
@@ -321,6 +330,10 @@ async function checkPrivateShell(browser){
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
   await page.locator('#recipient').fill('Retiro QA');await page.locator('#phone').fill('0981123456');
   await page.locator('#prepareOrder').click();
+  await page.locator('#orderReviewDialog').waitFor({state:'visible'});
+  assert.equal(await page.locator('#orderReviewDeliveryRow').isVisible(),false);
+  assert.equal(posts.length,2);
+  await page.locator('#orderReviewConfirm').click();
   await page.waitForFunction(()=>!document.querySelector('#summary').hidden&&document.querySelector('#whatsappOrder').hidden);
   assert.equal(posts.length,3);assert.equal(posts[2].method,'pickup');assert.equal(posts[2].expectedDeliveryFee,0);
   accepting=false;
@@ -440,6 +453,13 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('.cart-line').count(),2);
   await gastro.locator('#recipient').fill('Cliente QA');await gastro.locator('#phone').fill('0981123456');
   await gastro.locator('#prepareOrder').click();
+  await gastro.locator('#orderReviewDialog').waitFor({state:'visible'});
+  assert.equal(gastroPosts.length,0,'Pizza review cannot create an order');
+  assert.equal(await gastro.locator('#orderReviewItems .review-item').count(),2);
+  assert.match(await gastro.locator('#orderReviewTotal').textContent(),/138[.\s]?000/);
+  assert.match(await gastro.locator('#orderReviewItems').textContent(),/Familiar/);
+  for(const width of [320,390,768,1440]){await gastro.setViewportSize({width,height:900});assert(await gastro.locator('#orderReviewDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Review dialog overflow '+width);}
+  await gastro.locator('#orderReviewConfirm').click();
   await gastro.locator('#receipt').waitFor({state:'visible'});
   assert.equal(gastroPosts.length,1);assert.equal(gastroPosts[0].items.length,2);
   assert.equal(gastroPosts[0].items.find(i=>i.selection.sizeId==='familiar').expectedPrice,93000);
