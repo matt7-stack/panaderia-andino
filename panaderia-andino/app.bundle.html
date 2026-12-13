@@ -4971,7 +4971,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     purchases:['purchases.view','purchases.create'],recipes:['recipes.view','recipes.manage'],
     production:['production.view','production.manage'],cash:['cash.view','cash.manage','cash.open','cash.close'],
     reports:['reports.view','reports.export'],employees:['employees.view','employees.manage'],
-    receivables:['receivables.view','receivables.manage'],branches:['branches.view','branches.manage'],delivery:['delivery.view','delivery.manage','delivery.kitchen']
+    receivables:['receivables.view','receivables.manage'],branches:['branches.view','branches.manage'],delivery:['delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch']
   };
   function clientModuleAvailable(user,key){
     if(!user||user.isPlatformAdmin===true||user.is_platform_admin===true||user.license?.valid!==true)return false;
@@ -4992,7 +4992,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
   function clientPageAllowed(user,page){
     if(page==='catalogo')return user?.role==='admin'&&user.businessConfig?.catalogEnabled===true&&clientModuleAvailable(user,'products');
-    if(page==='pedidos')return clientModuleAvailable(user,'delivery')&&(user?.role==='admin'||user?.permissions?.['delivery.view']===true||user?.permissions?.['delivery.manage']===true||(['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&user?.permissions?.['delivery.kitchen']===true));
+    if(page==='pedidos')return clientModuleAvailable(user,'delivery')&&(user?.role==='admin'||user?.permissions?.['delivery.view']===true||user?.permissions?.['delivery.manage']===true||user?.permissions?.['delivery.dispatch']===true||(['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&user?.permissions?.['delivery.kitchen']===true));
     const map={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
     if(Object.hasOwn(map,page))return clientModuleAvailable(user,map[page]);
     if(page==='modulos')return clientOperationalKeys(user).length>0;
@@ -5681,7 +5681,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(enabled.has('reports')&&can('reports.view','reports.export'))tasks.push(['reports','Informes','Resultados por sucursal','bar-chart']);
     const profiles=typeof window!=='undefined'?window.MattsystemIndustryProfiles:null,profile=profiles?.forUser(user);
     if(profile){
-      const extras=[['products','products.view','products.manage','inventory.view','inventory.manage'],['delivery','delivery.view','delivery.manage','delivery.kitchen'],['cash','cash.view','cash.manage','cash.open','cash.close'],['recipes','recipes.view','recipes.manage'],['production','production.view','production.manage'],['customers','customers.view','customers.manage'],['suppliers','suppliers.view','suppliers.manage'],['purchases','purchases.view','purchases.create']];
+      const extras=[['products','products.view','products.manage','inventory.view','inventory.manage'],['delivery','delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch'],['cash','cash.view','cash.manage','cash.open','cash.close'],['recipes','recipes.view','recipes.manage'],['production','production.view','production.manage'],['customers','customers.view','customers.manage'],['suppliers','suppliers.view','suppliers.manage'],['purchases','purchases.view','purchases.create']];
       const defaults={products:['Disponibilidad','box-seam','Consultar productos'],delivery:['Pedidos y entregas','bag-check','Consultar pedidos'],cash:['Caja','cash-coin','Control de caja'],recipes:['Recetas','book','Consultar recetas'],production:['Producción','gear','Consultar producción'],customers:['Clientes','people','Consultar clientes'],suppliers:['Proveedores','truck','Consultar proveedores'],purchases:['Compras','bag','Consultar compras']};
       for(const [key,...permissions] of extras){if(enabled.has(key)&&can(...permissions)&&!tasks.some(t=>t[0]===key)){const meta=profiles.meta(user,key,defaults[key]);tasks.push([key,meta[0],meta[2],meta[1]]);}}
       return profiles.order(user,tasks.map(([key,label,desc,icon])=>{const meta=profiles.meta(user,key,[label,icon,desc]);return [key,meta[0],meta[2],meta[1]];}),t=>t[0]).slice(0,limit);
