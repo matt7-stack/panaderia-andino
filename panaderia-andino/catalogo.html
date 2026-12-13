@@ -311,6 +311,8 @@ body[data-catalog-template] .shop-info .info-card:has(.shop-info-detail){padding
 .shop-info-detail summary:focus-visible{outline:2px solid var(--accent);outline-offset:-3px;border-radius:8px}
 .shop-info-body{padding:0 16px 16px;min-width:0}
 .shop-info .info-card{scroll-margin-top:16px}
+.review-details{display:grid;gap:9px;margin:16px 0;padding:12px;border:1px solid var(--border);border-radius:12px;overflow-wrap:anywhere}.review-details p{margin:0}.review-details strong{display:block;font-size:12px;color:#57606a}.review-item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;padding:12px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere}.review-item>strong{align-self:start;text-align:right;white-space:nowrap}#orderReviewDialog .menu-dialog-header button{flex:0 1 auto;min-width:0}#orderReviewDialog .menu-dialog-footer button{min-height:44px}#orderReviewTotal{overflow-wrap:anywhere;text-align:right}
+@media(max-width:360px){#orderReviewDialog .menu-dialog-header{flex-wrap:wrap}.review-item{grid-template-columns:minmax(0,1fr)}.review-item>strong{text-align:left}}
 </style>
 </head>
 <body>
@@ -331,19 +333,20 @@ body[data-catalog-template] .shop-info .info-card:has(.shop-info-detail){padding
 <label for="date">Fecha solicitada (opcional)</label><input id="date" type="date">
 <label for="notes">Personalización u observaciones (opcional)</label><textarea id="notes" maxlength="300" rows="3"></textarea>
 <p class="muted" id="orderConditions">Al enviar, tus datos de contacto y pedido se compartirán con el negocio. El total final queda sujeto a confirmación.</p>
-<button id="prepareOrder" type="submit" class="primary" style="width:100%" disabled>Enviar pedido</button>
+<button id="prepareOrder" type="submit" class="primary" style="width:100%" disabled>Revisar pedido</button>
 </form>
 <section id="summary" class="summary" hidden><div class="receipt" id="receipt" role="status"></div><a id="whatsappOrder" class="wa" target="_blank" rel="noopener noreferrer" hidden>Coordinar por WhatsApp</a><p class="muted">El pedido ya está registrado, pendiente de confirmación. Abrir WhatsApp no confirma un pago ni envía el mensaje automáticamente.</p></section>
 </aside></div>
 <section id="comercio" class="shop-info" aria-label="Información del comercio" hidden><div class="section-heading"><div><small>ESTAMOS PARA AYUDARTE</small><h2>Información del comercio</h2></div><a href="#inicio" class="shop-back-top">Volver arriba ↑</a></div><nav id="shopInfoNav" class="shop-info-nav" aria-label="Información y contacto" hidden></nav><div class="info-grid"><article class="info-card" id="contactCard" hidden><details class="shop-info-detail"><summary>Contactanos</summary><div class="shop-info-body"><p class="muted">Elegí el área que necesitás.</p><div id="shopContacts" class="contact-list"></div></div></details></article><article class="info-card" id="locationCard" hidden><details class="shop-info-detail"><summary>Visitanos</summary><div class="shop-info-body"><p id="shopAddress"></p><a id="shopMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Cómo llegar · Google Maps ↗</a><p id="shopHours" class="muted"></p></div></details></article><article class="info-card" id="hoursCard" hidden><details class="shop-info-detail"><summary>Horarios de atención</summary><div class="shop-info-body"><p id="hoursText"></p></div></details></article><article class="info-card" id="aboutCard" hidden><details class="shop-info-detail"><summary>Sobre nosotros</summary><div class="shop-info-body"><p id="aboutText"></p></div></details></article><article class="info-card" id="branchesCard" hidden><details class="shop-info-detail"><summary>Sucursales</summary><div class="shop-info-body"><p id="branchesText"></p></div></details></article><article class="info-card" id="paymentCard" hidden><details class="shop-info-detail"><summary>Métodos de pago</summary><div class="shop-info-body"><p id="paymentText"></p></div></details></article><article class="info-card" id="offersCard" hidden><h3>Ofertas y promociones</h3><div id="offersText"></div><a href="#productos" class="info-link">Ver productos</a></article><article class="info-card" id="faqCard" hidden><details class="shop-info-detail"><summary>Preguntas frecuentes</summary><div class="shop-info-body"><p id="faqText"></p></div></details></article><article class="info-card" id="deliveryCard" hidden><details class="shop-info-detail"><summary id="shopDeliveryTitle">Modalidades de atención</summary><div class="shop-info-body"><p id="shopDeliveryInfo"></p></div></details></article><article class="info-card" id="socialCard" hidden><details class="shop-info-detail"><summary>Seguinos</summary><div class="shop-info-body"><a id="shopInstagram" class="info-link" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div></details></article></div></section></main>
 <dialog class="menu-dialog" id="menuDialog" aria-labelledby="menuDishName"><div class="menu-dialog-header"><div><small class="muted">PERSONALIZÁ TU PEDIDO</small><h2 id="menuDishName"></h2></div><button type="button" id="menuClose" aria-label="Cerrar personalización">Cerrar</button></div><div class="menu-dialog-body"><p id="menuDishDescription" class="muted"></p><div id="menuSizes"></div><div id="menuGroups"></div><div id="menuNotesField" hidden><label for="menuNotes">Indicaciones especiales (opcional)</label><textarea id="menuNotes" maxlength="300" rows="2" placeholder="Ej.: sin cebolla"></textarea></div><p id="menuError" class="warning" role="status"></p></div><div class="menu-dialog-footer"><div class="total"><span>Precio por unidad</span><strong id="menuPrice">—</strong></div><button type="button" id="menuAdd" disabled>Agregar al carrito</button></div></dialog>
+<dialog class="menu-dialog" id="orderReviewDialog" aria-labelledby="orderReviewTitle"><div class="menu-dialog-header"><div><small class="muted">ÚLTIMO PASO</small><h2 id="orderReviewTitle">Revisá tu pedido</h2></div><button type="button" id="orderReviewEdit">Editar pedido</button></div><div class="menu-dialog-body"><p class="muted" id="orderReviewMessage">Comprobá los productos, cantidades, datos de entrega y total antes de confirmar.</p><div id="orderReviewItems"></div><div class="total"><span>Subtotal</span><strong id="orderReviewSubtotal"></strong></div><div class="total" id="orderReviewDeliveryRow" hidden><span>Delivery</span><strong id="orderReviewFee"></strong></div><div id="orderReviewDetails" class="review-details"></div><p class="muted">El negocio debe confirmar la disponibilidad y el importe final. No se realiza ningún cobro en esta página.</p></div><div class="menu-dialog-footer"><div class="total"><strong>Total estimado</strong><strong id="orderReviewTotal"></strong></div><button type="button" id="orderReviewConfirm">Confirmar y enviar pedido</button></div></dialog>
 <footer class="foot">Disponibilidad sujeta a cambios. Tecnología MATTSYSTEM.</footer>
 <div class="storefront-fabs" aria-label="Accesos rápidos de la tienda"><a id="whatsappShortcut" class="whatsapp-shortcut" aria-label="Consultar por WhatsApp" title="Consultar por WhatsApp" target="_blank" rel="noopener noreferrer" hidden><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.7A8.5 8.5 0 0 1 7.9 19.1L3.5 20.5l1.3-4.3a8.5 8.5 0 1 1 15.7-4.5Z"/><path d="M8.2 7.5c-.8.1-1.2.7-1.2 1.6.1 2.6 3.8 6.2 6.6 6.4 1 .1 1.7-.6 1.9-1.4.1-.3-.1-.5-.4-.7l-2-1c-.3-.2-.5-.1-.7.1l-.7.9c-1.2-.4-2.7-1.7-3.2-2.9l.8-.8c.2-.2.2-.4.1-.7l-.7-1.6c-.1-.3-.2-.4-.5-.4Z" fill="currentColor" stroke="none"/></svg></a><button class="cart-shortcut" id="cartShortcut" type="button" aria-label="Ver carrito" aria-controls="cartPanel" hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h2l2.4 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg><span id="cartShortcutCount" class="cart-fab-count" aria-hidden="true">0</span></button></div>
 <script>
 (() => {
  const params=new URLSearchParams(location.search);
  const slug=location.pathname.match(/^\/catalogo\/([a-z0-9-]+)\/?$/)?.[1]||'';
- let businessId=(params.get('businessId')||'').toLowerCase(),orderMode=false,pendingSubmission=null,submitting=false,preparing=false,deliveryLocation=null;
+ let businessId=(params.get('businessId')||'').toLowerCase(),orderMode=false,pendingSubmission=null,submitting=false,preparing=false,deliveryLocation=null,reviewDraft=null,reviewApproval=null;
  // Best-effort anonymous telemetry, bounded and never awaited by shopping actions.
  const analyticsQueue=[],analyticsSeen=new Set();let analyticsTimer=null,analyticsBusy=false,analyticsBudget=120;
  const analyticsUuid=v=>typeof v==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(v);
@@ -639,7 +642,7 @@ body[data-catalog-template] .shop-info .info-card:has(.shop-info-detail){padding
    $('cartSubtotal').textContent=money(total);$('deliveryFeeRow').hidden=!cart.size||$('method').value!=='delivery';$('cartFee').textContent=money(fee);$('cartTotal').textContent=money(total+fee);const shortcut=$('cartShortcut'),label='Ver carrito ('+count+' '+(count===1?'artículo':'artículos')+') · '+money(total+fee);$('cartShortcutCount').textContent=count>99?'99+':String(count);shortcut.setAttribute('aria-label',label);shortcut.title=label;shortcut.dataset.hasItems=String(count>0);shortcut.hidden=!orderMode||scheduleClosed||count===0;
    for(const b of $('restaurantMethods').querySelectorAll('[data-method]')){b.setAttribute('aria-pressed',String($('method').value===b.dataset.method));b.disabled=!!pendingSubmission||submitting||preparing;}
    $('prepareOrder').disabled=submitting||preparing||loading||(!pendingSubmission&&(!orderMode||!fresh||!cart.size||invalid));
-   $('prepareOrder').textContent=pendingSubmission?'Reintentar el mismo pedido':'Enviar pedido';
+   $('prepareOrder').textContent=pendingSubmission?'Reintentar el mismo pedido':'Revisar pedido';
    for(const field of $('orderForm').querySelectorAll('input,select,textarea'))field.disabled=!!pendingSubmission||submitting||preparing;
    if(pendingSubmission)return;
    $('cartNotice').textContent=invalid?'Hay productos que cambiaron. Revisá el carrito.':!fresh&&cart.size?'Actualizá el catálogo antes de preparar la solicitud.':'';
@@ -903,8 +906,45 @@ body[data-catalog-template] .shop-info .info-card:has(.shop-info-detail){padding
  $('orderForm').addEventListener('input',invalidate);
  $('method').addEventListener('change',()=>{const delivery=business?.delivery===true&&$('method').value==='delivery';$('addressField').hidden=!delivery;$('address').required=delivery&&business?.menuType!=='gastronomic';if(!delivery){$('address').value='';deliveryLocation=null;$('deliveryLocationMap').removeAttribute('href');$('deliveryLocationStatus').textContent='Compartí el punto donde querés recibir el pedido.';$('deliveryLocationMap').hidden=true;}invalidate();renderCart();});
  $('useDeliveryLocation').addEventListener('click',()=>{if(!('geolocation' in navigator)){ $('deliveryLocationStatus').textContent='Este dispositivo no permite obtener GPS. Probá desde otro dispositivo con ubicación habilitada.';return;}const button=$('useDeliveryLocation');button.disabled=true;$('deliveryLocationStatus').textContent='Obteniendo ubicación exacta…';navigator.geolocation.getCurrentPosition(position=>{if(business?.delivery!==true||$('method').value!=='delivery'||business?.menuType!=='gastronomic'){button.disabled=false;return;}const latitude=Math.round(position.coords.latitude*1e6)/1e6,longitude=Math.round(position.coords.longitude*1e6)/1e6;deliveryLocation={latitude,longitude};$('deliveryLocationStatus').textContent='Ubicación obtenida. Verificá el punto antes de enviar.';$('deliveryLocationMap').href='https://www.google.com/maps?q='+latitude+','+longitude;$('deliveryLocationMap').hidden=false;button.disabled=false;invalidate();},error=>{$('deliveryLocationStatus').textContent=error.code===1?'Permiso de ubicación denegado. Habilitalo en el navegador y volvé a intentar.':'No se pudo obtener el GPS. Intentá nuevamente con la ubicación activada.';button.disabled=false;},{enableHighAccuracy:true,timeout:12000,maximumAge:0});});
+ function showOrderReview(payload,selected,changed=false){
+   const rows=selected.map(([,line])=>({name:line.name,count:line.count,price:line.price,details:line.details||'',components:line.comboComponents?.map(c=>(c.quantity*line.count)+' × '+c.name).join(', ')||'',total:cartQuote(line).total,free:cartQuote(line).free}));
+   const snapshot=JSON.stringify({payload,rows,whatsapp:payload.paymentPreference==='transfer'?(business?.whatsapp||''):''});
+   reviewDraft=snapshot;
+   const list=$('orderReviewItems');list.replaceChildren();
+   for(const row of rows){
+     const item=node('div',undefined,'review-item'),description=node('div');
+     description.append(node('strong',row.count+' × '+row.name),node('span','Precio por unidad: '+money(row.price),'muted menu-detail'));
+     if(row.details)description.append(node('span',row.details,'muted menu-detail'));
+     if(row.components)description.append(node('span',row.components,'muted menu-detail'));
+     if(row.free)description.append(node('span',row.free+' sin cargo por promoción','promotion-saving'));
+     item.append(description,node('strong',money(row.total)));list.append(item);
+   }
+   const subtotal=rows.reduce((sum,row)=>sum+row.total,0);
+   $('orderReviewSubtotal').textContent=money(subtotal);
+   $('orderReviewDeliveryRow').hidden=payload.method!=='delivery';
+   $('orderReviewFee').textContent=money(payload.expectedDeliveryFee);
+   $('orderReviewTotal').textContent=money(subtotal+payload.expectedDeliveryFee);
+   const details=$('orderReviewDetails');details.replaceChildren();
+   const add=(label,value)=>{if(!value)return;const p=node('p');p.append(node('strong',label),node('span',value));details.append(p);};
+   add('Nombre',payload.recipient);add('Teléfono',payload.phone);
+   add('Modalidad',payload.method==='delivery'?'Entrega a domicilio':'Retiro en el local');
+   if(payload.method==='delivery'){add('Dirección o indicaciones',payload.address);if(payload.location){const p=node('p');p.append(node('strong','Ubicación GPS'));const map=node('a','Verificar punto exacto en Google Maps','info-link');map.href='https://www.google.com/maps?q='+encodeURIComponent(payload.location.latitude+','+payload.location.longitude);map.target='_blank';map.rel='noopener noreferrer';p.append(map);details.append(p);}}
+   add('Forma de pago',payload.paymentPreference==='transfer'?'Transferencia coordinada por WhatsApp':'Efectivo al recibir o retirar');add('Fecha solicitada',payload.date);add('Observaciones',payload.notes);
+   $('orderReviewMessage').textContent=changed?'El pedido cambió. Revisá los datos y el total actualizado antes de confirmar nuevamente.':'Comprobá los productos, cantidades, datos de entrega y total antes de confirmar.';
+   if(!$('orderReviewDialog').open)$('orderReviewDialog').showModal();
+   return snapshot;
+ }
+ function closeOrderReview(){reviewDraft=null;if($('orderReviewDialog').open)$('orderReviewDialog').close();}
+ $('orderReviewEdit').addEventListener('click',closeOrderReview);
+ $('orderReviewDialog').addEventListener('cancel',()=>{reviewDraft=null;});
+ $('orderReviewConfirm').addEventListener('click',()=>{
+   if(!reviewDraft||submitting||preparing||loading||pendingSubmission)return;
+   reviewApproval=reviewDraft;closeOrderReview();
+   try{$('orderForm').requestSubmit();}finally{reviewApproval=null;}
+ });
  $('orderForm').addEventListener('submit',async e=>{
    e.preventDefault();
+   const approval=reviewApproval;reviewApproval=null;
    if(submitting||preparing||loading||(!pendingSubmission&&(!orderMode||!cart.size)))return;
    if(!pendingSubmission){
      const choice={method:$('method').value,payment:$('payment').value,fee:$('method').value==='delivery'?Number(business?.deliveryFee||0):0,whatsapp:business?.whatsapp||''};
@@ -924,7 +964,11 @@ body[data-catalog-template] .shop-info .info-card:has(.shop-info-detail){padding
      if(selected.reduce((sum,[,line])=>sum+cartQuote(line).total,0)+refreshedFee>1000000000){$('cartNotice').textContent='El subtotal supera el límite permitido.';return;}
      const expectedDeliveryFee=refreshedFee;
      if(method==='delivery'&&business?.menuType==='gastronomic'&&!deliveryLocation){$('cartNotice').textContent='Para delivery, compartí tu ubicación GPS exacta antes de enviar el pedido.';return;}
-     pendingSubmission={businessId,requestId:crypto.randomUUID(),expectedDeliveryFee,...(method==='delivery'&&business?.menuType==='gastronomic'&&deliveryLocation?{location:deliveryLocation}:{}),items:selected.map(([,line])=>({productId:line.productId,quantity:line.count,expectedPrice:line.price,...(line.multibuy&&!line.selection?{expectedLineTotal:cartQuote(line).total}:{}),...(line.selection?{selection:line.selection}:{})})),recipient,phone,method,paymentPreference,date:day,address,notes};
+     const payload={businessId,expectedDeliveryFee,...(method==='delivery'&&business?.menuType==='gastronomic'&&deliveryLocation?{location:deliveryLocation}:{}),items:selected.map(([,line])=>({productId:line.productId,quantity:line.count,expectedPrice:line.price,...(line.multibuy&&!line.selection?{expectedLineTotal:cartQuote(line).total}:{}),...(line.selection?{selection:line.selection}:{})})),recipient,phone,method,paymentPreference,date:day,address,notes};
+     const rows=selected.map(([,line])=>({name:line.name,count:line.count,price:line.price,details:line.details||'',components:line.comboComponents?.map(c=>(c.quantity*line.count)+' × '+c.name).join(', ')||'',total:cartQuote(line).total,free:cartQuote(line).free}));
+     const snapshot=JSON.stringify({payload,rows,whatsapp:paymentPreference==='transfer'?(business?.whatsapp||''):''});
+     if(approval!==snapshot){showOrderReview(payload,selected,!!approval);return;}
+     pendingSubmission={...payload,requestId:crypto.randomUUID()};
    }
    // A reload during a request must not turn an uncertain submission into a new cart.
    writeCartMemory(true);
