@@ -905,7 +905,7 @@ module.exports = async function handler(req, res) {
           '063_operational_business_backups','064_app_state_bigint','065_employee_license_limit_rls','066_user_access_links',
           '146_product_stock_policy','147_catalog_stock_policy','148_pizza_free_border',
           '149_kitchen_order_identity','150_gastronomic_preparation_areas','151_catalog_delivery_location',
-          '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch'
+          '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
@@ -4074,7 +4074,8 @@ module.exports = async function handler(req, res) {
             sql`SELECT o.*,b.name AS branch_name,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
-              COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'line_total',i.line_total) ORDER BY i.created_at)
+              public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
+              COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'line_total',i.line_total,'preparation_area',i.preparation_area) ORDER BY i.created_at)
                 FROM app_delivery_order_items i WHERE i.business_id=o.business_id AND i.order_id=o.id),'[]'::json) AS items
               FROM app_delivery_orders o
               LEFT JOIN app_branches b ON b.business_id=o.business_id AND b.id=o.branch_id
@@ -4608,9 +4609,8 @@ module.exports = async function handler(req, res) {
             return send(res,status,{error,code:'CATALOG_'+String(result?.error||'unavailable').toUpperCase()});
           }
           if(input.action!=='status')return send(res,400,{error:'Identificá la acción solicitada.'});
-          if(user.is_platform_admin!==true&&!can('delivery.kitchen')&&['preparing','ready'].includes(nextStatus)){
-            const kitchen=await kitchenResult('info');if(kitchen.enabled===true)return send(res,403,{error:'La preparación y el aviso de pedido listo corresponden a cocina.'});
-          }
+          const kitchenActive=user.is_platform_admin!==true&&['preparing','ready'].includes(nextStatus)&&(await kitchenResult('info')).enabled===true;
+          const kitchenPermission=can('delivery.kitchen');
           const transitions={pending:['confirmed','cancelled'],confirmed:['preparing','cancelled'],preparing:['ready','cancelled'],ready:['out_for_delivery','delivered','cancelled'],out_for_delivery:['delivered'],delivered:[],cancelled:[]};
           const [,current,rows]=await sql.transaction([
             sql`SELECT id FROM app_delivery_orders WHERE id=${id}::uuid AND business_id=${businessId} AND branch_id=${branchId} FOR UPDATE`,
@@ -4619,7 +4619,7 @@ module.exports = async function handler(req, res) {
               UPDATE app_delivery_orders o SET status=${nextStatus},updated_at=NOW(),
               delivered_at=CASE WHEN ${nextStatus}='delivered' THEN NOW() ELSE delivered_at END
               WHERE o.id=${id}::uuid AND o.business_id=${businessId} AND o.branch_id=${branchId}
-              AND (CASE o.status WHEN 'pending' THEN ${nextStatus} IN ('confirmed','cancelled') WHEN 'confirmed' THEN ${nextStatus} IN ('preparing','cancelled') WHEN 'preparing' THEN ${nextStatus} IN ('ready','cancelled') WHEN 'ready' THEN ${nextStatus}='cancelled' OR (${nextStatus}='delivered' AND o.address IN ('Retiro en el local','Consumo en el local')) OR (${nextStatus}='out_for_delivery' AND o.address NOT IN ('Retiro en el local','Consumo en el local')) WHEN 'out_for_delivery' THEN ${nextStatus}='delivered' ELSE false END)
+              AND (CASE o.status WHEN 'pending' THEN ${nextStatus} IN ('confirmed','cancelled') WHEN 'confirmed' THEN ${nextStatus}='cancelled' OR (${nextStatus}='preparing' AND (NOT ${kitchenActive}::boolean OR (${kitchenPermission}::boolean AND public.app_catalog_order_requires_kitchen(o.business_id,o.id)))) OR (${nextStatus}='ready' AND ${kitchenActive}::boolean AND NOT public.app_catalog_order_requires_kitchen(o.business_id,o.id)) WHEN 'preparing' THEN ${nextStatus}='cancelled' OR (${nextStatus}='ready' AND (NOT ${kitchenActive}::boolean OR (${kitchenPermission}::boolean AND public.app_catalog_order_requires_kitchen(o.business_id,o.id)))) WHEN 'ready' THEN ${nextStatus}='cancelled' OR (${nextStatus}='delivered' AND o.address IN ('Retiro en el local','Consumo en el local')) OR (${nextStatus}='out_for_delivery' AND o.address NOT IN ('Retiro en el local','Consumo en el local')) WHEN 'out_for_delivery' THEN ${nextStatus}='delivered' ELSE false END)
               AND (${nextStatus}<>'cancelled' OR NOT EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created'))
               RETURNING o.*
             ),logged AS (
@@ -4999,6 +4999,18 @@ module.exports = async function handler(req, res) {
       // JSON endpoints retain their restrictive geolocation=() policy.
       res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(self)');
       return res.end(requestMethod==='HEAD'?undefined:html);
+    }
+    if(path==='/api/business/catalog-preparation'){
+      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede configurar las áreas de preparación.'});
+      const changes=requestMethod==='POST'?body(req):null;
+      if(requestMethod==='POST'&&(!changes||typeof changes!=='object'||Array.isArray(changes)||JSON.stringify(changes).length>80000))return send(res,400,{error:'Configuración inválida.'});
+      let rows;try{rows=await db()`SELECT public.app_catalog_preparation_owner(${user.business_id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${changes===null?null:JSON.stringify(changes)}::jsonb) AS result`;}
+      catch(error){if(error.code==='42883')return send(res,503,{error:'Las áreas de preparación todavía no están habilitadas.'});throw error;}
+      const result=rows[0]?.result;
+      if(!result||result.error)return send(res,({forbidden:403,invalid:400,unavailable:409}[result?.error]||503),{error:result?.error==='unavailable'?'La clasificación requiere un negocio gastronómico y pedidos habilitados.':'No se pudo consultar o guardar las áreas de preparación.'});
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
     if(path==='/api/business/catalog-promotions'){
       if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
