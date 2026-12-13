@@ -4067,7 +4067,7 @@ module.exports = async function handler(req, res) {
           return send(res,200,{branches:rows});
         }
         if (module === 'delivery') {
-          const [orders,customers,products,branches,events,kitchen]=await Promise.all([
+          const [orders,customers,products,branches,events,kitchen,deliverySettings]=await Promise.all([
             sql`SELECT o.*,b.name AS branch_name,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
@@ -4084,7 +4084,8 @@ module.exports = async function handler(req, res) {
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
               LEFT JOIN app_users u ON u.id=e.actor_user_id
               WHERE e.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY e.created_at DESC LIMIT 500`,
-            user.is_platform_admin===true?Promise.resolve({enabled:false,canView:false}):kitchenResult('info')
+            user.is_platform_admin===true?Promise.resolve({enabled:false,canView:false}):kitchenResult('info'),
+            sql`SELECT CASE WHEN industry_key IN ('restaurantes','cafeterias_bares') THEN catalog_delivery ELSE true END AS delivery_enabled FROM app_business_config WHERE business_id=${businessId} LIMIT 1`
           ]);
           const summary={
             total:orders.length,
@@ -4093,7 +4094,7 @@ module.exports = async function handler(req, res) {
             inRoute:orders.filter(x=>x.status==='out_for_delivery').length,
             delivered:orders.filter(x=>x.status==='delivered').length
           };
-          return send(res,200,{orders,customers,products,branches,events,summary,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
+          return send(res,200,{orders,customers,products,branches,events,summary,deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
         if (module === 'products') {
           const full=can('products.view')||can('products.manage');
