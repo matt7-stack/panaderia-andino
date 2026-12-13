@@ -18,27 +18,31 @@ async function checkCatalogWorkspace(browser){
  const gate=src.split('\n').find(l=>l.trim().startsWith('function gastroBusiness(){'));
  const menuAccess=src.split('\n').find(l=>l.trim().startsWith('function menuDraftAccess(){'));
  assert(begin>=0&&end>begin&&designStart>=0&&designEnd>designStart&&gate&&menuAccess);
+ const prepStart=src.indexOf('  function renderPreparationSettings(c){'),prepEnd=src.indexOf('  function renderPreparationProducts(',prepStart);
+ assert(prepStart>=0&&prepEnd>prepStart);
  const page=await browser.newPage({viewport:{width:390,height:844}});
  try{
   await page.route('**/*',r=>r.abort());
   await page.setContent('<!doctype html><style>*,*::before,*::after{box-sizing:border-box}body{margin:0;padding:10px}input,select,textarea{max-width:100%;min-width:0}button{white-space:normal}article{padding:10px}.row{display:flex;flex-wrap:wrap;gap:8px}.col-12{width:100%}.col-6{width:calc(50% - 4px)}.form-control,.form-select{width:100%}.d-flex{display:flex;flex-wrap:wrap;gap:6px}.d-none,[hidden]{display:none!important}.border{border:1px solid #ccc;padding:8px}'+css+'</style><nav class="nav-menu"><a data-page-link="productos" class="nav-link">Disponibilidad</a><a data-page-link="catalogo" class="nav-link" hidden>Mi catálogo online</a><a data-page-link="empleados" class="nav-link">Empleados</a></nav><section id="page-catalogo" class="active"><div id="catalogPageContent"></div></section>');
-  await page.evaluate(({group,source,design,gate,menuAccess})=>{
+  await page.evaluate(({group,source,design,gate,menuAccess,preparation})=>{
     window.PanaderiaAuth={user:{role:'admin',businessConfig:{industry:'comercios_generales'}}};window.PanaderiaAuthReady=Promise.resolve();
     new Function(group)();
     const content=document.querySelector('#catalogPageContent'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const user=()=>window.PanaderiaAuth.user,catalogOwner=()=>user().role==='admin',canModule=key=>key==='delivery'&&window.qaOrders;
-    const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+
+    const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+preparation+'\n'+
       'let catalogWorkspaceStep="overview";function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,appearance(){const form=content.querySelector("[data-erp-form=catalog-settings]");refreshCatalogDesignPreview(form);return catalogAppearanceValues(form);},render(c){catalogWorkspaceStep="overview";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
     const api=setup(content,esc,user,catalogOwner,canModule,n=>'Gs. '+n,()=>'/catalogo/qa',()=>true);
     window.qaWorkspace={guide:api.guide,appearance:api.appearance,render(industry,orders,role='admin',settings={}){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{},...settings});}};
     window.confirm=()=>true;
-  },{group,source:src.slice(begin,end),design:src.slice(designStart,designEnd),gate,menuAccess});
+  },{group,source:src.slice(begin,end),design:src.slice(designStart,designEnd),gate,menuAccess,preparation:src.slice(prepStart,prepEnd)});
   await page.waitForFunction(()=>document.querySelector('[data-page-link="productos"]').nextElementSibling?.dataset.pageLink==='catalogo'&&document.querySelector('[data-page-link="catalogo"]').parentElement.dataset.clientNavGroup);
   for(const industry of industries){
     for(const orders of [false,true]){
       await page.evaluate(({industry,orders})=>window.qaWorkspace.render(industry,orders),{industry,orders});
       assert.equal(await page.locator('[data-catalog-step="orders"]').count(),orders?1:0);
       assert.equal(await page.locator('[data-catalog-step="menu"]').count(),orders&&['restaurantes','cafeterias_bares'].includes(industry)?1:0);
+      assert.equal(await page.locator('[data-preparation-panel]').count(),orders&&['restaurantes','cafeterias_bares'].includes(industry)?1:0);
+      if(orders&&['restaurantes','cafeterias_bares'].includes(industry)){assert.equal(await page.locator('[data-preparation-panel]').isVisible(),false);await page.locator('[data-catalog-step="menu"]').click();assert.equal(await page.locator('[data-preparation-panel]').isVisible(),true);await page.locator('[data-catalog-step="overview"]').click();}
       assert.equal(await page.locator('[data-catalog-step="overview"][aria-pressed="true"]').count(),1);
       assert.equal(await page.locator('[data-catalog-pane]:not([hidden])').count(),1);
       assert.equal(await page.locator('.ms-catalog-industry').textContent(),await page.evaluate(k=>window.qaWorkspace.guide(k).join(' · ').replace(' · '+window.qaWorkspace.guide(k)[1],'') ,industry));
@@ -555,9 +559,10 @@ async function checkPrivateShell(browser){
   const editorPage=await browser.newPage({viewport:{width:390,height:844}}),editorErrors=[],menuCalls=[];
   editorPage.on('pageerror',e=>editorErrors.push(e.message));
   await editorPage.route(origin+'/editor-qa',route=>route.fulfill({contentType:'text/html',body:'<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font:16px system-ui}input,select,button{max-width:100%}label{display:block}input:not([type=checkbox]),select{display:block;width:100%}.border{border:1px solid #ddd}.p-3{padding:12px}.p-2{padding:8px}[hidden]{display:none!important}</style><main id="editor"></main>'}));
-  let draftType='commercial',draftSpec=null;
+  let draftType='commercial',draftSpec=null,prepState={enabled:false,unassigned:1,products:[{id:pid,name:'Pizza QA',category:'Pizzas',area:'unassigned'}]};
   await editorPage.exposeFunction('qaMenuApi',async (url,options)=>{
     menuCalls.push({url,options});const body=options.body?JSON.parse(options.body):null;
+    if(url==='/api/business/catalog-preparation'){if(body){assert.deepEqual(body,{enabled:true,products:[{id:pid,area:'kitchen'}]});prepState={enabled:true,unassigned:0,products:[{id:pid,name:'Pizza QA',category:'Pizzas',area:'kitchen'}]};}return prepState;}
     if(body){const data=menuLib.normalizeDraft(body);if(data.action==='type')draftType=data.type;else{assert.equal(data.key,pid);assert.equal(draftType,'gastronomic');draftSpec=data.spec;}}
     const key=body?.key||new URL(url,origin).searchParams.get('key');
     return {type:draftType,key,spec:key?draftSpec:null,draftOnly:true};
@@ -570,9 +575,17 @@ async function checkPrivateShell(browser){
     const catalogOwner=()=>permitted,canModule=key=>permitted&&key==='delivery',erpScope=()=>scope,user=()=>({businessConfig:{industry}});
     window.PanaderiaAuth={api:(url,options)=>window.qaMenuApi(url,options)};
     // Load the exact editor implementation without unrelated application boot code.
-    const setup=new Function('$','esc','catalogOwner','canModule','erpScope','user','pid',industryGate+'\n'+source+'\nconst c={available:true,products:[{id:pid,name:"Pizza QA",category:"Pizzas",price:45000}]}; document.querySelector("#editor").innerHTML=renderMenuDraft(c);document.addEventListener("click",handleMenuDraftClick);document.addEventListener("input",markMenuDraftDirty);window.qaMenuRender=()=>renderMenuDraft(c);');
+    const setup=new Function('$','esc','catalogOwner','canModule','erpScope','user','pid',industryGate+'\n'+source+'\nconst c={available:true,products:[{id:pid,name:"Pizza QA",category:"Pizzas",price:45000}]}; document.querySelector("#editor").innerHTML=renderMenuDraft(c)+renderPreparationSettings(c);function canConfigureCatalog(){return catalogOwner();}function catalogPageActive(){return true;}document.addEventListener("click",e=>{const b=e.target.closest("[data-preparation-action]");if(b)handlePreparationClick(b);});document.addEventListener("click",handleMenuDraftClick);document.addEventListener("input",markMenuDraftDirty);window.qaMenuRender=()=>renderMenuDraft(c);');
     setup($,esc,catalogOwner,canModule,erpScope,user,pid);window.qaDeny=()=>{permitted=false;scope='employee';};window.qaIndustry=value=>{industry=value;};
   },{source:menuSrc.slice(start,end),industryGate,pid});
+  await editorPage.locator('[data-preparation-action=load]').click();
+  await editorPage.locator('[data-preparation-product]').waitFor({state:'visible'});
+  await editorPage.locator('[data-preparation-enabled]').check();
+  await editorPage.locator('[data-preparation-product]').selectOption('kitchen');
+  await editorPage.locator('[data-preparation-action=save]').click();
+  await editorPage.waitForFunction(()=>document.querySelector('[data-preparation-status]').textContent.includes('Áreas guardadas'));
+  assert.equal(prepState.enabled,true);
+  assert.equal(await editorPage.locator('[data-preparation-product]').inputValue(),'kitchen');
   await editorPage.locator('[data-menu-action=open]').click();
   await editorPage.locator('#msMenuType').waitFor({state:'visible'});
   assert.equal(await editorPage.locator('[data-menu-gastro]').isVisible(),false);
