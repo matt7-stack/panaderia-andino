@@ -230,3 +230,19 @@ test('independent catalog permission guards storefront without rewriting license
 });
 
 test('license editor exposes a separate permission save without changing commercial terms',()=>{const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');assert.match(app,/id="editLicenseCatalogEnabled"/);assert.match(app,/id="saveCatalogPermission"/);assert.match(app,/JSON\.stringify\(\{businessId:business\.id,enabled\}\)/);});
+
+test('owner can retain editable private delivery bands without changing fixed checkout',()=>{
+ const policy={mode:'distance',bands:[{maxMeters:1250,fee:5000},{maxMeters:3100,fee:8000}],outside:'manual',minimumSubtotal:30000,freeFrom:100000};
+ const normalized=orders.normalizeSettings({...settings,profile:{...pro,deliveryTariffDraft:policy}});
+ assert.deepEqual(normalized.profile.deliveryTariffDraft,policy);
+ assert.equal(normalized.deliveryFee,settings.deliveryFee);
+ assert.equal(Object.hasOwn(orders.normalizeSettings({...settings,profile:pro}).profile,'deliveryTariffDraft'),false);
+ for(const deliveryTariffDraft of [
+  {mode:'distance',bands:[]},{mode:'distance',bands:[{maxMeters:1000,fee:-1}]},
+  {mode:'distance',bands:[{maxMeters:1000,fee:5},{maxMeters:1000,fee:8}]},
+  {mode:'distance',bands:[{maxMeters:1000,fee:'5000'}]},
+  {mode:'manual',bands:[]},{mode:'fixed',minimumSubtotal:4000,freeFrom:1000},
+  {mode:'distance',bands:Array.from({length:21},(_,i)=>({maxMeters:i+1,fee:0}))},
+  {mode:'manual',active:true},{mode:'fixed',outside:'unexpected'},null
+ ])assert.throws(()=>orders.normalizeSettings({...settings,profile:{...pro,deliveryTariffDraft}}));
+});

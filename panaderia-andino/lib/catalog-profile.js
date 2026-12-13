@@ -6,11 +6,29 @@ const CATALOG_SECTIONS=['home','products','offers','about','hours','location','b
 const CATALOG_TEMPLATES=["general","restaurant","cafe","bakery","market","fashion","hardware","technology","butcher","fresh","pharmacy","distribution","workshop","salon","aesthetics","repair","services","custom","minimarket","grocery","retail"];
 const MAP_URL=/^https:\/\/(?:(?:www\.)?google\.com(?:\.py)?\/maps(?:[\/?#]|$)|maps\.google\.com(?:\.py)?(?:\/maps(?:[\/?#]|$)|\/?[?#]|\/?$)|maps\.app\.goo\.gl\/[A-Za-z0-9_-]+(?:[?#]|$)|goo\.gl\/maps\/[A-Za-z0-9_-]+(?:[?#]|$))/i;
 function validMapUrl(v){return typeof v==='string'&&v.length<=1500&&(!v||(MAP_URL.test(v)&&!(/[\s\\\u0000-\u001f\u007f-\u009f]/.test(v))));}
+function normalizeDeliveryTariffDraft(input){
+ const invalid=()=>{const e=new Error('Revisá los rangos, importes y condiciones de delivery.');e.code='CATALOG_INVALID_REQUEST';e.status=400;throw e;};
+ if(!input||typeof input!=='object'||Array.isArray(input)||Object.keys(input).some(k=>!['mode','bands','outside','minimumSubtotal','freeFrom'].includes(k))||!['fixed','distance','manual'].includes(input.mode))invalid();
+ const result={mode:input.mode};
+ if(Object.hasOwn(input,'outside')){if(!['manual','unavailable'].includes(input.outside))invalid();result.outside=input.outside;}
+ for(const key of ['minimumSubtotal','freeFrom'])if(Object.hasOwn(input,key)){if(!Number.isSafeInteger(input[key])||input[key]<0||input[key]>1000000000)invalid();result[key]=input[key];}
+ if(result.freeFrom!==undefined&&result.freeFrom<(result.minimumSubtotal??0))invalid();
+ if(input.mode==='distance'){
+  if(!Array.isArray(input.bands)||input.bands.length<1||input.bands.length>20)invalid();
+  let previous=0;
+  result.bands=input.bands.map(band=>{
+   if(!band||typeof band!=='object'||Array.isArray(band)||Object.keys(band).some(k=>!['maxMeters','fee'].includes(k))||!Number.isSafeInteger(band.maxMeters)||band.maxMeters<=previous||band.maxMeters>20000000||!Number.isSafeInteger(band.fee)||band.fee<0||band.fee>1000000)invalid();
+   previous=band.maxMeters;return {maxMeters:band.maxMeters,fee:band.fee};
+  });
+ }else if(Object.hasOwn(input,'bands'))invalid();
+ return result;
+}
 function normalizeProfile(input,primary){
  const invalid=()=>{const e=new Error('Revisá la información pública, los contactos y la ubicación de tu catálogo.');e.code='CATALOG_INVALID_REQUEST';e.status=400;throw e;};
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
  const limits={headline:100,description:400,hours:180,address:200,city:100,deliveryInfo:300,instagram:30,color:7};
  const out={};
+ if(Object.hasOwn(input,'deliveryTariffDraft'))out.deliveryTariffDraft=normalizeDeliveryTariffDraft(input.deliveryTariffDraft);
  if(Object.hasOwn(input,'schedule'))out.schedule=normalizeSchedule(input.schedule);
  for(const [key,max] of Object.entries(limits)){
   const v=input[key]??'';
@@ -53,4 +71,4 @@ function normalizeProfile(input,primary){
  });
  return out;
 }
-module.exports={normalizeProfile,COLORS,validMapUrl,CATALOG_SECTIONS,CATALOG_TEMPLATES};
+module.exports={normalizeProfile,normalizeDeliveryTariffDraft,COLORS,validMapUrl,CATALOG_SECTIONS,CATALOG_TEMPLATES};
