@@ -18,7 +18,8 @@
     { title: 'Cuentas por cobrar', items: [['receivables.view', 'Consultar cuentas por cobrar'], ['receivables.manage', 'Registrar deudas y pagos']] },
     { title: 'Sucursales', items: [['branches.view', 'Consultar sucursales'], ['branches.manage', 'Administrar sucursales']] },
     { title: 'Pedidos y entregas', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] },
-    { title: 'Cocina (menú gastronómico)', items: [['delivery.kitchen', 'Consultar órdenes, iniciar preparación y marcar como listo (sin importes ni datos de contacto)']] }
+    { title: 'Cocina (menú gastronómico)', items: [['delivery.kitchen', 'Consultar órdenes, iniciar preparación y marcar como listo (sin importes ni datos de contacto)']] },
+    { title: 'Repartidor (menú gastronómico)', gastronomic: true, items: [['delivery.dispatch', 'Consultar únicamente repartos, abrir ubicación GPS y marcar en camino o entregado']] }
   ];
   const allPermissionKeys = groups.flatMap(group => group.items.map(item => item[0]));
   let loading = false, sessionEpoch = 0;
@@ -77,7 +78,7 @@
   }
   window.MattsystemAccessLinks = { show: showAccessLink };
   function permissionMarkup(permissions, prefix, readOnly = false) {
-    return groups.map(group => {
+    return groups.filter(group => !group.gastronomic || ['restaurantes','cafeterias_bares'].includes(authUser()?.businessConfig?.industry)).map(group => {
       const items = group.items.map(([key, label]) => {
         const id = prefix + '-' + key.replaceAll('.', '-');
         return '<label class="form-check d-flex align-items-center gap-2 mb-0"><input class="form-check-input mt-0 employee-permission" type="checkbox" data-permission="' +
