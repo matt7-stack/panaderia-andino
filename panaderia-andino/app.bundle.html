@@ -28,15 +28,48 @@ const rows=[["comercios_generales","Comercio general","Gestión comercial","gene
 const profiles=new Map(rows.map(([id,label,title,template,products,catalog,orders,description,priority,storefront,future])=>[id,Object.freeze({id,label,title,template,products,catalog,orders,description,priority:Object.freeze(priority.split(',')),storefront,future})]));
 const get=id=>profiles.get(id)||null;
 const forUser=u=>u&&!u.isPlatformAdmin&&!u.is_platform_admin?get(u.businessConfig?.industry):null;
+// Presentation only: module keys, availability, license prices and permissions remain unchanged.
+const industryNames=new Map(Object.entries({
+ comercios_generales:{sales:'Ventas',inventory:'Stock de mercadería',delivery:'Pedidos y entregas'},
+ restaurantes:{sales:'Punto de venta',cash:'Caja y cobros',inventory:'Inventario de cocina',recipes:'Recetas y componentes',production:'Producción de cocina',purchases:'Compras de ingredientes'},
+ cafeterias_bares:{sales:'Punto de venta',cash:'Caja y cobros',inventory:'Stock de alimentos y bebidas',recipes:'Recetas de alimentos y bebidas',production:'Preparación y producción',purchases:'Compras de insumos'},
+ panaderias:{sales:'Ventas de panadería',inventory:'Stock de ingredientes y productos',recipes:'Recetas de elaboración',production:'Elaboración y producción',purchases:'Compras de ingredientes'},
+ despensas_minimercados:{inventory:'Stock y reposición',purchases:'Compras de mercadería',sales:'Ventas de mostrador'},
+ tiendas_ropa_calzados:{inventory:'Stock de prendas y calzados',sales:'Ventas de tienda',purchases:'Compras de mercadería'},
+ ferreterias:{inventory:'Stock de materiales',sales:'Ventas de materiales',purchases:'Compras de materiales',delivery:'Pedidos y despacho'},
+ electronica_tecnologia:{inventory:'Stock de equipos y accesorios',sales:'Ventas de equipos',purchases:'Compras de equipos y accesorios'},
+ carnicerias_pollerias:{inventory:'Stock de cortes y productos',sales:'Ventas de mostrador',production:'Producción y preparación',purchases:'Compras de productos'},
+ fruterias_verdulerias:{inventory:'Stock de productos frescos',sales:'Ventas de mostrador',purchases:'Compras de frutas y verduras'},
+ farmacias:{products:'Productos permitidos',inventory:'Stock de productos',delivery:'Pedidos de productos permitidos',sales:'Ventas de productos'},
+ distribuidoras:{inventory:'Stock de mercadería',sales:'Ventas mayoristas',delivery:'Pedidos y distribución',purchases:'Compras de mercadería'},
+ talleres_mecanicos:{inventory:'Stock de repuestos e insumos',sales:'Ventas y servicios',cash:'Caja y cobros',delivery:'Pedidos de servicios y repuestos',purchases:'Compras de repuestos'},
+ barberias_peluquerias:{inventory:'Stock de productos e insumos',sales:'Servicios y ventas',cash:'Caja y cobros',delivery:'Pedidos de servicios',purchases:'Compras de insumos'},
+ centros_estetica:{inventory:'Stock de insumos y productos',sales:'Servicios y ventas',cash:'Caja y cobros',delivery:'Pedidos de servicios',purchases:'Compras de insumos'},
+ reparacion_celulares_computadoras:{inventory:'Stock de repuestos',sales:'Servicios y ventas',cash:'Caja y cobros',delivery:'Pedidos de servicios y repuestos',purchases:'Compras de repuestos'},
+ empresas_servicios:{inventory:'Stock de insumos',sales:'Servicios y ventas',cash:'Caja y cobros',delivery:'Pedidos de servicios',purchases:'Compras de insumos'},
+ otro_rubro:{},
+ minimercados:{inventory:'Stock y reposición',sales:'Ventas de mostrador',purchases:'Compras de mercadería',delivery:'Pedidos y entregas'},
+ despensas:{inventory:'Stock y reposición',sales:'Ventas de mostrador',purchases:'Compras de mercadería',delivery:'Pedidos y entregas'},
+ tiendas:{inventory:'Stock de artículos',sales:'Ventas de tienda',purchases:'Compras de mercadería'}
+}));
 const meta=(u,key,base)=>{const p=forUser(u);if(!p||!base)return base;
- const overrides={products:[p.products,base[1],'Consultá y gestioná '+p.products.toLowerCase()+'.'],delivery:[p.orders,base[1],p.template==='restaurant'?'Pedidos y preparación según permisos.':'Consultá los pedidos habilitados.']};
- if(p.template==='restaurant'){overrides.sales=['Punto de venta',base[1],'Registrá y consultá ventas.'];overrides.recipes=['Recetas y componentes',base[1],'Organizá recetas y sus componentes.'];overrides.inventory=['Inventario de cocina',base[1],'Controlá las existencias registradas.'];}
- else if(p.template==='bakery'){overrides.recipes=['Recetas de elaboración',base[1],'Organizá recetas y sus componentes.'];overrides.production=['Elaboración y producción',base[1],'Consultá las herramientas de producción.'];}
- else if(p.template==='services'){overrides.sales=['Ventas y servicios',base[1],'Registrá y consultá ventas.'];overrides.inventory=['Existencias',base[1],'Controlá productos registrados.'];}
- return overrides[key]||base;
+ const custom=industryNames.get(p.id)||{};
+ let name=Object.hasOwn(custom,key)?custom[key]:key==='products'?p.products:key==='delivery'?p.orders:base[0];
+ if(key==='delivery'&&p.template==='restaurant'&&u.role!=='admin'&&!u.permissions?.['delivery.view']&&!u.permissions?.['delivery.manage']){
+  if(u.permissions?.['delivery.dispatch']===true)name='Repartos';
+  else if(u.permissions?.['delivery.kitchen']===true)name='Cocina';
+ }
+ const description=key==='products'?'Consultá y gestioná '+name.toLowerCase()+'.':key==='delivery'?'Consultá y gestioná las operaciones de pedidos autorizadas.':base[2];
+ return [name,base[1],description];
+};
+const title=(u,key,fallback)=>meta(u,key,[fallback,'',''])[0];
+const pageTitle=(u,page,fallback)=>{const p=forUser(u);if(!p)return fallback;
+ if(page==='catalogo')return p.catalog;
+ const key=({productos:'products',pedidos:'delivery',movimientos:'movements',notas:'invoices',empleados:'employees'})[page];
+ return key?title(u,key,fallback):fallback;
 };
 const order=(u,items,key=x=>x)=>{const p=forUser(u);if(!p)return items;const rank=new Map(p.priority.map((v,i)=>[v,i]));return items.slice().sort((a,b)=>(rank.get(key(a))??999)-(rank.get(key(b))??999));};
-window.MattsystemIndustryProfiles=Object.freeze({get,forUser,meta,order,keys:()=>[...profiles.keys()]});
+window.MattsystemIndustryProfiles=Object.freeze({get,forUser,meta,title,pageTitle,order,keys:()=>[...profiles.keys()]});
 })();
 </script>
   <meta charset="utf-8">
@@ -3627,7 +3660,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 
         <!-- DISPONIBILIDAD DE PRODUCTOS -->
         <section class="page-view" id="page-productos" data-page="productos">
-          <div class="page-heading"><div><p class="eyebrow">CATÁLOGO PARA CLIENTES</p><h1><i class="bi bi-shop heading-page-icon"></i> Disponibilidad</h1><p class="page-subtitle">Indicá qué productos ofrecés en tu catálogo. Las cantidades reales se gestionan en Inventario.</p></div><div class="heading-actions"><button class="btn btn-bakery" type="button" data-open-catalog data-catalog-navigation hidden><i class="bi bi-gear"></i> Configurar catálogo</button><button class="btn btn-outline-bakery" type="button" id="copyCatalogLink"><i class="bi bi-link-45deg"></i> Copiar enlace del catálogo</button></div></div>
+          <div class="page-heading"><div><p class="eyebrow">CATÁLOGO PARA CLIENTES</p><h1><i class="bi bi-shop heading-page-icon"></i> <span data-industry-page-title="productos">Disponibilidad</span></h1><p class="page-subtitle">Indicá qué productos ofrecés en tu catálogo. Las cantidades reales se gestionan en Inventario.</p></div><div class="heading-actions"><button class="btn btn-bakery" type="button" data-open-catalog data-catalog-navigation hidden><i class="bi bi-gear"></i> Configurar catálogo</button><button class="btn btn-outline-bakery" type="button" id="copyCatalogLink"><i class="bi bi-link-45deg"></i> Copiar enlace del catálogo</button></div></div>
           <div class="summary-grid three-cards">
             <article class="summary-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-list-check"></i></span><span class="summary-tag">CATÁLOGO</span></div><p class="summary-label">Productos publicados</p><h2 id="productCount">0</h2></article>
             <article class="summary-card income-card"><div class="summary-card-top"><span class="summary-icon"><i class="bi bi-check-circle"></i></span><span class="summary-tag">DISPONIBLES</span></div><p class="summary-label">En stock</p><h2 id="availableProductCount">0</h2></article>
@@ -4140,7 +4173,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         </section>
 
         <section class="page-view" id="page-catalogo" data-page="catalogo">
-          <div class="page-heading"><div><p class="eyebrow">PRESENCIA COMERCIAL</p><h1><i class="bi bi-shop-window heading-page-icon"></i> Mi catálogo online</h1><p class="page-subtitle">Configurá y compartí tu catálogo de productos y servicios.</p></div></div>
+          <div class="page-heading"><div><p class="eyebrow">PRESENCIA COMERCIAL</p><h1><i class="bi bi-shop-window heading-page-icon"></i> <span data-industry-page-title="catalogo">Mi catálogo online</span></h1><p class="page-subtitle">Configurá y compartí tu catálogo de productos y servicios.</p></div></div>
           <div id="catalogPageContent" class="catalog-page-content" aria-live="polite"></div>
         </section>
         <section class="page-view" id="page-configuracion" data-page="configuracion">
@@ -5313,7 +5346,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       else link.removeAttribute('aria-current');
     });
     const titles = { 'admin-control':'Centro de control', 'admin-tecnico':'Centro técnico', 'admin-inicio':'Inicio', 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', catalogo: 'Mi catálogo online', pedidos: 'Pedidos', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'MATT AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-equipo': 'Equipo de trabajo', 'admin-equipo-integrantes': 'Integrantes', 'admin-equipo-autorizaciones': 'Autorizaciones', 'admin-equipo-historial': 'Historial de acciones', 'admin-equipo-permisos': 'Roles y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'admin-version-published': 'Nube', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de control', 'admin-security-overview': 'MATTSYSTEM Security', 'reportes-globales': 'Estadísticas', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
-    setText('#breadcrumbCurrent', securityWorkspace ? 'Centro de control' : titles[page]);
+    setText('#breadcrumbCurrent', securityWorkspace ? 'Centro de control' : (window.MattsystemIndustryProfiles?.pageTitle(currentUser,page,titles[page])||titles[page]));
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
     $('#sidebarBackdrop').classList.remove('show');
@@ -5620,7 +5653,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     return uid&&bid?{u,key:'mattsystem_dashboard_preferences_v1:'+encodeURIComponent(String(bid)+':'+String(uid))}:null;
   }
   function msAllowedFavorites(u){
-    return msFavoriteDefinitions.filter(([page,,module])=>(page!=='configuracion'||u.role==='admin')&&(!module||clientModuleAvailable(u,module))&&clientPageAllowed(u,page));
+    return msFavoriteDefinitions.filter(([page,,module])=>(page!=='configuracion'||u.role==='admin')&&(!module||clientModuleAvailable(u,module))&&clientPageAllowed(u,page)).map(([page,label,module,icon])=>[page,window.MattsystemIndustryProfiles?.pageTitle(u,page,label)||label,module,icon]);
   }
   function msLoadDashboardPrefs(scope){
     const allowed=msAllowedFavorites(scope.u),keys=allowed.map(d=>d[0]),defaults=keys.slice(0,3);
@@ -10694,7 +10727,10 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
   if(isPlatformAdmin){document.body.classList.add('platform-admin');return;}
   document.body.classList.remove('platform-admin');
   const profile=window.MattsystemIndustryProfiles?.forUser(user);
-  const navLabels={productos:profile?.products||'Disponibilidad',catalogo:profile?.catalog||'Mi catálogo online',pedidos:profile?.orders||'Pedidos'};
+  const labels=window.MattsystemIndustryProfiles;
+  const navLabels=Object.fromEntries(Object.entries({productos:'Disponibilidad',catalogo:'Mi catálogo online',pedidos:'Pedidos',movimientos:'Movimientos',notas:'Notas',empleados:'Empleados'}).map(([id,fallback])=>[id,labels?.pageTitle(user,id,fallback)||fallback]));
+  for(const [id,label] of Object.entries(navLabels)){const heading=document.querySelector('[data-industry-page-title="'+id+'"]');if(heading)heading.textContent=label;}
+  const active=document.querySelector('.nav-menu [data-page-link][aria-current="page"]');const crumb=document.getElementById('breadcrumbCurrent');if(crumb&&active&&Object.hasOwn(navLabels,active.dataset.pageLink))crumb.textContent=navLabels[active.dataset.pageLink];
   for(const [id,label] of Object.entries(navLabels)){const span=nav.querySelector('[data-page-link="'+id+'"] > span');if(span)span.textContent=label;}
   nav.querySelectorAll('.admin-only-menu,.admin-menu-primary,.health-nav-visible,#adminHealthNav,[data-page-link="administracion"],[data-page-link="actividad"],[data-page-link="seguridad"],[data-page-link="reportes-globales"]').forEach(el=>{el.hidden=true;el.setAttribute('aria-hidden','true');});
   groups.forEach(group=>{
