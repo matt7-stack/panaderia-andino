@@ -902,7 +902,10 @@ module.exports = async function handler(req, res) {
           '029_seed_branch_product_inventory','030_branch_inventory_average_cost',
           '031_branch_membership_rls','032_operational_branch_rls',
           '033_require_branch_and_cash_per_branch','034_branch_compatibility_and_receivable_finance',
-          '063_operational_business_backups','064_app_state_bigint','065_employee_license_limit_rls','066_user_access_links'
+          '063_operational_business_backups','064_app_state_bigint','065_employee_license_limit_rls','066_user_access_links',
+          '146_product_stock_policy','147_catalog_stock_policy','148_pizza_free_border',
+          '149_kitchen_order_identity','150_gastronomic_preparation_areas','151_catalog_delivery_location',
+          '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
@@ -4992,6 +4995,9 @@ module.exports = async function handler(req, res) {
       res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff');
       res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
       res.setHeader('X-Robots-Tag','noindex, noarchive');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
+      // The public storefront may request location after an explicit customer action.
+      // JSON endpoints retain their restrictive geolocation=() policy.
+      res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(self)');
       return res.end(requestMethod==='HEAD'?undefined:html);
     }
     if(path==='/api/business/catalog-promotions'){
