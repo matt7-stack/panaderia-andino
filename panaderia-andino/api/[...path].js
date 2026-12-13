@@ -3995,12 +3995,12 @@ module.exports = async function handler(req, res) {
         customers:['customers.view','customers.manage'], suppliers:['suppliers.view','suppliers.manage'],
         purchases:['purchases.view','purchases.create'], recipes:['recipes.view','recipes.manage'],
         production:['production.view','production.manage'], cash:['cash.view','cash.manage','cash.open','cash.close'],
-        reports:['reports.view','reports.export'], branches:['branches.view','branches.manage'], delivery:['delivery.view','delivery.manage','delivery.dispatch']
+        reports:['reports.view','reports.export'], branches:['branches.view','branches.manage'], delivery:['delivery.view','delivery.manage']
       };
       const writePermissions = {
         products:['products.manage'], sales:['sales.create'], inventory:['inventory.manage'],
         customers:['customers.manage'], suppliers:['suppliers.manage'], purchases:['purchases.create'],
-        recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage','delivery.dispatch']
+        recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage']
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
       const kitchenResult=async(op,id=null,status=null)=>{
@@ -4010,7 +4010,7 @@ module.exports = async function handler(req, res) {
         }catch(error){if(error.code==='42883')return op==='info'?{enabled:false,canView:false,canOperate:false}:{error:'unavailable'};throw error;}
       };
       if(module==='delivery'&&url.searchParams.get('dispatch')==='1'){
-        if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar los repartos.'});
+        if(user.is_platform_admin===true||!canAny([...readPermissions.delivery,'delivery.dispatch']))return send(res,403,{error:'No tenés permiso para consultar los repartos.'});
         if(!['GET','PATCH'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
         const id=requestMethod==='PATCH'?String(input.id||''):null;
         const status=requestMethod==='PATCH'?String(input.status||''):'';
@@ -4049,7 +4049,7 @@ module.exports = async function handler(req, res) {
       }
       if (req.method === 'GET') {
         if(url.searchParams.get('branchContext')==='1'){
-          if(!canAny([...readPermissions[module],...writePermissions[module]])&&!(module==='delivery'&&can('delivery.kitchen')&&user.is_platform_admin!==true))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
+          if(!canAny([...readPermissions[module],...writePermissions[module]])&&!(module==='delivery'&&canAny(['delivery.kitchen','delivery.dispatch'])&&user.is_platform_admin!==true))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
           return send(res,200,{branches:branchRows,activeBranchId:branchId});
         }
         if(url.searchParams.get('productOptions')==='1'&&['sales','purchases','production'].includes(module)){
