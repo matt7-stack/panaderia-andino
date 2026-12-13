@@ -4023,6 +4023,7 @@ module.exports = async function handler(req, res) {
           if(error.code==='42883')return send(res,503,{error:'El tablero de repartos requiere la migración 152.',code:'DELIVERY_DISPATCH_MIGRATION'});
           throw error;
         }
+        if(requestMethod==='GET'&&result.error==='unavailable')return send(res,200,{enabled:false,canView:false,canManage:false,orders:[]},{'Cache-Control':'no-store, max-age=0'});
         const errors={forbidden:[403,'No tenés acceso a los repartos de esta sucursal.'],unavailable:[409,'El catálogo gastronómico no está habilitado.'],not_found:[404,'No se encontró el pedido de delivery.'],invalid:[400,'Acción de reparto inválida.'],conflict:[409,'El pedido cambió de estado. Actualizá la lista.']};
         if(result.error){const [http,error]=errors[result.error]||[503,'No se pudo consultar el tablero de repartos.'];return send(res,http,{error,code:'DELIVERY_DISPATCH_'+String(result.error).toUpperCase()});}
         return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
