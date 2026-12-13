@@ -1528,7 +1528,7 @@ module.exports = async function handler(req, res) {
         const allKeys=[...new Set(normalized.flatMap(x=>x.modules))];
         const valid=await sql`SELECT module_key,commercial_mode FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(allKeys)}::jsonb))`;
         if(valid.length!==allKeys.length)return send(res,400,{error:'Un plan contiene módulos no disponibles o todavía no implementados.'});
-        if(valid.some(item=>item.commercial_mode!=='core'))return send(res,400,{error:'Sucursales, Pedidos y entregas y Cuentas por cobrar son complementos independientes y no pueden incluirse dentro de una licencia base.'});
+        if(valid.some(item=>item.commercial_mode!=='core'))return send(res,400,{error:'Los complementos independientes no pueden incluirse dentro de una licencia base.'});
         const rows=await sql`INSERT INTO app_license_plan_settings(plan_key,display_name,setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,annual_discount_percent,permanent_price,full_sale_price,module_prices,updated_by,updated_at)
           SELECT x.plan_key,x.display_name,x.setup_amount,x.configuration_amount,x.monthly_amount,x.user_limit,x.device_limit,x.modules,COALESCE(x.annual_discount_percent,15),COALESCE(x.permanent_price,0),COALESCE(x.full_sale_price,0),COALESCE(x.module_prices,'{}'::jsonb),x.updated_by,NOW()
           FROM jsonb_to_recordset(${JSON.stringify(normalized.map(x=>({...x,updated_by:admin.id})))}::jsonb)
@@ -3572,8 +3572,14 @@ module.exports = async function handler(req, res) {
         WHERE bc.business_id=${user.business_id} LIMIT 1`;
       const configured=moduleRows[0]?.configured_modules,licensed=moduleRows[0]?.licensed_modules;
       const enabledModules=Array.isArray(configured)?(Array.isArray(licensed)?configured.filter(key=>licensed.includes(key)):configured):null;
-      if(Array.isArray(enabledModules)&&(!enabledModules.includes('users')||!enabledModules.includes('employees')))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'La gestión de usuarios y empleados no está incluida en la configuración contratada.'});
+      const advancedAccounts=Array.isArray(enabledModules)&&enabledModules.includes('users')&&enabledModules.includes('employees');
+      // Basic operational accounts do not unlock payroll or advanced administration.
+      const operationalAccounts=user.role==='admin'&&user.license_is_valid===true&&Array.isArray(configured)&&Array.isArray(licensed)&&enabledModules?.includes('delivery')&&['cash','sales','products','inventory'].every(key=>enabledModules.includes(key));
+      const operationalPolicy=operationalAccounts&&!advancedAccounts?await sql`SELECT 1 FROM app_module_catalog WHERE module_key='delivery' AND commercial_mode='core' AND active AND implemented LIMIT 1`:[];
+      if(!advancedAccounts&&!operationalPolicy.length)return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'La gestión de usuarios no está incluida en la configuración contratada.'});
       const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen','delivery.dispatch'];
+      const operationalPermissions=new Set(['sales.view','sales.create','products.view','inventory.view','cash.view','cash.manage','cash.open','cash.close','delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch']);
+      const grantPermissions=requested=>Object.fromEntries(permissionKeys.map(key=>[key,requested[key]===true&&(advancedAccounts||operationalPermissions.has(key))]));
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
         const rows=await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending FROM app_users
@@ -3600,11 +3606,11 @@ module.exports = async function handler(req, res) {
       }
       if (req.method === 'POST') {
         if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede crear empleados o supervisores.'});
-        const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password,requestedRole=input.role==='supervisor'?'supervisor':'employee';
+        const input=body(req),name=String(input.name||'').trim().slice(0,70),email=String(input.email||'').trim().toLowerCase(),password=input.password,requestedRole=advancedAccounts&&input.role==='supervisor'?'supervisor':'employee';
         const invitation=input.delivery==='link'||password===undefined;
         if(!name||!validEmail(email)||(!invitation&&!validPassword(password)))return send(res,400,{error:'Completá nombre y correo válido. Si definís una contraseña, debe tener entre 12 y 200 caracteres.'});
         const requested=input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)?input.permissions:{};
-        const permissions={}; for(const key of permissionKeys) permissions[key]=requested[key]===true;
+        const permissions=grantPermissions(requested);
         const id=crypto.randomUUID(),token=invitation?userAccessLinks.createToken():null;
         const hash=await hashPassword(invitation?userAccessLinks.createToken():password);
         const statements=[
@@ -3782,7 +3788,7 @@ module.exports = async function handler(req, res) {
         }
         if(input.permissions&&typeof input.permissions==='object'&&!Array.isArray(input.permissions)){
           if(!isOwner)return send(res,403,{error:'Solo el Dueño puede modificar permisos de usuarios.'});
-          const permissions={}; for(const key of permissionKeys) permissions[key]=input.permissions[key]===true;
+          const permissions=grantPermissions(input.permissions);
           const rows=await sql`UPDATE app_users SET permissions=${JSON.stringify(permissions)}::jsonb,session_version=session_version+1 WHERE id=${id} AND business_id=${user.business_id} RETURNING id,name,email,role,active,permissions,created_at`;
           await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
             VALUES(${user.business_id},${user.id},${target.role+'.permissions_updated'},${target.role},${id},jsonb_build_object('sessionsRevoked',true))`;
@@ -3968,7 +3974,16 @@ module.exports = async function handler(req, res) {
         const config=moduleConfig[0];
         if(!config||!Array.isArray(config.configured_modules)||!config.configured_modules.includes(module))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'Este módulo no está incluido en la configuración contratada. Solicitá una ampliación al administrador.'});
         if(!Array.isArray(config.licensed_modules)||!config.licensed_modules.includes(module))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Este módulo no está habilitado en la licencia de tu negocio. Contactá al administrador.'});
-        if(['branches','delivery'].includes(module)){
+        if(module==='delivery'){
+          const policy=await sql`SELECT commercial_mode FROM app_module_catalog WHERE module_key='delivery' AND active AND implemented LIMIT 1`;
+          if(!policy.length)return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'Pedidos y entregas no está disponible.'});
+          if(policy[0].commercial_mode!=='core'&&policy[0].commercial_mode!=='addon')return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'Pedidos y entregas no está disponible.'});
+          if(policy[0].commercial_mode==='addon'){
+            const legacy=user.license_is_trial===true|| (await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='delivery' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`).length>0;
+            if(!legacy)return send(res,403,{code:'ADDON_INACTIVE',error:'Este complemento no está contratado y activado para tu negocio.'});
+          }
+        }
+        if(module==='branches'){
           const addon=user.license_is_trial===true?await sql`SELECT 1 FROM app_module_catalog m WHERE m.module_key=${module} AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`:await sql`SELECT 1 FROM app_business_addons a
             JOIN app_module_catalog m ON m.module_key=a.module_key
             WHERE a.business_id=${businessId} AND a.module_key=${module}
