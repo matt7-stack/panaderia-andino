@@ -307,7 +307,11 @@ async function checkPrivateShell(browser){
   assert.equal(wa.origin,'https://wa.me');assert.equal(wa.pathname,'/595981123456');assert.match(wa.searchParams.get('text'),/WEB-QA-001/);assert.match(wa.searchParams.get('text'),/transferencia/);
   business={...business,whatsapp:'',contacts:[],delivery:false,pickup:true,latitude:null,longitude:null,address:'',city:'',hours:'',instagram:'',deliveryInfo:''};
   await page.locator('#refreshCatalog').click();
-  await page.waitForFunction(()=>document.querySelector('#payment').options[1].disabled&&document.querySelector('#method').options[1].disabled);
+  await page.waitForFunction(()=>document.querySelector('#payment').options[1].disabled&&document.querySelector('#method').options.length===1&&document.querySelector('#method').value==='pickup');
+  assert.equal(await page.locator('#method option[value=delivery]').count(),0);
+  for(const selector of ['#addressField','#deliveryGpsControls','#deliveryFeeRow','#restaurantMethods [data-method=delivery]'])assert.equal(await page.locator(selector).isVisible(),false,selector);
+  assert.doesNotMatch(await page.locator('#orderConditions').textContent(),/delivery|envío/i);
+  assert.doesNotMatch(await page.locator('#shopServices').textContent(),/delivery/i);
   assert.equal(await page.locator('#payment').inputValue(),'cash');
   assert.equal(await page.locator('#contactCard').isVisible(),false);assert.equal(await page.locator('#locationCard').isVisible(),false);assert.equal(await page.locator('#socialCard').isVisible(),false);assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'No valid contact number means no shortcut');
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
@@ -361,7 +365,7 @@ async function checkPrivateShell(browser){
   const gastro=await browser.newPage({viewport:{width:390,height:844}}),gastroErrors=[],gastroPosts=[];
   gastro.on('pageerror',e=>gastroErrors.push(e.message));
   const spec={sizes:[{id:'mediana',label:'Mediana',price:45000,maxFlavors:1,available:true},{id:'familiar',label:'Familiar',price:80000,maxFlavors:2,available:true}],groups:[{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'catupiry',label:'Catupiry',extra:10000,bySize:{familiar:12000},available:true}]},{id:'bordes',label:'Bordes',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'cheddar',label:'Cheddar',extra:8000,bySize:{},available:true}]}],allowNotes:true};
-  const gastroBusiness={id:bid,slug:'qa-pizza',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,deliveryFee:0,whatsapp:'',salesMode:'orders'};
+  let gastroBusiness={id:bid,slug:'qa-pizza',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,deliveryFee:0,whatsapp:'',salesMode:'orders',template:'restaurant',deliveryInfo:'Delivery a domicilio'};
   let dish={id:pid,name:'Pizza QA',price:45000,category:'Pizzas',available:true,menuSpec:spec};
   await gastro.route('**/*',async route=>{
     const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
@@ -376,6 +380,27 @@ async function checkPrivateShell(browser){
     return route.fulfill({status:404,body:'Not found'});
   });
   await gastro.goto(origin+'/catalogo/qa-pizza');
+  await gastro.waitForFunction(()=>document.querySelector('#method').options.length===1&&document.querySelector('#shopDeliveryTitle').textContent==='Retiro en el local');
+  assert.equal(await gastro.locator('#method option[value=delivery]').count(),0);
+  assert.equal(await gastro.locator('#restaurantMethods [data-method=delivery]').isVisible(),false);
+  assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),false);
+  assert.doesNotMatch(await gastro.locator('#shopDeliveryInfo').textContent(),/delivery|envío/i);
+  gastroBusiness={...gastroBusiness,delivery:true,deliveryFee:5000};
+  await gastro.locator('#refreshCatalog').click();
+  await gastro.waitForFunction(()=>document.querySelector('#method option[value=delivery]')!==null);
+  await gastro.locator('#method').selectOption('delivery');
+  assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),true);
+  await gastro.locator('#address').fill('Dirección de prueba');
+  gastroBusiness={...gastroBusiness,delivery:false};
+  await gastro.locator('#refreshCatalog').click();
+  await gastro.waitForFunction(()=>document.querySelector('#method').value==='pickup'&&!document.querySelector('#method option[value=delivery]'));
+  assert.equal(await gastro.locator('#address').inputValue(),'');
+  assert.equal(await gastro.locator('#addressField').isVisible(),false);
+  assert.equal(await gastro.locator('#deliveryFeeRow').isVisible(),false);
+  assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),false);
+  assert.equal(await gastro.locator('#deliveryLocationMap').getAttribute('href'),null);
+  assert.doesNotMatch(await gastro.locator('#shopDeliveryInfo').textContent(),/delivery|envío/i);
+
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
   const dialog=gastro.locator('#menuDialog');
   await dialog.waitFor({state:'visible'});
