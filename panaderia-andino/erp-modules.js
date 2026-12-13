@@ -15,7 +15,7 @@
     reports:{title:'Informes',read:['reports.view','reports.export'],write:'reports.export'},
     receivables:{title:'Cuentas por cobrar',read:['receivables.view','receivables.manage'],write:'receivables.manage'},
     branches:{title:'Sucursales',read:['branches.view','branches.manage'],write:'branches.manage'},
-    delivery:{title:'Pedidos y entregas',read:['delivery.view','delivery.manage','delivery.kitchen'],write:'delivery.manage'}
+    delivery:{title:'Pedidos y entregas',read:['delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch'],write:'delivery.manage'}
   };
   let currentModule = 'products';
   let deliveryKitchenView=false,directOrdersPage=false;
@@ -37,7 +37,7 @@
   // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
   function allowed(key){const u=user();if(!u)return false;if(manager())return true;return u.permissions?.[key]===true;}
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(u.license?.isTrial===true&&(!Array.isArray(u.license.modules)||!u.license.modules.includes(key)))return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}
-  function canDeliveryOffice(){return manager()||allowed('delivery.view')||allowed('delivery.manage');}
+  function canDeliveryOffice(){return manager()||allowed('delivery.view')||allowed('delivery.manage')||allowed('delivery.dispatch');}
   function kitchenOnly(){return gastroBusiness()&&allowed('delivery.kitchen')&&!canDeliveryOffice();}
   function canRead(key){const m=labels[key];return !!m&&(manager()||m.read.some(allowed));}
   function canLoadProducts(){return manager()||['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'].some(allowed);}
@@ -982,7 +982,7 @@
     const board=data.dispatchBoard;
     if(!board?.enabled)return '';
     const orders=Array.isArray(board.orders)?board.orders:[];
-    const canManage=board.canManage===true&&allowed('delivery.manage');
+    const canManage=board.canManage===true&&(allowed('delivery.manage')||allowed('delivery.dispatch'));
     const rows=orders.map(order=>{
       const items=(order.items||[]).map(item=>esc(item.description)+' × '+Number(item.quantity)).join(', ');
       const maps=typeof order.mapsUrl==='string'&&/^https:\/\/www\.google\.com\/maps\//.test(order.mapsUrl)?order.mapsUrl:'';
@@ -1275,7 +1275,7 @@
     if(dispatchControl){
       if(currentModule!=='delivery'||!canDeliveryOffice()||dispatchControl.disabled)return;
       if(dispatchControl.hasAttribute('data-dispatch-refresh')){await loadModule('delivery');return;}
-      if(!allowed('delivery.manage'))return;
+      if(!allowed('delivery.manage')&&!allowed('delivery.dispatch'))return;
       const scope=erpScope(),branch=activeBranchId;
       dispatchControl.disabled=true;
       try{
