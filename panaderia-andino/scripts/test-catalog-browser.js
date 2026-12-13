@@ -248,6 +248,12 @@ async function checkPrivateShell(browser){
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Template overflow '+template+' at '+width);
     }
     assert.equal(await page.locator('#catalogGrid .item').count(),2);
+    const food=['restaurant','cafe','bakery','butcher','fresh'].includes(template);
+    assert.equal(await page.locator('body').getAttribute('data-food-menu'),String(food));
+    assert.equal(await page.locator('#restaurantCategories [data-category="Pastelería"]').getAttribute('data-food-icon'),food?'cake':null);
+    assert.equal(await page.locator('#restaurantCategories [data-category="Otros"]').getAttribute('data-food-icon'),food?'dish':null);
+    assert.equal(await page.locator('#catalogGrid .food-card-copy').count(),food?2:0);
+    if(food){assert.equal(await page.locator('#restaurantCategories [data-category="Pastelería"] svg').count(),1);assert.equal(await page.locator('#catalogGrid .food-photo-placeholder').count(),1);}
     const category=page.locator('#restaurantCategories button[data-category="Pastelería"]');
     await category.click();
     assert.equal(await page.locator('#catalogGrid .item').count(),1);
@@ -398,6 +404,7 @@ async function checkPrivateShell(browser){
   });
   await gastro.goto(origin+'/catalogo/qa-pizza');
   await gastro.waitForFunction(()=>document.querySelector('#method').options.length===1&&document.querySelector('#shopDeliveryTitle').textContent==='Retiro en el local');
+  assert.equal(await gastro.locator('#restaurantCategories [data-category="Pizzas"]').getAttribute('data-food-icon'),'pizza');
   assert.equal(await gastro.locator('#method option[value=delivery]').count(),0);
   assert.equal(await gastro.locator('#restaurantMethods [data-method=delivery]').isVisible(),false);
   assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),false);
