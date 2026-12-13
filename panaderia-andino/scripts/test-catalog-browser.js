@@ -5,6 +5,75 @@ const bid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-22
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X1Z0AAAAASUVORK5CYII=','base64');
 const origin='https://catalog.test',slug='qa-tienda';
 
+
+async function checkQuickCatalogProduct(browser){
+ const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=src.indexOf('  function buildQuickPizzaSpec('),end=src.indexOf('  function organizeCatalogWorkspace(',start);
+ assert(start>=0&&end>start);
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.route('**/*',r=>r.abort());
+  await page.setContent('<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,*::before,*::after{box-sizing:border-box}body{padding:10px;margin:0}input,select,textarea{max-width:100%;min-width:0}.form-control,.form-select{width:100%;display:block}fieldset{width:100%;min-width:0}.row,.d-flex{display:flex;flex-wrap:wrap;gap:8px}.col-12{width:100%;min-width:0}.border{border:1px solid #ccc;padding:8px}[hidden]{display:none!important}@media(min-width:768px){.col-md-6,.col-sm-6{width:calc(50% - 4px)}}</style></head><body><main id="quickHost"></main></body></html>');
+  await page.evaluate(({source,pid})=>{
+   const content=document.querySelector('#quickHost');
+   const $=(q,root=document)=>root.querySelector(q),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+   const state={calls:[],failPublish:true,allowed:true,gastronomic:true,confirm:true,dirty:false,reloads:0};
+   window.qaQuickState=state;
+   const setup=new Function('content','$','esc','state','pid',
+    'let catalogDraftBusy=false,catalogDraftReady=true,catalogDraft=null,catalogPageData={available:true,enabled:false,accepting:false,productIds:[],ordersAvailable:true},cache={},catalogWorkspaceStep="overview";'+
+    'const canConfigureCatalog=()=>state.allowed,allowed=()=>state.allowed,gastroBusiness=()=>state.gastronomic,menuDraftAccess=()=>state.gastronomic,erpScope=()=>"qa-owner",catalogPageActive=()=>true,catalogWorkspaceOtherDraft=()=>state.dirty,money=n=>"Gs. "+n;'+
+    'let seq=0;const menuNewId=()=>"quick"+(++seq),pizzaBorderGroupId="ms-pizza-border-free-v1";'+
+    'const loadCatalogPage=async()=>{state.reloads++;const p=content.querySelector("[data-quick-note]");if(p)p.textContent="";};'+
+    'window.confirm=()=>state.confirm;window.PanaderiaAuth={api:async(url,options)=>{const body=options.body?JSON.parse(options.body):null;state.calls.push({url,body});if(url.includes("/erp?"))return {product:{id:pid}};if(url.endsWith("catalog-media"))return {ok:true};if(url.endsWith("catalog-quick-publish")){if(state.failPublish){state.failPublish=false;throw Error("QA connection failed");}return {published:true,key:pid};}throw Error("Unexpected route "+url);}};'+
+    source+'\nreturn ()=>{content.replaceChildren();const pane=catalogQuickProductPane(content,catalogPageData);if(pane)content.append(pane);};');
+   window.qaQuickRender=setup(content,$,esc,state,pid);window.qaQuickRender();
+  },{source:src.slice(start,end),pid});
+  const form=page.locator('[data-catalog-quick-form]');
+  assert.equal(await form.isVisible(),false);
+  await page.locator('[data-quick-toggle]').click();
+  await form.locator('[name=quickType]').selectOption('pizza');
+  assert.equal(await form.locator('[data-quick-pizza]').isVisible(),true);
+  assert.equal(await form.locator('[name=quickPrice]').isDisabled(),true);
+  await form.locator('[name=quickName]').fill('Pizza QA');
+  for(const [i,price] of ['25000','40000','55000','80000'].entries())await form.locator('[name=quickSize'+i+']').fill(price);
+  await form.locator('[name=quickFlavors]').fill('Mozzarella\nPepperoni');
+  assert.match(await form.locator('[data-quick-preview-price]').textContent(),/25000/);
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:900});
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Quick product form overflow '+width);
+  }
+  const publish=form.locator('[data-quick-intent=publish]');
+  await page.evaluate(()=>window.qaQuickState.confirm=false);
+  await publish.click();assert.equal(await page.evaluate(()=>window.qaQuickState.calls.length),0,'Cancelled publication must not write');
+  await page.evaluate(()=>{window.qaQuickState.confirm=true;window.qaQuickState.dirty=true;});
+  await publish.click();
+  await page.waitForFunction(()=>document.querySelector('[data-quick-status]').textContent.includes('Guardá primero'));
+  assert.equal(await page.evaluate(()=>window.qaQuickState.calls.length),0,'Dirty unrelated form must not write');
+  await page.evaluate(()=>window.qaQuickState.dirty=false);
+  await publish.click();
+  await page.waitForFunction(()=>document.querySelector('[data-quick-status]').textContent.includes('QA connection failed'));
+  await publish.click();
+  await page.waitForFunction(()=>document.querySelector('[data-quick-note]').textContent.includes('Producto publicado'));
+  const calls=await page.evaluate(()=>window.qaQuickState.calls),creates=calls.filter(x=>x.url.includes('/erp?')),publications=calls.filter(x=>x.url.endsWith('catalog-quick-publish'));
+  assert.equal(creates.length,1,'Retry must reuse saved product');
+  assert.equal(publications.length,2);
+  const menu=require('../lib/catalog-menu'),spec=menu.normalizeSpec(publications[1].body.spec);
+  assert.equal(publications[1].body.confirmed,true);assert.equal(publications[1].body.key,pid);
+  assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
+  assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,55000);
+  assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
+  await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
+  await page.locator('[data-quick-toggle]').click();
+  assert.equal(await form.locator('[name=quickType] option[value=pizza]').count(),0);
+  assert.equal(await form.locator('[name=quickPrice]').isEnabled(),true);
+  await page.evaluate(()=>{window.qaQuickState.allowed=false;window.qaQuickRender();});
+  assert.equal(await page.locator('[data-quick-toggle]').count(),0);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS quick catalog product: 4 viewports, pizza inputs, price preview, cancellation, dirty drafts, retry, non-gastronomic and owner access.');
+}
+
 async function checkCatalogWorkspace(browser){
  const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8'),src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const css=app.match(/\/\* BEGIN MS_CATALOG_WORKSPACE \*\/([\s\S]*?)\/\* END MS_CATALOG_WORKSPACE \*\//)?.[1];
@@ -198,6 +267,7 @@ async function checkPrivateShell(browser){
  try{
   await checkPrivateShell(browser);
   await checkCatalogWorkspace(browser);
+  await checkQuickCatalogProduct(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
   let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
