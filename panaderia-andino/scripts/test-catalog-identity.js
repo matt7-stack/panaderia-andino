@@ -299,3 +299,11 @@ test('quick publication protects tenant, pending drafts and atomic pizza activat
  assert.match(api,/input.confirmed!==true/);
  assert.match(api,/catalogMenu.normalizeSpec\(input.spec\)/);
 });
+
+test('quick publish allows first publication but does not silently reopen a paused store',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/161_catalog_quick_publish.sql'),'utf8');
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ assert.match(sql,/cfg\.catalog_slug IS NULL AND jsonb_array_length\(coalesce\(cfg\.catalog_product_ids/);
+ assert.match(sql,/catalog_mode/);
+ assert.match(ui,/Se activará la tienda con sus ajustes actuales/);
+});

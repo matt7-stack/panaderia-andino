@@ -13,7 +13,11 @@ BEGIN
  IF NOT EXISTS(SELECT 1 FROM public.app_products p WHERE p.business_id=bid AND p.id=k AND p.active) THEN RETURN jsonb_build_object('error','not_found'); END IF;
  live:=public.app_catalog_named_settings(bid,sys,NULL);
  IF live IS NULL OR live ? 'error' OR live->>'available' IS DISTINCT FROM 'true' THEN RETURN jsonb_build_object('error','unavailable'); END IF;
- IF cfg.catalog_orders_enabled IS NOT TRUE OR live->>'accepting' IS DISTINCT FROM 'true' THEN RETURN jsonb_build_object('error','catalog_inactive'); END IF;
+ -- First publication is explicitly confirmed by the owner. Never reopen a paused existing store.
+ IF (cfg.catalog_orders_enabled IS NOT TRUE OR live->>'accepting' IS DISTINCT FROM 'true')
+ AND NOT (cfg.catalog_orders_enabled IS NOT TRUE AND cfg.catalog_slug IS NULL AND jsonb_array_length(coalesce(cfg.catalog_product_ids,'[]'::jsonb))=0)
+ THEN RETURN jsonb_build_object('error','catalog_inactive'); END IF;
+ IF live->>'ordersAvailable' IS DISTINCT FROM 'true' AND coalesce(live#>>'{profile,salesMode}','') NOT IN ('browse','whatsapp') THEN RETURN jsonb_build_object('error','catalog_mode'); END IF;
  IF EXISTS(SELECT 1 FROM public.app_catalog_config_drafts d WHERE d.business_id=bid) THEN RETURN jsonb_build_object('error','draft_pending'); END IF;
  ids:=coalesce(cfg.catalog_product_ids,'[]'::jsonb);
  IF NOT (ids ? k::text) THEN ids:=ids||jsonb_build_array(k::text); END IF;
@@ -23,7 +27,9 @@ BEGIN
   IF public.app_catalog_menu_spec_valid(menu_spec) IS NOT TRUE THEN RETURN jsonb_build_object('error','invalid'); END IF;
   menu:=public.app_catalog_menu_draft_owner(bid,sys,NULL,NULL);
   IF menu IS NULL OR menu ? 'error' THEN RETURN coalesce(menu,jsonb_build_object('error','unavailable')); END IF;
-  IF menu->>'type' IS DISTINCT FROM menu->>'liveType' OR EXISTS(SELECT 1 FROM public.app_catalog_menu_drafts d WHERE d.business_id=bid AND d.product_id<>k AND d.spec IS DISTINCT FROM d.published_spec) THEN RETURN jsonb_build_object('error','menu_pending'); END IF;
+  -- A saved draft of this very pizza may be published; never publish other dirty drafts
+  -- or override a pending switch back to commercial mode.
+  IF (menu->>'type' IS DISTINCT FROM menu->>'liveType' AND NOT (menu->>'type'='gastronomic' AND menu->>'liveType'='commercial' AND EXISTS(SELECT 1 FROM public.app_catalog_menu_drafts d WHERE d.business_id=bid AND d.product_id=k))) OR EXISTS(SELECT 1 FROM public.app_catalog_menu_drafts d WHERE d.business_id=bid AND d.product_id<>k AND d.spec IS DISTINCT FROM d.published_spec) THEN RETURN jsonb_build_object('error','menu_pending'); END IF;
  END IF;
  changes:=jsonb_build_object('enabled',true,'productIds',ids,'dailyLimit',live->'dailyLimit','whatsapp',live->'whatsapp','pickup',live->'pickup','delivery',live->'delivery','deliveryFee',live->'deliveryFee');
  IF jsonb_typeof(live->'profile')='object' THEN changes:=changes||jsonb_build_object('profile',live->'profile'); END IF;

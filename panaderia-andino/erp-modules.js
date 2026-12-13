@@ -924,7 +924,9 @@
       if(form.msCreateUncertain)throw Error('Verificá la lista de productos antes de volver a crear este artículo.');
       if(catalogWorkspaceOtherDraft(form))throw Error('Guardá primero los cambios de las otras secciones para no perderlos.');
       if(publish&&(!catalogDraftReady||catalogDraft))throw Error('Publicá o descartá primero el borrador general del catálogo.');
-      if(publish&&catalogPageData?.accepting!==true)throw Error('Guardá el producto sin publicar y activá primero tu tienda desde General.');
+      const firstPublication=catalogPageData?.enabled!==true&&!catalogPageData?.slug&&!(catalogPageData?.productIds||[]).length;
+      if(publish&&catalogPageData?.accepting!==true&&!firstPublication)throw Error('Tu tienda está pausada. Activala desde General antes de publicar este producto.');
+      if(publish&&firstPublication&&catalogPageData?.ordersAvailable!==true&&!catalogPageData?.profile?.salesMode)throw Error('Elegí primero la modalidad de tu tienda en General.');
       const type=el('quickType').value,name=el('quickName').value.trim(),category=el('quickCategory').value.trim()||({pizza:'Pizzas',hamburger:'Hamburguesas',food:'Comidas',drink:'Bebidas',coffee:'Cafetería'}[type]||'');
       if(!name||name.length>100||category.length>60)throw Error('Ingresá un nombre y una categoría válidos.');
       if(type==='pizza'&&!menuDraftAccess())throw Error('El configurador requiere el menú gastronómico.');
@@ -933,7 +935,7 @@
       const spec=type==='pizza'?(form.msQuickSpec&&form.msQuickSpecInput===JSON.stringify([signature,el('quickFlavors').value])?form.msQuickSpec:buildQuickPizzaSpec([0,1,2,3].map(i=>el('quickSize'+i).value),el('quickFlavors').value)):null;
       const price=spec?Math.min(...spec.sizes.map(s=>s.price)):Number(el('quickPrice').value);
       if(!Number.isSafeInteger(price)||price<1||price>1000000000)throw Error('Ingresá un precio válido en guaraníes.');
-      if(publish&&!window.confirm('¿Guardar y publicar '+name+' en tu catálogo online?'))return;
+      if(publish&&!window.confirm('¿Guardar y publicar '+name+' en tu catálogo online?'+(firstPublication?' Se activará la tienda con sus ajustes actuales.':'')))return;
       const description=el('quickDescription').value.trim(),file=el('quickImage').files?.[0];
       form.msQuickBusy=true;catalogDraftBusy=true;fields.disabled=true;status.textContent='Guardando producto…';
       const image=file?await compressCatalogImage(file,'product'):null;
