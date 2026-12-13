@@ -81,6 +81,22 @@ jobs:
                   });
                   console.log(domain,'mobile login',JSON.stringify(state));
                   if(!state.form||!state.locked||state.error||!state.build.includes('e87430f1940a'))failures++;
+                  // One isolated invalid login, with a reserved synthetic address
+                  // that is never an actual user. No valid credentials or session.
+                  if(domain==='mattsystem.bbroot.com'&&state.form&&state.locked&&!state.error){
+                    const identity='qa-login-'+process.env.GITHUB_RUN_ID+'@example.invalid';
+                    await page.locator('#authEmail').fill(identity);
+                    await page.locator('#authPassword').fill('QA-nonexistent-account-only');
+                    const started=Date.now();
+                    const responsePromise=page.waitForResponse(r=>new URL(r.url()).pathname==='/api/auth/login'&&r.request().method()==='POST',{timeout:35000});
+                    await page.locator('#authLoginButton').click();
+                    const response=await responsePromise;
+                    const payload=await response.json();
+                    await page.waitForFunction(()=>document.querySelector('#authError')?.textContent==='Correo o contraseña incorrectos.',null,{timeout:8000});
+                    const result=await page.evaluate(()=>({locked:document.documentElement.classList.contains('auth-locked'),message:document.querySelector('#authError')?.textContent}));
+                    console.log(domain,'nonempty synthetic login',response.status(),Date.now()-started+'ms',JSON.stringify({message:result.message,locked:result.locked}));
+                    if(response.status()!==401||payload.error!=='Correo o contraseña incorrectos.'||!result.locked)failures++;
+                  }
                 }catch(error){console.error(domain,'mobile login failed',error.message.slice(0,300));failures++;}
                 finally{await context.close();}
               }
