@@ -997,3 +997,20 @@ test('startup authentication independently recovers transient session and status
  assert.match(html,/const maxNetworkAttempts=requestMethod==='GET'\?2:1/);
  assert.match(html,/path==='\/api\/auth\/login'&&requestMethod==='POST'\?30000:15000/);
 });
+
+test('independent login uses the same authenticated endpoints without storing or replaying credentials',()=>{
+ const direct=fs.readFileSync(path.join(root,'acceso.html'),'utf8');
+ const script=fs.readFileSync(path.join(root,'acceso.js'),'utf8');
+ const worker=fs.readFileSync(path.join(root,'sw.js'),'utf8');
+ new vm.Script(script);
+ assert.match(direct,/method="post" action="\/api\/auth\/login"/);
+ assert.match(direct,/script-src 'self'/);
+ assert.match(direct,/<fieldset id="accessFields" disabled>/);
+ assert.match(script,/request\('\/api\/auth\/login',\{method:'POST'/);
+ assert.match(script,/request\('\/api\/auth\/me',\{method:'GET'/);
+ assert.match(script,/sameUser\(result.data.user\)/);
+ assert.match(script,/user\.license\?\.valid===true/);
+ assert.doesNotMatch(script,/localStorage|sessionStorage|document\.cookie/);
+ assert.match(worker,/url\.pathname==='\/acceso\.html'\|\|url\.pathname==='\/acceso\.js'/);
+ assert.match(html,/href="\/acceso\.html"/);
+});

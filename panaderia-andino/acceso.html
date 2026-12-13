@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; object-src 'none'">
+<title>MATTSYSTEM | Acceso directo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101e2d;color:#ecf5ff;font:16px/1.5 system-ui,sans-serif;min-height:100vh;display:grid;place-items:center;padding:18px}main{width:min(100%,440px);background:#172637;border:1px solid #334759;border-radius:20px;padding:clamp(18px,5vw,32px)}.brand{display:flex;align-items:center;gap:13px}.brand img{width:48px;height:48px;border-radius:12px}.brand strong{display:block;letter-spacing:.5px;font-size:20px}.brand small{color:#a7e8e5;font-size:12px;letter-spacing:1px}h1{font-size:27px;margin:24px 0 6px}p{color:#c6d4e3}fieldset{border:0;padding:0;margin:20px 0 0;min-width:0}label{display:block;font-weight:650;margin:0 0 5px}input{width:100%;background:#0d1722;color:#f4fbff;border:1px solid #6c8094;border-radius:11px;font:inherit;padding:13px;margin-bottom:14px}input:focus,button:focus-visible,a:focus-visible{outline:3px solid #58d8ca;outline-offset:3px}button{border:0;border-radius:12px;font:inherit;font-weight:700;padding:13px;cursor:pointer}button:disabled{opacity:.55;cursor:default}#accessSubmit{width:100%;background:#2ed1c3;color:#0b1a25;margin-top:4px}#accessCheck,#accessContinue{width:100%;border:1px solid #79b5ba;background:transparent;color:#d0f6f4;margin-top:10px}#accessMessage{padding:12px;border-radius:10px;background:#223347;overflow-wrap:anywhere}#accessMessage[data-state="error"]{color:#ffc9c9}#accessMessage[data-state="success"]{color:#a5f3df}a{color:#a5e8e5}nav{display:flex;flex-wrap:wrap;gap:12px;margin-top:18px;font-size:14px}footer{color:#a6b7c9;font-size:13px;margin-top:20px}[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main aria-labelledby="accessTitle">
+<div class="brand"><img src="/icons/icon.svg?v=4" alt=""><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div>
+<h1 id="accessTitle">Acceso directo</h1>
+<p>Ingresá con tu cuenta habitual. Esta página liviana utiliza el mismo servidor y no necesita instalar la aplicación.</p>
+<form id="accessForm" method="post" action="/api/auth/login">
+<fieldset id="accessFields" disabled>
+<label for="accessEmail">Correo electrónico</label>
+<input id="accessEmail" name="email" type="email" autocomplete="username" maxlength="254" required>
+<label for="accessPassword">Contraseña</label>
+<input id="accessPassword" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+<button id="accessSubmit" type="submit">Ingresar al sistema</button>
+</fieldset>
+</form>
+<p id="accessMessage" role="status" aria-live="polite">Preparando acceso seguro…</p>
+<button id="accessCheck" type="button" hidden>Comprobar sesión sin reenviar contraseña</button>
+<button id="accessContinue" type="button" hidden>Volver a abrir el panel</button>
+<nav aria-label="Ayuda de acceso"><a href="/diagnostico.html">Diagnóstico de conexión</a><a href="/">Acceso habitual</a></nav>
+<footer>Acceso privado · No compartas tus credenciales.</footer>
+<noscript><p>Activá JavaScript para ingresar de forma segura.</p></noscript>
+</main>
+<script src="/acceso.js" defer></script>
+</body>
+</html>

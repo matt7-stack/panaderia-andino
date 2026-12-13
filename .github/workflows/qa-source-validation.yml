@@ -87,3 +87,8 @@ jobs:
         if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-catalog-browser.js
+
+      - name: Verify independent sign-in and successful session handoff in Chromium
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
+        working-directory: panaderia-andino
+        run: node scripts/test-direct-login-browser.js

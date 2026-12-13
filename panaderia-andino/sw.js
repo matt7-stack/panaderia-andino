@@ -59,6 +59,9 @@ self.addEventListener('fetch', (event) => {
   // El portal comercial debe consultar datos vigentes y nunca caer en el sistema privado.
   if(url.pathname==='/comercial.html'||url.pathname==='/commercial-portal.js'||url.pathname==='/demo.html'||url.pathname==='/equipo.html'||url.pathname==='/diagnostico.html')return;
 
+  // The independent sign-in and its script must never use an old offline shell.
+  if(url.pathname==='/acceso.html'||url.pathname==='/acceso.js')return;
+
   // Never serve an authenticated shell as a public storefront fallback.
   if(url.pathname==='/catalogo.html'||url.pathname.startsWith('/catalogo/'))return;
   if (request.mode === 'navigate' && url.pathname==='/backup-recovery.html') {
