@@ -270,3 +270,32 @@ test('activation requires explicit policy and public location',()=>{
  assert.throws(()=>normalizeProfile({...pro,deliveryTariffDraft:policy,deliveryTariffActive:true,sections:['products']},settings.whatsapp));
  assert.throws(()=>normalizeProfile({...pro,deliveryTariffDraft:{mode:'manual'},deliveryTariffActive:true},settings.whatsapp));
 });
+
+test('quick pizza form builds valid four sizes, bounded flavors and free border',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=source.indexOf('  function buildQuickPizzaSpec('),end=source.indexOf('  function catalogQuickProductPane(',start);
+ assert.ok(start>=0&&end>start);
+ let n=0;const make=vm.runInNewContext(source.slice(start,end)+'\nbuildQuickPizzaSpec',{menuNewId:()=>('quick'+(++n)),pizzaBorderGroupId:'ms-pizza-border-free-v1'});
+ const {normalizeSpec,quoteMenuSelection}=require('../lib/catalog-menu');
+ const spec=normalizeSpec(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni'));
+ assert.deepEqual(spec.sizes.map(s=>s.price),[25000,40000,55000,80000]);
+ assert.deepEqual(spec.sizes.map(s=>s.maxFlavors),[1,2,2,2]);
+ assert.ok(spec.groups[0].options.every(o=>o.extra===0));
+ const size=spec.sizes[2],flavors=spec.groups[1];
+ assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,55000);
+ for(const bad of ['', 'Mozzarella\nmozzarella',Array(21).fill(0).map((_,i)=>'s'+i).join('\n')])assert.throws(()=>make(['1','2','3','4'],bad));
+ assert.throws(()=>make(['','2','3','4'],'Mozzarella'));
+});
+test('quick publication protects tenant, pending drafts and atomic pizza activation',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/161_catalog_quick_publish.sql'),'utf8');
+ assert.match(sql,/app_catalog_owner\(bid\)/);
+ assert.match(sql,/business_id=bid AND p.id=k AND p.active/);
+ assert.match(sql,/FOR UPDATE/);
+ assert.match(sql,/app_catalog_config_drafts/);
+ assert.match(sql,/d.product_id<>k AND d.spec IS DISTINCT FROM d.published_spec/);
+ assert.match(sql,/EXCEPTION WHEN SQLSTATE 'PMS01'/);
+ assert.match(sql,/REVOKE ALL ON FUNCTION/);
+ const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
+ assert.match(api,/input.confirmed!==true/);
+ assert.match(api,/catalogMenu.normalizeSpec\(input.spec\)/);
+});

@@ -5076,6 +5076,23 @@ module.exports = async function handler(req, res) {
       if(result.error)return send(res,({forbidden:403,invalid:400,unavailable:409})[result.error]||503,{error:'No se pudo procesar la solicitud de estadísticas.'});
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
+    // Explicit, single-product publication. The database rechecks owner, license and drafts.
+    if(path==='/api/business/catalog-quick-publish'){
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(user.is_platform_admin===true||user.role!=='admin'||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo el dueño puede publicar productos.'});
+      if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato de solicitud no permitido.'});
+      const input=body(req);
+      if(!input||typeof input!=='object'||Array.isArray(input)||JSON.stringify(input).length>23000||Object.keys(input).some(k=>!['key','spec','confirmed'].includes(k))||input.confirmed!==true||typeof input.key!=='string'||!catalogOrders.UUID.test(input.key)||!Object.hasOwn(input,'spec'))return send(res,400,{error:'Solicitud de publicación inválida.'});
+      let spec=null;try{if(input.spec!==null)spec=catalogMenu.normalizeSpec(input.spec);}catch(error){return send(res,400,{error:error.message,code:error.code});}
+      let rows;
+      try{rows=await db()`SELECT public.app_catalog_quick_publish(${user.business_id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${input.key}::uuid,${spec===null?null:JSON.stringify(spec)}::jsonb) AS result`;}
+      catch(error){if(error.code==='42883')return send(res,503,{error:'La publicación rápida todavía no está habilitada.',code:'CATALOG_QUICK_MIGRATION'});throw error;}
+      const result=rows[0]?.result;
+      if(!result||typeof result!=='object')return send(res,503,{error:'No se pudo verificar la publicación.'});
+      if(result.error){const errors={forbidden:[403,'No tenés permiso para publicar este producto.'],not_found:[404,'El producto no está disponible.'],invalid:[400,'Revisá la configuración del producto.'],unavailable:[409,'Revisá la licencia y la configuración del catálogo.'],catalog_inactive:[409,'Activá primero la tienda online.'],draft_pending:[409,'Publicá o descartá primero el borrador general pendiente.'],menu_pending:[409,'Revisá los cambios pendientes de otros platos o de modalidad.'],menu_mode:[409,'Activá la recepción de pedidos online para publicar pizzas personalizables.'],active_orders:[409,'Finalizá los pedidos activos antes de cambiar la modalidad.'],capacity:[409,'Se alcanzó el límite de productos.'],no_drafts:[409,'No se pudo verificar el plato seleccionado.']};const [http,error]=errors[result.error]||[503,'No se pudo publicar el producto.'];return send(res,http,{error,code:'CATALOG_QUICK_'+String(result.error).toUpperCase()});}
+      return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+    }
     // Private configuration drafts; the business ID always comes from authenticated context.
     if(path==='/api/business/catalog-draft'){
       if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
