@@ -149,7 +149,9 @@ if (!apiSource.includes("canViewAttachments,canAddAttachment,importTargets") ||
 if (!apiSource.includes("WHERE app_state.updated_at IS NOT DISTINCT FROM") ||
     !apiSource.includes("fileBytes.subarray(0,5).toString('ascii')==='%PDF-'") ||
     !apiSource.includes("configured.filter(key=>key==='dashboard')") ||
-    !apiSource.includes("const [orders,customers,products,branches,events,kitchen]") ||
+    !apiSource.includes("const [orders,customers,products,branches,events,kitchen,deliverySettings]") ||
+    !apiSource.includes("deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false") ||
+    !apiSource.includes("WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)") ||
     !apiSource.includes("input.name===undefined}::boolean") ||
     !apiSource.includes("input.address===undefined}::boolean") ||
     !apiSource.includes("input.phone===undefined}::boolean") ||
