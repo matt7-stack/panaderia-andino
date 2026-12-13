@@ -1,0 +1,82 @@
+-- Run only on the isolated QA branch with the migration owner. Synthetic business fixtures always roll back.
+BEGIN;
+SET LOCAL statement_timeout='30s';
+CREATE OR REPLACE FUNCTION pg_temp.qa_dispatch_context(bid uuid,uid uuid,pub uuid DEFAULT NULL) RETURNS void LANGUAGE plpgsql AS $f$
+DECLARE sig text; msg text;
+BEGIN
+ PERFORM set_config('app.business_id',coalesce(bid::text,''),true);
+ PERFORM set_config('app.user_id',coalesce(uid::text,''),true);
+ PERFORM set_config('app.is_platform_admin','false',true);
+ PERFORM set_config('app.login_email','',true);
+ PERFORM set_config('app.ip_hash','',true);
+ PERFORM set_config('app.bootstrap_mode','false',true);
+ PERFORM set_config('app.public_catalog_business_id',coalesce(pub::text,''),true);
+ msg:=coalesce(bid::text,'')||'|'||coalesce(uid::text,'')||'|false|||false|'||coalesce(pub::text,'');
+ SELECT encode(public.hmac(convert_to(msg,'UTF8'),decode(secret_hex,'hex'),'sha256'),'hex') INTO sig FROM app_private.tenant_context_secret WHERE singleton;
+ PERFORM set_config('app.context_signature',sig,true);
+ IF public.app_context_is_valid() IS NOT TRUE THEN RAISE EXCEPTION 'QA context invalid'; END IF;
+END $f$;
+DO $qa$
+DECLARE b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); cp uuid:=gen_random_uuid(); ownerid uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); driver uuid:=gen_random_uuid(); viewer uuid:=gen_random_uuid(); br uuid; br2 uuid:=gen_random_uuid(); cb uuid; oid uuid; pickup uuid; localoid uuid:=gen_random_uuid(); req jsonb; r jsonb; checks jsonb:='{}'; mods jsonb:='["products","delivery","sales","inventory","cash"]'; err text;
+BEGIN
+ BEGIN
+ INSERT INTO public.businesses(id,name,slug) VALUES(b,'QA restaurant','qa-dispatch-'||b),(c,'QA general store','qa-dispatch-'||c);
+ SELECT id INTO br FROM public.app_branches WHERE business_id=b AND is_main AND active;
+ SELECT id INTO cb FROM public.app_branches WHERE business_id=c AND is_main AND active;
+ INSERT INTO public.app_branches(id,business_id,code,name) VALUES(br2,b,'QA-SECOND','QA second branch');
+ INSERT INTO public.app_licenses(business_id,license_code,plan,status,expires_at,user_limit,modules,is_trial) VALUES(b,'qa-dispatch-'||b,'enterprise','active',current_date+15,100,mods,false),(c,'qa-dispatch-'||c,'enterprise','active',current_date+15,100,mods,false);
+ INSERT INTO public.app_business_addons(business_id,module_key,contracted,enabled,status) VALUES(b,'delivery',true,true,'active'),(c,'delivery',true,true,'active') ON CONFLICT(business_id,module_key) DO UPDATE SET contracted=true,enabled=true,status='active';
+ INSERT INTO public.app_products(id,business_id,name,sale_price,stock_mode,preparation_area) VALUES(p,b,'QA burger',25000,'unlimited','kitchen'),(cp,c,'QA product',25000,'unlimited','unassigned');
+ INSERT INTO public.app_business_config(business_id,industry_key,modules,catalog_orders_enabled,catalog_slug,catalog_product_ids,catalog_profile,catalog_delivery_fee) VALUES(b,'restaurantes',mods,true,'qa-dispatch-'||b,jsonb_build_array(p),'{"salesMode":"orders"}',5000),(c,'comercios_generales',mods,true,'qa-dispatch-'||c,jsonb_build_array(cp),'{"salesMode":"orders"}',5000)
+ ON CONFLICT(business_id) DO UPDATE SET industry_key=excluded.industry_key,modules=excluded.modules,catalog_orders_enabled=true,catalog_slug=excluded.catalog_slug,catalog_product_ids=excluded.catalog_product_ids,catalog_profile=excluded.catalog_profile,catalog_delivery_fee=excluded.catalog_delivery_fee;
+ INSERT INTO public.app_catalog_menu_config(business_id,menu_type,live_type) VALUES(b,'gastronomic','gastronomic') ON CONFLICT(business_id) DO UPDATE SET menu_type='gastronomic',live_type='gastronomic';
+ INSERT INTO public.app_users(id,business_id,name,email,password_hash,role,permissions) VALUES(ownerid,b,'QA owner','qa-'||ownerid||'@example.invalid','!disabled','admin','{}'),(cashier,b,'QA cashier','qa-'||cashier||'@example.invalid','!disabled','employee','{"delivery.view":true,"delivery.manage":true,"sales.create":true}'),(driver,b,'QA driver','qa-'||driver||'@example.invalid','!disabled','employee','{"delivery.dispatch":true}'),(viewer,b,'QA read-only','qa-'||viewer||'@example.invalid','!disabled','employee','{"delivery.dispatch":true}');
+ INSERT INTO public.app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate) SELECT b,u,br,true,u<>viewer FROM unnest(ARRAY[cashier,driver,viewer]) u ON CONFLICT(business_id,user_id,branch_id) DO UPDATE SET can_view=true,can_operate=excluded.can_operate;
+ PERFORM pg_temp.qa_dispatch_context(NULL,NULL,b);
+ req:=jsonb_build_object('businessId',b,'requestId',gen_random_uuid(),'method','delivery','recipient','Cliente QA','phone','0981000000','address','Ubicación GPS','notes','','date','','paymentPreference','cash','expectedDeliveryFee',5000,'items',jsonb_build_array(jsonb_build_object('productId',p,'quantity',1,'expectedPrice',25000)));
+ r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||'{"location":{"latitude":-25.5167,"longitude":-54.6167}}'::jsonb);
+ IF r?'error' THEN RAISE EXCEPTION 'GPS order: %',r->>'error'; END IF;
+ SELECT id INTO oid FROM public.app_delivery_orders WHERE business_id=b AND order_number=r->>'orderNumber';
+ r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||jsonb_build_object('requestId',gen_random_uuid(),'method','pickup','expectedDeliveryFee',0,'location','{"latitude":0,"longitude":0}'::jsonb));
+ checks:=checks||jsonb_build_object('pickup_rejects_gps',r->>'error'='invalid');
+ r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||jsonb_build_object('requestId',gen_random_uuid(),'method','pickup','expectedDeliveryFee',0,'address',''));
+ checks:=checks||jsonb_build_object('pickup_without_gps',r->>'duplicate'='false');
+ SELECT id INTO pickup FROM public.app_delivery_orders WHERE business_id=b AND order_number=r->>'orderNumber';
+ checks:=checks||jsonb_build_object('pickup_no_coordinates',EXISTS(SELECT 1 FROM public.app_delivery_orders WHERE id=pickup AND delivery_latitude IS NULL AND delivery_longitude IS NULL));
+ PERFORM pg_temp.qa_dispatch_context(NULL,NULL,c);
+ r:=public.app_catalog_submit_order_v2(c,'Mattsystem',req||jsonb_build_object('businessId',c,'requestId',gen_random_uuid(),'address','Calle QA 123','items',jsonb_build_array(jsonb_build_object('productId',cp,'quantity',1,'expectedPrice',25000))));
+ checks:=checks||jsonb_build_object('commercial_address_delivery',r->>'duplicate'='false');
+ r:=public.app_catalog_submit_order_v2(c,'Mattsystem',req||jsonb_build_object('businessId',c,'requestId',gen_random_uuid(),'items',jsonb_build_array(jsonb_build_object('productId',cp,'quantity',1,'expectedPrice',25000)),'location','{"latitude":0,"longitude":0}'::jsonb));
+ checks:=checks||jsonb_build_object('commercial_rejects_gps',r->>'error'='invalid');
+ -- Fixture status changes: API/cashier browser integration is tested separately.
+ UPDATE public.app_delivery_orders SET status='ready' WHERE id IN(oid,pickup);
+ INSERT INTO public.app_delivery_orders(id,business_id,branch_id,order_number,recipient_name,address,status,idempotency_key) VALUES(localoid,b,br,'QA-LOCAL','QA local','Consumo en el local','ready','qa-local-'||localoid);
+ PERFORM pg_temp.qa_dispatch_context(b,driver);
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('excludes_local_and_pickup',jsonb_array_length(coalesce(r->'orders','[]'))=1 AND r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid)));
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br2,'queue');checks:=checks||jsonb_build_object('branch_isolation',r->>'error'='forbidden');
+ r:=public.app_catalog_delivery_board(c,'Mattsystem',cb,'queue');checks:=checks||jsonb_build_object('tenant_isolation',r->>'error'='forbidden');
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'queue');checks:=checks||jsonb_build_object('driver_no_kitchen',r->>'error'='forbidden');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'status',oid,'delivered');checks:=checks||jsonb_build_object('no_skip_to_delivered',r->>'error'='conflict');
+ PERFORM pg_temp.qa_dispatch_context(b,viewer);
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'queue');checks:=checks||jsonb_build_object('readonly_can_view',r->>'canView'='true' AND r->>'canManage'='false');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'status',oid,'out_for_delivery');checks:=checks||jsonb_build_object('readonly_cannot_operate',r->>'error'='forbidden');
+ PERFORM pg_temp.qa_dispatch_context(b,driver);
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'status',oid,'out_for_delivery');checks:=checks||jsonb_build_object('start_dispatch',r->>'status'='out_for_delivery');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'status',oid,'out_for_delivery');checks:=checks||jsonb_build_object('idempotent_start',r->>'duplicate'='true');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'status',oid,'delivered');checks:=checks||jsonb_build_object('finish_dispatch',r->>'status'='delivered');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'status',oid,'delivered');checks:=checks||jsonb_build_object('idempotent_finish',r->>'duplicate'='true','exactly_two_events',(SELECT count(*)=2 FROM public.app_delivery_events WHERE order_id=oid AND event_type IN ('status_out_for_delivery','status_delivered')));
+ PERFORM pg_temp.qa_dispatch_context(b,ownerid);
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'info');checks:=checks||jsonb_build_object('owner_dispatch',r->>'canManage'='true');
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'info');checks:=checks||jsonb_build_object('owner_kitchen',r->>'canOperate'='true');
+ PERFORM pg_temp.qa_dispatch_context(b,cashier);
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'queue');checks:=checks||jsonb_build_object('cashier_no_kitchen',r->>'error'='forbidden');
+ RAISE EXCEPTION USING ERRCODE='PQA01',MESSAGE='Rollback synthetic fixtures';
+ EXCEPTION WHEN SQLSTATE 'PQA01' THEN NULL;
+ WHEN OTHERS THEN GET STACKED DIAGNOSTICS err=MESSAGE_TEXT;checks:=checks||jsonb_build_object('test_error',err,'sqlstate',SQLSTATE);
+ END;
+ PERFORM set_config('qa.dispatch_results',checks::text,true);
+END $qa$;
+SELECT current_setting('qa.dispatch_results')::jsonb AS checks,(SELECT count(*) FROM public.businesses WHERE slug LIKE 'qa-dispatch-%') AS remaining;
+DO $assert$ BEGIN IF EXISTS(SELECT 1 FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb) WHERE value<>'true'::jsonb) OR (SELECT count(*) FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb))<>20 THEN RAISE EXCEPTION 'Dispatch integration failed'; END IF; END $assert$;
+ROLLBACK;
