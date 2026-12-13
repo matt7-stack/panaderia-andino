@@ -394,7 +394,7 @@ test('sale child RLS sees the parent and all writes remain in one transaction', 
   const h = saleHarness(saleInput());
   assert.equal((await h.run()).status,201);
   assert.equal(h.sql.transactions.length,1);
-  assert.match(h.sql.transactions[0][0],/ORDER BY product_id FOR UPDATE/,'sale stock locks must have a stable product order');
+  assert.match(h.sql.transactions[0][0],/locked_policy AS MATERIALIZED\s*\([\s\S]*?ORDER BY id FOR SHARE\s*\), locked_products AS MATERIALIZED\s*\([\s\S]*?ORDER BY i\.product_id FOR UPDATE OF i\s*\)/,'sale must lock product policies and branch inventory in stable product order');
   assert.equal(h.stored.sales,1); assert.equal(h.stored.stock,9);
 });
 test('a denied sale item rolls back its parent, stock and cash', async () => {
