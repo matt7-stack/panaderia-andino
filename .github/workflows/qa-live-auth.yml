@@ -1,0 +1,90 @@
+name: MATTSYSTEM public login connectivity
+
+on:
+  push:
+    branches: [qa/live-auth-2026-12-13]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-auth:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - name: Check live public DNS and HTTP including login validation
+        run: |
+          node <<'JS'
+          const dns=require('node:dns/promises');
+          (async()=>{
+            let failures=0;
+            for(const host of ['mattsystem.bbroot.com','mattsystem.vercel.app']){
+              const origin='https://'+host;
+              try { console.log(host,'DNS',JSON.stringify(await dns.lookup(host,{all:true}))); }
+              catch(error){console.error(host,'DNS',error.code);failures++;}
+              for(const [path,method,expected] of [['/api/health/ready','GET',200],['/api/auth/me','GET',401],['/api/auth/status','GET',200],['/api/auth/login','POST',400]]){
+                const begin=Date.now();
+                try {
+                  const options={method,redirect:'error',signal:AbortSignal.timeout(20000),headers:{origin,referer:origin+'/app.bundle.html','sec-fetch-site':'same-origin','accept':'application/json'}};
+                  // Empty fields stop at validation, before account/IP attempt records.
+                  if(method==='POST'){options.body='{}';options.headers['content-type']='application/json';}
+                  const response=await fetch(origin+path,options);
+                  let data={};try{data=await response.json();}catch(_){}
+                  const valid=response.status===expected&&(path==='/api/health/ready'?data.ok===true:path==='/api/auth/me'?data.authenticated===false:path==='/api/auth/status'?data.adminExists===true:typeof data.error==='string'&&data.error.includes('correo'));
+                  console.log(host,method,path,response.status,Date.now()-begin+'ms',valid?'PASS':'FAIL',path==='/api/health/ready'?data.commit||'':'');
+                  if(!valid)failures++;
+                }catch(error){console.error(host,method,path,error.name,error.cause?.code||'');failures++;}
+              }
+            }
+            if(failures)process.exitCode=1;
+          })().catch(error=>{console.error(error.name);process.exitCode=1;});
+          JS
+      - name: Install locked browser test dependencies
+        if: always()
+        working-directory: panaderia-andino
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Open actual production login in fresh mobile browser
+        if: always()
+        working-directory: panaderia-andino
+        run: |
+          browser="$(command -v google-chrome || command -v chromium || command -v chromium-browser || true)"
+          if [ -z "$browser" ]; then
+            npx --no-install playwright install --with-deps chromium
+          fi
+          PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH="$browser" node <<'JS'
+          const {chromium}=require('playwright');
+          (async()=>{
+            const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||undefined;
+            const browser=await chromium.launch({headless:true,executablePath});
+            let failures=0;
+            try{
+              for(const domain of ['mattsystem.bbroot.com','mattsystem.vercel.app']){
+                const context=await browser.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true,serviceWorkers:'block'});
+                const page=await context.newPage();
+                page.on('pageerror',error=>console.log(domain,'pageerror',error.message.slice(0,180)));
+                page.on('requestfailed',request=>{if(request.url().startsWith('https://'+domain+'/api/auth/'))console.log(domain,'failed auth request',new URL(request.url()).pathname,request.failure()?.errorText);});
+                page.on('response',response=>{if(response.url().startsWith('https://'+domain+'/api/auth/'))console.log(domain,'auth response',new URL(response.url()).pathname,response.status());});
+                try{
+                  await page.goto('https://'+domain+'/app.bundle.html?live-auth-check=1',{waitUntil:'domcontentloaded',timeout:45000});
+                  await page.waitForFunction(()=>Boolean(window.PanaderiaAuthReady),null,{timeout:30000});
+                  const state=await page.evaluate(async()=>{
+                    await Promise.race([window.PanaderiaAuthReady,new Promise((_,reject)=>setTimeout(()=>reject(Error('startup timeout')),45000))]);
+                    const error=document.querySelector('#authError');
+                    return {build:document.querySelector('meta[name="mattsystem-build"]')?.content||'',form:!!document.querySelector('#loginForm'),locked:document.documentElement.classList.contains('auth-locked'),error:error&&!error.hidden?error.textContent:''};
+                  });
+                  console.log(domain,'mobile login',JSON.stringify(state));
+                  if(!state.form||!state.locked||state.error||!state.build.includes('e87430f1940a'))failures++;
+                }catch(error){console.error(domain,'mobile login failed',error.message.slice(0,300));failures++;}
+                finally{await context.close();}
+              }
+            }finally{await browser.close();}
+            if(failures)process.exitCode=1;
+          })().catch(error=>{console.error(error.name);process.exitCode=1;});
+          JS
