@@ -849,7 +849,10 @@
     const guide=catalogWorkspaceGuide(user()?.businessConfig?.industry),card=form.parentElement,menu=content.querySelector('[data-menu-draft]'),media=content.querySelector('[data-erp-form="catalog-media"]')?.closest('article'),promotions=content.querySelector('#catalogPromotionsPanel');
     const sections=[['overview','house','Inicio','Resumen y accesos rápidos'],['general','shop-window','General','Identidad, publicación y enlace'],['products','box-seam',guide[1],guide[2]],['design','palette','Diseño','Plantilla, colores y vista previa'],['contacts','geo-alt','Contacto y ubicación','WhatsApp, dirección y redes'],['hours','clock','Horarios','Apertura y cierre automático'],['orders','bag-check','Pedidos y entregas','Delivery, retiro y cobros'],['photos','image','Fotos y portada','Presentación comercial'],['promotions','tags','Promociones','Descuentos y ofertas'],['menu','journal-text','Menú gastronómico','Platos, tamaños y sabores'],['analytics','bar-chart','Estadísticas','Visitas, pedidos y ventas']];
     const workspace=document.createElement('div');workspace.className='ms-catalog-workspace';content.prepend(workspace);workspace.appendChild(card);
-    for(const [node,key] of [[media,'photos'],[promotions,'promotions'],[menu,'menu']])if(node){node.dataset.catalogPane=key;workspace.appendChild(node);}
+    const preparation=content.querySelector('[data-preparation-panel]');
+    let menuPane=menu;
+    if(menu&&preparation){menuPane=document.createElement('div');menuPane.append(menu,preparation);}
+    for(const [node,key] of [[media,'photos'],[promotions,'promotions'],[menuPane,'menu']])if(node){node.dataset.catalogPane=key;workspace.appendChild(node);}
     if(settings?.available)workspace.appendChild(catalogAnalyticsPane(settings));
     for(const pane of workspace.querySelectorAll('[data-catalog-pane]'))pane.dataset.catalogAllowed=String(!pane.hidden);
     const header=card.firstElementChild;header.classList.add('ms-catalog-head');
