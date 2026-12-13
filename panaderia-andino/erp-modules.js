@@ -37,7 +37,8 @@
   // El Supervisor solo ve y utiliza permisos marcados por el Dueño.
   function allowed(key){const u=user();if(!u)return false;if(manager())return true;return u.permissions?.[key]===true;}
   function canModule(key){const m=labels[key],u=user(),configured=u?.businessConfig?.modules;if(!m||!u)return false;if(u.license?.isTrial===true&&(!Array.isArray(u.license.modules)||!u.license.modules.includes(key)))return false;if(key==='receivables')return receivablesEnabled&&(manager()||m.read.some(allowed)||allowed(m.write));return Array.isArray(configured)&&configured.includes(key)&&(manager()||m.read.some(allowed)||allowed(m.write));}
-  function canDeliveryOffice(){return manager()||allowed('delivery.view')||allowed('delivery.manage')||allowed('delivery.dispatch');}
+  function canDeliveryOffice(){return manager()||allowed('delivery.view')||allowed('delivery.manage');}
+  function dispatchOnly(){return gastroBusiness()&&allowed('delivery.dispatch')&&!canDeliveryOffice();}
   function kitchenOnly(){return gastroBusiness()&&allowed('delivery.kitchen')&&!canDeliveryOffice();}
   function canRead(key){const m=labels[key];return !!m&&(manager()||m.read.some(allowed));}
   function canLoadProducts(){return manager()||['products.view','products.manage','sales.create','purchases.create','inventory.manage','recipes.manage','production.manage'].some(allowed);}
@@ -978,7 +979,7 @@
     return '<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Central de pedidos</h3><p class="small text-muted mb-0">Confirmá las solicitudes y coordiná la entrega con cocina.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+gastroSoundButton()+(data.kitchen.canView?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div>'+next.map(o=>'<div class="border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(o.order_number)+'</strong><small class="d-block text-muted">'+esc(o.recipient_name)+' · '+money(o.total)+'</small><small class="d-block text-muted">'+esc(fulfillmentLabel(o.address))+'</small><small class="d-block">'+esc(o.status==='pending'?'Esperando confirmación':'Preparado por cocina')+'</small></div>'+(allowed('delivery.manage')?'<button type="button" class="btn btn-sm '+(o.status==='pending'?'btn-bakery':'btn-outline-success')+'" data-cashier-order="'+esc(o.id)+'" data-cashier-status="'+(o.status==='pending'?'confirmed':localFulfillment(o.address)?'delivered':'out_for_delivery')+'">'+(o.status==='pending'?'Confirmar pedido':localFulfillment(o.address)?'Marcar entregado':'Enviar a reparto')+'</button>':'')+'</div>').join('')+(next.length?'':'<p class="small text-muted mb-0">No hay pedidos nuevos o listos para entregar.</p>')+'<p class="small text-muted mt-2 mb-0" data-gastro-notice role="status"></p></article>';
   }
   function renderDeliveryDispatch(data){
-    if(!gastroBusiness()||!canDeliveryOffice())return '';
+    if(!gastroBusiness()||(!canDeliveryOffice()&&!allowed('delivery.dispatch')))return '';
     const board=data.dispatchBoard;
     if(!board?.enabled)return '';
     const orders=Array.isArray(board.orders)?board.orders:[];
@@ -1056,6 +1057,10 @@
     const next={...cache},jobs=[];
     content.innerHTML='<p class="text-muted">Cargando '+esc(labels[module].title.toLowerCase())+'…</p>';
     try{
+      if(module==='delivery'&&dispatchOnly()&&!deliveryKitchenView){
+        const board=await api('delivery','GET',undefined,'dispatch=1');if(!fresh()||!canModule('delivery'))return;
+        content.innerHTML=renderDeliveryDispatch({dispatchBoard:board});return;
+      }
       if(module==='delivery'&&(kitchenOnly()||deliveryKitchenView)){
         const data=await api('delivery','GET',undefined,'kitchen=1');if(!fresh()||!canModule('delivery'))return;
         content.innerHTML=renderKitchenBoard(data);startGastroPulse(data,true);return;
@@ -1273,7 +1278,7 @@
     const soundControl=event.target.closest('[data-gastro-sound]');if(soundControl){await enableGastroSound(soundControl);return;}
     const dispatchControl=event.target.closest('[data-dispatch-order],[data-dispatch-refresh]');
     if(dispatchControl){
-      if(currentModule!=='delivery'||!canDeliveryOffice()||dispatchControl.disabled)return;
+      if(currentModule!=='delivery'||(!canDeliveryOffice()&&!dispatchOnly())||dispatchControl.disabled)return;
       if(dispatchControl.hasAttribute('data-dispatch-refresh')){await loadModule('delivery');return;}
       if(!allowed('delivery.manage')&&!allowed('delivery.dispatch'))return;
       const scope=erpScope(),branch=activeBranchId;
