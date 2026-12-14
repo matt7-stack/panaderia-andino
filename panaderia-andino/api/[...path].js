@@ -4274,6 +4274,13 @@ module.exports = async function handler(req, res) {
             AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))
             return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
+          const requestedDeliveryBranchId=String(input.branchId||'');
+          if(requestedDeliveryBranchId&&!/^[0-9a-f-]{36}$/i.test(requestedDeliveryBranchId))return send(res,400,{error:'El identificador de la sucursal no es válido.'});
+          const branch=requestedDeliveryBranchId
+            ? await sql`SELECT id FROM app_branches WHERE id=${requestedDeliveryBranchId} AND business_id=${businessId} AND active=TRUE LIMIT 1`
+            : await sql`SELECT id FROM app_branches WHERE business_id=${businessId} AND is_main=TRUE AND active=TRUE LIMIT 1`;
+          if(!branch.length)return send(res,400,{error:'Seleccioná una sucursal activa para preparar el pedido.'});
+          if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)&&item.can_operate===true))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
           const productById=new Map(products.map(product=>[String(product.id),product]));
           // A POS selection is quoted using the same business/branch-scoped menu
           // shown in the private Carta. A cashier never needs a price-override grant.
@@ -4284,7 +4291,7 @@ module.exports = async function handler(req, res) {
             if(['restaurantes','cafeterias_bares'].includes(configs[0]?.industry_key)){
               let carta;
               try{
-                const rows=await sql`SELECT public.app_private_carta(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,NULL::text) AS result`;
+                const rows=await sql`SELECT public.app_private_carta(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branch[0].id}::uuid,NULL::text) AS result`;
                 carta=rows[0]?.result;
               }catch(error){
                 if(error.code==='42883')return send(res,503,{code:'POS_MENU_MIGRATION',error:'La carta de Caja requiere la migración 164.'});
@@ -4333,13 +4340,6 @@ module.exports = async function handler(req, res) {
             const customer=await sql`SELECT id FROM app_customers WHERE id=${customerId} AND business_id=${businessId} AND active=TRUE LIMIT 1`;
             if(!customer.length)return send(res,400,{error:'El cliente seleccionado no pertenece a este negocio o está inactivo.'});
           }
-          const branchId=String(input.branchId||'');
-          if(branchId&&!/^[0-9a-f-]{36}$/i.test(branchId))return send(res,400,{error:'El identificador de la sucursal no es válido.'});
-          const branch=branchId
-            ? await sql`SELECT id FROM app_branches WHERE id=${branchId} AND business_id=${businessId} AND active=TRUE LIMIT 1`
-            : await sql`SELECT id FROM app_branches WHERE business_id=${businessId} AND is_main=TRUE AND active=TRUE LIMIT 1`;
-          if(!branch.length)return send(res,400,{error:'Seleccioná una sucursal activa para preparar el pedido.'});
-          if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)&&item.can_operate===true))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
           let scheduledFor=null;
           if(input.scheduledFor){
             const parsed=new Date(input.scheduledFor);

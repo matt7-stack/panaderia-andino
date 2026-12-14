@@ -447,10 +447,16 @@ function parentChildHarness(kind, options = {}) {
   definitions.debt = {parent:'app_receivable_debts',children:['app_receivable_audit'],body:receivables.slice(start,end)};
   const definition = definitions[kind];
   const input = {branchId:BRANCH_ID,items:[{productId:PRODUCT_ID,description:'Pan',quantity:1,unitPrice:10000,unitCost:100}],recipientName:'Synthetic customer',address:'Synthetic address',idempotencyKey:'synthetic-request-123',customerId:kind === 'debt' ? PRODUCT_ID : null,description:'Synthetic debt',amount:10000};
+  if(options.item)Object.assign(input.items[0],options.item);
   const stored={parents:[],childWrites:0};
   const sql=transactionalSql(stored,(text,values,snapshot)=>{
     if(text.startsWith('INSERT INTO app_branch_inventory'))return [];
-    if(text.startsWith('SELECT id,sale_price,active FROM app_products'))return [{id:PRODUCT_ID,sale_price:10000,active:true}];
+    if(text.startsWith('SELECT id,name,sale_price,active FROM app_products'))return [{id:PRODUCT_ID,name:'Pan',sale_price:10000,active:true}];
+    if(text.startsWith('SELECT industry_key FROM app_business_config'))return [{industry_key:options.spec?'restaurantes':'panaderias'}];
+    if(text.includes('SELECT public.app_private_carta(')){
+      assert.ok(values.includes(BRANCH_ID),'Menu quote must use the verified order branch.');
+      return [{result:{products:[{id:PRODUCT_ID,menuSpec:options.spec}]}}];
+    }
     if(text.startsWith('SELECT id FROM app_branches'))return [{id:BRANCH_ID}];
     if(text.startsWith('SELECT id FROM app_customers'))return [{id:PRODUCT_ID}];
     let parent;
@@ -470,8 +476,8 @@ function parentChildHarness(kind, options = {}) {
     throw new Error('Unexpected '+kind+' SQL: '+text.slice(0,120));
   });
   const handler=compileRoute(definition.body,{
-    module:kind,action:'debt',input,manager:true,permissions:{},crypto,
-    user:{id:USER_ID},businessId:BUSINESS_ID,branchId:BRANCH_ID,branchRows:[{id:BRANCH_ID}],sql,
+    module:kind,action:'debt',input,manager:options.manager!==false,permissions:{},crypto,catalogMenu:require('../lib/catalog-menu'),
+    user:{id:USER_ID},businessId:BUSINESS_ID,branchId:BRANCH_ID,branchRows:[{id:BRANCH_ID,can_operate:true}],sql,
     clean:(value,max)=>String(value??'').trim().slice(0,max),money:Number,
     UUID:/^[a-f0-9-]{36}$/i,validDate:()=>true
   });
@@ -490,6 +496,18 @@ for(const kind of ['purchases','delivery','debt']){
     assert.deepEqual(h.stored.parents,[]);assert.equal(h.stored.childWrites,0);
   });
 }
+
+test('cashier uses the configured menu price and required options without price override',async()=>{
+  const spec={sizes:[{id:'large',label:'Grande',price:20000,maxFlavors:1,available:true}],groups:[],allowNotes:false};
+  const selection={sizeId:'large',choices:{},notes:''};
+  const valid=parentChildHarness('delivery',{spec,manager:false,item:{selection,unitPrice:20000}});
+  assert.equal((await valid.run()).status,201);assert.equal(valid.stored.childWrites,2);
+  for(const item of [{selection,unitPrice:10000},{selection:{...selection,sizeId:'invalid'},unitPrice:20000},{}]){
+    const invalid=parentChildHarness('delivery',{spec,manager:false,item});
+    const response=await invalid.run();assert.ok([400,403,409].includes(response.status));
+    assert.equal(invalid.stored.parents.length,0);assert.equal(invalid.sql.transactions.length,0);
+  }
+});
 
 const resetBody=section("    if (path === '/api/admin/reset-system') {","    if (path === '/api/admin/reset-data') {");
 function resetHarness(options={}){
