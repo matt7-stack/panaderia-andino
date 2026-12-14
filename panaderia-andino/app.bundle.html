@@ -5208,7 +5208,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     toggle.setAttribute('aria-hidden',String(!visible));
     if(empty)empty.hidden=!(visible&&host.children.length===0);
     opsSync(host,visible,user);
-    if(!visible)closeLicensedModule();
+    if(!visible||['kitchen','dispatch'].includes(ownerWorkCurrent(user)))closeLicensedModule();
     const legacyGroup=document.getElementById('licensedModuleNavGroup');if(legacyGroup)legacyGroup.remove();
   }
   function syncBusinessModuleNavigation() {
@@ -5237,7 +5237,17 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   function ownerWorkAllowed(u,mode){return ownerWorkEligible(u)&&Object.hasOwn(ownerWorkModes,mode)&&(mode==='admin'||clientPageAllowed(u,ownerWorkModes[mode].page));}
   function ownerWorkKey(u){return ownerWorkEligible(u)&&u.id&&u.businessId?'ms:work-mode:v1:'+encodeURIComponent(String(u.id))+':'+encodeURIComponent(String(u.businessId)):'';}
   let ownerWorkScope='',ownerWorkMode='admin';
-  function ownerWorkCurrent(u){return ownerWorkKey(u)===ownerWorkScope&&ownerWorkAllowed(u,ownerWorkMode)?ownerWorkMode:'admin';}
+  // Employee workspaces are derived from granted permissions, never from client storage.
+  function employeeWorkCurrent(u){
+    if(!u||u.role!=='employee'||u.isPlatformAdmin===true||u.is_platform_admin===true||u.license?.valid!==true||!['restaurantes','cafeterias_bares'].includes(u.businessConfig?.industry))return 'admin';
+    const p=u.permissions||{},keys=Object.keys(p).filter(key=>p[key]===true);
+    if(keys.length===1&&keys[0]==='delivery.kitchen'&&clientPageAllowed(u,'cocina'))return 'kitchen';
+    if(keys.length===1&&keys[0]==='delivery.dispatch'&&clientPageAllowed(u,'repartos'))return 'dispatch';
+    const cashierKeys=['delivery.view','delivery.manage','cash.view','cash.open','cash.close','sales.view','sales.create'];
+    if(p['delivery.view']===true&&p['delivery.manage']===true&&keys.every(key=>cashierKeys.includes(key))&&clientPageAllowed(u,'pedidos'))return 'cashier';
+    return 'admin';
+  }
+  function ownerWorkCurrent(u){if(u?.role==='employee')return employeeWorkCurrent(u);return ownerWorkKey(u)===ownerWorkScope&&ownerWorkAllowed(u,ownerWorkMode)?ownerWorkMode:'admin';}
   function ownerWorkPage(u,page){const mode=ownerWorkCurrent(u);return mode==='admin'||ownerWorkModes[mode].pages.includes(page)?page:ownerWorkModes[mode].page;}
   function ownerWorkModule(u,key){const mode=ownerWorkCurrent(u);return mode==='admin'||(mode==='cashier'&&['cash','sales'].includes(key));}
   function renderOwnerWorkMode(u){
@@ -5258,6 +5268,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(changed){ownerWorkScope=key;ownerWorkMode='admin';if(key)try{const value=localStorage.getItem(key);if(ownerWorkAllowed(u,value))ownerWorkMode=value;}catch(_){}}
     if(!ownerWorkAllowed(u,ownerWorkMode))ownerWorkMode='admin';
     renderOwnerWorkMode(u);
+    const employeeMode=employeeWorkCurrent(u);
+    if(restore&&employeeMode!=='admin'){
+      const currentPage=String(window.location.hash||'').replace(/^#/,'');
+      if(!ownerWorkModes[employeeMode].pages.includes(currentPage)){
+        setTimeout(()=>{const current=window.PanaderiaAuth?.user;if(current===u&&employeeWorkCurrent(current)===employeeMode)pageNavigate(ownerWorkModes[employeeMode].page);},0);
+      }
+    }
     if(restore&&changed&&key&&ownerWorkMode!=='admin'){const mode=ownerWorkMode;setTimeout(()=>{const current=window.PanaderiaAuth?.user;if(ownerWorkKey(current)===key&&ownerWorkCurrent(current)===mode)pageNavigate(ownerWorkModes[mode].page);},0);}
   }
   $('#msWorkModeSelect')?.addEventListener('change',e=>setOwnerWorkMode(e.target.value));
