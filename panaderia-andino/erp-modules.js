@@ -1869,7 +1869,7 @@
       if(module==='delivery')payload={
         customerId:value('customerId')||null,recipientName:value('recipientName'),phone:value('phone'),address:value('address'),...(form.elements.namedItem('fulfillment')?{fulfillment:value('fulfillment')}:{}),
         branchId:value('branchId'),scheduledFor:value('scheduledFor')?new Date(value('scheduledFor')).toISOString():null,
-        deliveryFee:Number(value('deliveryFee')||0),discount:Number(value('discount')||0),paymentMethod:value('paymentMethod'),
+        deliveryFee:Number(value('deliveryFee')||0),deliveryFeeOverride:value('deliveryFeeOverride')==='true',deliveryLocation:value('deliveryLatitude')!==''&&value('deliveryLongitude')!==''?{latitude:Number(value('deliveryLatitude')),longitude:Number(value('deliveryLongitude'))}:undefined,discount:Number(value('discount')||0),paymentMethod:value('paymentMethod'),
         notes:value('notes'),idempotencyKey:value('idempotencyKey'),
         items:[...form.querySelectorAll('.erp-delivery-item')].map(row=>({
           productId:row.querySelector('[name="productId"]')?.value||null,
