@@ -453,13 +453,26 @@ function parentChildHarness(kind, options = {}) {
     if(text.startsWith('INSERT INTO app_branch_inventory'))return [];
     if(text.startsWith('SELECT id,name,sale_price,active FROM app_products'))return [{id:PRODUCT_ID,name:'Pan',sale_price:10000,active:true}];
     if(text.startsWith('SELECT industry_key FROM app_business_config'))return [{industry_key:options.spec?'restaurantes':'panaderias'}];
+    if(text.startsWith('SELECT public.app_catalog_internal_delivery_allowed('))return [{allowed:true}];
+    if(text.startsWith('SELECT catalog_profile,catalog_delivery_fee FROM app_business_config'))return [{catalog_profile:options.profile||null,catalog_delivery_fee:options.fixedFee??7000}];
+    if(text.includes('SELECT public.app_catalog_checkout_delivery_quote(')){
+      const profile=options.profile||{};
+      const mode=profile.deliveryTariffActive===true?profile.deliveryTariffDraft?.mode:null;
+      if(!mode)return [{result:{state:'quoted',fee:Number(options.fixedFee??7000),mode:'fixed'}}];
+      if(mode==='manual')return [{result:{state:'manual',reason:'cashier_confirmation'}}];
+      if(mode==='fixed')return [{result:{state:'quoted',fee:options.fixedFee??7000,mode:'fixed'}}];
+      if(mode==='distance')return [{result:options.quote||{state:'quoted',fee:5000,mode:'distance',distanceMeters:1000}}];
+      return [{result:{state:'configuration_required'}}];
+    }
     if(text.includes('SELECT public.app_private_carta(')){
       assert.ok(values.includes(BRANCH_ID),'Menu quote must use the verified order branch.');
       return [{result:{products:[{id:PRODUCT_ID,menuSpec:options.spec}]}}];
     }
     if(text.startsWith('SELECT id FROM app_branches'))return [{id:BRANCH_ID}];
+    if(text.startsWith('SELECT public.app_catalog_checkout_delivery_quote('))return [{result:{state:'quoted',fee:7000,mode:'fixed'}}];
     if(text.startsWith('SELECT id FROM app_customers'))return [{id:PRODUCT_ID}];
     let parent;
+    if(text.startsWith('SELECT public.app_catalog_checkout_delivery_quote('))return [{result:{state:'quoted',fee:7000,mode:'fixed'}}];
     if(text.includes('INSERT INTO '+definition.parent+'(')){
       const pattern=new RegExp('INSERT INTO '+definition.parent+'\\(id,[\\s\\S]*?\\)\\s*(?:VALUES\\(\\s*|SELECT\\s*)\\$(\\d+)');
       const field=text.match(pattern);
