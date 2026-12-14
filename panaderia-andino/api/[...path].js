@@ -4061,7 +4061,7 @@ module.exports = async function handler(req, res) {
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
         const kitchen=await kitchenResult('info');
         if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
-        const orders=await sql`SELECT o.id,o.order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
+        const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
           public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
@@ -4069,7 +4069,8 @@ module.exports = async function handler(req, res) {
              FROM app_delivery_order_items i WHERE i.business_id=o.business_id AND i.order_id=o.id),'[]'::json) AS items
           FROM app_delivery_orders o WHERE o.business_id=${businessId} AND o.branch_id=${branchId}
           AND o.status IN ('pending','confirmed','preparing','ready') ORDER BY o.created_at DESC LIMIT 500`;
-        return send(res,200,{orders,kitchen},{'Cache-Control':'no-store, max-age=0'});
+        const counts=await sql`SELECT count(*)::int AS total,count(*) FILTER (WHERE created_at >= (date_trunc('day',now() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion') AND created_at < ((date_trunc('day',now() AT TIME ZONE 'America/Asuncion')+interval '1 day') AT TIME ZONE 'America/Asuncion'))::int AS today FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId}`;
+        return send(res,200,{orders,kitchen,orderCounts:counts[0]},{'Cache-Control':'no-store, max-age=0'});
       }
       if (req.method === 'GET') {
         if(url.searchParams.get('branchContext')==='1'){
@@ -4102,15 +4103,16 @@ module.exports = async function handler(req, res) {
               LEFT JOIN app_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
               WHERE o.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY o.created_at DESC LIMIT 500`,
             sql`SELECT id,name,last_name,phone,address FROM app_customers WHERE business_id=${businessId} AND active=TRUE ORDER BY name,last_name LIMIT 1000`,
-            sql`SELECT p.id,p.name,p.sku,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
+            sql`SELECT p.id,p.name,p.sku,p.category,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
             sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE AND (${manager}::boolean OR id IN (SELECT branch_id FROM app_user_branch_access WHERE business_id=${businessId} AND user_id=${user.id} AND can_view=TRUE)) ORDER BY is_main DESC,name`,
-            sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,o.order_number
+            sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,coalesce(o.daily_order_number,o.order_number) AS order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
               LEFT JOIN app_users u ON u.id=e.actor_user_id
               WHERE e.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY e.created_at DESC LIMIT 500`,
             user.is_platform_admin===true?Promise.resolve({enabled:false,canView:false}):kitchenResult('info'),
             sql`SELECT CASE WHEN industry_key IN ('restaurantes','cafeterias_bares') THEN catalog_delivery ELSE true END AS delivery_enabled FROM app_business_config WHERE business_id=${businessId} LIMIT 1`
           ]);
+          const counts=await sql`SELECT count(*)::int AS total,count(*) FILTER (WHERE created_at >= (date_trunc('day',now() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion') AND created_at < ((date_trunc('day',now() AT TIME ZONE 'America/Asuncion')+interval '1 day') AT TIME ZONE 'America/Asuncion'))::int AS today FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId}`;
           const summary={
             total:orders.length,
             pending:orders.filter(x=>['pending','confirmed'].includes(x.status)).length,
@@ -4118,7 +4120,7 @@ module.exports = async function handler(req, res) {
             inRoute:orders.filter(x=>x.status==='out_for_delivery').length,
             delivered:orders.filter(x=>x.status==='delivered').length
           };
-          return send(res,200,{orders,customers,products,branches,events,summary,deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
+          return send(res,200,{orders,customers,products,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
         if (module === 'products') {
           const full=can('products.view')||can('products.manage');
