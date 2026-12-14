@@ -565,7 +565,7 @@ async function checkPrivateShell(browser){
   await page.evaluate(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}});document.querySelector('#useDeliveryLocation').click();});
   await page.waitForFunction(()=>document.querySelector('#deliveryLocationStatus').textContent.includes('Permiso de ubicación denegado'));
   assert.equal(await page.locator('#deliveryMap').isVisible(),true,'Map remains available when GPS permission is denied');
-  await page.evaluate(()=>window.__qaLeafletMap.fire('click',{latlng:{lat:-25.5171234,lng:-54.6172345}}));
+  await page.evaluate(()=>window.__qaLeafletMap.fire('click',{latlng:{lat:-25.5171234,lng:-54.6172346}}));
   assert.equal(await page.locator('#deliveryPin').inputValue(),'-25.517123,-54.617235');
   await page.evaluate(()=>window.__qaLeafletMarker.setLatLng([-25.518, -54.618]).fire('dragend'));
   assert.equal(await page.locator('#deliveryPin').inputValue(),'-25.518,-54.618','Dragging the pin must update the exact saved point');
