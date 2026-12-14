@@ -874,7 +874,7 @@ body[data-food-menu="true"] .menu-option input{accent-color:var(--accent)}
      if(orderMode&&p.multibuy&&buyable(p)){const m=p.multibuy;copy.append(node('span',m.type+' · '+m.name,'product-tag'));if(business?.showPrices!==false)copy.append(node('small','Se aplica la mejor oferta al elegir la cantidad.','muted'));}
      if(business?.showStock!==false)copy.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';copy.append(a);}
-     if(orderMode&&buyable(p)){const add=p.menuSpec?button(isFoodMenu()?'Elegir opciones':'Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button(isFoodMenu()?'Agregar al pedido':'Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');add.disabled=!fresh||!!pendingSubmission||submitting||preparing;copy.append(add);}
+     if(orderMode&&buyable(p)){const add=p.menuSpec?button('Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');add.disabled=!fresh||!!pendingSubmission||submitting||preparing;copy.append(add);}
      if(validId(p.id)){const share=button('Compartir producto',()=>shareProduct(p),'Compartir '+p.name);share.className='product-share';share.disabled=!fresh;copy.append(share);}
      card.addEventListener('click',()=>trackAnalytics('product_view',p.id));
      fragment.append(card);

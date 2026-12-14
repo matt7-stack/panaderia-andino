@@ -12930,6 +12930,10 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 #page-carta .ms-carta-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;margin-bottom:8px}
 #page-carta [data-carta-presentation]:fullscreen{background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#212529);padding:20px;overflow:auto}
 #page-erp .ms-pos-product{text-align:left;min-height:84px}
+#page-erp .ms-pos-panel summary{cursor:pointer;padding:12px 0;font-size:1.1rem;min-height:44px;color:var(--bs-body-color)}
+#page-erp .ms-pos-grid{max-height:420px;overflow-y:auto;align-content:start}
+#page-erp [data-pos-mode],#page-erp [data-pos-submit]{min-height:44px}
+@media(max-width:380px){#page-erp .ms-pos-line{grid-template-columns:1fr}#page-erp .ms-pos-grid{grid-template-columns:1fr 1fr}}
 #page-erp .ms-pos-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
 #page-erp .ms-pos-line input[name=quantity]{max-width:68px;text-align:center}
 #page-erp .ms-pos-step{min-width:40px;min-height:40px}
