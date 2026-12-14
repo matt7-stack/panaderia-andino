@@ -358,7 +358,18 @@ test('cashier shows the complete order and independent dispatch without changing
  assert.match(show({...base,status:'preparing'}),/Bebidas a cargo de caja/);
  assert.match(show({...base,status:'ready'}),/Registrar cobro en efectivo/);
  const transfer={...base,status:'ready',cashier_payment_choice:'Transferencia'};
- assert.match(show(transfer),/<option selected>Transferencia/);
+ assert.match(show(transfer),/<option[^>]*selected[^>]*>Transferencia/);
+ for(const method of ['Tarjeta','QR']){
+  const unsupported=show({...base,status:'ready',payment_method:method,catalog_payment_preference:undefined});
+  assert.match(unsupported,new RegExp(method+' \\(integración pendiente\\)'));
+  assert.match(unsupported,/Este medio no está integrado/);
+  assert.doesNotMatch(unsupported,/data-catalog-collect=/);
+  assert.doesNotMatch(unsupported,/Registrar cobro en efectivo/);
+ }
+ const undefinedMethod=show({...base,status:'ready',catalog_payment_preference:undefined});
+ assert.match(undefinedMethod,/<option value="" disabled selected>A definir<\\/option>/);
+ assert.match(undefinedMethod,/Este medio no está integrado/);
+ assert.doesNotMatch(undefinedMethod,/data-catalog-collect=/);
  assert.match(show(transfer),/Registrar cobro por transferencia/);
  assert.match(show(transfer),/Comprobantes \/ Adjuntar/);
  assert.match(show({...transfer,catalog_paid:true,payment_method:'Transferencia'}),/Comprobantes \/ Adjuntar/);
