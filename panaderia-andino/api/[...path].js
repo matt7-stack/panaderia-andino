@@ -4257,30 +4257,75 @@ module.exports = async function handler(req, res) {
           if(!canDiscountDelivery&&discount>0)
             return send(res,403,{error:'No tenés autorización para aplicar descuentos en pedidos.'});
           const deliveryFee=canOverrideDeliveryPrice?requestedDeliveryFee:0;
+          if(raw.some(item=>!item||typeof item!=='object'||Array.isArray(item)))return send(res,400,{error:'Revisá los artículos del pedido.'});
           const requestedItems=raw.map(item=>({
             product_id:String(item.productId||'')||null,
             description:String(item.description||'').trim().slice(0,160),
             quantity:Number(item.quantity),
-            unit_price:Number(item.unitPrice)
+            unit_price:Number(item.unitPrice),
+            ...(Object.hasOwn(item,'selection')?{selection:item.selection}:{})
           }));
           if(requestedItems.some(item=>!item.description||!Number.isFinite(item.quantity)||item.quantity<=0||
              !Number.isFinite(item.unit_price)||item.unit_price<0||
              (item.product_id&&!/^[0-9a-f-]{36}$/i.test(item.product_id))))
             return send(res,400,{error:'Revisá los productos, cantidades y precios del pedido.'});
           const productIds=[...new Set(requestedItems.filter(x=>x.product_id).map(x=>x.product_id))];
-          const products=productIds.length?await sql`SELECT id,sale_price,active FROM app_products WHERE business_id=${businessId}
+          const products=productIds.length?await sql`SELECT id,name,sale_price,active FROM app_products WHERE business_id=${businessId}
             AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))
             return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const productById=new Map(products.map(product=>[String(product.id),product]));
-          const items=requestedItems.map(item=>{
-            if(!item.product_id)return canOverrideDeliveryPrice?item:null;
-            const product=productById.get(item.product_id);
-            if(!product)return null;
-            const catalogPrice=Number(product.sale_price||0);
-            if(!canOverrideDeliveryPrice&&item.unit_price!==catalogPrice)return null;
-            return {...item,unit_price:canOverrideDeliveryPrice?item.unit_price:catalogPrice};
-          });
+          // A POS selection is quoted using the same business/branch-scoped menu
+          // shown in the private Carta. A cashier never needs a price-override grant.
+          const hasSelections=requestedItems.some(item=>Object.hasOwn(item,'selection'));
+          const menuSpecs=new Map();
+          if(productIds.length&&user.is_platform_admin!==true){
+            const configs=await sql`SELECT industry_key FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
+            if(['restaurantes','cafeterias_bares'].includes(configs[0]?.industry_key)){
+              let carta;
+              try{
+                const rows=await sql`SELECT public.app_private_carta(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,NULL::text) AS result`;
+                carta=rows[0]?.result;
+              }catch(error){
+                if(error.code==='42883')return send(res,503,{code:'POS_MENU_MIGRATION',error:'La carta de Caja requiere la migración 164.'});
+                throw error;
+              }
+              if(carta?.error==='forbidden')return send(res,403,{error:'No tenés acceso a la carta de esta sucursal.'});
+              if(carta?.error==='unavailable'){
+                if(hasSelections)return send(res,409,{error:'La carta gastronómica no está disponible. Actualizá el pedido.'});
+              }else{
+                if(!Array.isArray(carta?.products))return send(res,503,{error:'No se pudo verificar la carta. Intentá nuevamente.'});
+                for(const detail of carta.products)if(productById.has(String(detail.id)))menuSpecs.set(String(detail.id),detail.menuSpec||null);
+                if(productIds.some(id=>!menuSpecs.has(id)))return send(res,409,{error:'Un artículo ya no está disponible en la carta de esta sucursal.'});
+              }
+            }
+          }
+          let items;
+          try{
+            items=requestedItems.map(item=>{
+              const selected=Object.hasOwn(item,'selection');
+              if(!item.product_id){if(selected)return null;return canOverrideDeliveryPrice?item:null;}
+              const product=productById.get(item.product_id);
+              if(!product)return null;
+              const spec=menuSpecs.get(item.product_id);
+              if(selected){
+                if(!spec)return null;
+                const quoted=catalogMenu.quotePosLine(product,spec,item.selection,item.unit_price);
+                return {...item,description:quoted.description,unit_price:quoted.unit_price,selection:quoted.selection};
+              }
+              if(spec&&(spec.sizes?.length||spec.groups?.some(group=>group.min>0))){
+                const error=new Error('Elegí el tamaño y las opciones requeridas de '+product.name+' antes de registrar el pedido.');
+                error.code='POS_MENU_SELECTION_REQUIRED';error.status=400;throw error;
+              }
+              const catalogPrice=Number(product.sale_price||0);
+              if(!canOverrideDeliveryPrice&&item.unit_price!==catalogPrice)return null;
+              return {...item,unit_price:canOverrideDeliveryPrice?item.unit_price:catalogPrice};
+            });
+          }catch(error){
+            if(['MENU_INVALID','POS_MENU_PRICE_CHANGED','POS_MENU_DESCRIPTION_LONG','POS_MENU_SELECTION_REQUIRED'].includes(error.code))
+              return send(res,error.status||400,{code:error.code,error:error.message});
+            throw error;
+          }
           if(items.some(item=>!item))
             return send(res,403,{error:'El precio del pedido debe coincidir con el catálogo. Solicitá autorización para modificarlo.'});
           if(customerId){
