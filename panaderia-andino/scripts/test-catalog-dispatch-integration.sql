@@ -37,6 +37,23 @@ BEGIN
  r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||'{"location":{"latitude":-25.5167,"longitude":-54.6167}}'::jsonb);
  IF r?'error' THEN RAISE EXCEPTION 'GPS order: %',r->>'error'; END IF;
  SELECT id INTO oid FROM public.app_delivery_orders WHERE business_id=b AND order_number=r->>'orderNumber';
+ PERFORM pg_temp.qa_dispatch_context(b,ownerid);
+ UPDATE public.app_business_config SET gastronomic_area_routing_enabled=true WHERE business_id=b;
+ UPDATE public.app_catalog_menu_config SET live_type='commercial' WHERE business_id=b;
+ UPDATE public.app_delivery_orders SET status='confirmed' WHERE business_id=b AND id=oid;
+ INSERT INTO public.app_products(id,business_id,name,sale_price,stock_mode,preparation_area) VALUES(gen_random_uuid(),b,'QA drink',5000,'unlimited','bar');
+ INSERT INTO public.app_delivery_order_items(business_id,order_id,product_id,description,quantity,unit_price,line_total) SELECT b,oid,id,'QA drink',2,5000,10000 FROM public.app_products WHERE business_id=b AND name='QA drink';
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('kitchen_without_published_gastronomic_menu',r->>'enabled'='true' AND r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid)),
+ 'kitchen_food_only',r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid,'items',jsonb_build_array(jsonb_build_object('description','QA burger')))) AND NOT (r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid,'items',jsonb_build_array(jsonb_build_object('description','QA drink'))))),
+ 'kitchen_no_contact_or_prices',NOT ((r->'orders'->0) ?| ARRAY['address','phone','total','delivery_latitude','delivery_longitude','payment_method']));
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'status',oid,'preparing');
+ checks:=checks||jsonb_build_object('kitchen_start',r->>'status'='preparing');
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'status',oid,'ready');
+ checks:=checks||jsonb_build_object('kitchen_ready',r->>'status'='ready');
+ UPDATE public.app_catalog_menu_config SET live_type='gastronomic' WHERE business_id=b;
+ PERFORM pg_temp.qa_dispatch_context(NULL,NULL,b);
+
  r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||jsonb_build_object('requestId',gen_random_uuid(),'method','pickup','expectedDeliveryFee',0,'location','{"latitude":0,"longitude":0}'::jsonb));
  checks:=checks||jsonb_build_object('pickup_rejects_gps',r->>'error'='invalid');
  r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||jsonb_build_object('requestId',gen_random_uuid(),'method','pickup','expectedDeliveryFee',0,'address',''));
@@ -78,5 +95,5 @@ BEGIN
  PERFORM set_config('qa.dispatch_results',checks::text,true);
 END $qa$;
 SELECT current_setting('qa.dispatch_results')::jsonb AS checks,(SELECT count(*) FROM public.businesses WHERE slug LIKE 'qa-dispatch-%') AS remaining;
-DO $assert$ BEGIN IF EXISTS(SELECT 1 FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb) WHERE value<>'true'::jsonb) OR (SELECT count(*) FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb))<>20 THEN RAISE EXCEPTION 'Dispatch integration failed'; END IF; END $assert$;
+DO $assert$ BEGIN IF EXISTS(SELECT 1 FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb) WHERE value<>'true'::jsonb) OR (SELECT count(*) FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb))<>25 THEN RAISE EXCEPTION 'Dispatch integration failed'; END IF; END $assert$;
 ROLLBACK;
