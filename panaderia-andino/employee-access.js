@@ -22,6 +22,75 @@
     { title: 'Repartidor (menú gastronómico)', gastronomic: true, items: [['delivery.dispatch', 'Consultar únicamente repartos, abrir ubicación GPS y marcar en camino o entregado']] }
   ];
   const allPermissionKeys = groups.flatMap(group => group.items.map(item => item[0]));
+  // Presets are permission templates, never new roles or authorization bypasses.
+  const workProfiles = Object.freeze({
+    "cashier": {
+      "label": "Cajero",
+      "description": "Carta, pedidos y cobros de caja según la licencia. Sin descuentos ni cambios de precio por defecto.",
+      "permissions": [
+        "delivery.view",
+        "delivery.manage",
+        "cash.view",
+        "cash.open",
+        "cash.close",
+        "sales.view",
+        "sales.create"
+      ]
+    },
+    "kitchen": {
+      "label": "Cocinero",
+      "description": "Órdenes de cocina, iniciar preparación y marcar como listo.",
+      "permissions": [
+        "delivery.kitchen"
+      ]
+    },
+    "dispatch": {
+      "label": "Repartidor",
+      "description": "Repartos, ubicación y estados de entrega.",
+      "permissions": [
+        "delivery.dispatch"
+      ]
+    }
+  });
+  function profileEligible() {
+    const user=authUser();
+    return isOwner() && user?.is_platform_admin!==true && user?.license?.valid===true &&
+      ['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry) &&
+      Array.isArray(user?.license?.modules) && user.license.modules.includes('delivery');
+  }
+  function installCreateProfiles(target) {
+    const role=$('#businessEmployeeRole');
+    if(!role||!target)return;
+    let wrapper=$('#businessEmployeeWorkProfile');
+    if(!wrapper) {
+      wrapper=document.createElement('div');
+      wrapper.id='businessEmployeeWorkProfile';
+      wrapper.className='border rounded-3 p-3 mb-3';
+      wrapper.innerHTML='<label class="form-label fw-semibold" for="businessEmployeeWorkProfileSelect">Perfil de trabajo</label>'+
+        '<select class="form-select" id="businessEmployeeWorkProfileSelect"><option value="custom">Personalizado · elegir permisos</option>'+
+        Object.entries(workProfiles).map(([key,profile])=>'<option value="'+escapeHtml(key)+'">'+escapeHtml(profile.label)+'</option>').join('')+
+        '</select><p class="small text-muted mt-2 mb-0" id="businessEmployeeWorkProfileHint" aria-live="polite">Elegí un perfil para marcar automáticamente los permisos iniciales. Podés revisarlos antes de crear la cuenta.</p>';
+      target.before(wrapper);
+    }
+    wrapper.hidden=!profileEligible()||role.value!=='employee';
+  }
+  function applyCreateProfile(value) {
+    if(!profileEligible()||$('#businessEmployeeRole')?.value!=='employee'||!Object.hasOwn(workProfiles,value))return;
+    const profile=workProfiles[value];
+    const selected=new Set(profile.permissions.filter(key=>{
+      const module=key.split('.')[0];
+      return module==='delivery'||authUser()?.license?.modules?.includes(module);
+    }));
+    $('#businessEmployeeCreatePermissions')?.querySelectorAll('[data-permission]').forEach(input=>{
+      input.checked=selected.has(input.dataset.permission);
+    });
+    const hint=$('#businessEmployeeWorkProfileHint');
+    if(hint)hint.textContent=profile.description+' Revisá los permisos antes de crear la cuenta.';
+  }
+  function resetCreateProfileHint() {
+    const hint=$('#businessEmployeeWorkProfileHint');
+    if(hint)hint.textContent='Elegí un perfil para marcar automáticamente los permisos iniciales. Podés revisarlos antes de crear la cuenta.';
+  }
   let loading = false, sessionEpoch = 0;
   const sessionCurrent = (epoch,user) => epoch === sessionEpoch && authUser() === user;
 
@@ -201,6 +270,7 @@
       target.innerHTML = permissionMarkup({}, 'new-employee');
       target.dataset.ready = 'true';
     }
+    if(target)installCreateProfiles(target);
   }
   async function createEmployee(event) {
     event.preventDefault();
@@ -221,6 +291,7 @@
       const permissions = readPermissions($('#businessEmployeeCreatePermissions'));
       const result = await api('/api/business/users', { method: 'POST', body: JSON.stringify({ name, email, delivery: 'link', role, permissions }) });
       form.reset();
+      resetCreateProfileHint();
       $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
       initializeCreatePermissions();
       if(sessionCurrent(epoch,user))showAccessLink(result.accessLink, { name, email });
@@ -310,6 +381,22 @@
       loadEmployees();
     }
   }
+  document.addEventListener('change', event=>{
+    const input=event.target;
+    const select=$('#businessEmployeeWorkProfileSelect');
+    if(input?.id==='businessEmployeeWorkProfileSelect'){
+      if(input.value==='custom')resetCreateProfileHint();else applyCreateProfile(input.value);
+    }else if(input?.id==='businessEmployeeRole'){
+      if(select&&select.value!=='custom'){
+        select.value='custom';
+        $('#businessEmployeeCreatePermissions')?.querySelectorAll('[data-permission]').forEach(item=>{item.checked=false;});
+      }
+      resetCreateProfileHint();
+      installCreateProfiles($('#businessEmployeeCreatePermissions'));
+    }else if(input?.matches?.('#businessEmployeeCreatePermissions [data-permission]')&&select){
+      select.value='custom';resetCreateProfileHint();
+    }
+  });
   document.addEventListener('submit', event => {
     if (event.target?.id === 'businessEmployeeCreateForm') createEmployee(event);
   });
@@ -321,7 +408,9 @@
     sessionEpoch++;loading=false;
     for(const id of ['businessEmployeeAccountsList','businessEmployeeOffboardingHistory','businessEmployeeLimit'])document.getElementById(id)?.replaceChildren();
     const form=$('#businessEmployeeCreateForm');form?.reset();
-    $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input=>{input.checked=false;});
+    $('#businessEmployeeWorkProfile')?.remove();
+    const permissions=$('#businessEmployeeCreatePermissions');
+    if(permissions){permissions.replaceChildren();delete permissions.dataset.ready;}
     for(const id of ['refreshBusinessEmployees','businessEmployeeCreateButton']){const button=document.getElementById(id);if(button)button.disabled=false;}
     for(const dialog of document.querySelectorAll('dialog[data-ms-access-dialog]')){
       const value=dialog.querySelector('textarea');if(value)value.value='';
