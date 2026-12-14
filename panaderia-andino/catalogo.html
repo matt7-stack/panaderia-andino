@@ -394,6 +394,13 @@ body[data-food-menu="true"] .hero-copy h2{font-family:Georgia,serif}
 #deliveryGpsControls input{width:100%;box-sizing:border-box}
 @media(min-width:760px){body[data-food-menu="true"] #catalogGrid{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:24px}}
 @media(max-width:400px){body[data-food-menu="true"] #catalogGrid .item{grid-template-columns:72px minmax(0,1fr);gap:10px}}
+body[data-food-menu="true"][data-appearance-photos="square"] #catalogGrid .item .product-photo{aspect-ratio:1/1}
+body[data-food-menu="true"][data-appearance-photos="wide"] #catalogGrid .item .product-photo{aspect-ratio:16/9}
+body[data-food-menu="true"][data-appearance-photos="portrait"] #catalogGrid .item .product-photo{aspect-ratio:3/4}
+body[data-food-menu="true"] #catalogGrid .food-menu-heading svg{width:25px;height:25px;flex:none}
+body[data-food-menu="true"] .food-menu-variants{list-style:none;padding:0;margin:4px 0;font-size:13px;color:#30271e}
+body[data-food-menu="true"] .food-menu-variants li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px dotted #d8cdbb}
+body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -783,7 +790,7 @@ body[data-food-menu="true"] .hero-copy h2{font-family:Georgia,serif}
    let value=String(raw||'').trim();if(value.length>1500)return null;
    if(/^https:\/\//i.test(value)){
      let u;try{u=new URL(value);}catch(_){return null;}
-     if(!/^(?:(?:www\.)?google\.com(?:\.py)?|maps\.google\.com(?:\.py)?)$/i.test(u.hostname))return null;
+     if(u.username||u.password||!/^(?:(?:www\.)?google\.com(?:\.py)?|maps\.google\.com(?:\.py)?)$/i.test(u.hostname))return null;
      value=u.searchParams.get('query')||u.searchParams.get('q')||'';
      if(!value){const pairs=[...u.pathname.matchAll(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/g)];if(pairs.length===1)value=pairs[0][1]+','+pairs[0][2];}
    }
@@ -912,6 +919,7 @@ body[data-food-menu="true"] .hero-copy h2{font-family:Georgia,serif}
          prices.append(original,node('div',baseLabel,'price'),saving);copy.append(prices);
          const offer=node('span',p.promotionName,'product-tag');copy.append(offer);
        }else copy.append(node('div',baseLabel,'price'));
+       if(food&&activeSizes.length){const list=node('ul',undefined,'food-menu-variants');for(const size of activeSizes){const li=node('li');li.append(node('span',size.label),node('strong',money(size.price)));list.append(li);}copy.append(list);}
      }
      if(orderMode&&p.multibuy&&buyable(p)){const m=p.multibuy;copy.append(node('span',m.type+' · '+m.name,'product-tag'));if(business?.showPrices!==false)copy.append(node('small','Se aplica la mejor oferta al elegir la cantidad.','muted'));}
      if(business?.showStock!==false)copy.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
