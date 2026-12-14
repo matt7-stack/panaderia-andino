@@ -273,7 +273,7 @@ test('activation requires explicit policy and public location',()=>{
 
 test('quick pizza form builds valid four sizes, bounded flavors and priced border',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
- const start=source.indexOf('  function buildQuickPizzaSpec('),end=source.indexOf('  function catalogQuickProductPane(',start);
+ const start=source.indexOf('  function quickPizzaSizes('),end=source.indexOf('  function catalogQuickProductPane(',start);
  assert.ok(start>=0&&end>start);
  let n=0;const make=vm.runInNewContext(source.slice(start,end)+'\nbuildQuickPizzaSpec',{menuNewId:()=>('quick'+(++n)),pizzaBorderGroupId:'ms-pizza-border-paid-v2'});
  const {normalizeSpec,quoteMenuSelection}=require('../lib/catalog-menu');
