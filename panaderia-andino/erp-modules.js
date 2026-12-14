@@ -1278,13 +1278,119 @@
     }).join('');
     return '<article class="panel settings-card mb-3" id="deliveryDispatchBoard"><div class="panel-heading"><div><h3><i class="bi bi-bicycle me-1"></i> Panel de repartos</h3><p>Pedidos gastronómicos listos para salir y entregas en camino. Las coordenadas exactas solo se muestran aquí.</p></div><button type="button" class="btn btn-sm btn-outline-bakery" data-dispatch-refresh>Actualizar</button></div>'+(board.serviceEnabled===false?'<div class="alert alert-info small">Delivery desactivado. Solo se completarán las entregas que ya estaban pendientes.</div>':'')+(orders.length?rows:'<p class="text-muted small mb-0">No hay pedidos listos para reparto en esta sucursal.</p>')+(board.truncated?'<p class="small text-muted mb-0">Se muestran los primeros 200 pedidos.</p>':'')+'</article>';
   }
+  // POS customization uses the same canonical option IDs and price rules as Carta.
+  function posHasOptions(spec){return !!(spec&&(spec.sizes?.length||spec.groups?.length||spec.allowNotes===true));}
+  function posMenuSpec(data,id){return (data?.posMenuDetails||[]).find(row=>String(row.id)===String(id))?.menuSpec||null;}
+  function posSelectionQuote(product,spec,selection){
+    const fail=message=>{throw new Error(message);};
+    const sizes=Array.isArray(spec.sizes)?spec.sizes:[],groups=Array.isArray(spec.groups)?spec.groups:[];
+    const size=sizes.length?sizes.find(row=>row.id===selection.sizeId&&row.available===true):null;
+    if(sizes.length&&!size||!sizes.length&&selection.sizeId!==null)fail('Elegí un tamaño disponible.');
+    let price=Number(size?size.price:product.sale_price);
+    if(!Number.isSafeInteger(price)||price<1||price>1000000000)fail('El precio del plato no es válido.');
+    const parts=[product.name,size?.label].filter(Boolean);
+    for(const group of groups){
+      const ids=selection.choices[group.id]||[],max=group.kind==='flavors'&&size?Math.min(group.max,size.maxFlavors):group.max;
+      if(ids.length<group.min||ids.length>max||new Set(ids).size!==ids.length)fail(group.label+': elegí entre '+group.min+' y '+max+' opciones.');
+      const picked=ids.map(id=>group.options.find(option=>option.id===id&&option.available===true));
+      if(picked.some(option=>!option))fail('Una opción de '+group.label+' ya no está disponible.');
+      const extras=picked.map(option=>Number(size&&Object.hasOwn(option.bySize||{},size.id)?option.bySize[size.id]:option.extra));
+      if(extras.some(n=>!Number.isSafeInteger(n)||n<0))fail('Un adicional tiene un precio inválido.');
+      price+=group.pricing==='max'?Math.max(0,...extras):extras.reduce((sum,n)=>sum+n,0);
+      if(!Number.isSafeInteger(price)||price>1000000000)fail('El precio del plato no es válido.');
+      if(picked.length)parts.push(group.label+': '+picked.map(option=>option.label).join(' + '));
+    }
+    const notes=String(selection.notes||'').trim();
+    if(notes&&!spec.allowNotes||notes.length>300||/[\u0000-\u001f\u007f-\u009f]/.test(notes))fail('Revisá las indicaciones de preparación.');
+    if(notes)parts.push('Indicaciones: '+notes);
+    const description=parts.join(' · ');
+    if(description.length>160)fail('Acortá las indicaciones: el detalle completo admite 160 caracteres.');
+    return {unitPrice:price,description};
+  }
+  function closePosOptions(){const dialog=$('#msPosOptionsDialog');if(dialog){if(dialog.open)dialog.close();dialog.remove();}}
+  function posStockLimit(product){return product?.stock_mode==='unlimited'?999:Math.min(999,Math.max(0,Math.floor(Number(product?.stock)||0)));}
+  function posProductRows(form,id){return [...form.querySelectorAll('.erp-delivery-item')].filter(row=>row.dataset.productId===String(id));}
+  function posRowQuantity(row){return Number(row.querySelector('[name="quantity"]')?.value)||0;}
+  function syncPosStock(form){
+    const rows=[...form.querySelectorAll('.erp-delivery-item')];let valid=true;
+    for(const row of rows){
+      const product=(cache.delivery?.products||[]).find(p=>String(p.id)===row.dataset.productId),input=row.querySelector('[name="quantity"]');
+      const remaining=posStockLimit(product)-posProductRows(form,row.dataset.productId).filter(other=>other!==row).reduce((sum,other)=>sum+posRowQuantity(other),0);
+      input.max=String(Math.max(0,remaining));
+      const n=Number(input.value);if(!Number.isSafeInteger(n)||n<1||n>remaining)valid=false;
+    }
+    return valid;
+  }
+  function addPosLine(form,p,selection,quote){
+    const rows=[...form.querySelectorAll('.erp-delivery-item')],key=selection?JSON.stringify(selection):'';
+    const same=posProductRows(form,p.id),used=same.reduce((sum,row)=>sum+posRowQuantity(row),0),limit=posStockLimit(p);
+    if(used>=limit){window.alert('No hay más stock disponible de este producto.');return false;}
+    const existing=same.find(row=>(row.dataset.posSelection||'')===key&&Number(row.querySelector('[name="unitPrice"]').value)===quote.unitPrice);
+    if(existing)existing.querySelector('[name="quantity"]').value=String(posRowQuantity(existing)+1);
+    else {
+      if(rows.length>=40){window.alert('El pedido admite hasta 40 líneas de productos.');return false;}
+      form.querySelector('[data-pos-cart]').insertAdjacentHTML('beforeend','<div class="erp-delivery-item ms-pos-line border-bottom py-2" data-product-id="'+esc(p.id)+'" data-pos-selection="'+esc(key)+'"><div style="min-width:0;overflow-wrap:anywhere"><strong class="d-block">'+esc(p.name)+'</strong>'+(selection?'<small class="d-block text-muted">'+esc(quote.description)+'</small>':'')+'<small class="text-muted" data-pos-line-total>'+money(quote.unitPrice)+'</small><input type="hidden" name="productId" value="'+esc(p.id)+'"><input type="hidden" name="description" value="'+esc(quote.description)+'"><input type="hidden" name="unitPrice" value="'+esc(quote.unitPrice)+'"></div><div class="d-flex align-items-center gap-1 flex-wrap"><button class="btn btn-sm btn-outline-secondary ms-pos-step" type="button" data-pos-adjust="-1" aria-label="Reducir cantidad">−</button><input class="form-control form-control-sm" name="quantity" type="number" min="1" max="'+(limit-used)+'" step="1" value="1" aria-label="Cantidad" required><button class="btn btn-sm btn-outline-secondary ms-pos-step" type="button" data-pos-adjust="1" aria-label="Aumentar cantidad">+</button><button type="button" class="btn btn-sm btn-outline-danger ms-pos-step" data-pos-remove aria-label="Quitar producto">×</button></div></div>');
+    }
+    updateQuickOrder(form);return true;
+  }
+  function openPosOptions(form,p,spec){
+    closePosOptions();
+    const scope=erpScope(),branch=activeBranchId,actor=user(),dialog=document.createElement('dialog');
+    dialog.id='msPosOptionsDialog';dialog.className='panel settings-card rounded-3 shadow';
+    dialog.style.cssText='width:min(540px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:16px;box-sizing:border-box;margin:auto';
+    dialog.setAttribute('aria-labelledby','msPosOptionsTitle');
+    const sizes=Array.isArray(spec.sizes)?spec.sizes:[],groups=Array.isArray(spec.groups)?spec.groups:[];
+    dialog.innerHTML='<h3 class="h5 mb-2" id="msPosOptionsTitle">'+esc(p.name)+'</h3><p class="small text-muted">Elegí las opciones del cliente.</p>'+
+      (sizes.length?'<label class="form-label w-100">Tamaño<select class="form-select" data-pos-size>'+sizes.map(size=>'<option value="'+esc(size.id)+'" '+(size.available!==true?'disabled':'')+'>'+esc(size.label)+' · '+money(size.price)+(size.available!==true?' (No disponible)':'')+'</option>').join('')+'</select></label>':'')+
+      groups.map(group=>'<fieldset class="border rounded-3 p-2 mb-2" data-pos-group="'+esc(group.id)+'"><legend class="float-none w-auto px-1 fs-6 fw-semibold">'+esc(group.label)+'</legend><p class="small text-muted mb-2" data-pos-group-hint></p>'+group.options.map(option=>'<label class="d-flex gap-2 align-items-start py-2"><input class="form-check-input mt-1 flex-shrink-0" type="checkbox" data-pos-option="'+esc(option.id)+'" '+(option.available!==true?'disabled':'')+'><span>'+esc(option.label)+'<small class="d-block text-muted" data-pos-extra></small></span></label>').join('')+'</fieldset>').join('')+
+      (spec.allowNotes?'<label class="form-label w-100">Indicaciones para Cocina (opcional)<textarea class="form-control" rows="2" maxlength="160" data-pos-notes placeholder="Ej. sin cebolla"></textarea></label>':'')+
+      '<p class="small text-muted mb-2" role="status" data-pos-option-status></p><div class="d-flex justify-content-between align-items-center mb-3 border-top pt-3"><strong>Precio unitario</strong><strong data-pos-option-price>—</strong></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-secondary flex-fill" data-pos-option-cancel>Cancelar</button><button type="button" class="btn btn-bakery flex-fill" data-pos-option-add disabled>Agregar al pedido</button></div>';
+    const select=dialog.querySelector('[data-pos-size]');if(select)select.value=sizes.find(size=>size.available===true)?.id||'';
+    const current=()=>scope===erpScope()&&branch===activeBranchId&&actor===user()&&form.isConnected&&allowed('delivery.manage')&&form.dataset.submitting!=='true';
+    function selection(){
+      const choices=Object.fromEntries([...dialog.querySelectorAll('[data-pos-group]')].map(group=>[group.dataset.posGroup,[...group.querySelectorAll('[data-pos-option]:checked')].map(input=>input.dataset.posOption).sort()]).filter(([,ids])=>ids.length).sort(([a],[b])=>a<b?-1:a>b?1:0));
+      return {sizeId:select?select.value:null,choices,notes:dialog.querySelector('[data-pos-notes]')?.value.trim()||''};
+    }
+    function refresh(){
+      const chosen=selection(),size=sizes.find(row=>row.id===chosen.sizeId);
+      for(const groupEl of dialog.querySelectorAll('[data-pos-group]')){
+        const group=groups.find(row=>row.id===groupEl.dataset.posGroup),max=group.kind==='flavors'&&size?Math.min(group.max,size.maxFlavors):group.max;
+        groupEl.querySelector('[data-pos-group-hint]').textContent='Elegí '+(group.min===max?String(max):group.min+' a '+max)+' opción(es).';
+        for(const input of groupEl.querySelectorAll('[data-pos-option]')){
+          const option=group.options.find(row=>row.id===input.dataset.posOption),extra=Number(size&&Object.hasOwn(option.bySize||{},size.id)?option.bySize[size.id]:option.extra);
+          input.closest('label').querySelector('[data-pos-extra]').textContent=option.available!==true?'No disponible':extra>0?'+'+money(extra):'Sin costo adicional';
+        }
+      }
+      const status=dialog.querySelector('[data-pos-option-status]'),price=dialog.querySelector('[data-pos-option-price]'),button=dialog.querySelector('[data-pos-option-add]');
+      try{const quote=posSelectionQuote(p,spec,chosen);price.textContent=money(quote.unitPrice);status.textContent='Opciones listas para agregar.';button.disabled=!current();}
+      catch(error){price.textContent='—';status.textContent=error.message;button.disabled=true;}
+    }
+    dialog.addEventListener('input',refresh);dialog.addEventListener('change',event=>{
+      if(event.target.matches('[data-pos-option]')&&event.target.checked){
+        const groupEl=event.target.closest('[data-pos-group]'),group=groups.find(row=>row.id===groupEl.dataset.posGroup),size=sizes.find(row=>row.id===select?.value);
+        const max=group.kind==='flavors'&&size?Math.min(group.max,size.maxFlavors):group.max;
+        if(max===1)for(const input of groupEl.querySelectorAll('[data-pos-option]:checked'))if(input!==event.target)input.checked=false;
+      }
+      refresh();
+    });
+    dialog.querySelector('[data-pos-option-cancel]').addEventListener('click',closePosOptions);
+    dialog.querySelector('[data-pos-option-add]').addEventListener('click',()=>{if(!current()){closePosOptions();return;}try{const chosen=selection(),quote=posSelectionQuote(p,spec,chosen);if(addPosLine(form,p,chosen,quote))closePosOptions();}catch(error){dialog.querySelector('[data-pos-option-status]').textContent=error.message;}});
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.appendChild(dialog);dialog.showModal();refresh();
+  }
+  window.addEventListener('panaderia:logout',closePosOptions);
+  window.addEventListener('panaderia:authenticated',closePosOptions);
+  window.addEventListener('panaderia:pagenavigate',closePosOptions);
+  window.addEventListener('panaderia:branch-changed',closePosOptions);
   // Gastronomic POS: the same validated delivery payload is assembled from a short, touch-friendly cart.
   function renderQuickOrder(data){
+    if(data.posMenuReady!==true)return '<article class="panel settings-card mb-3"><h3>Nuevo pedido manual</h3><p class="alert alert-warning mb-0" role="status">'+esc(data.posMenuNotice||'No se pudo verificar la carta. Actualizá la pantalla para registrar pedidos.')+'</p></article>';
     const products=(data.products||[]).filter(p=>p.active!==false),deliveryOff=data.deliveryEnabled===false;
     const categories=[...new Set(products.map(p=>String(p.category||'Sin categoría')))].sort((a,b)=>a.localeCompare(b,'es'));
     return '<article class="panel settings-card mb-3 ms-pos-panel"><details data-pos-panel><summary class="fw-semibold"><i class="bi bi-plus-circle me-2" aria-hidden="true"></i> Nuevo pedido manual</summary><form data-erp-form="delivery" data-pos-form class="mt-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><input type="hidden" name="branchId" value="'+esc(activeBranchId)+'"><input type="hidden" name="customerId" value=""><input type="hidden" name="fulfillment" value="local"><fieldset data-pos-fields class="border-0 p-0 m-0" style="min-width:0"><div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Modalidad del pedido">'+[['local','En el local'],['pickup','Retiro'],...(!deliveryOff?[['delivery','Delivery']]:[])].map(([key,label])=>'<button type="button" class="btn '+(key==='local'?'btn-bakery':'btn-outline-secondary')+' flex-grow-1" data-pos-mode="'+key+'" aria-pressed="'+String(key==='local')+'">'+label+'</button>').join('')+'</div><label class="form-label w-100">Nombre del cliente<input class="form-control" name="recipientName" minlength="2" maxlength="120" required placeholder="Ej. Ana / Mesa 4" autocomplete="off"></label><div data-pos-delivery-fields hidden><label class="form-label w-100">Teléfono<input class="form-control" name="phone" type="tel" maxlength="60" disabled></label><label class="form-label w-100">Dirección de entrega<input class="form-control" name="address" maxlength="250" disabled></label><label class="form-label w-100">Costo de delivery (Gs.)<input class="form-control" type="number" inputmode="numeric" name="deliveryFee" min="0" step="1" value="0" disabled '+(allowed('delivery.price_override')?'':'readonly')+'></label></div><div class="row g-2 mb-2"><div class="col-12 col-md-7"><input class="form-control" type="search" data-pos-search placeholder="Buscar platos o bebidas" aria-label="Buscar productos"></div><div class="col-12 col-md-5"><select class="form-select" data-pos-category aria-label="Categoría"><option value="">Todas las categorías</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></div></div><div class="ms-pos-grid" data-pos-products>'+products.map(p=>{
-      const stock=Number(p.stock||0),available=p.stock_mode==='unlimited'||stock>0;
-      return '<button type="button" class="ms-pos-product btn btn-outline-secondary" data-pos-product="'+esc(p.id)+'" data-name="'+esc(p.name)+'" data-category="'+esc(p.category||'Sin categoría')+'" '+(!available?'disabled':'')+'><span class="d-block fw-semibold">'+esc(p.name)+'</span><span class="d-block small text-muted">'+esc(p.category||'Sin categoría')+'</span><span class="d-block fw-semibold mt-1">'+money(p.sale_price||0)+'</span>'+(!available?'<small class="d-block">Sin stock</small>':'<small class="d-block text-success">+ Agregar</small>')+'</button>';
+      const stock=Number(p.stock||0),spec=posMenuSpec(data,p.id),sizes=(spec?.sizes||[]).filter(size=>size.available===true),available=(p.stock_mode==='unlimited'||stock>0)&&(!spec?.sizes?.length||sizes.length>0);
+      const price=sizes.length?'Desde '+money(Math.min(...sizes.map(size=>Number(size.price)))):money(p.sale_price||0);
+      return '<button type="button" class="ms-pos-product btn btn-outline-secondary" data-pos-product="'+esc(p.id)+'" data-name="'+esc(p.name)+'" data-category="'+esc(p.category||'Sin categoría')+'" '+(!available?'disabled':'')+'><span class="d-block fw-semibold">'+esc(p.name)+'</span><span class="d-block small text-muted">'+esc(p.category||'Sin categoría')+'</span><span class="d-block fw-semibold mt-1">'+price+'</span>'+(!available?'<small class="d-block">No disponible</small>':posHasOptions(spec)?'<small class="d-block text-success">Elegir opciones</small>':'<small class="d-block text-success">+ Agregar</small>')+'</button>';
     }).join('')+'</div><p class="small text-muted mt-2" data-pos-empty '+(products.length?'hidden':'')+'>No hay productos que coincidan.</p><section class="border rounded-3 p-3 mt-3"><h4 class="h6">Detalle del pedido <span class="text-muted" data-pos-count>0</span></h4><p class="small text-muted" data-pos-cart-empty>Seleccioná un producto para comenzar.</p><div data-pos-cart></div><details class="mt-2"><summary class="small">Pago, observaciones y descuento</summary><label class="form-label w-100 mt-2">Método de pago<select class="form-select" name="paymentMethod"><option value="">A definir</option><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>QR</option></select></label><label class="form-label w-100">Observaciones<input class="form-control" name="notes" maxlength="1000" placeholder="Indicaciones para preparar"></label>'+(allowed('delivery.discount')?'<label class="form-label w-100">Descuento (Gs.)<input class="form-control" type="number" min="0" step="1" name="discount" value="0"></label>':'')+'</details><div class="d-flex justify-content-between mt-3 border-top pt-2"><span>Subtotal</span><strong data-pos-subtotal>Gs. 0</strong></div><div class="d-flex justify-content-between fs-5 fw-semibold"><span>Total</span><span data-pos-total>Gs. 0</span></div><button class="btn btn-bakery w-100 mt-3" type="submit" data-pos-submit disabled>Registrar pedido</button><p class="small text-muted mt-2 mb-0">Revisá el pedido y confirmalo desde Caja para enviarlo a Cocina. No se registra un cobro automáticamente.</p></section></fieldset></form></details></article>';
   }
   function filterQuickOrder(form){
@@ -1301,7 +1407,7 @@
     form.querySelector('[data-pos-subtotal]').textContent=money(subtotal);
     form.querySelector('[data-pos-total]').textContent=money(Math.max(0,subtotal+fee-discount));
     form.querySelector('[data-pos-cart-empty]').hidden=lines.length>0;
-    form.querySelector('[data-pos-submit]').disabled=!lines.length||discount>subtotal+fee;
+    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||discount>subtotal+fee;
     for(const row of lines){row.querySelector('[data-pos-line-total]').textContent=money(Number(row.querySelector('[name="quantity"]').value)*Number(row.querySelector('[name="unitPrice"]').value));}
   }
   function quickOrderAction(event){
@@ -1315,12 +1421,10 @@
       form.elements.address.required=delivery;if(!delivery){form.elements.address.value='';form.elements.phone.value='';form.elements.deliveryFee.value='0';}
     }else if(control.hasAttribute('data-pos-product')){
       const p=(cache.delivery?.products||[]).find(x=>String(x.id)===control.dataset.posProduct);if(!p)return;
-      const rows=[...form.querySelectorAll('.erp-delivery-item')],row=rows.find(r=>r.dataset.productId===String(p.id)),limit=p.stock_mode==='unlimited'?999:Math.min(999,Math.floor(Number(p.stock)||0));
-      if(limit<1)return;
-      if(row){const input=row.querySelector('[name="quantity"]');input.value=Math.min(limit,Number(input.value)+1);}
-      else if(rows.length<40){
-        form.querySelector('[data-pos-cart]').insertAdjacentHTML('beforeend','<div class="erp-delivery-item ms-pos-line border-bottom py-2" data-product-id="'+esc(p.id)+'"><div><strong class="d-block">'+esc(p.name)+'</strong><small class="text-muted" data-pos-line-total>'+money(p.sale_price||0)+'</small><input type="hidden" name="productId" value="'+esc(p.id)+'"><input type="hidden" name="description" value="'+esc(p.name)+'"><input type="hidden" name="unitPrice" value="'+esc(p.sale_price||0)+'"></div><div class="d-flex align-items-center gap-1 flex-wrap"><button class="btn btn-sm btn-outline-secondary ms-pos-step" type="button" data-pos-adjust="-1" aria-label="Reducir cantidad">−</button><input class="form-control form-control-sm" name="quantity" type="number" min="1" max="'+limit+'" step="1" value="1" aria-label="Cantidad" required><button class="btn btn-sm btn-outline-secondary ms-pos-step" type="button" data-pos-adjust="1" aria-label="Aumentar cantidad">+</button><button type="button" class="btn btn-sm btn-outline-danger ms-pos-step" data-pos-remove aria-label="Quitar producto">×</button></div></div>');
-      }else{window.alert('El pedido admite hasta 40 productos distintos.');return;}
+      if(cache.delivery?.posMenuReady!==true||!cache.delivery.posMenuDetails.some(detail=>String(detail.id)===String(p.id))){window.alert('Actualizá la carta antes de agregar este producto.');return;}
+      const spec=posMenuSpec(cache.delivery,p.id);
+      if(posHasOptions(spec)){openPosOptions(form,p,spec);return;}
+      addPosLine(form,p,null,{description:String(p.name),unitPrice:Number(p.sale_price||0)});return;
     }else{
       const row=control.closest('.erp-delivery-item');if(!row)return;
       if(control.hasAttribute('data-pos-remove'))row.remove();
@@ -1356,7 +1460,7 @@
       const collect=web&&!paid&&canManage&&allowed('sales.create')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin&&['confirmed','preparing','ready','out_for_delivery','delivered'].includes(order.status)?'<div class="mt-2"><select class="form-select form-select-sm" data-catalog-payment aria-label="Medio de cobro"><option '+(order.catalog_payment_preference==='transfer'?'':'selected')+'>Efectivo</option><option '+(order.catalog_payment_preference==='transfer'?'selected':'')+'>Transferencia</option></select><button type="button" class="btn btn-sm btn-outline-success mt-1" data-catalog-collect="'+esc(order.id)+'">Registrar cobro y venta</button></div>':'';
       return '<tr data-order-origin="'+(web?'web':'internal')+'"><td><strong>'+esc(order.daily_order_number||order.order_number)+'</strong>'+payment+'<small class="d-block text-muted">'+new Date(order.created_at).toLocaleString('es-PY')+'</small></td><td>'+esc(order.recipient_name)+'<small class="d-block text-muted">'+esc(order.phone||'')+'</small></td><td>'+esc(order.address)+'<small class="d-block text-muted">'+esc(order.branch_name||'')+'</small>'+(mapLink?'<a class="d-inline-block small mt-1" href="'+mapLink+'" target="_blank" rel="noopener noreferrer">Abrir ubicación GPS ↗</a>':'')+'</td><td>'+esc(summaryItems)+'</td><td><strong>'+money(order.total)+'</strong></td><td>'+(canManage?'<select class="form-select form-select-sm mb-1" data-delivery-status="'+esc(order.id)+'">'+statusOptions(order)+(order.status==='ready'&&localFulfillment(order.address)?'<option value="delivered">Entregado</option>':'')+'</select><button class="btn btn-sm btn-outline-primary" type="button" data-delivery-update="'+esc(order.id)+'">Actualizar estado</button>':'<span class="badge bg-secondary">'+esc(statusLabels[order.status]||order.status)+'</span>')+collect+'</td></tr>';
     }).join('');
-    const form=canManage&&gastroBusiness()&&directOrdersPage?renderQuickOrder(data):canManage?'<article class="panel settings-card mb-3"><h3>'+(gastroBusiness()?'Registrar pedido en caja':'Crear pedido de entrega')+'</h3><p class="text-muted small">Registrá el nombre del cliente, la sucursal y los artículos. El pedido comienza en estado Pendiente; todavía no descuenta existencias ni registra una venta.</p><form data-erp-form="delivery" class="row g-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions+'</select></div><div class="col-md-4"><label class="form-label">Nombre del cliente *</label><input class="form-control" name="recipientName" minlength="2" maxlength="120" required></div><div class="col-md-4"><label class="form-label">Teléfono (opcional)</label><input class="form-control" name="phone" type="tel" maxlength="60"></div>'+(gastroBusiness()?'<div class="col-md-6"><label class="form-label">Modalidad</label><select class="form-select" name="fulfillment">'+(deliveryOff?'':'<option value="delivery">Delivery</option>')+'<option value="local">Consumo en el local</option><option value="pickup">Retiro en el local</option></select>'+(deliveryOff?'<small class="text-muted">Servicio de delivery desactivado.</small>':'')+'</div>':'')+'<div class="col-md-6" data-order-address '+(deliveryOff?'hidden':'')+'><label class="form-label">Dirección de entrega *</label><input class="form-control" name="address" maxlength="250" '+(deliveryOff?'disabled':'required')+'></div><div class="col-md-3"><label class="form-label">Sucursal que prepara</label><select class="form-select" name="branchId" required>'+branchOptions+'</select></div><div class="col-md-3"><label class="form-label">Fecha programada</label><input class="form-control" name="scheduledFor" type="datetime-local"></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Artículos del pedido</strong><button type="button" class="btn btn-sm btn-outline-bakery" data-erp-add-row="delivery">Agregar artículo</button></div><div id="erpDeliveryItems">'+deliveryItemRow()+'</div></div><div class="col-md-3" data-order-delivery-fee '+(deliveryOff?'hidden':'')+'><label class="form-label">Costo de envío (Gs.)</label><input class="form-control" name="deliveryFee" type="number" min="0" step="1" value="0" '+(deliveryOff?'disabled':'')+'></div>'+(allowed('delivery.discount')?'<div class="col-md-3"><label class="form-label">Descuento (Gs.)</label><input class="form-control" name="discount" type="number" min="0" step="1" value="0"></div>':'')+'<div class="col-md-3"><label class="form-label">Método de pago</label><select class="form-select" name="paymentMethod"><option value="">A definir</option><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>QR</option></select></div><div class="col-md-3"><label class="form-label">Observaciones</label><input class="form-control" name="notes" maxlength="1000"></div><div class="col-12"><button class="btn btn-bakery" type="submit">Registrar pedido</button></div></form></article>':'';
+    const form=canManage&&gastroBusiness()?renderQuickOrder(data):canManage?'<article class="panel settings-card mb-3"><h3>'+(gastroBusiness()?'Registrar pedido en caja':'Crear pedido de entrega')+'</h3><p class="text-muted small">Registrá el nombre del cliente, la sucursal y los artículos. El pedido comienza en estado Pendiente; todavía no descuenta existencias ni registra una venta.</p><form data-erp-form="delivery" class="row g-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions+'</select></div><div class="col-md-4"><label class="form-label">Nombre del cliente *</label><input class="form-control" name="recipientName" minlength="2" maxlength="120" required></div><div class="col-md-4"><label class="form-label">Teléfono (opcional)</label><input class="form-control" name="phone" type="tel" maxlength="60"></div>'+(gastroBusiness()?'<div class="col-md-6"><label class="form-label">Modalidad</label><select class="form-select" name="fulfillment">'+(deliveryOff?'':'<option value="delivery">Delivery</option>')+'<option value="local">Consumo en el local</option><option value="pickup">Retiro en el local</option></select>'+(deliveryOff?'<small class="text-muted">Servicio de delivery desactivado.</small>':'')+'</div>':'')+'<div class="col-md-6" data-order-address '+(deliveryOff?'hidden':'')+'><label class="form-label">Dirección de entrega *</label><input class="form-control" name="address" maxlength="250" '+(deliveryOff?'disabled':'required')+'></div><div class="col-md-3"><label class="form-label">Sucursal que prepara</label><select class="form-select" name="branchId" required>'+branchOptions+'</select></div><div class="col-md-3"><label class="form-label">Fecha programada</label><input class="form-control" name="scheduledFor" type="datetime-local"></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Artículos del pedido</strong><button type="button" class="btn btn-sm btn-outline-bakery" data-erp-add-row="delivery">Agregar artículo</button></div><div id="erpDeliveryItems">'+deliveryItemRow()+'</div></div><div class="col-md-3" data-order-delivery-fee '+(deliveryOff?'hidden':'')+'><label class="form-label">Costo de envío (Gs.)</label><input class="form-control" name="deliveryFee" type="number" min="0" step="1" value="0" '+(deliveryOff?'disabled':'')+'></div>'+(allowed('delivery.discount')?'<div class="col-md-3"><label class="form-label">Descuento (Gs.)</label><input class="form-control" name="discount" type="number" min="0" step="1" value="0"></div>':'')+'<div class="col-md-3"><label class="form-label">Método de pago</label><select class="form-select" name="paymentMethod"><option value="">A definir</option><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>QR</option></select></div><div class="col-md-3"><label class="form-label">Observaciones</label><input class="form-control" name="notes" maxlength="1000"></div><div class="col-12"><button class="btn btn-bakery" type="submit">Registrar pedido</button></div></form></article>':'';
     const events=(data.events||[]).slice(0,30).map(event=>'<tr><td>'+new Date(event.created_at).toLocaleString('es-PY')+'</td><td>'+esc(event.order_number||'Pedido')+'</td><td>'+esc(event.event_type)+'</td><td>'+esc(event.actor_name||'Sistema')+'</td><td><small>'+esc(JSON.stringify(event.details||{}))+'</small></td></tr>').join('');
     const dispatchPanel=directOrdersPage&&gastroBusiness()?'':renderDeliveryDispatch(data)+(data.dispatchNotice?'<div class="alert alert-warning small" role="status">'+esc(data.dispatchNotice)+'</div>':'');
     if(gastroBusiness()&&directOrdersPage)return form+renderGastroCashier(data)+'<details class="panel settings-card mb-3"><summary class="fw-semibold">Historial de pedidos (últimos 500)</summary><div class="table-responsive mt-3"><table class="table data-table align-middle"><thead><tr><th>PEDIDO</th><th>CLIENTE</th><th>MODALIDAD</th><th>ARTÍCULOS</th><th>TOTAL</th><th>ESTADO / ACCIÓN</th></tr></thead><tbody>'+itemRows+'</tbody></table></div></details>';
@@ -1396,7 +1500,7 @@
   }
   window.addEventListener('mattsystem:experience-changed',()=>applyExperience());
   async function loadModule(module){
-    stopGastroPulse();
+    closePosOptions();stopGastroPulse();
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
     markActiveModule(module);
@@ -1421,6 +1525,17 @@
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
       if(!fresh()||!canModule(module))return;
+      if(module==='delivery'&&gastroBusiness()&&allowed('delivery.manage')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin){
+        try{
+          const carta=await api('delivery','GET',undefined,'carta=1');
+          if(!fresh())return;
+          if(!Array.isArray(carta?.details))throw new Error('No se pudo verificar la carta.');
+          next.delivery={...(next.delivery||{}),posMenuDetails:carta.details,posMenuReady:true,posMenuNotice:''};
+        }catch(error){
+          if(!fresh())return;
+          next.delivery={...(next.delivery||{}),posMenuDetails:[],posMenuReady:false,posMenuNotice:error.message||'No se pudo verificar la carta. Actualizá la pantalla.'};
+        }
+      }
       if(module==='delivery'&&gastroBusiness()&&canDeliveryOffice()&&!directOrdersPage){
         try{const board=await api('delivery','GET',undefined,'dispatch=1');next.delivery={...(next.delivery||{}),dispatchBoard:board,dispatchNotice:''};}
         catch(error){next.delivery={...(next.delivery||{}),dispatchBoard:null,dispatchNotice:error.message||'No se pudo cargar el panel de repartos.'};}
@@ -1602,7 +1717,8 @@
           productId:row.querySelector('[name="productId"]')?.value||null,
           description:row.querySelector('[name="description"]')?.value||'',
           quantity:Number(row.querySelector('[name="quantity"]')?.value),
-          unitPrice:Number(row.querySelector('[name="unitPrice"]')?.value)
+          unitPrice:Number(row.querySelector('[name="unitPrice"]')?.value),
+          ...(row.dataset.posSelection?{selection:JSON.parse(row.dataset.posSelection)}:{})
         }))
       };
       if(module==='receivables-customer')payload={action:'customer',name:value('name'),lastName:value('lastName'),phone:value('phone'),address:value('address'),notes:value('notes')};
