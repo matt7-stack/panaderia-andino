@@ -32,14 +32,14 @@ async function checkOrderPaymentBrowser(browser){
    setup($,esc,state);
   },{helpers:source.slice(start,end),change:source.slice(changeStart,changeEnd),click:source.slice(clickStart,clickEnd)});
   for(const [id,label] of [['order-c','Tarjeta (integración pendiente)'],['order-d','QR (integración pendiente)'],['order-e','A definir']]){
-   const box=page.locator('[data-order-id="'+id+'"]');
+   const box=page.locator('[data-order-payment-box][data-order-id="'+id+'"]').first();
    assert.equal(await box.locator('[data-catalog-payment]').inputValue(),'','Unsupported payment must not select cash');
    assert.match(await box.locator('[data-order-payment-status]').textContent(),/Este medio no está integrado/);
    assert.ok((await box.locator('[data-catalog-payment]').textContent()).includes(label),'Missing unsupported method label: '+label);
    assert.equal(await box.locator('[data-catalog-collect]').count(),0,'Unsupported payment must not expose collection');
   }
   await page.evaluate(()=>{window.qaPayment.failChooseFor='order-e';});
-  const undefinedBox=page.locator('[data-order-id="order-e"]');
+  const undefinedBox=page.locator('[data-order-payment-box][data-order-id="order-e"]').first();
   await undefinedBox.locator('[data-catalog-payment]').selectOption('Efectivo');
   await page.waitForFunction(()=>document.querySelector('[data-order-id="order-e"] [data-order-payment-status]').textContent.includes('QA choice failed'));
   assert.equal(await undefinedBox.locator('[data-catalog-payment]').inputValue(),'','Failed selection must restore A definir, never Efectivo');
@@ -47,7 +47,7 @@ async function checkOrderPaymentBrowser(browser){
   await undefinedBox.locator('[data-catalog-payment]').selectOption('Efectivo');
   await page.waitForFunction(()=>document.querySelector('[data-order-id="order-e"]').dataset.savedMethod==='Efectivo');
   assert.equal(await page.evaluate(()=>window.qaPayment.sales),0,'Selecting a payment method does not register a sale');
-  const order=page.locator('[data-order-id="order-a"]');
+  const order=page.locator('[data-order-payment-box][data-order-id="order-a"]').first();
   await order.locator('[data-catalog-payment]').selectOption('Transferencia');
   await page.waitForFunction(()=>document.querySelector('[data-order-id="order-a"]').dataset.savedMethod==='Transferencia');
   await page.evaluate(()=>{window.qaPayment.orders.push({id:'order-c',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:12000});window.qaPaymentRender();});
@@ -95,7 +95,7 @@ async function checkOrderPaymentBrowser(browser){
   assert.equal(await page.locator('#msOrderProofDialog [data-proof-download]').count(),2);
   await page.locator('#msOrderProofDialog [data-proof-close]').click();
   assert.equal(await page.locator('[data-order-id="legacy-manual"]').count(),0,'Legacy manual orders must never be eligible for a second collection');
-  const second=page.locator('[data-order-id="order-b"]');
+  const second=page.locator('[data-order-payment-box][data-order-id="order-b"]').first();
   await second.locator('[data-catalog-payment]').selectOption('Transferencia');
   await page.waitForFunction(()=>document.querySelector('[data-order-id="order-b"]').dataset.savedMethod==='Transferencia');
   await second.locator('[data-catalog-collect]').click();
