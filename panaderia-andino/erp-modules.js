@@ -559,7 +559,7 @@
   }
   function canConfigureCatalog(){return catalogOwner()&&user()?.businessConfig?.catalogEnabled===true&&user()?.license?.valid===true&&canModule('products')&&Array.isArray(user()?.license?.modules)&&user().license.modules.includes('products');}
   function catalogPageActive(){return $('#page-catalogo')?.classList.contains('active')===true;}
-  let cartaRevision=0,cartaData=null,cartaDataScope=null;
+  let cartaRevision=0,cartaData=null,cartaDataScope=null,cartaOrderShortcut=null;
   function cartaAllowed(){const u=user();return gastroBusiness()&&canModule('delivery')&&canDeliveryOffice()&&!u?.isPlatformAdmin&&!u?.is_platform_admin;}
   function cartaActive(){return $('#page-carta')?.classList.contains('active')===true;}
   function safeCartaImage(value){return typeof value==='string'&&value.length<=2000000&&/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value)?value:'';}
@@ -591,7 +591,7 @@
     dialog.id='msCartaCustomerDialog';dialog.className='ms-carta-customer';dialog.setAttribute('aria-labelledby','msCartaTitle');
     const color=/^#[0-9a-f]{6}$/i.test(data.brand?.color||'')?data.brand.color:'#176b65';
     dialog.style.setProperty('--carta-accent',color);
-    dialog.innerHTML='<div class="ms-carta-top"><span>Carta</span><button type="button" data-carta-close aria-label="Cerrar carta">Cerrar ×</button></div>'+cartaPresentationHTML(data);
+    dialog.innerHTML='<div class="ms-carta-top"><span>Carta</span><div class="d-flex flex-wrap gap-2">'+(allowed('delivery.manage')?'<button type="button" data-carta-create-order aria-label="Crear pedido">Crear pedido</button>':'')+'<button type="button" data-carta-close aria-label="Cerrar carta">Cerrar ×</button></div></div>'+cartaPresentationHTML(data);
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     document.body.appendChild(dialog);
     if(typeof dialog.showModal!=='function'){dialog.remove();window.alert('Este navegador no admite la vista independiente de la carta.');return;}
@@ -623,9 +623,10 @@
     }catch(error){if(valid())content.innerHTML='<p class="alert alert-warning">'+esc(error.message||'No se pudo cargar la carta.')+'</p><button class="btn btn-outline-bakery" type="button" data-carta-refresh>Reintentar</button>';}
   }
   function cartaClick(event){
-    const control=event.target.closest('[data-carta-open],[data-carta-close],[data-carta-publish],[data-carta-refresh]');if(!control)return;
+    const control=event.target.closest('[data-carta-open],[data-carta-close],[data-carta-publish],[data-carta-refresh],[data-carta-create-order]');if(!control)return;
     if(control.hasAttribute('data-carta-close')){closeCartaPresentation();return;}
     if(!cartaAllowed()||!cartaActive())return;
+    if(control.hasAttribute('data-carta-create-order')){if(!allowed('delivery.manage')||cartaDataScope!==erpScope())return;const link=$('[data-page-link="pedidos"]');if(!link||link.hidden)return;cartaOrderShortcut={scope:erpScope(),branch:activeBranchId};closeCartaPresentation();link.click();return;}
     if(control.hasAttribute('data-carta-open')){openCartaPresentation();return;}
     if(control.hasAttribute('data-carta-refresh')){void loadCartaPage();return;}
     if(control.hasAttribute('data-carta-publish'))$('[data-page-link="catalogo"]')?.click();
@@ -1425,7 +1426,7 @@
         catch(error){next.delivery={...(next.delivery||{}),dispatchBoard:null,dispatchNotice:error.message||'No se pudo cargar el panel de repartos.'};}
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
       if(!fresh()||!canModule(module))return;
-      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);if(module==='delivery'){refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));if(next.delivery?.kitchen?.enabled)startGastroPulse(next.delivery,false);}
+      cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);if(module==='delivery'){if(cartaOrderShortcut){const shortcut=cartaOrderShortcut;cartaOrderShortcut=null;if(shortcut.scope===erpScope()&&shortcut.branch===activeBranchId&&directOrdersPage&&!directKitchenPage&&!directDispatchPage&&allowed('delivery.manage')){const panel=content.querySelector('[data-pos-panel]');if(panel){panel.open=true;panel.scrollIntoView?.({block:'start'});panel.querySelector('[name="recipientName"]')?.focus({preventScroll:true});}}}refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));if(next.delivery?.kitchen?.enabled)startGastroPulse(next.delivery,false);}
     }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>'+(module==='delivery'&&deliveryKitchenView&&canDeliveryOffice()?'<button type="button" class="btn btn-outline-bakery" data-kitchen-return>Volver a pedidos</button>':'');}
   }
   async function activate(user){
@@ -1929,6 +1930,7 @@
     selectModule(module);syncNavigation();renderTabs();loadModule(module);
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
+    if(event.detail?.page!=='pedidos')cartaOrderShortcut=null;
     directKitchenPage=event.detail?.page==='cocina';
     directDispatchPage=event.detail?.page==='repartos';
     directOrdersPage=directKitchenPage||directDispatchPage||event.detail?.page==='pedidos';
