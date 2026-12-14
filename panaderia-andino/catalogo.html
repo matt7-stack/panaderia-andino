@@ -765,6 +765,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    if(!Number.isSafeInteger(subtotal)||subtotal<0||subtotal>1000000000)return {state:'invalid'};
    if(method==='pickup')return {state:'quoted',fee:0,total:subtotal};
    if(method!=='delivery'||b?.delivery!==true)return {state:'unavailable'};
+   if(b.deliveryPricingPending===true)return {state:'configuration_required'};
    const policy=b.deliveryTariff;
    if(policy&&!['fixed','distance'].includes(policy.mode))return {state:'invalid'};
    const minimum=policy?.minimumSubtotal??0;
@@ -772,7 +773,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    let fee=Number(b.deliveryFee??0),distanceMeters=null;
    if(policy?.mode==='distance'){
      const valid=p=>p&&Number.isFinite(p.latitude)&&Number.isFinite(p.longitude)&&Math.abs(p.latitude)<=90&&Math.abs(p.longitude)<=180,origin=b.deliveryOrigin;
-     if(!valid(origin))return {state:'unavailable'};
+     if(!valid(origin))return {state:'configuration_required'};
      if(!valid(location))return {state:'location_required'};
      const r=Math.PI/180,a=Math.sin((location.latitude-origin.latitude)*r/2)**2+Math.cos(origin.latitude*r)*Math.cos(location.latitude*r)*Math.sin((location.longitude-origin.longitude)*r/2)**2;
      distanceMeters=Math.ceil(6371008.8*2*Math.asin(Math.sqrt(Math.max(0,Math.min(1,a)))));
@@ -808,7 +809,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
  }
  function needsDeliveryGps(b){return b?.gpsDelivery===true||b?.menuType==='gastronomic'||b?.deliveryTariff?.mode==='distance';}
  function currentDeliveryQuote(){return publicDeliveryQuote(business,$('method').value,deliveryLocation,[...cart.values()].reduce((n,line)=>n+cartQuote(line).total,0));}
- function deliveryQuoteNotice(q){return ({location_required:'Compartí tu ubicación GPS para calcular el delivery.',below_minimum:'El pedido mínimo para delivery es '+money(q.minimumSubtotal||0)+'.',manual:'Tu ubicación está fuera de la tarifa automática. Consultá con el negocio antes de pedir o elegí retiro.',unavailable:'El delivery no está disponible para esta ubicación.',invalid:'No se pudo calcular el delivery. Actualizá el catálogo.'})[q.state]||'';}
+ function deliveryQuoteNotice(q){return ({configuration_required:'El negocio debe completar la configuración del delivery. '+(business?.pickup?'Podés elegir retiro en el local.':'Consultá con el negocio.'),location_required:'Compartí tu ubicación GPS para calcular el delivery.',below_minimum:'El pedido mínimo para delivery es '+money(q.minimumSubtotal||0)+'.',manual:'Tu ubicación está fuera de la tarifa automática. Consultá con el negocio antes de pedir.'+(business?.pickup?' Podés elegir retiro.':'')+'',unavailable:'El delivery no está disponible para esta ubicación.',invalid:'No se pudo calcular el delivery. Actualizá el catálogo.'})[q.state]||'';}
  function renderCart(){
    syncFloatingWhatsapp();
    const memoryNotice=$('cartMemoryNotice');memoryNotice.textContent=cartRecoveryNotice;memoryNotice.hidden=!cartRecoveryNotice;
@@ -1088,7 +1089,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
  $('layout').classList.toggle('order-mode',orderMode);$('cartPanel').hidden=!orderMode;$('cartShortcut').hidden=true;
  $('cartShortcut').addEventListener('click',()=>{if($('cartShortcut').hidden||$('cartPanel').hidden)return;const panel=$('cartPanel');panel.scrollTop=0;$('cartHeading').focus({preventScroll:true});panel.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
  $('restaurantMethods').addEventListener('click',event=>{const choice=event.target.closest('button[data-method]');if(!choice||choice.hidden||choice.disabled||!orderMode||scheduleClosed||!fresh||pendingSubmission||submitting||preparing)return;const value=choice.dataset.method;if(!['pickup','delivery'].includes(value)||business?.[value]!==true)return;$('method').value=value;$('method').dispatchEvent(new Event('change'));});
- function syncOrderDate(){const day=today(),field=$('date'),food=isFoodMenu();field.min=day;if(food&&(!field.value||field.value<day))field.value=day;$('orderDateLabel').textContent=food?'Fecha del pedido':'Fecha solicitada (opcional)';}
+ function syncOrderDate(){const day=today(),field=$('date');field.min=day;if(!field.value||field.value<day)field.value=day;$('orderDateLabel').textContent='Fecha del pedido';}
  syncOrderDate();
  $('menuClose').addEventListener('click',closeMenu);
  $('menuDialog').addEventListener('close',()=>{menuProduct=null;});
@@ -1168,7 +1169,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
      if(!['cash','transfer'].includes(paymentPreference)||(paymentPreference==='transfer'&&!validWhatsapp(business.whatsapp))){$('cartNotice').textContent='Seleccioná una forma de pago disponible.';return;}
      if(selected.reduce((sum,[,line])=>sum+cartQuote(line).total,0)+refreshedFee>1000000000){$('cartNotice').textContent='El subtotal supera el límite permitido.';return;}
      const expectedDeliveryFee=refreshedFee;
-     if(method==='delivery'&&needsDeliveryGps(business)&&!deliveryLocation){$('cartNotice').textContent='Para delivery, compartí tu ubicación GPS exacta antes de enviar el pedido.';return;}
+     if(method==='delivery'&&(business?.menuType==='gastronomic'||business?.deliveryTariff?.mode==='distance')&&!deliveryLocation){$('cartNotice').textContent='Para delivery, compartí tu ubicación GPS exacta antes de enviar el pedido.';return;}
      const payload={businessId,expectedDeliveryFee,...(method==='delivery'&&needsDeliveryGps(business)&&deliveryLocation?{location:deliveryLocation}:{}),items:selected.map(([,line])=>({productId:line.productId,quantity:line.count,expectedPrice:line.price,...(line.multibuy&&!line.selection?{expectedLineTotal:cartQuote(line).total}:{}),...(line.selection?{selection:line.selection}:{})})),recipient,phone,method,paymentPreference,date:day,address,notes};
      const rows=selected.map(([,line])=>({name:line.name,count:line.count,price:line.price,details:line.details||'',components:line.comboComponents?.map(c=>(c.quantity*line.count)+' × '+c.name).join(', ')||'',total:cartQuote(line).total,free:cartQuote(line).free}));
      const snapshot=JSON.stringify({payload,rows,whatsapp:paymentPreference==='transfer'?(business?.whatsapp||''):''});
