@@ -93,7 +93,7 @@ async function checkCatalogWorkspace(browser){
  const gate=src.split('\n').find(l=>l.trim().startsWith('function gastroBusiness(){'));
  const menuAccess=src.split('\n').find(l=>l.trim().startsWith('function menuDraftAccess(){'));
  assert(begin>=0&&end>begin&&designStart>=0&&designEnd>designStart&&gate&&menuAccess);
- const prepStart=src.indexOf('  function renderPreparationSettings(c){'),prepEnd=src.indexOf('  function renderPreparationProducts(',prepStart);
+ const prepStart=src.indexOf('  function preparationCashierAccess(){'),prepEnd=src.indexOf('  function renderPreparationProducts(',prepStart);
  assert(prepStart>=0&&prepEnd>prepStart);
  const page=await browser.newPage({viewport:{width:390,height:844}});
  try{

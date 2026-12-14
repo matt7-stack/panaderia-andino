@@ -7,7 +7,7 @@ const {chromium}=require('playwright');
 const html=fs.readFileSync(path.join(__dirname,'..','app.bundle.html'),'utf8');
 const styles=Array.from(html.slice(0,html.indexOf('</head>')).matchAll(/<style\b[^>]*>[\s\S]*?<\/style>/gi),m=>m[0]).join('\n');
 const welcome=html.match(/<dialog id="msExperienceWelcome"[\s\S]*?<\/dialog>/)?.[0];
-const settings=html.match(/<label class="ms-experience-setting"[\s\S]*?<\/label>/)?.[0];
+const settings=html.match(/<label\b[^>]*\bid="msExperienceSetting"[^>]*>[\s\S]*?<\/label>/)?.[0];
 const start=html.indexOf('  const msExperienceLevels='),end=html.indexOf('  function msRenderClientDaily(){',start);
 assert(welcome&&settings&&start>=0&&end>start);
 (async()=>{
