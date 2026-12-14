@@ -4099,6 +4099,51 @@ module.exports = async function handler(req, res) {
         if(result.error){const [http,error]=errors[result.error]||[503,'No se pudo consultar cocina.'];return send(res,http,{error,code:'KITCHEN_'+String(result.error).toUpperCase()});}
         return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
       }
+      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('deliveryQuote')==='1'){
+        if(user.is_platform_admin===true||!can('delivery.manage')||!activeBranch?.can_operate)return send(res,403,{error:'No tenés permiso para calcular envíos en esta sucursal.'});
+        const fulfillment=String(url.searchParams.get('fulfillment')||'delivery');
+        if(!['delivery','pickup','local'].includes(fulfillment))return send(res,400,{error:'Modalidad de entrega inválida.'});
+        const subtotalRaw=String(url.searchParams.get('subtotal')??'');
+        if(!/^\\d{1,10}$/.test(subtotalRaw))return send(res,400,{error:'El subtotal no es válido.'});
+        const subtotal=Number(subtotalRaw);
+        if(!Number.isSafeInteger(subtotal)||subtotal>1000000000)return send(res,400,{error:'El subtotal supera el límite permitido.'});
+        let point=null;
+        const latitude=url.searchParams.get('latitude'),longitude=url.searchParams.get('longitude');
+        if(latitude!==null||longitude!==null){
+          if(latitude===null||longitude===null)return send(res,400,{error:'Ingresá latitud y longitud completas.'});
+          try{point=catalogOrders.normalizeDeliveryLocation({latitude:Number(latitude),longitude:Number(longitude)});}
+          catch(_){return send(res,400,{error:'La ubicación del cliente no es válida.'});}
+        }
+        const method=fulfillment==='delivery'?'delivery':'pickup';
+        const allowedRows=await sql`SELECT public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text) AS allowed`;
+        if(allowedRows[0]?.allowed!==true)return send(res,409,{error:'El servicio seleccionado no está habilitado para este negocio.'});
+        const configs=await sql`SELECT catalog_profile,catalog_delivery_fee FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
+        if(!configs.length)return send(res,404,{error:'No se encontró la configuración del negocio.'});
+        let quote;
+        try{
+          const rows=await sql`SELECT public.app_catalog_checkout_delivery_quote(
+            ${JSON.stringify(configs[0].catalog_profile||{})}::jsonb,
+            ${Number(configs[0].catalog_delivery_fee||0)}::numeric,
+            ${method}::text,
+            ${JSON.stringify(point)}::jsonb,
+            ${subtotal}::numeric
+          ) AS result`;
+          quote=rows[0]?.result||{state:'invalid'};
+        }catch(error){
+          if(error.code==='42883')return send(res,503,{error:'El cálculo automático requiere la migración 160.'});
+          throw error;
+        }
+        const messages={
+          quoted:'',
+          location_required:'Marcá la ubicación exacta del cliente para calcular el envío.',
+          configuration_required:'La tarifa automática está desactivada o falta configurar el origen del negocio. No se calculó un costo de envío.',
+          unavailable:'El destino está fuera de la cobertura de delivery configurada.',
+          manual:'El destino requiere una revisión manual del costo de envío.',
+          below_minimum:'El pedido no alcanza el subtotal mínimo para delivery.',
+          invalid:'La tarifa de delivery tiene una configuración inválida. Revisá los datos del negocio.'
+        };
+        return send(res,200,{quote,message:messages[quote.state]||'No se pudo calcular el costo de envío.',subtotal,fulfillment},{'Cache-Control':'private, no-store, max-age=0'});
+      }
       if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('officePulse')==='1'){
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
         const kitchen=await kitchenResult('info');
@@ -4266,16 +4311,27 @@ module.exports = async function handler(req, res) {
           const idempotencyKey=String(input.idempotencyKey||'').trim().slice(0,128);
           const canOverrideDeliveryPrice=manager||permissions['delivery.price_override']===true;
           const canDiscountDelivery=manager||permissions['delivery.discount']===true;
-          const requestedDeliveryFee=Number(input.deliveryFee??0),discount=Number(input.discount??0);
-          if(recipientName.length<2||/[\u0000-\u001f\u007f-\u009f]/.test(recipientName)||!address||raw.length<1||raw.length>40||idempotencyKey.length<8||
-             !Number.isFinite(requestedDeliveryFee)||requestedDeliveryFee<0||!Number.isFinite(discount)||discount<0)
+          const deliveryFeeOverride=input.deliveryFeeOverride===true;
+          const requestedDeliveryFee=input.deliveryFee===undefined||input.deliveryFee===null||input.deliveryFee===''?null:Number(input.deliveryFee);
+          const discount=Number(input.discount??0);
+          let deliveryPoint=null;
+          if(Object.hasOwn(input,'deliveryLocation')){
+            try{deliveryPoint=catalogOrders.normalizeDeliveryLocation(input.deliveryLocation);}
+            catch(_){return send(res,400,{error:'La ubicación exacta del cliente no es válida.'});}
+          }
+          if(recipientName.length<2||/[\\u0000-\\u001f\\u007f-\\u009f]/.test(recipientName)||!address||raw.length<1||raw.length>40||idempotencyKey.length<8||
+             (requestedDeliveryFee!==null&&(!Number.isSafeInteger(requestedDeliveryFee)||requestedDeliveryFee<0||requestedDeliveryFee>1000000))||
+             (deliveryFeeOverride&&requestedDeliveryFee===null)||!Number.isFinite(discount)||discount<0)
             return send(res,400,{error:'Completá el nombre del cliente, la dirección si corresponde, los artículos y los importes.'});
-          if(fulfillment!=='delivery'&&requestedDeliveryFee!==0)return send(res,400,{error:'Los pedidos en el local o para retirar no tienen costo de envío.'});
-          if(!canOverrideDeliveryPrice&&requestedDeliveryFee!==0)
+          if(fulfillment!=='delivery'&&(deliveryFeeOverride||(requestedDeliveryFee!==null&&requestedDeliveryFee!==0)||deliveryPoint))
+            return send(res,400,{error:'Los pedidos en el local o para retirar no llevan costo de envío ni ubicación de delivery.'});
+          if(deliveryFeeOverride&&!canOverrideDeliveryPrice)
             return send(res,403,{error:'No tenés autorización para modificar el costo de envío.'});
+          if(!deliveryFeeOverride&&requestedDeliveryFee!==null&&requestedDeliveryFee!==0)
+            return send(res,400,{error:'El costo de envío debe calcularse automáticamente. Para ajustarlo, usá el control de ajuste manual autorizado.'});
           if(!canDiscountDelivery&&discount>0)
             return send(res,403,{error:'No tenés autorización para aplicar descuentos en pedidos.'});
-          const deliveryFee=canOverrideDeliveryPrice?requestedDeliveryFee:0;
+          let deliveryFee=0,deliveryFeeSource=fulfillment==='delivery'?'automatic':'pickup',deliveryDistanceMeters=null;
           if(raw.some(item=>!item||typeof item!=='object'||Array.isArray(item)))return send(res,400,{error:'Revisá los artículos del pedido.'});
           const requestedItems=raw.map(item=>({
             product_id:String(item.productId||'')||null,
@@ -4366,6 +4422,45 @@ module.exports = async function handler(req, res) {
             scheduledFor=parsed.toISOString();
           }
           const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_price,0);
+          if(fulfillment==='delivery'){
+            const allowedRows=await sql`SELECT public.app_catalog_internal_delivery_allowed(${businessId}::uuid,'delivery'::text) AS allowed`;
+            if(allowedRows[0]?.allowed!==true)return send(res,409,{error:'El servicio de delivery está desactivado para este negocio.'});
+            const configs=await sql`SELECT catalog_profile,catalog_delivery_fee FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
+            if(!configs.length)return send(res,409,{error:'No se encontró la configuración de delivery del negocio.'});
+            let quote;
+            try{
+              const quoteRows=await sql`SELECT public.app_catalog_checkout_delivery_quote(
+                ${JSON.stringify(configs[0].catalog_profile||{})}::jsonb,
+                ${Number(configs[0].catalog_delivery_fee||0)}::numeric,
+                'delivery'::text,
+                ${JSON.stringify(deliveryPoint)}::jsonb,
+                ${subtotal}::numeric
+              ) AS result`;
+              quote=quoteRows[0]?.result||{state:'invalid'};
+            }catch(error){
+              if(error.code==='42883')return send(res,503,{error:'El cálculo de delivery requiere la migración 160.'});
+              throw error;
+            }
+            deliveryDistanceMeters=Number.isSafeInteger(quote.distanceMeters)?quote.distanceMeters:null;
+            if(quote.state==='unavailable')return send(res,409,{code:'DELIVERY_OUTSIDE_COVERAGE',error:'El destino está fuera de la cobertura configurada. No se registró el pedido.'});
+            if(quote.state==='location_required')return send(res,409,{code:'DELIVERY_LOCATION_REQUIRED',error:'Marcá la ubicación exacta del cliente para calcular el costo de envío. No se usó Gs. 0.'});
+            if(quote.state==='below_minimum')return send(res,409,{code:'DELIVERY_BELOW_MINIMUM',error:'El pedido no alcanza el subtotal mínimo para delivery.'});
+            if(quote.state==='invalid')return send(res,409,{code:'DELIVERY_TARIFF_INVALID',error:'La tarifa de delivery tiene una configuración inválida. Revisá los datos del negocio.'});
+            if(quote.state!=='quoted'&&!deliveryFeeOverride)
+              return send(res,409,{code:quote.state==='manual'?'DELIVERY_MANUAL_REVIEW':'DELIVERY_CONFIGURATION_REQUIRED',
+                error:quote.state==='manual'?'El destino requiere revisión manual. Solo personal autorizado puede ajustar el costo.':'La tarifa automática está desactivada o falta configurar el origen del negocio. No se calculó un costo de envío.'});
+            if(deliveryFeeOverride){
+              if(!canOverrideDeliveryPrice)return send(res,403,{error:'No tenés autorización para modificar el costo de envío.'});
+              if(quote.state==='manual'||quote.state==='configuration_required'||quote.state==='quoted'){
+                deliveryFee=requestedDeliveryFee;deliveryFeeSource='manual_override';
+              }else return send(res,409,{error:'No se puede ajustar manualmente un destino rechazado por la cobertura.'});
+            }else{
+              if(quote.state!=='quoted')return send(res,409,{error:'No se pudo calcular el costo de delivery.'});
+              deliveryFee=Number(quote.fee);deliveryFeeSource=quote.mode==='distance'?'automatic_distance':'automatic_fixed';
+            }
+          }else{
+            deliveryFee=0;deliveryFeeSource='pickup';
+          }
           if(discount>subtotal+deliveryFee)return send(res,400,{error:'El descuento no puede superar el subtotal más el envío.'});
           const total=subtotal+deliveryFee-discount;
           const orderNumber='PED-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(4).toString('hex').toUpperCase();
@@ -4375,9 +4470,9 @@ module.exports = async function handler(req, res) {
           // the same transaction makes that parent visible without bypassing RLS.
           const [rows]=await sql.transaction([
             sql`INSERT INTO app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
-                scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key,cashier_collectable)
+                delivery_latitude,delivery_longitude,scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key,cashier_collectable)
               SELECT ${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
-                ${scheduledFor},'pending',${subtotal},${deliveryFee},${discount},${total},
+                ${deliveryPoint?.latitude??null},${deliveryPoint?.longitude??null},${scheduledFor},'pending',${subtotal},${deliveryFee},${discount},${total},
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
                 ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
               WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
@@ -4391,7 +4486,7 @@ module.exports = async function handler(req, res) {
               RETURNING id
             ), event_row AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
-              SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total)
+              SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource},'delivery_fee',${deliveryFee},'delivery_distance_meters',${deliveryDistanceMeters}::integer,'delivery_location_saved',${deliveryPoint!==null}::boolean)
               FROM created RETURNING id
             ) SELECT * FROM created`
           ]);
