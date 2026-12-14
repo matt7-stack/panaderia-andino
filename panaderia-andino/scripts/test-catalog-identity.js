@@ -307,3 +307,20 @@ test('quick publish allows first publication but does not silently reopen a paus
  assert.match(sql,/catalog_mode/);
  assert.match(ui,/Se activará la tienda con sus ajustes actuales/);
 });
+
+test('kitchen is independent of the public menu while retaining the existing entitlement and scoped projection',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/162_kitchen_independent_menu.sql'),'utf8');
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
+ assert.match(sql,/SELECT public\.app_catalog_gastronomy_allowed\(bid\) INTO enabled/);
+ assert.doesNotMatch(sql,/live_type='gastronomic'/);
+ for(const guard of ['app_context_is_valid()','app_context_business_id()=bid','app_user_can_view_branch(bid,branch)','app_user_can_operate_branch(bid,branch)','app_catalog_intake_entitled(bid,sys)','i.preparation_area IS NULL OR i.preparation_area=\\'kitchen\\''].slice(0,5))assert.ok(sql.includes(guard));
+ assert.match(app,/data-page-link="cocina" hidden/);
+ assert.match(app,/if\(page==='cocina'\)return clientModuleAvailable\(user,'delivery'\)/);
+ assert.match(ui,/directKitchenPage=event.detail\?\.page==='cocina'/);
+ assert.match(ui,/deliveryKitchenView=directKitchenPage/);
+ assert.match(ui,/if\(module==='delivery'&&\(kitchenOnly\(\)\|\|deliveryKitchenView\)\)/);
+ assert.match(ui,/call\('\/api\/business\/catalog-preparation',\{enabled:true,products:\[\{id:key,area\}\]\}\)/);
+ assert.match(ui,/drink:'bar',coffee:'bar'/);
+ assert.match(ui,/Opcionales: categoría, descripción y foto/);
+});

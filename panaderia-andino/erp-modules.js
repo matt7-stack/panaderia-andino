@@ -18,7 +18,7 @@
     delivery:{title:'Pedidos y entregas',read:['delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch'],write:'delivery.manage'}
   };
   let currentModule = 'products';
-  let deliveryKitchenView=false,directOrdersPage=false;
+  let deliveryKitchenView=false,directOrdersPage=false,directKitchenPage=false;
   function gastroBusiness(){return ['restaurantes','cafeterias_bares'].includes(user()?.businessConfig?.industry);}
   let gastroPulseTimer=null,gastroPulseEpoch=0,gastroPulseBusy=false,gastroAudio=null,gastroSound=false,gastroKnown=null;
   let cache = {};
@@ -150,9 +150,11 @@
     markActiveModule(currentModule);
     const heading=tabs.parentElement?.querySelector('.page-heading');
     const title=heading?.querySelector('h1'),subtitle=heading?.querySelector('.page-subtitle'),eyebrow=heading?.querySelector('.eyebrow');
-    if(title)title.textContent=directOrdersPage?moduleTitle('delivery','Pedidos'):moduleTitle(currentModule);
+    if(title)title.textContent=directKitchenPage?'Cocina':directOrdersPage?moduleTitle('delivery','Pedidos'):moduleTitle(currentModule);
     if(eyebrow)eyebrow.textContent='HERRAMIENTAS DE TU NEGOCIO';
-    if(subtitle)subtitle.textContent='Consultá y registrá las operaciones autorizadas de este módulo.';
+    if(subtitle)subtitle.textContent=directKitchenPage?'Prepará los pedidos confirmados y marcalos como listos.':'Consultá y registrá las operaciones autorizadas de este módulo.';
+    const requestButton=$('#erpRequestModuleButton');if(requestButton&&directKitchenPage)requestButton.hidden=true;
+    if(directKitchenPage){const requestPanel=$('#erpRequestPanel');if(requestPanel)requestPanel.hidden=true;}
     const branchBar=$('#erpBranchBar');if(branchBar)branchBar.hidden=!canModule('branches')&&branchChoices.length<2;
     tabs.innerHTML=available.map(key=>'<button type="button" class="btn btn-sm '+(key===currentModule?'btn-bakery':'btn-outline-bakery')+'" data-erp-tab="'+key+'">'+esc(moduleTitle(key))+'</button>').join('');
     if(!available.length){
@@ -899,11 +901,12 @@
   function catalogQuickProductPane(content,settings){
     if(!settings?.available||!canConfigureCatalog()||!allowed('products.manage'))return null;
     const panel=document.createElement('section');panel.className='border rounded p-3 mb-3';panel.dataset.catalogPane='products';panel.dataset.catalogAllowed='true';
-    const types=gastroBusiness()?[['product','Otro producto'],...(menuDraftAccess()&&settings.ordersAvailable===true?[['pizza','Pizza']]:[]),['hamburger','Hamburguesa'],['food','Comida'],['drink','Bebida'],['coffee','Cafetería']]:[['product','Producto o servicio']];
-    panel.innerHTML='<div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><div><h4 class="h6 mb-1">Cargar productos</h4><small class="text-muted">Nombre, precio, fotografía y publicación desde un solo lugar.</small></div><button class="btn btn-bakery btn-sm" type="button" data-quick-toggle aria-expanded="false">+ Nuevo producto</button></div><form data-catalog-quick-form class="mt-3" hidden><fieldset class="border-0 p-0 m-0" style="min-width:0"><div class="row g-2"><div class="col-12 col-md-6"><label class="form-label w-100">Tipo de producto<select name="quickType" class="form-select">'+types.map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label></div><div class="col-12 col-md-6"><label class="form-label w-100">Nombre del producto<input name="quickName" class="form-control" maxlength="100" required placeholder="Ej. Pizza mozzarella"></label></div><div class="col-12 col-md-6"><label class="form-label w-100">Categoría (opcional)<input name="quickCategory" class="form-control" maxlength="60" placeholder="Ej. Pizzas"></label></div><div class="col-12 col-md-6" data-quick-single><label class="form-label w-100">Precio (Gs.)<input name="quickPrice" class="form-control" type="number" inputmode="numeric" min="1" max="1000000000" step="1" required></label></div></div><section data-quick-pizza hidden class="border rounded p-3 my-2"><h5 class="h6">Configurador de pizza</h5><p class="small text-muted">El comprador podrá elegir tamaño, sabores y borde gratuito.</p><div class="row g-2">'+[['Personal · 4 porciones',0],['Mediana · 6 porciones',1],['Grande · 8 porciones',2],['Familiar · 12 porciones',3]].map(([label,i])=>'<div class="col-12 col-sm-6"><label class="form-label w-100 small">'+label+' (Gs.)<input class="form-control" type="number" inputmode="numeric" name="quickSize'+i+'" min="1" max="1000000000" step="1" required disabled></label></div>').join('')+'</div><label class="form-label w-100 mt-2">Sabores (uno por línea)<textarea name="quickFlavors" class="form-control" rows="4" maxlength="1620" placeholder="Mozzarella&#10;Pepperoni&#10;Napolitana" required disabled></textarea></label><small class="text-muted">Con borde / sin borde: Gs. 0. Los tamaños comparten el stock de la pizza base.</small></section><div class="row g-2"><div class="col-12 col-md-6"><label class="form-label w-100">Descripción (opcional)<textarea name="quickDescription" class="form-control" rows="2" maxlength="300"></textarea></label></div><div class="col-12 col-md-6"><label class="form-label w-100">Fotografía (opcional)<input name="quickImage" class="form-control" type="file" accept="image/jpeg,image/png,image/webp"></label></div></div><div class="border rounded p-2 my-2"><strong class="small">Vista previa</strong><div data-quick-preview-name class="fw-semibold"></div><div data-quick-preview-price class="small text-muted"></div><small class="text-muted">Stock inicial: 0. Ajustá las existencias reales en Disponibilidad.</small></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery" type="submit" data-quick-intent="draft">Guardar sin publicar</button><button class="btn btn-bakery" type="submit" data-quick-intent="publish">Guardar y publicar</button></div></fieldset><p class="small mt-2 mb-0" role="status" aria-live="polite" data-quick-status></p></form><p class="small text-muted mt-2 mb-0" data-quick-note></p>';
+    const types=gastroBusiness()?[['food','Comida / plato'],...(menuDraftAccess()&&settings.ordersAvailable===true?[['pizza','Pizza']]:[]),['hamburger','Hamburguesa'],['drink','Bebida'],['coffee','Café / bebida caliente'],['product','Otro producto']]:[['product','Producto o servicio']];
+    panel.innerHTML='<div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><div><h4 class="h6 mb-1">Agregar producto</h4><small class="text-muted">Elegí el tipo, escribí el nombre y el precio. Después podés publicarlo.</small></div><button class="btn btn-outline-bakery btn-sm" type="button" data-quick-toggle aria-expanded="true">Cerrar formulario</button></div><form data-catalog-quick-form class="mt-3"><fieldset class="border-0 p-0 m-0" style="min-width:0"><div class="row g-2"><div class="col-12 col-md-6"><label class="form-label w-100">Tipo de producto<select name="quickType" class="form-select">'+types.map(([value,label])=>'<option value="'+value+'">'+esc(label)+'</option>').join('')+'</select></label></div><div class="col-12 col-md-6"><label class="form-label w-100">Nombre del producto<input name="quickName" class="form-control" maxlength="100" required placeholder="Ej. Pizza mozzarella"></label></div><div class="col-12 col-md-6" data-quick-single><label class="form-label w-100">Precio (Gs.)<input name="quickPrice" class="form-control" type="number" inputmode="numeric" min="1" max="1000000000" step="1" required></label></div></div><section data-quick-pizza hidden class="border rounded p-3 my-2"><h5 class="h6">Configurador de pizza</h5><p class="small text-muted">El comprador podrá elegir tamaño, sabores y borde gratuito.</p><div class="row g-2">'+[['Personal · 4 porciones',0],['Mediana · 6 porciones',1],['Grande · 8 porciones',2],['Familiar · 12 porciones',3]].map(([label,i])=>'<div class="col-12 col-sm-6"><label class="form-label w-100 small">'+label+' (Gs.)<input class="form-control" type="number" inputmode="numeric" name="quickSize'+i+'" min="1" max="1000000000" step="1" required disabled></label></div>').join('')+'</div><label class="form-label w-100 mt-2">Sabores (uno por línea)<textarea name="quickFlavors" class="form-control" rows="4" maxlength="1620" placeholder="Mozzarella&#10;Pepperoni&#10;Napolitana" required disabled></textarea></label><small class="text-muted">Con borde / sin borde: Gs. 0. Los tamaños comparten el stock de la pizza base.</small></section><p class="small text-muted my-2" data-quick-routing></p><details class="border rounded p-2 my-2"><summary>Opcionales: categoría, descripción y foto</summary><div class="row g-2 mt-1"><div class="col-12"><label class="form-label w-100">Categoría<input name="quickCategory" class="form-control" maxlength="60" placeholder="Automática según el tipo"></label></div><div class="col-12 col-md-6"><label class="form-label w-100">Descripción (opcional)<textarea name="quickDescription" class="form-control" rows="2" maxlength="300"></textarea></label></div><div class="col-12 col-md-6"><label class="form-label w-100">Fotografía (opcional)<input name="quickImage" class="form-control" type="file" accept="image/jpeg,image/png,image/webp"></label></div></div></details><div class="border rounded p-2 my-2"><strong class="small">Vista previa</strong><div data-quick-preview-name class="fw-semibold"></div><div data-quick-preview-price class="small text-muted"></div><small class="text-muted">Stock inicial: 0. Ajustá las existencias reales en Disponibilidad.</small></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit" data-quick-intent="publish">Guardar y publicar</button><button class="btn btn-outline-bakery" type="submit" data-quick-intent="draft">Guardar sin publicar</button></div></fieldset><p class="small mt-2 mb-0" role="status" aria-live="polite" data-quick-status></p></form><p class="small text-muted mt-2 mb-0" data-quick-note></p>';
     const form=$('[data-catalog-quick-form]',panel),toggle=$('[data-quick-toggle]',panel),fields=form.querySelector('fieldset'),el=name=>form.elements.namedItem(name);
     const update=()=>{
-      const pizza=el('quickType').value==='pizza';
+      const type=el('quickType').value,pizza=type==='pizza';
+      $('[data-quick-routing]',form).textContent=gastroBusiness()&&settings.ordersAvailable===true?(type==='drink'||type==='coffee'?'Las bebidas se asignan a caja, no a cocina.':type==='product'?'Los productos sin clasificar se revisan en cocina.':'Este producto se asigna a cocina.'):'';
       $('[data-quick-pizza]',form).hidden=!pizza;$('[data-quick-single]',form).hidden=pizza;el('quickPrice').disabled=pizza;
       for(const field of $('[data-quick-pizza]',form).querySelectorAll('input,textarea'))field.disabled=!pizza;
       $('[data-quick-preview-name]',form).textContent=el('quickName').value.trim()||'Tu producto';
@@ -948,6 +951,14 @@
         form.msProductKey=key;form.msProductSignature=signature;form.msCreateUncertain=false;
       }
       form.msQuickSpec=spec;form.msQuickSpecInput=JSON.stringify([signature,el('quickFlavors').value]);
+      // Explicit type selection classifies new food and beverages with the existing owner-only API.
+      // Do not infer the preparation area of existing or unclassified products.
+      const area=({food:'kitchen',pizza:'kitchen',hamburger:'kitchen',drink:'bar',coffee:'bar'})[type];
+      if(area&&menuDraftAccess()&&catalogPageData?.ordersAvailable===true){
+        status.textContent='Asignando área de preparación…';
+        const classified=await call('/api/business/catalog-preparation',{enabled:true,products:[{id:key,area}]});
+        if(classified?.enabled!==true||!classified.products?.some(p=>p.id===key&&p.area===area))throw Error('No se pudo comprobar el área de preparación. Reintentá el guardado de este producto.');
+      }
       if(description||image){status.textContent='Guardando presentación…';await call('/api/business/catalog-media',{key,description,promotion:'',featured:false,imageAction:image?'replace':'keep',...(image?{image}:{})});}
       if(publish){
         status.textContent='Publicando producto…';
@@ -1047,6 +1058,8 @@
       if(e.target?.matches?.('[data-calendar-mode]'))refreshCatalogCalendar(form);
       queueMicrotask(()=>catalogWorkspaceRefreshState(content));
     });
+    // For a new or empty catalog the first task is adding a product, not navigating settings.
+    if(catalogWorkspaceStep==='overview'&&settings?.available&&!(settings.productIds||[]).length&&quickProduct)catalogWorkspaceStep='products';
     setCatalogWorkspaceStep(content,catalogWorkspaceStep);
   }
   // END MS_CATALOG_WORKSPACE
@@ -1124,10 +1137,10 @@
       return '<section class="col-12 col-lg-4"><div class="border rounded p-2 h-100"><div class="d-flex align-items-center justify-content-between gap-2 mb-2"><h4 class="h6 mb-0">'+title+'</h4><span class="badge '+klass+'">'+rows.length+'</span></div>'+rows.map(o=>{
         const items=Array.isArray(o.items)?o.items:[];
         const next=state==='confirmed'?'preparing':state==='preparing'?'ready':'';
-        return '<article class="panel settings-card mb-2" style="min-width:0;overflow-wrap:anywhere"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><strong style="font-size:1rem">#'+esc(String(o.orderNumber||''))+'</strong><small class="text-muted">'+esc(date(o.createdAt))+'</small></div>'+(o.recipientName?'<strong class="d-block mt-2">'+esc(o.recipientName)+'</strong>':'')+(o.fulfillment?'<small class="d-block text-muted">'+esc(({local:'Consumo en el local',pickup:'Retiro en el local',delivery:'Delivery'})[o.fulfillment]||'')+'</small>':'')+(o.scheduledFor?'<p class="small text-muted mt-1 mb-0">Programado: '+esc(date(o.scheduledFor))+'</p>':'')+'<ul class="list-unstyled mt-2 mb-2">'+items.map(i=>'<li class="border-bottom py-2" style="white-space:pre-line"><strong>'+esc(i.quantity)+' × </strong>'+esc(i.description)+'</li>').join('')+'</ul>'+(o.notes?'<p class="small text-muted border rounded p-2 mb-2" style="white-space:pre-line"><strong>Indicaciones:</strong> '+esc(o.notes)+'</p>':'')+(next&&data.canOperate?'<button type="button" class="btn '+(next==='ready'?'btn-success':'btn-bakery')+' w-100" data-kitchen-order="'+esc(o.id)+'" data-kitchen-status="'+next+'">'+(next==='ready'?'Marcar como listo':'Iniciar preparación')+'</button>':'')+'</article>';
+        return '<article class="panel settings-card mb-2 ms-kitchen-order"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><strong style="font-size:1rem">#'+esc(String(o.orderNumber||''))+'</strong><small class="text-muted">'+esc(date(o.createdAt))+'</small></div>'+(o.recipientName?'<div class="mt-2"><small class="text-muted d-block">Nombre</small><strong>'+esc(o.recipientName)+'</strong></div>':'')+(o.fulfillment?'<small class="d-block text-muted">'+esc(({local:'Consumo en el local',pickup:'Retiro en el local',delivery:'Delivery'})[o.fulfillment]||'')+'</small>':'')+(o.scheduledFor?'<p class="small text-muted mt-1 mb-0">Programado: '+esc(date(o.scheduledFor))+'</p>':'')+'<small class="text-muted d-block mt-2">Preparar</small><ul class="list-unstyled mt-1 mb-2">'+items.map(i=>'<li class="border-bottom py-2" style="white-space:pre-line"><strong>'+esc(i.quantity)+' × </strong>'+esc(i.description)+'</li>').join('')+'</ul>'+(o.notes?'<p class="small text-muted border rounded p-2 mb-2" style="white-space:pre-line"><strong>Indicaciones:</strong> '+esc(o.notes)+'</p>':'')+(next&&data.canOperate?'<button type="button" class="btn '+(next==='ready'?'btn-success':'btn-bakery')+' w-100" data-kitchen-order="'+esc(o.id)+'" data-kitchen-status="'+next+'">'+(next==='ready'?'Listo':'Iniciar preparación')+'</button>':'')+'</article>';
       }).join('')+(rows.length?'':'<p class="small text-muted mb-1">Sin órdenes.</p>')+'</div></section>';
     }).join('');
-    return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Panel de cocina</h3><p class="small text-muted mb-0">Órdenes confirmadas de esta sucursal. No incluye datos financieros ni de contacto.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+gastroSoundButton()+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
+    return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Pedidos para preparar</h3><p class="small text-muted mb-0">Solo los alimentos e indicaciones de los pedidos confirmados de esta sucursal.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+gastroSoundButton()+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
   }
   function renderGastroCashier(data){
     if(!gastroBusiness()||data.kitchen?.enabled!==true)return '';
@@ -1251,7 +1264,7 @@
     if(!ensureUi())return;
     const scope=erpScope(),activation=++erpActivationRevision;
     const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
-    if(scope!==erpSessionScope){stopGastroPulse();gastroSound=false;deliveryKitchenView=false;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
+    if(scope!==erpSessionScope){stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -1489,7 +1502,7 @@
       if(currentModule!=='delivery'||!canModule('delivery')||kitchenControl.disabled)return;
       const scope=erpScope(),branch=activeBranchId;
       if(kitchenControl.hasAttribute('data-kitchen-open')){if(!allowed('delivery.kitchen'))return;deliveryKitchenView=true;await loadModule('delivery');return;}
-      if(kitchenControl.hasAttribute('data-kitchen-return')){if(!canDeliveryOffice())return;deliveryKitchenView=false;await loadModule('delivery');return;}
+      if(kitchenControl.hasAttribute('data-kitchen-return')){if(!canDeliveryOffice())return;if(directKitchenPage){$('[data-page-link="pedidos"]')?.click();return;}deliveryKitchenView=false;await loadModule('delivery');return;}
       if(kitchenControl.hasAttribute('data-kitchen-refresh')||kitchenControl.hasAttribute('data-kitchen-office-refresh')){await loadModule('delivery');return;}
       kitchenControl.disabled=true;
       try{
@@ -1748,11 +1761,13 @@
     selectModule(module);syncNavigation();renderTabs();loadModule(module);
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
-    directOrdersPage=event.detail?.page==='pedidos';
+    directKitchenPage=event.detail?.page==='cocina';
+    directOrdersPage=directKitchenPage||event.detail?.page==='pedidos';
+    deliveryKitchenView=directKitchenPage;
     syncNavigation();syncCatalogNavigation();
     if(event.detail?.page==='catalogo'){loadCatalogPage();return;}
     catalogPageRevision++;catalogPageData=null;catalogWorkspaceStep='overview';$('#catalogPageContent')?.replaceChildren();
-    if(directOrdersPage){if(!ensureUi()||!canModule('delivery'))return;$('#page-erp')?.classList.add('active');selectModule('delivery');deliveryKitchenView=false;renderTabs();loadModule('delivery');return;}
+    if(directOrdersPage){if(!ensureUi()||!canModule('delivery')||(directKitchenPage&&(!gastroBusiness()||!allowed('delivery.kitchen')||user()?.isPlatformAdmin===true)))return;$('#page-erp')?.classList.add('active');selectModule('delivery');renderTabs();loadModule('delivery');return;}
     renderTabs();
     if(event.detail?.page==='erp'&&!$('#erpContent')?.closest('#licensedModuleContent'))loadModule(currentModule);
   });
