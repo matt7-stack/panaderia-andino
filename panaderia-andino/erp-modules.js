@@ -18,7 +18,7 @@
     delivery:{title:'Pedidos y entregas',read:['delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch'],write:'delivery.manage'}
   };
   let currentModule = 'products';
-  let deliveryKitchenView=false,directOrdersPage=false,directKitchenPage=false;
+  let deliveryKitchenView=false,directOrdersPage=false,directKitchenPage=false,directDispatchPage=false;
   function gastroBusiness(){return ['restaurantes','cafeterias_bares'].includes(user()?.businessConfig?.industry);}
   let gastroPulseTimer=null,gastroPulseEpoch=0,gastroPulseBusy=false,gastroAudio=null,gastroSound=false,gastroKnown=null;
   let cache = {};
@@ -150,11 +150,11 @@
     markActiveModule(currentModule);
     const heading=tabs.parentElement?.querySelector('.page-heading');
     const title=heading?.querySelector('h1'),subtitle=heading?.querySelector('.page-subtitle'),eyebrow=heading?.querySelector('.eyebrow');
-    if(title)title.textContent=directKitchenPage?'Cocina':directOrdersPage?moduleTitle('delivery','Pedidos'):moduleTitle(currentModule);
+    if(title)title.textContent=directKitchenPage?'Cocina':directDispatchPage?'Repartos':directOrdersPage?(gastroBusiness()?'Caja de pedidos':moduleTitle('delivery','Pedidos')):moduleTitle(currentModule);
     if(eyebrow)eyebrow.textContent='HERRAMIENTAS DE TU NEGOCIO';
-    if(subtitle)subtitle.textContent=directKitchenPage?'Prepará los pedidos confirmados y marcalos como listos.':'Consultá y registrá las operaciones autorizadas de este módulo.';
-    const requestButton=$('#erpRequestModuleButton');if(requestButton&&directKitchenPage)requestButton.hidden=true;
-    if(directKitchenPage){const requestPanel=$('#erpRequestPanel');if(requestPanel)requestPanel.hidden=true;}
+    if(subtitle)subtitle.textContent=directKitchenPage?'Prepará los pedidos confirmados y marcalos como listos.':directDispatchPage?'Consultá los pedidos listos para reparto y registrá las entregas.':directOrdersPage&&gastroBusiness()?'Recibí pedidos, coordiná cocina y registrá cobros.':'Consultá y registrá las operaciones autorizadas de este módulo.';
+    const requestButton=$('#erpRequestModuleButton');if(requestButton&&(directKitchenPage||directDispatchPage))requestButton.hidden=true;
+    if(directKitchenPage||directDispatchPage){const requestPanel=$('#erpRequestPanel');if(requestPanel)requestPanel.hidden=true;}
     const branchBar=$('#erpBranchBar');if(branchBar)branchBar.hidden=!canModule('branches')&&branchChoices.length<2;
     tabs.innerHTML=available.map(key=>'<button type="button" class="btn btn-sm '+(key===currentModule?'btn-bakery':'btn-outline-bakery')+'" data-erp-tab="'+key+'">'+esc(moduleTitle(key))+'</button>').join('');
     if(!available.length){
@@ -1071,7 +1071,7 @@
   function gastroVisible(panel){
     return !!panel&&panel.isConnected&&currentModule==='delivery'&&canModule('delivery')&&document.visibilityState==='visible'&&navigator.onLine!==false&&panel.getClientRects().length>0;
   }
-  function gastroPulseOrders(data,kitchen){return (data.orders||[]).filter(o=>kitchen||['pending','confirmed','preparing','ready'].includes(o.status)).map(o=>kitchen?o:{id:o.id,order_number:o.order_number,recipient_name:o.recipient_name,address:o.address,total:o.total,status:o.status,updated_at:o.updated_at});}
+  function gastroPulseOrders(data,kitchen){return (data.orders||[]).filter(o=>kitchen||['pending','confirmed','preparing','ready'].includes(o.status)).map(o=>kitchen?o:{id:o.id,order_number:o.order_number,recipient_name:o.recipient_name,phone:o.phone,address:o.address,subtotal:o.subtotal,delivery_fee:o.delivery_fee,discount:o.discount,total:o.total,status:o.status,updated_at:o.updated_at,payment_method:o.payment_method,catalog_payment_preference:o.catalog_payment_preference,catalog_order:o.catalog_order,catalog_paid:o.catalog_paid,requires_kitchen:o.requires_kitchen,delivery_latitude:o.delivery_latitude,delivery_longitude:o.delivery_longitude,notes:o.notes,items:o.items});}
   function gastroSnapshot(data,kitchen){
     return new Map(gastroPulseOrders(data,kitchen).map(o=>[String(o.id),String(o.status)]));
   }
@@ -1143,16 +1143,31 @@
     return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Pedidos para preparar</h3><p class="small text-muted mb-0">Solo los alimentos e indicaciones de los pedidos confirmados de esta sucursal.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+gastroSoundButton()+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
   }
   function renderGastroCashier(data){
-    if(!gastroBusiness()||data.kitchen?.enabled!==true)return '';
+    if(!gastroBusiness()||data.kitchen?.enabled!==true||!canDeliveryOffice())return '';
     const all=Array.isArray(data.orders)?data.orders:[];
-    const states=[['pending','Nuevos'],['confirmed','Confirmados'],['preparing','En cocina'],['ready','Listos']];
-    const next=all.filter(o=>['pending','ready'].includes(o.status)||(o.status==='confirmed'&&o.requires_kitchen===false)).slice(0,12);
-    return '<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Central de pedidos</h3><p class="small text-muted mb-0">Confirmá las solicitudes y coordiná la entrega con cocina.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+gastroSoundButton()+(data.kitchen.canView?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div>'+next.map(o=>'<div class="border rounded p-2 mb-2 d-flex flex-wrap align-items-center justify-content-between gap-2"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(o.order_number)+'</strong><small class="d-block text-muted">'+esc(o.recipient_name)+' · '+money(o.total)+'</small><small class="d-block text-muted">'+esc(fulfillmentLabel(o.address))+'</small><small class="d-block">'+esc(o.status==='pending'?'Esperando confirmación':o.status==='confirmed'?'Bebidas o entrega directa: preparar en caja':o.requires_kitchen===false?'Listo en caja':'Preparado por cocina')+'</small></div>'+(allowed('delivery.manage')?'<button type="button" class="btn btn-sm '+(o.status==='pending'?'btn-bakery':'btn-outline-success')+'" data-cashier-order="'+esc(o.id)+'" data-cashier-status="'+(o.status==='pending'?'confirmed':o.status==='confirmed'?'ready':localFulfillment(o.address)?'delivered':'out_for_delivery')+'">'+(o.status==='pending'?'Confirmar pedido':o.status==='confirmed'?'Marcar listo en caja':localFulfillment(o.address)?'Marcar entregado':'Enviar a reparto')+'</button>':'')+'</div>').join('')+(next.length?'':'<p class="small text-muted mb-0">No hay pedidos nuevos o listos para entregar.</p>')+'<p class="small text-muted mt-2 mb-0" data-gastro-notice role="status"></p></article>';
+    const states=[['pending','Nuevos','bg-primary'],['confirmed','Confirmados','bg-secondary'],['preparing','En preparación','bg-warning text-dark'],['ready','Listos','bg-success']];
+    const active=all.filter(o=>states.some(([state])=>state===o.status)).sort((a,b)=>states.findIndex(s=>s[0]===a.status)-states.findIndex(s=>s[0]===b.status));
+    const canManage=allowed('delivery.manage'),canCollect=canManage&&allowed('sales.create')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin;
+    const cards=active.map(o=>{
+      const items=Array.isArray(o.items)?o.items:[],web=o.catalog_order===true,paid=o.catalog_paid===true,local=localFulfillment(o.address),needs=o.requires_kitchen!==false;
+      const state=states.find(s=>s[0]===o.status);
+      const payment=web?(o.catalog_payment_preference==='transfer'?'Transferencia':'Efectivo'):(o.payment_method||'A definir');
+      const lat=Number(o.delivery_latitude),lon=Number(o.delivery_longitude);
+      const gps=!local&&o.delivery_latitude!=null&&o.delivery_longitude!=null&&Number.isFinite(lat)&&Number.isFinite(lon)&&Math.abs(lat)<=90&&Math.abs(lon)<=180;
+      const map=gps?'https://www.google.com/maps?q='+encodeURIComponent(lat+','+lon):'';
+      const bar=items.filter(i=>i.preparation_area==='bar');
+      const pending=o.status==='pending',ready=o.status==='ready';
+      const action=(status,label,klass)=>'<button type="button" class="btn '+klass+'" data-cashier-order="'+esc(o.id)+'" data-cashier-status="'+status+'">'+label+'</button>';
+      const actions=!canManage?'':pending?action('confirmed',needs?'Confirmar y enviar a cocina':'Confirmar pedido','btn-bakery')+action('cancelled','Rechazar pedido','btn-outline-danger'):o.status==='confirmed'&&!needs?action('ready','Marcar listo en caja','btn-success'):ready?action(local?'delivered':'out_for_delivery',local?'Marcar entregado':'Enviar a reparto','btn-bakery'):'';
+      const collect=web&&!paid&&!pending&&canCollect?'<div class="mt-3"><label class="form-label small mb-1">Medio de cobro<select class="form-select" data-catalog-payment><option '+(payment==='Transferencia'?'':'selected')+'>Efectivo</option><option '+(payment==='Transferencia'?'selected':'')+'>Transferencia</option></select></label><button type="button" class="btn btn-outline-success w-100" data-catalog-collect="'+esc(o.id)+'">Registrar cobro y venta</button></div>':'';
+      return '<article class="border rounded p-3 h-100 ms-cashier-card" data-cashier-card="'+esc(o.id)+'"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><div><strong class="d-block">Pedido '+esc(o.order_number)+'</strong><small class="text-muted">'+(web?'Pedido web':'Pedido del local')+'</small></div><span class="badge '+state[2]+'">'+state[1]+'</span></div><div class="mt-3"><small class="text-muted d-block">Cliente</small><strong>'+esc(o.recipient_name||'Cliente ocasional')+'</strong>'+(o.phone?'<details class="small mt-1"><summary>Ver teléfono del cliente</summary>'+esc(o.phone)+'</details>':'')+'</div><div class="mt-2"><small class="text-muted d-block">Modalidad</small><strong>'+esc(fulfillmentLabel(o.address))+'</strong>'+(!local&&o.address?'<p class="small mb-1">'+esc(o.address)+'</p>':'')+(map?'<a class="btn btn-sm btn-outline-primary mt-1" href="'+map+'" target="_blank" rel="noopener noreferrer">Ver ubicación del cliente</a>':'')+'</div><div class="mt-3"><strong class="small">Detalle del pedido</strong><ul class="list-unstyled mb-2">'+items.map(i=>'<li class="border-bottom py-2 d-flex justify-content-between align-items-start gap-2"><span style="white-space:pre-line">'+esc(i.quantity)+' × '+esc(i.description)+'</span><strong class="text-nowrap">'+money(i.line_total??Number(i.quantity)*Number(i.unit_price))+'</strong></li>').join('')+'</ul>'+(o.notes?'<p class="small text-muted" style="white-space:pre-line">'+esc(o.notes)+'</p>':'')+'</div>'+(!pending&&needs?'<p class="small mb-2">'+(ready?'Cocina marcó los alimentos como listos.':o.status==='preparing'?'Cocina preparando alimentos.':'Pedido confirmado; pendiente de preparación en cocina.')+'</p>':'')+(!pending&&bar.length?'<div class="border rounded p-2 mb-2"><strong class="small">Bebidas a cargo de caja</strong><ul class="small mb-0">'+bar.map(i=>'<li>'+esc(i.quantity)+' × '+esc(i.description)+'</li>').join('')+'</ul></div>':'')+'<div class="border-top pt-2"><div class="d-flex justify-content-between"><span>Subtotal</span><strong>'+money(o.subtotal??o.total)+'</strong></div>'+(!local?'<div class="d-flex justify-content-between"><span>Delivery calculado</span><strong>'+money(o.delivery_fee||0)+'</strong></div>':'')+(Number(o.discount)>0?'<div class="d-flex justify-content-between"><span>Descuento</span><strong>− '+money(o.discount)+'</strong></div>':'')+'<div class="d-flex justify-content-between ms-cashier-total mt-2"><span>Total</span><span>'+money(o.total)+'</span></div><p class="small text-muted mb-2">Método de pago: '+esc(payment)+(web?' · '+(paid?'Cobrado':'Pendiente de cobro'):'')+'</p></div>'+collect+'<div class="d-flex flex-wrap gap-2 mt-3 ms-cashier-actions">'+actions+'</div></article>';
+    });
+    return '<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Caja de pedidos</h3><p class="small text-muted mb-0">Pedidos de la web y del local. Confirmá, coordiná cocina y registrá el cobro sin cargar el pedido otra vez.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+gastroSoundButton()+(data.kitchen.canView&&allowed('delivery.kitchen')?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div><div class="row g-3">'+cards.map(card=>'<div class="col-12 col-lg-6 col-xxl-4">'+card+'</div>').join('')+'</div>'+(cards.length?'':'<p class="small text-muted mb-0">No hay pedidos activos.</p>')+'<p class="small text-muted mt-2 mb-0" data-gastro-notice role="status"></p></article>';
   }
   function renderDeliveryDispatch(data){
     if(!gastroBusiness()||(!canDeliveryOffice()&&!allowed('delivery.dispatch')))return '';
     const board=data.dispatchBoard;
-    if(!board?.enabled)return dispatchOnly()?'<div class="alert alert-info">'+(board?.serviceEnabled===false?'El servicio de delivery está desactivado y no quedan repartos pendientes.':'El panel de repartos no está habilitado para esta sucursal.')+' <button type="button" class="btn btn-sm btn-outline-bakery ms-1" data-dispatch-refresh>Actualizar</button></div>':'';
+    if(!board?.enabled)return (dispatchOnly()||directDispatchPage)?'<div class="alert alert-info">'+(board?.serviceEnabled===false?'El servicio de delivery está desactivado y no quedan repartos pendientes.':'El panel de repartos no está habilitado para esta sucursal.')+' <button type="button" class="btn btn-sm btn-outline-bakery ms-1" data-dispatch-refresh>Actualizar</button></div>':'';
     const orders=Array.isArray(board.orders)?board.orders:[];
     const canManage=board.canManage===true&&(allowed('delivery.manage')||allowed('delivery.dispatch'));
     const rows=orders.map(order=>{
@@ -1190,7 +1205,7 @@
     }).join('');
     const form=canManage?'<article class="panel settings-card mb-3"><h3>'+(gastroBusiness()?'Registrar pedido en caja':'Crear pedido de entrega')+'</h3><p class="text-muted small">Registrá el nombre del cliente, la sucursal y los artículos. El pedido comienza en estado Pendiente; todavía no descuenta existencias ni registra una venta.</p><form data-erp-form="delivery" class="row g-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions+'</select></div><div class="col-md-4"><label class="form-label">Nombre del cliente *</label><input class="form-control" name="recipientName" minlength="2" maxlength="120" required></div><div class="col-md-4"><label class="form-label">Teléfono (opcional)</label><input class="form-control" name="phone" type="tel" maxlength="60"></div>'+(gastroBusiness()?'<div class="col-md-6"><label class="form-label">Modalidad</label><select class="form-select" name="fulfillment">'+(deliveryOff?'':'<option value="delivery">Delivery</option>')+'<option value="local">Consumo en el local</option><option value="pickup">Retiro en el local</option></select>'+(deliveryOff?'<small class="text-muted">Servicio de delivery desactivado.</small>':'')+'</div>':'')+'<div class="col-md-6" data-order-address '+(deliveryOff?'hidden':'')+'><label class="form-label">Dirección de entrega *</label><input class="form-control" name="address" maxlength="250" '+(deliveryOff?'disabled':'required')+'></div><div class="col-md-3"><label class="form-label">Sucursal que prepara</label><select class="form-select" name="branchId" required>'+branchOptions+'</select></div><div class="col-md-3"><label class="form-label">Fecha programada</label><input class="form-control" name="scheduledFor" type="datetime-local"></div><div class="col-12"><div class="d-flex justify-content-between align-items-center mb-2"><strong>Artículos del pedido</strong><button type="button" class="btn btn-sm btn-outline-bakery" data-erp-add-row="delivery">Agregar artículo</button></div><div id="erpDeliveryItems">'+deliveryItemRow()+'</div></div><div class="col-md-3" data-order-delivery-fee '+(deliveryOff?'hidden':'')+'><label class="form-label">Costo de envío (Gs.)</label><input class="form-control" name="deliveryFee" type="number" min="0" step="1" value="0" '+(deliveryOff?'disabled':'')+'></div>'+(allowed('delivery.discount')?'<div class="col-md-3"><label class="form-label">Descuento (Gs.)</label><input class="form-control" name="discount" type="number" min="0" step="1" value="0"></div>':'')+'<div class="col-md-3"><label class="form-label">Método de pago</label><select class="form-select" name="paymentMethod"><option value="">A definir</option><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option><option>QR</option></select></div><div class="col-md-3"><label class="form-label">Observaciones</label><input class="form-control" name="notes" maxlength="1000"></div><div class="col-12"><button class="btn btn-bakery" type="submit">Registrar pedido</button></div></form></article>':'';
     const events=(data.events||[]).slice(0,30).map(event=>'<tr><td>'+new Date(event.created_at).toLocaleString('es-PY')+'</td><td>'+esc(event.order_number||'Pedido')+'</td><td>'+esc(event.event_type)+'</td><td>'+esc(event.actor_name||'Sistema')+'</td><td><small>'+esc(JSON.stringify(event.details||{}))+'</small></td></tr>').join('');
-    const dispatchPanel=renderDeliveryDispatch(data)+(data.dispatchNotice?'<div class="alert alert-warning small" role="status">'+esc(data.dispatchNotice)+'</div>':'');
+    const dispatchPanel=directOrdersPage&&gastroBusiness()?'':renderDeliveryDispatch(data)+(data.dispatchNotice?'<div class="alert alert-warning small" role="status">'+esc(data.dispatchNotice)+'</div>':'');
     return renderGastroCashier(data)+(catalogOwner()?'<div class="mb-3"><button type="button" class="btn btn-outline-bakery" data-open-catalog><i class="bi bi-shop"></i> Configurar mi catálogo</button></div>':'')+'<div class="row g-3 mb-3"><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Pendientes</small><h3 class="mb-0">'+Number(summary.pending||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En preparación</small><h3 class="mb-0">'+Number(summary.inPreparation||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En camino</small><h3 class="mb-0">'+Number(summary.inRoute||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Entregados</small><h3 class="mb-0">'+Number(summary.delivered||0)+'</h3></article></div></div>'+form+dispatchPanel+'<article class="panel settings-card"><div class="panel-heading"><div><h3>Seguimiento de pedidos</h3><p>Pedidos de la web y los registrados en el sistema, en un solo lugar.</p></div><label class="small">Origen <select class="form-select form-select-sm" data-delivery-origin-filter><option value="all">Todos</option><option value="web">Web</option><option value="internal">Sistema</option></select></label></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>PEDIDO</th><th>DESTINATARIO</th><th>DIRECCIÓN / SUCURSAL</th><th>ARTÍCULOS</th><th>TOTAL</th><th>ESTADO / ACCIÓN</th></tr></thead><tbody>'+itemRows+'</tbody></table></div>'+(orders.length?'':'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</article><article class="panel settings-card mt-3"><h3>Historial de movimientos de entrega</h3><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>FECHA</th><th>PEDIDO</th><th>EVENTO</th><th>USUARIO</th><th>DETALLE</th></tr></thead><tbody>'+events+'</tbody></table></div>'+(events?'':'<p class="text-muted small mb-0">Todavía no hay eventos de entrega.</p>')+'</article>';
   }
   function renderModule(module,data){
@@ -1236,7 +1251,7 @@
     const next={...cache},jobs=[];
     content.innerHTML='<p class="text-muted">Cargando '+esc(moduleTitle(module).toLowerCase())+'…</p>';
     try{
-      if(module==='delivery'&&dispatchOnly()&&!deliveryKitchenView){
+      if(module==='delivery'&&(directDispatchPage||dispatchOnly())&&!deliveryKitchenView){
         const board=await api('delivery','GET',undefined,'dispatch=1');if(!fresh()||!canModule('delivery'))return;
         content.innerHTML=renderDeliveryDispatch({dispatchBoard:board});return;
       }
@@ -1252,7 +1267,7 @@
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
       await Promise.all(jobs);
       if(!fresh()||!canModule(module))return;
-      if(module==='delivery'&&gastroBusiness()&&canDeliveryOffice()){
+      if(module==='delivery'&&gastroBusiness()&&canDeliveryOffice()&&!directOrdersPage){
         try{const board=await api('delivery','GET',undefined,'dispatch=1');next.delivery={...(next.delivery||{}),dispatchBoard:board,dispatchNotice:''};}
         catch(error){next.delivery={...(next.delivery||{}),dispatchBoard:null,dispatchNotice:error.message||'No se pudo cargar el panel de repartos.'};}
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
@@ -1501,13 +1516,13 @@
     if(kitchenControl){
       if(currentModule!=='delivery'||!canModule('delivery')||kitchenControl.disabled)return;
       const scope=erpScope(),branch=activeBranchId;
-      if(kitchenControl.hasAttribute('data-kitchen-open')){if(!allowed('delivery.kitchen'))return;deliveryKitchenView=true;await loadModule('delivery');return;}
+      if(kitchenControl.hasAttribute('data-kitchen-open')){if(!allowed('delivery.kitchen'))return;if(directOrdersPage){$('[data-page-link="cocina"]')?.click();return;}deliveryKitchenView=true;await loadModule('delivery');return;}
       if(kitchenControl.hasAttribute('data-kitchen-return')){if(!canDeliveryOffice())return;if(directKitchenPage){$('[data-page-link="pedidos"]')?.click();return;}deliveryKitchenView=false;await loadModule('delivery');return;}
       if(kitchenControl.hasAttribute('data-kitchen-refresh')||kitchenControl.hasAttribute('data-kitchen-office-refresh')){await loadModule('delivery');return;}
       kitchenControl.disabled=true;
       try{
         if(kitchenControl.dataset.kitchenOrder){if(!allowed('delivery.kitchen'))return;await api('delivery','PATCH',{action:'kitchen_status',id:kitchenControl.dataset.kitchenOrder,status:kitchenControl.dataset.kitchenStatus},'kitchen=1');}
-        else if(kitchenControl.dataset.cashierOrder){if(!allowed('delivery.manage'))return;await api('delivery','PATCH',{action:'status',id:kitchenControl.dataset.cashierOrder,status:kitchenControl.dataset.cashierStatus});}
+        else if(kitchenControl.dataset.cashierOrder){if(!allowed('delivery.manage'))return;if(kitchenControl.dataset.cashierStatus==='cancelled'&&!window.confirm('¿Rechazar este pedido?'))return;await api('delivery','PATCH',{action:'status',id:kitchenControl.dataset.cashierOrder,status:kitchenControl.dataset.cashierStatus});}
         if(scope===erpScope()&&branch===activeBranchId&&currentModule==='delivery'){cache={};await loadModule('delivery');}
       }catch(error){if(scope===erpScope()&&branch===activeBranchId)window.alert(error.message||'No se pudo actualizar el pedido.');}
       finally{kitchenControl.disabled=false;}
@@ -1592,7 +1607,7 @@
     }
     const collect=event.target.closest('[data-catalog-collect]');
     if(collect){
-      const method=collect.closest('tr')?.querySelector('[data-catalog-payment]')?.value;
+      const method=collect.closest('tr,[data-cashier-card]')?.querySelector('[data-catalog-payment]')?.value;
       if(!['Efectivo','Transferencia'].includes(method)||!allowed('delivery.manage')||!allowed('sales.create'))return;
       if(!window.confirm('¿Confirmás que recibiste el pago completo? Se registrará la venta y se descontará el stock. El efectivo ingresará a caja.'))return;
       const scope=erpScope(),branch=activeBranchId;collect.disabled=true;
@@ -1762,12 +1777,13 @@
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
     directKitchenPage=event.detail?.page==='cocina';
-    directOrdersPage=directKitchenPage||event.detail?.page==='pedidos';
+    directDispatchPage=event.detail?.page==='repartos';
+    directOrdersPage=directKitchenPage||directDispatchPage||event.detail?.page==='pedidos';
     deliveryKitchenView=directKitchenPage;
     syncNavigation();syncCatalogNavigation();
     if(event.detail?.page==='catalogo'){loadCatalogPage();return;}
     catalogPageRevision++;catalogPageData=null;catalogWorkspaceStep='overview';$('#catalogPageContent')?.replaceChildren();
-    if(directOrdersPage){if(!ensureUi()||!canModule('delivery')||(directKitchenPage&&(!gastroBusiness()||!allowed('delivery.kitchen')||user()?.isPlatformAdmin===true)))return;$('#page-erp')?.classList.add('active');selectModule('delivery');renderTabs();loadModule('delivery');return;}
+    if(directOrdersPage){if(!ensureUi()||!canModule('delivery')||(directKitchenPage&&(!gastroBusiness()||!allowed('delivery.kitchen')||user()?.isPlatformAdmin===true))||(directDispatchPage&&(!gastroBusiness()||(!allowed('delivery.dispatch')&&!allowed('delivery.manage'))||user()?.isPlatformAdmin===true)))return;$('#page-erp')?.classList.add('active');selectModule('delivery');renderTabs();loadModule('delivery');return;}
     renderTabs();
     if(event.detail?.page==='erp'&&!$('#erpContent')?.closest('#licensedModuleContent'))loadModule(currentModule);
   });

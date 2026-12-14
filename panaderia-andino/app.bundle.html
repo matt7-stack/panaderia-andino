@@ -65,6 +65,7 @@ const meta=(u,key,base)=>{const p=forUser(u);if(!p||!base)return base;
 const title=(u,key,fallback)=>meta(u,key,[fallback,'',''])[0];
 const pageTitle=(u,page,fallback)=>{const p=forUser(u);if(!p)return fallback;
  if(page==='catalogo')return p.catalog;
+ if(page==='pedidos'&&p.template==='restaurant')return 'Caja de pedidos';
  const key=({productos:'products',pedidos:'delivery',movimientos:'movements',notas:'invoices',empleados:'employees'})[page];
  return key?title(u,key,fallback):fallback;
 };
@@ -3472,6 +3473,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         <a class="nav-link" href="#catalogo" data-page-link="catalogo" data-catalog-navigation hidden><i class="bi bi-shop-window"></i><span>Mi catálogo online</span></a>
         <a class="nav-link" href="#pedidos" data-page-link="pedidos" hidden><i class="bi bi-bag-check"></i><span>Pedidos</span></a>
         <a class="nav-link" href="#cocina" data-page-link="cocina" hidden><i class="bi bi-fire" aria-hidden="true"></i><span>Cocina</span></a>
+        <a class="nav-link" href="#repartos" data-page-link="repartos" hidden><i class="bi bi-bicycle" aria-hidden="true"></i><span>Repartos</span></a>
         <a class="nav-link" href="#empleados" data-page-link="empleados"><i class="bi bi-people-fill"></i><span>Empleados</span></a>
         <a class="nav-link admin-only-menu" href="#admin-inicio" data-page-link="admin-inicio" id="adminHomeNav" hidden><i class="bi bi-house-door-fill"></i><span>Inicio</span></a>
         <a class="nav-link admin-menu-primary admin-only-menu" href="#administracion" data-page-link="administracion" id="adminNavLink" hidden><i class="bi bi-shield-lock"></i><span>Administrador</span></a>
@@ -5050,7 +5052,8 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   function clientPageAllowed(user,page){
     if(page==='catalogo')return user?.role==='admin'&&user.businessConfig?.catalogEnabled===true&&clientModuleAvailable(user,'products');
     if(page==='cocina')return clientModuleAvailable(user,'delivery')&&['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&(user?.role==='admin'||user?.permissions?.['delivery.kitchen']===true);
-    if(page==='pedidos')return clientModuleAvailable(user,'delivery')&&(user?.role==='admin'||user?.permissions?.['delivery.view']===true||user?.permissions?.['delivery.manage']===true||user?.permissions?.['delivery.dispatch']===true);
+    if(page==='repartos')return clientModuleAvailable(user,'delivery')&&['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&(user?.role==='admin'||user?.permissions?.['delivery.dispatch']===true||user?.permissions?.['delivery.manage']===true);
+    if(page==='pedidos')return clientModuleAvailable(user,'delivery')&&(user?.role==='admin'||user?.permissions?.['delivery.view']===true||user?.permissions?.['delivery.manage']===true||(!['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&user?.permissions?.['delivery.dispatch']===true));
     const map={dashboard:'dashboard',movimientos:'movements',notas:'invoices',productos:'products',empleados:'employees'};
     if(Object.hasOwn(map,page))return clientModuleAvailable(user,map[page]);
     if(page==='modulos')return clientOperationalKeys(user).length>0;
@@ -5205,9 +5208,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(scope!==addonScope){enabledBusinessAddons.clear();addonScope=scope;}
     const ai=$('#mattAiButton');
     if(ai)ai.hidden=!platform&&!(user?.license?.valid===true&&Array.isArray(user.license.modules)&&user.license.modules.includes('matt_ai'));
-    if(platform){const kitchen=$('[data-page-link="cocina"]');if(kitchen){kitchen.hidden=true;kitchen.setAttribute('aria-hidden','true');}}
+    if(platform){for(const page of ['cocina','repartos']){const link=$('[data-page-link="'+page+'"]');if(link){link.hidden=true;link.setAttribute('aria-hidden','true');}}}
     if(!platform){
-      const pages=['dashboard','movimientos','notas','productos','catalogo','pedidos','cocina','empleados','modulos','erp'];
+      const pages=['dashboard','movimientos','notas','productos','catalogo','pedidos','cocina','repartos','empleados','modulos','erp'];
       $$('.nav-menu [data-page-link]').forEach(link=>{
         const page=link.dataset.pageLink;
         if(pages.includes(page)){link.hidden=page==='erp'||!clientPageAllowed(user,page);link.setAttribute('aria-hidden',String(link.hidden));}
@@ -5333,9 +5336,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     syncBusinessModuleNavigation();
     if(page!=='modulos')closeLicensedModule();
     if(page==='modulos'&&currentUser?.isPlatformAdmin===true)return;
-    if(page==='cocina'&&!clientPageAllowed(currentUser,'cocina'))page=currentUser?.isPlatformAdmin===true?'admin-inicio':clientSafePage(currentUser);
+    if(['cocina','repartos'].includes(page)&&!clientPageAllowed(currentUser,page))page=currentUser?.isPlatformAdmin===true?'admin-inicio':clientSafePage(currentUser);
     // Preserve bookmarked delivery links for employees who work exclusively in the kitchen.
-    if(page==='pedidos'&&!clientPageAllowed(currentUser,'pedidos')&&clientPageAllowed(currentUser,'cocina'))page='cocina';
+    if(page==='pedidos'&&!clientPageAllowed(currentUser,'pedidos')){if(clientPageAllowed(currentUser,'cocina'))page='cocina';else if(clientPageAllowed(currentUser,'repartos'))page='repartos';}
     if(currentUser&&currentUser.isPlatformAdmin!==true&&!clientPageAllowed(currentUser,page))page=clientSafePage(currentUser);
     if (page === 'administracion' && currentUser?.isPlatformAdmin !== true) return;
     if (page === 'salud-sistema' && currentUser?.isPlatformAdmin !== true) return;
@@ -5357,6 +5360,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => p[key] === true)) ||
         (page === 'pedidos' && clientPageAllowed(currentUser,'pedidos')) ||
         (page === 'cocina' && clientPageAllowed(currentUser,'cocina')) ||
+        (page === 'repartos' && clientPageAllowed(currentUser,'repartos')) ||
         (page === 'erp' && Object.values(p).some(value => value === true));
       if (!allowed) return;
     }
@@ -5368,14 +5372,14 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const securityWorkspace = ['admin-control','admin-security-overview','actividad','seguridad','salud-sistema','admin-maintenance','admin-backups'].includes(page);
     selectedPage = page;
     updateAdminSupportBanner();
-    $$('.page-view').forEach((view) => view.classList.toggle('active', view.dataset.page === (page.startsWith('admin-equipo-') ? 'admin-equipo' : ['pedidos','cocina'].includes(page)?'erp':page)));
+    $$('.page-view').forEach((view) => view.classList.toggle('active', view.dataset.page === (page.startsWith('admin-equipo-') ? 'admin-equipo' : ['pedidos','cocina','repartos'].includes(page)?'erp':page)));
     $$('.nav-menu [data-page-link]').forEach((link) => {
       const active = link.dataset.pageLink === (securityWorkspace ? 'admin-control' : page);
       link.classList.toggle('active', active);
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     });
-    const titles = { 'admin-control':'Centro de control', 'admin-tecnico':'Centro técnico', 'admin-inicio':'Inicio', 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', catalogo: 'Mi catálogo online', pedidos: 'Pedidos', cocina: 'Cocina', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'MATT AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-equipo': 'Equipo de trabajo', 'admin-equipo-integrantes': 'Integrantes', 'admin-equipo-autorizaciones': 'Autorizaciones', 'admin-equipo-historial': 'Historial de acciones', 'admin-equipo-permisos': 'Roles y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'admin-version-published': 'Nube', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de control', 'admin-security-overview': 'MATTSYSTEM Security', 'reportes-globales': 'Estadísticas', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
+    const titles = { 'admin-control':'Centro de control', 'admin-tecnico':'Centro técnico', 'admin-inicio':'Inicio', 'salud-sistema': 'Panel de salud', dashboard: 'Dashboard', modulos: 'Gestión operativa', movimientos: 'Movimientos', notas: 'Notas', notificaciones: 'Notificaciones', info: 'Info', productos: 'Disponibilidad', catalogo: 'Mi catálogo online', pedidos: 'Pedidos', cocina: 'Cocina', repartos: 'Repartos', empleados: 'Empleados', administracion: 'Administrador', 'admin-panaderias': 'Negocios', 'admin-licencias': 'Licencias', 'admin-cotizador': 'Cotizador comercial', 'admin-precios': 'Catálogo de precios', 'admin-commercial': 'Seguimiento de ventas', 'admin-contracts': 'Contratos', 'admin-matt-ai': 'MATT AI', 'admin-usuarios': 'Usuarios y permisos', 'admin-equipo': 'Equipo de trabajo', 'admin-equipo-integrantes': 'Integrantes', 'admin-equipo-autorizaciones': 'Autorizaciones', 'admin-equipo-historial': 'Historial de acciones', 'admin-equipo-permisos': 'Roles y permisos', 'admin-notificaciones': 'Notificaciones', 'admin-support': 'Soporte', 'admin-centro': 'Centro de gestión', 'admin-maintenance': 'Modo de mantenimiento', novedades: 'Novedades y versiones', 'admin-version-published': 'Nube', 'accesos-rapidos': 'Accesos rápidos', configuracion: 'Configuración', actividad: 'Actividad y alertas', seguridad: 'Centro de control', 'admin-security-overview': 'MATTSYSTEM Security', 'reportes-globales': 'Estadísticas', 'guia-uso': 'Guía de uso', erp: 'Gastos' };
     setText('#breadcrumbCurrent', securityWorkspace ? 'Centro de control' : (window.MattsystemIndustryProfiles?.pageTitle(currentUser,page,titles[page])||titles[page]));
     $('#globalMonthPicker').classList.toggle('d-none', page !== 'dashboard');
     $('#sidebar').classList.remove('open');
@@ -5904,7 +5908,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         if(key==='income'||key==='expense'){openMovementModal(key);return;}
         if(key==='note'){pageNavigate('notas');openInvoiceModal('','issued');return;}
         if(key==='employees'){pageNavigate('empleados');return;}
-        if(key==='delivery'){pageNavigate(clientPageAllowed(window.PanaderiaAuth?.user,'pedidos')?'pedidos':'cocina');return;}
+        if(key==='delivery'){pageNavigate(clientPageAllowed(window.PanaderiaAuth?.user,'pedidos')?'pedidos':clientPageAllowed(window.PanaderiaAuth?.user,'cocina')?'cocina':'repartos');return;}
         pageNavigate('modulos');openLicensedModule(key);
       });
       list.append(button);
@@ -10748,7 +10752,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
  const nav=document.querySelector('.nav-menu');if(!nav)return;
  const groups=[
   {title:'Inicio',ids:['dashboard']},
-  {title:'Gestión del negocio',ids:['movimientos','notas','productos','catalogo','pedidos','cocina','empleados','modulos']},
+  {title:'Gestión del negocio',ids:['movimientos','notas','productos','catalogo','pedidos','cocina','repartos','empleados','modulos']},
   {title:'Cuenta y ayuda',ids:['notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades']}
  ];
  function arrange(){
@@ -10768,7 +10772,7 @@ body.licensed-module-modal-active:after{content:"";position:fixed;inset:0;z-inde
    let section=nav.querySelector('[data-client-nav-group="'+key+'"]');
    if(!section){section=document.createElement('div');section.className='client-nav-section';section.dataset.clientNavGroup=key;const heading=document.createElement('div');heading.className='client-nav-heading';heading.textContent=group.title;section.appendChild(heading);nav.appendChild(section);}
    const heading=section.querySelector('.client-nav-heading');if(heading)heading.textContent=group.title==='Gestión del negocio'?(profile?.title||group.title):group.title;
-   const ids=group.title==='Gestión del negocio'&&profile?.template==='restaurant'?['productos','catalogo','pedidos','cocina','movimientos','notas','modulos','empleados']:group.ids;
+   const ids=group.title==='Gestión del negocio'&&profile?.template==='restaurant'?['productos','catalogo','pedidos','cocina','repartos','movimientos','notas','modulos','empleados']:group.ids;
    ids.forEach(id=>{
     const link=nav.querySelector(':scope > a[data-page-link="'+id+'"]')||section.querySelector(':scope > a[data-page-link="'+id+'"]');
     if(link)section.appendChild(link);
@@ -12914,6 +12918,11 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 #page-catalogo .ms-catalog-savebar .btn{min-height:42px}
 #page-catalogo .ms-catalog-quick{padding:12px;margin-bottom:14px;border:1px solid var(--ms-ui-border,#d7e0e7);border-radius:10px;background:var(--ms-ui-subtle,#f5f8f9)}
 #page-catalogo .ms-catalog-quick .btn{flex:1 1 150px;min-height:40px;text-align:left}
+#page-erp [data-gastro-cashier] .ms-cashier-card{min-width:0;overflow-wrap:anywhere;border-radius:12px}
+#page-erp [data-gastro-cashier] .ms-cashier-card .btn{min-height:44px}
+#page-erp [data-gastro-cashier] .ms-cashier-card .ms-cashier-total{font-size:1.25rem;font-weight:700}
+#page-erp [data-gastro-cashier] .ms-cashier-card details summary{cursor:pointer}
+@media(max-width:575.98px){#page-erp [data-gastro-cashier] .ms-cashier-actions .btn{width:100%}}
 #page-erp [data-kitchen-board] .ms-kitchen-order{min-width:0;overflow-wrap:anywhere;border-radius:12px}
 #page-erp [data-kitchen-board] .ms-kitchen-order strong{font-size:1rem}
 #page-erp [data-kitchen-board] .ms-kitchen-order li{font-size:1.05rem;line-height:1.45}

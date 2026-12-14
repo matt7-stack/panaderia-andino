@@ -324,3 +324,29 @@ test('kitchen is independent of the public menu while retaining the existing ent
  assert.match(ui,/drink:'bar',coffee:'bar'/);
  assert.match(ui,/Opcionales: categoría, descripción y foto/);
 });
+
+test('cashier shows the complete order and independent dispatch without changing other industries',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
+ const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
+ const start=ui.indexOf('  function renderGastroCashier('),end=ui.indexOf('  function renderDeliveryDispatch(',start);
+ const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderGastroCashier',{
+   gastroBusiness:()=>true,canDeliveryOffice:()=>true,allowed:()=>true,user:()=>({role:'admin'}),esc:value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),money:v=>'Gs. '+v,localFulfillment:a=>a==='Retiro en el local',fulfillmentLabel:a=>a==='Retiro en el local'?'Retiro':'Delivery',gastroSoundButton:()=>''
+ });
+ const base={id:'order',order_number:'#00002',recipient_name:'Cliente <test>',phone:'0981000000',address:'Dirección',status:'pending',subtotal:115000,delivery_fee:10000,total:125000,catalog_order:true,catalog_payment_preference:'cash',requires_kitchen:true,delivery_latitude:-25.5,delivery_longitude:-54.6,items:[{description:'Pizza grande',quantity:1,line_total:115000,preparation_area:'kitchen'},{description:'Gaseosa',quantity:2,line_total:0,preparation_area:'bar'}]};
+ const show=order=>render({kitchen:{enabled:true,canView:true},orders:[order]});
+ assert.match(show(base),/Confirmar y enviar a cocina/);
+ for(const label of ['Pizza grande','Gs. 125000','Gs. 10000','Ver teléfono del cliente','Ver ubicación del cliente','Rechazar pedido','Cliente &lt;test>'])assert.ok(show(base).includes(label));
+ assert.doesNotMatch(show(base),/data-catalog-collect=/);
+ assert.match(show({...base,status:'preparing'}),/Bebidas a cargo de caja/);
+ assert.match(show({...base,status:'ready'}),/Registrar cobro y venta/);
+ assert.match(show({...base,status:'ready'}),/Enviar a reparto/);
+ assert.doesNotMatch(show({...base,status:'ready',catalog_paid:true}),/data-catalog-collect=/);
+ assert.match(show({...base,status:'ready',address:'Retiro en el local'}),/Marcar entregado/);
+ assert.match(app,/data-page-link="repartos" hidden/);
+ assert.match(app,/if\(page==='pedidos'&&p.template==='restaurant'\)return 'Caja de pedidos'/);
+ assert.match(app,/if\(page==='repartos'\)return clientModuleAvailable/);
+ assert.match(ui,/directDispatchPage=event.detail\?\.page==='repartos'/);
+ const pulse=api.slice(api.indexOf("url.searchParams.get('officePulse')"),api.indexOf("if (req.method === 'GET')",api.indexOf("url.searchParams.get('officePulse')")));
+ for(const field of ['o.phone','o.subtotal','o.delivery_fee','catalog_paid','catalog_order','preparation_area','o.delivery_latitude','o.branch_id'])assert.ok(pulse.includes(field));
+});

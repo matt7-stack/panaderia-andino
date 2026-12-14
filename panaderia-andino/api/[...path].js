@@ -4061,7 +4061,12 @@ module.exports = async function handler(req, res) {
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
         const kitchen=await kitchenResult('info');
         if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
-        const orders=await sql`SELECT o.id,o.order_number,o.recipient_name,o.address,o.total,o.status,o.updated_at
+        const orders=await sql`SELECT o.id,o.order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
+          EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
+          EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
+          public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
+          COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'line_total',i.line_total,'preparation_area',i.preparation_area) ORDER BY i.created_at)
+             FROM app_delivery_order_items i WHERE i.business_id=o.business_id AND i.order_id=o.id),'[]'::json) AS items
           FROM app_delivery_orders o WHERE o.business_id=${businessId} AND o.branch_id=${branchId}
           AND o.status IN ('pending','confirmed','preparing','ready') ORDER BY o.created_at DESC LIMIT 500`;
         return send(res,200,{orders,kitchen},{'Cache-Control':'no-store, max-age=0'});
