@@ -234,7 +234,8 @@ async function checkQuickCatalogProduct(browser){
   assert.equal(publications[1].body.confirmed,true);assert.equal(publications[1].body.key,pid);
   assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
   assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,62000);
-  assert.deepEqual(spec.sizes.map(s=>spec.groups[0].options[0].bySize[s.id]),[5000,5000,7000,5000]);
+  assert.deepEqual(spec.sizes.map(s=>spec.groups[0].options[0].bySize[s.id]),[0,0,7000,0]);
+   assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[0].id,choices:{[spec.groups[0].id]:['without-border'],[spec.groups[1].id]:['quick1']},notes:''},25000).unitPrice,25000,'Zero surcharge must remain a valid free-border option');
   assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
   assert.equal(await form.isVisible(),true);
