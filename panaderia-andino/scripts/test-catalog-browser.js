@@ -50,9 +50,9 @@ async function checkOrderPaymentBrowser(browser){
   const order=page.locator('[data-order-payment-box][data-order-id="order-a"]').first();
   await order.locator('[data-catalog-payment]').selectOption('Transferencia');
   await page.waitForFunction(()=>document.querySelector('[data-order-id="order-a"]').dataset.savedMethod==='Transferencia');
-  await page.evaluate(()=>{window.qaPayment.orders.push({id:'order-c',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:12000});window.qaPaymentRender();});
+  await page.evaluate(()=>{window.qaPayment.orders.push({id:'order-f',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:12000});window.qaPaymentRender();});
   assert.equal(await order.locator('[data-catalog-payment]').inputValue(),'Transferencia');
-  assert.equal(await page.locator('[data-order-id="order-c"] [data-catalog-payment]').inputValue(),'Efectivo');
+  assert.equal(await page.locator('[data-order-payment-box][data-order-id="order-f"] [data-catalog-payment]').inputValue(),'Efectivo');
   await order.locator('[data-order-proof]').click();
   const dialog=page.locator('#msOrderProofDialog');
   await dialog.locator('[data-proof-file]').waitFor();
