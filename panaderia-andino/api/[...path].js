@@ -4027,6 +4027,23 @@ module.exports = async function handler(req, res) {
           return rows[0]?.result||{error:'unavailable'};
         }catch(error){if(error.code==='42883')return op==='info'?{enabled:false,canView:false,canOperate:false}:{error:'unavailable'};throw error;}
       };
+      // Carta is a read-only, branch-scoped product projection; never returns orders or costs.
+      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('carta')==='1'){
+        if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés acceso a la carta.'});
+        const configs=await sql`SELECT catalog_slug FROM app_business_config WHERE business_id=${businessId} AND industry_key IN ('restaurantes','cafeterias_bares') LIMIT 1`;
+        if(!configs.length)return send(res,403,{error:'La carta está disponible para negocios gastronómicos.'});
+        const products=await sql`SELECT p.id,p.name,p.category,p.sale_price,p.stock_mode,p.catalog_available,COALESCE(i.stock,0) AS stock
+          FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId}
+          WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.category NULLS LAST,p.name LIMIT 2000`;
+        let published=null;
+        const slug=configs[0].catalog_slug;
+        if(typeof slug==='string'&&catalogIdentity.validSlug(slug)){
+          const rows=await sql`SELECT public.app_catalog_public_profile(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'data',false) AS result`;
+          const result=rows[0]?.result;
+          if(result?.business&&String(result.business.id)===businessId&&Array.isArray(result.products))published={slug,products:result.products.map(p=>({id:p.id,description:p.description,hasImage:p.hasImage===true,menuSpec:p.menuSpec||null,price:p.price,available:p.available===true}))};
+        }
+        return send(res,200,{products,published},{'Cache-Control':'no-store, max-age=0'});
+      }
       if(module==='delivery'&&url.searchParams.get('dispatch')==='1'){
         if(user.is_platform_admin===true||!canAny([...readPermissions.delivery,'delivery.dispatch']))return send(res,403,{error:'No tenés permiso para consultar los repartos.'});
         if(!['GET','PATCH'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
