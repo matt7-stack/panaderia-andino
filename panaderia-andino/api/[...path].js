@@ -4104,7 +4104,7 @@ module.exports = async function handler(req, res) {
         const fulfillment=String(url.searchParams.get('fulfillment')||'delivery');
         if(!['delivery','pickup','local'].includes(fulfillment))return send(res,400,{error:'Modalidad de entrega inválida.'});
         const subtotalRaw=String(url.searchParams.get('subtotal')??'');
-        if(!/^\\d{1,10}$/.test(subtotalRaw))return send(res,400,{error:'El subtotal no es válido.'});
+        if(!/^\d{1,10}$/.test(subtotalRaw))return send(res,400,{error:'El subtotal no es válido.'});
         const subtotal=Number(subtotalRaw);
         if(!Number.isSafeInteger(subtotal)||subtotal>1000000000)return send(res,400,{error:'El subtotal supera el límite permitido.'});
         let point=null;
