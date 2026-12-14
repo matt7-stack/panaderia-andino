@@ -229,7 +229,9 @@ async function checkQuickCatalogProduct(browser){
   await page.waitForFunction(()=>document.querySelector('[data-quick-status]').textContent.includes('Guardá primero'));
   assert.equal(await page.evaluate(()=>window.qaQuickState.calls.length),0,'Dirty unrelated form must not write');
   await page.evaluate(()=>window.qaQuickState.dirty=false);
+  console.log('DEBUG before retry',JSON.stringify(await page.evaluate(()=>{const f=document.querySelector('[data-catalog-quick-form]');return {dirty:window.qaQuickState?.dirty,calls:window.qaQuickState?.calls.length,status:f?.querySelector('[data-quick-status]')?.textContent,valid:f?.checkValidity(),disabled:f?.querySelector('[data-quick-intent=publish]')?.disabled,fieldsetDisabled:f?.querySelector('fieldset')?.disabled,busy:f?.msQuickBusy,submitEvents:window.qaQuickSubmitEvents};})));
   await publish.click();
+  console.log('DEBUG after retry click',JSON.stringify(await page.evaluate(()=>{const f=document.querySelector('[data-catalog-quick-form]');return {dirty:window.qaQuickState?.dirty,calls:window.qaQuickState?.calls.map(c=>c.url),status:f?.querySelector('[data-quick-status]')?.textContent,valid:f?.checkValidity(),disabled:f?.querySelector('[data-quick-intent=publish]')?.disabled,fieldsetDisabled:f?.querySelector('fieldset')?.disabled,busy:f?.msQuickBusy,submitEvents:window.qaQuickSubmitEvents};})));
   await page.waitForFunction(()=>document.querySelector('[data-quick-status]').textContent.includes('QA connection failed'));
   await publish.click();
   await page.waitForFunction(()=>document.querySelector('[data-quick-note]').textContent.includes('Producto publicado'));
