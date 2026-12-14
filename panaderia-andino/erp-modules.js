@@ -1313,19 +1313,22 @@
   const orderPaymentBusy=new Set();
   const orderPaymentKey=id=>JSON.stringify([erpScope(),activeBranchId,id]);
   const canOrderCollect=()=>allowed('delivery.manage')&&allowed('sales.create')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin;
-  const orderPaymentMethod=o=>o.catalog_paid===true?o.payment_method:(o.cashier_payment_choice||(['Efectivo','Transferencia'].includes(o.payment_method)?o.payment_method:(o.catalog_payment_preference==='transfer'?'Transferencia':'Efectivo')));
+  const orderPaymentMethod=o=>o.catalog_paid===true?o.payment_method:(o.cashier_payment_choice||(['Efectivo','Transferencia','Tarjeta','QR'].includes(o.payment_method)?o.payment_method:(o.catalog_payment_preference==='transfer'?'Transferencia':o.catalog_payment_preference==='cash'?'Efectivo':'')));
   const orderCanBeCollected=o=>o.catalog_order===true||o.cashier_collectable===true;
   function orderPaymentControls(o,canWrite){
     if(!orderCanBeCollected(o))return '';
     const method=orderPaymentMethod(o),paid=o.catalog_paid===true,id=esc(o.id),enabled=canWrite&&canOrderCollect()&&!paid&&o.status!=='cancelled';
-    const eligible=enabled&&['confirmed','preparing','ready','out_for_delivery','delivered'].includes(o.status);
+    const supported=['Efectivo','Transferencia'].includes(method),eligible=enabled&&supported&&['confirmed','preparing','ready','out_for_delivery','delivered'].includes(o.status);
     const showProof=method==='Transferencia'&&o.status!=='cancelled'&&(paid||enabled);
     if(!enabled&&!showProof)return '';
+    const unsupportedLabel=method==='Tarjeta'?'Tarjeta (integración pendiente)':method==='QR'?'QR (integración pendiente)':'A definir';
+    const choice= supported?'<option value="Efectivo" '+(method==='Efectivo'?'selected':'')+'>Efectivo</option><option value="Transferencia" '+(method==='Transferencia'?'selected':'')+'>Transferencia</option>':'<option value="" disabled selected>'+unsupportedLabel+'</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option>';
+    const notice=paid?'Cobro registrado':o.cashier_payment_choice?'Medio de cobro guardado':!supported?'Este medio no está integrado. Elegí Efectivo o Transferencia para registrar un cobro.':'';
     return '<div class="border rounded p-2 mt-2" data-order-payment-box data-order-id="'+id+'" data-order-total="'+esc(o.total)+'" data-saved-method="'+esc(o.cashier_payment_choice||'')+'">'+
-      (enabled?'<label class="form-label small mb-1">Medio de cobro<select class="form-select form-select-sm" data-catalog-payment aria-label="Medio de cobro"><option '+(method==='Efectivo'?'selected':'')+'>Efectivo</option><option '+(method==='Transferencia'?'selected':'')+'>Transferencia</option></select></label>':'')+
+      (enabled?'<label class="form-label small mb-1">Medio de cobro<select class="form-select form-select-sm" data-catalog-payment aria-label="Medio de cobro">'+choice+'</select></label>':'')+
       (showProof?'<button type="button" class="btn btn-sm btn-outline-primary mt-1" data-order-proof="'+id+'" data-proof-module="delivery">Comprobantes / Adjuntar</button><small class="d-block text-muted">Opcional. Adjuntar no registra un cobro.</small>':'')+
       (eligible?'<button type="button" class="btn btn-outline-success w-100 mt-2" data-catalog-collect="'+id+'">Registrar cobro '+(method==='Transferencia'?'por transferencia':'en efectivo')+'</button>':'')+
-      '<small data-order-payment-status class="d-block text-muted" role="status">'+(paid?'Cobro registrado':o.cashier_payment_choice?'Medio de cobro guardado':'')+'</small></div>';
+      '<small data-order-payment-status class="d-block text-muted" role="status">'+notice+'</small></div>';
   }
   async function saveOrderPaymentChoice(box,method){
     const id=box.dataset.orderId,key=orderPaymentKey(id),scope=erpScope(),branch=activeBranchId,select=box.querySelector('[data-catalog-payment]');
