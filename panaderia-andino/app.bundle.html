@@ -3522,6 +3522,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         <button class="btn icon-button mobile-menu-button" id="menuToggle" type="button" aria-label="Abrir menú" aria-expanded="false"><i class="bi bi-list"></i></button>
         <div class="breadcrumb-label"><strong id="breadcrumbCurrent">Dashboard</strong><span id="topbarCurrentDate" class="topbar-current-date" aria-label="Fecha actual"></span></div>
         <div class="topbar-actions">
+          <button type="button" id="msWorkModeExit" class="btn btn-outline-bakery btn-sm" hidden aria-label="Volver a administración"><i class="bi bi-arrow-left" aria-hidden="true"></i> Administración</button>
           <div id="msOwnerToolbar" class="ms-owner-toolbar" hidden>
             <button type="button" id="msOwnerSidebar" class="btn btn-outline-bakery btn-sm ms-owner-fold" aria-label="Plegar menú" aria-expanded="true" title="Plegar menú"><i class="bi bi-layout-sidebar" aria-hidden="true"></i></button>
             <button type="button" id="msOwnerSearch" class="btn btn-outline-bakery btn-sm" aria-label="Buscar apartados" title="Buscar apartados"><i class="bi bi-search" aria-hidden="true"></i></button>
@@ -3537,6 +3538,8 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
               <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
               <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
               <p class="account-group-label">Preferencias y herramientas</p>
+              <label class="ms-experience-setting" id="msWorkModeSetting" hidden><span>Modo de trabajo</span><select id="msWorkModeSelect" aria-label="Modo de trabajo"><option value="admin">Administrador</option><option value="cashier">Cajero</option><option value="kitchen">Cocinero</option><option value="dispatch">Repartidor</option></select></label>
+              <p id="msWorkModeHint" class="small text-muted px-2 mb-2" hidden>Preferencia de este dispositivo. No cambia tus permisos.</p>
               <button class="account-action" type="button" id="msOwnerAccountNotifications" hidden><i class="bi bi-bell" aria-hidden="true"></i><span>Mis notificaciones y dispositivo</span></button>
               <label class="ms-experience-setting" id="msExperienceSetting" hidden><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
               <p id="msExperienceLevelHint" hidden class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
@@ -5084,7 +5087,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   }
   function openLicensedModule(key){
     const user=window.PanaderiaAuth?.user;
-    if(!clientModuleAvailable(user,key)){notify('Este módulo no está habilitado para tu licencia o tus permisos.');return;}
+    if(!clientModuleAvailable(user,key)||!ownerWorkModule(user,key)){notify('Este módulo no está habilitado para tu licencia, permisos o modo de trabajo.');return;}
     const meta=window.MattsystemIndustryProfiles?.meta(user,key,BUSINESS_MODULE_META[key])||BUSINESS_MODULE_META[key];if(!meta)return;
     closeLicensedModule();
     const panel=$('#licensedModulePanel'),content=$('#licensedModuleContent');
@@ -5170,7 +5173,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(!host||!toggle)return;
     const isPlatformAdmin=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
     const hasClientContext=!!user&&!isPlatformAdmin;
-    const entitled=key=>clientModuleAvailable(user,key);
+    const entitled=key=>clientModuleAvailable(user,key)&&ownerWorkModule(user,key);
     if(activeLicensedModule&&!entitled(activeLicensedModule.key))closeLicensedModule();
     host.innerHTML='';
     const moduleGroups=[
@@ -5228,6 +5231,42 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     }
     renderLicensedBusinessModules();
   }
+  // BEGIN OWNER_WORK_MODES — UI preference, not an authorization role.
+  const ownerWorkModes=Object.freeze({admin:{page:'dashboard',pages:[]},cashier:{page:'pedidos',pages:['carta','pedidos','modulos','notificaciones','info']},kitchen:{page:'cocina',pages:['cocina','notificaciones','info']},dispatch:{page:'repartos',pages:['repartos','notificaciones','info']}});
+  function ownerWorkEligible(u){return !!u&&u.role==='admin'&&u.isPlatformAdmin!==true&&u.is_platform_admin!==true&&u.license?.valid===true&&['restaurantes','cafeterias_bares'].includes(u.businessConfig?.industry)&&clientModuleAvailable(u,'delivery');}
+  function ownerWorkAllowed(u,mode){return ownerWorkEligible(u)&&Object.hasOwn(ownerWorkModes,mode)&&(mode==='admin'||clientPageAllowed(u,ownerWorkModes[mode].page));}
+  function ownerWorkKey(u){return ownerWorkEligible(u)&&u.id&&u.businessId?'ms:work-mode:v1:'+encodeURIComponent(String(u.id))+':'+encodeURIComponent(String(u.businessId)):'';}
+  let ownerWorkScope='',ownerWorkMode='admin';
+  function ownerWorkCurrent(u){return ownerWorkKey(u)===ownerWorkScope&&ownerWorkAllowed(u,ownerWorkMode)?ownerWorkMode:'admin';}
+  function ownerWorkPage(u,page){const mode=ownerWorkCurrent(u);return mode==='admin'||ownerWorkModes[mode].pages.includes(page)?page:ownerWorkModes[mode].page;}
+  function ownerWorkModule(u,key){const mode=ownerWorkCurrent(u);return mode==='admin'||(mode==='cashier'&&['cash','sales'].includes(key));}
+  function renderOwnerWorkMode(u){
+    const eligible=ownerWorkEligible(u),mode=ownerWorkCurrent(u),setting=$('#msWorkModeSetting'),hint=$('#msWorkModeHint'),select=$('#msWorkModeSelect'),exit=$('#msWorkModeExit');
+    if(mode==='admin')document.body.removeAttribute('data-ms-owner-work-mode');else document.body.dataset.msOwnerWorkMode=mode;
+    if(setting)setting.hidden=!eligible;if(hint)hint.hidden=!eligible;
+    if(select){select.value=mode;for(const option of select.options)option.disabled=!ownerWorkAllowed(u,option.value);}
+    if(exit)exit.hidden=!eligible||mode==='admin';
+  }
+  function setOwnerWorkMode(mode){
+    const u=window.PanaderiaAuth?.user,key=ownerWorkKey(u);if(!key||!ownerWorkAllowed(u,mode))return;
+    ownerWorkScope=key;ownerWorkMode=mode;try{localStorage.setItem(key,mode);}catch(_){}
+    renderOwnerWorkMode(u);if($('#accountMenuPanel')?.hidden===false)$('#accountMenuToggle')?.click();
+    closeLicensedModule();pageNavigate(clientPageAllowed(u,ownerWorkModes[mode].page)?ownerWorkModes[mode].page:clientSafePage(u));
+  }
+  function syncOwnerWorkMode(restore){
+    const u=window.PanaderiaAuth?.user,key=ownerWorkKey(u),changed=key!==ownerWorkScope;
+    if(changed){ownerWorkScope=key;ownerWorkMode='admin';if(key)try{const value=localStorage.getItem(key);if(ownerWorkAllowed(u,value))ownerWorkMode=value;}catch(_){}}
+    if(!ownerWorkAllowed(u,ownerWorkMode))ownerWorkMode='admin';
+    renderOwnerWorkMode(u);
+    if(restore&&changed&&key&&ownerWorkMode!=='admin'){const mode=ownerWorkMode;setTimeout(()=>{const current=window.PanaderiaAuth?.user;if(ownerWorkKey(current)===key&&ownerWorkCurrent(current)===mode)pageNavigate(ownerWorkModes[mode].page);},0);}
+  }
+  $('#msWorkModeSelect')?.addEventListener('change',e=>setOwnerWorkMode(e.target.value));
+  $('#msWorkModeExit')?.addEventListener('click',()=>setOwnerWorkMode('admin'));
+  window.addEventListener('panaderia:authenticated',()=>syncOwnerWorkMode(true));
+  window.addEventListener('panaderia:business-addons-ready',()=>syncOwnerWorkMode(false));
+  window.addEventListener('panaderia:logout',()=>{ownerWorkScope='';ownerWorkMode='admin';renderOwnerWorkMode(null);});
+  Promise.resolve(window.PanaderiaAuthReady).then(()=>syncOwnerWorkMode(true)).catch(()=>{});
+  // END OWNER_WORK_MODES
   window.MattsystemRefreshLicensedModules=syncBusinessModuleNavigation;
   window.MattsystemOpenLicensedModule=openLicensedModule;
   window.addEventListener('panaderia:pagenavigate',event=>{if(event.detail?.page==='modulos')setTimeout(syncBusinessModuleNavigation,0);});
@@ -5320,7 +5359,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   // END ADMIN_HOME
 
   function pageNavigate(page) {
-    if (!['admin-control', 'admin-tecnico', 'dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'catalogo', 'pedidos', 'cocina', 'empleados', 'erp', 'admin-inicio', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-matt-ai', 'admin-usuarios', 'admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance','admin-backups', 'novedades', 'admin-version-published', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'admin-security-overview', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
+    if (!['admin-control', 'admin-tecnico', 'dashboard', 'modulos', 'movimientos', 'notas', 'notificaciones', 'info', 'productos', 'catalogo', 'carta', 'pedidos', 'cocina', 'repartos', 'empleados', 'erp', 'admin-inicio', 'administracion', 'admin-panaderias', 'admin-licencias', 'admin-cotizador', 'admin-precios', 'admin-commercial', 'admin-contracts', 'admin-matt-ai', 'admin-usuarios', 'admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos', 'admin-notificaciones', 'admin-support', 'admin-centro', 'admin-maintenance','admin-backups', 'novedades', 'admin-version-published', 'accesos-rapidos', 'configuracion', 'actividad', 'seguridad', 'admin-security-overview', 'salud-sistema', 'reportes-globales', 'guia-uso', 'contacto-soporte'].includes(page)) return;
     const currentUser = window.PanaderiaAuth?.user;
     if (currentUser) currentUser.isPlatformAdmin = currentUser.isPlatformAdmin === true || currentUser.is_platform_admin === true;
     if(currentUser?.isPlatformAdmin!==true&&(page.startsWith('admin-')||['administracion','salud-sistema','actividad','seguridad','reportes-globales','accesos-rapidos'].includes(page)))return;
@@ -5340,6 +5379,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       updateAdminSupportBanner();
     }
     syncBusinessModuleNavigation();
+    page=ownerWorkPage(currentUser,page);
     if(page!=='modulos')closeLicensedModule();
     if(page==='modulos'&&currentUser?.isPlatformAdmin===true)return;
     if(['cocina','repartos','carta'].includes(page)&&!clientPageAllowed(currentUser,page))page=currentUser?.isPlatformAdmin===true?'admin-inicio':clientSafePage(currentUser);
@@ -12929,6 +12969,16 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 #page-carta .ms-carta-card,#page-erp .ms-pos-product{min-width:0;overflow-wrap:anywhere;border:1px solid var(--bs-border-color,#607080);border-radius:12px;padding:12px}
 #page-carta .ms-carta-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;margin-bottom:8px}
 #msCartaCustomerDialog{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#f7f5f0;color:#232523;overflow:auto;box-sizing:border-box;font-family:system-ui,sans-serif}
+
+#msWorkModeSetting[hidden],#msWorkModeHint[hidden],#msWorkModeExit[hidden]{display:none!important}
+#msWorkModeExit{min-height:36px;white-space:nowrap}
+body[data-ms-owner-work-mode="cashier"] .nav-menu [data-page-link]:not([data-page-link="carta"]):not([data-page-link="pedidos"]):not([data-page-link="modulos"]):not([data-page-link="notificaciones"]):not([data-page-link="info"]),
+body[data-ms-owner-work-mode="kitchen"] .nav-menu [data-page-link]:not([data-page-link="cocina"]):not([data-page-link="notificaciones"]):not([data-page-link="info"]),
+body[data-ms-owner-work-mode="dispatch"] .nav-menu [data-page-link]:not([data-page-link="repartos"]):not([data-page-link="notificaciones"]):not([data-page-link="info"]){display:none!important}
+body[data-ms-owner-work-mode] .client-nav-heading,body[data-ms-owner-work-mode] #msOwnerSearch,body[data-ms-owner-work-mode] #mattsystemGuideButton,body[data-ms-owner-work-mode] #mattAiButton{display:none!important}
+body[data-ms-owner-work-mode="kitchen"] #globalMonthPicker,body[data-ms-owner-work-mode="dispatch"] #globalMonthPicker{display:none!important}
+@media(max-width:575px){#msWorkModeExit{font-size:11px;padding:6px 8px}}
+
 #msCartaCustomerDialog::backdrop{background:#f7f5f0}
 html.auth-locked #msCartaCustomerDialog,html:not([data-ms-authenticated="true"]) #msCartaCustomerDialog,body.auth-locked #msCartaCustomerDialog{display:none!important}
 #msCartaCustomerDialog [hidden]{display:none!important}
