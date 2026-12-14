@@ -314,7 +314,7 @@ test('kitchen is independent of the public menu while retaining the existing ent
  const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
  assert.match(sql,/SELECT public\.app_catalog_gastronomy_allowed\(bid\) INTO enabled/);
  assert.doesNotMatch(sql,/live_type='gastronomic'/);
- for(const guard of ['app_context_is_valid()','app_context_business_id()=bid','app_user_can_view_branch(bid,branch)','app_user_can_operate_branch(bid,branch)','app_catalog_intake_entitled(bid,sys)','i.preparation_area IS NULL OR i.preparation_area=\\'kitchen\\''].slice(0,5))assert.ok(sql.includes(guard));
+ for(const guard of ['app_context_is_valid()','app_context_business_id()=bid','app_user_can_view_branch(bid,branch)','app_user_can_operate_branch(bid,branch)','app_catalog_intake_entitled(bid,sys)',"i.preparation_area IS NULL OR i.preparation_area='kitchen'"])assert.ok(sql.includes(guard));
  assert.match(app,/data-page-link="cocina" hidden/);
  assert.match(app,/if\(page==='cocina'\)return clientModuleAvailable\(user,'delivery'\)/);
  assert.match(ui,/directKitchenPage=event.detail\?\.page==='cocina'/);
