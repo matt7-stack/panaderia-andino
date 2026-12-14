@@ -349,6 +349,13 @@ test('cashier shows the complete order and independent dispatch without changing
  assert.match(show({...base,status:'ready'}),/Enviar a reparto/);
  assert.doesNotMatch(show({...base,status:'ready',catalog_paid:true}),/data-catalog-collect=/);
  assert.match(show({...base,status:'ready',address:'Retiro en el local'}),/Marcar entregado/);
+ const manual={...base,catalog_order:false,cashier_collectable:true,status:'ready',cashier_payment_choice:'Transferencia',address:'Consumo en el local'};
+ assert.match(show(manual),/Pedido del local/);
+ assert.match(show(manual),/<option selected>Transferencia/);
+ assert.match(show(manual),/Registrar cobro por transferencia/);
+ assert.match(show(manual),/Comprobantes \/ Adjuntar/);
+ assert.doesNotMatch(show({...manual,cashier_collectable:false}),/data-catalog-collect=/);
+ assert.doesNotMatch(show({...manual,cashier_collectable:false}),/data-order-proof=/);
  assert.match(app,/data-page-link="repartos" hidden/);
  assert.match(app,/if\(page==='pedidos'&&p.template==='restaurant'\)return 'Caja de pedidos'/);
  assert.match(app,/if\(page==='repartos'\)return clientModuleAvailable/);

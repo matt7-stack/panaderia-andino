@@ -21,7 +21,7 @@ async function checkOrderPaymentBrowser(browser){
   await page.setContent('<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*,*::before,*::after{box-sizing:border-box}body{padding:10px;margin:0}input,select,textarea{max-width:100%;min-width:0}.form-control,.form-select{width:100%;display:block}button{white-space:normal;max-width:100%}.border{border:1px solid #ccc;padding:8px}.text-break{overflow-wrap:anywhere}.d-block{display:block}.d-flex{display:flex;flex-wrap:wrap}.w-100{width:100%}dialog{box-sizing:border-box;max-width:calc(100% - 20px)}</style></head><body><main id="payHost"></main></body></html>');
   await page.evaluate(({helpers,change,click})=>{
    const $=(q,root=document)=>root.querySelector(q),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-   const state={calls:[],orders:[{id:'order-a',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:25000},{id:'order-b',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:35000}],proofs:{},sales:0,confirms:[],alerts:[],accept:true,loseResponse:true,scope:'qa-owner',branch:'qa-branch',permitted:true};
+   const state={calls:[],orders:[{id:'order-a',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:25000},{id:'order-b',catalog_order:false,cashier_collectable:true,payment_method:'Efectivo',status:'confirmed',total:35000},{id:'legacy-manual',catalog_order:false,cashier_collectable:false,payment_method:'Transferencia',status:'delivered',total:50000}],proofs:{},sales:0,confirms:[],alerts:[],accept:true,loseResponse:true,scope:'qa-owner',branch:'qa-branch',permitted:true};
    window.qaPayment=state;
    const setup=new Function('$','esc','state',
     'let currentModule="delivery",cache={};let activeBranchId="qa-branch";const erpScope=()=>state.scope,user=()=>({role:"admin"}),allowed=()=>state.permitted,money=n=>"Gs. "+n;'+
@@ -78,6 +78,7 @@ async function checkOrderPaymentBrowser(browser){
   await page.locator('#msOrderProofDialog').getByText('Cobro registrado',{exact:true}).waitFor();
   assert.equal(await page.locator('#msOrderProofDialog [data-proof-download]').count(),2);
   await page.locator('#msOrderProofDialog [data-proof-close]').click();
+  assert.equal(await page.locator('[data-order-id="legacy-manual"]').count(),0,'Legacy manual orders must never be eligible for a second collection');
   const second=page.locator('[data-order-id="order-b"]');
   await second.locator('[data-catalog-payment]').selectOption('Transferencia');
   await page.waitForFunction(()=>document.querySelector('[data-order-id="order-b"]').dataset.savedMethod==='Transferencia');

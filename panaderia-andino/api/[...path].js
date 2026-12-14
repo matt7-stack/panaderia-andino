@@ -4103,7 +4103,7 @@ module.exports = async function handler(req, res) {
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
         const kitchen=await kitchenResult('info');
         if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
-        const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.cashier_payment_choice,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
+        const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.cashier_payment_choice,o.cashier_collectable,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
           public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
@@ -4375,11 +4375,11 @@ module.exports = async function handler(req, res) {
           // the same transaction makes that parent visible without bypassing RLS.
           const [rows]=await sql.transaction([
             sql`INSERT INTO app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
-                scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key)
+                scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key,cashier_collectable)
               SELECT ${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
                 ${scheduledFor},'pending',${subtotal},${deliveryFee},${discount},${total},
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
-                ${user.id},${idempotencyKey}
+                ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
               WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
               ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *`,
             sql`WITH created AS (
