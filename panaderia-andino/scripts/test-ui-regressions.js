@@ -798,10 +798,10 @@ test('Easy Experience conserva la elección pendiente incluso después de recarg
 });
 
 test('ERP descarta respuestas lentas de otra sucursal y no reemplaza el contenido vigente',async()=>{
-  const src=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),content={innerHTML:'',dataset:{}},pending=[],events=[];
-  const ctx=vm.createContext({$:()=>content,activeBranchId:'a',erpLoadRevision:0,erpScope:()=> 'user-business',cache:{},labels:{cash:{title:'Caja'}},user:()=>null,canModule:()=>true,canRead:()=>true,canLoadProducts:()=>false,esc:String,api:()=>new Promise(resolve=>pending.push(resolve)),renderModule:(_m,data)=>data.value,applyExperience:()=>{},stopGastroPulse:()=>{},window:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}}});
-  vm.runInContext(sourceBetween(src,'  function moduleTitle(','  function manager(){')+'\n'+sourceBetween(src,'  function markActiveModule(module){','  function selectModule(module){')+'\n'+sourceBetween(src,'  async function loadModule(module){','  async function activate(user){')+'\nthis.load=loadModule;',ctx);
-  const first=ctx.load('cash');ctx.activeBranchId='b';ctx.cache={};const second=ctx.load('cash');pending[1]({value:'Sucursal B'});await second;pending[0]({value:'Sucursal A'});await first;
+  const src=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),content={innerHTML:'',dataset:{}},pending=[],events=[],dialog={open:true,close(){this.open=false;},remove(){this.removed=true;}};
+  const ctx=vm.createContext({$:selector=>selector==='#msPosOptionsDialog'?(dialog.removed?null:dialog):content,activeBranchId:'a',erpLoadRevision:0,erpScope:()=> 'user-business',cache:{},labels:{cash:{title:'Caja'}},user:()=>null,canModule:()=>true,canRead:()=>true,canLoadProducts:()=>false,esc:String,api:()=>new Promise(resolve=>pending.push(resolve)),renderModule:(_m,data)=>data.value,applyExperience:()=>{},stopGastroPulse:()=>{},window:{dispatchEvent:e=>events.push(e)},CustomEvent:class{constructor(type,options){this.type=type;this.detail=options.detail;}}});
+  vm.runInContext(sourceBetween(src,'  function moduleTitle(','  function manager(){')+'\n'+sourceBetween(src,'  function markActiveModule(module){','  function selectModule(module){')+'\n'+sourceBetween(src,'  function closePosOptions(){','  function posStockLimit(')+'\n'+sourceBetween(src,'  async function loadModule(module){','  async function activate(user){')+'\nthis.load=loadModule;',ctx);
+  const first=ctx.load('cash');assert.equal(dialog.open,false);assert.equal(dialog.removed,true);ctx.activeBranchId='b';ctx.cache={};const second=ctx.load('cash');pending[1]({value:'Sucursal B'});await second;pending[0]({value:'Sucursal A'});await first;
   assert.equal(content.innerHTML,'Sucursal B');assert.equal(ctx.cache.cash.value,'Sucursal B');assert.equal(content.dataset.erpActiveModule,'cash');assert.equal(events.length,1);
 });
 
@@ -938,7 +938,7 @@ test('las respuestas de empleados no sobreviven a un cambio de sesión y los enl
  const source=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
  const oldUser={id:'old'},nextUser={id:'next'};
  const resolvers=[],fields={},controls={};
- const node=id=>fields[id]||(fields[id]={value:'private',replaceChildren(){this.cleared=true;},reset(){this.resetCalled=true;},querySelectorAll(){return [controls.checkbox];}});
+ const node=id=>fields[id]||(fields[id]={value:'private',dataset:{ready:'true'},replaceChildren(){this.cleared=true;if(id==='businessEmployeeCreatePermissions')controls.checkbox.checked=false;},reset(){this.resetCalled=true;},remove(){this.removed=true;},querySelectorAll(){return [controls.checkbox];}});
  controls.checkbox={checked:true};
  const dialog={open:true,querySelector:()=>node('private-link'),close(){this.open=false;},remove(){this.removed=true;}};
  const context=vm.createContext({window:{PanaderiaAuth:{user:oldUser,api:()=>new Promise(resolve=>resolvers.push(resolve))}},document:{getElementById:node,querySelectorAll:()=>[dialog]},$:selector=>node(selector.slice(1))});
@@ -952,6 +952,9 @@ test('las respuestas de empleados no sobreviven a un cambio de sesión y los enl
  assert.equal(node('businessEmployeeAccountsList').cleared,true);
  assert.equal(node('businessEmployeeOffboardingHistory').cleared,true);
  assert.equal(node('businessEmployeeCreateForm').resetCalled,true);
+ assert.equal(node('businessEmployeeWorkProfile').removed,true);
+ assert.equal(node('businessEmployeeCreatePermissions').cleared,true);
+ assert.equal(node('businessEmployeeCreatePermissions').dataset.ready,undefined);
  assert.equal(controls.checkbox.checked,false);
  assert.equal(dialog.removed,true);assert.equal(node('private-link').value,'');
 });
