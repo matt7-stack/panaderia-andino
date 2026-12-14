@@ -4486,7 +4486,7 @@ module.exports = async function handler(req, res) {
               RETURNING id
             ), event_row AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
-              SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource},'delivery_fee',${deliveryFee},'delivery_distance_meters',${deliveryDistanceMeters}::integer,'delivery_location_saved',${deliveryPoint!==null}::boolean)
+              SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource}::text,'delivery_fee',${deliveryFee}::numeric,'delivery_distance_meters',${deliveryDistanceMeters}::integer,'delivery_location_saved',${deliveryPoint!==null}::boolean)
               FROM created RETURNING id
             ) SELECT * FROM created`
           ]);
