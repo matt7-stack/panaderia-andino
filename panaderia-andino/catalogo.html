@@ -984,7 +984,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    if(ensureDeliveryMap())placeDeliveryMarker(deliveryLocation,moveMap);
    invalidate();renderCart();return true;
  }
- function needsDeliveryGps(b){return b?.gpsDelivery===true||b?.menuType==='gastronomic'||b?.deliveryTariff?.mode==='distance';}
+ function needsDeliveryGps(b){return b?.delivery===true;}
  function currentDeliveryQuote(){return publicDeliveryQuote(business,$('method').value,deliveryLocation,[...cart.values()].reduce((n,line)=>n+cartQuote(line).total,0));}
  function deliveryQuoteNotice(q){return ({configuration_required:'El negocio debe completar la configuración del delivery. '+(business?.pickup?'Podés elegir retiro en el local.':'Consultá con el negocio.'),location_required:'Compartí tu ubicación GPS para calcular el delivery.',below_minimum:'El pedido mínimo para delivery es '+money(q.minimumSubtotal||0)+'.',manual:'Tu ubicación está fuera de la tarifa automática. Consultá con el negocio antes de pedir.'+(business?.pickup?' Podés elegir retiro.':'')+'',unavailable:'El delivery no está disponible para esta ubicación.',invalid:'No se pudo calcular el delivery. Actualizá el catálogo.'})[q.state]||'';}
  function renderCart(){
@@ -1349,7 +1349,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
      if(selected.reduce((sum,[,line])=>sum+cartQuote(line).total,0)+refreshedFee>1000000000){$('cartNotice').textContent='El subtotal supera el límite permitido.';return;}
      const expectedDeliveryFee=refreshedFee;
      if(method==='delivery'&&(business?.menuType==='gastronomic'||business?.deliveryTariff?.mode==='distance')&&!deliveryLocation){$('cartNotice').textContent='Para delivery, compartí tu ubicación GPS exacta antes de enviar el pedido.';return;}
-     const payload={businessId,expectedDeliveryFee,...(method==='delivery'&&needsDeliveryGps(business)&&deliveryLocation?{location:deliveryLocation}:{}),items:selected.map(([,line])=>({productId:line.productId,quantity:line.count,expectedPrice:line.price,...(line.multibuy&&!line.selection?{expectedLineTotal:cartQuote(line).total}:{}),...(line.selection?{selection:line.selection}:{})})),recipient,phone,method,paymentPreference,date:day,address,notes};
+     const payload={businessId,expectedDeliveryFee,...(method==='delivery'&&deliveryLocation?{location:deliveryLocation}:{}),items:selected.map(([,line])=>({productId:line.productId,quantity:line.count,expectedPrice:line.price,...(line.multibuy&&!line.selection?{expectedLineTotal:cartQuote(line).total}:{}),...(line.selection?{selection:line.selection}:{})})),recipient,phone,method,paymentPreference,date:day,address,notes};
      const rows=selected.map(([,line])=>({name:line.name,count:line.count,price:line.price,details:line.details||'',components:line.comboComponents?.map(c=>(c.quantity*line.count)+' × '+c.name).join(', ')||'',total:cartQuote(line).total,free:cartQuote(line).free}));
      const snapshot=JSON.stringify({payload,rows,whatsapp:paymentPreference==='transfer'?(business?.whatsapp||''):''});
      if(approval!==snapshot){showOrderReview(payload,selected,!!approval);return;}
