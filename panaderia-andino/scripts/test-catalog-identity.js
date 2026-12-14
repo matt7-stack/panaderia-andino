@@ -367,7 +367,7 @@ test('cashier shows the complete order and independent dispatch without changing
   assert.doesNotMatch(unsupported,/Registrar cobro en efectivo/);
  }
  const undefinedMethod=show({...base,status:'ready',catalog_payment_preference:undefined});
- assert.match(undefinedMethod,/<option value="" disabled selected>A definir<\\/option>/);
+ assert.ok(undefinedMethod.includes('<option value="" disabled selected>A definir</option>'));
  assert.match(undefinedMethod,/Este medio no está integrado/);
  assert.doesNotMatch(undefinedMethod,/data-catalog-collect=/);
  assert.match(show(transfer),/Registrar cobro por transferencia/);
@@ -379,7 +379,7 @@ test('cashier shows the complete order and independent dispatch without changing
  assert.match(show({...base,status:'ready',address:'Retiro en el local'}),/Marcar entregado/);
  const manual={...base,catalog_order:false,cashier_collectable:true,status:'ready',cashier_payment_choice:'Transferencia',address:'Consumo en el local'};
  assert.match(show(manual),/Pedido del local/);
- assert.match(show(manual),/<option selected>Transferencia/);
+ assert.match(show(manual),/<option[^>]*selected[^>]*>Transferencia/);
  assert.match(show(manual),/Registrar cobro por transferencia/);
  assert.match(show(manual),/Comprobantes \/ Adjuntar/);
  assert.doesNotMatch(show({...manual,cashier_collectable:false}),/data-catalog-collect=/);
