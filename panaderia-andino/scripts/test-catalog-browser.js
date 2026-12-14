@@ -35,7 +35,7 @@ async function checkOrderPaymentBrowser(browser){
    const box=page.locator('[data-order-id="'+id+'"]');
    assert.equal(await box.locator('[data-catalog-payment]').inputValue(),'','Unsupported payment must not select cash');
    assert.match(await box.locator('[data-order-payment-status]').textContent(),/Este medio no está integrado/);
-   assert.match(await box.locator('[data-catalog-payment]').textContent(),new RegExp(label));
+   assert.ok((await box.locator('[data-catalog-payment]').textContent()).includes(label),'Missing unsupported method label: '+label);
    assert.equal(await box.locator('[data-catalog-collect]').count(),0,'Unsupported payment must not expose collection');
   }
   await page.evaluate(()=>{window.qaPayment.failChooseFor='order-e';});
