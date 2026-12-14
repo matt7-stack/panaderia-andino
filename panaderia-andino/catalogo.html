@@ -774,11 +774,11 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    $('pizzaDisc').dataset.crust=String(crust);$('pizzaDisc').replaceChildren();$('pizzaPhotoLabels').replaceChildren();
    const sources=selections.map(o=>o?pizzaPhotoFor(p,o.label):'');
    const base=productAsset(p),allPhotos=selections.every(Boolean)&&sources.every(Boolean);
-   $('pizzaPhotoNote').textContent=allPhotos?'Vista de referencia con las fotos del negocio.':base?'Foto del producto como referencia; las mitades se ilustran si falta la foto de un sabor.':'Vista ilustrativa; el negocio todavía no publicó una foto de este sabor.';
+   $('pizzaPhotoNote').textContent=allPhotos?'Vista de referencia con las fotos del negocio.':base?(count===2?'Foto del producto como referencia; las mitades se ilustran si falta la foto de un sabor.':'Foto de referencia del producto. El sabor seleccionado se indica arriba.'):'Vista ilustrativa; el negocio todavía no publicó una foto de este sabor.';
    for(let i=0;i<count;i++){
      const o=selections[i],part=node('div',undefined,'pizza-part');part.dataset.side=count===1?'full':i===0?'left':'right';part.dataset.tone=String(i%3);
      const src=sources[i]||(count===1?base:'');
-     if(src){const img=node('img');img.alt=o?.label||p.name;img.src=src;img.addEventListener('error',()=>{img.remove();$('pizzaPhotoNote').textContent='Vista ilustrativa; una foto no está disponible.';},{once:true});part.append(img);}
+     if(src){const img=node('img');img.alt=o?.label||p.name;img.src=src;img.addEventListener('error',()=>{img.remove();if(menuProduct===p&&pizzaPreviewKey===key)$('pizzaPhotoNote').textContent='Vista ilustrativa; una foto no está disponible.';},{once:true});part.append(img);}
      $('pizzaDisc').append(part);$('pizzaPhotoLabels').append(node('span',(count===2?'Mitad '+(i+1)+': ':'')+(o?.label||'Elegí un sabor')));
    }
    // If a half lacks a photo, show the original real product image separately rather than pretending it depicts that flavor.
@@ -816,7 +816,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
      renderPizzaPreview(menuProduct,choice,size);
      const rows=[['Pizza '+(size?.label||menuProduct.name),size?.price||menuProduct.price]];
      for(const g of spec.groups){const opts=(choice.choices[g.id]||[]).map(id=>g.options.find(o=>o.id===id)).filter(Boolean),extras=opts.map(o=>pizzaExtra(o,size)),amount=g.pricing==='max'?Math.max(0,...extras):extras.reduce((sum,n)=>sum+n,0);if(opts.length&&(amount||pizzaBorderIds.has(g.id)))rows.push([g.label,amount]);}
-     $('pizzaPricing').replaceChildren(...rows.map(([label,amount])=>{const row=node('div',undefined,'pizza-price-line');row.append(node('span',label),node('strong',money(amount)));return row;}));
+     $('pizzaPricing').replaceChildren(...rows.map(([label,amount])=>{const row=node('div',undefined,'pizza-price-line');row.append(node('span',label+(pizzaQuantity>1?' × '+pizzaQuantity:'')),node('strong',money(amount*pizzaQuantity)));return row;}));
    }
    const total=quote&&complete?quote.price*(pizza?pizzaQuantity:1):null;
    const validTotal=Number.isSafeInteger(total)&&total>0&&total<=1000000000;

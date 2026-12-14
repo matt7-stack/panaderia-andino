@@ -287,6 +287,9 @@ test('quick pizza form builds valid four sizes, bounded flavors and priced borde
  assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,60000);
  for(const bad of ['', 'Mozzarella\nmozzarella',Array(21).fill(0).map((_,i)=>'s'+i).join('\n')])assert.throws(()=>make(['1','2','3','4'],bad));
  assert.throws(()=>make(['','2','3','4'],'Mozzarella'));
+ const custom=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni',['5000','6000','7000','8000']))));
+ assert.deepEqual(custom.sizes.map(s=>custom.groups[0].options[0].bySize[s.id]),[5000,6000,7000,8000]);
+ assert.throws(()=>make(['25000','40000','55000','80000'],'Mozzarella',['4999','5000','5000','5000']));
 });
 test('quick publication protects tenant, pending drafts and atomic pizza activation',()=>{
  const sql=fs.readFileSync(path.join(__dirname,'../migrations/161_catalog_quick_publish.sql'),'utf8');

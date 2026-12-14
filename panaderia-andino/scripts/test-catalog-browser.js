@@ -91,6 +91,69 @@ async function checkOrderPaymentBrowser(browser){
  console.log('PASS order payments: 4 viewports, persistent choice, PNG and PDF uploads, no payment on attachment, download, confirmation, double click, retry, optional proof.');
 }
 
+
+async function checkPizzaPhotoConfigurator(browser){
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],assetRequests=[],posts=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const ids={pizza:pid,first:'33333333-3333-4333-8333-333333333333',second:'44444444-4444-4444-8444-444444444444',drink:'55555555-5555-4555-8555-555555555555'};
+ const business={id:bid,slug:'qa-pizza-photos',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,salesMode:'orders',template:'restaurant'};
+ const spec={sizes:[{id:'personal',label:'Personal · 4 porciones',price:25000,maxFlavors:1,available:true},{id:'grande',label:'Grande · 8 porciones',price:60000,maxFlavors:2,available:true}],groups:[{id:'ms-pizza-border-paid-v2',label:'Borde',kind:'options',min:1,max:1,pricing:'sum',options:[{id:'with-border',label:'Con borde',extra:5000,bySize:{grande:7000},available:true},{id:'without-border',label:'Sin borde',extra:0,bySize:{},available:true}]},{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'pepperoni',label:'Pepperoni',extra:0,bySize:{},available:true}]}],allowNotes:true};
+ const items=[{id:ids.pizza,name:'Armá tu pizza',category:'Pizzas',price:25000,available:true,orderLimit:3,hasImage:true,menuSpec:spec},{id:ids.first,name:'Pizza Muzzarella',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.second,name:'Pizza Pepperoni',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.drink,name:'Agua',category:'Bebidas',price:5000,available:true}];
+ try{
+  await page.route('**/*',route=>{
+   const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
+   if(url.pathname==='/catalogo/qa-pizza-photos')return route.fulfill({contentType:'text/html',body:identity.renderPage(html,{business},origin)});
+   if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business,products:items,acceptingOrders:true}});
+   if(url.pathname==='/api/catalog/asset'){assetRequests.push(url.searchParams.get('key'));return route.fulfill({contentType:'image/png',body:png});}
+   if(url.pathname==='/api/catalog/order'){posts.push(route.request().postDataJSON());return route.fulfill({status:400,json:{error:'Synthetic test must not register orders'}});}
+   return route.fulfill({status:404,body:'Not found'});
+  });
+  await page.goto(origin+'/catalogo/qa-pizza-photos');
+  const card=page.locator('#producto-'+ids.pizza),dialog=page.locator('#menuDialog');
+  await card.locator('.product-photo').click();
+  await dialog.waitFor({state:'visible'});
+  assert.equal(await dialog.getAttribute('data-pizza'),'true');
+  assert.equal(await dialog.locator('#pizzaBrand').textContent(),'Pizzería QA');
+  await dialog.locator('[data-pizza-flavor="1"]').selectOption('muzzarella');
+  await dialog.locator('.pizza-part[data-side="full"] img').waitFor();
+  assert.match(await dialog.locator('.pizza-part[data-side="full"] img').getAttribute('src'),new RegExp(ids.first));
+  assert.match(await dialog.locator('#menuPrice').textContent(),/25[.\s]?000/);
+  await dialog.locator('input[value="with-border"]').check();
+  assert.match(await dialog.locator('#menuPrice').textContent(),/30[.\s]?000/);
+  await dialog.locator('input[value="grande"]').check();
+  await dialog.locator('input[name="pizzaFlavorCount"][value="2"]').check();
+  assert(await dialog.locator('#menuAdd').isDisabled());
+  await dialog.locator('[data-pizza-flavor="2"]').selectOption('pepperoni');
+  assert.match(await dialog.locator('.pizza-part[data-side="left"] img').getAttribute('src'),new RegExp(ids.first));
+  assert.match(await dialog.locator('.pizza-part[data-side="right"] img').getAttribute('src'),new RegExp(ids.second));
+  assert.match(await dialog.locator('#menuPrice').textContent(),/67[.\s]?000/);
+  assert(await dialog.locator('[data-pizza-flavor="2"] option[value="muzzarella"]').isDisabled());
+  await dialog.locator('#pizzaMore').click();
+  assert.equal(await dialog.locator('#pizzaQuantity').textContent(),'2');
+  assert.match(await dialog.locator('#menuPrice').textContent(),/134[.\s]?000/);
+  assert.match(await dialog.locator('#pizzaPricing').textContent(),/14[.\s]?000/);
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:844});
+   assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Pizza dialog overflow at '+width);
+  }
+  await dialog.locator('#menuAdd').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.match(await page.locator('#cartTotal').textContent(),/134[.\s]?000/);
+  await card.locator('button[aria-label="Personalizar Armá tu pizza"]').click();
+  await dialog.locator('[data-pizza-flavor="1"]').selectOption('muzzarella');
+  assert(await dialog.locator('#pizzaMore').isDisabled(),'Shared stock must limit the remaining quantity');
+  await dialog.locator('#menuClose').click();
+  const drink=page.locator('#producto-'+ids.drink);
+  assert.equal(await drink.locator('[data-pizza-product]').count(),0);
+  await drink.getByRole('button',{name:'Agregar Agua al carrito'}).click();
+  assert.equal(await dialog.isVisible(),false,'Normal product must keep one-click add');
+  assert.match(await page.locator('#cartTotal').textContent(),/139[.\s]?000/);
+  assert(assetRequests.includes(ids.first)&&assetRequests.includes(ids.second));
+  assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS pizza photo configurator: card click, single flavor, two clipped photos, size-based border, quantity, shared stock, responsive layout and unchanged normal product.');
+}
+
 async function checkQuickCatalogProduct(browser){
  const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const start=src.indexOf('  function buildQuickPizzaSpec('),end=src.indexOf('  function organizeCatalogWorkspace(',start);
@@ -125,6 +188,7 @@ async function checkQuickCatalogProduct(browser){
   assert.equal(await form.locator('[name=quickPrice]').isDisabled(),true);
   await form.locator('[name=quickName]').fill('Pizza QA');
   for(const [i,price] of ['25000','40000','55000','80000'].entries())await form.locator('[name=quickSize'+i+']').fill(price);
+  await form.locator('[name=quickBorder2]').fill('7000');
   await form.locator('[name=quickFlavors]').fill('Mozzarella\nPepperoni');
   assert.match(await form.locator('[data-quick-preview-price]').textContent(),/25000/);
   for(const width of [320,390,768,1440]){
@@ -152,7 +216,8 @@ async function checkQuickCatalogProduct(browser){
   const menu=require('../lib/catalog-menu'),spec=menu.normalizeSpec(publications[1].body.spec);
   assert.equal(publications[1].body.confirmed,true);assert.equal(publications[1].body.key,pid);
   assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
-  assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,60000);
+  assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,62000);
+  assert.deepEqual(spec.sizes.map(s=>spec.groups[0].options[0].bySize[s.id]),[5000,5000,7000,5000]);
   assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
   assert.equal(await form.isVisible(),true);
@@ -359,6 +424,7 @@ async function checkPrivateShell(browser){
   await checkPrivateShell(browser);
   await checkCatalogWorkspace(browser);
   await checkQuickCatalogProduct(browser);
+  await checkPizzaPhotoConfigurator(browser);
   await checkOrderPaymentBrowser(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
