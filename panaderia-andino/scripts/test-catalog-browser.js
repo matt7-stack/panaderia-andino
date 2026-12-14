@@ -170,7 +170,7 @@ async function checkPizzaPhotoConfigurator(browser){
 
 async function checkQuickCatalogProduct(browser){
  const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
- const start=src.indexOf('  function buildQuickPizzaSpec('),end=src.indexOf('  function organizeCatalogWorkspace(',start);
+ const start=src.indexOf('  function quickPizzaSizes('),end=src.indexOf('  function organizeCatalogWorkspace(',start);
  assert(start>=0&&end>start);
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
  page.on('pageerror',e=>errors.push(e.message));
