@@ -19,8 +19,13 @@ BEGIN
   RETURN public.app_catalog_delivery_tariff_quote(NULL,fixed_fee,verified_subtotal,NULL);
  END IF;
  rules:=profile->'deliveryTariffDraft';
- IF public.app_catalog_delivery_policy_valid(rules) IS NOT TRUE
-    OR rules->>'mode' NOT IN ('fixed','distance') THEN
+ IF public.app_catalog_delivery_policy_valid(rules) IS NOT TRUE THEN
+  RETURN jsonb_build_object('state','invalid');
+ END IF;
+ IF rules->>'mode'='manual' THEN
+  RETURN jsonb_build_object('state','manual','reason','cashier_confirmation');
+ END IF;
+ IF rules->>'mode' NOT IN ('fixed','distance') THEN
   RETURN jsonb_build_object('state','invalid');
  END IF;
  IF rules->>'mode'='distance' THEN
