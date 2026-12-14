@@ -432,7 +432,8 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#contactCard').isVisible(),false);
   assert.equal(await page.locator('#faqCard').isVisible(),true);
   assert.equal(await page.locator('#aboutCard').isVisible(),true);
-  assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Productos','Información']);
+  // Restaurant templates intentionally name the menu Carta, rather than the general retail label Productos.
+   assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Carta','Información']);
   assert.deepEqual(await page.locator('#shopInfoNav a').allTextContents(),['Ubicación','Preguntas frecuentes','Nosotros']);
   assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'A hidden contact section must not expose a floating contact link');
   assert.equal(await page.locator('#catalogGrid a.wa').count(),2);
