@@ -1470,7 +1470,9 @@
       if(rows.length>=40){window.alert('El pedido admite hasta 40 líneas de productos.');return false;}
       form.querySelector('[data-pos-cart]').insertAdjacentHTML('beforeend','<div class="erp-delivery-item ms-pos-line border-bottom py-2" data-product-id="'+esc(p.id)+'" data-pos-selection="'+esc(key)+'"><div style="min-width:0;overflow-wrap:anywhere"><strong class="d-block">'+esc(p.name)+'</strong>'+(selection?'<small class="d-block text-muted">'+esc(quote.description)+'</small>':'')+'<small class="text-muted" data-pos-line-total>'+money(quote.unitPrice)+'</small><input type="hidden" name="productId" value="'+esc(p.id)+'"><input type="hidden" name="description" value="'+esc(quote.description)+'"><input type="hidden" name="unitPrice" value="'+esc(quote.unitPrice)+'"></div><div class="d-flex align-items-center gap-1 flex-wrap"><button class="btn btn-sm btn-outline-secondary ms-pos-step" type="button" data-pos-adjust="-1" aria-label="Reducir cantidad">−</button><input class="form-control form-control-sm" name="quantity" type="number" min="1" max="'+(limit-used)+'" step="1" value="1" aria-label="Cantidad" required><button class="btn btn-sm btn-outline-secondary ms-pos-step" type="button" data-pos-adjust="1" aria-label="Aumentar cantidad">+</button><button type="button" class="btn btn-sm btn-outline-danger ms-pos-step" data-pos-remove aria-label="Quitar producto">×</button></div></div>');
     }
-    updateQuickOrder(form);return true;
+    updateQuickOrder(form);
+    if(form.elements.fulfillment.value==='delivery')schedulePosDeliveryQuote(form);
+    return true;
   }
   function openPosOptions(form,p,spec){
     closePosOptions();
@@ -1542,11 +1544,15 @@
     const quantity=lines.reduce((n,row)=>n+(Number(row.querySelector('[name="quantity"]').value)||0),0);
     const subtotal=lines.reduce((n,row)=>n+(Number(row.querySelector('[name="quantity"]').value)||0)*(Number(row.querySelector('[name="unitPrice"]').value)||0),0);
     const fee=Number(form.elements.deliveryFee.disabled?0:form.elements.deliveryFee.value)||0,discount=Number(form.elements.discount?.value)||0;
+    const delivery=form.elements.fulfillment.value==='delivery';
+    const override=form.querySelector('[name="deliveryFeeOverride"]');
+    const manualReady=override?.checked===true&&form.dataset.deliveryQuoteState==='manual'&&Number.isSafeInteger(Number(form.elements.deliveryFee.value))&&Number(form.elements.deliveryFee.value)>=0;
+    const quoteReady=!delivery||form.dataset.deliveryQuoteState==='quoted'||manualReady;
     form.querySelector('[data-pos-count]').textContent='· '+quantity;
     form.querySelector('[data-pos-subtotal]').textContent=money(subtotal);
     form.querySelector('[data-pos-total]').textContent=money(Math.max(0,subtotal+fee-discount));
     form.querySelector('[data-pos-cart-empty]').hidden=lines.length>0;
-    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||discount>subtotal+fee;
+    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||discount>subtotal+fee||!quoteReady;
     for(const row of lines){row.querySelector('[data-pos-line-total]').textContent=money(Number(row.querySelector('[name="quantity"]').value)*Number(row.querySelector('[name="unitPrice"]').value));}
   }
   function quickOrderAction(event){
@@ -1556,6 +1562,7 @@
       const mode=control.dataset.posMode;form.elements.fulfillment.value=mode;
       form.querySelectorAll('[data-pos-mode]').forEach(el=>{const on=el===control;el.classList.toggle('btn-bakery',on);el.classList.toggle('btn-outline-secondary',!on);el.setAttribute('aria-pressed',String(on));});
       const delivery=mode==='delivery';form.querySelector('[data-pos-delivery-fields]').hidden=!delivery;
+      form.dataset.deliveryQuoteRequest=String((Number(form.dataset.deliveryQuoteRequest)||0)+1);
       for(const name of ['phone','address','deliveryFee','deliveryLatitude','deliveryLongitude'])form.elements[name].disabled=!delivery;
       const override=form.querySelector('[name="deliveryFeeOverride"]');if(override){override.disabled=!delivery;override.checked=false;}
       form.elements.address.required=delivery;if(!delivery){form.elements.address.value='';form.elements.phone.value='';form.elements.deliveryFee.value='0';form.elements.deliveryLatitude.value='';form.elements.deliveryLongitude.value='';}
@@ -1572,9 +1579,13 @@
       else{const input=row.querySelector('[name="quantity"]'),n=Number(input.value)+Number(control.dataset.posAdjust);if(n<=0)row.remove();else input.value=Math.min(Number(input.max),n);}
     }
     updateQuickOrder(form);
+    if(form.elements.fulfillment.value==='delivery')schedulePosDeliveryQuote(form);
   }
   async function refreshPosDeliveryQuote(form){
     if(form.elements.fulfillment.value!=='delivery')return;
+    const requestId=(Number(form.dataset.deliveryQuoteRequest)||0)+1;
+    form.dataset.deliveryQuoteRequest=String(requestId);
+    const isCurrent=()=>form.isConnected&&form.elements.fulfillment.value==='delivery'&&Number(form.dataset.deliveryQuoteRequest)===requestId;
     const status=form.querySelector('[data-pos-delivery-quote]'),fee=form.elements.deliveryFee;
     const lines=[...form.querySelectorAll('.erp-delivery-item')],subtotal=lines.reduce((n,row)=>n+(Number(row.querySelector('[name="quantity"]').value)||0)*(Number(row.querySelector('[name="unitPrice"]').value)||0),0);
     const lat=form.elements.deliveryLatitude.value.trim(),lon=form.elements.deliveryLongitude.value.trim();
@@ -1585,11 +1596,26 @@
     const query=new URLSearchParams({module:'delivery',deliveryQuote:'1',fulfillment:'delivery',subtotal:String(Math.round(subtotal))});
     if(lat&&lon){query.set('latitude',lat);query.set('longitude',lon);}
     status.textContent='Calculando envío…';
-    try{const result=await window.PanaderiaAuth.api('/api/business/erp?'+query.toString(),{method:'GET'});if(!form.isConnected||form.elements.fulfillment.value!=='delivery')return;const quote=result.quote||{};if(quote.state==='quoted'){fee.value=String(quote.fee);form.dataset.deliveryQuoteState='quoted';status.textContent='Envío automático: '+money(quote.fee);}else{form.dataset.deliveryQuoteState=quote.state||'invalid';status.textContent=result.message||'No se pudo calcular el envío.';}}
-    catch(error){form.dataset.deliveryQuoteState='error';status.textContent=error.message||'No se pudo calcular el envío.';}
+    try{
+      const result=await window.PanaderiaAuth.api('/api/business/erp?'+query.toString(),{method:'GET'});
+      if(!isCurrent())return;
+      const quote=result.quote||{};
+      if(quote.state==='quoted'){fee.value=String(quote.fee);form.dataset.deliveryQuoteState='quoted';status.textContent='Envío automático: '+money(quote.fee);}
+      else{form.dataset.deliveryQuoteState=quote.state||'invalid';status.textContent=result.message||'No se pudo calcular el envío.';}
+    }catch(error){if(!isCurrent())return;form.dataset.deliveryQuoteState='error';status.textContent=error.message||'No se pudo calcular el envío.';}
     updateQuickOrder(form);
   }
-  function schedulePosDeliveryQuote(form){if(form.msQuoteTimer)clearTimeout(form.msQuoteTimer);form.msQuoteTimer=setTimeout(()=>void refreshPosDeliveryQuote(form),250);}
+  function schedulePosDeliveryQuote(form){
+    if(form.msQuoteTimer)clearTimeout(form.msQuoteTimer);
+    form.dataset.deliveryQuoteRequest=String((Number(form.dataset.deliveryQuoteRequest)||0)+1);
+    if(form.elements.fulfillment.value==='delivery'){
+      form.dataset.deliveryQuoteState='pending';
+      form.elements.deliveryFee.value='0';
+      form.elements.deliveryFee.readOnly=true;
+      updateQuickOrder(form);
+    }
+    form.msQuoteTimer=setTimeout(()=>void refreshPosDeliveryQuote(form),250);
+  }
   function quickOrderInput(event){const form=event.target.closest?.('[data-pos-form]');if(!form)return;if(event.target.matches('[data-pos-search],[data-pos-category]'))filterQuickOrder(form);else if(event.target.matches('[name="quantity"],[name="deliveryFee"],[name="discount"],[name="address"],[name="deliveryLatitude"],[name="deliveryLongitude"],[name="deliveryFeeOverride"]')){updateQuickOrder(form);if(event.target.name!=='deliveryFee')schedulePosDeliveryQuote(form);}}
   document.addEventListener('click',quickOrderAction);
   document.addEventListener('input',quickOrderInput);
