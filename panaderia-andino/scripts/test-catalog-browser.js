@@ -465,6 +465,8 @@ async function checkPrivateShell(browser){
   const products=[{id:pid,name:'Torta QA',price:12000,category:'Pastelería',available:true,hasImage:true,featured:true,promotion:'Más vendido'},{id:'33333333-3333-4333-8333-333333333333',name:'Producto agotado',price:8000,category:'Otros',available:false}];
   await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());
+   if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.css'))return route.fulfill({status:200,contentType:'text/css',body:'.leaflet-container{position:relative}.leaflet-control-attribution{font-size:10px}'});
+   if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.js'))return route.fulfill({status:200,contentType:'application/javascript',body:`(()=>{const L={map(el){const m={el,handlers:{},setView(point,zoom){this.center=point;this.zoom=zoom;return this;},on(name,fn){this.handlers[name]=fn;return this;},invalidateSize(){return this;},fire(name,event){this.handlers[name]?.(event);return this;}};window.__qaLeafletMap=m;return m;},tileLayer(){return {addTo(){return this;}};},marker(point){const m={point,handlers:{},addTo(){return this;},on(name,fn){this.handlers[name]=fn;return this;},setLatLng(p){this.point=p;return this;},getLatLng(){return {lat:this.point[0],lng:this.point[1]};},fire(name){this.handlers[name]?.();return this;}};window.__qaLeafletMarker=m;return m;}};window.L=L;})();`});
    if(url.origin!==origin)return route.abort();
    if(url.pathname==='/catalogo/'+slug)return route.fulfill({contentType:'text/html; charset=utf-8',body:identity.renderPage(html,{business},origin)});
    if(url.pathname==='/catalogo/'+slug+'/logo')return route.fulfill({contentType:'image/png',body:png});
@@ -558,6 +560,12 @@ async function checkPrivateShell(browser){
   await page.locator('#phone').fill('0981123456');
   await page.locator('#method').selectOption('delivery');
   await page.locator('#address').fill('Calle QA 123');
+  await page.locator('#deliveryMap').waitFor({state:'visible'});
+  await page.waitForFunction(()=>!!window.__qaLeafletMap);
+  await page.evaluate(()=>window.__qaLeafletMap.fire('click',{latlng:{lat:-25.5171234,lng:-54.6172345}}));
+  assert.equal(await page.locator('#deliveryPin').inputValue(),'-25.517123,-54.617235');
+  assert.equal(await page.locator('#deliveryLocationMap').isVisible(),true);
+  assert.equal(new URL(await page.locator('#deliveryLocationMap').getAttribute('href')).searchParams.get('query'),'-25.517123,-54.617235');
   await page.locator('#payment').selectOption('transfer');
   assert.match(await page.locator('#cartTotal').textContent(),/29[.\s]?000/);
   business={...business,deliveryFee:6000};
@@ -581,7 +589,7 @@ async function checkPrivateShell(browser){
   await page.locator('#prepareOrder').click();
   await page.locator('#receipt').waitFor({state:'visible'});
   assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
-  assert.equal(posts[1].expectedDeliveryFee,6000);assert.equal(posts[1].paymentPreference,'transfer');
+  assert.equal(posts[1].expectedDeliveryFee,6000);assert.equal(posts[1].paymentPreference,'transfer');assert.deepEqual(posts[1].location,{latitude:-25.517123,longitude:-54.617235});
   assert.match(await page.locator('#receipt').textContent(),/WEB-QA-001/);
   const wa=new URL(await page.locator('#whatsappOrder').getAttribute('href'));
   assert.equal(wa.origin,'https://wa.me');assert.equal(wa.pathname,'/595981123456');assert.match(wa.searchParams.get('text'),/WEB-QA-001/);assert.match(wa.searchParams.get('text'),/transferencia/);
