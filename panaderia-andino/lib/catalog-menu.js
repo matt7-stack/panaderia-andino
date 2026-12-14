@@ -91,4 +91,24 @@ function quoteMenuSelection(input,selection,basePrice){
  }
  return {unitPrice:amount,size:size?.label||'',groups:summary,notes};
 }
-module.exports={normalizeSpec,normalizeDraft,normalizeSelection,quoteMenuSelection,UUID};
+// Internal POS: calculate the same menu quote as the public cart. Labels and
+// prices are always rebuilt from the business's stored product and menu spec.
+function quotePosLine(product,spec,selection,expectedPrice){
+ if(!product||typeof product.name!=='string'||!product.name.trim())invalid();
+ const chosen=normalizeSelection(selection);
+ const quote=quoteMenuSelection(spec,chosen,Number(product.sale_price));
+ if(!Number.isSafeInteger(expectedPrice)||expectedPrice!==quote.unitPrice){
+  const e=new Error('El precio de la carta cambió. Actualizá el pedido y volvé a elegir las opciones.');
+  e.code='POS_MENU_PRICE_CHANGED';e.status=409;throw e;
+ }
+ const parts=[product.name,quote.size,...quote.groups.map(group=>group.label+': '+group.options.join(' + ')),quote.notes?'Indicaciones: '+quote.notes:''].filter(Boolean);
+ const description=parts.join(' · ');
+ // The existing order item description accepts 160 characters. Never silently
+ // discard the chosen flavors or preparation instructions.
+ if(description.length>160){
+  const e=new Error('Las opciones e indicaciones del plato son demasiado largas. Acortá las observaciones.');
+  e.code='POS_MENU_DESCRIPTION_LONG';e.status=400;throw e;
+ }
+ return {description,unit_price:quote.unitPrice,selection:chosen};
+}
+module.exports={normalizeSpec,normalizeDraft,normalizeSelection,quoteMenuSelection,quotePosLine,UUID};
