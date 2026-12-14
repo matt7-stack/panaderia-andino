@@ -108,7 +108,7 @@ async function checkQuickCatalogProduct(browser){
    const setup=new Function('content','$','esc','state','pid',
     'let catalogDraftBusy=false,catalogDraftReady=true,catalogDraft=null,catalogPageData={available:true,enabled:false,accepting:false,productIds:[],ordersAvailable:true},cache={},catalogWorkspaceStep="overview";'+
     'const canConfigureCatalog=()=>state.allowed,allowed=()=>state.allowed,gastroBusiness=()=>state.gastronomic,menuDraftAccess=()=>state.gastronomic,erpScope=()=>"qa-owner",catalogPageActive=()=>true,catalogWorkspaceOtherDraft=()=>state.dirty,money=n=>"Gs. "+n;'+
-    'let seq=0;const menuNewId=()=>"quick"+(++seq),pizzaBorderGroupId="ms-pizza-border-free-v1";'+
+    'let seq=0;const menuNewId=()=>"quick"+(++seq),pizzaBorderGroupId="ms-pizza-border-paid-v2";'+
     'const loadCatalogPage=async()=>{state.reloads++;const p=content.querySelector("[data-quick-note]");if(p)p.textContent="";};'+
     'window.confirm=()=>state.confirm;window.PanaderiaAuth={api:async(url,options)=>{const body=options.body?JSON.parse(options.body):null;state.calls.push({url,body});if(url.includes("/erp?"))return {product:{id:pid}};if(url.endsWith("catalog-media"))return {ok:true};if(url.endsWith("catalog-preparation"))return {enabled:true,products:body.products};if(url.endsWith("catalog-quick-publish")){if(state.failPublish){state.failPublish=false;throw Error("QA connection failed");}return {published:true,key:pid};}throw Error("Unexpected route "+url);}};'+
     source+'\nreturn ()=>{content.replaceChildren();const pane=catalogQuickProductPane(content,catalogPageData);if(pane)content.append(pane);};');
@@ -152,7 +152,7 @@ async function checkQuickCatalogProduct(browser){
   const menu=require('../lib/catalog-menu'),spec=menu.normalizeSpec(publications[1].body.spec);
   assert.equal(publications[1].body.confirmed,true);assert.equal(publications[1].body.key,pid);
   assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
-  assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,55000);
+  assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,60000);
   assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
   assert.equal(await form.isVisible(),true);
@@ -592,10 +592,15 @@ async function checkPrivateShell(browser){
   const dialog=gastro.locator('#menuDialog');
   await dialog.waitFor({state:'visible'});
   assert(await gastro.locator('#menuAdd').isDisabled());
-  await dialog.locator('input[value=muzzarella]').check();
-  assert(await dialog.locator('input[value=catupiry]').isDisabled(),'One flavor in medium');
+  await dialog.locator('[data-pizza-flavor="1"]').selectOption('muzzarella');
+  assert(await dialog.locator('input[name="pizzaFlavorCount"][value="2"]').isDisabled(),'One flavor in medium');
   await dialog.locator('input[value=familiar]').check();
-  await dialog.locator('input[value=catupiry]').check();
+  await dialog.locator('input[name="pizzaFlavorCount"][value="2"]').check();
+  assert(await gastro.locator('#menuAdd').isDisabled(),'Both halves required');
+  await dialog.locator('[data-pizza-flavor="2"]').selectOption('catupiry');
+  assert.equal(await dialog.locator('.pizza-part[data-side="left"]').count(),1);
+  assert.equal(await dialog.locator('.pizza-part[data-side="right"]').count(),1);
+  assert.match(await dialog.locator('#pizzaPhotoLabels').textContent(),/Mitad 1: Muzzarella.*Mitad 2: Catupiry/);
   await dialog.locator('input[value=cheddar]').check();
   await gastro.locator('#menuNotes').fill('Sin cebolla');
   assert.match(await gastro.locator('#menuPrice').textContent(),/100[.\s]?000/);
@@ -604,7 +609,8 @@ async function checkPrivateShell(browser){
   await dialog.waitFor({state:'hidden'});
   assert.match(await gastro.locator('#cartLines').textContent(),/Sin cebolla/);
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
-  await dialog.locator('input[value=muzzarella]').check();
+  await dialog.locator('[data-pizza-flavor="1"]').selectOption('muzzarella');
+  assert.equal(await dialog.locator('.pizza-part[data-side="full"]').count(),1);
   assert.match(await gastro.locator('#menuPrice').textContent(),/45[.\s]?000/);
   await gastro.locator('#menuAdd').click();
   assert.equal(await gastro.locator('.cart-line').count(),2);
@@ -618,7 +624,7 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('.cart-line').count(),1);
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
   await dialog.locator('input[value=familiar]').check();
-  await dialog.locator('input[value=catupiry]').check();
+  await dialog.locator('[data-pizza-flavor="1"]').selectOption('catupiry');
   await gastro.locator('#menuAdd').click();
   assert.equal(await gastro.locator('.cart-line').count(),2);
   await gastro.locator('#recipient').fill('Cliente QA');await gastro.locator('#phone').fill('0981123456');

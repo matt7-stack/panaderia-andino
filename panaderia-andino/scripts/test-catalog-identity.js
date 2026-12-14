@@ -271,18 +271,20 @@ test('activation requires explicit policy and public location',()=>{
  assert.throws(()=>normalizeProfile({...pro,deliveryTariffDraft:{mode:'manual'},deliveryTariffActive:true},settings.whatsapp));
 });
 
-test('quick pizza form builds valid four sizes, bounded flavors and free border',()=>{
+test('quick pizza form builds valid four sizes, bounded flavors and priced border',()=>{
  const source=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const start=source.indexOf('  function buildQuickPizzaSpec('),end=source.indexOf('  function catalogQuickProductPane(',start);
  assert.ok(start>=0&&end>start);
- let n=0;const make=vm.runInNewContext(source.slice(start,end)+'\nbuildQuickPizzaSpec',{menuNewId:()=>('quick'+(++n)),pizzaBorderGroupId:'ms-pizza-border-free-v1'});
+ let n=0;const make=vm.runInNewContext(source.slice(start,end)+'\nbuildQuickPizzaSpec',{menuNewId:()=>('quick'+(++n)),pizzaBorderGroupId:'ms-pizza-border-paid-v2'});
  const {normalizeSpec,quoteMenuSelection}=require('../lib/catalog-menu');
  const spec=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni'))));
  assert.deepEqual(spec.sizes.map(s=>s.price),[25000,40000,55000,80000]);
  assert.deepEqual(spec.sizes.map(s=>s.maxFlavors),[1,2,2,2]);
- assert.ok(spec.groups[0].options.every(o=>o.extra===0));
+ assert.equal(spec.groups[0].options.find(o=>o.id==='with-border').extra,5000);
+ assert.equal(spec.groups[0].options.find(o=>o.id==='without-border').extra,0);
+ assert.ok(Object.values(spec.groups[0].options.find(o=>o.id==='with-border').bySize).every(v=>v===5000));
  const size=spec.sizes[2],flavors=spec.groups[1];
- assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,55000);
+ assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,60000);
  for(const bad of ['', 'Mozzarella\nmozzarella',Array(21).fill(0).map((_,i)=>'s'+i).join('\n')])assert.throws(()=>make(['1','2','3','4'],bad));
  assert.throws(()=>make(['','2','3','4'],'Mozzarella'));
 });
