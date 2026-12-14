@@ -468,7 +468,7 @@ async function checkPrivateShell(browser){
    if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.css'))return route.fulfill({status:200,contentType:'text/css',body:'.leaflet-container{position:relative}.leaflet-control-attribution{font-size:10px}'});
    if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.js'))return route.fulfill({status:200,contentType:'application/javascript',body:`(()=>{const L={map(el){const m={el,handlers:{},setView(point,zoom){this.center=point;this.zoom=zoom;return this;},on(name,fn){this.handlers[name]=fn;return this;},invalidateSize(){return this;},fire(name,event){this.handlers[name]?.(event);return this;}};window.__qaLeafletMap=m;return m;},tileLayer(){return {addTo(){return this;}};},marker(point){const m={point,handlers:{},addTo(){return this;},on(name,fn){this.handlers[name]=fn;return this;},setLatLng(p){this.point=p;return this;},getLatLng(){return {lat:this.point[0],lng:this.point[1]};},fire(name){this.handlers[name]?.();return this;}};window.__qaLeafletMarker=m;return m;}};window.L=L;})();`});
    if(url.origin!==origin)return route.abort();
-   if(url.pathname==='/catalogo/'+slug)return route.fulfill({contentType:'text/html; charset=utf-8',body:identity.renderPage(html,{business},origin)});
+   if(url.pathname==='/catalogo/'+slug){const testHtml=html.replace(/ integrity="sha256-[^"]+"/g,'');return route.fulfill({contentType:'text/html; charset=utf-8',body:identity.renderPage(testHtml,{business},origin)});}
    if(url.pathname==='/catalogo/'+slug+'/logo')return route.fulfill({contentType:'image/png',body:png});
    if(url.pathname==='/api/catalog/asset')return route.fulfill({contentType:'image/png',body:png});
    if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business,products,acceptingOrders:accepting}});
@@ -562,10 +562,15 @@ async function checkPrivateShell(browser){
   await page.locator('#address').fill('Calle QA 123');
   await page.locator('#deliveryMap').waitFor({state:'visible'});
   await page.waitForFunction(()=>!!window.__qaLeafletMap);
+  await page.evaluate(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}});document.querySelector('#useDeliveryLocation').click();});
+  await page.waitForFunction(()=>document.querySelector('#deliveryLocationStatus').textContent.includes('Permiso de ubicación denegado'));
+  assert.equal(await page.locator('#deliveryMap').isVisible(),true,'Map remains available when GPS permission is denied');
   await page.evaluate(()=>window.__qaLeafletMap.fire('click',{latlng:{lat:-25.5171234,lng:-54.6172345}}));
   assert.equal(await page.locator('#deliveryPin').inputValue(),'-25.517123,-54.617235');
+  await page.evaluate(()=>window.__qaLeafletMarker.setLatLng([-25.518, -54.618]).fire('dragend'));
+  assert.equal(await page.locator('#deliveryPin').inputValue(),'-25.518,-54.618','Dragging the pin must update the exact saved point');
   assert.equal(await page.locator('#deliveryLocationMap').isVisible(),true);
-  assert.equal(new URL(await page.locator('#deliveryLocationMap').getAttribute('href')).searchParams.get('query'),'-25.517123,-54.617235');
+  assert.equal(new URL(await page.locator('#deliveryLocationMap').getAttribute('href')).searchParams.get('query'),'-25.518,-54.618');
   await page.locator('#payment').selectOption('transfer');
   assert.match(await page.locator('#cartTotal').textContent(),/29[.\s]?000/);
   business={...business,deliveryFee:6000};
@@ -589,7 +594,7 @@ async function checkPrivateShell(browser){
   await page.locator('#prepareOrder').click();
   await page.locator('#receipt').waitFor({state:'visible'});
   assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
-  assert.equal(posts[1].expectedDeliveryFee,6000);assert.equal(posts[1].paymentPreference,'transfer');assert.deepEqual(posts[1].location,{latitude:-25.517123,longitude:-54.617235});
+  assert.equal(posts[1].expectedDeliveryFee,6000);assert.equal(posts[1].paymentPreference,'transfer');assert.deepEqual(posts[1].location,{latitude:-25.518,longitude:-54.618});
   assert.match(await page.locator('#receipt').textContent(),/WEB-QA-001/);
   const wa=new URL(await page.locator('#whatsappOrder').getAttribute('href'));
   assert.equal(wa.origin,'https://wa.me');assert.equal(wa.pathname,'/595981123456');assert.match(wa.searchParams.get('text'),/WEB-QA-001/);assert.match(wa.searchParams.get('text'),/transferencia/);
