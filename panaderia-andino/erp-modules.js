@@ -1324,7 +1324,7 @@
     const unsupportedLabel=method==='Tarjeta'?'Tarjeta (integración pendiente)':method==='QR'?'QR (integración pendiente)':'A definir';
     const choice= supported?'<option value="Efectivo" '+(method==='Efectivo'?'selected':'')+'>Efectivo</option><option value="Transferencia" '+(method==='Transferencia'?'selected':'')+'>Transferencia</option>':'<option value="" disabled selected>'+unsupportedLabel+'</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option>';
     const notice=paid?'Cobro registrado':o.cashier_payment_choice?'Medio de cobro guardado':!supported?'Este medio no está integrado. Elegí Efectivo o Transferencia para registrar un cobro.':'';
-    return '<div class="border rounded p-2 mt-2" data-order-payment-box data-order-id="'+id+'" data-order-total="'+esc(o.total)+'" data-saved-method="'+esc(o.cashier_payment_choice||'')+'">'+
+    return '<div class="border rounded p-2 mt-2" data-order-payment-box data-order-id="'+id+'" data-order-total="'+esc(o.total)+'" data-saved-method="'+esc(method)+'">'+
       (enabled?'<label class="form-label small mb-1">Medio de cobro<select class="form-select form-select-sm" data-catalog-payment aria-label="Medio de cobro">'+choice+'</select></label>':'')+
       (showProof?'<button type="button" class="btn btn-sm btn-outline-primary mt-1" data-order-proof="'+id+'" data-proof-module="delivery">Comprobantes / Adjuntar</button><small class="d-block text-muted">Opcional. Adjuntar no registra un cobro.</small>':'')+
       (eligible?'<button type="button" class="btn btn-outline-success w-100 mt-2" data-catalog-collect="'+id+'">Registrar cobro '+(method==='Transferencia'?'por transferencia':'en efectivo')+'</button>':'')+
@@ -1340,7 +1340,7 @@
       if(scope!==erpScope()||branch!==activeBranchId)return false;
       box.dataset.savedMethod=method;notice.textContent='Medio de cobro guardado';
       cache={};return true;
-    }catch(error){if(scope===erpScope()&&branch===activeBranchId){if(select)select.value=box.dataset.savedMethod||select.dataset.previousMethod||'Efectivo';notice.textContent=error.message||'No se pudo guardar el medio de cobro.';}return false;}
+    }catch(error){if(scope===erpScope()&&branch===activeBranchId){if(select)select.value=box.dataset.savedMethod||'';notice.textContent=error.message||'No se pudo guardar el medio de cobro.';}return false;}
     finally{orderPaymentBusy.delete(key);controls.forEach(c=>c.disabled=false);}
   }
   async function openOrderProof(button){
