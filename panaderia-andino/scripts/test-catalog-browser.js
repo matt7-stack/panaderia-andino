@@ -25,13 +25,16 @@ async function checkQuickCatalogProduct(browser){
     'const canConfigureCatalog=()=>state.allowed,allowed=()=>state.allowed,gastroBusiness=()=>state.gastronomic,menuDraftAccess=()=>state.gastronomic,erpScope=()=>"qa-owner",catalogPageActive=()=>true,catalogWorkspaceOtherDraft=()=>state.dirty,money=n=>"Gs. "+n;'+
     'let seq=0;const menuNewId=()=>"quick"+(++seq),pizzaBorderGroupId="ms-pizza-border-free-v1";'+
     'const loadCatalogPage=async()=>{state.reloads++;const p=content.querySelector("[data-quick-note]");if(p)p.textContent="";};'+
-    'window.confirm=()=>state.confirm;window.PanaderiaAuth={api:async(url,options)=>{const body=options.body?JSON.parse(options.body):null;state.calls.push({url,body});if(url.includes("/erp?"))return {product:{id:pid}};if(url.endsWith("catalog-media"))return {ok:true};if(url.endsWith("catalog-quick-publish")){if(state.failPublish){state.failPublish=false;throw Error("QA connection failed");}return {published:true,key:pid};}throw Error("Unexpected route "+url);}};'+
+    'window.confirm=()=>state.confirm;window.PanaderiaAuth={api:async(url,options)=>{const body=options.body?JSON.parse(options.body):null;state.calls.push({url,body});if(url.includes("/erp?"))return {product:{id:pid}};if(url.endsWith("catalog-media"))return {ok:true};if(url.endsWith("catalog-preparation"))return {enabled:true,products:body.products};if(url.endsWith("catalog-quick-publish")){if(state.failPublish){state.failPublish=false;throw Error("QA connection failed");}return {published:true,key:pid};}throw Error("Unexpected route "+url);}};'+
     source+'\nreturn ()=>{content.replaceChildren();const pane=catalogQuickProductPane(content,catalogPageData);if(pane)content.append(pane);};');
    window.qaQuickRender=setup(content,$,esc,state,pid);window.qaQuickRender();
   },{source:src.slice(start,end),pid});
   const form=page.locator('[data-catalog-quick-form]');
+  assert.equal(await form.isVisible(),true);
+  await page.locator('[data-quick-toggle]').click();
   assert.equal(await form.isVisible(),false);
   await page.locator('[data-quick-toggle]').click();
+  assert.equal(await form.isVisible(),true);
   await form.locator('[name=quickType]').selectOption('pizza');
   assert.equal(await form.locator('[data-quick-pizza]').isVisible(),true);
   assert.equal(await form.locator('[name=quickPrice]').isDisabled(),true);
@@ -58,13 +61,16 @@ async function checkQuickCatalogProduct(browser){
   const calls=await page.evaluate(()=>window.qaQuickState.calls),creates=calls.filter(x=>x.url.includes('/erp?')),publications=calls.filter(x=>x.url.endsWith('catalog-quick-publish'));
   assert.equal(creates.length,1,'Retry must reuse saved product');
   assert.equal(publications.length,2);
+  const preparations=calls.filter(x=>x.url.endsWith('catalog-preparation'));
+  assert.ok(preparations.length>=1);
+  assert.ok(preparations.every(x=>x.body.products[0].area==='kitchen'&&x.body.products[0].id===pid));
   const menu=require('../lib/catalog-menu'),spec=menu.normalizeSpec(publications[1].body.spec);
   assert.equal(publications[1].body.confirmed,true);assert.equal(publications[1].body.key,pid);
   assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
   assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,55000);
   assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
-  await page.locator('[data-quick-toggle]').click();
+  assert.equal(await form.isVisible(),true);
   assert.equal(await form.locator('[name=quickType] option[value=pizza]').count(),0);
   assert.equal(await form.locator('[name=quickPrice]').isEnabled(),true);
   await page.evaluate(()=>{window.qaQuickState.allowed=false;window.qaQuickRender();});
