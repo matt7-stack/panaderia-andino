@@ -74,7 +74,7 @@ test('industry names are consistent across 21 profiles and never mutate license 
  for(const id of profile.keys()){
    const u=user(id),before=JSON.stringify(u),keys=u.license.modules.slice();
    for(const key of keys)assert.equal(typeof profile.title(u,key,key),'string');
-   assert.equal(profile.pageTitle(u,'pedidos','Pedidos'),profile.title(u,'delivery','Pedidos'));
+   assert.equal(profile.pageTitle(u,'pedidos','Pedidos'),['restaurantes','cafeterias_bares'].includes(id)?'Caja de pedidos':profile.title(u,'delivery','Pedidos'));
    assert.equal(profile.pageTitle(u,'productos','Disponibilidad'),profile.title(u,'products','Disponibilidad'));
    assert.equal(JSON.stringify(u),before);
    assert.deepEqual(u.license.modules,keys);
@@ -82,7 +82,8 @@ test('industry names are consistent across 21 profiles and never mutate license 
  for(const [id,inventory,delivery,catalog] of expected){
    const u=user(id);
    assert.equal(profile.title(u,'inventory','Inventario'),inventory);
-   assert.equal(profile.pageTitle(u,'pedidos','Pedidos'),delivery);
+   assert.equal(profile.title(u,'delivery','Pedidos'),delivery);
+   assert.equal(profile.pageTitle(u,'pedidos','Pedidos'),['restaurantes','cafeterias_bares'].includes(id)?'Caja de pedidos':delivery);
    assert.equal(profile.pageTitle(u,'catalogo','Mi catálogo online'),catalog);
  }
  const restaurant=user('restaurantes');
