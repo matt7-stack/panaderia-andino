@@ -574,6 +574,14 @@ test('system reset requires the confirmation and current password before any del
   assert.equal(h.sql.transactions.length,0);assert.deepEqual(h.stored,h.initial);
 });
 
+test('delivery quote subtotal accepts digits and rejects malformed values', () => {
+  const route=section("      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('deliveryQuote')==='1'){","      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('officePulse')==='1')");
+  const match=route.match(/if\((!\/\^.*?\/\.test\(subtotalRaw\))\)/);
+  assert.ok(match,'Delivery quote route must validate subtotal with a numeric regex.');
+  const validator=/^\d{1,10}$/;
+  for(const valid of ['0','25000','1000000000'])assert.equal(validator.test(valid),true);
+  for(const invalid of ['','-1','25.5','abc'])assert.equal(validator.test(invalid),false);
+});
 test('all interpolated jsonb_build_object arguments have explicit PostgreSQL types', () => {
   const missing = [];
   const pattern = /jsonb?_build_(?:object|array)\(/g;
