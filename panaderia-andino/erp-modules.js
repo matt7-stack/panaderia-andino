@@ -1811,9 +1811,7 @@
     }catch(error){window.alert(error.message||'No se pudo guardar el registro.');}
     finally{if(posFields){posFields.disabled=false;delete form.dataset.submitting;}if(button)button.disabled=false;}
   }
-  document.addEventListener('change',async event=>{
-    const paymentSelect=event.target.closest('[data-catalog-payment]');
-    if(paymentSelect){const box=paymentSelect.closest('[data-order-payment-box]'),scope=erpScope(),branch=activeBranchId;if(box&&await saveOrderPaymentChoice(box,paymentSelect.value)&&scope===erpScope()&&branch===activeBranchId&&currentModule==='delivery')await loadModule('delivery');return;}
+  document.addEventListener('change',event=>{
     if(event.target?.name==='fulfillment'&&event.target.closest('[data-erp-form="delivery"]')){const form=event.target.form,delivery=event.target.value==='delivery',address=form.elements.namedItem('address'),fee=form.elements.namedItem('deliveryFee');address.required=delivery;address.disabled=!delivery;form.querySelector('[data-order-address]').hidden=!delivery;fee.disabled=!delivery;form.querySelector('[data-order-delivery-fee]').hidden=!delivery;if(!delivery){address.value='';fee.value='0';}return;}
     if(event.target?.matches?.('[data-catalog-logo-file]')){const file=event.target.files?.[0],panel=event.target.closest('[data-catalog-branding]');if(file)void saveCatalogBranding(panel,'replace',file);return;}
     const catalogForm=event.target?.closest('[data-erp-form="catalog-settings"]');if(catalogForm&&catalogOwner()){
@@ -1843,6 +1841,12 @@
     if(price)price.value=product.sale_price||0;
     if(cost)cost.value=product.cost_price||0;
     const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item'))description.value=product.name||description.value;
+  });
+  document.addEventListener('change',async event=>{
+    const paymentSelect=event.target?.closest?.('[data-catalog-payment]');
+    if(!paymentSelect)return;
+    const box=paymentSelect.closest('[data-order-payment-box]'),scope=erpScope(),branch=activeBranchId;
+    if(box&&await saveOrderPaymentChoice(box,paymentSelect.value)&&scope===erpScope()&&branch===activeBranchId&&currentModule==='delivery')await loadModule('delivery');
   });
   document.addEventListener('change',event=>{const filter=event.target.closest('[data-delivery-origin-filter]');if(!filter)return;const panel=filter.closest('article');panel?.querySelectorAll('[data-order-origin]').forEach(row=>{row.hidden=filter.value!=='all'&&filter.value!==row.dataset.orderOrigin;});});
   document.addEventListener('input',event=>{if(event.target?.matches('[data-catalog-background-picker]')){const form=event.target.closest('form');if(form?.elements.appearance_background)form.elements.appearance_background.value=event.target.value;}if(event.target?.matches('[data-catalog-color-picker]')){const form=event.target.closest('form');if(form?.elements.profile_color)form.elements.profile_color.value=event.target.value;}markMenuDraftDirty(event);const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
