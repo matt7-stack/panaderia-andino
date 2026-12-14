@@ -385,3 +385,27 @@ test('private customer carta contains only the brand and product presentation, i
  for(const s of ['app_context_is_valid()','app_context_business_id()=bid','app_user_can_view_branch(bid,branch)','m.business_id=bid','REVOKE ALL'])assert.ok(sql.includes(s),s);
  assert.doesNotMatch(sql,/catalog_slug|catalog_orders_enabled|live_type/);
 });
+
+
+test('owner can classify preparation areas directly in order cashier without public catalog',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=ui.indexOf('  function preparationCashierAccess()'),end=ui.indexOf('  function renderPreparationProducts(',start);
+ const env={menuDraftAccess:()=>env.owner,user:()=>({license:{valid:env.valid}}),canModule:()=>env.products,canConfigureCatalog:()=>env.catalog,catalogPageActive:()=>env.catalogActive,$:()=>({classList:{contains:()=>env.active}}),owner:true,valid:true,products:true,catalog:false,catalogActive:false,active:true,directOrdersPage:true,directKitchenPage:false,directDispatchPage:false,currentModule:'delivery'};
+ const api=vm.runInNewContext(ui.slice(start,end)+'\n({access:preparationPanelAccess,render:renderPreparationSettings})',env);
+ const panel={dataset:{preparationPanel:'cashier'},closest:()=>({})};
+ assert.equal(api.access(panel),true);
+ assert.match(api.render({available:true},'cashier'),/data-preparation-panel="cashier"/);
+ assert.match(ui,/renderPreparationSettings\(\{available:data\.kitchen\?\.enabled===true\},'cashier'\)/);
+ for(const key of ['owner','valid','products','active','directOrdersPage']){
+  env[key]=false;assert.equal(api.access(panel),false,key);env[key]=true;
+ }
+ env.owner=false;assert.equal(api.render({available:true},'cashier'),'');env.owner=true;
+ env.directKitchenPage=true;assert.equal(api.access(panel),false);env.directKitchenPage=false;
+ env.directDispatchPage=true;assert.equal(api.access(panel),false);env.directDispatchPage=false;
+ env.currentModule='inventory';assert.equal(api.access(panel),false);env.currentModule='delivery';
+ const catalog={dataset:{preparationPanel:'catalog'}};
+ assert.equal(api.access(catalog),false);
+ env.catalog=true;env.catalogActive=true;assert.equal(api.access(catalog),true);
+ assert.match(ui,/if\(!preparationPanelAccess\(panel\)\|\|panel\.msPreparationBusy\)return/);
+ assert.match(ui,/if\(scope!==erpScope\(\)\|\|!panel\.isConnected\|\|!preparationPanelAccess\(panel\)\)return/);
+});
