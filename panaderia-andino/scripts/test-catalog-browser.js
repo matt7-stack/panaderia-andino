@@ -127,7 +127,21 @@ async function checkPizzaPhotoConfigurator(browser){
   assert.match(await dialog.locator('.pizza-part[data-side="left"] img').getAttribute('src'),new RegExp(ids.first));
   assert.match(await dialog.locator('.pizza-part[data-side="right"] img').getAttribute('src'),new RegExp(ids.second));
   assert.match(await dialog.locator('#menuPrice').textContent(),/67[.\s]?000/);
-  assert(await dialog.locator('[data-pizza-flavor="2"] option[value="muzzarella"]').isDisabled());
+  assert.equal(await dialog.locator('[data-pizza-flavor="2"] option[value="muzzarella"]').evaluate(option=>option.disabled),true,'Native second picker must disable first flavor');
+  assert.equal(await dialog.locator('[data-pizza-flavor="1"] option[value="pepperoni"]').evaluate(option=>option.disabled),true,'Native first picker must disable second flavor');
+  // Even a forced duplicate must not produce a valid cart selection.
+  await dialog.locator('[data-pizza-flavor="2"]').evaluate(select=>{select.value='muzzarella';select.dispatchEvent(new Event('change',{bubbles:true}));});
+  assert.equal(await dialog.locator('[data-pizza-flavor="2"]').inputValue(),'');
+  assert(await dialog.locator('#menuAdd').isDisabled());
+  await dialog.locator('[data-pizza-flavor="2"]').selectOption('pepperoni');
+  assert.match(await dialog.locator('#menuPrice').textContent(),/67[.\s]?000/);
+  await dialog.locator('input[value="personal"]').check();
+  assert.equal(await dialog.locator('[data-pizza-flavor="2"]').isVisible(),false);
+  assert.equal(await dialog.locator('[data-pizza-flavor="1"]').inputValue(),'muzzarella');
+  assert.match(await dialog.locator('#menuPrice').textContent(),/30[.\s]?000/);
+  await dialog.locator('input[value="grande"]').check();
+  await dialog.locator('input[name="pizzaFlavorCount"][value="2"]').check();
+  await dialog.locator('[data-pizza-flavor="2"]').selectOption('pepperoni');
   await dialog.locator('#pizzaMore').click();
   assert.equal(await dialog.locator('#pizzaQuantity').textContent(),'2');
   assert.match(await dialog.locator('#menuPrice').textContent(),/134[.\s]?000/);
@@ -144,7 +158,7 @@ async function checkPizzaPhotoConfigurator(browser){
   assert(await dialog.locator('#pizzaMore').isDisabled(),'Shared stock must limit the remaining quantity');
   await dialog.locator('#menuClose').click();
   const drink=page.locator('#producto-'+ids.drink);
-  assert.equal(await drink.locator('[data-pizza-product]').count(),0);
+  assert.equal(await drink.getAttribute('data-pizza-product'),null);
   await drink.getByRole('button',{name:'Agregar Agua al carrito'}).click();
   assert.equal(await dialog.isVisible(),false,'Normal product must keep one-click add');
   assert.match(await page.locator('#cartTotal').textContent(),/139[.\s]?000/);

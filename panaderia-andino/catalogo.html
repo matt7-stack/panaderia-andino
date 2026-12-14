@@ -748,14 +748,21 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    selects[1].closest('label').hidden=count===1;
    selects[1].disabled=count===1;if(count===1)selects[1].value='';
    selects[0].closest('label').querySelector('span').textContent=count===2?'Mitad 1':'Sabor';
+   // Clear invalid or repeated selections before calculating availability in both pickers.
+   for(const select of selects){
+     if(select.value&&!g.options.some(o=>o.id===select.value&&o.available))select.value='';
+   }
+   if(count===2&&selects[0].value&&selects[0].value===selects[1].value)selects[1].value='';
+   const values=selects.map(select=>select.value);
    for(const [index,select] of selects.entries()){
      for(const opt of select.options){
        const item=g.options.find(o=>o.id===opt.value);if(!item)continue;
        const extra=pizzaExtra(item,size);opt.textContent=item.label+(extra?' · +'+money(extra):'');
-       opt.disabled=!item.available||count===2&&selects[1-index].value===opt.value;
+       const unavailable=!item.available||count===2&&values[1-index]===opt.value;
+       opt.disabled=unavailable;
+       opt.setAttribute('aria-disabled',String(unavailable));
      }
    }
-   if(count===2&&selects[0].value&&selects[0].value===selects[1].value)selects[1].value='';
    field.querySelector('[data-menu-count]').textContent=count===2?'Elegí un sabor para cada mitad.':'Elegí el sabor de toda la pizza.';
  }
  function pizzaIsComplete(){
