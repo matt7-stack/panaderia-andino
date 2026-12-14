@@ -203,7 +203,10 @@ async function checkQuickCatalogProduct(browser){
   await form.locator('[name=quickName]').fill('Pizza QA');
   for(const [i,price] of ['25000','40000','55000','80000'].entries())await form.locator('[name=quickSize'+i+']').fill(price);
   await form.locator('[name=quickBorder2]').fill('7000');
-  await form.locator('[name=quickFlavors]').fill('Mozzarella\nPepperoni');
+  await form.locator('[data-quick-add-flavor="Mozzarella"]').click();
+  await form.locator('[data-quick-add-flavor="Pepperoni"]').click();
+  await form.locator('[data-quick-add-flavor="Mozzarella"]').click();
+  assert.equal(await form.locator('[name=quickFlavors]').inputValue(),'Mozzarella\nPepperoni');
   assert.match(await form.locator('[data-quick-preview-price]').textContent(),/25000/);
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:900});

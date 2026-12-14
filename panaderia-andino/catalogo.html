@@ -828,12 +828,14 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    const total=quote&&complete?quote.price*(pizza?pizzaQuantity:1):null;
    const validTotal=Number.isSafeInteger(total)&&total>0&&total<=1000000000;
    $('menuPrice').textContent=validTotal?money(total):'—';
-   $('menuError').textContent=limit<1?'No quedan unidades disponibles.':validTotal?'':'Completá la selección respetando los límites indicados.';
-   $('menuAdd').disabled=!validTotal||limit<1||!orderMode||!fresh||loading||submitting||preparing||!!pendingSubmission;
+   const canOrder=orderMode&&buyable(menuProduct);
+   $('menuError').textContent=pizza&&!canOrder?(!orderMode?'La tienda no recibe pedidos en este momento.':'Sin stock o no disponible para pedidos.'):limit<1?'No quedan unidades disponibles.':validTotal?'':'Completá la selección respetando los límites indicados.';
+   $('menuAdd').disabled=!validTotal||limit<1||!canOrder||!fresh||loading||submitting||preparing||!!pendingSubmission;
  }
  function openMenu(p){
-   if(!orderMode||!fresh||loading||submitting||preparing||pendingSubmission||!buyable(p)||!p.menuSpec||$('menuDialog').open)return;
-   menuProduct=p;const spec=p.menuSpec,pizzaGroup=pizzaFlavorGroup(p),pizza=!!pizzaGroup;
+   const pizzaGroup=pizzaFlavorGroup(p),pizza=!!pizzaGroup;
+   if(!fresh||loading||submitting||preparing||pendingSubmission||!p.menuSpec||$('menuDialog').open||(!pizza&&(!orderMode||!buyable(p)))||(pizza&&!validId(p.id)))return;
+   menuProduct=p;const spec=p.menuSpec;
    pizzaQuantity=1;pizzaPreviewKey='';$('menuDialog').dataset.pizza=String(pizza);
    $('pizzaHero').hidden=!pizza;$('pizzaQuantityRow').hidden=!pizza;$('pizzaPricing').hidden=!pizza;$('pizzaBrand').hidden=!pizza;
    $('pizzaBrand').replaceChildren();
@@ -1071,7 +1073,8 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
      if(orderMode&&p.multibuy&&buyable(p)){const m=p.multibuy;copy.append(node('span',m.type+' · '+m.name,'product-tag'));if(business?.showPrices!==false)copy.append(node('small','Se aplica la mejor oferta al elegir la cantidad.','muted'));}
      if(business?.showStock!==false)copy.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';copy.append(a);}
-     if(orderMode&&buyable(p)){const pizza=!!pizzaFlavorGroup(p),add=p.menuSpec?button(pizza?'Personalizá tu pizza':'Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');if(pizza){card.dataset.pizzaProduct='';card.addEventListener('click',event=>{if(!event.target.closest('button,a,input,select,textarea'))openMenu(p);});}add.disabled=!fresh||!!pendingSubmission||submitting||preparing;copy.append(add);}
+     const pizza=!!pizzaFlavorGroup(p)&&validId(p.id);
+     if(pizza||(orderMode&&buyable(p))){const add=p.menuSpec?button(pizza?(orderMode&&buyable(p)?'Personalizá tu pizza':'Ver configurador de pizza'):'Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');if(pizza){card.dataset.pizzaProduct='';card.addEventListener('click',event=>{if(!event.target.closest('button,a,input,select,textarea'))openMenu(p);});}add.disabled=!fresh||!!pendingSubmission||submitting||preparing;copy.append(add);}
      if(validId(p.id)){const share=button('Compartir producto',()=>shareProduct(p),'Compartir '+p.name);share.className='product-share';share.disabled=!fresh;copy.append(share);}
      card.addEventListener('click',()=>trackAnalytics('product_view',p.id));
      fragment.append(card);

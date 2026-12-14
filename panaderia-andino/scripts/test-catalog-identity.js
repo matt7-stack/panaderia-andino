@@ -286,10 +286,22 @@ test('quick pizza form builds valid four sizes, bounded flavors and priced borde
  const size=spec.sizes[2],flavors=spec.groups[1];
  assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,60000);
  for(const bad of ['', 'Mozzarella\nmozzarella',Array(21).fill(0).map((_,i)=>'s'+i).join('\n')])assert.throws(()=>make(['1','2','3','4'],bad));
- assert.throws(()=>make(['','2','3','4'],'Mozzarella'));
+ assert.equal(make(['','2','',''],'Mozzarella').sizes.length,1);
+ assert.throws(()=>make(['','','',''],'Mozzarella'));
+ assert.throws(()=>make(['','0','',''],'Mozzarella'));
  const custom=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni',['5000','6000','7000','8000']))));
  assert.deepEqual(custom.sizes.map(s=>custom.groups[0].options[0].bySize[s.id]),[5000,6000,7000,8000]);
  assert.throws(()=>make(['25000','40000','55000','80000'],'Mozzarella',['4999','5000','5000','5000']));
+});
+test('single pizza publication preserves unrelated drafts and active orders',()=>{
+ const sql=fs.readFileSync(path.join(__dirname,'../migrations/169_catalog_publish_single_pizza.sql'),'utf8');
+ assert.match(sql,/app_catalog_owner\(bid\)/);
+ assert.match(sql,/FOR UPDATE/);
+ assert.match(sql,/app_catalog_config_drafts/);
+ assert.match(sql,/o\.status IN \('pending','confirmed','preparing','ready','out_for_delivery'\)/);
+ assert.match(sql,/UPDATE public\.app_catalog_menu_drafts SET published_spec=spec,updated_at=now\(\) WHERE business_id=bid AND product_id=k/);
+ assert.doesNotMatch(sql,/jsonb_build_object\('action','publish'/);
+ assert.match(sql,/EXCEPTION WHEN SQLSTATE 'PMS01'/);
 });
 test('quick publication protects tenant, pending drafts and atomic pizza activation',()=>{
  const sql=fs.readFileSync(path.join(__dirname,'../migrations/161_catalog_quick_publish.sql'),'utf8');
