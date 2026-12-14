@@ -329,7 +329,7 @@ test('cashier shows the complete order and independent dispatch without changing
  const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
  const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
- const start=ui.indexOf('  function renderGastroCashier('),end=ui.indexOf('  function renderDeliveryDispatch(',start);
+ const start=ui.indexOf('  const orderPaymentBusy=new Set();'),end=ui.indexOf('  function renderDeliveryDispatch(',start);
  const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderGastroCashier',{
    gastroBusiness:()=>true,canDeliveryOffice:()=>true,allowed:()=>true,user:()=>({role:'admin'}),esc:value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),money:v=>'Gs. '+v,localFulfillment:a=>a==='Retiro en el local',fulfillmentLabel:a=>a==='Retiro en el local'?'Retiro':'Delivery',gastroSoundButton:()=>''
  });
@@ -339,7 +339,13 @@ test('cashier shows the complete order and independent dispatch without changing
  for(const label of ['Pizza grande','Gs. 125000','Gs. 10000','Ver teléfono del cliente','Ver ubicación del cliente','Rechazar pedido','Cliente &lt;test>'])assert.ok(show(base).includes(label));
  assert.doesNotMatch(show(base),/data-catalog-collect=/);
  assert.match(show({...base,status:'preparing'}),/Bebidas a cargo de caja/);
- assert.match(show({...base,status:'ready'}),/Registrar cobro y venta/);
+ assert.match(show({...base,status:'ready'}),/Registrar cobro en efectivo/);
+ const transfer={...base,status:'ready',cashier_payment_choice:'Transferencia'};
+ assert.match(show(transfer),/<option selected>Transferencia/);
+ assert.match(show(transfer),/Registrar cobro por transferencia/);
+ assert.match(show(transfer),/Comprobantes \/ Adjuntar/);
+ assert.match(show({...transfer,catalog_paid:true,payment_method:'Transferencia'}),/Comprobantes \/ Adjuntar/);
+ assert.doesNotMatch(show({...transfer,catalog_paid:true,payment_method:'Transferencia'}),/data-catalog-collect=/);
  assert.match(show({...base,status:'ready'}),/Enviar a reparto/);
  assert.doesNotMatch(show({...base,status:'ready',catalog_paid:true}),/data-catalog-collect=/);
  assert.match(show({...base,status:'ready',address:'Retiro en el local'}),/Marcar entregado/);
