@@ -26,6 +26,7 @@ const ERROR_MESSAGES = Object.freeze({
   BACKUP_TOO_LARGE: [413, 'El respaldo supera el límite de 25 MiB por negocio. Solicitá una copia de base de datos al administrador de la plataforma.'],
   BACKUP_INVALID_FORMAT: [409, 'La copia no tiene un formato válido. No se restauró ningún dato.'],
   BACKUP_UNSUPPORTED_VERSION: [409, 'Esta versión de respaldo no es compatible. No se restauró ningún dato.'],
+  BACKUP_ORDER_PROOF_CONFLICT: [409, 'La copia no conserva un pedido, sucursal o cobro con comprobantes privados. No se restauró ni eliminó ningún dato.'],
   BACKUP_SCHEMA_MISMATCH: [409, 'La estructura de la base cambió desde esta copia. Se necesita una conversión revisada antes de restaurarla. No se restauró ningún dato.'],
   BACKUP_TENANT_MISMATCH: [409, 'La copia contiene referencias que no pertenecen a este negocio. No se restauró ningún dato.'],
   BACKUP_INVALID_TABLES: [409, 'La copia está incompleta o incluye tablas no permitidas. No se restauró ningún dato.'],
