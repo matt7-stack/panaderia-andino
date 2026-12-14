@@ -366,3 +366,16 @@ test('quick local ordering uses explicit products, quantities and the existing v
  assert.match(api,/url\.searchParams\.get\('carta'\)==='1'/);
  assert.match(ui,/form\.requestSubmit\(submit\)/);
 });
+
+test('private customer carta contains only the brand and product presentation, independent of publishing',()=>{
+ const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+ const start=ui.indexOf('  function safeCartaImage('),end=ui.indexOf('  function closeCartaPresentation(',start);
+ const render=vm.runInNewContext(ui.slice(start,end)+'\ncartaPresentationHTML',{esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),money:v=>'Gs. '+v});
+ const html=render({brand:{name:'La Pizzería <QA>',logo:'data:image/png;base64,iVBORw0KGgo='},products:[{id:'p',name:'Pizza',category:'Pizzas',sale_price:45000,stock_mode:'unlimited'}],details:[{id:'p',description:'Masa casera',hasImage:true,menuSpec:{sizes:[{label:'Grande',price:60000,available:true}],groups:[{kind:'flavors',label:'Sabores',options:[{label:'Mozzarella',available:true}]}]}}]});
+ for(const s of ['La Pizzería &lt;QA>','data:image/png;base64,','Pizza','Masa casera','Grande','Gs. 60000','Mozzarella','data-carta-asset'])assert.ok(html.includes(s),s);
+ for(const s of ['data-carta-publish','data-catalog','Caja de pedidos','Repartos','data-erp-form'])assert.ok(!html.includes(s),s);
+ assert.match(ui,/dialog\.showModal\(\)/);assert.match(ui,/data-carta-open/);assert.match(app,/#msCartaCustomerDialog::backdrop/);
+ const sql=fs.readFileSync(path.join(root,'migrations/164_private_carta_presentation.sql'),'utf8');
+ for(const s of ['app_context_is_valid()','app_context_business_id()=bid','app_user_can_view_branch(bid,branch)','m.business_id=bid','REVOKE ALL'])assert.ok(sql.includes(s),s);
+ assert.doesNotMatch(sql,/catalog_slug|catalog_orders_enabled|live_type/);
+});

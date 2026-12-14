@@ -4028,8 +4028,14 @@ module.exports = async function handler(req, res) {
         }catch(error){if(error.code==='42883')return op==='info'?{enabled:false,canView:false,canOperate:false}:{error:'unavailable'};throw error;}
       };
       // Carta is a read-only, branch-scoped product projection; never returns orders or costs.
-      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('carta')==='1'){
+      if(module==='delivery'&&req.method==='GET'&&(url.searchParams.get('carta')==='1'||url.searchParams.has('cartaAsset'))){
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés acceso a la carta.'});
+        const key=url.searchParams.get('cartaAsset');
+        if(key!==null&&!catalogOrders.UUID.test(key))return send(res,400,{error:'Producto inválido.'});
+        const privateRows=await sql`SELECT public.app_private_carta(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,${key}) AS result`;
+        const privateCarta=privateRows[0]?.result;
+        if(!privateCarta||privateCarta.error)return send(res,privateCarta?.error==='forbidden'?403:409,{error:'La carta no está disponible para esta cuenta o sucursal.'});
+        if(key!==null){const image=privateCarta.image;return send(res,200,{image:typeof image==='string'&&image.length<=2000000&&/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(image)?image:null},{'Cache-Control':'no-store, max-age=0'});}
         const configs=await sql`SELECT catalog_slug FROM app_business_config WHERE business_id=${businessId} AND industry_key IN ('restaurantes','cafeterias_bares') LIMIT 1`;
         if(!configs.length)return send(res,403,{error:'La carta está disponible para negocios gastronómicos.'});
         const products=await sql`SELECT p.id,p.name,p.category,p.sale_price,p.stock_mode,p.catalog_available,COALESCE(i.stock,0) AS stock
@@ -4042,7 +4048,7 @@ module.exports = async function handler(req, res) {
           const result=rows[0]?.result;
           if(result?.business&&String(result.business.id)===businessId&&Array.isArray(result.products))published={slug,products:result.products.map(p=>({id:p.id,description:p.description,hasImage:p.hasImage===true,menuSpec:p.menuSpec||null,price:p.price,available:p.available===true}))};
         }
-        return send(res,200,{products,published},{'Cache-Control':'no-store, max-age=0'});
+        return send(res,200,{products,published,brand:privateCarta.brand,details:privateCarta.products},{'Cache-Control':'no-store, max-age=0'});
       }
       if(module==='delivery'&&url.searchParams.get('dispatch')==='1'){
         if(user.is_platform_admin===true||!canAny([...readPermissions.delivery,'delivery.dispatch']))return send(res,403,{error:'No tenés permiso para consultar los repartos.'});

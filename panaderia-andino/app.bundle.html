@@ -12928,7 +12928,34 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 #page-carta .ms-carta-grid,#page-erp .ms-pos-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:10px}
 #page-carta .ms-carta-card,#page-erp .ms-pos-product{min-width:0;overflow-wrap:anywhere;border:1px solid var(--bs-border-color,#607080);border-radius:12px;padding:12px}
 #page-carta .ms-carta-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:8px;margin-bottom:8px}
-#page-carta [data-carta-presentation]:fullscreen{background:var(--bs-body-bg,#fff);color:var(--bs-body-color,#212529);padding:20px;overflow:auto}
+#msCartaCustomerDialog{position:fixed;inset:0;width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:0;border:0;background:#f7f5f0;color:#232523;overflow:auto;box-sizing:border-box;font-family:system-ui,sans-serif}
+#msCartaCustomerDialog::backdrop{background:#f7f5f0}
+html.auth-locked #msCartaCustomerDialog,html:not([data-ms-authenticated="true"]) #msCartaCustomerDialog,body.auth-locked #msCartaCustomerDialog{display:none!important}
+#msCartaCustomerDialog [hidden]{display:none!important}
+#msCartaCustomerDialog .ms-carta-top{position:sticky;top:0;z-index:2;background:#f7f5f0;border-bottom:1px solid #dedbd5;padding:10px max(16px,env(safe-area-inset-right)) 10px max(16px,env(safe-area-inset-left));display:flex;justify-content:space-between;align-items:center;font-size:14px}
+#msCartaCustomerDialog .ms-carta-top button{background:transparent;color:#343a40;border:1px solid #ccc;border-radius:999px;padding:9px 14px;min-height:42px}
+#msCartaCustomerDialog .ms-carta-view{max-width:1120px;margin:auto;padding:20px 16px 40px}
+#msCartaCustomerDialog .ms-carta-hero{border-top:7px solid var(--carta-accent);border-radius:18px;padding:24px 18px;background:#fff;display:flex;align-items:center;gap:16px;margin-bottom:18px;overflow-wrap:anywhere}
+#msCartaCustomerDialog .ms-carta-hero h1{font-size:clamp(1.5rem,4vw,2.5rem);color:#202322;margin:4px 0}
+#msCartaCustomerDialog .ms-carta-hero small{letter-spacing:.12em;font-size:11px;color:#555}
+#msCartaCustomerDialog .ms-carta-hero p{margin:0;color:#555;font-size:14px}
+#msCartaCustomerDialog .ms-carta-logo,#msCartaCustomerDialog .ms-carta-initials{width:74px;height:74px;flex:0 0 74px;object-fit:contain;border-radius:14px}
+#msCartaCustomerDialog .ms-carta-initials{display:grid;place-items:center;font-size:28px;font-weight:700;background:#e5e2d9;color:#202322;border-bottom:4px solid var(--carta-accent)}
+#msCartaCustomerDialog .ms-carta-filters{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+#msCartaCustomerDialog .ms-carta-filters input,#msCartaCustomerDialog .ms-carta-filters select{flex:1 1 180px;min-width:0;max-width:100%;background:#fff;border:1px solid #d3d0ca;border-radius:10px;color:#252525;padding:12px;font-size:16px}
+#msCartaCustomerDialog .ms-carta-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));gap:12px;align-items:start}
+#msCartaCustomerDialog .ms-carta-card{min-width:0;padding:14px;border:1px solid #e0ddd5;border-radius:14px;background:#fff;overflow-wrap:anywhere;box-shadow:0 2px 7px #00000008}
+#msCartaCustomerDialog .ms-carta-card img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:9px;margin:0 0 12px}
+#msCartaCustomerDialog .ms-carta-card h3{font-size:17px;margin:5px 0 8px;color:#222}
+#msCartaCustomerDialog .ms-carta-category,#msCartaCustomerDialog .ms-carta-description{font-size:12px;color:#555}
+#msCartaCustomerDialog .ms-carta-price{font-size:18px;color:#202322;border-bottom:2px solid var(--carta-accent)}
+#msCartaCustomerDialog .ms-carta-sizes{list-style:none;padding:0;margin:12px 0;font-size:13px}
+#msCartaCustomerDialog .ms-carta-sizes li{display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;border-bottom:1px solid #eee;padding:5px 0}
+#msCartaCustomerDialog .ms-carta-option{margin-top:10px;font-size:12px}
+#msCartaCustomerDialog .ms-carta-option p{margin:4px 0;color:#555}
+#msCartaCustomerDialog .ms-carta-availability{font-size:12px;color:#6c6c6c;margin:10px 0 0}
+#msCartaCustomerDialog .ms-carta-availability[data-available="true"]{color:#236941}
+@media(max-width:370px){#msCartaCustomerDialog .ms-carta-grid{grid-template-columns:1fr}#msCartaCustomerDialog .ms-carta-hero{padding:16px 12px}}
 #page-erp .ms-pos-product{text-align:left;min-height:84px}
 #page-erp .ms-pos-panel summary{cursor:pointer;padding:12px 0;font-size:1.1rem;min-height:44px;color:var(--bs-body-color)}
 #page-erp .ms-pos-grid{max-height:420px;overflow-y:auto;align-content:start}

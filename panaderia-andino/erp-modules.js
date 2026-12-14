@@ -559,42 +559,87 @@
   }
   function canConfigureCatalog(){return catalogOwner()&&user()?.businessConfig?.catalogEnabled===true&&user()?.license?.valid===true&&canModule('products')&&Array.isArray(user()?.license?.modules)&&user().license.modules.includes('products');}
   function catalogPageActive(){return $('#page-catalogo')?.classList.contains('active')===true;}
-  let cartaRevision=0;
+  let cartaRevision=0,cartaData=null,cartaDataScope=null;
   function cartaAllowed(){const u=user();return gastroBusiness()&&canModule('delivery')&&canDeliveryOffice()&&!u?.isPlatformAdmin&&!u?.is_platform_admin;}
   function cartaActive(){return $('#page-carta')?.classList.contains('active')===true;}
+  function safeCartaImage(value){return typeof value==='string'&&value.length<=2000000&&/^data:image\/(?:png|jpeg|webp|gif);base64,[a-z0-9+/=]+$/i.test(value)?value:'';}
+  function cartaProductCards(data){
+    const products=Array.isArray(data.products)?data.products:[],published=new Map((data.published?.products||[]).map(p=>[String(p.id),p])),details=new Map((data.details||[]).map(p=>[String(p.id),p]));
+    return products.map(p=>{
+      const d=details.get(String(p.id)),live=published.get(String(p.id)),category=String(p.category||'Sin categoría'),available=(p.stock_mode==='unlimited'||Number(p.stock)>0)&&p.catalog_available!==false;
+      const spec=d?.menuSpec||live?.menuSpec,sizes=Array.isArray(spec?.sizes)?spec.sizes.filter(s=>s.available===true&&Number.isFinite(Number(s.price))):[];
+      const groups=Array.isArray(spec?.groups)?spec.groups.filter(g=>g.kind==='flavors'||g.kind==='options'):[];
+      const price=sizes.length?'Desde '+money(Math.min(...sizes.map(s=>Number(s.price)))):money(live?.price??p.sale_price);
+      const choices=groups.map(g=>{const options=Array.isArray(g.options)?g.options.filter(o=>o.available===true):[];return options.length?'<div class="ms-carta-option"><strong>'+esc(g.label)+'</strong><p>'+options.map(o=>esc(o.label)+(Number(o.extra)>0?' (+'+money(o.extra)+')':'')).join(' · ')+'</p></div>':'';}).join('');
+      return '<article class="ms-carta-card" data-carta-product data-name="'+esc(p.name)+'" data-category="'+esc(category)+'">'+(d?.hasImage?'<img data-carta-asset="'+esc(p.id)+'" alt="'+esc(p.name)+'" hidden>':'')+'<small class="ms-carta-category">'+esc(category)+'</small><h3>'+esc(p.name)+'</h3>'+(d?.description?'<p class="ms-carta-description">'+esc(d.description)+'</p>':'')+'<strong class="ms-carta-price">'+price+'</strong>'+(sizes.length?'<ul class="ms-carta-sizes">'+sizes.map(s=>'<li><span>'+esc(s.label)+'</span><strong>'+money(s.price)+'</strong></li>').join('')+'</ul>':'')+choices+'<p class="ms-carta-availability" data-available="'+String(available)+'">'+(available?'Disponible':'Sin stock / no disponible')+'</p></article>';
+    }).join('');
+  }
+  function cartaPresentationHTML(data){
+    const brand=data.brand||{},name=String(brand.name||'Mi negocio'),logo=safeCartaImage(brand.logo);
+    const categories=[...new Set((data.products||[]).map(p=>String(p.category||'Sin categoría')))];
+    return '<div class="ms-carta-view"><header class="ms-carta-hero">'+(logo?'<img class="ms-carta-logo" src="'+esc(logo)+'" alt="Logo de '+esc(name)+'">':'<span class="ms-carta-initials" aria-hidden="true">'+esc(name.split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase())+'</span>')+'<div><small>CARTA DEL NEGOCIO</small><h1 id="msCartaTitle">'+esc(name)+'</h1><p>Elegí tus platos y bebidas favoritos</p></div></header><div class="ms-carta-filters"><input type="search" data-carta-search placeholder="Buscar platos o bebidas" aria-label="Buscar platos o bebidas"><select data-carta-category aria-label="Categoría"><option value="">Todas las categorías</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></div><div class="ms-carta-grid">'+cartaProductCards(data)+'</div><p data-carta-empty '+((data.products||[]).length?'hidden':'')+'>No hay productos para mostrar.</p></div>';
+  }
+  function closeCartaPresentation(){
+    const dialog=$('#msCartaCustomerDialog');if(!dialog)return;
+    if(dialog.open)dialog.close();
+    dialog.remove();
+  }
+  function openCartaPresentation(){
+    if(!cartaAllowed()||!cartaActive()||!cartaData||cartaDataScope!==erpScope())return;
+    closeCartaPresentation();
+    const data=cartaData,scope=erpScope(),revision=cartaRevision,dialog=document.createElement('dialog');
+    dialog.id='msCartaCustomerDialog';dialog.className='ms-carta-customer';dialog.setAttribute('aria-labelledby','msCartaTitle');
+    const color=/^#[0-9a-f]{6}$/i.test(data.brand?.color||'')?data.brand.color:'#176b65';
+    dialog.style.setProperty('--carta-accent',color);
+    dialog.innerHTML='<div class="ms-carta-top"><span>Carta</span><button type="button" data-carta-close aria-label="Cerrar carta">Cerrar ×</button></div>'+cartaPresentationHTML(data);
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    document.body.appendChild(dialog);
+    if(typeof dialog.showModal!=='function'){dialog.remove();window.alert('Este navegador no admite la vista independiente de la carta.');return;}
+    dialog.showModal();
+    const images=[...dialog.querySelectorAll('[data-carta-asset]')];
+    const valid=()=>dialog.isConnected&&dialog.open&&scope===erpScope()&&revision===cartaRevision&&cartaAllowed()&&cartaActive();
+    // Load only visible photos, through the authenticated branch-scoped endpoint.
+    let pending=[],running=0;const requested=new Set();
+    const pump=()=>{while(valid()&&running<3&&pending.length){const image=pending.shift();running++;api('delivery','GET',undefined,'cartaAsset='+encodeURIComponent(image.dataset.cartaAsset)).then(result=>{const src=safeCartaImage(result?.image);if(valid()&&src){image.src=src;image.hidden=false;}}).catch(()=>{}).finally(()=>{running--;pump();});}};
+    const request=image=>{if(requested.has(image))return;requested.add(image);pending.push(image);pump();};
+    if(typeof IntersectionObserver==='function'){
+      const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);const image=entry.target.querySelector('[data-carta-asset]');if(image)request(image);}},{root:dialog,rootMargin:'160px'});
+      images.forEach(img=>observer.observe(img.closest('[data-carta-product]')));
+      dialog.addEventListener('close',()=>observer.disconnect(),{once:true});
+    }else images.forEach(request);
+  }
   async function loadCartaPage(){
     const content=$('#cartaPageContent');if(!content)return;
     const revision=++cartaRevision,scope=erpScope(),branch=activeBranchId;
+    closeCartaPresentation();cartaData=null;cartaDataScope=null;
     if(!cartaAllowed()||!cartaActive()){content.replaceChildren();return;}
     const valid=()=>revision===cartaRevision&&scope===erpScope()&&branch===activeBranchId&&cartaAllowed()&&cartaActive();
     content.innerHTML='<p class="text-muted">Cargando carta…</p>';
     try{
       const data=await api('delivery','GET',undefined,'carta=1');if(!valid())return;
-      const products=Array.isArray(data.products)?data.products:[],published=data.published,details=new Map((published?.products||[]).map(p=>[String(p.id),p]));
-      const link=published?.slug?catalogLink('/catalogo/'+published.slug):'',categories=[...new Set(products.map(p=>String(p.category||'Sin categoría')))];
-      content.innerHTML='<article class="panel settings-card" data-carta-presentation><div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3"><div><h2 class="h4 mb-1">Nuestra carta</h2><p class="small text-muted mb-0">Los platos del inventario de esta sucursal.</p></div><div class="d-flex flex-wrap gap-2"><button class="btn btn-outline-bakery btn-sm" type="button" data-carta-fullscreen>Vista para el cliente</button>'+(link?'<a class="btn btn-bakery btn-sm" href="'+esc(link+'#productos')+'" target="_blank" rel="noopener noreferrer">Abrir carta online</a>':catalogOwner()?'<button class="btn btn-bakery btn-sm" type="button" data-carta-publish>Publicar carta online</button>':'')+'</div></div><div class="row g-2 mb-3"><div class="col-12 col-md-7"><input type="search" class="form-control" data-carta-search placeholder="Buscar platos o bebidas" aria-label="Buscar platos o bebidas"></div><div class="col-12 col-md-5"><select class="form-select" data-carta-category aria-label="Categoría"><option value="">Todas las categorías</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></div></div><div class="ms-carta-grid">'+products.map(p=>{
-        const d=details.get(String(p.id)),category=String(p.category||'Sin categoría'),available=p.stock_mode==='unlimited'||Number(p.stock)>0,photo=d?.hasImage&&published?.slug?'/api/catalog/asset?slug='+encodeURIComponent(published.slug)+'&key='+encodeURIComponent(p.id):'';
-        const sizes=Array.isArray(d?.menuSpec?.sizes)?d.menuSpec.sizes.filter(s=>s.available!==false&&Number.isFinite(Number(s.price))):[];
-        const price=sizes.length?'Desde '+money(Math.min(...sizes.map(s=>Number(s.price)))):money(d?.price??p.sale_price);
-        return '<article class="ms-carta-card" data-carta-product data-name="'+esc(p.name)+'" data-category="'+esc(category)+'">'+(photo?'<img loading="lazy" alt="'+esc(p.name)+'" src="'+esc(photo)+'">':'')+'<small class="text-muted">'+esc(category)+'</small><h3 class="h6 mt-1">'+esc(p.name)+'</h3>'+(d?.description?'<p class="small text-muted">'+esc(d.description)+'</p>':'')+'<strong>'+price+'</strong>'+(sizes.length?'<ul class="small ps-3 mt-2 mb-1">'+sizes.map(s=>'<li>'+esc(s.name||s.label||'Presentación')+' · '+money(s.price)+'</li>').join('')+'</ul>':'')+'<div class="small mt-2 '+(available?'text-success':'text-muted')+'">'+(available?'Disponible':'Sin stock')+'</div></article>';
-      }).join('')+'</div><p class="small text-muted" data-carta-empty '+(products.length?'hidden':'')+'>No hay productos para mostrar.</p></article>';
+      cartaData=data;cartaDataScope=scope;
+      const products=Array.isArray(data.products)?data.products:[],link=data.published?.slug?catalogLink('/catalogo/'+data.published.slug):'';
+      content.innerHTML='<article class="panel settings-card"><div class="d-flex flex-wrap align-items-center justify-content-between gap-3"><div><h2 class="h4 mb-1">Carta del negocio</h2><p class="text-muted mb-0">'+products.length+' productos · Abrí la presentación sin mostrar el panel de trabajo.</p></div><button class="btn btn-bakery btn-lg" type="button" data-carta-open><i class="bi bi-journal-text me-2"></i>Abrir carta</button></div><hr><div class="d-flex flex-wrap gap-2">'+(link?'<a class="btn btn-outline-bakery btn-sm" href="'+esc(link+'#productos')+'" target="_blank" rel="noopener noreferrer">Abrir catálogo online</a>':catalogOwner()?'<button class="btn btn-outline-bakery btn-sm" type="button" data-carta-publish>Configurar catálogo online</button>':'')+'<button type="button" class="btn btn-outline-secondary btn-sm" data-carta-refresh>Actualizar carta</button></div><p class="small text-muted mt-3 mb-0">La presentación interna no activa ni modifica el catálogo público.</p></article>';
     }catch(error){if(valid())content.innerHTML='<p class="alert alert-warning">'+esc(error.message||'No se pudo cargar la carta.')+'</p><button class="btn btn-outline-bakery" type="button" data-carta-refresh>Reintentar</button>';}
   }
-  document.addEventListener('click',event=>{
-    const control=event.target.closest('[data-carta-fullscreen],[data-carta-publish],[data-carta-refresh]');if(!control||!cartaAllowed()||!cartaActive())return;
+  function cartaClick(event){
+    const control=event.target.closest('[data-carta-open],[data-carta-close],[data-carta-publish],[data-carta-refresh]');if(!control)return;
+    if(control.hasAttribute('data-carta-close')){closeCartaPresentation();return;}
+    if(!cartaAllowed()||!cartaActive())return;
+    if(control.hasAttribute('data-carta-open')){openCartaPresentation();return;}
     if(control.hasAttribute('data-carta-refresh')){void loadCartaPage();return;}
-    if(control.hasAttribute('data-carta-publish')){$('[data-page-link="catalogo"]')?.click();return;}
-    const panel=control.closest('[data-carta-presentation]');if(document.fullscreenElement){document.exitFullscreen?.().catch(()=>{});return;}
-    if(panel?.requestFullscreen)panel.requestFullscreen().catch(()=>window.alert('La carta sigue disponible en esta pantalla.'));else window.alert('Podés mostrar la carta directamente desde esta pantalla.');
-  });
-  function filterCarta(){
-    const panel=$('#cartaPageContent'),query=String(panel?.querySelector('[data-carta-search]')?.value||'').toLocaleLowerCase('es').trim(),category=panel?.querySelector('[data-carta-category]')?.value||'';
-    let visible=0;panel?.querySelectorAll('[data-carta-product]').forEach(card=>{card.hidden=!!(category&&card.dataset.category!==category||query&&!((card.dataset.name+' '+card.dataset.category).toLocaleLowerCase('es').includes(query)));if(!card.hidden)visible++;});
-    const empty=panel?.querySelector('[data-carta-empty]');if(empty)empty.hidden=visible>0;
+    if(control.hasAttribute('data-carta-publish'))$('[data-page-link="catalogo"]')?.click();
   }
-  document.addEventListener('input',event=>{if(event.target.matches?.('[data-carta-search]'))filterCarta();});
-  function cartaCategoryChanged(event){if(event.target.matches?.('[data-carta-category]'))filterCarta();}
-  document.addEventListener('change',cartaCategoryChanged);
+  document.addEventListener('click',cartaClick);
+  function filterCarta(){
+    const panel=$('#msCartaCustomerDialog');if(!panel)return;
+    const query=String(panel.querySelector('[data-carta-search]')?.value||'').toLocaleLowerCase('es').trim(),category=panel.querySelector('[data-carta-category]')?.value||'';
+    let visible=0;panel.querySelectorAll('[data-carta-product]').forEach(card=>{card.hidden=!!(category&&card.dataset.category!==category||query&&!((card.dataset.name+' '+card.dataset.category).toLocaleLowerCase('es').includes(query)));if(!card.hidden)visible++;});
+    const empty=panel.querySelector('[data-carta-empty]');if(empty)empty.hidden=visible>0;
+  }
+  function cartaSearchChanged(event){if(event.target.matches?.('[data-carta-search],[data-carta-category]'))filterCarta();}
+  document.addEventListener('input',cartaSearchChanged);
+  document.addEventListener('change',cartaSearchChanged);
   function syncCatalogNavigation(){
     const permitted=canConfigureCatalog();
     for(const el of document.querySelectorAll('[data-catalog-navigation]')){el.hidden=!permitted;el.setAttribute('aria-hidden',String(!permitted));}
@@ -1387,7 +1432,7 @@
     if(!ensureUi())return;
     const scope=erpScope(),activation=++erpActivationRevision;
     const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
-    if(scope!==erpSessionScope){cartaRevision++;$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
+    if(scope!==erpSessionScope){cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -1889,7 +1934,7 @@
     directOrdersPage=directKitchenPage||directDispatchPage||event.detail?.page==='pedidos';
     deliveryKitchenView=directKitchenPage;
     syncNavigation();syncCatalogNavigation();
-    cartaRevision++;$('#cartaPageContent')?.replaceChildren();
+    cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();
     if(event.detail?.page==='carta'){stopGastroPulse();void loadCartaPage();return;}
     if(event.detail?.page==='catalogo'){loadCatalogPage();return;}
     catalogPageRevision++;catalogPageData=null;catalogWorkspaceStep='overview';$('#catalogPageContent')?.replaceChildren();
