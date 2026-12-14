@@ -4319,7 +4319,7 @@ module.exports = async function handler(req, res) {
             try{deliveryPoint=catalogOrders.normalizeDeliveryLocation(input.deliveryLocation);}
             catch(_){return send(res,400,{error:'La ubicación exacta del cliente no es válida.'});}
           }
-          if(recipientName.length<2||/[\\u0000-\\u001f\\u007f-\\u009f]/.test(recipientName)||!address||raw.length<1||raw.length>40||idempotencyKey.length<8||
+          if(recipientName.length<2||/[\u0000-\u001f\u007f-\u009f]/.test(recipientName)||!address||raw.length<1||raw.length>40||idempotencyKey.length<8||
              (requestedDeliveryFee!==null&&(!Number.isSafeInteger(requestedDeliveryFee)||requestedDeliveryFee<0||requestedDeliveryFee>1000000))||
              (deliveryFeeOverride&&requestedDeliveryFee===null)||!Number.isFinite(discount)||discount<0)
             return send(res,400,{error:'Completá el nombre del cliente, la dirección si corresponde, los artículos y los importes.'});
