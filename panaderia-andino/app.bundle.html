@@ -4996,9 +4996,11 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     } catch (error) { console.error('No se pudo conservar la copia local del conflicto.', error); }
     notify('Otro usuario guardó cambios primero. Tus cambios locales quedaron respaldados en este dispositivo y la sincronización automática se pausó para evitar sobrescribir información. Recargá solo después de revisar esos cambios.');
   });
+  const isOrderIncome = row => String(row?.id||'').startsWith('order-income:')||row?.source==='order_sale';
   const cloudPayload = () => {
     const payload = JSON.parse(JSON.stringify(state));
     delete payload.users;
+    if(Array.isArray(payload.movements))payload.movements=payload.movements.filter(row=>!isOrderIncome(row));
     return payload;
   };
   const saveState = (syncCloud = true) => {
@@ -6367,7 +6369,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       <td><span class="status-pill ${item.type === 'income' ? 'status-income' : 'status-expense'}">${item.type === 'income' ? 'Ingreso' : 'Gasto'}</span></td>
       <td>${escapeHTML(item.payment || '—')}</td>
       <td class="text-end table-amount ${item.type === 'income' ? 'amount-income' : 'amount-expense'}">${money(item.amount)}</td>
-      <td><div class="table-actions"><button class="icon-action" type="button" title="Editar" aria-label="Editar movimiento" data-edit-movement="${escapeHTML(item.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar movimiento" data-delete-movement="${escapeHTML(item.id)}"><i class="bi bi-trash3"></i></button></div></td>
+      <td>${isOrderIncome(item)?'<span class="small text-muted">Automático</span>':`<div class="table-actions"><button class="icon-action" type="button" title="Editar" aria-label="Editar movimiento" data-edit-movement="${escapeHTML(item.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar movimiento" data-delete-movement="${escapeHTML(item.id)}"><i class="bi bi-trash3"></i></button></div>`}</td>
     </tr>`).join('');
     const income = sumType(rows, 'income');
     const expense = sumType(rows, 'expense');
@@ -6405,6 +6407,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     $('#movementDate').value = todayISO();
     $('#movementPayment').innerHTML = paymentOptions(state.paymentMethods[0]);
     const item = id ? state.movements.find((row) => row.id === id) : null;
+    if(isOrderIncome(item)){notify('Este ingreso se gestiona desde la venta del pedido.');return;}
     if (item) {
       setText('#movementModalTitle', 'Editar movimiento');
       $('#movementId').value = item.id;
@@ -7852,6 +7855,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   $('#movementForm')?.addEventListener('submit', (event) => {
     event.preventDefault();
     const id = $('#movementId').value;
+    if(id&&isOrderIncome(state.movements.find(row=>row.id===id)))return;
     const description = $('#movementDescription').value.trim();
     const amount = parseGsAmount($('#movementAmount').value);
     const date = $('#movementDate').value;
@@ -7906,6 +7910,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if (edit) openMovementModal('income', edit.dataset.editMovement);
     if (remove) {
       const id = remove.dataset.deleteMovement;
+      if(isOrderIncome(state.movements.find(row=>row.id===id)))return;
       if (!confirmDelete('¿Eliminar este movimiento? Esta acción no se puede deshacer.')) return;
       state.movements = state.movements.filter((item) => item.id !== id); saveState(); renderDashboard(); renderMovements(); notify('Movimiento eliminado.');
     }
@@ -9214,7 +9219,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         const endpoint=user.role==='employee'?'/api/business/employee-data':'/api/data';
         const result=await auth.api(endpoint);
         if(auth.user!==user||(auth.selectedBusinessId||'')!==business||!cloudReady||cloudConflict||cloudSaving||cloudSaveTimer||cloudHasPendingWrite()||cloudEditRevision!==task.revision||cloudUpdatedAt!==task.version)return;
-      if (result.data && result.updatedAt && result.updatedAt !== cloudUpdatedAt) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; delete state.users; cloudUpdatedAt = result.updatedAt; saveState(false); renderAll(); }
+      if (result.data && result.updatedAt && (result.updatedAt !== cloudUpdatedAt || JSON.stringify((result.data.movements||[]).filter(isOrderIncome))!==JSON.stringify((state.movements||[]).filter(isOrderIncome)))) { state = { ...createEmptyState(), ...result.data }; state.categories = { ...createEmptyState().categories, ...(state.categories || {}) }; state.categories.expense = [...new Set([...(createEmptyState().categories.expense || []), ...(state.categories.expense || [])])]; delete state.users; cloudUpdatedAt = result.updatedAt; saveState(false); renderAll(); }
       }catch(error){console.warn('Sincronización pendiente:',error.message);}
       finally{if(cloudRefreshRequest===task)cloudRefreshRequest=null;}
     })();
@@ -9222,6 +9227,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     return task.promise;
   }
 
+  window.addEventListener('mattsystem:order-income-changed',()=>refreshCloudData());
   let cloudHydrationSequence=0;
   async function hydrateCloudData(loadSelectedBusiness = false, userOverride = null) {
     const auth=window.PanaderiaAuth,user=userOverride||auth?.user,business=auth?.selectedBusinessId||'';

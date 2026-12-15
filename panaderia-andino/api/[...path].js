@@ -15,6 +15,7 @@ const nodePath = require('node:path');
 const { singleFlightTtl } = require('../lib/single-flight-ttl');
 const userAccessLinks = require('../lib/user-access-links');
 const businessExpenses = require('../lib/business-expenses');
+const orderIncome = require('../lib/order-income');
 const { notifyAdminEmail, adminEmailStatus, teamOwnerEvent, teamMemberEvent } = require('../lib/admin-email-alerts');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
@@ -4248,7 +4249,7 @@ module.exports = async function handler(req, res) {
           return send(res,200,{batches:rows,recipes});
         }
         if (module === 'cash') {
-          const [sessions,movements,expenses]=await Promise.all([
+          const [sessions,movements,expenses,policy]=await Promise.all([
             sql`SELECT * FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY opened_at DESC LIMIT 200`,
             sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`,
             sql`SELECT e.*,m.cash_session_id,
@@ -4257,9 +4258,10 @@ module.exports = async function handler(req, res) {
                   ELSE 'legacy' END AS cash_mode
               FROM app_financial_entries e LEFT JOIN app_cash_movements m ON m.business_id=e.business_id AND m.branch_id=e.branch_id AND m.id=e.id
               WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense'
-              ORDER BY COALESCE(e.paid_at,e.created_at) DESC,e.created_at DESC LIMIT 1000`
+              ORDER BY COALESCE(e.paid_at,e.created_at) DESC,e.created_at DESC LIMIT 1000`,
+            sql`SELECT cash_auto_open FROM app_business_config WHERE business_id=${businessId}`
           ]);
-          return send(res,200,{sessions,movements,expenses,accountingDate:businessExpenses.localDate(),activeBranchId:branchId,
+          return send(res,200,{sessions,movements,expenses,cashAutoOpen:policy[0]?.cash_auto_open===true,canConfigureOpening:user.role==='admin'&&user.is_platform_admin!==true,accountingDate:businessExpenses.localDate(),activeBranchId:branchId,
             branches:branchRows.map(branch=>({id:branch.id,code:branch.code,name:branch.name}))});
         }
         if (module === 'reports') {
@@ -4714,12 +4716,21 @@ module.exports = async function handler(req, res) {
               throw error;
             }
           }
+          if(action==='opening_policy'||action==='opening_adjust'){
+            if(user.role!=='admin'||user.is_platform_admin===true||!activeBranch?.can_operate)return send(res,403,{error:'Solo el dueño puede configurar la apertura de caja.'});
+            const policyAction=action==='opening_policy', automatic=policyAction?input.automatic:null, sessionId=policyAction?null:String(input.sessionId||''), amount=policyAction?null:input.openingAmount;
+            if(policyAction?typeof automatic!=='boolean':!catalogOrders.UUID.test(sessionId)||!Number.isSafeInteger(amount)||amount<0||amount>999999999999)return send(res,400,{error:'Revisá la configuración y el importe inicial.'});
+            const rows=await sql`SELECT public.app_order_cash_settings(${businessId}::uuid,${branchId}::uuid,${policyAction?'policy':'adjust'},${automatic}::boolean,${sessionId}::uuid,${amount}::numeric) AS result`;
+            const result=rows[0]?.result;
+            if(!result||result.error)return send(res,result?.error==='forbidden'?403:409,{error:'No se pudo actualizar la apertura. Revisá el estado de la caja.'});
+            return send(res,200,result);
+          }
           if(action==='open'){
             if(!can('cash.open'))return send(res,403,{error:'No tenés permiso para abrir caja.'});
             const amount=Number(input.openingAmount||0);if(!Number.isFinite(amount)||amount<0)return send(res,400,{error:'Importe inicial no válido.'});
             const rows=await sql`INSERT INTO app_cash_sessions(business_id,branch_id,opened_by,opening_amount,status)
               SELECT ${businessId},${branchId},${user.id},${amount},'open'
-              WHERE NOT EXISTS(SELECT 1 FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open') RETURNING *`;
+              WHERE NOT EXISTS(SELECT 1 FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open') ON CONFLICT(business_id,branch_id) WHERE status='open' DO NOTHING RETURNING *`;
             if(!rows.length)return send(res,409,{error:'Ya existe una caja abierta para este negocio.'});
             return send(res,201,{session:rows[0]});
           }
@@ -4991,7 +5002,7 @@ module.exports = async function handler(req, res) {
         const data = { business:{id:rows[0].business_id,name:rows[0].business_name,address:rows[0].business_address||'',phone:rows[0].business_phone||'',email:rows[0].business_email||'',ruc:rows[0].business_ruc||'',owner:rows[0].business_owner||''} };
         if (moduleEnabled('invoices') && canAny(['sales.view','sales.create','sales.cancel','reports.view'])) data.invoices = can('sales.view') || can('reports.view') ? (Array.isArray(source.invoices)?source.invoices:[]) : [];
         if (moduleEnabled('products') && canAny(['products.view','products.manage','inventory.view','inventory.manage','reports.view'])) data.products = Array.isArray(source.products)?source.products:[];
-        if (moduleEnabled('movements') && canAny(['cash.view','cash.manage','reports.view'])) data.movements = Array.isArray(source.movements)?source.movements:[];
+        if (moduleEnabled('movements') && canAny(['cash.view','cash.manage','reports.view'])) data.movements = await orderIncome.withCollectedOrders(sql,user.business_id,source.movements);
         if (moduleEnabled('inventory') && canAny(['inventory.view','inventory.manage','reports.view'])) data.productMovements = Array.isArray(source.productMovements)?source.productMovements:[];
         if (moduleEnabled('customers') && canAny(['customers.view','customers.manage'])) data.customers = Array.isArray(source.customers)?source.customers:[];
         if (moduleEnabled('suppliers') && canAny(['suppliers.view','suppliers.manage'])) data.suppliers = Array.isArray(source.suppliers)?source.suppliers:[];
@@ -5010,7 +5021,8 @@ module.exports = async function handler(req, res) {
         if(!Object.prototype.hasOwnProperty.call(input,'expectedUpdatedAt') || (input.expectedUpdatedAt!==null && (typeof input.expectedUpdatedAt!=='string' || !Number.isFinite(Date.parse(input.expectedUpdatedAt))))) return send(res,428,{error:'La versión de los datos no fue indicada. Actualizá la pantalla antes de guardar.',code:'EXPECTED_VERSION_REQUIRED'});
         // Conservar los microsegundos del token PostgreSQL; Date perdería precisión.
         const expectedUpdatedAt=input.expectedUpdatedAt;
-        const incoming = input.data;
+        const incoming = {...input.data};
+        if(Array.isArray(incoming.movements))incoming.movements=orderIncome.manualOnly(incoming.movements);
         if (Buffer.byteLength(JSON.stringify(incoming),'utf8') > 900000) return send(res,413,{error:'El volumen de datos supera el límite permitido.'});
         const currentRows = await sql`SELECT data FROM app_state WHERE business_id=${user.business_id} LIMIT 1`;
         const current = currentRows[0]?.data && typeof currentRows[0].data === 'object' && !Array.isArray(currentRows[0].data) ? currentRows[0].data : {};
@@ -5818,6 +5830,7 @@ module.exports = async function handler(req, res) {
         const fieldsByModule={movements:['movements','categories','paymentMethods'],invoices:['invoices'],products:['products'],inventory:['productMovements'],customers:['customers'],suppliers:['suppliers'],purchases:['purchases'],recipes:['recipes'],production:['productionBatches'],employees:['employees','employeePayments']};
         for(const [moduleKey,fields] of Object.entries(fieldsByModule))if(!moduleEnabled(moduleKey))for(const field of fields)delete visibleData[field];
         if(!moduleEnabled('movements')&&!moduleEnabled('invoices')){delete visibleData.categories;delete visibleData.paymentMethods;}
+        if(moduleEnabled('movements'))visibleData.movements=await orderIncome.withCollectedOrders(sql,businessId,data.movements);
         return send(res,200,{data:visibleData,updatedAt:row.updated_at},{'Cache-Control':'no-store, max-age=0'});
       }
       if(req.method==='PUT'){
@@ -5826,6 +5839,7 @@ module.exports = async function handler(req, res) {
         // Conservar los microsegundos del token PostgreSQL; Date perdería precisión.
         const expectedUpdatedAt=input.expectedUpdatedAt;
         const data={...input.data}; delete data.users;
+        if(Array.isArray(data.movements))data.movements=orderIncome.manualOnly(data.movements);
         if(user.is_platform_admin!==true && user.role==='supervisor'){
           const currentRows=await sql`SELECT data FROM app_state WHERE business_id=${businessId} LIMIT 1`;
           const current=currentRows[0]?.data&&typeof currentRows[0].data==='object'&&!Array.isArray(currentRows[0].data)?currentRows[0].data:{};
