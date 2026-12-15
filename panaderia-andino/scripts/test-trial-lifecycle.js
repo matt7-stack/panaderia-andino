@@ -16,9 +16,9 @@ const SECRET='synthetic-trial-handler-test-key-000000000';
 const modules=['dashboard','products','employees','users'];
 function app(options={}){
   const queries=[],transactions=[];
-  const trial={id:LICENSE,business_id:BUSINESS,license_code:'TRIAL-SYNTHETIC',system_name:'Mattsystem',plan:'basic',status:'active',is_trial:true,trial_days:9,device_limit:4,user_limit:2,modules,trial_started_at:'2026-01-01T00:00:00Z',created_at:'2026-01-01T00:00:00Z'};
+  const trial={id:LICENSE,business_id:BUSINESS,license_code:'TRIAL-SYNTHETIC',system_name:'Mattsystem',plan:'basic',status:'active',is_trial:true,trial_days:15,device_limit:5,user_limit:10,modules,trial_started_at:'2026-01-01T00:00:00Z',created_at:'2026-01-01T00:00:00Z'};
   const commercial={...trial,license_code:'MTS-SYNTHETIC-AABBCC',is_trial:false,user_limit:10,device_limit:3,setup_amount:100,monthly_amount:10};
-  const context={id:BUSINESS,active:options.active!==false,available:options.available!==false,has_configuration:options.configured!==false,trial_enabled:options.enabled!==false,trial_days:9,device_limit:4,active_license:options.otherActive===true,previous_trial:options.previousTrial===true,active_staff:options.activeStaff||0,other_active:options.otherActive===true,trial_exists:options.trialExists!==false};
+  const context={id:BUSINESS,active:options.active!==false,available:options.available!==false,has_configuration:options.configured!==false,trial_enabled:options.enabled!==false,trial_days:15,device_limit:5,active_license:options.otherActive===true,previous_trial:options.previousTrial===true,active_staff:options.activeStaff||0,other_active:options.otherActive===true,trial_exists:options.trialExists!==false};
   function execute(query){
     const sql=query.text;queries.push(query);
     if(sql.includes("set_config('app.user_id'"))return [{}];
@@ -26,7 +26,7 @@ function app(options={}){
     if(sql.includes('app_platform_maintenance'))return [{active:false}];
     if(sql.includes('pg_advisory_xact_lock'))return [{}];
     if(sql.includes('WITH trial_context AS MATERIALIZED')){
-      const eligible=context.active&&context.available&&context.has_configuration&&context.trial_enabled&&!context.active_license&&!context.previous_trial&&context.active_staff<=2;
+      const eligible=context.active&&context.available&&context.has_configuration&&context.trial_enabled&&!context.active_license&&!context.previous_trial&&context.active_staff<=10;
       return [{...context,license:eligible?trial:null}];
     }
     if(sql.includes('WITH commercial_context AS MATERIALIZED'))return [{...context,license:context.active&&context.available&&context.has_configuration&&!context.other_active&&context.trial_exists?commercial:null}];
@@ -37,7 +37,7 @@ function app(options={}){
       if(sql.includes("commercial_mode IN ('core','addon')"))return (options.extraCatalog||[]).filter(key=>query.values.some(v=>typeof v==='string'&&v.includes(JSON.stringify(key)))).map(module_key=>({module_key}));
       return modules.map(module_key=>({module_key}));
     }
-    if(sql.includes('SELECT trial_enabled,trial_days,device_limit FROM app_license_settings'))return [{trial_enabled:context.trial_enabled,trial_days:9,device_limit:4}];
+    if(sql.includes('SELECT trial_enabled,trial_days,device_limit FROM app_license_settings'))return [{trial_enabled:context.trial_enabled,trial_days:15,device_limit:5}];
     if(sql.includes('SELECT id,business_id,license_code,modules,is_trial,billing_cycle FROM app_licenses'))return [{...trial,is_trial:options.isTrial===true}];
     if(sql.includes('SELECT id,business_id FROM app_licenses')||sql.includes('SELECT id,business_id,billing_cycle,billing_term_years FROM app_licenses'))return [{id:LICENSE,business_id:BUSINESS,billing_cycle:null}];
     if(sql.includes('SELECT id,is_trial FROM app_licenses'))return [];
@@ -71,18 +71,26 @@ test('existing-business trial requires explicit consent and platform administrat
 
 test('trial uses global days/devices and saves entitlement plus audit atomically',async()=>{
   const instance=app(),response=await instance.request('/api/admin/business-trial','POST',{...trialInput,trialDays:3650,deviceLimit:99});
-  assert.equal(response.statusCode,201);assert.equal(response.body.license.trial_days,9);assert.equal(response.body.license.device_limit,4);
-  const sql=write(instance,'WITH trial_context');assert.match(sql,/SELECT trial_days FROM app_license_settings/);assert.match(sql,/SELECT device_limit FROM app_license_settings/);
+  assert.equal(response.statusCode,201);assert.equal(response.body.license.trial_days,15);assert.equal(response.body.license.device_limit,5);assert.equal(response.body.license.user_limit,10);
+  const sql=write(instance,'WITH trial_context');assert.match(sql,/SELECT trial_days FROM app_license_settings/);assert.match(sql,/SELECT device_limit FROM app_license_settings/);assert.match(sql,/1,10,device_limit/);assert.match(sql,/active_staff<=10/);
   assert.match(sql,/UPDATE app_business_config/);assert.match(sql,/INSERT INTO app_audit_logs/);assert.match(sql,/license\.trial_started/);
   assert.ok(instance.queries.every(query=>!query.values.includes(3650)&&!query.values.includes(99)),'Client cannot override global trial limits');
 });
 
 test('trial rejects inactive businesses, disabled settings, existing license, previous trial and over-quota staff',async()=>{
-  for(const [options,code,guard] of [[{active:false},'BUSINESS_INACTIVE',/WHERE active AND available/],[{enabled:false},'TRIAL_DISABLED',/AND trial_enabled/],[{otherActive:true},'ACTIVE_LICENSE_EXISTS',/NOT active_license/],[{previousTrial:true},'TRIAL_ALREADY_USED',/NOT previous_trial/],[{activeStaff:3},'TRIAL_USER_LIMIT',/active_staff<=2/]]){
+  for(const [options,code,guard] of [[{active:false},'BUSINESS_INACTIVE',/WHERE active AND available/],[{enabled:false},'TRIAL_DISABLED',/AND trial_enabled/],[{otherActive:true},'ACTIVE_LICENSE_EXISTS',/NOT active_license/],[{previousTrial:true},'TRIAL_ALREADY_USED',/NOT previous_trial/],[{activeStaff:11},'TRIAL_USER_LIMIT',/active_staff<=10/]]){
     const instance=app(options),response=await instance.request('/api/admin/business-trial','POST',trialInput);assert.equal(response.statusCode,409);assert.equal(response.body.code,code);assert.equal(response.body.license,undefined);assert.match(write(instance,'WITH trial_context'),guard);
   }
 });
 
+test('trial permits ten staff seats and uses the fifteen-day, five-device defaults',async()=>{
+ const instance=app({activeStaff:10}),response=await instance.request('/api/admin/business-trial','POST',trialInput);
+ assert.equal(response.statusCode,201);assert.equal(response.body.license.user_limit,10);
+ const source=fs.readFileSync(path.resolve(__dirname,'../api/[...path].js'),'utf8');
+ assert.match(source,/COALESCE\\(\\(SELECT trial_days FROM app_license_settings WHERE setting_key='default'\\),15\\)/);
+ assert.match(source,/ELSE 5 END AS device_limit/);
+ assert.match(source,/10::int AS user_limit/);
+});
 test('trial eligibility retains history after conversion or deleting the old license',async()=>{
   const instance=app({previousTrial:true});await instance.request('/api/admin/business-trial','POST',trialInput);
   const sql=write(instance,'WITH trial_context');assert.match(sql,/trial_started_at IS NOT NULL/);assert.match(sql,/a\.action='license\.trial_started'/);assert.match(sql,/a\.action='business\.created'.*trialLicense/s);
@@ -148,7 +156,7 @@ test('existing trial can include extra implemented modules without contracting o
  assert.equal(response.statusCode,201,JSON.stringify(response.body));
  const write=instance.queries.find(q=>q.text.includes('WITH trial_context AS MATERIALIZED'));
  assert.ok(write.values.includes(JSON.stringify([...modules,'reports','branches'])));
- assert.match(write.text,/0,0,1,2,device_limit/);
+ assert.match(write.text,/0,0,1,10,device_limit/);
  assert.doesNotMatch(write.text,/INSERT INTO app_business_addons|INSERT INTO app_license_payments/);
 });
 test('trial extra grant rejects invalid, duplicate plan and unavailable catalog modules before writing',async()=>{
