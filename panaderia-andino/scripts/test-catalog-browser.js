@@ -538,6 +538,14 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('meta[property="og:image"]').getAttribute('content'),origin+'/api/catalog/asset?slug='+slug+'&key=cover');
   await page.locator('#shopCoverFigure').waitFor({state:'visible'});await page.getByRole('img',{name:'Torta QA'}).waitFor({state:'visible'});assert.equal(await page.locator('#shopPromotion').textContent(),'Especial de temporada');assert.equal(await page.getByText('Más vendido',{exact:true}).count(),1);
   await page.getByRole('heading',{name:'Bienvenidos a nuestra tienda'}).waitFor();
+  assert.equal(await page.locator('#clearSearch').isHidden(),true);
+  await page.locator('#search').fill('torta');
+  assert.equal(await page.locator('#clearSearch').isVisible(),true);
+  assert.equal(await page.locator('#catalogGrid .item').count(),1);
+  await page.locator('#clearSearch').click();
+  assert.equal(await page.locator('#search').inputValue(),'');
+  assert.equal(await page.locator('#catalogGrid .item').count(),2);
+  assert.match(await page.locator('#cartShortcutLabel').textContent(),/Ver pedido/);
   assert.equal(await page.locator('meta[property="og:description"]').getAttribute('content'),'Tu catálogo profesional');
   assert.equal(await page.locator('#shopContacts a').count(),3);
   assert.equal(new URL(await page.locator('#shopContacts a').nth(1).getAttribute('href')).pathname,'/595982123456');
