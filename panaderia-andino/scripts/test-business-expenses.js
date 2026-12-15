@@ -6,6 +6,7 @@ const path = require('node:path');
 const vm = require('node:vm');
 const {test} = require('node:test');
 const expenses = require('../lib/business-expenses');
+const {isOrderIncome} = require('../lib/order-income');
 const BUSINESS='10000000-0000-4000-8000-000000000001',OTHER_BUSINESS='10000000-0000-4000-8000-000000000002';
 const BRANCH='20000000-0000-4000-8000-000000000001',OTHER_BRANCH='20000000-0000-4000-8000-000000000002';
 const USER='30000000-0000-4000-8000-000000000001',REQUEST='40000000-0000-4000-8000-000000000001';
@@ -96,6 +97,7 @@ function routeHarness({role='admin',permissions={},requestedBranch=BRANCH,canOpe
     if(query.startsWith('SELECT id FROM businesses'))return[{id:BUSINESS}];
     if(query.startsWith('SELECT bc.modules'))return[{configured_modules:['cash'],licensed_modules:licensed?['cash']:[]}];
     if(query.startsWith('SELECT id,code,name,is_main')||query.startsWith('SELECT b.id,b.code'))return[{id:BRANCH,name:'QA Principal',code:'MAIN',can_operate:canOperate,is_main:true,address:'Private address'}];
+    if(query.startsWith('SELECT cash_auto_open FROM app_business_config'))return[{cash_auto_open:true}];
     if(query.startsWith('SELECT * FROM app_cash_sessions')||query.startsWith('SELECT m.*,s.status')||query.startsWith('SELECT e.*,m.cash_session_id'))return[];
     throw new Error('Unexpected SQL: '+query);
   };
@@ -177,7 +179,7 @@ test('new legacy expense actions open the branch form while historical editing s
   for(const key of ['movementId','movementDate','movementPayment','movementType','movementDescription','movementAmount','movementNote','movementCategory'])fields['#'+key]={value:'',innerHTML:''};
   fields['#movementForm']={reset:()=>{Object.values(fields).forEach(field=>{if('value'in field)field.value='';});}};
   const historical={id:'legacy-row',description:'Gasto antiguo',amount:70,date:'2025-05-05',payment:'Efectivo',category:'Varios',type:'expense'};
-  const context=vm.createContext({window:{PanaderiaAuth:{user:{id:USER,businessId:BUSINESS,role:'admin',businessConfig:{modules:['cash']}}},dispatchEvent:event=>events.push(event)},
+  const context=vm.createContext({isOrderIncome,window:{PanaderiaAuth:{user:{id:USER,businessId:BUSINESS,role:'admin',businessConfig:{modules:['cash']}}},dispatchEvent:event=>events.push(event)},
     CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}},$:id=>fields[id],$$:()=>[],state:{movements:[historical],paymentMethods:['Efectivo']},
     notify:message=>notices.push(message),pageNavigate:page=>pages.push(page),parseGsAmount:Number,todayISO:()=> '2026-12-03',paymentOptions:value=>value,categoryOptions:value=>value,setText:()=>{},
     msDailyPrepareIncome:()=>{},movementModal:{show:()=>shown++,hide:()=>hidden++}});
@@ -191,11 +193,13 @@ test('new legacy expense actions open the branch form while historical editing s
 test('direct submission cannot create an expense in the old general ledger',()=>{
   const fields={movementId:'',movementDescription:'Nuevo gasto',movementAmount:'100',movementDate:'2026-12-03',movementType:'expense',movementCategory:'Otros gastos',movementPayment:'Efectivo',movementNote:''};
   const state={movements:[]},redirects=[];let handler,saves=0;
-  const context=vm.createContext({window:{},$:id=>id==='#movementForm'?{addEventListener:(_type,callback)=>handler=callback}:{value:fields[id.slice(1)]},state,
+  const context=vm.createContext({isOrderIncome,window:{},$:id=>id==='#movementForm'?{addEventListener:(_type,callback)=>handler=callback}:{value:fields[id.slice(1)]},state,
     parseGsAmount:Number,openBranchExpenseForm:item=>redirects.push(item),movementExpenseDraft:()=>({description:fields.movementDescription}),
     makeId:()=> 'new-id',saveState:()=>saves++,movementModal:{hide:()=>{}},renderDashboard:()=>{},renderMovements:()=>{},notify:()=>{}});
   vm.runInContext(between(html,"  $('#movementForm')?.addEventListener('submit'","  document.addEventListener('mattsystem:bulk-expenses'"),context);
   handler({preventDefault:()=>{}});assert.equal(redirects.length,1);assert.equal(saves,0);assert.equal(state.movements.length,0);
   state.movements.push({id:'old',description:'Old',amount:10});fields.movementId='old';handler({preventDefault:()=>{}});
   assert.equal(saves,1);assert.equal(state.movements.length,1);assert.equal(state.movements[0].id,'old');assert.equal(state.movements[0].amount,100);
+  state.movements.push({id:'order-income:sale',source:'order_sale',amount:25000});fields.movementId='order-income:sale';handler({preventDefault:()=>{}});
+  assert.equal(saves,1);assert.equal(state.movements[1].amount,25000,'The generated income remains read-only.');
 });
