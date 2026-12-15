@@ -2,7 +2,66 @@
 <!doctype html>
 <html lang="es-PY" class="auth-locked">
 <head>
-  <style id="ms-auth-first-paint">html:not([data-ms-authenticated="true"]) body .app-shell,html.auth-locked body .app-shell,html body.auth-locked .app-shell{display:none!important;visibility:hidden!important;pointer-events:none!important}#msAuthBoot{position:fixed;inset:0;z-index:2999;display:grid;place-content:center;gap:12px;padding:24px;background:#f4f7fb;color:#172438;text-align:center;font:16px/1.5 system-ui,sans-serif}#msAuthBoot[hidden]{display:none!important}</style>
+  <style id="ms-auth-first-paint">html:not([data-ms-authenticated="true"]) body .app-shell,html.auth-locked body .app-shell,html body.auth-locked .app-shell{display:none!important;visibility:hidden!important;pointer-events:none!important}#msAuthBoot{position:fixed;inset:0;z-index:2999;display:grid;place-content:center;gap:12px;padding:24px;background:#f4f7fb;color:#172438;text-align:center;font:16px/1.5 system-ui,sans-serif}#msAuthBoot[hidden]{display:none!important}
+/* MATTSYSTEM CATALOG DESIGN REFRESH - shared storefronts */
+#page-catalogo>.page-heading{margin:0 0 16px!important;padding:0 0 12px!important;border-bottom:1px solid var(--ms-ui-border,#dbe3e8)}
+#page-catalogo>.page-heading .eyebrow{margin:0 0 4px!important;font-size:10px;letter-spacing:.13em}
+#page-catalogo>.page-heading h1{margin:0!important;font-size:clamp(1.35rem,2vw,1.8rem);line-height:1.2}
+#page-catalogo>.page-heading .page-subtitle{margin:5px 0 0!important;max-width:620px;font-size:13px}
+#page-catalogo .catalog-page-content{min-width:0}
+#page-catalogo .ms-catalog-workspace{display:grid;gap:14px;min-width:0}
+#page-catalogo .ms-catalog-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:0;margin:0}
+#page-catalogo .ms-catalog-tab{min-width:0;min-height:58px;padding:10px 12px;border:1px solid var(--ms-ui-border,#dbe3e8);border-radius:12px;background:var(--ms-ui-surface,#fff);box-shadow:0 2px 8px #172b3a08}
+#page-catalogo .ms-catalog-tab[aria-selected=true],#page-catalogo .ms-catalog-tab.active{border-color:var(--ms-ui-accent,#176b65);background:var(--ms-ui-accent-soft,#eaf5f3);color:var(--ms-ui-ink,#162c3b)}
+#page-catalogo .ms-catalog-summary,#page-catalogo .ms-catalog-checklist{border-radius:14px;box-shadow:0 3px 12px #172b3a08}
+#page-catalogo .ms-catalog-metrics{gap:9px}
+#page-catalogo .ms-catalog-metric{border-radius:12px}
+#page-catalogo .ms-catalog-savebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#page-catalogo .ms-catalog-savebar .btn{min-height:42px}
+#page-carta .ms-carta-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;align-items:stretch}
+#page-carta .ms-carta-card{height:100%;padding:12px;border:1px solid var(--ms-ui-border,#e1e6e9);border-radius:16px;background:var(--ms-ui-surface,#fff);box-shadow:0 4px 16px #142b3b0b;transition:transform .18s ease,box-shadow .18s ease}
+#page-carta .ms-carta-card img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:11px}
+#page-carta .ms-carta-card h3{font-size:clamp(14px,1.2vw,17px);line-height:1.3}
+#page-carta .ms-carta-price{font-size:18px;font-weight:800}
+#msCartaCustomerDialog .ms-carta-view{max-width:1180px;padding:clamp(14px,2.5vw,28px) 16px 42px}
+#msCartaCustomerDialog .ms-carta-hero{gap:14px;margin-bottom:14px;padding:18px 20px;border:1px solid #e7e9e7;border-top:5px solid var(--carta-accent);border-radius:18px;box-shadow:0 5px 20px #172b3a0a}
+#msCartaCustomerDialog .ms-carta-logo,#msCartaCustomerDialog .ms-carta-initials{width:64px;height:64px;flex-basis:64px}
+#msCartaCustomerDialog .ms-carta-hero h1{font-size:clamp(1.35rem,3vw,2rem);line-height:1.15}
+#msCartaCustomerDialog .ms-carta-hero p{font-size:13px;line-height:1.45}
+#msCartaCustomerDialog .ms-carta-filters{gap:8px;margin:0 0 16px}
+#msCartaCustomerDialog .ms-carta-filters input,#msCartaCustomerDialog .ms-carta-filters select{min-height:42px;border-radius:11px}
+#msCartaCustomerDialog .ms-carta-grid{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;align-items:stretch}
+#msCartaCustomerDialog .ms-carta-card{display:flex;flex-direction:column;height:100%;min-width:0;padding:12px;border:1px solid #e4e8e6;border-radius:16px;background:#fff;box-shadow:0 4px 16px #142b3b0b;transition:transform .18s ease,box-shadow .18s ease}
+#msCartaCustomerDialog .ms-carta-card img{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:11px;margin:0 0 11px}
+#msCartaCustomerDialog .ms-carta-card h3{font-size:clamp(14px,1.2vw,17px);line-height:1.3;margin:5px 0 7px}
+#msCartaCustomerDialog .ms-carta-category{font-size:10px;letter-spacing:.04em;text-transform:uppercase}
+#msCartaCustomerDialog .ms-carta-description{font-size:12px;line-height:1.5}
+#msCartaCustomerDialog .ms-carta-price{align-self:flex-start;margin-top:auto;padding-top:8px;font-size:18px;font-weight:800;border-bottom:0}
+#msCartaCustomerDialog .ms-carta-availability{padding-top:8px;border-top:1px solid #edf0ee}
+#msCartaCustomerDialog .ms-carta-sizes{font-size:12px}
+@media(hover:hover){
+ #page-carta .ms-carta-card:hover,#msCartaCustomerDialog .ms-carta-card:hover{transform:translateY(-2px);box-shadow:0 9px 24px #142b3b14}
+}
+@media(max-width:900px){
+ #page-carta .ms-carta-grid,#msCartaCustomerDialog .ms-carta-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+ #page-catalogo .ms-catalog-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:575px){
+ #page-catalogo>.page-heading{margin-bottom:12px!important;padding-bottom:10px!important}
+ #page-catalogo .ms-catalog-nav{gap:7px}
+ #page-catalogo .ms-catalog-tab{min-height:50px;padding:8px 9px;border-radius:10px}
+ #page-carta .ms-carta-grid,#msCartaCustomerDialog .ms-carta-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important}
+ #page-carta .ms-carta-card,#msCartaCustomerDialog .ms-carta-card{padding:9px;border-radius:13px}
+ #msCartaCustomerDialog .ms-carta-view{padding:12px 10px 30px}
+ #msCartaCustomerDialog .ms-carta-hero{padding:14px 12px;gap:10px}
+ #msCartaCustomerDialog .ms-carta-logo,#msCartaCustomerDialog .ms-carta-initials{width:52px;height:52px;flex-basis:52px}
+ #msCartaCustomerDialog .ms-carta-filters input,#msCartaCustomerDialog .ms-carta-filters select{flex-basis:100%;width:100%}
+}
+@media(max-width:370px){
+ #page-carta .ms-carta-grid,#msCartaCustomerDialog .ms-carta-grid{grid-template-columns:minmax(0,1fr)!important}
+}
+
+</style>
   <script>
     (function(){
       const showBootError = (message) => {
