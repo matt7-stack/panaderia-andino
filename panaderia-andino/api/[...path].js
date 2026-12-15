@@ -1251,8 +1251,8 @@ module.exports = async function handler(req, res) {
       const sql=db();
       if(req.method==='GET'){
         const rows=await sql`SELECT trial_enabled,trial_days,device_limit,activation_mode,currency_mode,billing_mode FROM app_license_settings WHERE setting_key='default' LIMIT 1`;
-        const row=rows[0]||{trial_enabled:true,trial_days:7,device_limit:3,activation_mode:'manual',currency_mode:'both',billing_mode:'both'};
-        return send(res,200,{settings:{trialEnabled:row.trial_enabled===true,trialDays:Number(row.trial_days||7),deviceLimit:row.device_limit===null?null:Number(row.device_limit),activationMode:row.activation_mode,currencyMode:row.currency_mode,billingMode:row.billing_mode}});
+        const row=rows[0]||{trial_enabled:true,trial_days:15,device_limit:5,activation_mode:'manual',currency_mode:'both',billing_mode:'both'};
+        return send(res,200,{settings:{trialEnabled:row.trial_enabled===true,trialDays:Number(row.trial_days||15),deviceLimit:row.device_limit===null?null:Number(row.device_limit),activationMode:row.activation_mode,currencyMode:row.currency_mode,billingMode:row.billing_mode}});
       }
       if(req.method==='PUT'){
         const input=body(req),trialEnabled=input.trialEnabled===true,trialDays=Number(input.trialDays),deviceLimit=input.deviceLimit===null?null:Number(input.deviceLimit);
@@ -1291,8 +1291,8 @@ module.exports = async function handler(req, res) {
             NOT EXISTS(SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL) AS available,
             EXISTS(SELECT 1 FROM app_business_config bc WHERE bc.business_id=b.id) AS has_configuration,
             COALESCE((SELECT trial_enabled FROM app_license_settings WHERE setting_key='default'),TRUE) AS trial_enabled,
-            COALESCE((SELECT trial_days FROM app_license_settings WHERE setting_key='default'),7) AS trial_days,
-            CASE WHEN EXISTS(SELECT 1 FROM app_license_settings WHERE setting_key='default') THEN (SELECT device_limit FROM app_license_settings WHERE setting_key='default') ELSE 3 END AS device_limit,
+            COALESCE((SELECT trial_days FROM app_license_settings WHERE setting_key='default'),15) AS trial_days,
+            CASE WHEN EXISTS(SELECT 1 FROM app_license_settings WHERE setting_key='default') THEN (SELECT device_limit FROM app_license_settings WHERE setting_key='default') ELSE 5 END AS device_limit,
             EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${systemName})) AND l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) AS active_license,
             (EXISTS(SELECT 1 FROM app_licenses l WHERE l.business_id=b.id AND (l.is_trial=TRUE OR l.trial_started_at IS NOT NULL))
               OR EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.business_id=b.id AND (a.action='license.trial_started' OR (a.action='business.created' AND a.details->>'trialLicense'='true')))) AS previous_trial,
@@ -1300,8 +1300,8 @@ module.exports = async function handler(req, res) {
           FROM businesses b WHERE b.id=${businessId}
         ), trial_started AS (
           INSERT INTO app_licenses(business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,monthly_amount,billing_day,user_limit,device_limit,created_by,is_trial,trial_started_at,trial_days,modules)
-          SELECT id,${code},${systemName},${plan},'active',CURRENT_DATE,CURRENT_DATE+trial_days,0,0,1,2,device_limit,${admin.id},TRUE,NOW(),trial_days,${JSON.stringify(modules)}::jsonb
-          FROM trial_context WHERE active AND available AND has_configuration AND trial_enabled AND NOT active_license AND NOT previous_trial AND active_staff<=2
+          SELECT id,${code},${systemName},${plan},'active',CURRENT_DATE,CURRENT_DATE+trial_days,0,0,1,10,device_limit,${admin.id},TRUE,NOW(),trial_days,${JSON.stringify(modules)}::jsonb
+          FROM trial_context WHERE active AND available AND has_configuration AND trial_enabled AND NOT active_license AND NOT previous_trial AND active_staff<=10
           RETURNING *
         ), configured AS (
           UPDATE app_business_config bc SET modules=started.modules,updated_by=${admin.id},updated_at=NOW()
@@ -1320,7 +1320,7 @@ module.exports = async function handler(req, res) {
       if(!result.trial_enabled)return send(res,409,{code:'TRIAL_DISABLED',error:'Las pruebas gratuitas están deshabilitadas en la configuración global.'});
       if(result.active_license)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'El negocio ya tiene una licencia vigente. No se inició otra prueba.'});
       if(result.previous_trial)return send(res,409,{code:'TRIAL_ALREADY_USED',error:'Este negocio ya utilizó su prueba gratuita. Convertí la prueba existente o registrá una licencia comercial.'});
-      if(Number(result.active_staff)>2)return send(res,409,{code:'TRIAL_USER_LIMIT',error:'La prueba admite hasta 2 empleados o supervisores activos. Revisá los usuarios antes de iniciarla.'});
+      if(Number(result.active_staff)>10)return send(res,409,{code:'TRIAL_USER_LIMIT',error:'La prueba admite hasta 10 empleados o supervisores activos. Revisá los usuarios antes de iniciarla.'});
       if(!result.license)return send(res,409,{error:'No se pudo iniciar la prueba. Actualizá la lista e intentá nuevamente.'});
       await notifyAdminEmail('trial_started',result.license.id);
       return send(res,201,{license:result.license,trialStarted:true});
@@ -3039,7 +3039,7 @@ module.exports = async function handler(req, res) {
         if(activateCommercial&&!['monthly','year_1','permanent'].includes(commercialDuration))return send(res,400,{error:'Elegí suscripción mensual, anual o licencia permanente.'});
         const billingCycle=commercialDuration==='year_1'?'annual':commercialDuration==='permanent'?'permanent':'monthly';
         const trialSettingsRows=activateTrial?await sql`SELECT trial_enabled,trial_days,device_limit FROM app_license_settings WHERE setting_key='default' LIMIT 1`:[];
-        const trialSettings=trialSettingsRows[0]||{trial_enabled:true,trial_days:7,device_limit:3};
+        const trialSettings=trialSettingsRows[0]||{trial_enabled:true,trial_days:15,device_limit:5};
         if(activateTrial&&trialSettings.trial_enabled!==true)return send(res,409,{code:'TRIAL_DISABLED',error:'Las pruebas gratuitas están deshabilitadas en la configuración global.'});
         const licensePlanKey=String(input.licensePlanKey||input.trialPlanKey||'basic');
         const trialPlanKey=String(input.trialPlanKey||licensePlanKey);
@@ -3133,9 +3133,9 @@ module.exports = async function handler(req, res) {
         ), trial_settings AS (
           SELECT
             COALESCE((SELECT trial_enabled FROM app_license_settings WHERE setting_key='default'),TRUE) AS enabled,
-            COALESCE((SELECT trial_days FROM app_license_settings WHERE setting_key='default'),7) AS trial_days,
-            2::int AS user_limit,
-            CASE WHEN EXISTS(SELECT 1 FROM app_license_settings WHERE setting_key='default') THEN (SELECT device_limit FROM app_license_settings WHERE setting_key='default') ELSE 3 END AS device_limit
+            COALESCE((SELECT trial_days FROM app_license_settings WHERE setting_key='default'),15) AS trial_days,
+            10::int AS user_limit,
+            CASE WHEN EXISTS(SELECT 1 FROM app_license_settings WHERE setting_key='default') THEN (SELECT device_limit FROM app_license_settings WHERE setting_key='default') ELSE 5 END AS device_limit
         ), trial_created AS (
           INSERT INTO app_licenses(
             business_id,license_code,system_name,plan,status,sold_at,expires_at,
