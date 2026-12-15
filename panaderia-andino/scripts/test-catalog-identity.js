@@ -280,18 +280,19 @@ test('quick pizza form builds valid four sizes, bounded flavors and priced borde
  const spec=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni'))));
  assert.deepEqual(spec.sizes.map(s=>s.price),[25000,40000,55000,80000]);
  assert.deepEqual(spec.sizes.map(s=>s.maxFlavors),[1,2,2,2]);
- assert.equal(spec.groups[0].options.find(o=>o.id==='with-border').extra,5000);
+ assert.equal(spec.groups[0].options.find(o=>o.id==='with-border').extra,0);
  assert.equal(spec.groups[0].options.find(o=>o.id==='without-border').extra,0);
- assert.ok(Object.values(spec.groups[0].options.find(o=>o.id==='with-border').bySize).every(v=>v===5000));
+ assert.ok(Object.values(spec.groups[0].options.find(o=>o.id==='with-border').bySize).every(v=>v===0));
  const size=spec.sizes[2],flavors=spec.groups[1];
- assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,60000);
+ assert.equal(quoteMenuSelection(spec,{sizeId:size.id,choices:{[spec.groups[0].id]:['with-border'],[flavors.id]:flavors.options.map(o=>o.id)},notes:''},25000).unitPrice,55000);
  for(const bad of ['', 'Mozzarella\nmozzarella',Array(21).fill(0).map((_,i)=>'s'+i).join('\n')])assert.throws(()=>make(['1','2','3','4'],bad));
  assert.equal(make(['','2','',''],'Mozzarella').sizes.length,1);
  assert.throws(()=>make(['','','',''],'Mozzarella'));
  assert.throws(()=>make(['','0','',''],'Mozzarella'));
  const custom=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni',['5000','6000','7000','8000']))));
  assert.deepEqual(custom.sizes.map(s=>custom.groups[0].options[0].bySize[s.id]),[5000,6000,7000,8000]);
- assert.throws(()=>make(['25000','40000','55000','80000'],'Mozzarella',['4999','5000','5000','5000']));
+ assert.doesNotThrow(()=>make(['25000','40000','55000','80000'],'Mozzarella',['0','4999','5000','5000']));
+ assert.throws(()=>make(['25000','40000','55000','80000'],'Mozzarella',['0','-1','5000','5000']));
 });
 test('single pizza publication preserves unrelated drafts and active orders',()=>{
  const sql=fs.readFileSync(path.join(__dirname,'../migrations/169_catalog_publish_single_pizza.sql'),'utf8');
