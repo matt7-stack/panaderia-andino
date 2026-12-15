@@ -5,6 +5,18 @@ const bid='11111111-1111-4111-8111-111111111111',pid='22222222-2222-4222-8222-22
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X1Z0AAAAASUVORK5CYII=','base64');
 const origin='https://catalog.test',slug='qa-tienda';
 
+const mapSource=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+const mapStart=mapSource.indexOf('  const validCatalogMap='),mapEnd=mapSource.indexOf('  const catalogLogoData=',mapStart);
+assert(mapStart>=0&&mapEnd>mapStart);
+const parseMapCoords=new Function(mapSource.slice(mapStart,mapEnd)+'\nreturn catalogMapCoordinates;')();
+const coords={latitude:-25.5,longitude:-54.6};
+assert.deepEqual(parseMapCoords('-25.5, -54.6'),coords);
+assert.deepEqual(parseMapCoords('https://www.google.com/maps/search/?api=1&query=-25.5%2C-54.6'),coords);
+assert.deepEqual(parseMapCoords('https://maps.google.com/?q=-25.5,-54.6'),coords);
+for(const bad of ['https://maps.app.goo.gl/Example','https://www.google.com/maps/@-25.5,-54.6,18z','https://www.google.com/maps/dir/?query=-25.5,-54.6','https://www.google.com/maps/search/?query=-25.5,-54.6&q=-26,-55','https://example.invalid/maps?q=-25.5,-54.6','https://www.google.com/maps/search/?query=Restaurant','91,-54.6','-25.5,181','-25.5,',''])assert.equal(parseMapCoords(bad),null,bad);
+console.log('PASS catalog GPS: explicit coordinates only, no viewport or short-link guesses, range validation.');
+
+
 
 
 async function checkOrderPaymentBrowser(browser){
