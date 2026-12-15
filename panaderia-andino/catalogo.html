@@ -1263,7 +1263,7 @@ body[data-catalog-template="restaurant"] #restaurantBottomCart{position:relative
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHeroCarousel();else restartHeroCarousel();});
 
  const cart=new Map(),cartMemoryHours=24;
- let cartRestoredFor='',cartRecoveryNotice='';
+ let cartRestoredFor='',cartRecoveryNotice='',cartOpenByUser=false,cartPanelDismissed=false;
  const cartStorageKey=()=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(businessId)?'mattsystem:catalog-cart:v1:'+businessId.toLowerCase():'';
  function writeCartMemory(pending=false){
    const key=cartStorageKey();if(!key||cartRestoredFor!==key)return;
@@ -1601,7 +1601,7 @@ body[data-catalog-template="restaurant"] #restaurantBottomCart{position:relative
    if(delta>0&&(cartCount(line.productId)+delta>stockLimit(p)||!canAddStock(line,delta))){$('cartNotice').textContent='No hay más unidades disponibles para este producto.';return false;}
    const count=Math.max(0,Math.min(99,(existing?.count||0)+delta));
    if(!count)cart.delete(id);else cart.set(id,{...line,count});
-   if(delta>0&&count>(existing?.count||0))trackAnalytics('cart_add',line.productId);
+   if(delta>0&&count>(existing?.count||0)){trackAnalytics('cart_add',line.productId);cartPanelDismissed=false;}
    writeCartMemory();invalidate();renderCart();return true;
  }
  function syncFloatingWhatsapp(){
@@ -1684,7 +1684,7 @@ body[data-catalog-template="restaurant"] #restaurantBottomCart{position:relative
  function deliveryQuoteNotice(q){return ({configuration_required:'El negocio debe completar la configuración del delivery. '+(business?.pickup?'Podés elegir retiro en el local.':'Consultá con el negocio.'),location_required:'Compartí tu ubicación GPS para calcular el delivery.',below_minimum:'El pedido mínimo para delivery es '+money(q.minimumSubtotal||0)+'.',manual:'Tu ubicación está fuera de la tarifa automática. Consultá con el negocio antes de pedir.'+(business?.pickup?' Podés elegir retiro.':'')+'',unavailable:'El delivery no está disponible para esta ubicación.',invalid:'No se pudo calcular el delivery. Actualizá el catálogo.'})[q.state]||'';}
  function renderCart(){
    const receiptOnly=cart.size===0&&!pendingSubmission&&!$('summary').hidden;
-   const showCart=!!pendingSubmission||(orderMode&&(cart.size>0||receiptOnly));
+   const showCart=!!pendingSubmission||(orderMode&&(cartOpenByUser||(cart.size>0&&!cartPanelDismissed)||receiptOnly));
    $('cartPanel').hidden=!showCart;
    $('cartPanel').dataset.receiptOnly=String(receiptOnly);
    $('layout').classList.toggle('order-mode',showCart);
@@ -1784,10 +1784,10 @@ body[data-catalog-template="restaurant"] #restaurantBottomCart{position:relative
    for(const p of foodLayout?[...grouped.values()].flat():visible){
      if(foodLayout){const key=p.category||'Otros platos';if(key!==previousCategory){const heading=node('h2',undefined,'food-menu-heading');heading.append(foodIcon(foodCategoryKind(key)),node('span',key));if(restaurantLayout){const section=node('section',undefined,'restaurant-group');section.setAttribute('aria-label',key);restaurantGroup=node('div',undefined,'restaurant-group-grid');restaurantGroup.dataset.count=String(grouped.get(key).length);if(p.category){const view=button(category?'Ver todo →':'Ver todas →',()=>{$('category').value=category?'':p.category;renderProducts();$('productos').scrollIntoView({block:'start'});},category?'Ver todas las categorías':'Ver '+key);view.className='restaurant-view-category';heading.append(view);}section.append(heading,restaurantGroup);fragment.append(section);}else fragment.append(heading);previousCategory=key;}}
      const card=node('article',undefined,'item'+(p.available||business?.showStock===false?'':' unavailable'));if(validId(p.id)){card.id='producto-'+p.id;card.tabIndex=-1;card.dataset.linkedProduct='';}
-     const food=isFoodMenu(),copy=food?node('div',undefined,'food-card-copy'):card,src=productAsset(p);
+     const food=isFoodMenu(),copy=food?node('div',undefined,'food-card-copy'):card,src=productAsset(p),restaurantListView=restaurantLayout&&document.body.dataset.restaurantView==='list';
      const placeholder=()=>{const fallback=node('div',undefined,'food-photo-placeholder');fallback.setAttribute('aria-hidden','true');fallback.append(foodIcon(foodCategoryKind(p.category||p.name)));return fallback;};
-     if(src){const photo=node('img',undefined,'product-photo');photo.alt=p.name;photo.loading='lazy';photo.decoding='async';photo.width=480;photo.height=360;photo.addEventListener('error',()=>{if(food)photo.replaceWith(placeholder());else photo.remove();},{once:true});photo.src=src;card.append(photo);}
-     else if(food)card.append(placeholder());
+     if(src&&!restaurantListView){const photo=node('img',undefined,'product-photo');photo.alt=p.name;photo.loading='lazy';photo.decoding='async';photo.width=480;photo.height=360;photo.addEventListener('error',()=>{if(food)photo.replaceWith(placeholder());else photo.remove();},{once:true});photo.src=src;card.append(photo);}
+     else if(food&&!restaurantListView)card.append(placeholder());
      if(food)card.append(copy);
      if(showSection(business,'offers')&&(p.featured||p.promotion)){const badges=node('div',undefined,'product-badges');if(p.featured)badges.append(node('span','Destacado','product-tag'));if(p.promotion)badges.append(node('span',p.promotion,'product-tag'));copy.append(badges);}
      if(p.category)copy.append(node('span',p.category,'category'));
@@ -1805,7 +1805,7 @@ body[data-catalog-template="restaurant"] #restaurantBottomCart{position:relative
      if(business?.showStock!==false)copy.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';copy.append(a);}
      const pizza=!!pizzaFlavorGroup(p)&&validId(p.id);
-     if(pizza||(orderMode&&buyable(p))){const add=p.menuSpec?button(pizza?(orderMode&&buyable(p)?'Personalizá tu pizza':'Ver configurador de pizza'):'Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');if(pizza){card.dataset.pizzaProduct='';card.addEventListener('click',event=>{if(!event.target.closest('button,a,input,select,textarea'))openMenu(p);});}add.disabled=!fresh||!!pendingSubmission||submitting||preparing;if(restaurantLayout){add.classList.add('restaurant-add');add.title=add.textContent;if(p.menuSpec&&(!orderMode||!buyable(p))){add.textContent='Ver';add.classList.add('restaurant-customize');}else add.textContent='+';}copy.append(add);}
+     if(pizza||(orderMode&&buyable(p))){const add=p.menuSpec?button(pizza?(orderMode&&buyable(p)?'Personalizá tu pizza':'Ver configurador de pizza'):'Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');if(pizza){card.dataset.pizzaProduct='';card.addEventListener('click',event=>{if(!event.target.closest('button,a,input,select,textarea'))openMenu(p);});}add.disabled=!fresh||!!pendingSubmission||submitting||preparing;if(restaurantLayout){add.classList.add('restaurant-add');add.title=add.textContent;if(p.menuSpec){if(orderMode&&buyable(p)&&restaurantListView){add.textContent='Elegir';add.classList.add('restaurant-customize');}else if(!orderMode||!buyable(p)){add.textContent='Ver';add.classList.add('restaurant-customize');}else add.textContent='+';}else add.textContent=restaurantListView?'Agregar':'+';}copy.append(add);}
      if(validId(p.id)){const share=button('Compartir producto',()=>shareProduct(p),'Compartir '+p.name);share.className='product-share';share.disabled=!fresh;if(restaurantLayout){share.title='Compartir producto';share.replaceChildren();const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'14',height:'14',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v);const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M7 12l10-6M7 12l10 6M5 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM16 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM16 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z');icon.append(path);share.append(icon);}copy.append(share);}
      if(restaurantLayout){const price=copy.querySelector('.promotion-prices')||copy.querySelector('.price'),add=copy.querySelector('.restaurant-add');if(price||add){const actions=node('div',undefined,'restaurant-card-actions');if(price)actions.append(price);if(add)actions.append(add);copy.append(actions);}}
      card.addEventListener('click',()=>trackAnalytics('product_view',p.id));
@@ -1969,8 +1969,31 @@ body[data-catalog-template="restaurant"] #restaurantBottomCart{position:relative
  $('shopNav').addEventListener('click',()=>toggleRestaurantMenu(false));
  document.addEventListener('click',e=>{if(isRestaurantStorefront()&&document.body.dataset.restaurantMenu==='open'&&!e.target.closest('#restaurantMenuToggle,#shopNav'))toggleRestaurantMenu(false);});
  $('restaurantSearchToggle').addEventListener('click',()=>{const open=document.body.dataset.restaurantSearch!=='open';document.body.dataset.restaurantSearch=open?'open':'closed';$('restaurantSearchToggle').setAttribute('aria-expanded',String(open));if(open){$('productos').scrollIntoView({block:'start'});$('search').focus({preventScroll:true});}});
- const openRestaurantCart=()=>{if(!orderMode||scheduleClosed)return;if(!$('cartPanel').hidden)$('cartShortcut').click();else{productLinkStatus('Tu carrito está vacío. Elegí tus productos.');$('productos').scrollIntoView({block:'start'});}};
+ const openRestaurantCart=()=>{
+   if(!orderMode||scheduleClosed)return;
+   if(!$('cartPanel').hidden){cartOpenByUser=false;cartPanelDismissed=true;renderCart();$('restaurantCategories').scrollIntoView({behavior:'smooth',block:'start'});return;}
+   cartOpenByUser=true;cartPanelDismissed=false;renderCart();
+   $('cartPanel').scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});
+   $('cartHeading').focus({preventScroll:true});
+ };
+ const setRestaurantMenuView=(view,scroll=true)=>{
+   if(!isRestaurantStorefront())return;
+   const list=view==='list';
+   document.body.dataset.restaurantView=list?'list':'cards';
+   $('search').value='';$('category').value='';$('availability').value='';
+   cartOpenByUser=false;cartPanelDismissed=true;renderCart();
+   $('restaurantBottomCarta').setAttribute('aria-pressed',String(list));
+   if(list){$('restaurantBottomCarta').setAttribute('aria-current','page');$('restaurantBottomHome').removeAttribute('aria-current');$('restaurantBottomInfo').removeAttribute('aria-current');}
+   else{$('restaurantBottomHome').setAttribute('aria-current','page');$('restaurantBottomCarta').removeAttribute('aria-current');$('restaurantBottomInfo').removeAttribute('aria-current');}
+   renderProducts();
+   if(scroll){const target=list?($('restaurantCategories').hidden?$('catalogGrid'):$('restaurantCategories')):$('inicio');target.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});}
+ };
+ $('restaurantBottomHome').addEventListener('click',()=>setRestaurantMenuView('cards',true));
+ $('restaurantBottomCarta').addEventListener('click',()=>setRestaurantMenuView('list',true));
  $('restaurantHeaderCart').addEventListener('click',openRestaurantCart);$('restaurantBottomCart').addEventListener('click',openRestaurantCart);
+ $('restaurantBottomInfo').addEventListener('click',()=>{cartOpenByUser=false;cartPanelDismissed=true;renderCart();$('restaurantBottomHome').removeAttribute('aria-current');$('restaurantBottomCarta').removeAttribute('aria-current');$('restaurantBottomInfo').setAttribute('aria-current','page');});
+ document.querySelector('.hero-action').addEventListener('click',event=>{if(isRestaurantStorefront()){event.preventDefault();setRestaurantMenuView('list',true);}});
+ $('shopNav').addEventListener('click',event=>{if(isRestaurantStorefront()&&event.target.closest('a[href="#productos"]')){event.preventDefault();toggleRestaurantMenu(false);setRestaurantMenuView('list',true);}});
  $('restaurantMethods').addEventListener('click',event=>{const choice=event.target.closest('button[data-method]');if(!choice||choice.hidden||choice.disabled||!orderMode||scheduleClosed||!fresh||pendingSubmission||submitting||preparing)return;const value=choice.dataset.method;if(!['pickup','delivery'].includes(value)||business?.[value]!==true)return;$('method').value=value;$('method').dispatchEvent(new Event('change'));});
  function syncOrderDate(){const day=today(),field=$('date'),automatic=business?.menuType==='gastronomic';field.min=day;if(automatic||!field.value||field.value<day)field.value=day;field.hidden=automatic;$('orderDateLabel').hidden=automatic;$('orderDateLabel').textContent='Fecha del pedido';}
  syncOrderDate();
