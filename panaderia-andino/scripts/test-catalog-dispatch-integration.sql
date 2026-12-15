@@ -17,7 +17,7 @@ BEGIN
  IF public.app_context_is_valid() IS NOT TRUE THEN RAISE EXCEPTION 'QA context invalid'; END IF;
 END $f$;
 DO $qa$
-DECLARE b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); cp uuid:=gen_random_uuid(); ownerid uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); driver uuid:=gen_random_uuid(); viewer uuid:=gen_random_uuid(); br uuid; br2 uuid:=gen_random_uuid(); cb uuid; oid uuid; pickup uuid; localoid uuid:=gen_random_uuid(); req jsonb; r jsonb; checks jsonb:='{}'; mods jsonb:='["products","delivery","sales","inventory","cash"]'; err text;
+DECLARE b uuid:=gen_random_uuid(); c uuid:=gen_random_uuid(); p uuid:=gen_random_uuid(); cp uuid:=gen_random_uuid(); ownerid uuid:=gen_random_uuid(); cashier uuid:=gen_random_uuid(); driver uuid:=gen_random_uuid(); viewer uuid:=gen_random_uuid(); cook uuid:=gen_random_uuid(); readcook uuid:=gen_random_uuid(); supervisorid uuid:=gen_random_uuid(); denied uuid:=gen_random_uuid(); br uuid; br2 uuid:=gen_random_uuid(); cb uuid; oid uuid; pickup uuid; localoid uuid:=gen_random_uuid(); req jsonb; r jsonb; checks jsonb:='{}'; mods jsonb:='["products","delivery","sales","inventory","cash"]'; err text;
 BEGIN
  BEGIN
  INSERT INTO public.businesses(id,name,slug) VALUES(b,'QA restaurant','qa-dispatch-'||b),(c,'QA general store','qa-dispatch-'||c);
@@ -31,7 +31,12 @@ BEGIN
  ON CONFLICT(business_id) DO UPDATE SET industry_key=excluded.industry_key,modules=excluded.modules,catalog_orders_enabled=true,catalog_slug=excluded.catalog_slug,catalog_product_ids=excluded.catalog_product_ids,catalog_profile=excluded.catalog_profile,catalog_delivery_fee=excluded.catalog_delivery_fee;
  INSERT INTO public.app_catalog_menu_config(business_id,menu_type,live_type) VALUES(b,'gastronomic','gastronomic') ON CONFLICT(business_id) DO UPDATE SET menu_type='gastronomic',live_type='gastronomic';
  INSERT INTO public.app_users(id,business_id,name,email,password_hash,role,permissions) VALUES(ownerid,b,'QA owner','qa-'||ownerid||'@example.invalid','!disabled','admin','{}'),(cashier,b,'QA cashier','qa-'||cashier||'@example.invalid','!disabled','employee','{"delivery.view":true,"delivery.manage":true,"sales.create":true}'),(driver,b,'QA driver','qa-'||driver||'@example.invalid','!disabled','employee','{"delivery.dispatch":true}'),(viewer,b,'QA read-only','qa-'||viewer||'@example.invalid','!disabled','employee','{"delivery.dispatch":true}');
- INSERT INTO public.app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate) SELECT b,u,br,true,u<>viewer FROM unnest(ARRAY[cashier,driver,viewer]) u ON CONFLICT(business_id,user_id,branch_id) DO UPDATE SET can_view=true,can_operate=excluded.can_operate;
+ INSERT INTO public.app_users(id,business_id,name,email,password_hash,role,permissions) VALUES
+ (cook,b,'QA cook','qa-'||cook||'@example.invalid','!disabled','employee','{"delivery.kitchen":true}'),
+ (readcook,b,'QA kitchen read-only','qa-'||readcook||'@example.invalid','!disabled','employee','{"delivery.kitchen":true}'),
+ (supervisorid,b,'QA supervisor','qa-'||supervisorid||'@example.invalid','!disabled','supervisor','{"delivery.kitchen":true,"delivery.dispatch":true}'),
+ (denied,b,'QA no permissions','qa-'||denied||'@example.invalid','!disabled','employee','{}');
+ INSERT INTO public.app_user_branch_access(business_id,user_id,branch_id,can_view,can_operate) SELECT b,u,br,true,u NOT IN(viewer,readcook) FROM unnest(ARRAY[cashier,driver,viewer,cook,readcook,supervisorid,denied]) u ON CONFLICT(business_id,user_id,branch_id) DO UPDATE SET can_view=true,can_operate=excluded.can_operate;
  PERFORM pg_temp.qa_dispatch_context(NULL,NULL,b);
  req:=jsonb_build_object('businessId',b,'requestId',gen_random_uuid(),'method','delivery','recipient','Cliente QA','phone','0981000000','address','Ubicación GPS','notes','','date','','paymentPreference','cash','expectedDeliveryFee',5000,'items',jsonb_build_array(jsonb_build_object('productId',p,'quantity',1,'expectedPrice',25000)));
  r:=public.app_catalog_submit_order_v2(b,'Mattsystem',req||'{"location":{"latitude":-25.5167,"longitude":-54.6167}}'::jsonb);
@@ -50,10 +55,33 @@ BEGIN
  checks:=checks||jsonb_build_object('kitchen_without_published_gastronomic_menu',r->>'enabled'='true' AND r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid)),
  'kitchen_food_only',r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid,'items',jsonb_build_array(jsonb_build_object('description','QA burger')))) AND NOT (r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid,'items',jsonb_build_array(jsonb_build_object('description','QA drink'))))),
  'kitchen_no_contact_or_prices',EXISTS(SELECT 1 FROM jsonb_array_elements(r->'orders') q WHERE q->>'id'=oid::text AND NOT (q ?| ARRAY['address','phone','total','delivery_latitude','delivery_longitude','payment_method'])));
+ PERFORM pg_temp.qa_dispatch_context(b,readcook);
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('cook_readonly_can_view',r->>'canView'='true' AND r->>'canOperate'='false');
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'status',oid,'preparing');
+ checks:=checks||jsonb_build_object('cook_readonly_cannot_operate',r->>'error'='forbidden');
+ PERFORM pg_temp.qa_dispatch_context(b,denied);
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('no_permission_no_kitchen',r->>'error'='forbidden');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('no_permission_no_dispatch',r->>'error'='forbidden');
+ PERFORM pg_temp.qa_dispatch_context(b,cook);
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('cook_sees_food',r->>'canOperate'='true' AND r->'orders' @> jsonb_build_array(jsonb_build_object('id',oid)));
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br2,'queue');
+ checks:=checks||jsonb_build_object('cook_branch_isolation',r->>'error'='forbidden');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'queue');
+ checks:=checks||jsonb_build_object('cook_no_dispatch',r->>'error'='forbidden');
  r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'status',oid,'preparing');
  checks:=checks||jsonb_build_object('kitchen_start',r->>'status'='preparing');
  r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'status',oid,'ready');
  checks:=checks||jsonb_build_object('kitchen_ready',r->>'status'='ready');
+ PERFORM pg_temp.qa_dispatch_context(b,supervisorid);
+ r:=public.app_catalog_kitchen_board(b,'Mattsystem',br,'info');
+ checks:=checks||jsonb_build_object('supervisor_explicit_kitchen',r->>'canOperate'='true');
+ r:=public.app_catalog_delivery_board(b,'Mattsystem',br,'info');
+ checks:=checks||jsonb_build_object('supervisor_explicit_dispatch',r->>'canManage'='true');
+ PERFORM pg_temp.qa_dispatch_context(b,ownerid);
  UPDATE public.app_catalog_menu_config SET live_type='gastronomic' WHERE business_id=b;
  PERFORM pg_temp.qa_dispatch_context(NULL,NULL,b);
 
@@ -105,5 +133,5 @@ BEGIN
  PERFORM set_config('qa.dispatch_results',checks::text,true);
 END $qa$;
 SELECT current_setting('qa.dispatch_results')::jsonb AS checks,(SELECT count(*) FROM public.businesses WHERE slug LIKE 'qa-dispatch-%') AS remaining;
-DO $assert$ BEGIN IF EXISTS(SELECT 1 FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb) WHERE value IS DISTINCT FROM 'true'::jsonb) OR (SELECT count(*) FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb))<>32 THEN RAISE EXCEPTION 'Dispatch integration failed'; END IF; END $assert$;
+DO $assert$ BEGIN IF EXISTS(SELECT 1 FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb) WHERE value IS DISTINCT FROM 'true'::jsonb) OR (SELECT count(*) FROM jsonb_each(current_setting('qa.dispatch_results')::jsonb))<>41 THEN RAISE EXCEPTION 'Dispatch integration failed'; END IF; END $assert$;
 ROLLBACK;
