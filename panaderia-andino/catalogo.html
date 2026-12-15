@@ -864,9 +864,83 @@ body[data-catalog-template] .shop-hero:has(#shopCoverFigure:not([hidden])) .hero
 }
 </style>
 
+<style id="ms-restaurant-catalog-experience">
+body[data-catalog-template="restaurant"]{background:#101112;color:#f6f4ef;--border:#303235;--catalog-bg-ink:#f6f4ef}
+body[data-catalog-template="restaurant"] .top{background:#111315!important;color:#fff;border-bottom:1px solid #292b2d}
+body[data-catalog-template="restaurant"] .shop-header{border-bottom:1px solid #303235}
+body[data-catalog-template="restaurant"] .brand-name h1,body[data-catalog-template="restaurant"] .section-heading h2{color:#fff}
+body[data-catalog-template="restaurant"] .shop-nav a{color:#f3f3f3}
+body[data-catalog-template="restaurant"] .shop-hero{padding:18px 0 22px!important;gap:16px!important}
+body[data-catalog-template="restaurant"] .hero-copy h2{color:#fff}
+body[data-catalog-template="restaurant"] .hero-copy p{color:#c6c7c8}
+body[data-catalog-template="restaurant"] .hero-kicker,body[data-catalog-template="restaurant"] .section-heading small{color:var(--catalog-brand,#f4bd12)}
+body[data-catalog-template="restaurant"] .hero-action{background:var(--catalog-brand,#f4bd12);color:var(--catalog-brand-ink,#111);border:0;border-radius:999px;font-weight:800}
+body[data-catalog-template="restaurant"] main{color:#f6f4ef}
+body[data-catalog-template="restaurant"] .filters{background:#191b1d;border-color:#303235;box-shadow:none}
+body[data-catalog-template="restaurant"] .filters input,body[data-catalog-template="restaurant"] .filters select{background:#222528;color:#f7f7f7;border-color:#3a3d40}
+body[data-catalog-template="restaurant"] .toolbar{color:#b9bdc0}
+body[data-catalog-template="restaurant"] .toolbar button{background:#222528;color:#f7f7f7;border-color:#3a3d40}
+body[data-catalog-template="restaurant"] .restaurant-categories button{background:#222528;color:#f5f5f5;border-color:#36393b}
+body[data-catalog-template="restaurant"] .restaurant-categories button[aria-pressed="true"]{background:var(--catalog-brand,#f4bd12);color:var(--catalog-brand-ink,#111);border-color:var(--catalog-brand,#f4bd12)}
+body[data-catalog-template="restaurant"] .item{background:#1b1d1f;color:#f7f5f0;border-color:#303235;box-shadow:0 5px 18px #0005}
+body[data-catalog-template="restaurant"] .food-card-copy h2{color:#fff}
+body[data-catalog-template="restaurant"] .food-card-copy .description{color:#c4c6c8}
+body[data-catalog-template="restaurant"] .food-card-copy .category{color:#c4a65a}
+body[data-catalog-template="restaurant"] .food-card-copy .price{color:var(--catalog-brand,#f4bd12)}
+body[data-catalog-template="restaurant"] .food-card-copy button:not(.product-share){background:var(--catalog-brand,#f4bd12);color:var(--catalog-brand-ink,#111);border-color:var(--catalog-brand,#f4bd12);border-radius:999px;font-weight:800}
+body[data-catalog-template="restaurant"] .item.unavailable{background:#242628;color:#a9abad}
+body[data-catalog-template="restaurant"] #catalogGrid .food-menu-heading{color:var(--catalog-brand,#f4bd12);border-color:#3c3930}
+body[data-catalog-template="restaurant"] .food-methods-mount .restaurant-methods{background:#191b1d;border-color:#303235}
+body[data-catalog-template="restaurant"] .restaurant-methods button{color:#f5f5f5}
+body[data-catalog-template="restaurant"] .restaurant-methods button[aria-pressed="true"]{background:#333025;color:var(--catalog-brand,#f4bd12);border-color:var(--catalog-brand,#f4bd12)}
+body[data-catalog-template="restaurant"] .shop-info{border-color:#303235}
+body[data-catalog-template="restaurant"] .shop-info .info-card{background:#1b1d1f;border-color:#303235;color:#f5f5f5}
+body[data-catalog-template="restaurant"] .shop-info .info-card h3,body[data-catalog-template="restaurant"] .shop-info-detail summary{color:#fff}
+body[data-catalog-template="restaurant"] .shop-info .info-card p,body[data-catalog-template="restaurant"] .shop-info .info-card small{color:#c4c6c8}
+body[data-catalog-template="restaurant"] .foot{color:#9da1a4}
+body[data-catalog-template="restaurant"] .shop-hero-carousel{width:100%;max-width:100%;min-width:0;margin:0;overflow:hidden;border:1px solid #333;border-radius:16px;background:#191b1d;box-shadow:0 10px 28px #0005}
+body[data-catalog-template="restaurant"] .shop-hero-carousel-frame{position:relative;overflow:hidden;background:#202224}
+body[data-catalog-template="restaurant"] #shopCover{display:block;width:100%;height:auto;aspect-ratio:16/8;max-height:340px;object-fit:cover;border-radius:0;background:#242628;transition:opacity .28s ease}
+body[data-catalog-template="restaurant"] #shopCover.is-changing{opacity:.35}
+body[data-catalog-template="restaurant"] .shop-hero-carousel-shade{position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#0005);pointer-events:none}
+body[data-catalog-template="restaurant"] .shop-hero-carousel-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:7px 12px}
+body[data-catalog-template="restaurant"] #shopCoverCaption{padding:0;color:#e8e8e8;font-size:11px;line-height:1.35}
+body[data-catalog-template="restaurant"] .hero-carousel-arrow{position:absolute;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:34px;height:34px;min-height:34px;padding:0;border:1px solid #ffffff70;border-radius:50%;background:#101112a8;color:white;font-size:25px;line-height:1;backdrop-filter:blur(8px)}
+body[data-catalog-template="restaurant"] .hero-carousel-prev{left:10px}
+body[data-catalog-template="restaurant"] .hero-carousel-next{right:10px}
+body[data-catalog-template="restaurant"] .hero-carousel-dots{display:flex;align-items:center;gap:6px}
+body[data-catalog-template="restaurant"] .hero-carousel-dots button{width:7px;height:7px;min-height:7px;padding:0;border:0;border-radius:50%;background:#777}
+body[data-catalog-template="restaurant"] .hero-carousel-dots button[aria-current="true"]{width:18px;border-radius:9px;background:var(--catalog-brand,#f4bd12)}
+body[data-catalog-template="restaurant"] .storefront-fabs #whatsappShortcut{box-shadow:0 5px 22px #0008}
+@media(max-width:820px){
+ body[data-catalog-template="restaurant"] .shop-hero{display:flex!important;flex-direction:column!important;align-items:stretch!important;padding:14px 0 18px!important;gap:12px!important}
+ body[data-catalog-template="restaurant"] .hero-detail{order:-1;max-width:none!important;flex:auto!important;padding:0!important}
+ body[data-catalog-template="restaurant"] .shop-hero-carousel{border-radius:14px}
+ body[data-catalog-template="restaurant"] #shopCover{aspect-ratio:16/8;max-height:220px}
+ body[data-catalog-template="restaurant"] .hero-copy h2{font-size:clamp(23px,6vw,34px)!important}
+ body[data-catalog-template="restaurant"] #catalogGrid{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;background:transparent!important;border:0!important;padding:0!important}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-menu-heading{grid-column:1/-1}
+ body[data-catalog-template="restaurant"] #catalogGrid .item{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:8px!important;padding:9px!important;border:1px solid #303235!important;border-radius:14px!important;background:#1b1d1f!important}
+ body[data-catalog-template="restaurant"] #catalogGrid .item .product-photo,body[data-catalog-template="restaurant"] #catalogGrid .food-photo-placeholder{width:100%!important;max-width:none!important;aspect-ratio:4/3!important;border-radius:10px!important;object-fit:cover}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy{gap:5px}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy h2{font-size:14px!important;line-height:1.25}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy .description{font-size:11px!important;line-height:1.4}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy .price{font-size:16px!important}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy button:not(.product-share){min-height:38px!important;font-size:11px!important;padding:7px 6px!important}
+ body[data-catalog-template="restaurant"] .restaurant-categories{padding-bottom:8px}
+ body[data-catalog-template="restaurant"] .restaurant-categories button{min-height:58px;min-width:72px}
+}
+@media(max-width:370px){
+ body[data-catalog-template="restaurant"] #catalogGrid{gap:8px!important}
+ body[data-catalog-template="restaurant"] #catalogGrid .item{padding:7px!important}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy h2{font-size:13px!important}
+ body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy .description{font-size:10px!important}
+}
+@media(prefers-reduced-motion:reduce){body[data-catalog-template="restaurant"] #shopCover{transition:none}}
+</style>
 </head>
 <body>
-<header class="top" id="inicio"><div class="shop-header"><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" hidden><img id="shopCover" alt="" width="640" height="360"><figcaption id="shopCoverCaption"></figcaption></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div><p id="restaurantStatus" class="restaurant-status" role="status" hidden></p></div></div></header>
+<header class="top" id="inicio"><div class="shop-header"><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" class="shop-hero-carousel" hidden><div class="shop-hero-carousel-frame"><img id="shopCover" alt="" width="960" height="540"><div class="shop-hero-carousel-shade" aria-hidden="true"></div><button type="button" id="heroCarouselPrev" class="hero-carousel-arrow hero-carousel-prev" aria-label="Imagen anterior" hidden>‹</button><button type="button" id="heroCarouselNext" class="hero-carousel-arrow hero-carousel-next" aria-label="Imagen siguiente" hidden>›</button></div><div class="shop-hero-carousel-footer"><figcaption id="shopCoverCaption"></figcaption><div id="heroCarouselDots" class="hero-carousel-dots" aria-label="Elegir imagen" hidden></div></div></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div><p id="restaurantStatus" class="restaurant-status" role="status" hidden></p></div></div></header>
 <main>
 <section id="closedNotice" class="message" role="status" hidden style="padding:32px 16px;text-align:center"><h2>Estamos cerrados</h2><p id="closedNext">Volvé durante nuestro horario de atención.</p></section>
 <div id="shopPromotion" class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
@@ -982,6 +1056,50 @@ body[data-catalog-template] .shop-hero:has(#shopCoverFigure:not([hidden])) .hero
    const named=typeof business?.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(business.slug),legacy=!named&&validId(business?.id);
    return named||legacy?'/api/catalog/asset?'+(named?'slug='+encodeURIComponent(business.slug):'businessId='+encodeURIComponent(business.id))+'&key='+encodeURIComponent(p.id):'';
  }
+
+  let heroSlides=[],heroSlideIndex=0,heroSlideTimer=null;
+  function stopHeroCarousel(){if(heroSlideTimer!==null){clearInterval(heroSlideTimer);heroSlideTimer=null;}}
+  function renderHeroCarouselControls(){
+    const multiple=heroSlides.length>1;
+    $('heroCarouselPrev').hidden=!multiple;$('heroCarouselNext').hidden=!multiple;
+    const dots=$('heroCarouselDots');dots.replaceChildren();dots.hidden=!multiple;
+    if(multiple)heroSlides.forEach((slide,index)=>{
+      const dot=node('button');dot.type='button';dot.setAttribute('aria-label','Ver imagen '+(index+1)+' de '+heroSlides.length);dot.setAttribute('aria-current',String(index===heroSlideIndex));dot.addEventListener('click',()=>{setHeroSlide(index);restartHeroCarousel();});dots.append(dot);
+    });
+  }
+  function setHeroSlide(index){
+    if(!heroSlides.length)return;
+    heroSlideIndex=(index+heroSlides.length)%heroSlides.length;
+    const slide=heroSlides[heroSlideIndex],image=$('shopCover'),src=slide.src;
+    image.classList.add('is-changing');
+    image.onload=()=>{if(heroSlides[heroSlideIndex]?.src===src){image.classList.remove('is-changing');$('shopCoverFigure').hidden=false;}};
+    image.onerror=()=>{if(heroSlides[heroSlideIndex]?.src===src){heroSlides.splice(heroSlideIndex,1);if(heroSlideIndex>=heroSlides.length)heroSlideIndex=0;renderHeroCarouselControls();if(heroSlides.length)setHeroSlide(heroSlideIndex);else $('shopCoverFigure').hidden=true;}};
+    if(image.getAttribute('src')!==src)image.src=src;else{image.classList.remove('is-changing');$('shopCoverFigure').hidden=false;}
+    image.alt=slide.alt||'Imagen del catálogo';$('shopCoverCaption').textContent=slide.caption||'';
+    renderHeroCarouselControls();
+  }
+  function restartHeroCarousel(){
+    stopHeroCarousel();
+    if(heroSlides.length<2||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+    heroSlideTimer=setInterval(()=>{if(!document.hidden)setHeroSlide(heroSlideIndex+1);},5200);
+  }
+  function renderHeroCarousel(b){
+    stopHeroCarousel();heroSlides=[];heroSlideIndex=0;
+    const slugOk=typeof b?.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.slug);
+    if(b?.hasCover===true&&slugOk)heroSlides.push({src:'/api/catalog/asset?slug='+encodeURIComponent(b.slug)+'&key=cover',alt:clean(b.coverDescription,300)||'Portada de '+clean(b.name,140),caption:clean(b.coverDescription,300)||clean(b.name,140)});
+    const featured=products.filter(p=>p.featured===true&&p.available===true&&p.hasImage===true).slice(0,6);
+    for(const p of featured){const src=productAsset(p);if(src&&!heroSlides.some(x=>x.src===src))heroSlides.push({src,alt:p.name,caption:clean(p.promotion,80)||p.name});}
+    $('shopCoverFigure').hidden=!heroSlides.length;$('shopCover').removeAttribute('src');$('shopCover').classList.remove('is-changing');$('shopCoverCaption').textContent='';
+    if(heroSlides.length){setHeroSlide(0);restartHeroCarousel();}else renderHeroCarouselControls();
+  }
+  $('heroCarouselPrev').addEventListener('click',()=>{setHeroSlide(heroSlideIndex-1);restartHeroCarousel();});
+  $('heroCarouselNext').addEventListener('click',()=>{setHeroSlide(heroSlideIndex+1);restartHeroCarousel();});
+  $('shopCoverFigure').addEventListener('mouseenter',stopHeroCarousel);
+  $('shopCoverFigure').addEventListener('mouseleave',restartHeroCarousel);
+  $('shopCoverFigure').addEventListener('focusin',stopHeroCarousel);
+  $('shopCoverFigure').addEventListener('focusout',restartHeroCarousel);
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHeroCarousel();else restartHeroCarousel();});
+
  const cart=new Map(),cartMemoryHours=24;
  let cartRestoredFor='',cartRecoveryNotice='';
  const cartStorageKey=()=>/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(businessId)?'mattsystem:catalog-cart:v1:'+businessId.toLowerCase():'';
@@ -1563,12 +1681,7 @@ body[data-catalog-template] .shop-hero:has(#shopCoverFigure:not([hidden])) .hero
    document.querySelector('.hero-copy').hidden=!showSection(b,'home');
    document.querySelector('.hero-detail').hidden=!showSection(b,'home');
    document.querySelector('.shop-hero').hidden=!showSection(b,'home');
-   const hasCover=b.hasCover===true&&typeof b.slug==='string'&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(b.slug);
-   if(hasCover){
-     const src='/api/catalog/asset?slug='+encodeURIComponent(b.slug)+'&key=cover';
-     if(cover.getAttribute('src')!==src){figure.hidden=true;cover.onload=()=>{figure.hidden=false;};cover.onerror=()=>{figure.hidden=true;};cover.src=src;}
-     $('shopCoverCaption').textContent=clean(b.coverDescription,300);cover.alt=clean(b.coverDescription,300)||'Presentación del comercio';
-   }else{figure.hidden=true;cover.removeAttribute('src');}
+   renderHeroCarousel(b);
    $('shopPromotion').textContent=clean(b.promotion,80);$('shopPromotion').hidden=!showSection(b,'offers')||!$('shopPromotion').textContent;
    const restaurant=document.body.dataset.catalogTemplate==='restaurant';const format=storefrontFormats[document.body.dataset.catalogTemplate]||storefrontFormats.general;
    $('shopHeadline').textContent=clean(b.headline,100)||(restaurant?'Elegí algo rico':'Encontrá tus productos favoritos');
