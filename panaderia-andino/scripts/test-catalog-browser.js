@@ -120,6 +120,102 @@ async function checkOrderPaymentBrowser(browser){
 }
 
 
+async function checkRestaurantScreens(browser){
+ const page=await browser.newPage({viewport:{width:400,height:820},reducedMotion:'reduce'});
+ const errors=[],orders=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ const business={id:bid,slug:'qa-restaurante',name:'Restaurante QA',menuType:'gastronomic',pickup:true,delivery:false,
+   template:'restaurant',layout:'grid',salesMode:'orders',sections:['home','products','hours','location','contact'],
+   address:'Calle QA',hours:'Todos los días',whatsapp:'595981123456',hasCover:true};
+ const products=['Hamburguesa clásica','Hamburguesa con panceta','Hamburguesa doble cheddar','Agua mineral 500 ml','Gaseosa cola 500 ml','Gaseosa limón 500 ml','Papas fritas'].map((name,i)=>({
+   id:'plato-'+i,name,category:i<3?'Hamburguesas':i<6?'Bebidas':'Acompañamientos',price:[18000,28000,30000,4000,7000,7000,12000][i],available:true,hasImage:true,orderLimit:8
+ }));
+ const response={business,products,acceptingOrders:true},url=origin+'/catalogo/'+business.slug;
+ const visible=async(s,v)=>assert.equal(await page.locator(s).isVisible(),v,s+' in '+page.url());
+ const click=s=>page.locator(s).click();
+ async function screen(name){
+   const home=name==='inicio',list=name==='carta';
+   await page.locator('body[data-restaurant-page="'+name+'"]').waitFor();
+   for(const nav of ['#restaurantBottomNav','#shopNav']){
+     const current=page.locator(nav+' [aria-current="page"]');
+     assert.equal(await current.count(),1);
+     assert.equal(await current.getAttribute('href'),'#'+name);
+   }
+   await visible('.shop-hero',home);await visible('#catalogGrid',home||list);
+   await visible('#restaurantCategories',home||list);await visible('#cartPanel',name==='carrito');
+   await visible('#comercio',name==='informacion');
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Page overflow on '+name);
+ }
+ try{
+   await page.route('**/*',r=>{
+     const u=new URL(r.request().url());
+     if(u.origin!==origin)return r.abort();
+     if(u.pathname==='/catalogo/'+business.slug)return r.fulfill({contentType:'text/html',body:identity.renderPage(html,{business},origin)});
+     if(u.pathname==='/api/catalog/public')return r.fulfill({json:response});
+     if(u.pathname==='/api/catalog/asset')return r.fulfill({contentType:'image/png',body:png});
+     if(u.pathname==='/api/catalog/order')orders.push(r.request().method());
+     return r.fulfill({json:{}});
+   });
+   await page.goto(url);
+   for(const width of [320,360,390,430,768,1440]){
+     await page.setViewportSize({width,height:820});await screen('inicio');
+     const layout=await page.evaluate(()=>{
+       const groups=[...document.querySelectorAll('.restaurant-group')],grid=document.querySelector('#catalogGrid');
+       const row=[...groups[0].querySelectorAll('.item')].map(el=>el.getBoundingClientRect());
+       return {
+         fullWidth:groups.length===3&&groups.every(g=>g.clientWidth>=grid.clientWidth-2),
+         threeAcross:row.length===3&&row.every(b=>b.width>=90&&Math.abs(b.y-row[0].y)<2)&&row[1].x>row[0].x&&row[2].x>row[1].x,
+         prices:[...grid.querySelectorAll('.price')].every(p=>p.scrollWidth<=p.clientWidth+1&&p.offsetHeight<=parseFloat(getComputedStyle(p).lineHeight)+1),
+         controls:[...grid.querySelectorAll('.restaurant-add')].every(b=>b.scrollWidth<=b.clientWidth+1&&b.clientHeight>=36)
+       };
+     });
+     assert.deepEqual(layout,{fullWidth:true,threeAcross:true,prices:true,controls:true},'Card sizes at '+width);
+   }
+   await page.setViewportSize({width:390,height:820});
+   await click('#restaurantBottomCart');await screen('carrito');
+   await visible('#orderForm',false);await visible('#cartContinue',true);
+   await click('#cartContinue');await screen('carta');
+   assert.equal(await page.locator('#catalogGrid .product-photo').count(),0);
+   await click('#producto-plato-0 .restaurant-add');
+   await screen('carta');assert.equal(await page.locator('#restaurantBottomCartCount').textContent(),'1');
+   await click('#restaurantHeaderCart');await screen('carrito');
+   await page.locator('#recipient').fill('Cliente QA');
+   await click('#restaurantBottomCart');await screen('carrito');
+   await click('#restaurantMenuToggle');await click('#shopNav a[href="#informacion"]');await screen('informacion');
+   await visible('#shopNav',false);await visible('#shopMap',true);await visible('#hoursText',true);
+   await page.goBack();await screen('carrito');
+   assert.equal(await page.locator('#recipient').inputValue(),'Cliente QA');
+   assert.match(await page.locator('#cartTotal').textContent(),/18[.\s]?000/);
+   await page.goForward();await screen('informacion');
+   await click('#restaurantBottomHome');await screen('inicio');
+   await click('.restaurant-group[aria-label="Bebidas"] .restaurant-view-category');await screen('carta');
+   assert.equal(await page.locator('#catalogGrid .item').count(),3);
+   await click('#restaurantBottomInfo');await screen('informacion');
+   await page.reload();await screen('informacion');
+   await click('#restaurantMenuToggle');await click('#shopNav a[href="#carrito"]');
+   await screen('carrito');assert.equal(await page.locator('.cart-line').count(),1);
+   await click('.cart-remove');await visible('#orderForm',false);
+   await click('#restaurantBottomHome');await click('.hero-action');await screen('carta');
+   await page.goto(url+'#producto-plato-4');await screen('inicio');await visible('#producto-plato-4',true);
+   response.acceptingOrders=false;business.salesMode='menu';
+   await page.reload();await screen('inicio');
+   await visible('#restaurantBottomCart',false);assert.equal(await page.locator('#shopNav a[href="#carrito"]').count(),0);
+   response.schedule={enabled:true,open:false};
+   await page.reload();await page.locator('#closedNotice').waitFor();
+   for(const selector of ['#restaurantBottomNav','#cartPanel','#catalogGrid','.shop-hero'])await visible(selector,false);
+   assert.deepEqual(orders,[]);assert.deepEqual(errors,[]);
+   console.log('PASS restaurant screens: six widths, both menus, history, category links, prices, cart state and closed store');
+ }finally{await page.close();}
+}
+
+async function refreshRestaurantCheckout(page){
+ await page.locator('#restaurantBottomCarta').click();
+ if(!await page.locator('#refreshCatalog').isVisible())await page.locator('#restaurantSearchToggle').click();
+ await Promise.all([page.waitForResponse(r=>r.url().includes('/api/catalog/public?')),page.locator('#refreshCatalog').click()]);
+ await page.waitForFunction(()=>!document.querySelector('#refreshCatalog').disabled);
+ await page.locator('#restaurantBottomCart').click();
+}
+
 async function checkPizzaPhotoConfigurator(browser){
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],assetRequests=[],posts=[];
  page.on('pageerror',e=>errors.push(e.message));
@@ -505,6 +601,7 @@ async function checkPrivateShell(browser){
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
+  await checkRestaurantScreens(browser);
   await checkPrivateShell(browser);
   await checkCatalogWorkspace(browser);
   await checkQuickCatalogProduct(browser);
@@ -553,6 +650,7 @@ async function checkPrivateShell(browser){
   const originalBusiness=business;
   for(const [template,heading,search] of formats){
     business={...originalBusiness,template,headline:'',description:''};
+    if(!await page.locator('#refreshCatalog').isVisible())await page.locator('#restaurantSearchToggle').click();
     await page.locator('#refreshCatalog').click();
     await page.waitForFunction(({template})=>document.body.dataset.catalogTemplate===template&&!document.querySelector('#refreshCatalog').disabled,{template});
     assert.equal(await page.locator('#productos h2').textContent(),heading);
@@ -679,6 +777,9 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#catalogGrid .price').count(),0);
   assert.equal(await page.locator('#availability').isVisible(),false);
   assert.equal(await page.locator('#cartPanel').isVisible(),false);
+  assert.equal(await page.locator('#comercio').isVisible(),false);
+  await page.locator('#restaurantBottomInfo').click();
+  await page.locator('#comercio').waitFor();
   assert.equal(await page.locator('#contactCard').isVisible(),false);
   assert.equal(await page.locator('#faqCard').isVisible(),true);
   assert.equal(await page.locator('#aboutCard').isVisible(),true);
@@ -688,11 +789,13 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'A hidden contact section must not expose a floating contact link');
   assert.equal(await page.locator('#catalogGrid a.wa').count(),2);
   for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Custom storefront overflow '+width);}
+  await page.locator('#restaurantBottomCarta').click();
+  await page.locator('#restaurantSearchToggle').click();
   business={...business,mapUrl:'https://maps.app.goo.gl.evil.test/x'};
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#shopMap').hidden);
   // Appearance is optional, isolated and safely reset when missing or invalid.
-  business={...business,layout:'grid',color:'#ffffff',appearance:{style:'elegant',font:'serif',buttons:'pill',photos:'portrait',density:'compact',background:'#000000'}};
+  business={...business,template:'general',layout:'grid',color:'#ffffff',appearance:{style:'elegant',font:'serif',buttons:'pill',photos:'portrait',density:'compact',background:'#000000'}};
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.body.dataset.appearanceStyle==='elegant'&&!document.querySelector('#refreshCatalog').disabled);
   const theme=await page.evaluate(()=>({bg:getComputedStyle(document.body).backgroundColor,ink:getComputedStyle(document.body).color,hero:getComputedStyle(document.querySelector('.top')).color,photo:getComputedStyle(document.querySelector('.product-photo')).aspectRatio,font:getComputedStyle(document.body).fontFamily,button:getComputedStyle(document.querySelector('#refreshCatalog')).borderRadius}));
@@ -740,16 +843,18 @@ async function checkPrivateShell(browser){
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
   await gastro.locator('#menuDialog [data-pizza-flavor="1"]').selectOption('muzzarella');
   await gastro.locator('#menuAdd').click();
+  assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
+  await gastro.locator('#restaurantBottomCart').click();
   await gastro.locator('#cartPanel').waitFor({state:'visible'});
   assert.equal(await gastro.locator('#date').isVisible(),false,'Gastronomic order date is automatic');
   gastroBusiness={...gastroBusiness,delivery:true,deliveryFee:5000};
-  await gastro.locator('#refreshCatalog').click();
+  await refreshRestaurantCheckout(gastro);
   await gastro.waitForFunction(()=>document.querySelector('#method option[value=delivery]')!==null);
   await gastro.locator('#method').selectOption('delivery');
   assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),true);
   await gastro.locator('#address').fill('Dirección de prueba');
   gastroBusiness={...gastroBusiness,delivery:false};
-  await gastro.locator('#refreshCatalog').click();
+  await refreshRestaurantCheckout(gastro);
   await gastro.waitForFunction(()=>document.querySelector('#method').value==='pickup'&&!document.querySelector('#method option[value=delivery]'));
   assert.equal(await gastro.locator('#address').inputValue(),'');
   assert.equal(await gastro.locator('#addressField').isVisible(),false);
@@ -758,6 +863,9 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('#deliveryLocationMap').getAttribute('href'),null);
   assert.doesNotMatch(await gastro.locator('#shopDeliveryInfo').textContent(),/delivery|envío/i);
   await gastro.locator('.cart-line').first().getByRole('button',{name:'Eliminar Pizza QA del carrito'}).click();
+  assert.equal(await gastro.locator('#orderForm').isVisible(),false);
+  assert.equal(await gastro.locator('.cart-line').count(),0);
+  await gastro.locator('#cartContinue').click();
   assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
 
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
@@ -788,17 +896,19 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('.cart-line').count(),2);
   assert.match(await gastro.locator('#cartTotal').textContent(),/145[.\s]?000/);
   dish={...dish,menuSpec:{...spec,sizes:spec.sizes.map(s=>s.id==='familiar'?{...s,price:81000}:s)}};
-  await gastro.locator('#refreshCatalog').click();
+  await refreshRestaurantCheckout(gastro);
   await gastro.waitForFunction(()=>document.querySelector('#cartNotice').textContent.includes('cambiaron'));
   assert(await gastro.locator('#prepareOrder').isDisabled());
   assert.equal(gastroPosts.length,0);
   await gastro.locator('.cart-line').first().getByRole('button',{name:'Eliminar Pizza QA del carrito'}).click();
   assert.equal(await gastro.locator('.cart-line').count(),1);
+  await gastro.locator('#cartContinue').click();
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
   await dialog.locator('input[value=familiar]').check();
   await dialog.locator('[data-pizza-flavor="1"]').selectOption('catupiry');
   await gastro.locator('#menuAdd').click();
   assert.equal(await gastro.locator('.cart-line').count(),2);
+  await gastro.locator('#restaurantBottomCart').click();
   await gastro.locator('#recipient').fill('Cliente QA');await gastro.locator('#phone').fill('0981123456');
   await gastro.locator('#prepareOrder').click();
   await gastro.locator('#orderReviewDialog').waitFor({state:'visible'});
