@@ -114,7 +114,7 @@ async function checkPizzaPhotoConfigurator(browser){
  const ids={pizza:pid,first:'33333333-3333-4333-8333-333333333333',second:'44444444-4444-4444-8444-444444444444',drink:'55555555-5555-4555-8555-555555555555'};
  const business={id:bid,slug:'qa-pizza-photos',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,salesMode:'orders',template:'restaurant'};
  const spec={sizes:[{id:'personal',label:'Personal · 4 porciones',price:25000,maxFlavors:1,available:true},{id:'grande',label:'Grande · 8 porciones',price:60000,maxFlavors:2,available:true}],groups:[{id:'ms-pizza-border-paid-v2',label:'Borde',kind:'options',min:1,max:1,pricing:'sum',options:[{id:'with-border',label:'Con borde',extra:5000,bySize:{grande:7000},available:true},{id:'without-border',label:'Sin borde',extra:0,bySize:{},available:true}]},{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'pepperoni',label:'Pepperoni',extra:0,bySize:{},available:true}]}],allowNotes:true};
- const items=[{id:ids.pizza,name:'Armá tu pizza',category:'Pizzas',price:25000,available:true,orderLimit:3,hasImage:true,menuSpec:spec},{id:ids.first,name:'Pizza Muzzarella',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.second,name:'Pizza Pepperoni',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.drink,name:'Agua',category:'Bebidas',price:5000,available:true}];
+ const items=[{id:ids.pizza,name:'Armá tu pizza',category:'Pizzas',price:1200000000,available:true,orderLimit:3,hasImage:true,menuSpec:spec},{id:ids.first,name:'Pizza Muzzarella',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.second,name:'Pizza Pepperoni',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.drink,name:'Agua',category:'Bebidas',price:5000,available:true}];
  try{
   await page.route('**/*',route=>{
    const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
@@ -126,6 +126,8 @@ async function checkPizzaPhotoConfigurator(browser){
   });
   await page.goto(origin+'/catalogo/qa-pizza-photos');
   const card=page.locator('#producto-'+ids.pizza),dialog=page.locator('#menuDialog');
+  await card.waitFor({state:'visible'});
+  assert.equal(await page.locator('#cartPanel').isVisible(),false,'Empty checkout must be hidden');
   await card.locator('.product-photo').click();
   await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.getAttribute('data-pizza'),'true');
@@ -586,6 +588,7 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#cartShortcutCount').textContent(),'1');
   await page.getByRole('button',{name:'Eliminar Torta QA del carrito'}).click();
   assert.equal(await page.locator('#cartShortcut').isVisible(),false,'Removing last item hides the cart');
+  assert.equal(await page.locator('#cartPanel').isVisible(),false,'Removing last item hides the checkout');
   assert.equal(await page.locator('#whatsappShortcut').isVisible(),true);
   console.log('PASS floating cart appears only with items; count, cart navigation and independent WhatsApp shortcut at four screen widths');
   assert.equal(await page.locator('.cart-line').count(),0);
@@ -721,6 +724,12 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('#restaurantMethods [data-method=delivery]').isVisible(),false);
   assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),false);
   assert.doesNotMatch(await gastro.locator('#shopDeliveryInfo').textContent(),/delivery|envío/i);
+  assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
+  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await gastro.locator('#menuDialog [data-pizza-flavor="1"]').selectOption('muzzarella');
+  await gastro.locator('#menuAdd').click();
+  await gastro.locator('#cartPanel').waitFor({state:'visible'});
+  assert.equal(await gastro.locator('#date').isVisible(),false,'Gastronomic order date is automatic');
   gastroBusiness={...gastroBusiness,delivery:true,deliveryFee:5000};
   await gastro.locator('#refreshCatalog').click();
   await gastro.waitForFunction(()=>document.querySelector('#method option[value=delivery]')!==null);
@@ -736,6 +745,8 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),false);
   assert.equal(await gastro.locator('#deliveryLocationMap').getAttribute('href'),null);
   assert.doesNotMatch(await gastro.locator('#shopDeliveryInfo').textContent(),/delivery|envío/i);
+  await gastro.locator('.cart-line').first().getByRole('button',{name:'Eliminar Pizza QA del carrito'}).click();
+  assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
 
   await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
   const dialog=gastro.locator('#menuDialog');
