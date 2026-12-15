@@ -757,6 +757,58 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
 }
 
 </style>
+
+<style id="ms-catalog-professional-refresh">
+/* Shared professional storefront layout for every business category */
+body[data-catalog-template] .top{padding-left:clamp(14px,3vw,36px);padding-right:clamp(14px,3vw,36px)}
+body[data-catalog-template] .shop-header{max-width:1180px;gap:14px;padding-top:15px;padding-bottom:15px}
+body[data-catalog-template] .shop-brand{gap:12px}
+body[data-catalog-template] .brand-mark{width:56px;height:56px;border-radius:14px}
+body[data-catalog-template] .shop-nav{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
+body[data-catalog-template] .shop-hero{max-width:1180px;gap:28px;padding-top:clamp(24px,4vw,42px);padding-bottom:clamp(24px,4vw,42px)}
+body[data-catalog-template] .hero-copy{max-width:720px}
+body[data-catalog-template] .hero-copy h2{line-height:1.08;letter-spacing:-.025em}
+body[data-catalog-template] main{max-width:1180px;padding-top:clamp(18px,3vw,30px)}
+body[data-catalog-template] .section-heading{display:flex;align-items:end;justify-content:space-between;gap:12px;margin-bottom:16px}
+body[data-catalog-template] .filters{gap:9px;border-radius:14px;padding:10px;margin-bottom:16px;box-shadow:0 3px 14px #172b3a08}
+body[data-catalog-template] .filters :is(input,select){min-height:43px;border-radius:10px}
+body[data-catalog-template][data-catalog-layout="grid"] #catalogGrid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:16px!important;align-items:stretch}
+body[data-catalog-template] #catalogGrid .item{min-width:0;height:100%;padding:12px;border-radius:16px;border:1px solid var(--border);box-shadow:0 4px 16px #142b3b0b;transition:transform .18s ease,box-shadow .18s ease}
+body[data-catalog-template] #catalogGrid .item h2{font-size:clamp(14px,1.15vw,17px);line-height:1.3}
+body[data-catalog-template] #catalogGrid .item .price{font-size:18px;font-weight:800}
+body[data-catalog-template] #catalogGrid .product-photo{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:11px}
+body[data-catalog-template] .shop-info{max-width:1180px;margin:38px auto 0;padding-top:24px}
+body[data-catalog-template] .info-grid{gap:12px}
+body[data-catalog-template] .info-card{border-radius:14px}
+body[data-catalog-template] .cart-shortcut{border-radius:999px;box-shadow:0 6px 22px #0002}
+@media(hover:hover){
+ body[data-catalog-template] #catalogGrid .item:hover{transform:translateY(-2px);box-shadow:0 9px 24px #142b3b14}
+}
+@media(max-width:900px){
+ body[data-catalog-template][data-catalog-layout="grid"] #catalogGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:12px!important}
+ body[data-catalog-template] .shop-hero{gap:18px}
+}
+@media(max-width:600px){
+ body[data-catalog-template] .top{padding-left:13px;padding-right:13px}
+ body[data-catalog-template] .shop-header{padding-top:12px;padding-bottom:12px;align-items:center}
+ body[data-catalog-template] .brand-mark{width:46px;height:46px}
+ body[data-catalog-template] .shop-nav{gap:6px 11px;font-size:12px}
+ body[data-catalog-template] .shop-hero{padding-top:22px;padding-bottom:22px}
+ body[data-catalog-template] .hero-copy h2{font-size:clamp(25px,7vw,34px)}
+ body[data-catalog-template] main{padding-left:12px;padding-right:12px;padding-top:17px}
+ body[data-catalog-template] .section-heading{margin-bottom:12px}
+ body[data-catalog-template] .filters{padding:8px;gap:7px}
+ body[data-catalog-template][data-catalog-layout="grid"] #catalogGrid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+ body[data-catalog-template] #catalogGrid .item{padding:9px;border-radius:13px;gap:7px}
+ body[data-catalog-template] #catalogGrid .item h2{font-size:14px}
+ body[data-catalog-template] #catalogGrid .item .price{font-size:16px}
+ body[data-catalog-template] .shop-info{margin-top:28px;padding-top:18px}
+}
+@media(max-width:360px){
+ body[data-catalog-template][data-catalog-layout="grid"] #catalogGrid{grid-template-columns:minmax(0,1fr)!important}
+}
+</style>
+
 </head>
 <body>
 <header class="top" id="inicio"><div class="shop-header"><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" hidden><img id="shopCover" alt="" width="640" height="360"><figcaption id="shopCoverCaption"></figcaption></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div><p id="restaurantStatus" class="restaurant-status" role="status" hidden></p></div></div></header>
