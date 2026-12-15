@@ -1638,7 +1638,7 @@
     }
     form.msQuoteTimer=setTimeout(()=>void refreshPosDeliveryQuote(form),250);
   }
-  function quickOrderInput(event){const form=event.target.closest?.('[data-pos-form]');if(!form)return;if(event.target.matches('[data-pos-search],[data-pos-category]'))filterQuickOrder(form);else if(event.target.matches('[name="quantity"],[name="deliveryFee"],[name="discount"],[name="address"],[name="deliveryLatitude"],[name="deliveryLongitude"],[name="deliveryFeeOverride"]')){updateQuickOrder(form);if(event.target.name!=='deliveryFee')schedulePosDeliveryQuote(form);}}
+  function quickOrderInput(event){const form=event.target.closest?.('[data-pos-form]');if(!form)return;form.dataset.posDirty='true';if(event.target.matches('[data-pos-search],[data-pos-category]'))filterQuickOrder(form);else if(event.target.matches('[name="quantity"],[name="deliveryFee"],[name="discount"],[name="address"],[name="deliveryLatitude"],[name="deliveryLongitude"],[name="deliveryFeeOverride"],[name="recipientName"],[name="phone"],[name="notes"],[name="paymentMethod"]')){updateQuickOrder(form);if(event.target.name==='fulfillment'&&event.target.name!=='deliveryFee')schedulePosDeliveryQuote(form);}}
   document.addEventListener('click',quickOrderAction);
   document.addEventListener('input',quickOrderInput);
   document.addEventListener('change',quickOrderInput);
@@ -1705,7 +1705,9 @@
     }
   }
   window.addEventListener('mattsystem:experience-changed',()=>applyExperience());
-  async function loadModule(module){
+  async function loadModule(module,options={}){
+    const activePos=$('#erpContent [data-pos-form]');
+    if(module==='delivery'&&activePos?.isConnected&&activePos.dataset.posDirty==='true'&&activePos.dataset.submitting!=='true'&&options.force!==true)return;
     closePosOptions();stopGastroPulse();
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
@@ -1817,7 +1819,7 @@
     const form=event.target.closest('[data-erp-form]');if(!form)return;
     event.preventDefault();
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
-    const button=event.submitter||form.querySelector('button[type="submit"]');if(form.dataset.submitting==='true')return;if(button)button.disabled=true;const posFields=form.querySelector('[data-pos-fields]');if(posFields){if(!form.querySelector('.erp-delivery-item')){if(button)button.disabled=false;return;}form.dataset.submitting='true';posFields.disabled=true;}
+    const button=event.submitter||form.querySelector('button[type="submit"]');if(form.dataset.submitting==='true')return;if(button)button.disabled=true;const posFields=form.querySelector('[data-pos-fields]');if(posFields){if(!form.querySelector('.erp-delivery-item')){if(button)button.disabled=false;return;}form.dataset.submitting='true';form.dataset.posDirty='false';posFields.disabled=true;}
     try{
       if(module==='catalog-media'){
         if(!catalogOwner())throw Error('Solo el dueño puede editar la presentación.');
@@ -1935,7 +1937,7 @@
       form.reset();cache={};await loadModule(currentModule);
       window.alert(module==='delivery'&&result?.order?'Pedido '+(result.order.daily_order_number||result.order.order_number)+' registrado correctamente.':'Operación registrada correctamente.');
     }catch(error){window.alert(error.message||'No se pudo guardar el registro.');}
-    finally{if(posFields){posFields.disabled=false;delete form.dataset.submitting;}if(button)button.disabled=false;}
+    finally{if(posFields){posFields.disabled=false;delete form.dataset.submitting;if(form.isConnected&&form.dataset.posDirty==='false')form.dataset.posDirty='false';}if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
     if(event.target?.name==='fulfillment'&&event.target.closest('[data-erp-form="delivery"]')){const form=event.target.form,delivery=event.target.value==='delivery',address=form.elements.namedItem('address'),fee=form.elements.namedItem('deliveryFee');address.required=delivery;address.disabled=!delivery;form.querySelector('[data-order-address]').hidden=!delivery;fee.disabled=!delivery;form.querySelector('[data-order-delivery-fee]').hidden=!delivery;if(!delivery){address.value='';fee.value='0';}return;}
