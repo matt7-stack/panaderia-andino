@@ -87,7 +87,7 @@ test('trial permits ten staff seats and uses the fifteen-day, five-device defaul
  const instance=app({activeStaff:10}),response=await instance.request('/api/admin/business-trial','POST',trialInput);
  assert.equal(response.statusCode,201);assert.equal(response.body.license.user_limit,10);
  const source=fs.readFileSync(path.resolve(__dirname,'../api/[...path].js'),'utf8');
- assert.match(source,/COALESCE\\(\\(SELECT trial_days FROM app_license_settings WHERE setting_key='default'\\),15\\)/);
+ assert.match(source,/COALESCE\(\(SELECT trial_days FROM app_license_settings WHERE setting_key='default'\),15\)/);
  assert.match(source,/ELSE 5 END AS device_limit/);
  assert.match(source,/10::int AS user_limit/);
 });
