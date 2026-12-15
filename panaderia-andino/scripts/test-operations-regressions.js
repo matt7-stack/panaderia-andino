@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto');
 const path = require('node:path');
+const orderIncome = require('../lib/order-income');
 const sourcePath = process.argv[2] || path.join(__dirname, '../api/[...path].js');
 const source = fs.readFileSync(sourcePath, 'utf8');
 const INITIAL_VERSION = '2026-12-03T18:00:00.000Z';
@@ -32,6 +33,7 @@ function compileRoute(body, globals) {
       return res;
     },
     body: req => req.body,
+    orderIncome,
     ...globals
   });
   return new vm.Script('(async function(req,res) {\n' + body + '\n})', {
@@ -209,12 +211,14 @@ const dataBody = section("    if (path === '/api/data') {", "    if (path === '/
 const toolsBody = section("    if (path === '/api/business/tools') {", "    return send(res,404,{error:'Ruta no encontrada.'});");
 function versionRouteHarness(kind) {
   const state = {
+    orderIncome: [{id:'order-income:10000000-0000-4000-8000-000000000002',source:'order_sale',type:'income',amount:25000}],
     data: {invoices: [], products: [], mattsystemTools: {tasks: [{id: 'task-1', status: 'pending', assignedToUserId: USER_ID}]}},
     version: MICRO_VERSION, casParameters: [], queries: [], writes: 0
   };
   const sql = async (strings, ...values) => {
     const text = sqlText(strings);
     state.queries.push(text);
+    if (text.includes('app_order_income_rows')) return [{movements:copy(state.orderIncome)}];
     if (text.startsWith('SELECT id FROM businesses')) return [{id: BUSINESS_ID}];
     if (text.startsWith('SELECT bc.modules AS configured_modules')) {
       return [{configured_modules: ['products','invoices','sales'], licensed_modules: ['products','invoices','sales']}];
@@ -266,6 +270,19 @@ test('general data GET and PUT preserve the exact timestamp token and return the
   assert.equal(write.status, 200);
   assert.equal(write.payload.updatedAt, MICRO_NEXT);
   assert.equal(h.state.casParameters[0], MICRO_VERSION);
+});
+test('general data projects paid orders once and never persists projected incomes', async () => {
+  const h = versionRouteHarness('data');
+  const automatic = h.state.orderIncome[0];
+  const manual = {id:'manual-1',type:'income',amount:10000};
+  h.state.data.movements = [manual,automatic];
+  const read = await h.request('GET');
+  assert.deepEqual(read.payload.data.movements,[manual,automatic]);
+  const write = await h.request('PUT', {data:read.payload.data,expectedUpdatedAt:read.payload.updatedAt});
+  assert.equal(write.status,200);
+  assert.deepEqual(h.state.data.movements,[manual]);
+  const reread = await h.request('GET');
+  assert.deepEqual(reread.payload.data.movements,[manual,automatic]);
 });
 test('tools task updates retain the full server-read timestamp in the compare-and-set parameter', async () => {
   const h = versionRouteHarness('tools');
