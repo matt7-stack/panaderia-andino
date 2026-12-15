@@ -291,6 +291,13 @@ test('quick pizza form builds valid four sizes, bounded flavors and priced borde
  assert.throws(()=>make(['','0','',''],'Mozzarella'));
  const custom=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni',['5000','6000','7000','8000']))));
  assert.deepEqual(custom.sizes.map(s=>custom.groups[0].options[0].bySize[s.id]),[5000,6000,7000,8000]);
+ const restricted=normalizeSpec(JSON.parse(JSON.stringify(make(['25000','40000','55000','80000'],'Mozzarella\nPepperoni',['0','0','0','0'],null,['2','1','2','1']))));
+ assert.deepEqual(restricted.sizes.map(s=>s.maxFlavors),[2,1,2,1]);
+ const group=restricted.groups[1],selection={sizeId:restricted.sizes[1].id,choices:{[restricted.groups[0].id]:['with-border'],[group.id]:group.options.map(o=>o.id)},notes:''};
+ assert.throws(()=>quoteMenuSelection(restricted,selection,25000));
+ selection.choices[group.id]=[group.options[0].id];
+ assert.equal(quoteMenuSelection(restricted,selection,25000).unitPrice,40000);
+ assert.throws(()=>make(['1','2','3','4'],'Mozzarella',undefined,null,['1','3','2','1']));
  assert.doesNotThrow(()=>make(['25000','40000','55000','80000'],'Mozzarella',['0','4999','5000','5000']));
  assert.throws(()=>make(['25000','40000','55000','80000'],'Mozzarella',['0','-1','5000','5000']));
 });
