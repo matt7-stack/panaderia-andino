@@ -270,13 +270,13 @@ async function checkQuickCatalogProduct(browser){
   for(const border of ['with-border','without-border'])assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[0].id,choices:{[spec.groups[0].id]:[border],[spec.groups[1].id]:[spec.groups[1].options[0].id]},notes:''},25000).unitPrice,25000,'Zero surcharge must remain a valid free-border option');
   assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
   // Reopen the actual existing product, retain its identity and preserve other fields.
-  await page.evaluate(pid=>{window.qaQuickState.products=[{id:pid,name:'Pizza QA',category:'Pizzas',price:25000,available:true}];window.qaQuickRender();},pid);
+  await page.evaluate(pid=>{const legacy=structuredClone(window.qaQuickState.existingSpec);legacy.groups[0].id='ms-pizza-border-free-v1';legacy.groups[0].options[0].extra=0;legacy.groups[0].options[0].bySize={};window.qaQuickState.existingSpec=legacy;window.qaQuickState.products=[{id:pid,name:'Pizza QA',category:'Pizzas',price:25000,available:true}];window.qaQuickRender();},pid);
   await page.locator('[data-quick-existing-pizza]').click();
   await form.locator('[name=quickExisting]').selectOption(pid);
   await page.waitForFunction(()=>document.querySelector('[data-quick-existing-note]').textContent.includes('Configuración guardada cargada'));
   assert.equal(await form.locator('[name=quickName]').inputValue(),'Pizza QA');
   assert.equal(await form.locator('[name=quickName]').evaluate(el=>el.readOnly),true);
-  assert.equal(await form.locator('[name=quickBorder2]').inputValue(),'7000');
+  assert.equal(await form.locator('[name=quickBorder2]').inputValue(),'0','Legacy free-border template must load into the owner surcharge editor');
   assert.equal(await form.locator('[name=quickBorder0]').inputValue(),'0');
   assert.equal(await form.locator('[name=quickMode3]').inputValue(),'1');
   await form.locator('[name=quickMode3]').selectOption('2');
