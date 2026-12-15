@@ -10,9 +10,9 @@ WITH policies AS (
  ('outside',p,'delivery','{"latitude":0,"longitude":0.1}',60000,'{"state":"manual","reason":"outside_coverage"}'),
  ('free',p,'delivery','{"latitude":0,"longitude":0.01}',100000,'{"state":"quoted","fee":0,"total":100000}'),
  ('minimum',p,'delivery','{"latitude":0,"longitude":0.01}',5000,'{"state":"below_minimum"}'),
- ('legacy',p-'deliveryTariffActive','delivery',NULL,60000,'{"state":"quoted","fee":5000,"total":65000}'),
- ('private_origin',jsonb_set(p,'{sections}','["products"]'),'delivery','{"latitude":0,"longitude":0.01}',60000,'{"state":"unavailable"}'),
- ('invalid_mode',jsonb_set(p,'{deliveryTariffDraft}','{"mode":"manual"}'),'delivery',NULL,60000,'{"state":"invalid"}'),
+ ('legacy',p-'deliveryTariffActive','delivery',NULL,60000,'{"state":"configuration_required"}'),
+ ('private_origin',jsonb_set(p,'{sections}','["products"]'),'delivery','{"latitude":0,"longitude":0.01}',60000,'{"state":"configuration_required"}'),
+ ('manual_review',jsonb_set(p,'{deliveryTariffDraft}','{"mode":"manual"}'),'delivery',NULL,60000,'{"state":"manual","reason":"cashier_confirmation"}'),
  ('invalid_gps',p,'delivery','{"latitude":91,"longitude":0}',60000,'{"state":"location_required"}')
  ) x(name,profile,method,point,subtotal,expected)
 )
