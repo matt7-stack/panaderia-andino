@@ -756,6 +756,177 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
   #menuDialog[data-pizza="true"] .menu-option{transition:none}
 }
 
+
+/* MATTSYSTEM storefront refresh: discovery, category navigation and mobile ordering */
+body[data-catalog-template]{background:#f5f7f7;color:#1d292b}
+body[data-catalog-template] .top{padding-inline:clamp(16px,4vw,42px);background:var(--catalog-hero);overflow:visible}
+body[data-catalog-template] .shop-header{max-width:1320px;padding:17px 0;gap:18px}
+body[data-catalog-template] .shop-brand{gap:12px}
+body[data-catalog-template] .brand-mark{width:58px;height:58px;border-radius:16px;box-shadow:0 5px 18px #102a3020}
+body[data-catalog-template] .brand-name small{font-size:10px;letter-spacing:.15em;opacity:.82}
+body[data-catalog-template] .brand-name h1{font-size:clamp(19px,2.5vw,27px);font-weight:780;letter-spacing:-.035em}
+body[data-catalog-template] .shop-nav{gap:7px;flex-wrap:wrap;justify-content:flex-end}
+body[data-catalog-template] .shop-nav a{display:inline-flex;align-items:center;justify-content:center;min-height:39px;padding:8px 13px;border:1px solid #ffffff30;border-radius:999px;background:#ffffff12;color:var(--catalog-brand-ink);font-size:12px;font-weight:750;text-decoration:none;transition:background .16s,border-color .16s,transform .16s}
+body[data-catalog-template] .shop-nav a:hover{background:#ffffff25;border-color:#ffffff70;text-decoration:none;transform:translateY(-1px)}
+body[data-catalog-template] .shop-nav a:focus-visible{outline:3px solid #fff;outline-offset:3px}
+body[data-catalog-template] .shop-hero{max-width:1320px;min-height:0;padding:clamp(28px,4vw,52px) 0 clamp(30px,4.5vw,58px);gap:clamp(22px,4vw,54px)}
+body[data-catalog-template] .hero-copy{flex:1 1 540px}
+body[data-catalog-template] .hero-kicker{font-size:11px;font-weight:800;letter-spacing:.16em;opacity:.82}
+body[data-catalog-template] .hero-copy h2{max-width:16ch;margin:12px 0;font-size:clamp(30px,4.8vw,58px);font-weight:820;line-height:1.03;letter-spacing:-.055em;text-wrap:balance}
+body[data-catalog-template] .hero-copy p{max-width:56ch;font-size:15px;line-height:1.7;opacity:.9}
+body[data-catalog-template] .hero-action{min-height:48px;gap:18px;margin-top:20px;padding:12px 18px;border:0;border-radius:999px;box-shadow:0 8px 22px #102a3025;font-size:13px}
+body[data-catalog-template] .hero-action:hover{transform:translateY(-1px);box-shadow:0 11px 26px #102a3033}
+body[data-catalog-template] .hero-detail{flex:0 1 390px;max-width:390px}
+body[data-catalog-template] #shopCover{aspect-ratio:16/10;max-height:300px;border:1px solid #ffffff30;border-radius:20px;box-shadow:0 18px 42px #081b2235}
+body[data-catalog-template] #shopCoverCaption{font-size:11px;opacity:.8}
+body[data-catalog-template] .service-tags{gap:8px}
+body[data-catalog-template] .service-tags span{padding:7px 11px;border:1px solid #ffffff35;border-radius:999px;background:#ffffff18;font-size:11px;font-weight:700}
+body[data-catalog-template] main{max-width:1320px;padding:clamp(22px,3vw,38px) clamp(14px,3vw,32px) 52px}
+body[data-catalog-template] #productos{scroll-margin-top:18px;margin:4px 0 16px}
+body[data-catalog-template] .section-heading{margin:0 0 18px;padding:0;background:transparent;gap:14px}
+body[data-catalog-template] .section-heading small{font-size:10px;font-weight:850;letter-spacing:.16em;color:var(--accent)}
+body[data-catalog-template] .section-heading h2{font-size:clamp(25px,3vw,36px);font-weight:820;letter-spacing:-.04em}
+body[data-catalog-template] #productCount{padding:6px 10px;border:1px solid #e0e7e5;border-radius:999px;background:#fff;font-size:11px;font-weight:700;color:#52615f}
+body[data-catalog-template] .toolbar{margin:0 0 12px;padding:0;background:transparent;color:#657270}
+body[data-catalog-template] .toolbar #catalogStatus{font-size:11px}
+body[data-catalog-template] #refreshCatalog{min-height:35px;padding:6px 11px;border:1px solid #dfe7e4;border-radius:999px;background:#fff;color:#53625f;font-size:11px}
+body[data-catalog-template] .filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(150px,1fr) minmax(150px,1fr);gap:9px;margin:0 0 12px;padding:10px;border:1px solid #e1e8e5;border-radius:17px;background:#fff;box-shadow:0 5px 18px #1b34320a}
+body[data-catalog-template] .search-control{display:flex;align-items:center;gap:8px;min-width:0;min-height:46px;padding:0 12px;border:1px solid #dfe7e4;border-radius:12px;background:#f8faf9}
+body[data-catalog-template] .search-control:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+body[data-catalog-template] .search-control svg{width:19px;height:19px;flex:none;fill:none;stroke:#788783;stroke-width:1.8;stroke-linecap:round}
+body[data-catalog-template] .search-control #search{width:100%;min-width:0;min-height:42px;padding:8px 0;border:0;outline:0!important;background:transparent;box-shadow:none;font-size:14px}
+body[data-catalog-template] .search-control #clearSearch{flex:none;width:30px;min-width:30px;min-height:30px;padding:0;border:0;border-radius:50%;background:#e9efec;color:#52635d;font-size:20px;line-height:1}
+body[data-catalog-template] .search-control #clearSearch[hidden]{display:none!important}
+body[data-catalog-template] .filters>select{min-width:0;min-height:46px;padding:8px 34px 8px 12px;border:1px solid #dfe7e4;border-radius:12px;background:#f8faf9;font-size:12px}
+body[data-catalog-template]:has(#restaurantCategories:not([hidden])) .filters{grid-template-columns:minmax(0,1fr) minmax(150px,.38fr)}
+body[data-catalog-template]:has(#restaurantCategories:not([hidden])) .filters #category{display:none}
+body[data-catalog-template]:has(#restaurantCategories:not([hidden])) .filters:has(#availability[hidden]){grid-template-columns:minmax(0,1fr)}
+body[data-catalog-template] .restaurant-categories{position:sticky;top:0;z-index:18;display:flex;align-items:center;gap:8px;max-width:calc(100% + 8px);margin:0 -4px 17px;padding:11px 4px 12px;overflow-x:auto;overflow-y:hidden;overscroll-behavior-inline:contain;scrollbar-width:none;background:color-mix(in srgb,#f5f7f7 91%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid #dfe7e4}
+body[data-catalog-template] .restaurant-categories::-webkit-scrollbar{display:none}
+body[data-catalog-template] .restaurant-categories[hidden]{display:none!important}
+body[data-catalog-template] .restaurant-categories button{display:inline-flex;flex:0 0 auto;flex-direction:row;align-items:center;justify-content:center;gap:7px;min-width:0;max-width:240px;min-height:40px;padding:8px 14px;border:1px solid #dfe7e4;border-radius:999px;background:#fff;color:#4a5a56;font-size:12px;font-weight:750;white-space:nowrap;box-shadow:0 2px 7px #173b3208}
+body[data-catalog-template] .restaurant-categories button[aria-pressed="true"]{border-color:var(--catalog-brand);background:var(--catalog-brand);color:var(--catalog-brand-ink);box-shadow:0 4px 12px color-mix(in srgb,var(--catalog-brand) 20%,transparent)}
+body[data-catalog-template] .restaurant-categories button:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 30%,transparent);outline-offset:2px}
+body[data-catalog-template] .restaurant-categories .food-category-icon{width:18px;height:18px}
+body[data-catalog-template] .food-methods-mount{margin:0 0 15px}
+body[data-food-menu="true"] .restaurant-methods:not([hidden]){padding:4px;border:1px solid #dfe7e4;border-radius:14px;background:#fff;box-shadow:0 3px 12px #1b34320a}
+body[data-food-menu="true"] .restaurant-methods button{min-height:43px;border-radius:10px;font-size:12px;font-weight:750}
+body[data-food-menu="true"] .restaurant-methods button[aria-pressed="true"]{background:var(--catalog-brand);color:var(--catalog-brand-ink);border-color:var(--catalog-brand)}
+body[data-catalog-template] #catalogGrid{align-items:stretch;gap:15px}
+body[data-catalog-template] #catalogGrid .item{min-width:0;border:1px solid #e3eae7;border-radius:18px;background:#fff;box-shadow:0 4px 16px #172f2b0a;overflow:hidden;transition:transform .18s,box-shadow .18s,border-color .18s}
+body[data-catalog-template] #catalogGrid .item:hover{transform:translateY(-2px);border-color:#cbd8d2;box-shadow:0 10px 26px #172f2b12}
+body[data-catalog-template] #catalogGrid .item .product-photo{display:block;width:100%;max-width:none;aspect-ratio:4/3;object-fit:cover;border-radius:13px;background:#eef2ef}
+body[data-catalog-template] #catalogGrid .item .price{font-size:clamp(17px,2vw,21px);font-weight:850;letter-spacing:-.025em;color:var(--accent)}
+body[data-catalog-template] #catalogGrid .item .description{font-size:12px;line-height:1.6;color:#66736f}
+body[data-catalog-template] #catalogGrid .item .category{font-size:10px;letter-spacing:.1em;font-weight:800;color:#72817c}
+body[data-catalog-template] #catalogGrid .item .product-tag{padding:4px 8px;border-radius:999px;font-size:10px}
+body[data-catalog-template] #catalogGrid .item button:not(.product-share),body[data-catalog-template] #catalogGrid .item .wa{min-height:45px;border-radius:12px;font-size:12px;font-weight:800}
+body[data-catalog-template] #catalogGrid .item button:not(.product-share){box-shadow:0 4px 10px color-mix(in srgb,var(--catalog-brand) 15%,transparent)}
+body[data-catalog-template] #catalogGrid .item button:not(.product-share):hover{filter:brightness(.96)}
+body[data-catalog-template] #catalogGrid .item.unavailable{border-color:#e3e6e5;background:#f5f6f5;box-shadow:none}
+body[data-catalog-template] #catalogGrid .item.unavailable .product-photo{filter:grayscale(.35);opacity:.72}
+body[data-catalog-template] #catalogGrid .item .product-share{font-size:11px}
+body[data-food-menu="true"] #catalogGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,350px),1fr));gap:13px;padding:0;border:0;border-radius:0;background:transparent}
+body[data-food-menu="true"] #catalogGrid .food-menu-heading{grid-column:1/-1;margin:20px 0 1px;padding:0 0 10px;border:0;border-bottom:1px solid #dfe7e4;color:#263b36;font:800 clamp(20px,2.5vw,27px)/1.2 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.035em}
+body[data-food-menu="true"] #catalogGrid .food-menu-heading:first-child{margin-top:0}
+body[data-food-menu="true"] #catalogGrid .food-menu-heading svg{width:21px;height:21px;color:var(--accent)}
+body[data-food-menu="true"] #catalogGrid .item{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;gap:13px;padding:12px;border:1px solid #e2eae6;border-radius:17px;background:#fff;box-shadow:0 4px 14px #1c332d09}
+body[data-food-menu="true"] #catalogGrid .item .product-photo,body[data-food-menu="true"] #catalogGrid .item .food-photo-placeholder{width:112px;height:112px;max-width:112px;aspect-ratio:1;object-fit:cover;border-radius:13px;background:#eef2ef}
+body[data-food-menu="true"] #catalogGrid .food-card-copy{display:flex;flex-direction:column;align-items:stretch;gap:6px;min-width:0}
+body[data-food-menu="true"] #catalogGrid .food-card-copy .category{display:block;font-size:9px;letter-spacing:.12em}
+body[data-food-menu="true"] #catalogGrid .food-card-copy h2{font:780 16px/1.28 system-ui,-apple-system,"Segoe UI",sans-serif;letter-spacing:-.02em;color:#24332f}
+body[data-food-menu="true"] #catalogGrid .food-card-copy .description{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;margin:0}
+body[data-food-menu="true"] #catalogGrid .food-card-copy .price{font-size:18px}
+body[data-food-menu="true"] #catalogGrid .food-card-copy .food-menu-variants{margin:2px 0;font-size:11px}
+body[data-food-menu="true"] #catalogGrid .food-card-copy .food-menu-variants li{padding:3px 0;border-color:#edf1ee}
+body[data-food-menu="true"] #catalogGrid .food-card-copy button:not(.product-share){max-width:none;width:100%;min-height:41px;margin-top:4px;padding:8px 10px}
+body[data-food-menu="true"] #catalogGrid .item.unavailable{opacity:.74;background:#f4f6f5}
+body[data-food-menu="true"] #catalogGrid .item.unavailable .product-photo{filter:grayscale(.4)}
+body[data-catalog-template] .shop-info{margin-top:48px;padding-top:28px;border-top:1px solid #e0e7e4}
+body[data-catalog-template] .shop-info .section-heading{margin-bottom:16px}
+body[data-catalog-template] .shop-info .info-card{border:1px solid #e1e8e5;border-radius:16px;background:#fff}
+body[data-catalog-template] .shop-info-detail summary{min-height:52px;padding:15px 17px;font-size:13px}
+body[data-catalog-template] .shop-info-body{padding:0 17px 17px}
+body[data-catalog-template] .cart-panel{border:1px solid #dfe7e4;border-radius:20px;background:#fff;box-shadow:0 8px 24px #1a302c0b;padding:18px}
+body[data-catalog-template] .cart-panel #orderForm{display:grid;gap:5px}
+body[data-catalog-template] .cart-panel #orderForm label{margin:10px 0 2px;font-size:12px;font-weight:800;color:#455651}
+body[data-catalog-template] .cart-panel #orderForm :is(input,select,textarea){min-height:45px;border:1px solid #dbe4df;border-radius:11px;background:#fbfcfb;font-size:13px}
+body[data-catalog-template] .cart-panel #orderForm textarea{min-height:82px}
+body[data-catalog-template] .cart-panel #prepareOrder{min-height:49px;margin-top:8px;border:0;border-radius:13px;background:var(--catalog-brand);color:var(--catalog-brand-ink);font-size:14px;font-weight:850}
+body[data-catalog-template] .cart-panel .cart-line{padding:13px 0;border-color:#edf1ee}
+body[data-catalog-template] .cart-panel .cart-line .quantity button{border-radius:10px;background:#f3f7f4;border-color:#dce7e1}
+body[data-catalog-template] .cart-panel .cart-remove{border-radius:9px}
+body[data-catalog-template] .menu-dialog{border-radius:22px}
+body[data-catalog-template] .menu-dialog::backdrop{background:#142327a8;backdrop-filter:blur(4px)}
+body[data-catalog-template] .menu-dialog-header{padding:17px 19px}
+body[data-catalog-template] .menu-dialog-body{padding:17px 19px}
+body[data-catalog-template] .menu-dialog-footer{padding:14px 19px 18px}
+body[data-catalog-template] .foot{padding:24px 16px;background:#fff;color:#75817d;border-top:1px solid #e3eae7}
+body[data-catalog-template] .storefront-fabs{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px));gap:10px;max-width:calc(100% - 28px)}
+body[data-catalog-template] .storefront-fabs #cartShortcut:not([hidden]){display:flex;align-items:center;justify-content:center;gap:10px;width:auto;min-width:160px;max-width:min(260px,calc(100vw - 100px));height:54px;min-height:54px;padding:0 18px;border:1px solid #ffffff;border-radius:999px;background:var(--catalog-brand);color:var(--catalog-brand-ink);box-shadow:0 7px 24px #102a3035;font-size:12px;font-weight:850;white-space:nowrap}
+body[data-catalog-template] .storefront-fabs #cartShortcut svg{width:21px;height:21px}
+body[data-catalog-template] .storefront-fabs #cartShortcutLabel{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body[data-catalog-template] .storefront-fabs #cartShortcutCount{position:static;min-width:23px;height:23px;padding:0 6px;border:0;background:#ffffff;color:var(--accent);box-shadow:none}
+body[data-catalog-template] .storefront-fabs #whatsappShortcut:not([hidden]){width:54px;height:54px;min-width:54px;min-height:54px;border:1px solid #fff;box-shadow:0 7px 24px #102a3030}
+body[data-catalog-template] .storefront-fabs :is(button,a):focus-visible{outline:3px solid var(--accent);outline-offset:4px}
+body[data-catalog-template] #cartPanel{scroll-margin-top:16px}
+@media(max-width:820px){
+ body[data-catalog-template] .shop-hero{display:flex;flex-direction:column;align-items:stretch;gap:18px;padding:26px 0 30px}
+ body[data-catalog-template] .hero-copy{order:1}
+ body[data-catalog-template] .hero-detail{order:0;max-width:100%;padding:0}
+ body[data-catalog-template] #shopCover{max-height:250px;aspect-ratio:16/9}
+ body[data-catalog-template] .shop-nav{justify-content:flex-start}
+ body[data-catalog-template] .layout.order-mode{grid-template-columns:minmax(0,1fr)}
+ body[data-catalog-template] .cart-panel{scroll-margin-top:12px}
+}
+@media(max-width:520px){
+ body[data-catalog-template] .top{padding-inline:15px}
+ body[data-catalog-template] .shop-header{padding:12px 0;align-items:center;gap:8px}
+ body[data-catalog-template] .brand-mark{width:47px;height:47px;border-radius:13px}
+ body[data-catalog-template] .shop-nav{width:100%;gap:6px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none}
+ body[data-catalog-template] .shop-nav::-webkit-scrollbar{display:none}
+ body[data-catalog-template] .shop-nav a{flex:0 0 auto;min-height:35px;padding:6px 11px;font-size:11px}
+ body[data-catalog-template] .shop-hero{padding:20px 0 25px;gap:13px}
+ body[data-catalog-template] .hero-copy h2{font-size:clamp(27px,8vw,36px)}
+ body[data-catalog-template] .hero-copy p{font-size:13px}
+ body[data-catalog-template] main{padding:21px 13px 42px}
+ body[data-catalog-template] .section-heading h2{font-size:24px}
+ body[data-catalog-template] .filters{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:7px;padding:8px;border-radius:14px}
+ body[data-catalog-template] .filters .search-control{grid-column:1/-1}
+ body[data-catalog-template] .filters>select{min-height:43px;padding:7px 28px 7px 9px;font-size:11px}
+ body[data-catalog-template]:has(#restaurantCategories:not([hidden])) .filters{grid-template-columns:minmax(0,1fr) minmax(110px,.55fr)}
+ body[data-catalog-template]:has(#restaurantCategories:not([hidden])) .filters .search-control{grid-column:1/-1}
+ body[data-catalog-template] .restaurant-categories{top:0;gap:7px;margin:0 -13px 14px;padding:9px 13px 10px}
+ body[data-catalog-template] .restaurant-categories button{min-height:37px;padding:7px 12px;font-size:11px}
+ body[data-catalog-template] .restaurant-categories .food-category-icon{width:16px;height:16px}
+ body[data-catalog-template] #catalogGrid{gap:10px}
+ body[data-catalog-template] #catalogGrid .item{padding:10px;border-radius:15px}
+ body[data-catalog-template] #catalogGrid .item .product-photo{border-radius:11px}
+ body[data-food-menu="true"] #catalogGrid{grid-template-columns:minmax(0,1fr);gap:10px}
+ body[data-food-menu="true"] #catalogGrid .food-menu-heading{margin:17px 0 0;padding-bottom:8px;font-size:20px}
+ body[data-food-menu="true"] #catalogGrid .item{grid-template-columns:96px minmax(0,1fr);gap:11px;padding:10px}
+ body[data-food-menu="true"] #catalogGrid .item .product-photo,body[data-food-menu="true"] #catalogGrid .item .food-photo-placeholder{width:96px;height:96px;max-width:96px;border-radius:12px}
+ body[data-food-menu="true"] #catalogGrid .food-card-copy h2{font-size:15px}
+ body[data-food-menu="true"] #catalogGrid .food-card-copy .price{font-size:17px}
+ body[data-food-menu="true"] #catalogGrid .food-card-copy button:not(.product-share){min-height:40px;font-size:11px}
+ body[data-catalog-template] .shop-info{margin-top:32px;padding-top:21px}
+ body[data-catalog-template] .cart-panel{padding:14px;border-radius:17px}
+ body[data-catalog-template] .storefront-fabs{right:calc(12px + env(safe-area-inset-right,0px));bottom:calc(12px + env(safe-area-inset-bottom,0px));gap:8px}
+ body[data-catalog-template] .storefront-fabs #cartShortcut:not([hidden]){min-width:145px;max-width:calc(100vw - 90px);height:51px;min-height:51px;padding:0 12px;gap:8px;font-size:11px}
+ body[data-catalog-template] .storefront-fabs #whatsappShortcut:not([hidden]){width:51px;height:51px;min-width:51px;min-height:51px}
+}
+@media(max-width:360px){
+ body[data-catalog-template] .shop-nav a{font-size:10px;padding-inline:9px}
+ body[data-catalog-template] .filters>select{font-size:10px}
+ body[data-food-menu="true"] #catalogGrid .item{grid-template-columns:82px minmax(0,1fr);gap:9px}
+ body[data-food-menu="true"] #catalogGrid .item .product-photo,body[data-food-menu="true"] #catalogGrid .item .food-photo-placeholder{width:82px;height:82px;max-width:82px}
+ body[data-catalog-template] .storefront-fabs #cartShortcut:not([hidden]){min-width:136px;padding-inline:9px}
+}
+@media(prefers-reduced-motion:reduce){
+ body[data-catalog-template] #catalogGrid .item,body[data-catalog-template] .shop-nav a,body[data-catalog-template] .hero-action{transition:none}
+ body[data-catalog-template] #catalogGrid .item:hover,body[data-catalog-template] .hero-action:hover{transform:none}
+}
+
 </style>
 </head>
 <body>
@@ -764,7 +935,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
 <section id="closedNotice" class="message" role="status" hidden style="padding:32px 16px;text-align:center"><h2>Estamos cerrados</h2><p id="closedNext">Volvé durante nuestro horario de atención.</p></section>
 <div id="shopPromotion" class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
 <div class="toolbar"><span id="catalogStatus" role="status">Consultando disponibilidad…</span><button type="button" id="refreshCatalog">Actualizar</button></div>
-<div class="filters"><input id="search" type="search" placeholder="Buscar productos" aria-label="Buscar productos" maxlength="100"><select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select><select id="availability" aria-label="Filtrar por disponibilidad"><option value="">Todos los productos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
+<div class="filters"><div class="search-control"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"></circle><path d="m16 16 4.2 4.2"></path></svg><input id="search" type="search" placeholder="Buscar productos" aria-label="Buscar productos" maxlength="100"><button id="clearSearch" type="button" aria-label="Limpiar búsqueda" title="Limpiar búsqueda" hidden>×</button></div><select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select><select id="availability" aria-label="Filtrar por disponibilidad"><option value="">Todos los productos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
 <nav id="restaurantCategories" class="restaurant-categories" aria-label="Categorías del menú" hidden></nav><div class="food-methods-mount"><div id="restaurantMethods" class="restaurant-methods" role="group" aria-label="Cómo recibir tu pedido" hidden><button type="button" data-method="delivery" aria-pressed="false">Delivery</button><button type="button" data-method="pickup" aria-pressed="false">Retiro</button></div></div><p id="productLinkStatus" role="status" hidden></p><div class="layout" id="layout"><section><div id="catalogMessage" class="message" role="status">Cargando catálogo…</div><div class="grid" id="catalogGrid"></div></section>
 <aside class="panel cart-panel" id="cartPanel" aria-labelledby="cartHeading" hidden><h2 id="cartHeading" tabindex="-1">Tu carrito</h2><p class="muted" id="cartIntro">Revisá tus productos y completá los datos del pedido.</p><div id="cartLines" aria-live="polite"></div><div class="total"><span>Subtotal</span><span id="cartSubtotal">Gs. 0</span></div><div id="deliveryFeeRow" class="total" hidden><span>Delivery</span><span id="cartFee">Gs. 0</span></div><p id="deliveryQuoteNotice" class="muted" role="status" hidden></p><div class="total"><strong>Total estimado</strong><strong id="cartTotal">Gs. 0</strong></div><p id="cartMemoryNotice" class="muted" role="status" hidden></p><small class="muted">El carrito se recuerda durante 24 horas en este dispositivo. No se guardan datos de contacto ni indicaciones especiales.</small><p id="cartNotice" class="warning" role="status"></p>
 <form id="orderForm">
@@ -784,7 +955,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
 <dialog class="menu-dialog" id="menuDialog" aria-labelledby="menuDishName"><div class="menu-dialog-header"><div><div id="pizzaBrand" hidden></div><small id="menuKicker" class="muted">PERSONALIZÁ TU PEDIDO</small><h2 id="menuDishName"></h2></div><button type="button" id="menuClose" aria-label="Cerrar personalización">Cerrar</button></div><div class="menu-dialog-body"><section id="pizzaHero" hidden aria-label="Vista de tu pizza"><p id="pizzaCountLabel"></p><div id="pizzaDisc" class="pizza-disc"></div><div id="pizzaPhotoLabels" class="pizza-photo-labels"></div><p id="pizzaPhotoNote"></p></section><img id="menuDishPhoto" alt="" width="560" height="315" hidden><p id="menuDishDescription" class="muted"></p><div id="menuSizes"></div><div id="menuGroups"></div><div id="menuNotesField" hidden><label for="menuNotes">Indicaciones especiales (opcional)</label><textarea id="menuNotes" maxlength="300" rows="2" placeholder="Ej.: sin cebolla"></textarea></div><div id="pizzaQuantityRow" hidden><strong>Cantidad</strong><div class="quantity"><button id="pizzaLess" type="button" aria-label="Quitar una pizza">−</button><strong id="pizzaQuantity" aria-live="polite">1</strong><button id="pizzaMore" type="button" aria-label="Agregar una pizza">+</button></div></div><p id="menuError" class="warning" role="status"></p></div><div class="menu-dialog-footer"><div id="pizzaPricing" hidden></div><div class="total"><span id="menuPriceLabel">Precio por unidad</span><strong id="menuPrice">—</strong></div><button type="button" id="menuAdd" disabled>Agregar al carrito</button></div></dialog>
 <dialog class="menu-dialog" id="orderReviewDialog" aria-labelledby="orderReviewTitle"><div class="menu-dialog-header"><div><small class="muted">ÚLTIMO PASO</small><h2 id="orderReviewTitle">Revisá tu pedido</h2></div><button type="button" id="orderReviewEdit">Editar pedido</button></div><div class="menu-dialog-body"><p class="muted" id="orderReviewMessage">Comprobá los productos, cantidades, datos de entrega y total antes de confirmar.</p><div id="orderReviewItems"></div><div class="total"><span>Subtotal</span><strong id="orderReviewSubtotal"></strong></div><div class="total" id="orderReviewDeliveryRow" hidden><span>Delivery</span><strong id="orderReviewFee"></strong></div><div id="orderReviewDetails" class="review-details"></div><p class="muted">Confirmá los productos, entrega y total en un solo paso. El negocio revisará la disponibilidad; no se realiza ningún cobro en esta página.</p></div><div class="menu-dialog-footer"><div class="total"><strong>Total estimado</strong><strong id="orderReviewTotal"></strong></div><button type="button" id="orderReviewConfirm">Confirmar y enviar pedido</button></div></dialog>
 <footer class="foot">Disponibilidad sujeta a cambios. Tecnología MATTSYSTEM.</footer>
-<div class="storefront-fabs" aria-label="Accesos rápidos de la tienda"><a id="whatsappShortcut" class="whatsapp-shortcut" aria-label="Consultar por WhatsApp" title="Consultar por WhatsApp" target="_blank" rel="noopener noreferrer" hidden><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.7A8.5 8.5 0 0 1 7.9 19.1L3.5 20.5l1.3-4.3a8.5 8.5 0 1 1 15.7-4.5Z"/><path d="M8.2 7.5c-.8.1-1.2.7-1.2 1.6.1 2.6 3.8 6.2 6.6 6.4 1 .1 1.7-.6 1.9-1.4.1-.3-.1-.5-.4-.7l-2-1c-.3-.2-.5-.1-.7.1l-.7.9c-1.2-.4-2.7-1.7-3.2-2.9l.8-.8c.2-.2.2-.4.1-.7l-.7-1.6c-.1-.3-.2-.4-.5-.4Z" fill="currentColor" stroke="none"/></svg></a><button class="cart-shortcut" id="cartShortcut" type="button" aria-label="Ver carrito" aria-controls="cartPanel" hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h2l2.4 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg><span id="cartShortcutCount" class="cart-fab-count" aria-hidden="true">0</span></button></div>
+<div class="storefront-fabs" aria-label="Accesos rápidos de la tienda"><a id="whatsappShortcut" class="whatsapp-shortcut" aria-label="Consultar por WhatsApp" title="Consultar por WhatsApp" target="_blank" rel="noopener noreferrer" hidden><svg width="29" height="29" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 11.7A8.5 8.5 0 0 1 7.9 19.1L3.5 20.5l1.3-4.3a8.5 8.5 0 1 1 15.7-4.5Z"/><path d="M8.2 7.5c-.8.1-1.2.7-1.2 1.6.1 2.6 3.8 6.2 6.6 6.4 1 .1 1.7-.6 1.9-1.4.1-.3-.1-.5-.4-.7l-2-1c-.3-.2-.5-.1-.7.1l-.7.9c-1.2-.4-2.7-1.7-3.2-2.9l.8-.8c.2-.2.2-.4.1-.7l-.7-1.6c-.1-.3-.2-.4-.5-.4Z" fill="currentColor" stroke="none"/></svg></a><button class="cart-shortcut" id="cartShortcut" type="button" aria-label="Ver pedido" aria-controls="cartPanel" hidden><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3h2l2.4 11.2a2 2 0 0 0 2 1.6h8.7a2 2 0 0 0 2-1.6L22 7H6"/><circle cx="10" cy="20" r="1.4"/><circle cx="18" cy="20" r="1.4"/></svg><span id="cartShortcutLabel">Ver pedido</span><span id="cartShortcutCount" class="cart-fab-count" aria-hidden="true">0</span></button></div>
 <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous"></script>
 <script>
 (() => {
@@ -1326,7 +1497,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    if(!cart.size)lines.append(node('p','Agregá los productos que te interesan.','muted'));
    const tariff=cart.size?currentDeliveryQuote():{state:'quoted',fee:0,total:0},quoted=tariff.state==='quoted',fee=quoted?tariff.fee:0;
    const notice=$('deliveryQuoteNotice');notice.textContent=quoted?(Number.isInteger(tariff.distanceMeters)?'Distancia aproximada en línea recta: '+(tariff.distanceMeters/1000).toLocaleString('es-PY',{maximumFractionDigits:3})+' km.':''):deliveryQuoteNotice(tariff);notice.hidden=!cart.size||$('method').value!=='delivery'||!notice.textContent;
-   $('cartSubtotal').textContent=money(total);$('deliveryFeeRow').hidden=!cart.size||$('method').value!=='delivery';$('cartFee').textContent=quoted?money(fee):'Por calcular';$('cartTotal').textContent=quoted?money(total+fee):'Por calcular';const shortcut=$('cartShortcut'),label='Ver carrito ('+count+' '+(count===1?'artículo':'artículos') +') · '+(quoted?money(total+fee):money(total)+' + delivery');$('cartShortcutCount').textContent=count>99?'99+':String(count);shortcut.setAttribute('aria-label',label);shortcut.title=label;shortcut.dataset.hasItems=String(count>0);shortcut.hidden=!orderMode||scheduleClosed||count===0;
+   $('cartSubtotal').textContent=money(total);$('deliveryFeeRow').hidden=!cart.size||$('method').value!=='delivery';$('cartFee').textContent=quoted?money(fee):'Por calcular';$('cartTotal').textContent=quoted?money(total+fee):'Por calcular';const shortcut=$('cartShortcut'),amount=quoted?money(total+fee):money(total)+' + envío',label='Ver carrito ('+count+' '+(count===1?'artículo':'artículos') +') · '+amount;$('cartShortcutCount').textContent=count>99?'99+':String(count);$('cartShortcutLabel').textContent='Ver pedido · '+amount;shortcut.setAttribute('aria-label',label);shortcut.title=label;shortcut.dataset.hasItems=String(count>0);shortcut.hidden=!orderMode||scheduleClosed||count===0;
    for(const b of $('restaurantMethods').querySelectorAll('[data-method]')){b.setAttribute('aria-pressed',String($('method').value===b.dataset.method));b.disabled=!!pendingSubmission||submitting||preparing;}
    $('prepareOrder').disabled=submitting||preparing||loading||(!pendingSubmission&&(!orderMode||!fresh||!cart.size||invalid||!quoted));
    $('prepareOrder').textContent=pendingSubmission?'Reintentar el mismo pedido':'Revisar pedido';
@@ -1385,7 +1556,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
    if(card){trackAnalytics('product_view',p.id);productLinkStatus('Producto compartido: '+p.name);card.focus({preventScroll:true});card.scrollIntoView({block:'center',behavior:'instant'});}
  }
  function renderProducts(){
-   const grid=$('catalogGrid'),query=fold($('search').value),category=$('category').value,availability=$('availability').value;
+   const grid=$('catalogGrid'),query=fold($('search').value),category=$('category').value,availability=$('availability').value;$('clearSearch').hidden=!$('search').value;
    const visible=orderedCatalogProducts(products.filter(p=>(!query||fold(p.name+' '+p.category+' '+p.description).includes(query))&&(!category||p.category===category)&&(!availability||(availability==='available'?p.available:!p.available))));
    for(const b of $('restaurantCategories').querySelectorAll('[data-category]'))b.setAttribute('aria-pressed',String(b.dataset.category===category));
    grid.replaceChildren();
@@ -1599,7 +1770,7 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
  document.querySelector('.shop-info').addEventListener('click',event=>{const a=event.target.closest('a[href^="#"]');if(!a)return;const card=$(a.getAttribute('href').slice(1));if(card&&!card.hidden){const detail=card.querySelector('details');if(detail)detail.open=true;}});
  window.addEventListener('hashchange',()=>{revealInfoTarget();productLinkStatus('');showLinkedProduct(true);});
  $('refreshCatalog').addEventListener('click',()=>{if(!pendingSubmission&&!submitting)loadCatalog();});
- for(const id of ['search','category','availability'])$(id).addEventListener(id==='search'?'input':'change',renderProducts);
+ for(const id of ['search','category','availability'])$(id).addEventListener(id==='search'?'input':'change',renderProducts);$('clearSearch').addEventListener('click',()=>{$('search').value='';renderProducts();$('search').focus();});
  $('orderForm').addEventListener('input',invalidate);
  $('method').addEventListener('change',()=>{const delivery=business?.delivery===true&&$('method').value==='delivery';$('addressField').hidden=!delivery;$('deliveryGpsControls').hidden=!delivery;$('address').required=delivery&&!needsDeliveryGps(business);if(!delivery){$('address').value='';$('deliveryPin').value='';deliveryLocation=null;$('deliveryLocationMap').removeAttribute('href');$('deliveryLocationStatus').textContent='Mové el mapa o arrastrá el marcador hasta el domicilio.';$('deliveryLocationMap').hidden=true;}else if(ensureDeliveryMap())setTimeout(()=>deliveryMapInstance.invalidateSize(),0);invalidate();renderCart();});
  $('useDeliveryLocation').addEventListener('click',()=>{if(!('geolocation' in navigator)){ $('deliveryLocationStatus').textContent='Este dispositivo no permite obtener GPS. Podés elegir el punto directamente en el mapa.';return;}const button=$('useDeliveryLocation');button.disabled=true;$('deliveryLocationStatus').textContent='Obteniendo ubicación exacta…';navigator.geolocation.getCurrentPosition(position=>{if(business?.delivery!==true||$('method').value!=='delivery'||pendingSubmission||submitting||preparing){button.disabled=false;return;}button.disabled=false;setDeliveryPoint({latitude:position.coords.latitude,longitude:position.coords.longitude});},error=>{$('deliveryLocationStatus').textContent=error.code===1?'Permiso de ubicación denegado. Marcá el punto directamente en el mapa.':'No se pudo obtener el GPS. Podés elegir el punto en el mapa.';button.disabled=false;},{enableHighAccuracy:true,timeout:12000,maximumAge:0});});
