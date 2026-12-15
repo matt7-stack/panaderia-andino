@@ -162,14 +162,16 @@ async function checkRestaurantScreens(browser){
      const layout=await page.evaluate(()=>{
        const groups=[...document.querySelectorAll('.restaurant-group')],grid=document.querySelector('#catalogGrid');
        const row=[...groups[0].querySelectorAll('.item')].map(el=>el.getBoundingClientRect());
+       const hero=document.querySelector('.shop-hero').getBoundingClientRect(),cover=document.querySelector('#shopCoverFigure').getBoundingClientRect();
        return {
+         coverFits:Math.abs(hero.width-cover.width)<2&&Math.abs(hero.y-cover.y)<2,
          fullWidth:groups.length===3&&groups.every(g=>g.clientWidth>=grid.clientWidth-2),
          threeAcross:row.length===3&&row.every(b=>b.width>=90&&Math.abs(b.y-row[0].y)<2)&&row[1].x>row[0].x&&row[2].x>row[1].x,
          prices:[...grid.querySelectorAll('.price')].every(p=>p.scrollWidth<=p.clientWidth+1&&p.offsetHeight<=parseFloat(getComputedStyle(p).lineHeight)+1),
          controls:[...grid.querySelectorAll('.restaurant-add')].every(b=>b.scrollWidth<=b.clientWidth+1&&b.clientHeight>=36)
        };
      });
-     assert.deepEqual(layout,{fullWidth:true,threeAcross:true,prices:true,controls:true},'Card sizes at '+width);
+     assert.deepEqual(layout,{coverFits:true,fullWidth:true,threeAcross:true,prices:true,controls:true},'Card sizes at '+width);
    }
    await page.setViewportSize({width:390,height:820});
    await click('#restaurantBottomCart');await screen('carrito');
