@@ -449,6 +449,313 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
 #deliveryMap .leaflet-control-attribution{font-size:10px}
 @media(max-width:520px){#deliveryMap{height:230px}}
 #cartPanel[data-receipt-only="true"] > :not(#summary){display:none!important}
+
+/* MATTSYSTEM - configurador de pizza: jerarquia visual, tarjetas y mobile polish */
+#menuDialog[data-pizza="true"]{
+  width:min(720px,calc(100% - 20px));
+  max-height:calc(100dvh - 20px);
+  border:1px solid #dfe7e4;
+  border-radius:24px;
+  background:#f7f9f7;
+  color:#172a2b;
+  box-shadow:0 28px 90px #10242640;
+}
+#menuDialog[data-pizza="true"] .menu-dialog-header{
+  padding:16px 22px;
+  background:linear-gradient(128deg,var(--accent),color-mix(in srgb,var(--accent) 76%,#132d36));
+  box-shadow:0 5px 18px #0c26251f;
+}
+#menuDialog[data-pizza="true"] .menu-dialog-header h2{
+  font-size:clamp(21px,3.5vw,28px);
+  letter-spacing:-.035em;
+}
+#menuDialog[data-pizza="true"] #menuClose{
+  min-height:38px;
+  padding:7px 13px;
+  border-radius:999px;
+  font-size:12px;
+  font-weight:700;
+}
+#menuDialog[data-pizza="true"] #pizzaBrand{
+  width:max-content;
+  max-width:100%;
+  padding:4px 9px 4px 4px;
+  margin-bottom:7px;
+  border:1px solid #ffffff45;
+  border-radius:999px;
+  background:#ffffff16;
+  font-size:12px;
+}
+#menuDialog[data-pizza="true"] #pizzaBrand img{width:27px;height:27px;border-radius:50%}
+#menuDialog[data-pizza="true"] .menu-dialog-body{padding:0 22px 18px}
+#menuDialog[data-pizza="true"] #pizzaHero{
+  margin:0 -22px 18px;
+  padding:18px 16px 16px;
+  background:radial-gradient(ellipse at 50% 35%,#405b52,#1b302f 72%);
+}
+#menuDialog[data-pizza="true"] #pizzaHero .pizza-disc{
+  width:min(58%,220px);
+  border-width:7px;
+  box-shadow:0 12px 28px #0005,inset 0 0 0 3px #ac602b;
+}
+#menuDialog[data-pizza="true"] .pizza-disc[data-crust="true"]{
+  border-width:11px;
+  box-shadow:0 0 0 4px #f5d08b55,0 12px 28px #0005,inset 0 0 0 3px #ac602b;
+}
+#menuDialog[data-pizza="true"] #pizzaCountLabel{
+  font-size:11px;
+  letter-spacing:.13em;
+  text-transform:uppercase;
+  color:#f8e8c9;
+}
+#menuDialog[data-pizza="true"] .pizza-photo-labels{gap:7px;margin-top:11px}
+#menuDialog[data-pizza="true"] .pizza-photo-labels span{
+  padding:6px 12px;
+  background:#fff;
+  color:#1d3431;
+  box-shadow:0 2px 8px #0002;
+}
+#menuDialog[data-pizza="true"] #pizzaPhotoNote{color:#e2ece7;opacity:.9}
+#menuDialog[data-pizza="true"] #menuDishDescription{
+  margin:0 0 14px;
+  padding:11px 13px;
+  border:1px solid #e1e9e5;
+  border-radius:13px;
+  background:#eef4f0;
+  color:#50615c;
+  font-size:13px;
+  line-height:1.5;
+}
+#menuDialog[data-pizza="true"] .menu-group{
+  margin:14px 0;
+  padding:14px;
+  border:1px solid #e0e8e4;
+  border-radius:17px;
+  background:#fff;
+  box-shadow:0 3px 12px #17342c08;
+}
+#menuDialog[data-pizza="true"] .menu-group legend{
+  padding:0 7px;
+  color:#203b36;
+  font-size:14px;
+  font-weight:800;
+  letter-spacing:-.01em;
+}
+#menuDialog[data-pizza="true"] .menu-group legend::before{
+  display:inline-grid;
+  place-items:center;
+  width:23px;
+  height:23px;
+  margin-right:7px;
+  border-radius:50%;
+  background:color-mix(in srgb,var(--accent) 12%,white);
+  color:var(--accent);
+  font-size:11px;
+  font-weight:850;
+  vertical-align:middle;
+}
+#menuDialog[data-pizza="true"] #menuSizes .menu-group legend::before{content:"1"}
+#menuDialog[data-pizza="true"] #menuGroups [data-pizza-flavors] legend::before{content:"2"}
+#menuDialog[data-pizza="true"] #menuGroups [data-menu-group]:not([data-pizza-flavors]) legend::before{content:"3"}
+#menuDialog[data-pizza="true"] #menuSizes .menu-group{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:9px;
+}
+#menuDialog[data-pizza="true"] #menuSizes .menu-group legend{grid-column:1/-1}
+#menuDialog[data-pizza="true"] .menu-option{
+  min-width:0;
+  min-height:58px;
+  margin:0;
+  padding:11px 12px;
+  align-items:center;
+  gap:10px;
+  border:1px solid #e4ebe7;
+  border-radius:13px;
+  background:#fff;
+  transition:border-color .16s,background .16s,box-shadow .16s,transform .16s;
+}
+#menuDialog[data-pizza="true"] .menu-option:has(input:checked){
+  border-color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 7%,white);
+  box-shadow:inset 0 0 0 1px var(--accent),0 3px 10px #17342c0d;
+}
+#menuDialog[data-pizza="true"] .menu-option:has(input:disabled){opacity:.48;cursor:not-allowed}
+#menuDialog[data-pizza="true"] .menu-option input{
+  width:18px;
+  height:18px;
+  min-width:18px;
+  margin:0;
+  accent-color:var(--accent);
+}
+#menuDialog[data-pizza="true"] .menu-option span{min-width:0}
+#menuDialog[data-pizza="true"] .menu-option strong{
+  display:block;
+  color:#243b36;
+  font-size:13px;
+  line-height:1.35;
+}
+#menuDialog[data-pizza="true"] .menu-option small{
+  margin-top:3px;
+  color:#71817b;
+  font-size:11px;
+  line-height:1.35;
+}
+#menuDialog[data-pizza="true"] .menu-group [data-menu-count]{
+  margin:2px 0 10px;
+  color:#788780;
+  font-size:12px;
+}
+#menuDialog[data-pizza="true"] .pizza-flavor-count .menu-option{
+  min-height:68px;
+  background:#f9fbf9;
+}
+#menuDialog[data-pizza="true"] .pizza-flavor-count .menu-option:has(input:checked){
+  background:color-mix(in srgb,var(--accent) 8%,white);
+}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers{gap:10px}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers label{
+  display:grid;
+  gap:6px;
+  margin:0;
+  padding:11px;
+  border:1px solid #e3ebe6;
+  border-radius:13px;
+  background:#f8faf8;
+}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers label>span{
+  color:#64756e;
+  font-size:10px;
+  font-weight:850;
+  letter-spacing:.1em;
+  text-transform:uppercase;
+}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers select{
+  width:100%;
+  min-width:0;
+  min-height:46px;
+  padding:9px 34px 9px 11px;
+  border:1px solid #d8e2dc;
+  border-radius:10px;
+  background:#fff;
+  color:#203a34;
+  font-size:13px;
+}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers select:focus-visible,
+#menuDialog[data-pizza="true"] .menu-option:focus-within{
+  outline:3px solid color-mix(in srgb,var(--accent) 25%,transparent);
+  outline-offset:2px;
+}
+#menuDialog[data-pizza="true"] #pizzaQuantityRow{
+  margin:14px 0;
+  padding:12px 14px;
+  border:1px solid #e1e9e4;
+  border-radius:14px;
+  background:#fff;
+}
+#menuDialog[data-pizza="true"] #pizzaQuantityRow>strong{color:#2c433d;font-size:13px}
+#menuDialog[data-pizza="true"] #pizzaQuantityRow .quantity{gap:10px}
+#menuDialog[data-pizza="true"] #pizzaQuantityRow .quantity button{
+  width:36px;
+  height:36px;
+  min-height:36px;
+  border:1px solid #dce6e0;
+  border-radius:50%;
+  background:#f4f8f5;
+  color:var(--accent);
+  font-size:20px;
+}
+#menuDialog[data-pizza="true"] #pizzaQuantityRow .quantity strong{min-width:20px;text-align:center}
+#menuDialog[data-pizza="true"] #pizzaPricing{
+  margin:12px 0 10px;
+  padding:12px 13px;
+  gap:8px;
+  border:1px solid #e0e8e3;
+  border-radius:14px;
+  background:#f7faf7;
+}
+#menuDialog[data-pizza="true"] .pizza-price-line{color:#60716a;font-size:12px}
+#menuDialog[data-pizza="true"] .pizza-price-line strong{color:#263d36;font-size:12px}
+#menuDialog[data-pizza="true"] .menu-dialog-footer{
+  padding:12px 22px 16px;
+  border-top:1px solid #e1e9e4;
+  background:#fff;
+  box-shadow:0 -8px 24px #19352c0b;
+}
+#menuDialog[data-pizza="true"] .menu-dialog-footer .total{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin:5px 0 10px;
+  color:#53645d;
+  font-size:12px;
+}
+#menuDialog[data-pizza="true"] .menu-dialog-footer .total strong{color:#193a33}
+#menuDialog[data-pizza="true"] #menuPrice{
+  color:var(--accent);
+  font-size:clamp(23px,4vw,29px);
+  letter-spacing:-.035em;
+}
+#menuDialog[data-pizza="true"] #menuAdd{
+  min-height:52px;
+  border:0;
+  border-radius:13px;
+  background:linear-gradient(110deg,var(--accent),color-mix(in srgb,var(--accent) 78%,#132d36));
+  box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 25%,transparent);
+  color:#fff;
+  font-size:15px;
+  font-weight:850;
+  letter-spacing:.01em;
+}
+#menuDialog[data-pizza="true"] #menuAdd:disabled{box-shadow:none;opacity:.5}
+#menuDialog[data-pizza="true"] #menuError{margin:8px 0 0;font-size:12px}
+#menuDialog[data-pizza="true"] #menuNotesField{
+  margin:14px 0;
+  padding:13px;
+  border:1px solid #e1e9e4;
+  border-radius:14px;
+  background:#fff;
+}
+#menuDialog[data-pizza="true"] #menuNotesField label{
+  display:block;
+  margin:0 0 7px;
+  color:#314a41;
+  font-size:12px;
+  font-weight:750;
+}
+#menuDialog[data-pizza="true"] #menuNotesField textarea{
+  min-height:76px;
+  border:1px solid #dce5df;
+  border-radius:10px;
+  background:#fbfcfb;
+  font-size:13px;
+}
+@media(max-width:520px){
+  #menuDialog[data-pizza="true"]{
+    width:calc(100% - 12px);
+    max-height:calc(100dvh - 12px);
+    border-radius:20px;
+  }
+  #menuDialog[data-pizza="true"] .menu-dialog-header{padding:12px 14px}
+  #menuDialog[data-pizza="true"] .menu-dialog-body{padding:0 14px 14px}
+  #menuDialog[data-pizza="true"] #pizzaHero{margin:0 -14px 14px;padding:14px 12px}
+  #menuDialog[data-pizza="true"] #pizzaHero .pizza-disc{width:min(58vw,190px)}
+  #menuDialog[data-pizza="true"] .menu-group{padding:12px;margin:12px 0}
+  #menuDialog[data-pizza="true"] .menu-option{min-height:54px;padding:9px}
+  #menuDialog[data-pizza="true"] .menu-dialog-footer{padding:10px 14px 13px}
+}
+@media(max-width:360px){
+  #menuDialog[data-pizza="true"] .menu-dialog-header{padding:10px 12px}
+  #menuDialog[data-pizza="true"] .menu-dialog-body{padding:0 12px 12px}
+  #menuDialog[data-pizza="true"] #pizzaHero{margin:0 -12px 12px}
+  #menuDialog[data-pizza="true"] #menuSizes .menu-group{gap:7px}
+  #menuDialog[data-pizza="true"] .menu-option{padding:8px;font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  #menuDialog[data-pizza="true"] .menu-option{transition:none}
+}
+
 </style>
 </head>
 <body>
