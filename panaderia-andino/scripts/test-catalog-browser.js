@@ -180,15 +180,15 @@ async function checkQuickCatalogProduct(browser){
   await page.evaluate(({source,pid})=>{
    const content=document.querySelector('#quickHost');
    const $=(q,root=document)=>root.querySelector(q),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-   const state={calls:[],failPublish:true,allowed:true,gastronomic:true,confirm:true,dirty:false,reloads:0};
+   const state={calls:[],failPublish:true,allowed:true,gastronomic:true,confirm:true,dirty:false,reloads:0,products:[],existingSpec:null};
    window.qaQuickState=state;
    const setup=new Function('content','$','esc','state','pid',
     'let catalogDraftBusy=false,catalogDraftReady=true,catalogDraft=null,catalogPageData={available:true,enabled:false,accepting:false,productIds:[],ordersAvailable:true},cache={},catalogWorkspaceStep="overview";'+
     'const canConfigureCatalog=()=>state.allowed,allowed=()=>state.allowed,gastroBusiness=()=>state.gastronomic,menuDraftAccess=()=>state.gastronomic,erpScope=()=>"qa-owner",catalogPageActive=()=>true,catalogWorkspaceOtherDraft=()=>state.dirty,money=n=>"Gs. "+n;'+
     'let seq=0;const menuNewId=()=>"quick"+(++seq),pizzaBorderGroupId="ms-pizza-border-paid-v2";'+
     'const loadCatalogPage=async()=>{state.reloads++;const p=content.querySelector("[data-quick-note]");if(p)p.textContent="";};'+
-    'window.confirm=()=>state.confirm;window.PanaderiaAuth={api:async(url,options)=>{const body=options.body?JSON.parse(options.body):null;state.calls.push({url,body});if(url.includes("/erp?"))return {product:{id:pid}};if(url.endsWith("catalog-media"))return {ok:true};if(url.endsWith("catalog-preparation"))return {enabled:true,products:body.products};if(url.endsWith("catalog-quick-publish")){if(state.failPublish){state.failPublish=false;throw Error("QA connection failed");}return {published:true,key:pid};}throw Error("Unexpected route "+url);}};'+
-    source+'\nreturn ()=>{content.replaceChildren();const pane=catalogQuickProductPane(content,catalogPageData);if(pane)content.append(pane);};');
+    'window.confirm=()=>state.confirm;window.PanaderiaAuth={api:async(url,options)=>{const body=options.body?JSON.parse(options.body):null;state.calls.push({url,body});if(url.includes("/erp?"))return {product:{id:pid}};if(url.endsWith("catalog-media"))return {ok:true};if(url.endsWith("catalog-preparation"))return {enabled:true,products:body.products};if(url.includes("catalog-menu-draft?key="))return {key:pid,spec:state.existingSpec};if(url.endsWith("catalog-quick-publish")){if(state.failPublish){state.failPublish=false;throw Error("QA connection failed");}state.existingSpec=body.spec;return {published:true,key:pid};}throw Error("Unexpected route "+url);}};'+
+    source+'\nreturn ()=>{content.replaceChildren();catalogPageData.products=state.products;const pane=catalogQuickProductPane(content,catalogPageData);if(pane)content.append(pane);};');
    window.qaQuickRender=setup(content,$,esc,state,pid);window.qaQuickRender();
   },{source:src.slice(start,end),pid});
   const form=page.locator('[data-catalog-quick-form]');
@@ -235,8 +235,39 @@ async function checkQuickCatalogProduct(browser){
   assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
   assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,62000);
   assert.deepEqual(spec.sizes.map(s=>spec.groups[0].options[0].bySize[s.id]),[0,0,7000,0]);
-   assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[0].id,choices:{[spec.groups[0].id]:['without-border'],[spec.groups[1].id]:['quick1']},notes:''},25000).unitPrice,25000,'Zero surcharge must remain a valid free-border option');
+  for(const border of ['with-border','without-border'])assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[0].id,choices:{[spec.groups[0].id]:[border],[spec.groups[1].id]:[spec.groups[1].options[0].id]},notes:''},25000).unitPrice,25000,'Zero surcharge must remain a valid free-border option');
   assert.equal(await page.evaluate(()=>window.qaQuickState.reloads),1);
+  // Reopen the actual existing product, retain its identity and preserve other fields.
+  await page.evaluate(pid=>{window.qaQuickState.products=[{id:pid,name:'Pizza QA',category:'Pizzas',price:25000,available:true}];window.qaQuickRender();},pid);
+  await page.locator('[data-quick-existing-pizza]').click();
+  await form.locator('[name=quickExisting]').selectOption(pid);
+  await page.waitForFunction(()=>document.querySelector('[data-quick-existing-note]').textContent.includes('Configuración guardada cargada'));
+  assert.equal(await form.locator('[name=quickName]').inputValue(),'Pizza QA');
+  assert.equal(await form.locator('[name=quickName]').evaluate(el=>el.readOnly),true);
+  assert.equal(await form.locator('[name=quickBorder2]').inputValue(),'7000');
+  assert.equal(await form.locator('[name=quickBorder0]').inputValue(),'0');
+  await form.locator('[name=quickBorder0]').fill('2500');
+  await form.locator('[data-quick-copy-border]').click();
+  assert.equal(await form.locator('[name=quickBorder2]').inputValue(),'2500');
+  await form.locator('[name=quickBorder2]').fill('3500');
+  // Simulate concurrent editing; the stale form must not publish.
+  const before=await page.evaluate(()=>window.qaQuickState.calls.length);
+  await page.evaluate(()=>{window.qaQuickState.existingSpec.sizes[0].price=26000;});
+  await publish.click();
+  await page.waitForFunction(()=>document.querySelector('[data-quick-status]').textContent.includes('cambió en otro dispositivo'));
+  assert.equal(await page.evaluate(n=>window.qaQuickState.calls.slice(n).filter(c=>c.body).length,before),0);
+  await page.evaluate(price=>{window.qaQuickState.existingSpec.sizes[0].price=price;},25000);
+  await publish.click();
+  await page.waitForFunction(()=>document.querySelector('[data-quick-note]').textContent.includes('Producto publicado'));
+  const existingCalls=await page.evaluate(n=>window.qaQuickState.calls.slice(n),before);
+  assert.equal(existingCalls.filter(c=>c.body).length,1,'Existing pizza edit must only publish the selected menu spec');
+  const edited=existingCalls.find(c=>c.url.endsWith('catalog-quick-publish')).body;
+  assert.equal(edited.key,pid);
+  const editedSpec=menu.normalizeSpec(edited.spec);
+  assert.deepEqual(editedSpec.sizes.map(s=>s.id),spec.sizes.map(s=>s.id));
+  assert.deepEqual(editedSpec.groups[1].options.map(o=>o.id),spec.groups[1].options.map(o=>o.id));
+  assert.deepEqual(editedSpec.sizes.map(s=>editedSpec.groups[0].options[0].bySize[s.id]),[2500,2500,3500,2500]);
+  assert.equal(menu.quoteMenuSelection(editedSpec,{sizeId:editedSpec.sizes[2].id,choices:{[editedSpec.groups[0].id]:['with-border'],[editedSpec.groups[1].id]:editedSpec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,58500);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
   assert.equal(await form.isVisible(),true);
   assert.equal(await form.locator('[name=quickType] option[value=pizza]').count(),0);
@@ -245,7 +276,7 @@ async function checkQuickCatalogProduct(browser){
   assert.equal(await page.locator('[data-quick-toggle]').count(),0);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
- console.log('PASS quick catalog product: 4 viewports, pizza inputs, price preview, cancellation, dirty drafts, retry, non-gastronomic and owner access.');
+ console.log('PASS quick catalog product: 4 viewports, pizza inputs, free/custom border, existing identity, stale edit protection, price preview, cancellation, dirty drafts, retry, non-gastronomic and owner access.');
 }
 
 async function checkCatalogWorkspace(browser){
