@@ -4466,13 +4466,18 @@ module.exports = async function handler(req, res) {
           const orderNumber='PED-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(4).toString('hex').toUpperCase();
           const itemJson=JSON.stringify(items);
           const orderId=crypto.randomUUID();
+          // The authenticated cashier has already authorized counter orders.
+          // The public catalog and manual delivery continue to require confirmation.
+          const confirmAtCounter=fulfillment==='local'||fulfillment==='pickup';
           // Child RLS policies read the parent table. A separate statement in
           // the same transaction makes that parent visible without bypassing RLS.
           const [rows]=await sql.transaction([
             sql`INSERT INTO app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
                 delivery_latitude,delivery_longitude,scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key,cashier_collectable)
               SELECT ${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
-                ${deliveryPoint?.latitude??null},${deliveryPoint?.longitude??null},${scheduledFor},'pending',${subtotal},${deliveryFee},${discount},${total},
+                ${deliveryPoint?.latitude??null},${deliveryPoint?.longitude??null},${scheduledFor},
+                CASE WHEN ${confirmAtCounter}::boolean AND EXISTS(SELECT 1 FROM app_business_config cfg WHERE cfg.business_id=${businessId} AND cfg.industry_key IN ('restaurantes','cafeterias_bares')) THEN 'confirmed' ELSE 'pending' END,
+                ${subtotal},${deliveryFee},${discount},${total},
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
                 ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
               WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
@@ -4488,6 +4493,10 @@ module.exports = async function handler(req, res) {
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
               SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource}::text,'delivery_fee',${deliveryFee}::numeric,'delivery_distance_meters',${deliveryDistanceMeters}::numeric,'delivery_location_saved',${deliveryPoint!==null}::boolean)
               FROM created RETURNING id
+            ), confirmation_row AS (
+              INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
+              SELECT business_id,id,${user.id},'status_confirmed',jsonb_build_object('to','confirmed','source','local_cashier','automatic',true)
+              FROM created WHERE status='confirmed' RETURNING id
             ) SELECT * FROM created`
           ]);
           if(!rows.length){
