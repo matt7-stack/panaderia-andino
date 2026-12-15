@@ -776,7 +776,8 @@ body[data-catalog-template]:not([data-catalog-template="restaurant"])[data-catal
 body[data-catalog-template] #catalogGrid .item{min-width:0;height:100%;padding:12px;border-radius:16px;border:1px solid var(--border);box-shadow:0 4px 16px #142b3b0b;transition:transform .18s ease,box-shadow .18s ease}
 body[data-catalog-template] #catalogGrid .item h2{font-size:clamp(14px,1.15vw,17px);line-height:1.3}
 body[data-catalog-template] #catalogGrid .item .price{font-size:18px;font-weight:800}
-body[data-catalog-template] #catalogGrid .product-photo{width:100%;aspect-ratio:5/4;object-fit:cover;border-radius:11px}
+body[data-catalog-template] #catalogGrid .product-photo{width:100%;object-fit:cover;border-radius:11px}
+body[data-catalog-template]:not([data-appearance-photos]) #catalogGrid .product-photo{aspect-ratio:5/4}
 body[data-catalog-template] .shop-info{max-width:1180px;margin:38px auto 0;padding-top:24px}
 body[data-catalog-template] .info-grid{gap:12px}
 body[data-catalog-template] .info-card{border-radius:14px}
@@ -1981,19 +1982,19 @@ body[data-catalog-template="restaurant"][data-restaurant-view="list"] #catalogGr
      for(const key of sections)if(cardIds[key])infoGrid.append($(cardIds[key]));
      for(const key of [...new Set([...sections,'products'])]){
        const id=key==='home'?'inicio':key==='products'?'productos':cardIds[key];if(!id||$(id).hidden)continue;
-       if(topKeys.includes(key))addLink(nav,key,id);else addLink(infoNav,key,id);
+       if(!topKeys.includes(key))addLink(infoNav,key,id);
+       else if(!restaurant)addLink(nav,key,id);
      }
    }else{
-     addLink(nav,'products','productos');
+     if(!restaurant)addLink(nav,'products','productos');
      for(const key of visibleInfo)if(key!=='offers')addLink(infoNav,key,cardIds[key]);
    }
-   if(visibleInfo.some(k=>k!=='offers')){const c=addLink(nav,'contact','comercio','Información');c.id='shopContactNav';}
+   if(!restaurant&&visibleInfo.some(k=>k!=='offers')){const c=addLink(nav,'contact','comercio','Información');c.id='shopContactNav';}
    infoNav.hidden=restaurant||!infoNav.childElementCount;
    if(restaurant){
      // Both navigation bars use the same destinations and available sections.
-     nav.replaceChildren();
      $('restaurantBottomHome').hidden=!showSection(b,'home');
-     $('restaurantBottomCart').hidden=!orderMode&&!pendingSubmission&&$('summary').hidden;
+     $('restaurantBottomCart').hidden=!orderMode&&!pendingSubmission;
      for(const tab of $('restaurantBottomNav').querySelectorAll('a:not([hidden])')){
        const link=addLink(nav,null,tab.hash.slice(1),tab.querySelector('span').textContent);
        link.prepend(tab.querySelector('svg').cloneNode(true));
@@ -2061,7 +2062,7 @@ body[data-catalog-template="restaurant"][data-restaurant-view="list"] #catalogGr
  $('cartShortcut').addEventListener('click',()=>{if($('cartShortcut').hidden||$('cartPanel').hidden)return;const panel=$('cartPanel');panel.scrollTop=0;$('cartHeading').focus({preventScroll:true});panel.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});});
  // Restaurant routes share one catalog and checkout. Page changes never re-fetch data.
  let restaurantPage='inicio',feedbackTimer;
- const restaurantCartAllowed=()=>!!pendingSubmission||!scheduleClosed&&(orderMode||!$('summary').hidden);
+ const restaurantCartAllowed=()=>!!pendingSubmission||(!scheduleClosed&&orderMode);
  const restaurantIsList=()=>restaurantPage==='carta'&&(showSection(business,'home')||business?.layout==='list');
  const restaurantFilters=new Map();
  function restaurantFeedback(message){
@@ -2103,9 +2104,6 @@ body[data-catalog-template="restaurant"][data-restaurant-view="list"] #catalogGr
    restaurantPage=page;
    document.body.dataset.restaurantPage=page;
    document.body.dataset.restaurantView=restaurantIsList()?'list':'cards';
-   $('restaurantBottomCart').hidden=!restaurantCartAllowed();
-   const cartLink=$('shopNav').querySelector('a[href="#carrito"]');
-   if(cartLink)cartLink.hidden=!restaurantCartAllowed();
    const pageTitle=$('restaurantBottomNav').querySelector('a[href="#'+page+'"] span').textContent;
    document.title=pageTitle+' · '+$('businessName').textContent;
    for(const link of document.querySelectorAll('#restaurantBottomNav a,#shopNav a')){
