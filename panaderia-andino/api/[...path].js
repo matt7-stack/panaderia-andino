@@ -4043,8 +4043,8 @@ module.exports = async function handler(req, res) {
           const rows=await sql`SELECT public.app_order_payment_action(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,${id}::uuid,${kind},${op},${JSON.stringify(parameters)}::jsonb) AS result`;
           result=rows[0]?.result;
         }catch(error){if(error.code==='42883')return send(res,503,{error:'La gestión de comprobantes requiere la migración 166.'});throw error;}
-        const errors={forbidden:[403,'No tenés permiso para acceder a este cobro.'],not_found:[404,'No se encontró el pedido o comprobante.'],invalid:[400,'Revisá el medio de pago o el formato del archivo.'],changed:[409,'Cambió el importe o el medio de cobro. Actualizá el pedido y confirmá de nuevo.'],conflict:[409,'La acción no corresponde al estado del pedido o al medio de cobro.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'Abrí la caja antes de cobrar en efectivo.'],limit:[409,'Máximo cinco comprobantes por pedido.'],unavailable:[409,'La gestión de cobros no está habilitada.']};
-        if(!result||result.error){const [status,error]=errors[result?.error]||[503,'No se pudo completar la acción.'];return send(res,status,{error});}
+        const errors={forbidden:[403,'No tenés permiso para acceder a este cobro.'],not_found:[404,'No se encontró el pedido o comprobante.'],invalid:[400,'Revisá el medio de pago o el formato del archivo.'],changed:[409,'Cambió el importe o el medio de cobro. Actualizá el pedido y confirmá de nuevo.'],conflict:[409,'La acción no corresponde al estado del pedido o al medio de cobro.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'La apertura manual está activada. Abrí la caja antes de registrar el cobro.'],cash_previous_day:[409,'Cerrá la caja del día anterior antes de registrar nuevos cobros.'],limit:[409,'Máximo cinco comprobantes por pedido.'],unavailable:[409,'La gestión de cobros no está habilitada.']};
+        if(!result||result.error){const [status,error]=errors[result?.error]||[503,'No se pudo completar la acción.'];return send(res,status,{error,code:result?.error||'unavailable'});}
         return send(res,200,result,{'Cache-Control':'private, no-store, max-age=0'});
       }
       // Carta is a read-only, branch-scoped product projection; never returns orders or costs.
@@ -4742,8 +4742,7 @@ module.exports = async function handler(req, res) {
             // The row lock serializes this insert with cash closing. If a close
             // wins first, PostgreSQL rechecks status and no movement is inserted.
             const rows=await sql`WITH session AS MATERIALIZED (
-                SELECT id FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open'
-                ORDER BY opened_at DESC LIMIT 1 FOR UPDATE
+                SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id
               ), movement AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
               SELECT ${businessId},${branchId},session.id,${type},${String(input.category).trim().slice(0,80)},${String(input.description).trim().slice(0,160)},${amount},${String(input.paymentMethod||'').trim().slice(0,40)||'Efectivo'},${String(input.reference||'').slice(0,120)||null},${user.id} FROM session RETURNING *),
               entry AS (INSERT INTO app_financial_entries(business_id,branch_id,entry_type,category,description,amount,payment_method,reference,paid_at,actor_user_id)
@@ -6029,6 +6028,8 @@ module.exports = async function handler(req, res) {
     }
     return send(res,404,{error:'Ruta no encontrada.'});
   } catch (err) {
+    if(err?.code==='MSD01')return send(res,409,{code:'cash_previous_day',error:'Cerrá la caja del día anterior antes de registrar nuevos movimientos.'});
+    if(err?.code==='MSD02')return send(res,409,{code:'cash_closed',error:'La apertura manual está activada. Abrí la caja antes de continuar.'});
     if(backupCronAuthorized){
       try{
         setRequestContext({isPlatformAdmin:true});

@@ -72,7 +72,7 @@ test('receipt processing uses one transaction, a prior mutex and the locked cash
   assert.equal(saved.saved,1);assert.equal(saved.cashMovements,1);assert.equal(saved.replayed,false);
   assert.equal(h.statements.length,2);assert.match(h.statements[0].text,/pg_advisory_xact_lock/);
   assert(h.statements[0].values[0].includes(BUSINESS)&&h.statements[0].values[0].includes(REQUEST));
-  assert.match(h.statements[1].text,/ORDER BY opened_at DESC LIMIT 1 FOR UPDATE/);
+  assert.match(h.statements[1].text,/public\.app_cash_day_session\(/);
   assert.match(h.statements[1].text,/FROM inserted e JOIN incoming i ON i.id=e.id CROSS JOIN session WHERE i.cash_mode='current'/);
   assert.match(h.statements[1].text,/FROM incoming i,gate WHERE gate.code='created'/);
   assert(h.statements[1].text.indexOf('WHEN state.count > 0')<h.statements[1].text.indexOf("THEN 'cash_date'"),'Confirmed replays are evaluated before date/cash preconditions.');

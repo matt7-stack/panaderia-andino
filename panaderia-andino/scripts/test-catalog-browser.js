@@ -39,7 +39,7 @@ async function checkOrderPaymentBrowser(browser){
     'let currentModule="delivery",cache={};let activeBranchId="qa-branch";const erpScope=()=>state.scope,user=()=>({role:"admin"}),allowed=()=>state.permitted,money=n=>"Gs. "+n;'+
     'const render=()=>{$("#payHost").innerHTML=state.orders.map(o=>orderPaymentControls(o,true)).join("");};const loadModule=async()=>render();'+
     'window.confirm=m=>{state.confirms.push(m);return state.accept;};window.alert=m=>state.alerts.push(m);'+
-    'const api=async(module,method,body,query)=>{const params=new URLSearchParams(query),id=body?.id||params.get("id"),op=body?.op||params.get("op"),o=state.orders.find(x=>x.id===id);state.calls.push({module,method,op,id,body});if(!o)throw Error("Unknown synthetic order");const proofs=state.proofs[id]||(state.proofs[id]=[]);if(op==="choose"){await new Promise(r=>setTimeout(r,40));if(state.failChooseFor===id)throw Error("QA choice failed");o.cashier_payment_choice=body.method;return {method:body.method};}if(op==="list")return {paid:o.catalog_paid===true,method:o.catalog_paid?o.payment_method:o.cashier_payment_choice,proofs:proofs.map(({base64,...p})=>p)};if(op==="attach"){proofs.push({id:"proof-"+proofs.length,name:body.name,mime:body.mime,uploadedBy:"QA cashier",createdAt:"2026-12-14T10:00:00Z",base64:body.base64});return {paid:o.catalog_paid===true};}if(op==="read")return proofs.find(p=>p.id===params.get("proofId"));if(op==="collect"){if(body.confirmed!==true||body.method!==o.cashier_payment_choice||body.total!==o.total)throw Error("Unconfirmed payment");if(!o.catalog_paid){o.catalog_paid=true;o.payment_method=body.method;state.sales++;}await new Promise(r=>setTimeout(r,80));if(state.loseResponse){state.loseResponse=false;throw Error("QA lost response");}return {saleId:"synthetic-sale"};}throw Error("Unexpected op "+op);};'+
+    'const api=async(module,method,body,query)=>{const params=new URLSearchParams(query),id=body?.id||params.get("id"),op=body?.op||params.get("op"),o=state.orders.find(x=>x.id===id);state.calls.push({module,method,op,id,body});if(!o)throw Error("Unknown synthetic order");const proofs=state.proofs[id]||(state.proofs[id]=[]);if(op==="choose"){await new Promise(r=>setTimeout(r,40));if(state.failChooseFor===id)throw Error("QA choice failed");o.cashier_payment_choice=body.method;return {method:body.method};}if(op==="list")return {paid:o.catalog_paid===true,method:o.catalog_paid?o.payment_method:o.cashier_payment_choice,proofs:proofs.map(({base64,...p})=>p)};if(op==="attach"){proofs.push({id:"proof-"+proofs.length,name:body.name,mime:body.mime,uploadedBy:"QA cashier",createdAt:"2026-12-14T10:00:00Z",base64:body.base64});return {paid:o.catalog_paid===true};}if(op==="read")return proofs.find(p=>p.id===params.get("proofId"));if(op==="collect"){if(body.confirmed!==true||(o.catalog_paid&&body.method!==o.payment_method)||body.total!==o.total)throw Error("Unconfirmed payment");if(!o.catalog_paid){o.cashier_payment_choice=body.method;o.catalog_paid=true;o.payment_method=body.method;state.sales++;}await new Promise(r=>setTimeout(r,80));if(state.loseResponse){state.loseResponse=false;throw Error("QA lost response");}return {saleId:"synthetic-sale"};}throw Error("Unexpected op "+op);};'+
     helpers+'\n'+change+'\ndocument.addEventListener("click",async event=>{'+click+'\n});window.qaPaymentRender=render;render();');
    setup($,esc,state);
   },{helpers:source.slice(start,end),change:source.slice(changeStart,changeEnd),click:source.slice(clickStart,clickEnd)});
@@ -48,20 +48,16 @@ async function checkOrderPaymentBrowser(browser){
    assert.equal(await box.locator('[data-catalog-payment]').inputValue(),'','Unsupported payment must not select cash');
    assert.match(await box.locator('[data-order-payment-status]').textContent(),/Este medio no está integrado/);
    assert.ok((await box.locator('[data-catalog-payment]').textContent()).includes(label),'Missing unsupported method label: '+label);
-   assert.equal(await box.locator('[data-catalog-collect]').count(),0,'Unsupported payment must not expose collection');
+   assert.equal(await box.locator('[data-catalog-collect]').isDisabled(),true,'Unsupported payment must not allow collection');
   }
-  await page.evaluate(()=>{window.qaPayment.failChooseFor='order-e';});
   const undefinedBox=page.locator('[data-order-payment-box][data-order-id="order-e"]').first();
   await undefinedBox.locator('[data-catalog-payment]').selectOption('Efectivo');
-  await page.waitForFunction(()=>document.querySelector('[data-order-id="order-e"] [data-order-payment-status]').textContent.includes('QA choice failed'));
-  assert.equal(await undefinedBox.locator('[data-catalog-payment]').inputValue(),'','Failed selection must restore A definir, never Efectivo');
-  await page.evaluate(()=>{window.qaPayment.failChooseFor='';});
-  await undefinedBox.locator('[data-catalog-payment]').selectOption('Efectivo');
-  await page.waitForFunction(()=>document.querySelector('[data-order-id="order-e"]').dataset.savedMethod==='Efectivo');
+  assert.equal(await undefinedBox.locator('[data-catalog-collect]').isEnabled(),true);
+  assert.equal(await page.evaluate(()=>window.qaPayment.calls.length),0,'Method selection is local; no separate save');
   assert.equal(await page.evaluate(()=>window.qaPayment.sales),0,'Selecting a payment method does not register a sale');
   const order=page.locator('[data-order-payment-box][data-order-id="order-a"]').first();
   await order.locator('[data-catalog-payment]').selectOption('Transferencia');
-  await page.waitForFunction(()=>document.querySelector('[data-order-id="order-a"]').dataset.savedMethod==='Transferencia');
+  assert.equal(await page.evaluate(()=>window.qaPayment.calls.length),0,'No preliminary payment save');
   await page.evaluate(()=>{window.qaPayment.orders.push({id:'order-f',catalog_order:true,catalog_payment_preference:'cash',status:'confirmed',total:12000});window.qaPaymentRender();});
   assert.equal(await order.locator('[data-catalog-payment]').inputValue(),'Transferencia');
   assert.equal(await page.locator('[data-order-payment-box][data-order-id="order-f"] [data-catalog-payment]').inputValue(),'Efectivo');
@@ -93,7 +89,7 @@ async function checkOrderPaymentBrowser(browser){
   await collect.click();
   assert.equal(await page.evaluate(()=>window.qaPayment.calls.filter(c=>c.op==='collect').length),0,'Cancelled confirmation must not register');
   await page.evaluate(()=>{window.qaPayment.accept=true;document.querySelector('[data-order-id="order-a"] [data-catalog-collect]').click();document.querySelector('[data-order-id="order-a"] [data-catalog-collect]').click();});
-  await page.waitForFunction(()=>window.qaPayment.alerts.includes('QA lost response'));
+  await page.waitForFunction(()=>document.querySelector('[data-order-id="order-a"] [data-order-payment-status]').textContent.includes('QA lost response'));
   assert.equal(await page.evaluate(()=>window.qaPayment.calls.filter(c=>c.op==='collect').length),1,'Double click must send only one request');
   assert.equal(await page.evaluate(()=>window.qaPayment.sales),1);
   await collect.click();
@@ -101,7 +97,7 @@ async function checkOrderPaymentBrowser(browser){
   assert.equal(await page.evaluate(()=>window.qaPayment.sales),1,'Retry must retain the synthetic sale');
   const calls=await page.evaluate(()=>window.qaPayment.calls.filter(c=>c.op==='collect'));
   assert.equal(calls.length,2);assert(calls.every(c=>c.body.method==='Transferencia'&&c.body.total===25000&&c.body.confirmed));
-  assert.match(await page.evaluate(()=>window.qaPayment.confirms.at(-1)),/Gs\. 25000 por Transferencia.*No se sumará efectivo/);
+  assert.match(await page.evaluate(()=>window.qaPayment.confirms.at(-1)),/Gs\. 25000 por Transferencia/);
   await order.locator('[data-order-proof]').click();
   await page.locator('#msOrderProofDialog').getByText('Cobro registrado',{exact:true}).waitFor();
   assert.equal(await page.locator('#msOrderProofDialog [data-proof-download]').count(),2);
@@ -109,11 +105,19 @@ async function checkOrderPaymentBrowser(browser){
   assert.equal(await page.locator('[data-order-id="legacy-manual"]').count(),0,'Legacy manual orders must never be eligible for a second collection');
   const second=page.locator('[data-order-payment-box][data-order-id="order-b"]').first();
   await second.locator('[data-catalog-payment]').selectOption('Transferencia');
-  await page.waitForFunction(()=>document.querySelector('[data-order-id="order-b"]').dataset.savedMethod==='Transferencia');
+  assert.equal(await page.evaluate(()=>window.qaPayment.calls.filter(c=>c.id==='order-b').length),0);
   await second.locator('[data-catalog-collect]').click();
   await page.waitForFunction(()=>!document.querySelector('[data-order-id="order-b"] [data-catalog-collect]'));
   assert.equal(await page.evaluate(()=>window.qaPayment.sales),2);
   assert.equal(await page.evaluate(()=>window.qaPayment.proofs['order-b'].length),0,'Transfer receipt is optional');
+  const defaultCash=page.locator('[data-order-id="order-f"]');
+  const before=await page.evaluate(()=>window.qaPayment.confirms.length);
+  await defaultCash.locator('[data-catalog-collect]').click();
+  await page.waitForFunction(()=>!document.querySelector('[data-order-id="order-f"] [data-catalog-collect]'));
+  assert.equal(await page.evaluate(()=>window.qaPayment.sales),3);
+  assert.equal(await page.evaluate(()=>window.qaPayment.confirms.length),before+1,'Only one confirmation for default cash');
+  assert.equal(await page.evaluate(()=>window.qaPayment.calls.filter(c=>c.id==='order-f'&&c.op==='choose').length),0);
+  assert.deepEqual(await page.evaluate(()=>window.qaPayment.alerts),[],'No successful payment alerts');
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
  console.log('PASS order payments: 4 viewports, persistent choice, PNG and PDF uploads, no payment on attachment, download, confirmation, double click, retry, optional proof.');

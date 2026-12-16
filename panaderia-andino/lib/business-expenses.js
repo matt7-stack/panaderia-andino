@@ -82,11 +82,9 @@ async function saveBatch(sql, actorUserId, batch, today = localDate()) {
                 OR e.paid_at IS DISTINCT FROM (i.date||'T12:00:00.000Z')::timestamptz) AS matches
           FROM existing
         ), session AS MATERIALIZED (
-          SELECT id FROM app_cash_sessions
-          WHERE business_id=${businessId}::uuid AND branch_id=${branchId}::uuid AND status='open'
-            AND ${batch.cashCount}::integer > 0 AND NOT EXISTS (SELECT 1 FROM existing)
-            AND NOT EXISTS (SELECT 1 FROM incoming WHERE cash_mode='current' AND date<>${today}::text)
-          ORDER BY opened_at DESC LIMIT 1 FOR UPDATE
+          SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id
+          WHERE ${batch.cashCount}::integer > 0 AND NOT EXISTS (SELECT 1 FROM existing)
+            AND NOT EXISTS (SELECT 1 FROM incoming WHERE date>${today}::text OR (cash_mode='current' AND date<>${today}::text))
         ), gate AS MATERIALIZED (
           SELECT CASE
             WHEN state.count > 0 THEN CASE WHEN state.count=${batch.items.length}::integer AND state.matches THEN 'replayed' ELSE 'conflict' END
