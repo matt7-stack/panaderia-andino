@@ -1160,3 +1160,115 @@
  `;
  document.head.append(style);
 })();
+
+/* Propuesta 8. Reuse the authenticated shell and the existing permission-filtered controls. */
+(()=>{
+ const id=x=>document.getElementById(x);
+ const home=id('page-admin-inicio'),panel=id('accountMenuPanel'),nav=document.querySelector('.nav-menu');
+ if(!home||!panel||!nav||!id('msOwnerToolbar'))return;
+ const css=document.createElement('style');
+ css.textContent=`
+ html body.platform-admin:not(.admin-support-mode) #sidebar.sidebar{background:linear-gradient(150deg,#141339,#0e0d2c)!important}
+ body.platform-admin:not(.admin-support-mode) #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle,.nav-link i,.admin-nav-group__toggle i){color:#eeeefe!important}
+ body.platform-admin:not(.admin-support-mode) #sidebar .nav-menu .nav-link:is(.active,:hover,:focus-visible){background:#48447d!important;box-shadow:inset 4px 0 #ffcd43!important;color:white!important}
+ body.platform-admin:not(.admin-support-mode) #sidebar .admin-nav-group__toggle{color:#d3caff!important;letter-spacing:.09em}
+ body.platform-admin:not(.admin-support-mode) #sidebar .nav-link{font-size:13px!important;border-radius:7px!important}
+ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-mode) .main-content{background:#f6f7fb!important}
+ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-mode) #page-admin-inicio{--home-ink:#141333;--home-panel:#fff;--home-muted:#60617a;--home-line:#dcdded;--home-accent:#5134cf;--home-row:#f5f4ff;--home-shadow:0 3px 9px #14104408}
+ body.platform-admin #page-admin-inicio .ms-home-hero{background:linear-gradient(112deg,#191738,#49468e)!important;border:0!important;border-radius:12px}
+ body.platform-admin #page-admin-inicio .ms-home-hero:before{background:#ffcd43!important}
+ body.platform-admin #page-admin-inicio .ms-home-hero:after{content:"M";background:none!important;transform:none;top:-25px;right:3%;width:auto;height:auto;font:bold 156px Arial;color:#ffffff14}
+ body.platform-admin #page-admin-inicio .ms-home-kicker{color:#ffda52!important}
+ body.platform-admin #page-admin-inicio .ms-home-hero-side .btn{color:white!important;background:#ffffff15!important;border-color:#ffffff70!important}
+ body.platform-admin #page-admin-inicio .ms-home-hero-side .btn:hover{background:#ffffff32!important}
+ body.platform-admin #page-admin-inicio .ms-home-kpi{background:var(--home-panel)!important;border-color:var(--home-line)!important;min-height:0;padding:14px;gap:10px}
+ html:not([data-mattsystem-theme="dark"]) body.platform-admin #page-admin-inicio .ms-home-kpi:is(:first-child,:last-child){--kpi:#5134cf;--kpi-bg:#efebff}
+ body.platform-admin #page-admin-inicio .ms-home-panel{border-radius:12px!important;border-color:var(--home-line)!important}
+ #msEightQuick:not(:empty){display:grid;grid-template-columns:repeat(6,minmax(0,1fr));margin:0 0 14px;gap:6px;background:var(--home-panel);border:1px solid var(--home-line);padding:10px;border-radius:12px;box-shadow:var(--home-shadow)}
+ #msEightQuick button{display:grid;justify-items:center;gap:5px;padding:9px 2px;border:0;border-radius:8px;background:transparent;font:inherit;font-size:13px;font-weight:650;color:var(--home-ink);min-width:0}
+ #msEightQuick i{font-size:21px;color:var(--home-accent)}
+ #msEightQuick button:is(:hover,:focus-visible){background:var(--home-row)}
+ @media(max-width:760px){#msEightQuick:not(:empty){grid-template-columns:repeat(3,minmax(0,1fr));padding:6px}#msEightQuick button{font-size:12px}body.platform-admin #page-admin-inicio .ms-home-kpi{padding:10px;gap:6px;flex-wrap:wrap}}
+ body:not(.platform-admin) .ms-eight-owner,body.admin-support-mode .ms-eight-owner{display:none!important}
+ body.platform-admin:not(.admin-support-mode) #accountMenuToggle .avatar{background:#332968!important;color:white!important;border:1px solid #ffcd43}
+ #businessToolsNav.ms-eight-direct:not([hidden]){display:none!important}
+ .ms-eight-settings{width:min(92vw,370px);padding:22px;border:1px solid #aaa9cc;border-radius:15px;color:var(--bs-body-color);background:var(--bs-body-bg)}
+ .ms-eight-settings::backdrop{background:#10103566}.ms-eight-settings select{margin:8px 0 20px}
+ .ms-eight-settings h2{font-size:20px;margin-bottom:18px}
+ body #sidebar .nav-menu button.ms-eight-module{display:flex;align-items:center;gap:9px;padding:8px 9px;width:100%;text-align:left;border:0;background:transparent;white-space:normal;font-size:12px;font-weight:600;color:inherit}
+ body #sidebar .nav-menu button.ms-eight-module:hover{background:#8882ba33}
+ `;
+ document.head.append(css);
+ const owner=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true&&!document.body.classList.contains('admin-support-mode');
+ const button=(label,icon,cls,run)=>{
+  const b=document.createElement('button'),i=document.createElement('i'),s=document.createElement('span');
+  b.type='button';b.className=cls;i.className='bi '+icon;i.setAttribute('aria-hidden','true');s.textContent=label;b.append(i,s);b.addEventListener('click',run);return b;
+ };
+ const quick=document.createElement('div');quick.id='msEightQuick';quick.setAttribute('role','group');quick.setAttribute('aria-label','Accesos rápidos');
+ home.querySelector('.ms-home-panels')?.before(quick);
+ const shortcuts=[['adminMattAiNav','MATT AI','bi-stars'],['adminBusinessesNav','Negocios','bi-shop-window'],['adminLicensesNav','Licencias','bi-credit-card'],['msPlatformTeamNav','Equipo','bi-people'],['adminQuoteNav','Cotizador','bi-calculator'],['adminSupportSettingsNav','Soporte','bi-headset']];
+ const available=a=>a&&!a.hidden&&a.getAttribute('aria-disabled')!=='true'&&a.getAttribute('aria-hidden')!=='true';
+ const custom=button('Personalizar interfaz','bi-sliders','account-action ms-eight-owner',()=>{
+   if(!owner())return;
+   if(!panel.hidden)id('accountMenuToggle').click();
+   id('msOwnerCustomize')?.click();
+ });
+ id('accountDevicesButton')?.after(custom);
+ const prefs=button('Configuración','bi-gear','account-action ms-eight-owner',()=>{
+   if(!owner())return;
+   const field=panel.querySelector('[data-mattsystem-appearance]');
+   if(!field)return;
+   const dialog=document.createElement('dialog'),title=document.createElement('h2'),appearance=field.cloneNode(true);
+   dialog.className='ms-eight-settings';dialog.setAttribute('aria-label','Configuración');
+   title.textContent='Configuración';appearance.value=field.value;appearance.className='form-select';
+   dialog.append(title,document.createTextNode('Apariencia del sistema'),appearance,
+     button('Listo','bi-check2','btn btn-primary',()=>dialog.close()));
+   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+   if(!panel.hidden)id('accountMenuToggle').click();
+   document.body.append(dialog);dialog.showModal();
+ });
+ id('accountProfileButton')?.after(prefs);
+ const labels=[['accountPasswordButton','Seguridad y contraseña'],['accountDevicesButton','Dispositivos y sesiones']].map(([k,v])=>{const el=id(k)?.querySelector('span');return [el,v,el?.textContent]});
+ const fold=id('msOwnerSidebar')?.querySelector('i');if(fold)fold.className='bi bi-list';
+ function refresh(){
+  const admin=owner();if(!admin)document.querySelector('dialog.ms-eight-settings[open]')?.close();
+  for(const [el,v,original] of labels)if(el&&el.textContent!==(admin?v:original))el.textContent=admin?v:original;
+  custom.hidden=prefs.hidden=!admin;
+  const list=admin?shortcuts.filter(([key])=>available(id(key))):[];
+  const signature=list.map(x=>x[0]).join(',');
+  if(quick.dataset.links!==signature){
+    quick.dataset.links=signature;
+    quick.replaceChildren(...list.map(([key,label,icon])=>button(label,icon,'',()=>{if(owner()&&available(id(key)))id(key).click()})));
+  }
+ }
+ const grid=id('licensedModulesGrid'),entry=id('businessToolsNav');
+ if(grid&&entry){
+  const cards=()=>Array.from(grid.querySelectorAll('button.licensed-module-card[data-module-key]:not(:disabled)'));
+  const permitted=()=>window.PanaderiaAuth?.user&&!owner()&&available(entry);
+  function modules(){
+   nav.querySelectorAll('.ms-eight-module').forEach(n=>n.remove());
+   const native={movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados'};
+   const items=permitted()?cards().filter(c=>!native[c.dataset.moduleKey]||!available(nav.querySelector('[data-page-link="'+native[c.dataset.moduleKey]+'"]'))):[];
+   const buttons=items.map(card=>{
+    const key=card.dataset.moduleKey;
+    const icon=Array.from(card.querySelector('i')?.classList||[]).find(c=>c.startsWith('bi-'))||'bi-grid';
+    return button(card.querySelector('strong')?.textContent||key,icon,'nav-link ms-eight-module',()=>{
+     if(!permitted()||!cards().some(c=>c.dataset.moduleKey===key))return;
+     entry.click();
+     if(permitted()&&id('page-modulos')?.classList.contains('active'))cards().find(c=>c.dataset.moduleKey===key)?.click();
+    });
+   });
+   entry.after(...buttons);entry.classList.toggle('ms-eight-direct',buttons.length>0);
+  }
+  const observer=new MutationObserver(modules);
+  observer.observe(grid,{childList:true});observer.observe(entry,{attributes:true,attributeFilter:['hidden','aria-hidden']});
+  window.addEventListener('panaderia:authenticated',modules);
+  window.addEventListener('panaderia:logout',()=>{nav.querySelectorAll('.ms-eight-module').forEach(n=>n.remove());entry.classList.remove('ms-eight-direct')});
+  modules();
+ }
+ const watch=new MutationObserver(refresh);
+ for(const [key] of shortcuts)if(id(key))watch.observe(id(key),{attributes:true,attributeFilter:['hidden','aria-hidden']});
+ watch.observe(document.body,{attributes:true,attributeFilter:['class']});
+ for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate'])window.addEventListener(event,refresh);
+ refresh();
+})();
