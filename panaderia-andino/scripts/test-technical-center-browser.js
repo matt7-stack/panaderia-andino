@@ -45,13 +45,19 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   await panel.waitFor();
   assert.equal(await page.locator('[data-tech-tab]').count(),12);
   const pane=key=>page.locator('[data-tech-pane="'+key+'"]'),tab=key=>page.locator('[data-tech-tab="'+key+'"]');
+  const choose=async key=>{
+   const menu=panel.locator('select.tech-switch');
+   if(await menu.isVisible())await menu.selectOption(key);
+   else await tab(key).click();
+   assert.equal(await tab(key).getAttribute('aria-pressed'),'true');
+  };
   assert.equal(await pane('status').isVisible(),true);
   assert.equal(await pane('history').isVisible(),false);
-  for(const key of ['repair','performance','database','infrastructure','tests','recovery','team','manual']){await tab(key).click();assert.equal(await pane(key).isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Overflow '+key+' '+width);}
+  for(const key of ['repair','performance','database','infrastructure','tests','recovery','team','manual']){await choose(key);assert.equal(await pane(key).isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Overflow '+key+' '+width);}
   assert.equal(await page.evaluate(()=>window.qa.caseCalls+window.qa.listCalls+window.qa.createCalls),0);
-  await tab('repair').click();await pane('repair').getByRole('button',{name:'Ejecutar reparación segura'}).click();await page.waitForFunction(()=>window.qa.repairCalls===1);await pane('repair').getByText('Informe archivado.',{exact:false}).first().waitFor();assert.equal(await pane('repair').getByRole('button',{name:'Descargar evidencia local PDF'}).isVisible(),true);
-  await tab('history').click();await page.waitForFunction(()=>window.qa.listCalls===1);
-  await tab('reports').click();
+  await choose('repair');await pane('repair').getByRole('button',{name:'Ejecutar reparación segura'}).click();await page.waitForFunction(()=>window.qa.repairCalls===1);await pane('repair').getByText('Informe archivado.',{exact:false}).first().waitFor();assert.equal(await pane('repair').getByRole('button',{name:'Descargar evidencia local PDF'}).isVisible(),true);
+  await choose('history');await page.waitForFunction(()=>window.qa.listCalls===1);
+  await choose('reports');
   assert.equal(await pane('reports').isVisible(),true);
   assert.equal(await pane('history').isVisible(),false);
   await pane('reports').getByRole('button',{name:'Crear informe',exact:true}).click();
@@ -89,7 +95,7 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
    await page.evaluate(theme=>document.body.classList.toggle('dark',theme==='dark'),theme);
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Horizontal overflow: '+width+' '+theme);
   }
-  await tab('incidents').click();
+  await choose('incidents');
   assert.equal(await pane('incidents').isVisible(),true);
   await page.waitForFunction(()=>window.qa.caseCalls===1,{},{timeout:10000});
   await pane('incidents').locator('[role="status"][data-state="ready"]').waitFor({state:'visible',timeout:10000});

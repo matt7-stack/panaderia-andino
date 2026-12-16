@@ -279,6 +279,10 @@ async function checkRestaurantScreens(browser){
    await click('#producto-plato-0 .restaurant-add');
    await screen('carta');assert.equal(await page.locator('#restaurantBottomCartCount').textContent(),'1');
    await click('#restaurantHeaderCart');await screen('carrito');
+   assert.equal(await page.locator('#rememberCart').isChecked(),false);
+   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),false);
+   await page.locator('#rememberCart').check();
+   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),true);
    await page.locator('#recipient').fill('Cliente QA');
    await click('#restaurantBottomCart');await screen('carrito');
    await click('#restaurantMenuToggle');await click('#shopNav a[href="#informacion"]');await screen('informacion');
@@ -294,6 +298,9 @@ async function checkRestaurantScreens(browser){
    await page.reload();await screen('informacion');
    await click('#restaurantMenuToggle');await click('#shopNav a[href="#carrito"]');
    await screen('carrito');assert.equal(await page.locator('.cart-line').count(),1);
+   assert.equal(await page.locator('#recipient').inputValue(),'');
+   await page.locator('#rememberCart').uncheck();
+   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),false);
    await click('.cart-remove');await visible('#orderForm',false);
    await click('#restaurantBottomHome');await click('.hero-action');await screen('carta');
    await page.goto(url+'#producto-plato-4');await screen('inicio');await visible('#producto-plato-4',true);

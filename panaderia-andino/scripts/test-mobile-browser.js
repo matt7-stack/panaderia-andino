@@ -539,24 +539,34 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const legalScript=html.match(/<script id="mattsystem-legal-dialog-script">[\s\S]*?<\/script>/)?.[0];
   assert(legalDialog&&legalTemplates&&legalScript);
   const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
-  const noticeScript=html.match(/\(function initCookieNotice\(\)\{[\s\S]*?\n  \}\)\(\);/)?.[0];
+  const noticeScript=fs.readFileSync(path.join(__dirname,'..','storage-choice.js'),'utf8');
+  assert(html.includes('/storage-choice.js'));
   assert(gate&&noticeScript,'Missing legal notice markup or script');
   const fixture='<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script>'+legalDialog+legalTemplates+legalScript+'</body></html>';
   const context=await browser.newContext({viewport:{width:320,height:640}});
   await context.route('https://legal.example.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:legalDocs[new URL(route.request().url()).pathname]||fixture}));
   const page=await context.newPage();
   await page.goto('https://legal.example.invalid/');
-  assert.equal(await page.locator('#authCookieNotice').isVisible(),true);
+  assert.equal(await page.locator('#msStorageBox #no').isVisible(),true);
   assert.equal(await page.locator('.auth-legal-links a').count(),3);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-  await page.locator('#authCookieUnderstood').click();
-  assert.equal(await page.locator('#authCookieNotice').isVisible(),false);
-  assert.equal(await page.evaluate(()=>localStorage.getItem('mattsystem_cookie_notice_v1')),'1');
+  await page.locator('#msStorageBox #no').click();
+  assert.equal(await page.locator('#msStorageBox #no').isVisible(),false);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ms_storage_py_v1')),'no');
   await page.reload();
-  assert.equal(await page.locator('#authCookieNotice').isVisible(),false);
+  assert.equal(await page.locator('#msStorageBox #no').isVisible(),false);
   const secondTab=await context.newPage();
   await secondTab.goto('https://legal.example.invalid/');
-  assert.equal(await secondTab.locator('#authCookieNotice').isVisible(),false);
+  assert.equal(await secondTab.locator('#msStorageBox #no').isVisible(),false);
+  await page.bringToFront();
+  await page.locator('[data-storage-settings]').click();
+  await page.locator('#msStorageBox #yes').click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ms_storage_py_v1')),'yes');
+  await page.locator('[data-storage-settings]').click();
+  await page.locator('#msStorageBox summary').click();
+  await page.locator('#msStorageBox input').uncheck();
+  await page.locator('#msStorageBox #save').click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ms_storage_py_v1')),'no');
   const originalUrl=page.url();
   for(const key of ['terminos','privacidad','cookies']){
    await page.locator('.auth-legal-links [data-legal-document="'+key+'"]').click();
@@ -564,9 +574,9 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
    assert.equal(await modal.locator('section#'+key).count(),1);
    for(const other of ['terminos','privacidad','cookies'].filter(x=>x!==key))assert.equal(await modal.locator('section#'+other).count(),0);
    assert(await modal.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
-   if(key==='cookies')assert.match(await modal.textContent(),/mattsystem_cookie_notice_v1/);
+   if(key==='cookies')assert.match(await modal.textContent(),/ms_team_session/);
    if(key==='privacidad')await page.keyboard.press('Escape');else await page.locator('#mattsystemLegalClose').click();
-   await modal.waitFor({state:'hidden'});assert.equal(await page.locator('#authCookieNotice').isVisible(),false);assert.equal(page.url(),originalUrl);
+   await modal.waitFor({state:'hidden'});assert.equal(await page.locator('#msStorageBox #no').isVisible(),false);assert.equal(page.url(),originalUrl);
   }
   for(const key of ['terminos','privacidad','cookies']){
    await page.goto('https://legal.example.invalid/legal-'+key+'.html');assert.equal(await page.locator('section#'+key).count(),1);
@@ -574,9 +584,9 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
    assert.equal(await page.locator('a[href*="app.bundle.html"]').count(),0);
   }
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-  await page.evaluate(()=>{localStorage.removeItem('mattsystem_cookie_notice_v1');sessionStorage.removeItem('mattsystem_cookie_notice_v1');});
+  await page.evaluate(()=>{localStorage.removeItem('ms_storage_py_v1');sessionStorage.removeItem('ms_storage_py_v1');});
   await page.goto('https://legal.example.invalid/');
-  assert.equal(await page.locator('#authCookieNotice').isVisible(),true);
+  assert.equal(await page.locator('#msStorageBox #no').isVisible(),true);
   await context.close();
   console.log('PASS legal links, one-time cookie notice, reload, new tab, clear preferences and mobile layout');
  }finally{await browser.close();}
@@ -688,5 +698,41 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   assert(await page.locator('.auth-legal-links a').last().isVisible());
  }
  console.log('PASS polished access screens, light/dark, compact mobile and desktop fields and legal links');
+ }finally{await browser.close();}
+})().catch(error=>{console.error(error.stack);process.exitCode=1;});
+
+// Exercise the legal center with isolated, synthetic accounts only.
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+  for(const admin of [true,false]){
+   const p=await browser.newPage({viewport:{width:320,height:680}});p.setDefaultTimeout(4500);
+   await p.route('**/*',r=>r.abort());
+   await p.setContent('<!doctype html><html lang="es"><body><button id="msLegalAccount">Cuenta</button></body></html>');
+   await p.evaluate(admin=>{
+    window.calls=[];window.confirm=()=>true;
+    window.PanaderiaAuth={user:{id:'QA',role:'admin',isPlatformAdmin:admin},api:async(_,o)=>{
+      if(o){const input=JSON.parse(o.body);window.calls.push(input);return {ok:true};}
+      return {requests:[{id:'qa',subject:'Solicitud QA',business:'Negocio ficticio',author:'Titular QA',kind:'cancel',created_at:'2026-12-10',license:'qa-12345678',license_revision:'r1',license_status:'active',plan:'Empresa',decision:{action:'approve',reason:'Revisada'}}],consents:[],reviews:[],due:[],version:'QA',acceptance:'Aceptación de prueba',current:admin?null:{id:'qa',plan:'Empresa'}};
+    }};
+   },admin);
+   await p.addScriptTag({content:fs.readFileSync(path.join(__dirname,'..','legal-center.js'),'utf8')});
+   await p.locator('#msLegalAccount').click();
+   const dialog=p.locator('#msLegal');await dialog.getByText('Actualizar',{exact:true}).waitFor();
+   assert(await dialog.evaluate(d=>d.scrollWidth<=d.clientWidth+1&&d.getBoundingClientRect().right<=innerWidth+1));
+   if(admin){
+    await dialog.getByText('Finalizar gestión',{exact:true}).click();await dialog.locator('textarea').fill('Solo simulación');
+    await dialog.getByText('Cancelar esta licencia ahora',{exact:true}).click();
+    const result=await p.evaluate(()=>window.calls[0]);assert.equal(result.action,'cancel');assert.equal(result.revision,'r1');assert.equal(result.confirm,true);
+   }else{
+    assert.equal(await dialog.getByText('Finalizar gestión',{exact:true}).count(),0);
+    await dialog.getByText('Registrar aceptación',{exact:true}).click();assert.equal(await p.evaluate(()=>window.calls.length),0);
+    await dialog.locator('input[type=checkbox]').check();await dialog.getByText('Registrar aceptación',{exact:true}).click();
+    assert.equal(await p.evaluate(()=>window.calls[0].action),'accept');
+    await dialog.getByText('Enviar solicitud',{exact:true}).click();assert.equal(await p.evaluate(()=>window.calls[1].kind),'refund');
+   }
+   await p.close();
+  }
+  console.log('PASS Centro legal · administrador y titular a 320 px, datos simulados');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});

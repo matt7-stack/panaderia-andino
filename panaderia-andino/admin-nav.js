@@ -1123,7 +1123,7 @@
  #page-reportes-globales .nine-native-metrics{grid-template-columns:repeat(4,minmax(0,1fr))!important;margin:12px 0!important}
  #page-reportes-globales .nine-native-metrics .summary-card h2{font-size:clamp(15px,1.8cqi,24px)!important;overflow-wrap:anywhere}
  #page-reportes-globales .stats-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:12px 0;padding:5px;border-radius:11px;background:var(--nine-surface);border:1px solid var(--nine-line)}
- #page-reportes-globales .stats-nav button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:42px;font-size:14px;font-weight:650;color:var(--nine-text);background:transparent;border:0;border-radius:8px}
+ #page-reportes-globales .stats-nav button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;font-size:14px;font-weight:650;color:var(--nine-text);background:transparent;border:0;border-radius:8px}
  #page-reportes-globales .stats-nav button:hover{background:#8d78ed22}
  #page-reportes-globales .stats-nav button[aria-pressed=true]{background:#393374;color:white;box-shadow:inset 0 -3px #ffcd43}
  #page-reportes-globales .stats-overview{display:grid;grid-template-columns:1.2fr 1fr;gap:12px}

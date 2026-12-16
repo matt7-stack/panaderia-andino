@@ -322,17 +322,18 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    }
    if(id==='admin-support'){
      await page.evaluate(()=>{document.getElementById('adminSupportTickets').innerHTML='<div class="support-ticket" data-ticket="qa-open"><strong>Consulta QA</strong><span class="badge">open</span><textarea class="ticket-reply"></textarea></div><div class="support-ticket" data-ticket="qa-closed"><strong>Otra consulta</strong><span class="badge">closed</span></div>';});
-     await page.locator('.nine-filter-status').filter({hasText:'2 de 2'}).waitFor();
-     await page.locator('.nine-filter').selectOption('open');
+     await page.locator('.ms-area-count').filter({hasText:'2 de 2'}).waitFor();
+     await page.locator('.ms-ticket-states button').filter({hasText:'Abiertas'}).click();
      assert.equal(await page.locator('.support-ticket:visible').count(),1);
      await page.locator('.ticket-reply').fill('Borrador de prueba');
-     await page.locator('.nine-filter').selectOption('closed');
+     await page.locator('.ms-ticket-states button').filter({hasText:'Cerradas'}).click();
      assert.equal(await page.locator('.support-ticket:visible').count(),1);
-     await page.locator('.nine-filter').selectOption('open');
+     await page.locator('.ms-ticket-states button').filter({hasText:'Abiertas'}).click();
      assert.equal(await page.locator('.ticket-reply').inputValue(),'Borrador de prueba');
-     await page.locator('.nine-search').fill('No existe');
+     await page.getByRole('searchbox',{name:'Buscar solicitudes'}).fill('No existe');
      assert.equal(await page.locator('.support-ticket:visible').count(),0);
-     assert(await page.locator('.nine-filter-empty').isVisible());
+     await page.locator('.ms-area-count').filter({hasText:'No hay coincidencias'}).waitFor();
+     assert.equal(await page.locator('.support-ticket:visible').count(),0);
    }
    if(id==='admin-cotizador'){
      await page.evaluate(()=>{const select=document.getElementById('quoteLicensePlan');select.innerHTML='<option value="basic" data-monthly="120000" data-annual-discount="0" data-user-limit="5" data-module-count="3">Básico</option><option value="professional" data-monthly="200000" data-annual-discount="10" data-user-limit="20" data-module-count="5">Profesional</option><option value="enterprise" data-monthly="320000" data-annual-discount="0">Empresa</option>';select.value='basic';document.getElementById('quotePlanPricing').innerHTML='<div class="col-md-6"><input class="form-control" type="number" data-quote-license="monthly" value="120000"></div><div class="col-md-6"><input class="form-control" type="number" data-quote-license="annual" value="0"></div>';select.addEventListener('change',()=>{document.getElementById('quotePlanPricing').querySelector('[data-quote-license="monthly"]').value=select.selectedOptions[0].dataset.monthly;});});
@@ -368,7 +369,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
         assert.equal(display,'grid','Price rows must stack on mobile');
         assert.equal(await page.locator('#priceCatalogPlans td[data-price-label]').count(),7);
        }
-       const controls=await page.locator(id==='admin-equipo'?'#msTeamNative .tw-tabs button':'.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
+       const targets={'admin-equipo':'#msTeamNative .tw-tabs button','admin-matt-ai':'.ms-area-nav button','admin-support':'.ms-area-nav button','admin-version-published':'.ms-area-nav button','reportes-globales':'.stats-nav button'};
+       const controls=await page.locator(targets[id]||'.nine-workspace>.nine-rail:first-child .nine-panel:first-child .nine-action').evaluateAll(nodes=>nodes.map(n=>({height:n.getBoundingClientRect().height,width:n.getBoundingClientRect().width})));
        assert(controls.length>0&&controls.every(n=>n.height>=44&&n.width>0),'Mobile action target too small '+id+' '+width+' '+JSON.stringify(controls));
        if(id==='admin-matt-ai'){
          const input=await page.locator('#maiInput').boundingBox(),send=await page.locator('#maiSend').boundingBox();
