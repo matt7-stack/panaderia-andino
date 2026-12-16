@@ -461,9 +461,12 @@ test('el menú mantiene Pipeline comercial y los enlaces aún no agrupados', asy
   assert.equal(pipeline.parentElement?.parentElement, commercial, 'Pipeline comercial debe seguir en el menú.');
   const preferences = nav.children.find(child => child.dataset.adminNavGroup === 'Preferencias y ayuda');
   assert.ok(preferences);
-  assert.equal(published.parentElement, news.parentElement);
-  assert.equal(published.parentElement.parentElement, preferences);
-  assert.equal(news.parentElement.children[news.parentElement.children.indexOf(news)+1], published, 'Versión publicada debe quedar justo debajo de Novedades y versiones.');
+  const cloud = nav.children.find(child => child.dataset.adminNavGroup === 'Nube');
+  assert.ok(cloud, 'Nube tiene acceso directo.');
+  assert.equal(published.parentElement, cloud);
+  assert.deepEqual([...cloud.children], [published]);
+  assert.equal(news.parentElement.parentElement, preferences, 'El enlace original se conserva para la navegación de negocios.');
+  assert.match(cloud.className, /admin-nav-group--direct/);
   assert.equal(future.parentElement, nav, 'Un enlace nuevo no debe desaparecer al agrupar.');
   assert.equal(future.hidden, true, 'Debe conservarse la visibilidad original.');
   assert.equal(future.listeners.get('click'), onFutureClick, 'Debe conservarse el enlace original y sus listeners.');

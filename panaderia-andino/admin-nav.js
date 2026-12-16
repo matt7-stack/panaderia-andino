@@ -56,7 +56,7 @@
     section.className = 'admin-nav-group';
     section.dataset.adminNavGroup = definition.title;
     if (definition.direct) {
-      section.classList.add('admin-nav-group--direct');
+      section.className += ' admin-nav-group--direct';
       for (const link of items) section.appendChild(link);
       fragments.push(section);
       groupNodes.push({section,items});
