@@ -61,3 +61,60 @@ test('service appointment options use the business day and slot length',()=>{
  assert.deepEqual(Array.from(slots(config,'2027-01-01')),['08:00','08:30','09:00']);
  assert.equal(slots(config,'2027-01-02').length,0);assert.equal(slots(config,'2027-02-30').length,0);assert.equal(slots({...config,durationMinutes:0},'2027-01-01').length,0);
 });
+
+test('cashier history filters by local Paraguay date, origin, payment, state and item, with bounded pages',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=ui.indexOf('  const historyPageSize='),end=ui.indexOf('  function renderCompactOrderHistory(',start);
+ assert(start>=0&&end>start);
+ const {page,day,capture}=vm.runInNewContext(ui.slice(start,end)+'\n({page:orderHistoryPage,day:historyDayKey,capture:captureHistoryView})');
+ const now=new Date('2026-12-16T12:00:00Z');
+ assert.equal(day('2026-12-16T02:59:00Z'),'2026-12-15');assert.equal(day('2026-12-16T03:00:00Z'),'2026-12-16');assert.equal(day(null),'');
+ const sample=Array.from({length:32},(_,i)=>({id:i,search:'PED-'+String(i).padStart(4,'0')+' Café clásico',day:'2026-12-16',origin:i%2?'web':'internal',payment:i%2?'paid':'unpaid',status:i%2?'delivered':'confirmed'}));
+ const old={...sample[0],id:33,day:'2026-12-09',status:'cancelled',payment:'none'};
+ const rows=[...sample,old];
+ assert.equal(page(rows,{},now).rows.length,15);assert.equal(page(rows,{page:99},now).page,3);
+ assert.deepEqual(Array.from(page(rows,{page:99},now).rows,x=>x.id),[30,31,33]);
+ assert.equal(page(rows,{query:'clasico CAFE',origin:'web',status:'delivered',payment:'paid',period:'today'},now).count,16);
+ assert.equal(page(rows,{payment:'unpaid',period:'week'},now).count,16);
+ assert.equal(page(rows,{status:'cancelled',period:'week'},now).count,0);assert.equal(page(rows,{query:'unknown'},now).page,1);
+ const panel={open:true,msHistoryScope:'scope-a',msHistoryBranch:'branch-a',dataset:{historyPage:'2'},querySelectorAll:()=>[{dataset:{historyFilter:'payment'},value:'paid'}]};
+ assert.equal(capture(panel,'scope-b','branch-a'),null);assert.equal(capture(panel,'scope-a','branch-b'),null);
+ assert.equal(capture(panel,'scope-a','branch-a').filters.payment,'paid');
+});
+
+test('catalog service dates exclude elapsed slots and skip days with no available times',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../catalogo.html'),'utf8');
+ const start=html.indexOf('  function catalogServiceSlots('),end=html.indexOf('  function appendServiceActions(',start);
+ const {slots,first}=vm.runInNewContext(html.slice(start,end)+'\n({slots:catalogServiceSlots,first:firstServiceDate})');
+ const cfg={days:[3,5],opens:'08:00',closes:'10:00',durationMinutes:30},now=new Date('2026-12-16T12:00:00Z');
+ assert.deepEqual(Array.from(slots(cfg,'2026-12-16',now)),['09:30']);
+ assert.equal(slots(cfg,'2026-12-15',now).length,0);
+ assert.equal(first(cfg,'2026-12-16',now),'2026-12-16');
+ assert.equal(first(cfg,'2026-12-16',new Date('2026-12-16T14:00:00Z')),'2026-12-18');
+ assert.equal(first({...cfg,days:[]},'2026-12-16',now),'');
+});
+
+test('catalog search accepts accent-free words in any order without matching sibling variants',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../catalogo.html'),'utf8');
+ const start=html.indexOf('  function catalogMatchesSearch('),end=html.indexOf('  function renderProducts(',start);
+ const match=vm.runInNewContext(html.slice(start,end)+'\ncatalogMatchesSearch',{fold:v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es')});
+ const p={id:'a',name:'Remera',category:'Ropa',description:'Algodón'},family={name:'Colección clásica',variants:[{product:{id:'a'},label:'Negro M'},{product:{id:'b'},label:'Azul L'}]};
+ assert.equal(match(p,'algodon   negro coleccion',family),true);
+ assert.equal(match(p,'M NEGRO',family),true);
+ assert.equal(match(p,'azul',family),false);
+ assert.equal(match(p,'   ',family),true);
+ assert.equal(match(p,'remera cafe',family),false);
+});
+
+test('industry repair matches all current and legacy UI industry keys without changing license assignments',()=>{
+ const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),sql=fs.readFileSync(path.join(root,'migrations/181_restore_industry_library_constraints.sql'),'utf8');
+ const begin=ui.indexOf('const rows=[["comercios_generales"'),end=ui.indexOf(';',begin);
+ assert(begin>=0&&end>begin);const rows=JSON.parse(ui.slice(begin+'const rows='.length,end));
+ const expected=rows.map(row=>row[0]).sort();
+ assert.equal(expected.length,21);
+ const checks=[...sql.matchAll(/CHECK \(industry_key = ANY \(ARRAY\[([\s\S]*?)\]\)\)/g)];
+ assert.equal(checks.length,3);
+ for(const check of checks)assert.deepEqual([...check[1].matchAll(/'([^']+)'/g)].map(m=>m[1]).sort(),expected);
+ assert.match(sql,/ON CONFLICT \(industry_key, module_key\) DO NOTHING/);
+ assert.doesNotMatch(sql,/\b(?:UPDATE|DELETE\s+FROM)\s+(?:public\.)?app_(?:licenses|business_config)\b/i);
+});
