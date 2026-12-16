@@ -916,7 +916,7 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#aboutCard').isVisible(),true);
   // Restaurant templates intentionally name the menu Carta, rather than the general retail label Productos.
    assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Carta','Información']);
-  assert.deepEqual(await page.locator('#shopInfoNav a').allTextContents(),['Ubicación','Preguntas frecuentes','Nosotros']);
+  assert.deepEqual(await page.locator('#shopInfoNav a').allTextContents(),['Ubicación','Condiciones y preguntas','Nosotros']);
   assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'A hidden contact section must not expose a floating contact link');
   assert.equal(await page.locator('#catalogGrid a.wa').count(),2);
   for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Custom storefront overflow '+width);}

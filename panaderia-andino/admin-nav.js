@@ -1079,6 +1079,9 @@
  .ms-area.nine-reference .nine-hero .nine-hero-kicker,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area[data-admin-reference]>.page-heading .eyebrow{color:#ffda52!important;font-weight:700;font-size:11px}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area[data-admin-reference]>.page-heading :is(h1,.page-subtitle,i){color:white!important}
  #page-admin-version-published.ms-area #refreshVersionCenter{color:white!important;background:#ffffff15!important;border:1px solid #ffffff70!important;margin:0}
+ @media(max-width:768px){
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference:is(#page-admin-matt-ai,#page-admin-support,#page-admin-version-published,#page-reportes-globales,#page-admin-equipo) :is(.ms-area-nav,.stats-nav,.tw-tabs,.ms-ticket-states) button{min-height:48px!important;min-block-size:48px!important;box-sizing:border-box!important;overflow-wrap:anywhere}
+ }
  .ms-area .ms-area-nav,.ms-area .ms-ticket-states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-column:1/-1;gap:5px;padding:5px;background:var(--area-fill);border:1px solid var(--area-line);border-radius:12px;margin:12px 0}
  #page-admin-notificaciones.ms-area .ms-area-nav{margin:0}
  .ms-area :is(.ms-area-nav,.ms-ticket-states) button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:0;padding:7px;border-radius:8px;border:0;font:inherit;font-size:13px;font-weight:650;color:var(--area-ink);background:transparent;line-height:1.25}
