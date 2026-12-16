@@ -120,6 +120,10 @@
     }
   ],
   "rewrites": [
+    { "source": "/terminos", "destination": "/legal-terminos.html" },
+    { "source": "/privacidad", "destination": "/legal-privacidad.html" },
+    { "source": "/reembolsos", "destination": "/legal-reembolsos.html" },
+    { "source": "/contacto", "destination": "/legal-terminos.html" },
     {
       "source": "/catalogo/:slug/logo",
       "destination": "/api/catalog/logo?slug=:slug"

@@ -1081,13 +1081,17 @@ module.exports = async function handler(req, res) {
       const row=rows[0];
       return send(res,200,{ok:true,settings:{enabled:row.enabled,active:row.active,reason:row.reason,message:row.message,startsAt:row.starts_at,endsAt:row.ends_at,updatedAt:row.updated_at}});
     }
+    if(path==='/api/legal/requests'){
+      const user=await authenticated(req,res,false,true);if(!user)return;
+      return await require('../lib/legal-py').handle({req,res,user,sql:db(),body,send,notifyPlatformAdmins});
+    }
     if(path==='/api/support/tickets'){
       const user=await authenticated(req,res,false);if(!user)return;
       const sql=db();
       if(req.method==='GET'){
         const rows=user.is_platform_admin===true
           ? await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by ORDER BY t.updated_at DESC LIMIT 200`
-          : await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by WHERE t.business_id=${user.business_id} ORDER BY t.updated_at DESC LIMIT 100`;
+          : await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by WHERE t.business_id=${user.business_id} AND (t.created_by=${user.id} OR NOT EXISTS (SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=t.id::text)) ORDER BY t.updated_at DESC LIMIT 100`;
         return send(res,200,{tickets:rows});
       }
       if(req.method==='POST'){
@@ -1116,7 +1120,7 @@ module.exports = async function handler(req, res) {
       const sql=db();
       const tickets=user.is_platform_admin===true
         ? await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId}`
-        : await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId} AND business_id=${user.business_id}`;
+        : await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId} AND business_id=${user.business_id} AND (created_by=${user.id} OR NOT EXISTS (SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=${ticketId}::text))`;
       if(!tickets.length)return send(res,404,{error:'Solicitud no encontrada.'});
       const rows=await sql`INSERT INTO app_support_replies(ticket_id,author_user_id,message,is_admin) VALUES(${ticketId},${user.id},${message},${user.is_platform_admin===true}) RETURNING *`;
       await sql`UPDATE app_support_tickets SET updated_at=NOW(),status=CASE WHEN ${user.is_platform_admin===true}::boolean AND status='open' THEN 'in_progress' ELSE status END WHERE id=${ticketId}`;
@@ -1235,11 +1239,15 @@ module.exports = async function handler(req, res) {
       const licenses=await sql`SELECT id,is_trial FROM app_licenses WHERE business_id=${user.business_id} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${licenseSystem})) ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) DESC,created_at DESC LIMIT 1`;
       if(!licenses.length)return send(res,404,{error:'No encontramos una prueba o licencia asociada a este negocio.'});
       if(licenses[0].is_trial!==true)return send(res,409,{error:'Este negocio ya tiene una licencia contratada.'});
+      const {version,acceptance}=require('../lib/legal-py');
+      if(body(req).accepted!==true||body(req).version!==version)return send(res,400,{error:'Revisá y aceptá las condiciones actuales antes de solicitar la activación.'});
       const subject='Solicitud de activación de licencia';
       const existing=await sql`SELECT id FROM app_support_tickets WHERE business_id=${user.business_id} AND subject=${subject} AND status IN ('open','in_progress') ORDER BY created_at DESC LIMIT 1`;
       const alreadyRequested=existing.length>0;
       const tickets=alreadyRequested?existing:await sql`INSERT INTO app_support_tickets(business_id,created_by,subject,message) VALUES(${user.business_id},${user.id},${subject},'El negocio solicita convertir su prueba gratuita en una licencia contratada. Contactar para coordinar plan, condiciones y activación comercial.') RETURNING id`;
       const ticketId=tickets[0].id;
+      await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+        VALUES(${user.business_id},${user.id},'legal.accepted','license',${licenses[0].id},${JSON.stringify({version,acceptance,step:'Solicitud de activación',ticketId})}::jsonb)`;
       const businessRows=await sql`SELECT name FROM businesses WHERE id=${user.business_id} LIMIT 1`;
       const businessName=String(businessRows[0]?.name||'Un negocio').trim();
       const clientTitle='Solicitud de activación recibida';

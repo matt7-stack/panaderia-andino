@@ -83,6 +83,10 @@
   // no tengan un grupo asignado.
   const ungroupedLinks = links.filter(link => link.parentElement === nav);
   nav.replaceChildren(...fragments, ...ungroupedLinks);
+  const legal=document.createElement('a');
+  legal.href='#centro-legal';legal.id='msLegalNav';legal.className='nav-link';
+  legal.innerHTML='<i class="bi bi-shield-check"></i><span>Centro legal</span>';
+  nav.append(legal);
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;

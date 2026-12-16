@@ -34,7 +34,7 @@ function init(){
  const retry=el('button','Actualizar disponibilidad','btn btn-outline-bakery btn-sm');retry.type='button';retry.addEventListener('click',()=>{if(admin()&&!busy)void load();});
  const control=el('button','Centro de control','btn btn-outline-bakery btn-sm');control.type='button';control.addEventListener('click',()=>navigate('admin-matt-ai'));const reactivate=el('button','Reactivar MATT AI','btn btn-bakery btn-sm');reactivate.type='button';reactivate.hidden=true;reactivate.addEventListener('click',()=>toggle(false));toolsRow.append(retry,reactivate,control);
  const dialogBody=el('div',undefined,'mai-dialog-content'),composer=el('div',undefined,'mai-dialog-composer');
- dialogBody.append(dialogStatus,toolsRow);dialog.append(heading,dialogBody,composer);document.body.append(dialog);
+ dialogBody.append(dialogStatus,toolsRow,el('small','El modo generativo puede enviar consultas a Vercel AI Gateway y al proveedor del modelo. No ingreses datos personales ni contraseñas. Verificá las respuestas.'));dialog.append(heading,dialogBody,composer);document.body.append(dialog);
  function updateViewport(){
   const viewport=window.visualViewport;
   dialog.style.setProperty('--mai-vv-width',Math.floor(viewport?.width||window.innerWidth)+'px');
