@@ -40,9 +40,9 @@
    const c=ready?.checks,db=ready?.ok===true&&c?.database===true&&c?.signedContext===true&&c?.applicationRole===true&&c?.schema===true;
    if(ready)card('data',db?'ok':'critical',db?'Verificado':'Revisar',db?'4/4 controles':'Sin confirmar',db?'Base, contexto firmado, rol y esquema correctos.':'No se confirmaron todos los controles.');
    const b=health?.checks?.backups;
-   if(num(b?.valid)&&num(b?.total)&&b.valid<=b.total&&num(b.cronFailures30h)&&num(b.businessesMissingBackup)){
-    const bad=b.valid<b.total||b.cronFailures30h>0,warn=b.businessesMissingBackup>0||b.status!=='operational'||!b.total;
-    card('backups',bad?'critical':warn?'warning':'ok',bad?'Revisar ahora':warn?'Revisar':'Íntegros',b.valid+'/'+b.total+' válidos',b.cronFailures30h+' fallos recientes · '+b.businessesMissingBackup+' negocios sin copia reciente. Descarga cifrada disponible.');
+   if(num(b?.valid)&&num(b?.total)&&b.valid<=b.total&&num(b.cronFailures7d)&&num(b.businessesMissingBackup)){
+    const bad=b.valid<b.total||b.cronFailures7d>0,warn=b.businessesMissingBackup>0||b.status!=='operational'||!b.total;
+    card('backups',bad?'critical':warn?'warning':'ok',bad?'Revisar ahora':warn?'Revisar':'Íntegros',b.valid+'/'+b.total+' válidos',b.cronFailures7d+' fallos recientes · '+b.businessesMissingBackup+' negocios sin copia reciente. Descarga cifrada disponible.');
    }
    if(typeof ai?.enabled==='boolean'&&typeof ai?.freeEnabled==='boolean')card('ai','ok',ai.enabled?'Habilitado':'Suspendido',ai.freeEnabled?'Chat libre habilitado':'Chat libre desactivado','Límites y permisos desde el control de Matt AI.');
    const build=document.querySelector('meta[name="mattsystem-build"]')?.content||'sin identificar';
@@ -93,6 +93,7 @@
   }
   const env=ready?.environment==='preview'?'Pruebas':ready?.environment==='production'?'Producción':'Entorno sin verificar';
   add('strong',env+' · '+(ready?.ok===true?'Conexión verificada':'Revisá la conexión'));
+  if(checks.backups) add('small',ready?.environment==='production'?'Respaldo semanal automático · Se comprueba cada madrugada de Paraguay.':'Respaldo semanal · La ejecución automática corresponde a producción. En pruebas podés crear una copia manual.');
   const names={database:'Base de datos',application:'Aplicación',security:'Seguridad',backups:'Respaldos',modules:'Módulos'};
   for(const [key,name] of Object.entries(names)){
    const item=checks[key]||{};
@@ -100,8 +101,8 @@
    add('strong',name+' · '+label(item.status));
    if(key==='backups'){
     if(num(item.valid)&&num(item.total))add('div',item.valid+' de '+item.total+' copias válidas. Última copia: '+date(item.latestAt)+'.');
-    if(item.businessesMissingBackup>0||item.ageHours>30||item.total===0){
-     add('div','Se requiere una copia cada 30 horas por negocio activo. '+(item.businessesMissingBackup>0?'Negocios sin respaldo reciente: '+item.businessesMissingBackup+'.':''));
+    if(item.businessesMissingBackup>0||item.ageHours>168||item.total===0){
+     add('div','Cada negocio activo necesita una copia válida cada 7 días. '+(item.businessesMissingBackup>0?'Negocios sin respaldo reciente: '+item.businessesMissingBackup+'.':''));
      if(ready?.ok===true&&['preview','production'].includes(ready.environment)){
       const note=add('div','');note.setAttribute('role','status');
       action('Crear respaldo en el servidor',async b=>{
@@ -126,7 +127,7 @@
       });
      }
     }
-    if(item.cronFailures30h>0)add('div','Fallos automáticos en 30 h: '+item.cronFailures30h+'. Una copia manual no corrige la programación.');
+    if(item.cronFailures7d>0)add('div','Fallos pendientes en 7 días: '+item.cronFailures7d+'. Una copia manual no corrige la programación.');
     if(item.valid<item.total)add('div','Hay copias con errores de integridad. Revisalas antes de restaurar.');
     action('Gestionar respaldos',()=>{}).dataset.adminGo='admin-backups';
    }else if(key==='application'&&num(item.errors24h)){

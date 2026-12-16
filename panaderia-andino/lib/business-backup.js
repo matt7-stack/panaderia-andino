@@ -99,7 +99,7 @@ async function createBackup(sql, businessId, options = {}) {
   const id = requireId(businessId);
   const source = options.source || 'manual';
   if (!['manual', 'daily_cron'].includes(source)) throw new BackupError('BACKUP_INVALID_SOURCE');
-  const label = String(options.label || (source === 'daily_cron' ? 'Respaldo operativo automático diario' : 'Respaldo operativo manual')).slice(0, 120);
+  const label = String(options.label || (source === 'daily_cron' ? 'Respaldo operativo automático semanal' : 'Respaldo operativo manual')).slice(0, 120);
   const rows = await sql`SELECT public.app_create_operational_backup(${id}::uuid,${label}::text,${source}::text) AS backup`;
   const backup = rows[0] && rows[0].backup;
   if (!backup || !UUID.test(String(backup.id || ''))) throw new Error('Operational backup returned no identifier');

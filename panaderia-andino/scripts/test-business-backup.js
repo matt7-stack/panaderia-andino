@@ -87,7 +87,7 @@ test('daily capture with no businesses performs no database writes', async () =>
   assert.equal(sql.calls.length, 0);
 });
 
-function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=false) {
+function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=false,due=true) {
   const source = fs.readFileSync(path.join(__dirname, '../api/[...path].js'), 'utf8');
   const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
   const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
@@ -98,7 +98,7 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
   const sql = async (parts, ...values) => {
     const statement = parts.join('?').replace(/\s+/g, ' ').trim();
     calls.push({statement, values});
-    if (statement.startsWith('SELECT b.id FROM businesses')) return empty ? [] : [{id: BUSINESS}, {id: OTHER_BUSINESS}];
+    if (statement.startsWith('SELECT b.id,') && statement.includes('AS due FROM businesses')) return empty ? [] : [{id: BUSINESS,due}, {id: OTHER_BUSINESS,due}];
     if (statement.includes('FROM app_platform_notification_settings')) return [{enabled: false, alert_days: [15]}];
     if (statement.includes("SELECT 'service'::text")) return [];
     if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: empty ? 0 : 2, valid: empty ? 0 : 2}];
@@ -114,8 +114,8 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
     send: (res, status, payload) => Object.assign(res, {status, payload: JSON.parse(JSON.stringify(payload))}),
     sendWebPush: async () => { throw new Error('Tests must not send notifications'); },
     notifyAdminEmail: async code => { emailEvents.push(code); return 'unconfirmed'; },
-    businessBackup: {createDailyBackups: async () => ({
-      created: empty ? [] : failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
+    businessBackup: {createDailyBackups: async (_,selected) => ({
+      created: !selected.length ? [] : failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
       failed: failed ? [{businessId: BUSINESS, code: 'BACKUP_TOO_LARGE'}] : [], loggingFailed: []
     })}
   });
@@ -336,4 +336,15 @@ test('catalog branding backup remains optional, tenant scoped and independent of
  assert.doesNotMatch(sql,/app_catalog_permissions|catalog_orders_enabled|UPDATE public\.app_licenses/);
  assert.match(sql,/BACKUP_CHECKSUM_MISMATCH/);
  assert.match(sql,/''catalogMenu'',app_private\.catalog_menu_backup_extension\(\$1\)/);
+});
+
+test('weekly backup skips recent copies while daily checks and reminders continue',async()=>{
+ const h=dailyCronHarness(false,0,0,0,false,false);
+ const r=await h.request();
+ assert.equal(r.status,200);
+ assert.equal(r.payload.created,0);
+ assert.ok(h.calls.some(c=>c.statement.includes('AS due FROM businesses')&&c.statement.includes("America/Asuncion")&&c.statement.includes('date - 6')&&c.statement.includes('bb.checksum=')));
+ assert.ok(h.calls.some(c=>c.statement.includes('app_admin_ops_daily')));
+ assert.ok(h.calls.some(c=>c.statement.includes('INSERT INTO app_health_snapshots')));
+ assert.ok(!h.calls.some(c=>c.statement.startsWith('INSERT INTO app_backup_log')));
 });
