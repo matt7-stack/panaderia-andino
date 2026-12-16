@@ -461,7 +461,7 @@ test('owner can classify preparation areas directly in order cashier without pub
 
 test('cashier history is compact and exposes operational actions only after expansion',()=>{
  const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
- const start=ui.indexOf('  function renderCompactOrderHistory('),end=ui.indexOf('  function renderDelivery(',start);
+ const start=ui.indexOf('  function orderTicketButton('),end=ui.indexOf('  function renderDelivery(',start);
  const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderCompactOrderHistory',{esc:v=>String(v??'').replace(/</g,'&lt;'),money:v=>'Gs. '+v,orderCanBeCollected:()=>true,fulfillmentLabel:()=> 'Local',localFulfillment:()=>true,orderPaymentControls:(o,can)=>can&&!o.catalog_paid?'<button data-catalog-collect>Registrar cobro</button>':''});
  const item={id:'qa',daily_order_number:'PED-0001',recipient_name:'QA',created_at:'2026-12-15T22:00:00Z',status:'confirmed',total:18000,items:[{quantity:1,description:'Hamburguesa <QA>',unit_price:18000}]};
  const active=render([item],true,{confirmed:'Confirmado'},()=>'<option>Confirmado</option>');
@@ -470,6 +470,7 @@ test('cashier history is compact and exposes operational actions only after expa
  assert.doesNotMatch(paid,/data-delivery-update|data-catalog-collect/);
  const readOnly=render([item],false,{confirmed:'Confirmado'},()=> '');
  assert.doesNotMatch(readOnly,/data-delivery-update|data-catalog-collect/);
+ assert.match(readOnly,/data-print-order/);assert.match(paid,/data-print-order/);assert.match(active,/data-print-order/);
  assert.match(ui,/renderGastroCashier\(data,form\)/);assert.match(ui,/ms-pos-primary/);
 });
 
