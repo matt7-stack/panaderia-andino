@@ -75,7 +75,8 @@ function scriptCsp(source,filename){
  return output;
 }
 const {versionPwaAssets}=require('../lib/pwa-assets');
-const versioned=versionPwaAssets(root,html.replace(markerPattern,build),sw);
+const {applyWorkspaceTheme}=require('../lib/workspace-theme');
+const versioned=versionPwaAssets(root,applyWorkspaceTheme(html).replace(markerPattern,build),sw);
 const hardenedHtml=scriptCsp(versioned.html,sources[0]);
 const indexPath=path.join(root,'index.html');
 const hardenedIndex=scriptCsp(fs.readFileSync(indexPath,'utf8'),'index.html');

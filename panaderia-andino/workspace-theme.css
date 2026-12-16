@@ -1,0 +1,52 @@
+/* MATTSYSTEM workspace theme. Business storefront colors and status colors are independent. */
+:root,html[data-mattsystem-theme="light"]{
+ --ms-brand-night:#19162F;--ms-brand-navy:#29254A;--ms-brand-teal:#B9AAFF;--ms-brand-champagne:#F5CA85;--ms-brand-white:#F1F5F9;
+ --ms-ui-bg:#F6F5FA;--ms-ui-surface:#FFFFFF;--ms-ui-subtle:#F1EEF7;--ms-ui-ink:#211D36;--ms-ui-muted:#5E5A72;--ms-ui-border:#E3E0EE;--ms-ui-field:#858099;
+ --ms-ui-accent:#6246B9;--ms-ui-focus:#6246B9;--ms-ui-accent-soft:#EEE9FF;--ms-ui-accent-ink:#4C3694;
+ --ms-brand-button:#6246B9;--ms-brand-button-ink:#FFFFFF;--ms-brand-button-hover:#4C3694;
+ --ms-ui-shadow:0 1px 2px #29254a08,0 5px 18px #29254a0b;
+}
+html[data-mattsystem-theme="dark"]{
+ --ms-ui-bg:#19162F;--ms-ui-surface:#29254A;--ms-ui-subtle:#302C4B;--ms-ui-ink:#F1F5F9;--ms-ui-muted:#D3CEE5;--ms-ui-border:#49445F;--ms-ui-field:#77718D;
+ --ms-ui-accent:#B9AAFF;--ms-ui-focus:#D3C9FF;--ms-ui-accent-soft:#3A315E;--ms-ui-accent-ink:#DCD2FF;--ms-brand-button:#B9AAFF;--ms-brand-button-ink:#19162F;--ms-brand-button-hover:#D3C9FF;
+ --ms-ui-shadow:0 4px 15px #0003;
+}
+html body .app-shell .sidebar{background:linear-gradient(160deg,var(--ms-brand-navy),var(--ms-brand-night) 88%)!important}
+html body .app-shell .sidebar .nav-menu a.nav-link.active,html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .sidebar .nav-link.active{background:#4D3B85!important;color:#F1F5F9!important;border-radius:10px!important;box-shadow:inset 3px 0 #B9AAFF!important}
+html body .app-shell .sidebar .nav-menu a.nav-link:not(.active){border-left-color:transparent!important}
+html body .app-shell .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle)>i:first-child,html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .sidebar .nav-link i{color:#DCD2FF!important}
+html body .app-shell .sidebar .nav-menu a.nav-link.active>i:first-child{color:#fff!important}
+html body .app-shell .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle):not(.active):not([aria-expanded="true"]):hover,html body .app-shell .sidebar .nav-menu button.admin-nav-group__toggle[aria-expanded="true"]{background:#3C355F!important}
+html body .app-shell .sidebar .nav-menu :is(a.nav-link,button.admin-nav-group__toggle):focus-visible{outline:2px solid #B9AAFF;outline-offset:-2px}
+html body .app-shell .topbar.account-topbar{box-shadow:0 2px 10px #29254a08!important}
+html body .page-content :is(.panel,.settings-card,.summary-card){border-color:var(--ms-ui-border);box-shadow:var(--ms-ui-shadow)}
+html body .page-content :is(.table-responsive,.table-panel){border-radius:12px}
+html body .page-content :is(.form-control,.form-select):focus-visible{outline:2px solid var(--ms-ui-focus);outline-offset:1px}
+html body .page-content :is(.btn,.settings-tab,.invoice-tab):focus-visible{outline:2px solid var(--ms-ui-focus);outline-offset:2px}
+html.auth-locked #authGate,.auth-gate{background:radial-gradient(ellipse at 14% 8%,#E8DEFF,transparent 58%),radial-gradient(ellipse at 90% 92%,#F8ECD8,transparent 58%),#F6F5FA!important}
+html[data-mattsystem-theme="dark"].auth-locked #authGate,html[data-mattsystem-theme="dark"] #authGate,html[data-mattsystem-theme="dark"] .auth-gate{background:radial-gradient(ellipse at 15% 8%,#3A2D62,transparent 50%),radial-gradient(ellipse at 92% 95%,#29254A,transparent 55%),#19162F!important}
+html .auth-card{border:1px solid var(--ms-ui-border)!important;border-radius:22px!important;box-shadow:0 18px 60px #19162f1c!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content :is(.page-view,#licensedModuleContent):not(#licensedModuleContent)>.page-heading,html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading{background:linear-gradient(125deg,#29254A,#44366C 95%)!important;border-color:#625287!important;border-inline-start-color:#B9AAFF!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content :is(.page-view,#licensedModuleContent):not(#licensedModuleContent)>.page-heading :is(h1 i,.heading-page-icon){color:#DCD2FF!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content :is(.page-view,#licensedModuleContent):not(#licensedModuleContent)>.page-heading .page-subtitle,html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel #licensedModuleDescription{color:#E3DDF5!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content :is(.page-view,#licensedModuleContent):not(#licensedModuleContent)>.page-heading :is(.btn-bakery,.btn-primary):not(:disabled):not(.disabled){background:#B9AAFF!important;border-color:#B9AAFF!important;color:#19162F!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .page-content :is(.page-view,#licensedModuleContent):not(#licensedModuleContent)>.page-heading :is(.btn-outline-bakery,.btn-outline-primary):not(:disabled):not(.disabled):not(.active){background:#362E55!important;border-color:#A69ACB!important;color:#F0EBFF!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card{border:1px solid var(--ms-ui-border)!important;border-radius:16px!important;box-shadow:var(--ms-ui-shadow)!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card h2{letter-spacing:-.035em;line-height:1.18;font-variant-numeric:tabular-nums}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card .summary-label{color:var(--ms-ui-muted)!important;font-weight:600}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-dashboard .summary-card.profit-card{border-top:3px solid var(--ms-ui-accent)!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #msClientDailyActions .ms-daily-action:hover{border-color:var(--ms-ui-accent)!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-erp .ms-pos-primary{background:var(--ms-brand-button)!important;color:var(--ms-brand-button-ink)!important;border-color:var(--ms-brand-button)!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-erp .ms-pos-primary :is(strong,small){color:var(--ms-brand-button-ink)!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-erp :is(.ms-order-history-row>summary,.ms-pos-primary):focus-visible{outline:2px solid var(--ms-ui-focus);outline-offset:2px}
+#page-admin-inicio,html[data-mattsystem-theme="dark"] #page-admin-inicio{--home-bg:var(--ms-ui-bg);--home-panel:var(--ms-ui-surface);--home-ink:var(--ms-ui-ink);--home-muted:var(--ms-ui-muted);--home-line:var(--ms-ui-border);--home-accent:var(--ms-ui-accent);--home-row:var(--ms-ui-accent-soft);--home-shadow:var(--ms-ui-shadow)}
+#page-admin-inicio .ms-home-hero{background:linear-gradient(110deg,#19162F,#29254A 55%,#49376F);border-color:#625287}
+#page-admin-inicio .ms-home-hero::before{background:#F5CA85}
+#page-admin-inicio .ms-home-hero::after{background:linear-gradient(145deg,#8A70DE35 30%,#8A70DE 61%,#4C3694 62%,#B9AAFF 86%)}
+#page-admin-inicio .ms-home-kicker{color:#E3DDF5}
+#page-admin-inicio .ms-home-hero h1 span{color:#F5CA85}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"],html[data-mattsystem-theme="dark"] body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference="1"]{--lic-blue:var(--ms-ui-accent);--lic-blue-soft:var(--ms-ui-accent-soft)}
+#page-admin-control,html[data-mattsystem-theme="dark"] #page-admin-control{--cc-bg:var(--ms-ui-bg);--cc-card:var(--ms-ui-surface);--cc-line:var(--ms-ui-border);--cc-ink:var(--ms-ui-ink);--cc-muted:var(--ms-ui-muted);--cc-soft:var(--ms-ui-accent-soft);--cc-teal:var(--ms-ui-accent)}
+#page-admin-control .cc-hero{background:linear-gradient(125deg,#29254A,#44366C);border-color:#625287}
+#page-admin-control .cc-hero-copy{border-left-color:#F5CA85}
+#page-admin-control .cc-hero h2 i,#page-admin-control .cc-hero li i{color:#DCD2FF}

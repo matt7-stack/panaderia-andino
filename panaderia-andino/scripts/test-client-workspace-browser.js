@@ -4,7 +4,13 @@ const fs=require('node:fs');
 const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..');
-const html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+const {applyWorkspaceTheme}=require('../lib/workspace-theme');
+const rawHtml=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
+const html=applyWorkspaceTheme(rawHtml);
+assert.equal(applyWorkspaceTheme(html),html,'Theme application must be idempotent');
+assert.equal(html.replace(/<style id="ms-workspace-theme">[\s\S]*?<\/style>\n/,''),rawHtml,'Theme must preserve the application shell');
+const contrast=(a,b)=>{const lum=h=>h.slice(1).match(/../g).map(v=>parseInt(v,16)/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);};
+for(const [a,b] of [['#211D36','#F6F5FA'],['#5E5A72','#FFFFFF'],['#FFFFFF','#6246B9'],['#F1F5F9','#29254A'],['#D3CEE5','#29254A'],['#19162F','#B9AAFF'],['#4C3694','#EEE9FF'],['#DCD2FF','#3A315E'],['#F5CA85','#44366C']])assert(contrast(a,b)>=4.5,`Theme contrast ${a} ${b}`);
 const erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
 const script=html.match(/<script id="ms-client-plan-design">([\s\S]*?)<\/script>/)[1];
 const pages=['movimientos','notas','productos','empleados','modulos','configuracion','notificaciones','info','contacto-soporte','guia-uso','erp'];
@@ -119,7 +125,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
               const contentBottom=Math.max(title.getBoundingClientRect().bottom,sub?.getBoundingClientRect().bottom||0);
               const copyBottom=copy.getBoundingClientRect().bottom;
               const lastBottom=Math.max(contentBottom,...buttons.map(b=>b.b));
-              return {headingHeight:r.height,headingRight:r.right,copyGap:copyBottom-contentBottom,bottomGap:r.bottom-lastBottom,buttons,background:getComputedStyle(h).backgroundImage,titleColor:getComputedStyle(title).color,overflow:document.documentElement.scrollWidth-innerWidth};
+              return {headingHeight:r.height,headingRight:r.right,copyGap:copyBottom-contentBottom,bottomGap:r.bottom-lastBottom,buttons,background:getComputedStyle(h).backgroundImage,titleColor:getComputedStyle(title).color,brandAccent:getComputedStyle(document.documentElement).getPropertyValue('--ms-brand-button').trim(),overflow:document.documentElement.scrollWidth-innerWidth};
             },id);
             const detail=JSON.stringify({plan,theme,width,id,m});
             assert(m.headingHeight>0&&m.headingHeight<=265,'Oversized heading '+detail);
@@ -128,6 +134,7 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
             assert(m.headingRight<=width+2&&m.overflow<=2,'Horizontal overflow '+detail);
             assert.match(m.background,/linear-gradient/,'Missing corporate header '+detail);
             assert.equal(m.titleColor,'rgb(241, 245, 249)','Unreadable header '+detail);
+            assert.equal(m.brandAccent,theme==='light'?'#6246B9':'#B9AAFF','Workspace theme '+detail);
             if(id==='dashboard'){
               const d=await headerPage.evaluate(()=>{
                 const help=document.getElementById('msClientDailyHelp');
