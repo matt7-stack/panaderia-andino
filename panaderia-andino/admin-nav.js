@@ -2099,6 +2099,50 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  #msSalesAgenda article button{width:100%;margin-top:6px;background:#f4f1ff;color:#5033a2}
  #msSalesAgenda .late{color:#ae342c}#msSalesAgenda .today{color:#6441b6}
  #msSalesAgenda [role=status]:empty{display:none}
+
+ #msSalesAgenda{height:94dvh;max-height:94dvh;background:#f5f5fc;border-radius:22px 22px 0 0;font-family:inherit}
+ #msSalesAgenda header{position:sticky;top:0;z-index:3;background:linear-gradient(110deg,#101332,#39306c);border-bottom:2px solid #f3c55b;padding:16px;gap:8px}
+ #msSalesAgenda header h2{flex:1;font-weight:750;font-size:19px;line-height:1.2}
+ #msSalesAgenda header small{color:#ffda82;font-size:12px;font-weight:600;margin:5px 0 0;text-transform:capitalize}
+ #msSalesAgenda header button{padding:5px;width:44px}
+ #msSalesAgenda .ag-content{gap:10px;padding:12px 12px calc(24px + env(safe-area-inset-bottom))}
+ #msSalesAgenda .ag-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+ #msSalesAgenda .ag-summary button{display:grid;gap:3px;text-align:left;padding:10px 8px;border-radius:14px;font-size:11px;line-height:1.15;color:#514c6b}
+ #msSalesAgenda .ag-summary strong{font-size:21px;color:#362a78}
+ #msSalesAgenda .ag-summary button:first-child strong{color:#bf394b}
+ #msSalesAgenda .ag-summary button[aria-pressed=true]{background:#ede8ff;border-color:#7455cd}
+ #msSalesAgenda .ag-calendar{padding:8px;background:white;border:1px solid #e3dff1;border-radius:15px}
+ #msSalesAgenda .ag-month{display:flex;align-items:center;justify-content:space-between}
+ #msSalesAgenda .ag-month button{font-size:22px;border:0;min-width:40px;min-height:38px;color:#5735ab;padding:0}
+ #msSalesAgenda .ag-month strong{font-size:13px;text-transform:capitalize}
+ #msSalesAgenda .ag-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+ #msSalesAgenda .ag-week button{display:grid;justify-items:center;gap:4px;padding:6px 0;border-color:transparent;font-size:11px;color:#645e7a}
+ #msSalesAgenda .ag-week strong{font-size:15px}
+ #msSalesAgenda .ag-week button:after{content:'';height:5px;width:5px;border-radius:50%}
+ #msSalesAgenda .ag-week button.has-items:after{background:#cb9017}
+ #msSalesAgenda .ag-week button.today{background:#eeeaff;color:#4f319e}
+ #msSalesAgenda .ag-week button[aria-pressed=true]{background:#5333b4;color:white}
+ #msSalesAgenda .ag-week button[aria-pressed=true]:after{border-color:white}
+ #msSalesAgenda .ag-search{width:100%;box-sizing:border-box;padding-inline:13px;font-size:16px;font-weight:400}
+ #msSalesAgenda .ag-row select{width:100%;font-size:12px}
+ #msSalesAgenda details{padding:6px 12px}
+ #msSalesAgenda summary{list-style:none;line-height:42px}
+ #msSalesAgenda summary::-webkit-details-marker{display:none}
+ #msSalesAgenda input[type=date]{box-sizing:border-box;width:100%}
+ #msSalesAgenda .ag-list article{position:relative;border-left:4px solid var(--ag-accent,#6843c7);box-shadow:0 3px 9px #29235b08;padding:13px}
+ #msSalesAgenda .ag-list article[data-kind=Cobros]{--ag-accent:#078467}
+ #msSalesAgenda .ag-list article[data-kind=Pruebas]{--ag-accent:#c98513}
+ #msSalesAgenda .ag-list article[data-kind=Seguimientos]{--ag-accent:#346fcc}
+ #msSalesAgenda .ag-list article[data-kind=Recordatorios]{--ag-accent:#aa4783}
+ #msSalesAgenda .ag-list article strong{font-size:16px}
+ #msSalesAgenda .ag-label{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:12px}
+ #msSalesAgenda .ag-label span:first-child{color:var(--ag-accent,#6843c7);font-weight:700}
+ #msSalesAgenda .ag-list article button.ag-open{background:transparent;border:0;text-align:left;min-height:44px;padding:0;margin:0;color:#201e39;overflow-wrap:anywhere}
+ #msSalesAgenda .ag-open:after{content:'›';float:right;font-size:22px;color:#6b4bc2}
+ #msSalesAgenda .ag-list article .ag-note{font-weight:400;color:#575373;font-size:13px}
+ #msSalesAgenda button:focus-visible{outline:2px solid #976bea;outline-offset:1px}
+ #msSalesAgenda .ag-empty{text-align:center;background:#fff;padding:18px;border-radius:12px;font-size:14px}
+ #msSalesAgenda .ag-empty button{display:block;margin:12px auto 0}
  `;
  const agEl=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text||'';return n;};
  const agButton=(text,fn,cls)=>{const b=agEl('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;};
@@ -2114,7 +2158,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   const add=(kind,title,date,note,route,task)=>{const day=agDate(date);if(day)result.push({kind,title:title||'Sin nombre',day,note,route,task});};
   for(const x of licenses?.licenses||[]){
    const state=x.effective_status||x.status;
-   if(['active','expired'].includes(state))add(x.is_trial?'Pruebas':'Licencias',x.business_name,x.expires_at,(x.is_trial?'Fin de prueba':'Vencimiento')+' · '+(x.plan||'Sin plan'),'admin-licencias');
+   if(['active','expired'].includes(state))add(x.is_trial?'Pruebas':'Licencias',x.business_name,x.expires_at,(x.is_trial?'Fin de prueba':'Vencimiento')+' · '+({enterprise:'Empresa',professional:'Profesional',pro:'Profesional',basic:'Básico',premium:'Premium'}[x.plan]||x.plan||'Sin plan'),'admin-licencias');
   }
   for(const x of billing?.items||[]){
    if(!['overdue','due','upcoming','review'].includes(x.state))continue;
@@ -2143,37 +2187,87 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   for(const label of ['Todo','Cobros','Licencias','Pruebas','Seguimientos','Recordatorios'])filter.append(new Option(label,label));
   for(const [key,label] of [['all','Todas las fechas'],['late','Atrasadas'],['today','Hoy'],['week','Próximos 7 días'],['month','Próximos 30 días']])period.append(new Option(label,key));
   const refresh=agButton('Actualizar',loadAgenda),go=key=>{if(!current())return;const link=agLink(key);if(link){closeAgenda();link.click();}};
-  tools.append(agButton('Ver licencias',()=>go('admin-licencias'),'primary'),refresh);
-  controls.append(filter,period);content.append(tools,controls);
+
+  function iconBtn(text,icon,fn){
+   const b=agButton('',fn);b.setAttribute('aria-label',text);b.title=text;b.append(agEl('i','','bi bi-'+icon));return b;
+  }
+  const today=agDate(new Date());
+  const shift=(date,n)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
+  const pretty=(date,opts)=>new Date(date+'T12:00:00Z').toLocaleDateString('es-PY',{...opts,timeZone:'UTC'});
+  title.append(agEl('small',pretty(today,{weekday:'long',day:'numeric',month:'long'})));
+  refresh.textContent='';refresh.setAttribute('aria-label','Actualizar agenda');refresh.append(agEl('i','','bi bi-arrow-clockwise'));
+  head.replaceChildren(title,refresh,close);
+  const summary=agEl('div','','ag-summary'),calendar=agEl('div','','ag-calendar'),month=agEl('div','','ag-month'),week=agEl('div','','ag-week'),range=agEl('strong');
+  let start=shift(today,-((new Date(today).getUTCDay()+6)%7)),chosen='',rows=[],limit=30,serial=0;
+  const search=agEl('input','','ag-search');search.type='search';search.placeholder='Buscar negocio, tarea o plan';search.setAttribute('aria-label',search.placeholder);search.value='';
+  const clear=()=>{chosen='';period.value='all';filter.value='Todo';search.value='';limit=30;draw();};
+  const navigate=n=>{start=shift(start,n);chosen='';period.value='range';limit=30;draw();};
+  period.append(new Option('Semana visible','range'),new Option('Día elegido','day'));
+  month.append(iconBtn('Semana anterior','chevron-left',()=>navigate(-7)),range,iconBtn('Semana siguiente','chevron-right',()=>navigate(7)));
+  calendar.append(month,week);
   const details=agEl('details'),form=agEl('form'),name=agEl('input'),due=agEl('input'),save=agEl('button','Guardar recordatorio','primary'),notice=agEl('small');
-  name.required=true;name.maxLength=180;name.placeholder='Ej. Llamar a Comercial López';name.setAttribute('aria-label','Recordatorio');due.type='date';due.required=true;due.value=agDate(new Date());due.setAttribute('aria-label','Fecha del recordatorio');
-  form.append(name,due,save);details.append(agEl('summary','＋ Recordatorio del equipo'),form,agEl('small','Se guarda como tarea sin asignar en Equipo.'),notice);
+  name.required=true;name.maxLength=180;name.placeholder='Ej. Llamar a Comercial López';name.setAttribute('aria-label','Recordatorio');due.type='date';due.required=true;due.value=today;due.setAttribute('aria-label','Fecha del recordatorio');
+  const priority=agEl('select');priority.setAttribute('aria-label','Prioridad');
+  for(const [value,label] of [['normal','Prioridad normal'],['high','Prioridad alta'],['urgent','Urgente'],['low','Prioridad baja']])priority.append(new Option(label,value));
+  form.append(name,due,priority,save);details.append(agEl('summary','＋ Nuevo recordatorio'),form,agEl('small','Se guarda como tarea sin asignar en Equipo.'),notice);
+  details.addEventListener('toggle',()=>{if(details.open&&chosen&&!name.value)due.value=chosen;});
+  controls.append(filter,period);
+  tools.append(agButton('Licencias',()=>go('admin-licencias'),'primary'));
+  if(agLink('admin-commercial'))tools.append(agButton('Seguimiento',()=>go('admin-commercial')));
+  content.append(summary,calendar,tools);
   if(agLink('admin-equipo'))content.append(details);
-  content.append(msg,count,list);agenda.replaceChildren(head,content);agenda.showModal();agenda.scrollTop=0;
-  let rows=[],limit=30,serial=0;
+  content.append(search,controls,msg,count,list);agenda.replaceChildren(head,content);agenda.showModal();agenda.scrollTop=0;
+  const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
   function draw(){
-   const today=agDate(new Date()),days=period.value==='week'?7:30;
-   const end=new Date(Date.parse(today)+days*86400000).toISOString().slice(0,10);
-   const filtered=rows.filter(r=>(filter.value==='Todo'||filter.value===r.kind)&&(period.value==='all'||(period.value==='late'?r.day<today:period.value==='today'?r.day===today:r.day>=today&&r.day<end)));
+   const until=shift(today,7);
+   const term=norm(search.value);
+   const matches=rows.filter(r=>(filter.value==='Todo'||filter.value===r.kind)&&norm(r.title+' '+r.note+' '+r.kind).includes(term));
+   const untilMonth=shift(today,30),endWeek=shift(start,7);
+   const within=(d,key)=>({all:true,late:d<today,today:d===today,week:d>=today&&d<until,month:d>=today&&d<untilMonth,day:d===chosen,range:d>=start&&d<endWeek})[key];
+   summary.replaceChildren();
+   for(const [key,label] of [['late','Atrasadas'],['today','Hoy'],['week','Próx. 7 días']]){
+    const b=agButton('',()=>{start=shift(today,-((new Date(today).getUTCDay()+6)%7));chosen='';period.value=period.value===key?'all':key;limit=30;draw();});
+    b.append(agEl('strong',String(matches.filter(r=>within(r.day,key)).length)),agEl('span',label));b.setAttribute('aria-pressed',String(period.value===key));summary.append(b);
+   }
+   range.textContent=pretty(start,{day:'numeric',month:'short'})+' – '+pretty(shift(start,6),{day:'numeric',month:'short',year:'numeric'});
+   week.replaceChildren();
+   for(let i=0;i<7;i++){
+    const day=shift(start,i),n=matches.filter(r=>r.day===day).length;
+    const b=agButton(['L','M','X','J','V','S','D'][i],()=>{chosen=chosen===day?'':day;period.value=chosen?'day':'all';limit=30;draw();},(n?'has-items ':'')+(day===today?'today':''));
+    b.append(agEl('strong',String(Number(day.slice(-2)))));b.setAttribute('aria-label',pretty(day,{dateStyle:'full'})+' · '+n+' actividades');b.setAttribute('aria-pressed',String(chosen===day));week.append(b);
+   }
+   const filtered=matches.filter(r=>within(r.day,period.value));
    if(period.value==='all')filtered.sort((a,b)=>(a.day<today)-(b.day<today)||(a.day<today?b.day.localeCompare(a.day):a.day.localeCompare(b.day)));
-   count.textContent=filtered.length?filtered.length+(filtered.length===1?' actividad':' actividades'):'Sin actividades para estos filtros';
+   count.textContent=filtered.length?filtered.length+(filtered.length===1?' actividad':' actividades'):'Agenda';
    list.replaceChildren();
+   if(!filtered.length){
+    const empty=agEl('div','Sin actividades para esta selección.','ag-empty');
+    if(chosen||term||period.value!=='all'||filter.value!=='Todo')empty.append(agButton('Ver todo',clear));
+    list.append(empty);
+   }
    for(const r of filtered.slice(0,limit)){
-    const card=agEl('article'),when=r.day===today?'Hoy':(r.day<today?'Pasó · ':'')+r.day.split('-').reverse().join('/');
-    card.append(agEl('small',when+'  ·  '+r.kind,r.day<today?'late':r.day===today?'today':''),agEl('strong',r.title),agEl('small',r.note));
+    const card=agEl('article'),when=r.day===today?'Hoy':r.day===shift(today,1)?'Mañana':pretty(r.day,{day:'numeric',month:'short',year:'numeric'});
+    card.dataset.kind=r.kind;
+    const top=agEl('div','','ag-label');top.append(agEl('span',r.kind),agEl('span',when,r.day<today?'late':r.day===today?'today':''));
+    const contentBox=r.task?agEl('div'):agButton('',()=>go(r.route),'ag-open');
+    if(!r.task)contentBox.setAttribute('aria-label',r.title+' · '+(r.route==='admin-commercial'?'Ver seguimiento':'Ver licencias'));
+    contentBox.append(agEl('strong',r.title),agEl('span',r.note,'ag-note'));card.append(top,contentBox);
     if(r.task){
+     if(['high','urgent'].includes(r.task.priority))card.append(agEl('small',r.task.priority==='urgent'?'Urgente':'Prioridad alta','late'));
      const done=agButton('Marcar como hecha',async()=>{
       if(!current()||done.disabled)return;
       done.disabled=true;
       try{await op('task_status',{id:r.task.id,revision:r.task.revision,status:'done'});if(current())loadAgenda();}
       catch{if(current()){done.disabled=false;card.append(agEl('small','No se pudo confirmar. Actualizá la agenda.'));}}
      });card.append(done);
-    }else card.append(agButton(r.route==='admin-commercial'?'Ver seguimiento de ventas':'Ver licencias',()=>go(r.route)));
+    }
     list.append(card);
    }
    if(filtered.length>limit)list.append(agButton('Mostrar más',()=>{limit+=30;draw();}));
   }
-  for(const control of [filter,period])control.addEventListener('change',()=>{limit=30;draw();});
+  search.addEventListener('input',()=>{limit=30;draw();});
+  filter.addEventListener('change',()=>{limit=30;draw();});
+  period.addEventListener('change',()=>{chosen=period.value==='day'?start:'';limit=30;draw();});
   async function loadAgenda(){
    if(!current())return;
    const call=++serial;refresh.disabled=true;msg.textContent='Actualizando agenda…';
@@ -2182,16 +2276,16 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
    if(!current()||call!==serial)return;
    refresh.disabled=false;
    const failed=sources.filter((s,i)=>data[i].status==='rejected').map(s=>s[0]);
-   msg.textContent=failed.length?'No se pudo actualizar: '+failed.join(', ')+'.':'Los cobros mensuales son estimaciones. Verificá los pagos antes de cobrar.';
+   msg.textContent=failed.length?'No se pudo actualizar: '+failed.join(', ')+'.':'';
    rows=agRows(...data.map(x=>x.value));draw();
   }
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(!current()||save.disabled||!name.value.trim())return;
    save.disabled=true;notice.textContent='Guardando…';
    try{
-    await op('task_create',{title:name.value.trim(),kind:'task',memberId:'',businessId:'',priority:'normal',dueDate:due.value});
+    await op('task_create',{title:name.value.trim(),kind:'task',memberId:'',businessId:'',priority:priority.value,dueDate:due.value});
     if(!current())return;
-    name.value='';filter.value='Recordatorios';period.value='all';notice.textContent='Recordatorio guardado en Equipo.';loadAgenda();
+    name.value='';priority.value='normal';search.value='';chosen=due.value;start=shift(chosen,-((new Date(chosen).getUTCDay()+6)%7));filter.value='Recordatorios';period.value='day';notice.textContent='Recordatorio guardado en Equipo.';loadAgenda();
    }catch{if(current())notice.textContent='No se confirmó el guardado. Actualizá antes de repetir.';}
    finally{save.disabled=false;}
   });
