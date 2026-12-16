@@ -13,7 +13,7 @@
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], direct: true },
     { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
     { title: 'Catálogo de precios', icon: 'bi-tags', pages: ['admin-precios'], direct: true },
-    { title: 'Operaciones', icon: 'bi-diagram-3', pages: ['reportes-globales'], open: false },
+    { title: 'Estadísticas', icon: 'bi-bar-chart-line', pages: ['reportes-globales'], direct: true },
     { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
     { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['admin-control'], direct: true },
     { title: 'Centro técnico', icon: 'bi-tools', pages: ['admin-tecnico'], direct: true },
@@ -84,7 +84,7 @@
   nav.dataset.adminGrouped = 'true';
   function syncVisibility() {
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
-    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Catálogo de precios','Operaciones','MATT AI','Control y seguridad','Centro técnico','Soporte y comunicación']);
+    const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Catálogo de precios','Estadísticas','MATT AI','Control y seguridad','Centro técnico','Soporte y comunicación']);
     for (const group of groupNodes) {
       const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
