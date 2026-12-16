@@ -321,16 +321,74 @@ function installStyle(){
  @media(max-width:350px){.ms-tech-tab strong{font-size:12px}.ms-tech-tab small{font-size:10px}}
  @media(max-width:600px){.ms-tech-box,.ms-tech-case{padding:12px}.ms-tech-hero{padding:15px}.ms-tech-actions>*{flex:1 1 135px}.ms-tech-checks{grid-template-columns:repeat(2,minmax(0,1fr))}}
  @media(max-width:350px){.ms-tech-checks{grid-template-columns:minmax(0,1fr)}}
+
+ #page-admin-tecnico:has(.tech-organized)>.page-heading{display:none!important}
+ #msTechnicalMount .tech-organized{container-type:inline-size;gap:12px}
+ #msTechnicalMount .tech-organized .ms-tech-hero{background:linear-gradient(115deg,#191738,#49468e);border-radius:12px;position:relative;padding:16px 22px 16px 30px}
+ #msTechnicalMount .tech-organized .ms-tech-hero:before{content:'';position:absolute;left:13px;top:18px;bottom:18px;width:4px;background:#ffcd43;border-radius:4px}
+ #msTechnicalMount .tech-organized .ms-tech-hero small{color:#ffda52}
+ #msTechnicalMount .tech-organized .ms-tech-hero p{font-size:13px;color:#efefff}
+ #msTechnicalMount .tech-organized .ms-tech-nav{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+ #msTechnicalMount .tech-family{display:grid;grid-template-rows:auto repeat(3,1fr);gap:3px;padding:9px;border-radius:12px;border:1px solid #8b8bb44a;background:var(--bs-body-bg,#fff)}
+ #msTechnicalMount .tech-caption{display:flex;gap:8px;align-items:center;color:#5644b6;font-size:13px;font-weight:700;padding:4px 7px 8px}
+ html[data-mattsystem-theme="dark"] #msTechnicalMount .tech-caption{color:#c8bcff}
+ #msTechnicalMount .tech-family .ms-tech-tab{min-height:38px;padding:7px 9px;border:0;border-radius:7px;color:inherit;background:transparent;text-align:left}
+ #msTechnicalMount .tech-family .ms-tech-tab strong{font-weight:550}
+ #msTechnicalMount .tech-family .ms-tech-tab:is(:hover,:focus-visible){background:#8d78ed24}
+ #msTechnicalMount .tech-family .ms-tech-tab[aria-pressed=true]{background:#393374;color:white;box-shadow:inset 3px 0 #ffcd43}
+ #msTechnicalMount .tech-family .ms-tech-tab small,#msTechnicalMount .tech-switch{display:none}
+ #msTechnicalMount .tech-organized .ms-tech-btn.primary{background:#4937ab;border-color:#4937ab;color:white}
+ #msTechnicalMount .tech-organized .ms-tech-btn:focus-visible,#msTechnicalMount .tech-switch:focus-visible{outline:3px solid #9080ed;outline-offset:2px}
+ #msTechnicalMount .tech-organized .ms-tech-box{border-radius:12px;border-color:#8b8bb44a}
+ #msTechnicalMount .tech-organized .ms-tech-box h2{font-size:17px}
+ @container(max-width:820px){
+ #msTechnicalMount .tech-organized .ms-tech-nav{grid-template-columns:minmax(0,1fr)}
+ #msTechnicalMount .tech-family{display:none}
+ #msTechnicalMount .tech-switch{display:block;width:100%;font-size:16px;min-height:46px;border:1px solid #938bc6;border-radius:10px;padding:8px 11px;color:inherit;background:var(--bs-body-bg,#fff)}
+ #msTechnicalMount .tech-organized .ms-tech-actions .ms-tech-btn{flex:1 1 145px}
+ }
  `;document.head.append(s);
 }
 function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDetails=null,submitRequest=null,historyApi=null,canSave=false}={}){
  installStyle();const panel=el('div',undefined,'ms-tech');
  const hero=el('div',undefined,'ms-tech-hero');hero.append(el('small','MATTSYSTEM / OPERACIONES'),el('h2',publicOnly?'Diagnóstico de disponibilidad':'Centro Técnico Integral'),el('p','Disponibilidad, mantenimiento e informes con evidencia verificable.'));panel.append(hero);
  const destinations=technicalDestinations(owner,typeof historyApi==='function');
- const panes={},tabs={};let currentPane='status',onHistorySelected=()=>{},onIncidentsSelected=()=>{},onReportsSelected=()=>{},loadedRepairCases=()=>{};
- function activatePane(key){if(!panes[key])return;currentPane=key;for(const k of Object.keys(panes)){panes[k].hidden=k!==key;tabs[k].setAttribute('aria-pressed',String(k===key));}if(key==='history')onHistorySelected();if(key==='incidents')onIncidentsSelected();if(key==='reports')onReportsSelected();}
+ let switcher;const panes={},tabs={};let currentPane='status',onHistorySelected=()=>{},onIncidentsSelected=()=>{},onReportsSelected=()=>{},loadedRepairCases=()=>{};
+ function activatePane(key){if(!panes[key])return;currentPane=key;if(switcher){switcher.value=key;hero.querySelector("p").textContent=tabs[key].querySelector("strong").textContent+" · "+tabs[key].title;}for(const k of Object.keys(panes)){panes[k].hidden=k!==key;tabs[k].setAttribute('aria-pressed',String(k===key));}if(key==='history')onHistorySelected();if(key==='incidents')onIncidentsSelected();if(key==='reports')onReportsSelected();}
  if(!publicOnly){const navigation=el('nav',undefined,'ms-tech-nav');navigation.setAttribute('aria-label','Secciones del Centro Técnico');
   for(const [key,label,description] of destinations){const b=el('button',undefined,'ms-tech-tab');b.type='button';b.dataset.techTab=key;b.append(el('strong',label),el('small',description));b.setAttribute('aria-pressed',String(key===currentPane));b.addEventListener('click',()=>activatePane(key));tabs[key]=b;navigation.append(b);}
+
+  if(owner){
+   const groups=[
+    ['Supervisión','bi-activity',['status','incidents','repair']],
+    ['Rendimiento y recursos','bi-speedometer2',['performance','database','infrastructure']],
+    ['Mantenimiento','bi-tools',['tests','recovery','team']],
+    ['Documentación','bi-folder2-open',['reports','history','manual']]
+   ];
+   const select=el('select',undefined,'tech-switch');
+   select.setAttribute('aria-label','Sección del Centro técnico');
+   const byKey=new Map(destinations.map(item=>[item[0],item]));
+   for(const [title,icon,keys] of groups){
+    const group=el('div',undefined,'tech-family'),caption=el('div',undefined,'tech-caption');
+    const mark=el('i',undefined,'bi '+icon);mark.setAttribute('aria-hidden','true');
+    caption.append(mark,el('span',title));group.append(caption);
+    const menu=el('optgroup');menu.label=title;
+    for(const key of keys){
+     const tab=tabs[key];if(!tab)continue;
+     const [,title,description]=byKey.get(key);
+     tab.title=description;
+     group.append(tab);
+     const option=el('option',title);option.value=key;menu.append(option);
+    }
+    navigation.append(group);select.append(menu);
+   }
+   select.value=currentPane;select.addEventListener('change',()=>activatePane(select.value));
+   navigation.append(select);switcher=select;
+   panel.classList.add('tech-organized');
+   hero.querySelector('small').textContent='MATTSYSTEM · ADMINISTRACIÓN';
+   hero.querySelector('h2').textContent='Centro técnico';
+   hero.querySelector('p').textContent='Estado del sistema · Disponibilidad y prevención';
+  }
   panel.append(navigation);
   for(const [key,label] of destinations){const pane=el('div',undefined,'ms-tech-pane');pane.dataset.techPane=key;pane.hidden=key!==currentPane;pane.setAttribute('aria-label',label);panes[key]=pane;panel.append(pane);}
  }
