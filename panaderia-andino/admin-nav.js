@@ -1680,6 +1680,22 @@
  @media(max-width:760px){#msEightQuick:not(:empty){grid-template-columns:repeat(3,minmax(0,1fr));padding:6px}#msEightQuick button{font-size:12px}body.platform-admin #page-admin-inicio .ms-home-kpi{padding:10px;gap:6px;flex-wrap:wrap}}
  body:not(.platform-admin) .ms-eight-owner,body.admin-support-mode .ms-eight-owner{display:none!important}
  body.platform-admin:not(.admin-support-mode) #accountMenuToggle .avatar{background:#332968!important;color:white!important;border:1px solid #ffcd43}
+ body[data-c8-owner] #sidebar .nav-menu.client-fold-mode{align-content:start!important;grid-template-columns:minmax(0,1fr)!important}
+ body[data-c8-owner] #sidebar .nav-menu.client-fold-mode>.client-nav-section{order:-1;margin:0!important;padding:0!important;gap:0!important}
+ body[data-c8-owner] #sidebar .nav-menu.client-fold-mode .client-nav-heading,body[data-c8-owner] #sidebar .client-fold-mode #businessToolsNav.ms-eight-direct,body[data-c8-owner] #sidebar .client-fold-mode .client-folds [hidden]{display:none!important}
+ body[data-c8-owner] #sidebar .client-fold-mode>.client-nav-section:not(:has([data-page-link="dashboard"],#businessToolsNav:not(.ms-eight-direct):not([hidden]))){display:none!important}
+ body[data-c8-owner] #sidebar .client-folds{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0;margin:4px 0 12px}
+ body[data-c8-owner] #sidebar .client-folds section{min-width:0}
+ body[data-c8-owner] #sidebar .client-fold-toggle{background:transparent;color:#f0efff;display:grid;grid-template-columns:20px minmax(0,1fr) 13px;align-items:center;min-height:46px;border:0;border-radius:10px;gap:9px;padding:10px;width:100%;font:inherit;font-size:13px;font-weight:650;line-height:1.35;text-align:left;cursor:pointer}
+ body[data-c8-owner] #sidebar .client-fold-toggle i{font-size:17px;color:#c0b6ff;text-align:center}
+ body[data-c8-owner] #sidebar .client-fold-toggle i:last-child{font-size:12px}
+ body[data-c8-owner] #sidebar .client-fold-toggle:is(:hover,:focus-visible,.has-selection,[aria-expanded=true]){background:#393166;color:white}
+ body[data-c8-owner] #sidebar .client-fold-toggle:focus-visible{outline:2px solid #ffce53;outline-offset:1px}
+ body[data-c8-owner] #sidebar .client-fold-toggle[aria-expanded=true] i:last-child{transform:rotate(180deg)}
+ body[data-c8-owner] #sidebar .client-fold-toggle:is(.has-selection,[aria-expanded=true]) i:first-child{color:#ffce53}
+ body[data-c8-owner] #sidebar .client-fold-list{display:grid;gap:2px;margin:5px 0 5px 9px;padding-left:5px;border-left:1px solid #5c5488;min-width:0;grid-template-columns:minmax(0,1fr)}
+ html body[data-c8-owner][data-ms-client-session]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .client-fold-list .nav-link:not([hidden]){padding:9px 7px!important;font-size:12px!important;min-height:44px!important;gap:7px!important;overflow-wrap:anywhere;white-space:normal!important}
+ html body[data-c8-owner] #sidebar .client-fold-list .nav-link span:not(.nav-count){min-width:0;overflow-wrap:anywhere}
  #businessToolsNav.ms-eight-direct:not([hidden]){display:none!important}
  .ms-eight-settings{width:min(92vw,370px);padding:22px;border:1px solid #aaa9cc;border-radius:15px;color:var(--bs-body-color);background:var(--bs-body-bg)}
  .ms-eight-settings::backdrop{background:#10103566}.ms-eight-settings select{margin:8px 0 20px}
@@ -1734,25 +1750,116 @@
  if(grid&&entry){
   const cards=()=>Array.from(grid.querySelectorAll('button.licensed-module-card[data-module-key]:not(:disabled)'));
   const permitted=()=>window.PanaderiaAuth?.user&&!owner()&&available(entry);
+  const specs=[
+   ['Ventas y pedidos','bi-bag-check',['sales','carta','pedidos','cocina','repartos','delivery','customers']],
+   ['Caja y finanzas','bi-wallet2',['cash','movimientos','movements','notas','invoices','receivables','reports']],
+   ['Productos y catálogo','bi-box-seam',['productos','products','catalogo','inventory','suppliers','purchases','recipes','production']],
+   ['Equipo y sucursales','bi-people',['empleados','employees','users','branches']],
+   ['Cuenta y ayuda','bi-person-circle',['notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades']]
+  ];
+  const bank=new Map(),origins=new Map(),folds=[],wrap=document.createElement('div');
+  wrap.className='client-folds';
+  let expanded=-1,lastActive='',chosen='',actor=null;
+  const grouped=()=>document.body.hasAttribute('data-c8-owner')&&!document.body.hasAttribute('data-ms-owner-work-mode')&&window.PanaderiaAuth?.user?.role==='admin'&&!owner();
+  function expand(next){
+   expanded=next;
+   folds.forEach(({head,list},i)=>{
+    const open=i===next;
+    head.setAttribute('aria-expanded',String(open));
+    list.hidden=!open;
+   });
+  }
+  specs.forEach(([title,symbol],i)=>{
+   const group=document.createElement('section'),list=document.createElement('div');
+   const head=button(title,symbol,'client-fold-toggle',()=>expand(expanded===i?-1:i));
+   const arrow=document.createElement('i');arrow.className='bi bi-chevron-down';arrow.setAttribute('aria-hidden','true');
+   list.id='msClientLinks'+i;list.className='client-fold-list';list.hidden=true;
+   head.append(arrow);head.setAttribute('aria-controls',list.id);head.setAttribute('aria-expanded','false');
+   group.append(head,list);wrap.append(group);folds.push({group,head,list});
+  });
+  function resetFolds(){
+   for(const [link,marker] of origins){
+    if(marker.parentNode)marker.replaceWith(link);
+   }
+   origins.clear();wrap.remove();nav.classList.remove('client-fold-mode');
+   expand(-1);lastActive='';chosen='';
+  }
+  function arrangeFolds(){
+   if(!grouped()){
+    if(wrap.isConnected){resetFolds();entry.after(...bank.values());}
+    return;
+   }
+   if(!wrap.isConnected){nav.append(wrap);nav.classList.add('client-fold-mode');}
+   const pageLinks=new Map(Array.from(nav.querySelectorAll('a[data-page-link]'),link=>[link.dataset.pageLink,link]));
+   const current=grid.querySelector('button.is-current[data-module-key]');
+   if(current)chosen=current.dataset.moduleKey;
+   if(id('licensedModulePanel')?.hidden)chosen='';
+   let active='',parent=-1;
+   specs.forEach(([, ,keys],i)=>{
+    const {group,list}=folds[i];
+    let count=0,position=0;
+    for(const key of keys){
+     const link=bank.get(key)||pageLinks.get(key);if(!link)continue;
+     if(!bank.has(key)&&!origins.has(link)){
+      const marker=document.createComment('client-nav-'+key);link.before(marker);origins.set(link,marker);
+     }
+     if(list.children[position]!==link)list.insertBefore(link,list.children[position]||null);
+     position++;
+     if(!available(link)||link.classList.contains('d-none'))continue;
+     count++;
+     if(bank.has(key))link.classList.toggle('active',chosen===key);
+     if(link.classList.contains('active')){active=key;parent=i;}
+    }
+    if(group.hidden!==(count===0))group.hidden=count===0;
+   });
+   folds.forEach(({head},i)=>head.classList.toggle('has-selection',parent===i));
+   if(active!==lastActive){lastActive=active;expand(parent);}
+   if(folds[expanded]?.group.hidden)expand(-1);
+  }
+  function openModule(key){
+   if(!permitted()||!cards().some(c=>c.dataset.moduleKey===key))return;
+   entry.click();
+   if(!permitted()||!id('page-modulos')?.classList.contains('active'))return;
+   const card=cards().find(c=>c.dataset.moduleKey===key);
+   if(!card)return;
+   chosen=key;
+   if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(key);
+   else card.click();
+   arrangeFolds();
+  }
   function modules(){
-   nav.querySelectorAll('.ms-eight-module').forEach(n=>n.remove());
+   const user=window.PanaderiaAuth?.user;
+   const identity=user?JSON.stringify([user.id,user.businessId,user.role]):null;
+   if(identity!==actor){resetFolds();actor=identity;}
    const native={movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados'};
    const items=permitted()?cards().filter(c=>!native[c.dataset.moduleKey]||!available(nav.querySelector('[data-page-link="'+native[c.dataset.moduleKey]+'"]'))):[];
-   const buttons=items.map(card=>{
+   const keys=new Set(items.map(c=>c.dataset.moduleKey));
+   for(const [key,node] of bank)if(!keys.has(key)){node.remove();bank.delete(key);}
+   for(const card of items){
     const key=card.dataset.moduleKey;
     const icon=Array.from(card.querySelector('i')?.classList||[]).find(c=>c.startsWith('bi-'))||'bi-grid';
-    return button(card.querySelector('strong')?.textContent||key,icon,'nav-link ms-eight-module',()=>{
-     if(!permitted()||!cards().some(c=>c.dataset.moduleKey===key))return;
-     entry.click();
-     if(permitted()&&id('page-modulos')?.classList.contains('active'))cards().find(c=>c.dataset.moduleKey===key)?.click();
-    });
-   });
-   entry.after(...buttons);entry.classList.toggle('ms-eight-direct',buttons.length>0);
+    const name=card.querySelector('strong')?.textContent||key;
+    let link=bank.get(key);
+    if(!link){link=button(name,icon,'nav-link ms-eight-module',()=>openModule(key));link.dataset.clientModule=key;bank.set(key,link);}
+    if(link.lastElementChild.textContent!==name)link.lastElementChild.textContent=name;
+    link.firstElementChild.className='bi '+icon;
+   }
+   if(!grouped())entry.after(...bank.values());
+   else for(const [key,node] of bank)if(!specs.some(s=>s[2].includes(key)))entry.after(node);
+   entry.classList.toggle('ms-eight-direct',bank.size>0||(grouped()&&permitted()&&cards().length>0));
+   arrangeFolds();
   }
   const observer=new MutationObserver(modules);
-  observer.observe(grid,{childList:true});observer.observe(entry,{attributes:true,attributeFilter:['hidden','aria-hidden']});
+  observer.observe(grid,{childList:true,subtree:true,attributes:true,attributeFilter:['disabled']});
+  observer.observe(entry,{attributes:true,attributeFilter:['hidden','aria-hidden']});
+  observer.observe(document.body,{attributes:true,attributeFilter:['data-c8-owner','data-ms-owner-work-mode']});
+  const visibility=new MutationObserver(arrangeFolds);
+  for(const link of nav.querySelectorAll('a[data-page-link]'))visibility.observe(link,{attributes:true,attributeFilter:['hidden','aria-hidden','aria-disabled','class']});
+  const dialog=id('licensedModulePanel');if(dialog)visibility.observe(dialog,{attributes:true,attributeFilter:['hidden']});
   window.addEventListener('panaderia:authenticated',modules);
-  window.addEventListener('panaderia:logout',()=>{nav.querySelectorAll('.ms-eight-module').forEach(n=>n.remove());entry.classList.remove('ms-eight-direct')});
+  window.addEventListener('panaderia:logout',()=>{
+   resetFolds();actor=null;for(const node of bank.values())node.remove();bank.clear();entry.classList.remove('ms-eight-direct');
+  });
   modules();
  }
  const watch=new MutationObserver(refresh);
