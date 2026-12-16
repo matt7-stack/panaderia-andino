@@ -2049,3 +2049,60 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  window.addEventListener('panaderia:logout',clear);
  Promise.resolve(window.PanaderiaAuthReady).then(sync,clear);
 })();
+
+/* Mobile shortcuts use the same session, permissions and handlers as the sidebar. */
+(()=>{
+ const side=document.getElementById('sidebar'),body=document.body;
+ if(!side||document.getElementById('msMobileShortcuts'))return;
+ const media=matchMedia('(max-width:991px)');
+ const admin=[['admin-inicio','Inicio','house-door'],['admin-panaderias','Negocios','shop'],['admin-usuarios','Usuarios','people'],['admin-licencias','Licencias','key'],['administracion','Administración','shield-check']];
+ const client=[['dashboard','Inicio','house-door'],['pedidos','Pedidos','bag-check'],['movimientos','Movimientos','arrow-left-right'],['productos','Disponibilidad','box-seam'],['catalogo','Catálogo','shop']];
+ const bar=document.createElement('nav'),style=document.createElement('style');
+ bar.id='msMobileShortcuts';bar.hidden=true;bar.setAttribute('aria-label','Accesos rápidos del menú');
+ style.textContent=`
+ #msMobileShortcuts{display:none!important}
+ @media(max-width:991px){
+ body[data-ms-shortcuts]:not(.auth-locked):not(.modal-open):not(:has(#sidebar.open,dialog[open],input:focus,textarea:focus,[contenteditable=true]:focus)) #msMobileShortcuts:not([hidden]){
+ display:flex!important;position:fixed;bottom:0;left:0;right:0;z-index:1000;background:#141339;border-top:1px solid #554e85;box-shadow:0 -3px 14px #0e0d2c22;padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));gap:2px}
+ #msMobileShortcuts button{appearance:none;display:grid;flex:1 1 0;min-width:0;min-height:54px;align-content:center;justify-items:center;gap:4px;background:none;border:0;color:#f5f3ff;font:600 11px/1.15 system-ui;padding:4px 0;border-radius:10px;cursor:pointer}
+ #msMobileShortcuts button i{font-size:19px;line-height:1}
+ #msMobileShortcuts button[aria-current=page]{background:#5137ac}
+ #msMobileShortcuts button[aria-current=page] i{color:#ffcf57}
+ #msMobileShortcuts button:focus-visible{outline:2px solid #ffcf57}
+ body[data-ms-shortcuts] .main-content:after{content:"";display:block;height:calc(72px + env(safe-area-inset-bottom));flex:none}
+ body[data-ms-shortcuts] #page-catalogo .ms-catalog-savebar{bottom:calc(64px + env(safe-area-inset-bottom))}
+ }
+ `;
+ document.head.append(style);body.append(bar);
+ function links(){
+  const u=window.PanaderiaAuth?.user;
+  if(!media.matches||!u||body.matches('.auth-locked,.admin-support-mode,[data-ms-owner-work-mode]'))return [];
+  const items=u.isPlatformAdmin===true&&body.classList.contains('platform-admin')?admin:
+    body.hasAttribute('data-c8-owner')&&u.license?.valid===true&&u.role==='admin'&&!u.isPlatformAdmin?client:[];
+  return items.map(([key,label,icon])=>({key,label,icon,link:side.querySelector('a[data-page-link="'+key+'"]')}))
+   .filter(({link})=>link&&!link.matches('[hidden],.d-none,.disabled,[aria-hidden=true],[aria-disabled=true]')&&!link.closest('.admin-nav-group[hidden]'));
+ }
+ let signature='';
+ function update(){
+  const items=links(),next=items.map(x=>x.key).join(',');
+  if(next!==signature){
+   signature=next;
+   bar.replaceChildren(...items.map(({key,label,icon})=>{
+    const btn=document.createElement('button'),i=document.createElement('i'),span=document.createElement('span');
+    btn.type='button';i.className='bi bi-'+icon;i.setAttribute('aria-hidden','true');
+    span.textContent=({administracion:'Gestión',movimientos:'Movim.',productos:'Stock'})[key]||label;
+    btn.setAttribute('aria-label',label);btn.append(i,span);
+    btn.addEventListener('click',()=>links().find(x=>x.key===key)?.link.click());
+    return btn;
+   }));
+  }
+  bar.hidden=!items.length;body.toggleAttribute('data-ms-shortcuts',!!items.length);
+  items.forEach(({link},i)=>{const btn=bar.children[i];if(link.classList.contains('active')||document.getElementById('page-'+link.dataset.pageLink)?.classList.contains('active'))btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
+ }
+ const watch=new MutationObserver(update);
+ watch.observe(side,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-disabled','aria-hidden']});
+ watch.observe(body,{attributes:true,attributeFilter:['class','data-c8-owner','data-ms-owner-work-mode']});
+ media.addEventListener('change',update);
+ for(const event of ['panaderia:authenticated','panaderia:pagenavigate','panaderia:logout'])window.addEventListener(event,update);
+ update();
+})();
