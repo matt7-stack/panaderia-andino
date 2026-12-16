@@ -64,6 +64,7 @@ function normalizeSettings(input){
  if(typeof input.whatsapp!=='string'||!/^([1-9][0-9]{7,14})?$/.test(input.whatsapp)||typeof input.pickup!=='boolean'||typeof input.delivery!=='boolean'||(!input.pickup&&!input.delivery))invalid();
  const result={enabled:input.enabled,dailyLimit:input.dailyLimit,productIds,whatsapp:input.whatsapp,pickup:input.pickup,delivery:input.delivery,deliveryFee:input.deliveryFee};
  if(Object.prototype.hasOwnProperty.call(input,'profile'))result.profile=normalizeProfile(input.profile,input.whatsapp);
+ if(result.profile?.variantGroups?.some(g=>g.items.some(v=>!productIds.includes(v.productId))))invalid();
  return result;
 }
 module.exports={normalizeOrder,normalizeSettings,normalizeDeliveryLocation,UUID,V4};

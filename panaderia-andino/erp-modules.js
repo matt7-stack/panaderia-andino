@@ -877,7 +877,7 @@
       +'<div class="col-12" data-catalog-pane="orders" '+(c.ordersAvailable===false?'hidden':'')+'><div class="border rounded p-3"><h4 class="h6">Recepción de pedidos</h4><div class="form-check"><input class="form-check-input" type="checkbox" id="catalogPickup" name="pickup" '+(c.pickup!==false?'checked':'')+'><label class="form-check-label" for="catalogPickup">Retiro en el local</label></div><div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" role="switch" id="catalogDelivery" name="delivery" '+(c.delivery!==false?'checked':'')+'><label class="form-check-label fw-semibold" for="catalogDelivery">Servicio de delivery</label></div><p class="small text-muted mb-2">Al desactivarlo y publicar los cambios, no se aceptarán nuevos envíos. Los repartos pendientes podrán finalizar normalmente.</p><div data-catalog-delivery-fee '+(c.delivery===false?'hidden':'')+'><label class="form-label mt-2" for="catalogDeliveryFee">Costo fijo de delivery (Gs.)</label><input class="form-control" type="number" id="catalogDeliveryFee" name="deliveryFee" min="0" max="1000000" step="1" required value="'+esc(c.deliveryFee??0)+'"><small class="text-muted">0 = envío gratuito. El importe se agrega al total.</small>'+deliveryTariffDraftFields(c)+'</div><label class="form-label mt-2" for="catalogLimit">Límite diario de pedidos</label><input class="form-control" type="number" id="catalogLimit" name="dailyLimit" min="1" max="200" required value="'+esc(c.dailyLimit||30)+'"><small class="text-muted">Efectivo al retirar/recibir. Transferencia solo con WhatsApp configurado.</small></div></div>'
       +'<div class="col-12" data-catalog-pane="contacts"><div class="border rounded p-3"><h4 class="h6">Ubicación y redes</h4>'+locationFields+mapFields+'</div></div><div class="col-12" data-catalog-pane="hours">'+catalogScheduleFields(pf)+'</div>'
       +'<div class="col-12" data-catalog-pane="design"><div class="border rounded p-3"><h4 class="h6">Diseño y presentación</h4>'+catalogDesignFields(pf,field,c.ordersAvailable!==false)+'</div></div>'
-      +'<div class="col-12" data-catalog-pane="products"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6" data-catalog-products-heading>Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div>'+filters+'<div class="ms-catalog-product-actions"><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-products-bulk="select">Seleccionar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-bulk="clear">Quitar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-reset>Limpiar filtros</button></div><small class="text-muted d-block mb-2" data-catalog-visible-count role="status"></small><div data-catalog-product-list style="max-height:420px;overflow-y:auto">'+products.map(row).join('')+'</div><p data-catalog-no-products class="small text-muted mt-2" hidden>No hay productos que coincidan con los filtros.</p><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios corresponden a tus productos. En modo pedidos, el stock se descuenta al registrar la venta.</small>'+catalogOrderingFields(pf)+'</div></div>'
+      +'<div class="col-12" data-catalog-pane="products"><div class="border rounded p-3"><div class="d-flex justify-content-between flex-wrap gap-2"><h4 class="h6" data-catalog-products-heading>Productos publicados</h4><small class="text-muted" id="catalogSelectedCount">'+selected.size+' seleccionados</small></div>'+filters+'<div class="ms-catalog-product-actions"><button type="button" class="btn btn-outline-bakery btn-sm" data-catalog-products-bulk="select">Seleccionar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-bulk="clear">Quitar visibles</button><button type="button" class="btn btn-outline-secondary btn-sm" data-catalog-products-reset>Limpiar filtros</button></div><small class="text-muted d-block mb-2" data-catalog-visible-count role="status"></small><div data-catalog-product-list style="max-height:420px;overflow-y:auto">'+products.map(row).join('')+'</div><p data-catalog-no-products class="small text-muted mt-2" hidden>No hay productos que coincidan con los filtros.</p><small class="text-muted d-block mt-2">Seleccioná hasta 500 productos. Los precios corresponden a tus productos. En modo pedidos, el stock se descuenta al registrar la venta.</small>'+catalogOrderingFields(pf)+catalogVariantFields(pf,products)+'</div></div>'
       +'<div class="col-12" data-catalog-pane="orders" '+(c.ordersAvailable===false?'hidden':'')+'><div class="border rounded p-3"><h4 class="h6">Integración comercial</h4><p class="mb-0 small text-muted">Pedidos y entregas → confirmación del comercio → registro del cobro → ventas, inventario y caja. Nunca se considera una transferencia pagada solo por abrir WhatsApp.</p></div></div>'
       +'<div class="col-12 ms-catalog-savebar"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2-circle me-1" aria-hidden="true"></i> '+(data.draftReady===undefined?'Guardar configuración':'Guardar borrador')+'</button>'+(data.draftReady===true?'<button class="btn btn-outline-success ms-2" type="submit" data-catalog-save-publish="true">Guardar y publicar</button>':'')+'<small role="status" id="catalogSettingsStatus" class="text-muted"></small></div></form></article>'+(c.available&&catalogPageActive()?'<article class="panel settings-card mb-3" id="catalogPromotionsPanel"></article>':'')+mediaEditor;
   }
@@ -906,6 +906,48 @@
     tiendas:['Tienda','Productos','Presentá artículos, fotografías y promociones.']
   };
   function catalogWorkspaceGuide(industry){return Object.prototype.hasOwnProperty.call(catalogIndustryGuidance,industry)?catalogIndustryGuidance[industry]:catalogIndustryGuidance.otro_rubro;}
+  function catalogVariantFields(pf,products){
+    if(gastroBusiness())return '';
+    const groups=Array.isArray(pf?.variantGroups)?pf.variantGroups:[];
+    return '<details class="border rounded p-3 mt-3" data-catalog-variant-editor '+(groups.length?'open':'')+'><summary class="fw-semibold">Variantes comerciales</summary><p class="small text-muted mt-2">Agrupá talles, colores o presentaciones en una sola ficha. Cada opción tiene que ser un producto distinto del inventario y de la misma categoría; conserva su precio, nombre y stock. Creá los productos individuales primero y marcalos para publicar.</p><input type="hidden" name="variant_groups" value="'+esc(JSON.stringify(groups))+'"><div data-variant-list></div><button type="button" class="btn btn-sm btn-outline-bakery" data-variant-add-group>+ Nueva familia</button></details>';
+  }
+  function readCatalogVariantEditor(form){
+    const box=form.querySelector('[data-catalog-variant-editor]');if(!box)return null;
+    return [...box.querySelectorAll('[data-variant-group]')].map(group=>({name:group.querySelector('[data-variant-name]').value.trim(),items:[...group.querySelectorAll('[data-variant-row]')].map(row=>({productId:row.querySelector('[data-variant-product]').value,label:row.querySelector('[data-variant-label]').value.trim()}))}));
+  }
+  function catalogVariantValues(form){
+    const groups=readCatalogVariantEditor(form);if(groups===null)return null;
+    const selected=new Set([...form.querySelectorAll('[name="productIds"]:checked')].map(e=>e.value)),categories=new Map([...form.querySelectorAll('[data-catalog-product]')].map(row=>[row.querySelector('[name="productIds"]').value,row.dataset.productCategory||''])),ids=new Set(),names=new Set();
+    if(groups.length>30)throw Error('Podés guardar hasta 30 familias de variantes.');
+    for(const g of groups){
+      const key=g.name.toLowerCase(),labels=new Set();if(!g.name||g.name.length>80||names.has(key)||g.items.length<2||g.items.length>20)throw Error('Cada familia necesita un nombre único y entre 2 y 20 variantes.');names.add(key);
+      for(const item of g.items){const label=item.label.toLowerCase();if(!selected.has(item.productId)||ids.has(item.productId)||!label||item.label.length>80||labels.has(label))throw Error('Seleccioná y publicá cada producto de una variante una sola vez, con etiquetas diferentes dentro de su familia.');ids.add(item.productId);labels.add(label);}
+      if(new Set(g.items.map(item=>categories.get(item.productId))).size!==1)throw Error('Las variantes de una familia deben pertenecer a la misma categoría.');
+    }
+    return groups;
+  }
+  function renderCatalogVariantEditor(form,groups){
+    const box=form.querySelector('[data-catalog-variant-editor]');if(!box)return;
+    const products=[...form.querySelectorAll('[data-catalog-product]')].map(row=>({id:row.querySelector('[name="productIds"]').value,name:row.dataset.productName,category:row.dataset.productCategory}));
+    const options=id=>'<option value="">Elegir producto</option>'+products.map(p=>'<option value="'+esc(p.id)+'" '+(p.id===id?'selected':'')+'>'+esc(p.name+(p.category?' · '+p.category:''))+'</option>').join('')+(id&&!products.some(p=>p.id===id)?'<option value="'+esc(id)+'" selected>Producto ya no disponible</option>':'');
+    box.querySelector('[data-variant-list]').innerHTML=groups.map((g,i)=>'<div class="border rounded p-3 mb-2" data-variant-group><div class="d-flex gap-2 align-items-end mb-2"><label class="flex-grow-1 small" style="min-width:0">Nombre de la familia<input class="form-control form-control-sm" data-variant-name maxlength="80" placeholder="Ej. Remera clásica" value="'+esc(g.name)+'"></label><button type="button" class="btn btn-sm btn-outline-danger" data-variant-remove-group aria-label="Quitar familia '+(i+1)+'">Quitar</button></div>'+g.items.map((v,j)=>'<div class="row g-2 mb-2 align-items-end" data-variant-row><label class="col-12 col-md-5 small">Producto del inventario<select class="form-select form-select-sm" data-variant-product>'+options(v.productId)+'</select></label><label class="col-9 col-md-5 small">Etiqueta de opción<input class="form-control form-control-sm" data-variant-label maxlength="80" placeholder="Ej. Azul · M" value="'+esc(v.label)+'"></label><div class="col-3 col-md-2"><button type="button" class="btn btn-sm btn-outline-danger w-100" data-variant-remove-row '+(g.items.length<=2?'disabled':'')+' aria-label="Quitar opción '+(j+1)+'">×</button></div></div>').join('')+'<button type="button" class="btn btn-sm btn-outline-secondary" data-variant-add-row '+(g.items.length>=20?'disabled':'')+'>+ Variante</button></div>').join('');
+    box.querySelector('[data-variant-add-group]').disabled=groups.length>=30;
+  }
+  function initCatalogVariantEditor(form){
+    const box=form.querySelector('[data-catalog-variant-editor]');if(!box)return;
+    let initial=[];try{initial=JSON.parse(form.elements.namedItem('variant_groups').value);}catch(_){}
+    renderCatalogVariantEditor(form,Array.isArray(initial)?initial:[]);
+    box.addEventListener('change',e=>{if(e.target.matches('[data-variant-product]')){const row=e.target.closest('[data-variant-row]'),label=row.querySelector('[data-variant-label]');if(!label.value.trim()&&e.target.value)label.value=(e.target.selectedOptions[0]?.textContent||'').slice(0,80);}});
+    box.addEventListener('click',e=>{
+      const btn=e.target.closest('[data-variant-add-group],[data-variant-remove-group],[data-variant-add-row],[data-variant-remove-row]');if(!btn||btn.disabled)return;
+      const groups=readCatalogVariantEditor(form),group=btn.closest('[data-variant-group]'),i=group?[...box.querySelectorAll('[data-variant-group]')].indexOf(group):-1;
+      if(btn.hasAttribute('data-variant-add-group'))groups.push({name:'',items:[{productId:'',label:''},{productId:'',label:''}]});
+      else if(i>=0&&btn.hasAttribute('data-variant-remove-group'))groups.splice(i,1);
+      else if(i>=0&&btn.hasAttribute('data-variant-add-row'))groups[i].items.push({productId:'',label:''});
+      else if(i>=0&&btn.hasAttribute('data-variant-remove-row'))groups[i].items.splice([...group.querySelectorAll('[data-variant-row]')].indexOf(btn.closest('[data-variant-row]')),1);
+      renderCatalogVariantEditor(form,groups);form.dispatchEvent(new Event('change',{bubbles:true}));
+    });
+  }
   function catalogOrderingFields(pf){
     const o=pf.ordering||{};
     return '<div class="border rounded p-3 mt-3" data-catalog-ordering><h5 class="h6">Orden de la tienda pública</h5><p class="small text-muted">Organizá los productos seleccionados. No modifica el inventario ni los precios.</p><label class="form-label" for="catalogPublicOrderMode">Orden de publicación</label><select class="form-select" id="catalogPublicOrderMode" name="ordering_mode"><option value="default" '+(o.mode!=='custom'?'selected':'')+'>Automático</option><option value="custom" '+(o.mode==='custom'?'selected':'')+'>Personalizado</option></select><label class="form-check mt-2"><input type="checkbox" name="ordering_featured" class="form-check-input" '+(o.featuredFirst!==false?'checked':'')+'> Mostrar destacados primero</label><input type="hidden" name="ordering_products" value="'+esc(JSON.stringify(Array.isArray(o.products)?o.products:[]))+'"><input type="hidden" name="ordering_categories" value="'+esc(JSON.stringify(Array.isArray(o.categories)?o.categories:[]))+'"><div data-catalog-order-editor hidden><p class="small text-muted mt-2">Usá las flechas para cambiar el orden. Las categorías agrupan los productos; los destacados tienen prioridad si activás esa opción.</p><details class="ms-catalog-optional"><summary>Categorías</summary><div data-catalog-order-list="categories" class="mt-2"></div></details><details class="ms-catalog-optional"><summary>Productos</summary><div data-catalog-order-list="products" class="mt-2" style="max-height:380px;overflow-y:auto"></div></details></div><small class="text-muted d-block mt-2">Los cambios se aplican al guardar la configuración.</small></div>';
@@ -968,33 +1010,131 @@
     const get=k=>parts.find(p=>p.type===k).value;
     const d=new Date(get('year')+'-'+get('month')+'-'+get('day')+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);
   }
+  function buildCatalogAnalytics(data,products,industry,mode){
+    const count=v=>{const n=Number(v);return Number.isFinite(n)&&n>=0?n:0;};
+    const service=['barberias_peluquerias','centros_estetica','talleres_mecanicos','reparacion_celulares_computadoras','empresas_servicios'].includes(industry);
+    const food=['restaurantes','cafeterias_bares'].includes(industry);
+    const subject=service?'servicios y productos':food?'platos y bebidas':'productos';
+    const days=new Map(),categories=new Map(),items=[],byKey=new Map((Array.isArray(products)?products:[]).map(p=>[String(p.id),p]));
+    const eventKeys=['visit','product_view','cart_add','whatsapp_click'];
+    const totals=Object.fromEntries(eventKeys.map(k=>[k,0]));
+    for(const row of data.daily){
+      if(!row||!eventKeys.includes(row.event_type)||typeof row.day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(row.day))continue;
+      const day=days.get(row.day)||Object.fromEntries(eventKeys.map(k=>[k,0]));
+      const v=count(row.total);day[row.event_type]+=v;totals[row.event_type]+=v;days.set(row.day,day);
+    }
+    for(const row of data.products){
+      if(!row||typeof row.product_key!=='string')continue;
+      const product=byKey.get(row.product_key),category=product?String(product.category||'Sin categoría').trim()||'Sin categoría':'No disponibles actualmente';
+      const item={name:product?String(product.name||'Sin nombre'):'Producto no disponible',category,views:count(row.views),adds:count(row.cart_adds)};
+      items.push(item);
+      const group=categories.get(category)||{name:category,views:0,adds:0};
+      group.views+=item.views;group.adds+=item.adds;categories.set(category,group);
+    }
+    const rank=(a,b)=>b.views-a.views||b.adds-a.adds||a.name.localeCompare(b.name,'es');
+    const received=count(data.orders?.received),completed=count(data.sales?.completed),total=count(data.sales?.total);
+    const interactions=[['Visitas',totals.visit],['Consultas de '+subject,totals.product_view],['Agregados al carrito',totals.cart_add],['Clics en WhatsApp',totals.whatsapp_click]];
+    if(mode==='whatsapp'||mode==='browse')interactions.splice(1,0,interactions.splice(3,1)[0]);
+    return {subject,interactions,orders:[['Pedidos recibidos',received],['Ventas completadas',completed],['Importe de ventas',total],['Pedidos con ofertas',count(data.orders?.withPromotion)]],days:[...days].sort(([a],[b])=>a.localeCompare(b)),items:items.sort(rank),categories:[...categories.values()].sort(rank)};
+  }
+  function catalogAnalyticsCsv(report,start,end){
+    // Spreadsheet programs interpret certain cell prefixes as formulas; export only text.
+    const cell=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s\u0000-\u001f]*[=+@-]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';};
+    const rows=[['Desde',start,'Hasta',end],['Indicador','Valor'],...report.interactions,...report.orders,['Fecha','Visitas','Consultas','Carrito','WhatsApp'],...report.days.map(([d,v])=>[d,v.visit,v.product_view,v.cart_add,v.whatsapp_click]),['Categoría (productos del informe)','Consultas','Agregados'],...report.categories.map(r=>[r.name,r.views,r.adds]),['Producto / servicio','Categoría','Consultas','Agregados'],...report.items.map(r=>[r.name,r.category,r.views,r.adds])];
+    return '\ufeff'+rows.map(r=>r.map(cell).join(';')).join('\r\n');
+  }
   function catalogAnalyticsPane(settings){
     const pane=document.createElement('article');pane.className='panel settings-card mb-3';pane.dataset.catalogPane='analytics';pane.msAnalyticsProducts=Array.isArray(settings?.products)?settings.products:[];
-    pane.innerHTML='<h4 class="h6 mb-1">Estadísticas comerciales</h4><p class="small text-muted">Conocé el rendimiento de tu catálogo publicado.</p><div class="d-flex flex-wrap gap-2 mb-3">'+[[1,'Hoy'],[7,'7 días'],[30,'30 días']].map(([n,label])=>'<button type="button" class="btn btn-sm btn-outline-bakery" data-analytics-period="'+n+'">'+label+'</button>').join('')+'</div><div class="row g-2 align-items-end"><div class="col-12 col-sm-5"><label class="form-label small" for="catalogAnalyticsFrom">Desde</label><input class="form-control form-control-sm" type="date" id="catalogAnalyticsFrom" max="'+catalogAnalyticsDate()+'" value="'+catalogAnalyticsDate(-6)+'"></div><div class="col-12 col-sm-5"><label class="form-label small" for="catalogAnalyticsTo">Hasta</label><input class="form-control form-control-sm" type="date" id="catalogAnalyticsTo" max="'+catalogAnalyticsDate()+'" value="'+catalogAnalyticsDate()+'"></div><div class="col-12 col-sm-2"><button type="button" class="btn btn-sm btn-bakery w-100" data-analytics-load>Ver</button></div></div><p class="small text-muted mt-3" role="status" data-analytics-status></p><div data-analytics-results></div>';
-    pane.addEventListener('click',event=>{const period=event.target.closest('[data-analytics-period]');if(period){pane.querySelector('#catalogAnalyticsFrom').value=catalogAnalyticsDate(1-Number(period.dataset.analyticsPeriod));pane.querySelector('#catalogAnalyticsTo').value=catalogAnalyticsDate();}if(period||event.target.closest('[data-analytics-load]'))void loadCatalogAnalytics(pane);});
+    pane.msAnalyticsIndustry=user()?.businessConfig?.industry||'otro_rubro';pane.msAnalyticsMode=settings?.profile?.salesMode||'orders';
+    pane.innerHTML='<div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><h4 class="h5 mb-1">Estadísticas comerciales</h4><p class="small text-muted mb-0">'+esc(catalogWorkspaceGuide(pane.msAnalyticsIndustry)[0])+' · Rendimiento del catálogo</p></div><button type="button" class="btn btn-sm btn-outline-bakery" data-analytics-export disabled><i class="bi bi-download me-1" aria-hidden="true"></i>Exportar CSV</button></div><div class="d-flex flex-wrap gap-2 mb-3">'+[[1,'Hoy'],[7,'7 días'],[30,'30 días'],[90,'90 días']].map(([n,label])=>'<button type="button" class="btn btn-sm btn-outline-bakery" data-analytics-period="'+n+'" aria-pressed="'+String(n===7)+'">'+label+'</button>').join('')+'</div><div class="row g-2 align-items-end"><div class="col-12 col-sm-5"><label class="form-label small" for="catalogAnalyticsFrom">Desde</label><input class="form-control form-control-sm" type="date" id="catalogAnalyticsFrom" max="'+catalogAnalyticsDate()+'" value="'+catalogAnalyticsDate(-6)+'"></div><div class="col-12 col-sm-5"><label class="form-label small" for="catalogAnalyticsTo">Hasta</label><input class="form-control form-control-sm" type="date" id="catalogAnalyticsTo" max="'+catalogAnalyticsDate()+'" value="'+catalogAnalyticsDate()+'"></div><div class="col-12 col-sm-2"><button type="button" class="btn btn-sm btn-bakery w-100" data-analytics-load>Ver</button></div></div><p class="small text-muted mt-3" role="status" data-analytics-status></p><div data-analytics-results></div>';
+    const from=pane.querySelector('#catalogAnalyticsFrom'),to=pane.querySelector('#catalogAnalyticsTo'),exportButton=pane.querySelector('[data-analytics-export]');
+    const invalidate=()=>{pane.msAnalyticsSeq=(pane.msAnalyticsSeq||0)+1;pane.msAnalyticsReport=null;pane.msAnalyticsLoaded=false;exportButton.disabled=true;pane.querySelector('[data-analytics-results]').replaceChildren();pane.querySelector('[data-analytics-status]').textContent='Elegí Ver para consultar este período.';for(const button of pane.querySelectorAll('[data-analytics-period]'))button.setAttribute('aria-pressed','false');};
+    from.addEventListener('change',invalidate);to.addEventListener('change',invalidate);
+    pane.addEventListener('click',event=>{
+      const period=event.target.closest('[data-analytics-period]');
+      if(period){from.value=catalogAnalyticsDate(1-Number(period.dataset.analyticsPeriod));to.value=catalogAnalyticsDate();invalidate();period.setAttribute('aria-pressed','true');}
+      if(period||event.target.closest('[data-analytics-load]'))void loadCatalogAnalytics(pane);
+      if(event.target.closest('[data-analytics-export]')&&pane.msAnalyticsReport&&canConfigureCatalog()&&catalogPageActive()){
+        const r=pane.msAnalyticsReport;if(r.scope!==erpScope()||r.start!==from.value||r.end!==to.value)return;
+        const url=URL.createObjectURL(new Blob([catalogAnalyticsCsv(r.report,r.start,r.end)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');
+        a.href=url;a.download='mattsystem-catalogo-'+r.start+'-'+r.end+'.csv';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+      }
+    });
     return pane;
   }
   async function loadCatalogAnalytics(pane){
     if(!pane||!pane.isConnected||pane.hidden||!canConfigureCatalog()||!catalogPageActive())return;
     const scope=erpScope(),seq=(pane.msAnalyticsSeq||0)+1;pane.msAnalyticsSeq=seq;pane.msAnalyticsLoaded=true;
-    const status=pane.querySelector('[data-analytics-status]'),results=pane.querySelector('[data-analytics-results]'),start=pane.querySelector('#catalogAnalyticsFrom').value,end=pane.querySelector('#catalogAnalyticsTo').value;
+    const status=pane.querySelector('[data-analytics-status]'),results=pane.querySelector('[data-analytics-results]'),start=pane.querySelector('#catalogAnalyticsFrom').value,end=pane.querySelector('#catalogAnalyticsTo').value,exportButton=pane.querySelector('[data-analytics-export]');
     const valid=()=>pane.isConnected&&pane.msAnalyticsSeq===seq&&scope===erpScope()&&canConfigureCatalog()&&catalogPageActive();
-    results.replaceChildren();
-    if(!start||!end||end<start||end>catalogAnalyticsDate()||(Date.parse(end)-Date.parse(start))/86400000>90){status.textContent='Elegí un período válido de hasta 91 días.';return;}
+    pane.msAnalyticsReport=null;exportButton.disabled=true;results.replaceChildren();
+    if(!start||!end||end<start||end>catalogAnalyticsDate()||(Date.parse(end)-Date.parse(start))/86400000>90){status.textContent='Elegí un período válido de hasta 91 días.';pane.msAnalyticsLoaded=false;return;}
     status.textContent='Cargando estadísticas…';
     try{
       const data=await window.PanaderiaAuth.api('/api/business/catalog-analytics?'+new URLSearchParams({start,end}),{method:'GET'});
       if(!valid())return;
       if(!data||data.error||!Array.isArray(data.daily)||!Array.isArray(data.products))throw Error('invalid report');
-      const num=v=>Math.max(0,Number(v)||0),fmt=v=>num(v).toLocaleString('es-PY'),sum=k=>data.daily.filter(x=>x.event_type===k).reduce((a,x)=>a+num(x.total),0);
-      const metrics=[['Visitas',fmt(sum('visit'))],['Consultas de productos',fmt(sum('product_view'))],['Agregados al carrito',fmt(sum('cart_add'))],['Clics en WhatsApp',fmt(sum('whatsapp_click'))],['Pedidos recibidos',fmt(data.orders?.received)],['Ventas completadas',fmt(data.sales?.completed)],['Importe de ventas',money(num(data.sales?.total))],['Pedidos con ofertas',fmt(data.orders?.withPromotion)]];
-      const visits=new Map();for(const x of data.daily)if(x.event_type==='visit')visits.set(x.day,num(x.total));
-      const max=Math.max(1,...visits.values()),names=new Map((pane.msAnalyticsProducts||[]).map(p=>[String(p.id),p.name]));
-      const bars=[...visits].sort(([a],[b])=>a.localeCompare(b)).map(([d,v])=>'<div class="d-flex align-items-center gap-2 mb-2"><small style="min-width:80px">'+esc(d.slice(8)+'/'+d.slice(5,7))+'</small><div class="progress flex-grow-1" style="height:8px"><div class="progress-bar bg-success" style="width:'+Math.min(100,100*v/max)+'%"></div></div><small>'+esc(fmt(v))+'</small></div>').join('');
-      const products=data.products.map(p=>'<div class="border-bottom py-2 d-flex flex-wrap justify-content-between gap-2"><strong class="small" style="overflow-wrap:anywhere;min-width:0">'+esc(names.get(p.product_key)||'Producto no disponible')+'</strong><small>'+esc(fmt(p.views))+' consultas · '+esc(fmt(p.cart_adds))+' agregados</small></div>').join('');
-      results.innerHTML='<div class="ms-catalog-metrics">'+metrics.map(([label,value])=>'<div class="ms-catalog-metric"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(value)+'</strong><small>'+esc(label)+'</small></div></div>').join('')+'</div><div class="border rounded p-3 mt-3"><h5 class="h6">Visitas por día</h5>'+(bars||'<p class="small text-muted mb-0">Todavía no hay visitas registradas.</p>')+'</div><div class="border rounded p-3 mt-3"><h5 class="h6">Productos más consultados</h5>'+(products||'<p class="small text-muted mb-0">Todavía no hay consultas registradas.</p>')+'</div><p class="small text-muted mt-3">Las interacciones son estimaciones anónimas desde la activación del registro. Un clic en WhatsApp no equivale a un mensaje ni a una venta. Los pedidos se cuentan por recepción y las ventas por su registro de cobro.</p>';
+      const report=buildCatalogAnalytics(data,pane.msAnalyticsProducts,pane.msAnalyticsIndustry,pane.msAnalyticsMode);
+      const fmt=v=>v.toLocaleString('es-PY'),metric=(label,value,formatted)=>'<div class="ms-catalog-metric"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(formatted||fmt(value))+'</strong><small>'+esc(label)+'</small></div></div>';
+      const max=Math.max(1,...report.days.map(([,v])=>v.visit));
+      const bars=report.days.filter(([,v])=>v.visit>0).map(([d,v])=>'<div class="d-flex align-items-center gap-2 mb-2"><small style="min-width:48px">'+esc(d.slice(8)+'/'+d.slice(5,7))+'</small><div class="progress flex-grow-1" style="height:8px" aria-hidden="true"><div class="progress-bar bg-success" style="width:'+Math.min(100,100*v.visit/max)+'%"></div></div><small>'+esc(fmt(v.visit))+'</small></div>').join('');
+      const ranking=(items,empty)=>items.length?items.map(p=>'<div class="border-bottom py-2 d-flex flex-wrap justify-content-between align-items-start gap-1"><div style="min-width:0;overflow-wrap:anywhere;flex:1 1 135px"><strong class="small">'+esc(p.name)+'</strong>'+(p.category?'<small class="d-block text-muted">'+esc(p.category)+'</small>':'')+'</div><small>'+esc(fmt(p.views))+' consultas · '+esc(fmt(p.adds))+' al carrito</small></div>').join(''):'<p class="small text-muted mb-0">'+empty+'</p>';
+      results.innerHTML='<h5 class="h6 mt-2">Actividad del catálogo</h5><div class="ms-catalog-metrics">'+report.interactions.map(([l,v])=>metric(l,v)).join('')+'</div><h5 class="h6 mt-3">Pedidos y ventas</h5><div class="ms-catalog-metrics">'+report.orders.map(([l,v],i)=>metric(l,v,i===2?money(v):null)).join('')+'</div><div class="row g-3 mt-1"><div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h5 class="h6">Visitas por día</h5><div style="max-height:300px;overflow-y:auto">'+(bars||'<p class="small text-muted mb-0">Todavía no hay visitas registradas.</p>')+'</div></div></div><div class="col-12 col-xl-6"><div class="border rounded p-3 h-100"><h5 class="h6">Categorías más consultadas</h5><div style="max-height:300px;overflow-y:auto">'+ranking(report.categories,'Todavía no hay consultas registradas.')+'</div><small class="text-muted d-block mt-2">Según los productos incluidos en este informe.</small></div></div></div><div class="border rounded p-3 mt-3"><h5 class="h6">'+esc(report.subject.charAt(0).toUpperCase()+report.subject.slice(1))+' más consultados</h5><div style="max-height:420px;overflow-y:auto">'+ranking(report.items,'Todavía no hay consultas registradas.')+'</div></div><p class="small text-muted mt-3 mb-0">Las interacciones son estimaciones anónimas desde la activación del registro. Un clic en WhatsApp no equivale a un mensaje ni a una venta. Los pedidos se cuentan por recepción y las ventas por su registro de cobro.</p>';
+      pane.msAnalyticsReport={report,scope,start,end};exportButton.disabled=false;
       status.textContent='Período consultado: '+start+' a '+end;
     }catch(_){if(valid()){status.textContent='No se pudieron consultar las estadísticas. Intentá nuevamente.';pane.msAnalyticsLoaded=false;}}
+  }
+  const serviceCatalogIndustries=new Set(['barberias_peluquerias','centros_estetica','talleres_mecanicos','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','comercios_generales']);
+  function catalogServicePane(){
+    const pane=document.createElement('article');pane.className='panel settings-card mb-3';pane.dataset.catalogPane='services';
+    pane.innerHTML='<div class="d-flex align-items-start justify-content-between flex-wrap gap-2"><div><h4 class="h5 mb-1">Turnos y presupuestos</h4><p class="small text-muted mb-0">Solicitudes de servicios del catálogo público.</p></div><button type="button" class="btn btn-outline-bakery btn-sm" data-services-load>Actualizar</button></div><p class="small text-muted mt-2" role="status" data-service-status></p><div data-service-body></div>';
+    pane.addEventListener('click',async event=>{
+      const button=event.target.closest('[data-services-load],[data-services-save],[data-service-action]');if(!button||button.disabled)return;
+      if(button.hasAttribute('data-services-load')){await loadCatalogServices(pane);return;}
+      if(!canConfigureCatalog()||!catalogPageActive()||pane.msServicesBusy)return;
+      const box=pane.querySelector('[data-service-body]');let payload;
+      if(button.hasAttribute('data-services-save')){
+        const get=n=>box.querySelector('[data-service-setting="'+n+'"]'),settings={appointments:get('appointments').checked,quotes:get('quotes').checked,durationMinutes:Number(get('durationMinutes').value),days:[...box.querySelectorAll('[data-service-day]:checked')].map(e=>Number(e.value)),opens:get('opens').value,closes:get('closes').value};
+        if(!window.confirm('¿Guardar estas opciones públicas? El catálogo seguirá respetando su estado actual de publicación.'))return;
+        payload={action:'settings',settings};
+      }else{
+        const row=button.closest('[data-service-request]'),status=button.dataset.serviceAction,note=row.querySelector('[data-service-note]')?.value.trim()||'';
+        payload={action:'update',id:row.dataset.serviceRequest,status,note};
+        if(status==='quoted'){const amount=Number(row.querySelector('[data-service-amount]')?.value);if(!Number.isSafeInteger(amount)||amount<=0){pane.querySelector('[data-service-status]').textContent='Ingresá un importe válido para el presupuesto.';return;}payload.amount=amount;}
+        if(['rejected','cancelled','completed'].includes(status)&&!window.confirm('¿Confirmar este cambio de estado? No se registrará un cobro.'))return;
+      }
+      await loadCatalogServices(pane,payload);
+    });
+    return pane;
+  }
+  function renderCatalogServices(pane,data){
+    const s=data.settings,rows=data.requests,body=pane.querySelector('[data-service-body]'),statusLabels={pending:'Pendiente',confirmed:'Confirmado',quoted:'Presupuesto preparado',rejected:'Rechazado',cancelled:'Cancelado',completed:'Finalizado'};
+    const date=v=>{if(!v)return '';try{return new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'}).format(new Date(v));}catch(_){return '';}};
+    const action=(key,label,cls='btn-outline-bakery')=>'<button type="button" class="btn btn-sm '+cls+'" data-service-action="'+key+'">'+label+'</button>';
+    const pending=rows.filter(r=>r.status==='pending').length;
+    body.innerHTML='<div class="border rounded p-3 mt-3"><h5 class="h6">Opciones del catálogo</h5><div class="d-flex flex-wrap gap-3 mb-3"><label class="form-check"><input class="form-check-input" type="checkbox" data-service-setting="appointments" '+(s.appointments?'checked':'')+'> Recibir solicitudes de turnos</label><label class="form-check"><input class="form-check-input" type="checkbox" data-service-setting="quotes" '+(s.quotes?'checked':'')+'> Recibir solicitudes de presupuesto</label></div><div class="row g-2"><label class="col-12 col-md-4 small">Duración del turno<select class="form-select form-select-sm" data-service-setting="durationMinutes">'+[15,30,45,60,75,90,105,120,135,150,165,180,195,210,225,240].map(n=>'<option value="'+n+'" '+(n===s.durationMinutes?'selected':'')+'>'+n+' min</option>').join('')+'</select></label><label class="col-6 col-md-4 small">Desde<input type="time" class="form-control form-control-sm" data-service-setting="opens" value="'+esc(s.opens)+'"></label><label class="col-6 col-md-4 small">Hasta<input type="time" class="form-control form-control-sm" data-service-setting="closes" value="'+esc(s.closes)+'"></label></div><div class="d-flex flex-wrap gap-2 mt-3" aria-label="Días de atención">'+['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'].map((d,i)=>'<label class="form-check"><input class="form-check-input" type="checkbox" data-service-day value="'+(i+1)+'" '+(s.days?.includes(i+1)?'checked':'')+'> '+d+'</label>').join('')+'</div><p class="small text-muted mt-2 mb-2">Los horarios son de Paraguay. Se confirma un turno a la vez para el negocio. Los pedidos de presupuesto y turnos no se contabilizan como ventas.</p><button type="button" class="btn btn-sm btn-bakery" data-services-save>Guardar opciones</button></div><div class="d-flex align-items-center justify-content-between mt-4 mb-2"><h5 class="h6 mb-0">Solicitudes recientes</h5><span class="badge bg-secondary">'+pending+' pendientes</span></div><div class="d-grid gap-2">'+rows.slice().sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending')||String(b.created_at).localeCompare(String(a.created_at))).map(r=>{
+      const phone=catalogWhatsapp(r.phone),kind=r.kind==='appointment'?'Turno':'Presupuesto',when=r.desired_at?date(r.desired_at)+' · '+Number(r.duration_minutes)+' min':'',isPending=r.status==='pending',active=['pending','confirmed','quoted'].includes(r.status);
+      const actions=isPending?(r.kind==='appointment'?action('confirmed','Confirmar turno','btn-bakery'):('<label class="small">Importe a presupuestar<input type="number" class="form-control form-control-sm" data-service-amount min="1" max="1000000000" step="1" placeholder="Gs."></label>'+action('quoted','Preparar presupuesto','btn-bakery')))+action('rejected','Rechazar','btn-outline-danger'):(['confirmed','quoted'].includes(r.status)?action('completed','Finalizar')+action('cancelled','Cancelar','btn-outline-danger'):'');
+      const message=r.status==='quoted'?'Hola '+r.customer_name+', tu presupuesto para '+r.product_name+' es de '+money(r.amount)+(r.staff_note?'. '+r.staff_note:''):r.status==='confirmed'?'Hola '+r.customer_name+', confirmamos tu turno de '+r.product_name+' para '+when+'.':'Hola '+r.customer_name+', te escribimos por tu solicitud de '+r.product_name+'.';
+      return '<article class="border rounded p-3" data-service-request="'+esc(r.id)+'"><div class="d-flex justify-content-between gap-2 flex-wrap"><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(r.product_name)+'</strong><div class="small text-muted">'+esc(kind+' · '+date(r.created_at))+'</div></div><span class="badge '+(isPending?'bg-warning text-dark':r.status==='confirmed'||r.status==='quoted'?'bg-success':'bg-secondary')+' align-self-start">'+esc(statusLabels[r.status]||'Solicitud')+'</span></div><div class="small mt-2"><strong>'+esc(r.customer_name)+'</strong> · '+esc(r.phone)+'</div>'+(when?'<p class="small mb-1">'+esc(when)+'</p>':'')+(r.amount?'<strong class="d-block mt-1">'+esc(money(r.amount))+'</strong>':'')+(r.detail?'<p class="small mt-2 mb-1" style="overflow-wrap:anywhere">'+esc(r.detail)+'</p>':'')+(r.staff_note?'<p class="small text-muted mb-1" style="overflow-wrap:anywhere">'+esc(r.staff_note)+'</p>':'')+(active?'<details class="mt-2"><summary>Gestionar solicitud</summary><label class="small d-block mt-2">Nota interna o texto de presupuesto<input class="form-control form-control-sm" data-service-note maxlength="500" value="'+esc(r.staff_note||'')+'"></label><div class="d-flex flex-wrap align-items-end gap-2 mt-2">'+actions+'</div></details>':'')+(phone?'<a class="btn btn-sm btn-outline-success mt-2" target="_blank" rel="noopener noreferrer" href="https://wa.me/'+esc(phone)+'?text='+esc(encodeURIComponent(message))+'">Contactar por WhatsApp</a>':'')+'</article>';
+    }).join('')+(rows.length?'':'<p class="small text-muted">Todavía no hay solicitudes.</p>')+'</div><p class="small text-muted mt-3">Se muestran hasta 100 solicitudes recientes. Preparar un presupuesto no lo envía automáticamente.</p>';
+  }
+  async function loadCatalogServices(pane,input=null){
+    if(!pane||!pane.isConnected||pane.hidden||!canConfigureCatalog()||!catalogPageActive()||pane.msServicesBusy)return;
+    const scope=erpScope(),valid=()=>pane.isConnected&&scope===erpScope()&&canConfigureCatalog()&&catalogPageActive();
+    const status=pane.querySelector('[data-service-status]');pane.msServicesBusy=true;
+    const controls=[...pane.querySelectorAll('button,input,select')].filter(e=>!e.disabled);controls.forEach(e=>e.disabled=true);status.textContent=input?'Guardando…':'Consultando solicitudes…';
+    try{
+      const data=await window.PanaderiaAuth.api('/api/business/catalog-services',input?{method:'POST',body:JSON.stringify(input)}:{method:'GET'});
+      if(!valid())return;
+      if(data?.error)throw Error(data.error);
+      if(!data?.settings||!Array.isArray(data.requests)){
+        if(data?.unchanged===true){status.textContent='El estado ya estaba actualizado.';return;}
+        throw Error('No se pudo consultar las solicitudes.');
+      }
+      renderCatalogServices(pane,data);pane.msServicesLoaded=true;status.textContent=input?'Cambios guardados.':'Solicitudes actualizadas.';
+    }catch(e){if(valid())status.textContent=e.message||'No se pudo completar la operación.';}
+    finally{pane.msServicesBusy=false;if(valid())controls.forEach(e=>{if(e.isConnected)e.disabled=false;});}
   }
   function setCatalogWorkspaceStep(content,key){
     const buttons=[...content.querySelectorAll('[data-catalog-step]')];if(!buttons.length)return;
@@ -1008,6 +1148,7 @@
     if(desc&&current)desc.textContent=current.dataset.description;
     if(key==='design'){refreshCatalogDesignPreview(form);void loadCatalogBranding(content.querySelector('[data-catalog-branding]'));}
     if(key==='analytics'){const pane=content.querySelector('[data-catalog-pane="analytics"]');if(pane&&!pane.msAnalyticsLoaded)void loadCatalogAnalytics(pane);}
+    if(key==='services'){const pane=content.querySelector('[data-catalog-pane="services"]');if(pane&&!pane.msServicesLoaded)void loadCatalogServices(pane);}
     catalogWorkspaceRefreshState(content);
   }
   // Quick product creation: use the existing authorized ERP and media APIs.
@@ -1160,12 +1301,13 @@
   function organizeCatalogWorkspace(content,settings=null){
     const form=content.querySelector('[data-erp-form="catalog-settings"]');if(!form)return;
     const guide=catalogWorkspaceGuide(user()?.businessConfig?.industry),card=form.parentElement,menu=content.querySelector('[data-menu-draft]'),media=content.querySelector('[data-erp-form="catalog-media"]')?.closest('article'),promotions=content.querySelector('#catalogPromotionsPanel');
-    const sections=[['overview','house','Inicio','Resumen y accesos rápidos'],['general','shop-window','General','Identidad, publicación y enlace'],['products','box-seam',guide[1],guide[2]],['design','palette','Diseño','Plantilla, colores y vista previa'],['contacts','geo-alt','Contacto y ubicación','WhatsApp, dirección y redes'],['hours','clock','Horarios','Apertura y cierre automático'],['orders','bag-check','Pedidos y entregas','Delivery, retiro y cobros'],['photos','image','Fotos y portada','Presentación comercial'],['promotions','tags','Promociones','Descuentos y ofertas'],['menu','journal-text','Menú gastronómico','Platos, tamaños y sabores'],['analytics','bar-chart','Estadísticas','Visitas, pedidos y ventas']];
+    const sections=[['overview','house','Inicio','Resumen y accesos rápidos'],['general','shop-window','General','Identidad, publicación y enlace'],['products','box-seam',guide[1],guide[2]],['design','palette','Diseño','Plantilla, colores y vista previa'],['contacts','geo-alt','Contacto y ubicación','WhatsApp, dirección y redes'],['hours','clock','Horarios','Apertura y cierre automático'],['orders','bag-check','Pedidos y entregas','Delivery, retiro y cobros'],['photos','image','Fotos y portada','Presentación comercial'],['promotions','tags','Promociones','Descuentos y ofertas'],['menu','journal-text','Menú gastronómico','Platos, tamaños y sabores'],['services','calendar-check','Turnos y presupuestos','Solicitudes de servicios'], ['analytics','bar-chart','Estadísticas','Visitas, pedidos y ventas']];
     const workspace=document.createElement('div');workspace.className='ms-catalog-workspace';content.prepend(workspace);workspace.appendChild(card);
     const preparation=content.querySelector('[data-preparation-panel]');
     let menuPane=menu;
     if(menu&&preparation){menuPane=document.createElement('div');menuPane.append(menu,preparation);}
     for(const [node,key] of [[media,'photos'],[promotions,'promotions'],[menuPane,'menu']])if(node){node.dataset.catalogPane=key;workspace.appendChild(node);}
+    if(settings?.available&&serviceCatalogIndustries.has(user()?.businessConfig?.industry))workspace.appendChild(catalogServicePane());
     if(settings?.available)workspace.appendChild(catalogAnalyticsPane(settings));
     for(const pane of workspace.querySelectorAll('[data-catalog-pane]'))pane.dataset.catalogAllowed=String(!pane.hidden);
     const header=card.firstElementChild;header.classList.add('ms-catalog-head');
@@ -1186,7 +1328,7 @@
     const enabled=form.querySelector('#catalogEnabled');
     if(settings?.available&&enabled&&!enabled.disabled){const actions=document.createElement('div');actions.className='border rounded p-3 mb-3';actions.dataset.catalogPublishControls='';actions.dataset.food=String(gastroBusiness());actions.dataset.orders=String(settings.ordersAvailable===true);actions.innerHTML='<div class="d-flex flex-wrap align-items-center justify-content-between gap-2"><div><strong>Publicación y enlace</strong><p class="small text-muted mb-0" data-catalog-publish-hint></p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-bakery" data-catalog-enable-quick>Publicar catálogo</button><button type="button" class="btn btn-sm btn-outline-secondary" data-catalog-jump="overview">Ver enlace y compartir</button></div></div>';card.insertBefore(actions,nav);}
     if(general){const quick=document.createElement('div');quick.className='ms-catalog-quick';quick.innerHTML='<p class="small mb-2"><strong>Configurá tu catálogo en 4 pasos</strong></p><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="products">1. Elegir qué mostrar</button><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="design">2. Personalizar diseño</button><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="contacts">3. Configurar atención</button><button type="button" class="btn btn-sm btn-outline-bakery" data-catalog-jump="general">4. Revisar y publicar</button></div>';general.prepend(quick);}
-    refreshCatalogProductFilters(form);refreshCatalogCalendar(form);
+    refreshCatalogProductFilters(form);refreshCatalogCalendar(form);initCatalogVariantEditor(form);
     for(const f of workspace.querySelectorAll('form'))catalogWorkspaceMarkClean(f);
     let pendingInvalid=false;
     workspace.addEventListener('invalid',event=>{
@@ -1910,7 +2052,7 @@
         if(form.querySelector('#catalogSectionOrder')){
           profile.mapUrl=String(value('profile_mapUrl')||'').trim();if(!validCatalogMap(profile.mapUrl))throw Error('Pegá un enlace HTTPS válido de Google Maps.');
           profile.sections=catalogChosenSections(form);
-          profile.template=value('profile_template');profile.layout=value('profile_layout');profile.salesMode=value('profile_salesMode');if(form.elements.namedItem('appearance_style'))profile.appearance=catalogAppearanceValues(form);if(form.elements.namedItem('ordering_mode'))profile.ordering=catalogOrderingValues(form);
+          profile.template=value('profile_template');profile.layout=value('profile_layout');profile.salesMode=value('profile_salesMode');if(form.elements.namedItem('appearance_style'))profile.appearance=catalogAppearanceValues(form);if(form.elements.namedItem('ordering_mode'))profile.ordering=catalogOrderingValues(form);const variants=catalogVariantValues(form);if(variants!==null)profile.variantGroups=variants;
           profile.showPrices=fd.has('profile_showPrices');profile.showStock=fd.has('profile_showStock');
           for(const key of ['about','branchesInfo','faq'])profile[key]=String(value('profile_'+key)||'').trim();
           if(profile.salesMode==='whatsapp'&&!whatsapp)throw Error('Configurá WhatsApp principal para recibir consultas.');

@@ -23,6 +23,24 @@ function normalizeDeliveryTariffDraft(input){
  }else if(Object.hasOwn(input,'bands'))invalid();
  return result;
 }
+// Presentation groups reference real inventory product IDs, never virtual prices or stock.
+function normalizeVariantGroups(value){
+ const invalid=()=>{const e=new Error('Revisá las familias de variantes y sus productos.');e.code='CATALOG_VARIANTS_INVALID';e.status=400;throw e;};
+ const label=v=>{if(typeof v!=='string'||v.trim().length<1||v.length>80||/[\u0000-\u001f\u007f-\u009f]/.test(v))invalid();return v.trim();};
+ const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+ if(!Array.isArray(value)||value.length>30)invalid();
+ const names=new Set(),ids=new Set();
+ return value.map(g=>{
+  if(!g||typeof g!=='object'||Array.isArray(g)||Object.keys(g).some(k=>!['name','items'].includes(k))||!Array.isArray(g.items)||g.items.length<2||g.items.length>20)invalid();
+  const name=label(g.name),key=name.toLowerCase();if(names.has(key))invalid();names.add(key);const labels=new Set();
+  const items=g.items.map(item=>{
+   if(!item||typeof item!=='object'||Array.isArray(item)||Object.keys(item).some(k=>!['productId','label'].includes(k))||typeof item.productId!=='string'||!uuid.test(item.productId))invalid();
+   const productId=item.productId.toLowerCase(),text=label(item.label),k=text.toLowerCase();if(ids.has(productId)||labels.has(k))invalid();ids.add(productId);labels.add(k);
+   return {productId,label:text};
+  });
+  if(ids.size>500)invalid();return {name,items};
+ });
+}
 function normalizeProfile(input,primary){
  const invalid=()=>{const e=new Error('Revisá la información pública, los contactos y la ubicación de tu catálogo.');e.code='CATALOG_INVALID_REQUEST';e.status=400;throw e;};
  if(!input||typeof input!=='object'||Array.isArray(input))invalid();
@@ -37,6 +55,7 @@ function normalizeProfile(input,primary){
    if(out.deliveryTariffDraft.mode==='distance'&&(!Number.isFinite(input.latitude)||!Number.isFinite(input.longitude)||(Array.isArray(input.sections)&&!input.sections.includes('location'))))invalid();
   }
  }
+ if(Object.hasOwn(input,'variantGroups'))out.variantGroups=normalizeVariantGroups(input.variantGroups);
  if(Object.hasOwn(input,'schedule'))out.schedule=normalizeSchedule(input.schedule);
  for(const [key,max] of Object.entries(limits)){
   const v=input[key]??'';
@@ -79,4 +98,4 @@ function normalizeProfile(input,primary){
  });
  return out;
 }
-module.exports={normalizeProfile,normalizeDeliveryTariffDraft,COLORS,validMapUrl,CATALOG_SECTIONS,CATALOG_TEMPLATES};
+module.exports={normalizeVariantGroups,normalizeProfile,normalizeDeliveryTariffDraft,COLORS,validMapUrl,CATALOG_SECTIONS,CATALOG_TEMPLATES};

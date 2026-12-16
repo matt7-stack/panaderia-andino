@@ -8,6 +8,7 @@ const catalogOrders = require('../lib/catalog-orders');
 const catalogIdentity = require('../lib/catalog-identity');
 const catalogMedia = require('../lib/catalog-media');
 const catalogMenu = require('../lib/catalog-menu');
+const catalogServices = require('../lib/catalog-services');
 const adminInbox = require('../lib/admin-notification-inbox');
 const healthReview = require('../lib/health-review');
 const fs = require('node:fs');
@@ -5312,6 +5313,39 @@ module.exports = async function handler(req, res) {
       if(!result||typeof result!=='object')return send(res,503,{error:'No se pudo consultar el borrador.'});
       if(result.error){const errors={forbidden:[403,'No tenés permiso.'],invalid:[400,'Revisá la configuración y los productos.'],unavailable:[409,'La licencia no habilita el catálogo.'],conflict:[409,'Cambió el catálogo o el borrador desde otro dispositivo. Volvé a cargar antes de continuar.'],not_found:[404,'El borrador ya no existe.']};const [status,error]=errors[result.error]||[503,'No se pudo guardar el borrador.'];return send(res,status,{error,code:'CATALOG_DRAFT_'+String(result.error).toUpperCase()});}
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
+    }
+    // Service appointments and quotation requests: separate from stock, checkout and money.
+    if(path==='/api/catalog/service-request'||path==='/api/business/catalog-services'){
+      const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
+      const reply=result=>{
+        if(!result||typeof result!=='object')return send(res,503,{error:'No se pudo consultar el servicio.'});
+        if(result.error){
+          const errors={forbidden:[403,'No tenés permiso.'],invalid:[400,'Revisá los datos.'],unavailable:[409,'Esta opción no está habilitada.'],closed:[409,'El negocio está cerrado.'],invalid_slot:[400,'Elegí una fecha y hora dentro de los horarios de turnos.'],slot_taken:[409,'Ese horario ya no está disponible. Elegí otro.'],conflict:[409,'La solicitud cambió o ya fue gestionada. Actualizá.'],not_found:[404,'Solicitud no encontrada.'],rate_limited:[429,'Se alcanzó el límite de solicitudes. Intentá más tarde.']};
+          const [status,error]=errors[result.error]||[503,'No se pudo completar la solicitud.'];
+          return send(res,status,{error,code:'SERVICE_'+String(result.error).toUpperCase()},{'Cache-Control':'no-store, max-age=0'});
+        }
+        return send(res,path==='/api/catalog/service-request'&&!result.duplicate?201:200,result,{'Cache-Control':'no-store, max-age=0'});
+      };
+      if(path==='/api/business/catalog-services'){
+        if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+        const u=await authenticated(req,res,false);if(!u)return;
+        if(u.is_platform_admin===true||u.role!=='admin'||!catalogOrders.UUID.test(String(u.business_id||'')))return send(res,403,{error:'Solo el dueño puede gestionar solicitudes.'});
+        let normalized=null;
+        if(requestMethod==='POST'){
+          if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
+          if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato no permitido.'});
+          try{normalized=catalogServices.normalizeServiceOwner(body(req));}catch(e){return send(res,400,{error:e.message,code:e.code});}
+        }
+        const rows=await db()`SELECT public.app_catalog_service_owner(${u.business_id}::uuid,${system},${normalized===null?null:JSON.stringify(normalized)}::jsonb) AS result`;
+        return reply(rows[0]?.result);
+      }
+      if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
+      if(!sameOrigin(req)||!requestIp(req))return send(res,403,{error:'Solicitud no permitida.'});
+      if(!/^application\/json(?:\s*;|$)/i.test(String(req.headers['content-type']||'')))return send(res,415,{error:'Formato no permitido.'});
+      let input;try{input=catalogServices.normalizeServiceRequest(body(req));}catch(e){return send(res,400,{error:e.message,code:e.code});}
+      setRequestContext({publicCatalogBusinessId:input.businessId});
+      const rows=await db()`SELECT public.app_catalog_service_submit(${input.businessId}::uuid,${system},${JSON.stringify(input)}::jsonb) AS result`;
+      return reply(rows[0]?.result);
     }
     // Public intake and private bearer receipt: no session impersonation, no client prices trusted.
     if (path === '/api/catalog/order' || path === '/api/catalog/order-status' || path === '/api/business/catalog-settings') {

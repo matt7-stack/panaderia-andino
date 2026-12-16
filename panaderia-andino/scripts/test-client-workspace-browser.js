@@ -223,6 +223,37 @@ const markers={movimientos:['movementSearch','movementStartDate','movementEndDat
     await page.evaluate(()=>document.querySelector('.nav-menu').remove());
     console.log('PASS trial navigation: active license only, staff permissions, no stale addon, hidden categories, colored cards');
 
+    // Exercise the real analytics pane, with a simulated authenticated report.
+    const analyticsPage=await browser.newPage({viewport:{width:390,height:850},acceptDownloads:true});
+    const analyticsErrors=[];analyticsPage.on('pageerror',e=>analyticsErrors.push(e.message));
+    await analyticsPage.setContent('<!doctype html><html lang="es"><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:12px;font:14px system-ui}.d-flex{display:flex}.flex-wrap{flex-wrap:wrap}.flex-grow-1{flex-grow:1}.gap-2{gap:8px}.row{display:flex;flex-wrap:wrap;gap:8px}.col-12{flex:1 1 100%;min-width:0}.form-control{width:100%;min-width:0}.btn{max-width:100%}.ms-catalog-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.ms-catalog-metric{padding:8px;border:1px solid #888}.ms-catalog-metric small{display:block}.border{border:1px solid #aaa}.p-3{padding:12px}.text-muted{color:#666}.progress{background:#ddd}.progress-bar{height:100%;background:#12946a}@media(min-width:1200px){.col-xl-6{flex:1 1 45%}.ms-catalog-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}}</style><body><main id="analytics"></main></body></html>');
+    const startAnalytics=erp.indexOf('  function catalogAnalyticsDate('),endAnalytics=erp.indexOf('  function setCatalogWorkspaceStep',startAnalytics);
+    assert(startAnalytics>=0&&endAnalytics>startAnalytics);
+    await analyticsPage.addScriptTag({content:`let scope='business-a',owner=true; const user=()=>({businessConfig:{industry:'barberias_peluquerias'}}),canConfigureCatalog=()=>owner,catalogPageActive=()=>true,erpScope=()=>scope,money=n=>'Gs. '+n.toLocaleString('es-PY'),catalogWorkspaceGuide=()=>['Barbería / peluquería'],esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'); let apiCalls=0;window.PanaderiaAuth={api:async()=>{apiCalls++;return {daily:[{day:'2026-12-15',event_type:'visit',total:15},{day:'2026-12-15',event_type:'whatsapp_click',total:3}],products:[{product_key:'a',views:5,cart_adds:2}],orders:{received:2},sales:{completed:1,total:20000}}}};`+erp.slice(startAnalytics,endAnalytics)+`const pane=catalogAnalyticsPane({products:[{id:'a',name:'Corte clásico',category:'Cortes'}],profile:{salesMode:'whatsapp'}});document.getElementById('analytics').append(pane);loadCatalogAnalytics(pane);window.analyticsTest={pane,owner:value=>owner=value,scope:value=>scope=value,calls:()=>apiCalls};`});
+    await analyticsPage.getByText('Período consultado:',{exact:false}).waitFor();
+    assert(await analyticsPage.getByText('Consultas de servicios y productos',{exact:true}).isVisible());
+    assert(await analyticsPage.getByText('Categorías más consultadas',{exact:true}).isVisible());
+    for(const width of [320,390,768,1440]){
+      await analyticsPage.setViewportSize({width,height:850});
+      const w=await analyticsPage.evaluate(()=>document.documentElement.scrollWidth);
+      assert(w<=width+2,'Analytics horizontal overflow '+width+' '+w);
+    }
+    const download=analyticsPage.waitForEvent('download');
+    await analyticsPage.getByRole('button',{name:'Exportar CSV'}).click();
+    assert((await download).suggestedFilename().startsWith('mattsystem-catalogo-'));
+    await analyticsPage.locator('#catalogAnalyticsFrom').evaluate(e=>{e.value='2026-12-13';e.dispatchEvent(new Event('change'));});
+    assert(await analyticsPage.getByRole('button',{name:'Exportar CSV'}).isDisabled());
+    await analyticsPage.locator('[data-analytics-period="30"]').click();
+    await analyticsPage.getByText('Período consultado:',{exact:false}).waitFor();
+    const calls=await analyticsPage.evaluate(()=>window.analyticsTest.calls());
+    await analyticsPage.evaluate(()=>window.analyticsTest.owner(false));
+    await analyticsPage.locator('[data-analytics-period="7"]').click();
+    assert.equal(await analyticsPage.evaluate(()=>window.analyticsTest.calls()),calls);
+    assert(await analyticsPage.getByRole('button',{name:'Exportar CSV'}).isDisabled());
+    assert.deepEqual(analyticsErrors,[]);
+    await analyticsPage.close();
+    console.log('PASS catalog analytics: rubro-specific labels, grouped categories, CSV, viewport sizes and owner guard');
+
     // The same controls are moved, not duplicated, when a licensed tool opens.
     await page.evaluate(()=>{
       const src=document.querySelector('#page-movimientos'),dst=document.querySelector('#licensedModuleContent');
