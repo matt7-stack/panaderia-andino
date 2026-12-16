@@ -2055,7 +2055,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  const side=document.getElementById('sidebar'),body=document.body;
  if(!side||document.getElementById('msMobileShortcuts'))return;
  const media=matchMedia('(max-width:991px)');
- const admin=[['admin-inicio','Inicio','house-door'],['admin-panaderias','Negocios','shop'],['admin-usuarios','Usuarios','people'],['admin-equipo','Equipo','person-badge'],['admin-licencias','Licencias','key']];
+ const admin=[['admin-inicio','Inicio','house-door'],['admin-panaderias','Negocios','shop'],['admin-usuarios','Usuarios','people'],['admin-equipo','Equipo','person-badge'],['admin-agenda','Agenda','calendar3']];
  const client=[['dashboard','Inicio','house-door'],['pedidos','Pedidos','bag-check'],['movimientos','Movimientos','arrow-left-right'],['productos','Disponibilidad','box-seam'],['catalogo','Catálogo','shop']];
  const bar=document.createElement('nav'),style=document.createElement('style');
  bar.id='msMobileShortcuts';bar.hidden=true;bar.setAttribute('aria-label','Accesos rápidos del menú');
@@ -2074,16 +2074,142 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  }
  `;
  document.head.append(style);body.append(bar);
+
+ // Agenda comercial. Consultar solo al abrir, sin cambiar la página de fondo.
+ const agenda=document.createElement('dialog');
+ agenda.id='msSalesAgenda';agenda.setAttribute('aria-labelledby','msSalesAgendaTitle');body.append(agenda);
+ style.textContent+=`
+ #msSalesAgenda{box-sizing:border-box;width:min(100%,560px);max-width:100%;max-height:92dvh;margin:auto auto 0;padding:0;border:0;border-radius:20px 20px 0 0;background:#f5f5fb;color:#201e39;overflow:auto;overscroll-behavior:contain}
+ #msSalesAgenda::backdrop{background:#090825a6}
+ #msSalesAgenda header{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#171537;color:white;padding:14px 16px;border-bottom:3px solid #efbf50}
+ #msSalesAgenda h2{font-size:18px;margin:0;color:white}
+ #msSalesAgenda .ag-content{display:grid;gap:12px;grid-template-columns:minmax(0,1fr);padding:14px 14px calc(18px + env(safe-area-inset-bottom))}
+ #msSalesAgenda button,#msSalesAgenda input,#msSalesAgenda select{font:600 13px system-ui;min-height:44px;min-width:0;border:1px solid #dcd9ea;border-radius:10px;padding:8px;background:white;color:#393358}
+ #msSalesAgenda button{cursor:pointer}
+ #msSalesAgenda button:disabled{opacity:.55}
+ #msSalesAgenda button.primary{background:#5536ad;color:white;border:0}
+ #msSalesAgenda header button{min-width:44px;background:#ffffff18;color:white;font-size:19px;border:0}
+ #msSalesAgenda .ag-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ #msSalesAgenda .ag-list,#msSalesAgenda form{display:grid;gap:9px;grid-template-columns:minmax(0,1fr)}
+ #msSalesAgenda article,#msSalesAgenda details{background:white;border:1px solid #e4e1f2;border-radius:13px;padding:12px;overflow-wrap:anywhere}
+ #msSalesAgenda summary{cursor:pointer;font-size:14px;font-weight:650;color:#5035a3;line-height:32px}
+ #msSalesAgenda strong,#msSalesAgenda small{display:block}
+ #msSalesAgenda small{font-size:12px;color:#635d79;margin:3px 0}
+ #msSalesAgenda article strong{font-size:15px;margin:5px 0}
+ #msSalesAgenda article button{width:100%;margin-top:6px;background:#f4f1ff;color:#5033a2}
+ #msSalesAgenda .late{color:#ae342c}#msSalesAgenda .today{color:#6441b6}
+ #msSalesAgenda [role=status]:empty{display:none}
+ `;
+ const agEl=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text||'';return n;};
+ const agButton=(text,fn,cls)=>{const b=agEl('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;};
+ const agDate=value=>{
+  if(!value)return '';
+  if(/^\d{4}-\d\d-\d\d$/.test(value))return value;
+  const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleDateString('sv-SE',{timeZone:'America/Asuncion'}):'';
+ };
+ const agLink=key=>side.querySelector('a[data-page-link="'+key+'"]:not([hidden]):not(.disabled):not(.d-none):not([aria-disabled=true]):not([aria-hidden=true])');
+ const agAllowed=()=>media.matches&&window.PanaderiaAuth?.user?.isPlatformAdmin===true&&body.classList.contains('platform-admin')&&!body.matches('.auth-locked,.admin-support-mode')&&!!agLink('admin-licencias');
+ function agRows(licenses,billing,sales,team){
+  const result=[];
+  const add=(kind,title,date,note,route,task)=>{const day=agDate(date);if(day)result.push({kind,title:title||'Sin nombre',day,note,route,task});};
+  for(const x of licenses?.licenses||[]){
+   const state=x.effective_status||x.status;
+   if(['active','expired'].includes(state))add(x.is_trial?'Pruebas':'Licencias',x.business_name,x.expires_at,(x.is_trial?'Fin de prueba':'Vencimiento')+' · '+(x.plan||'Sin plan'),'admin-licencias');
+  }
+  for(const x of billing?.items||[]){
+   if(!['overdue','due','upcoming','review'].includes(x.state))continue;
+   const balance=Number(x.expected)-Number(x.allocated||0);
+   if(x.state!=='review'&&balance<=0)continue;
+   add('Cobros',x.business,x.due_date,x.state==='review'||!Number.isFinite(balance)?'Revisar pagos':'Saldo estimado · Gs. '+Math.round(balance).toLocaleString('es-PY'),'admin-licencias');
+  }
+  for(const x of sales?.items||[])if(!['won','lost','cancelled'].includes(x.stage))add('Seguimientos',x.business_name||x.prospect_name,x.next_follow_up_at||x.expected_close_date,x.next_follow_up_at?'Contactar prospecto':'Cierre previsto','admin-commercial');
+  for(const x of team?.tasks||[])if(['open','in_progress'].includes(x.status))add('Recordatorios',x.title,x.due_date,[x.business,x.member].filter(Boolean).join(' · ')||'Tarea del equipo','admin-equipo',x);
+  return result.sort((a,b)=>a.day.localeCompare(b.day));
+ }
+ let agSession=null;
+ function closeAgenda(){agSession=null;agenda.close();agenda.replaceChildren();}
+ agenda.addEventListener('cancel',e=>{e.preventDefault();closeAgenda();});
+ function openAgenda(){
+  if(!agAllowed()||agenda.open)return;
+  const auth=window.PanaderiaAuth,user=auth.user,token=agSession={actor:user};
+  const current=()=>agSession===token&&agenda.open&&auth.user===user&&window.PanaderiaAuth===auth&&agAllowed();
+  const op=(command,data={})=>auth.api('/api/admin/operations',{method:'POST',body:JSON.stringify({command,...data})});
+  const head=agEl('header'),title=agEl('h2','Agenda comercial'),close=agButton('×',closeAgenda);
+  title.id='msSalesAgendaTitle';close.setAttribute('aria-label','Cerrar agenda');head.append(title,close);
+  const content=agEl('div','','ag-content'),controls=agEl('div','','ag-row'),tools=agEl('div','','ag-row'),list=agEl('div','','ag-list'),msg=agEl('small'),count=agEl('strong');
+  msg.setAttribute('role','status');
+  const filter=agEl('select'),period=agEl('select');
+  filter.setAttribute('aria-label','Tipo de actividad');period.setAttribute('aria-label','Período');
+  for(const label of ['Todo','Cobros','Licencias','Pruebas','Seguimientos','Recordatorios'])filter.append(new Option(label,label));
+  for(const [key,label] of [['all','Todas las fechas'],['late','Atrasadas'],['today','Hoy'],['week','Próximos 7 días'],['month','Próximos 30 días']])period.append(new Option(label,key));
+  const refresh=agButton('Actualizar',loadAgenda),go=key=>{if(!current())return;const link=agLink(key);if(link){closeAgenda();link.click();}};
+  tools.append(agButton('Ver licencias',()=>go('admin-licencias'),'primary'),refresh);
+  controls.append(filter,period);content.append(tools,controls);
+  const details=agEl('details'),form=agEl('form'),name=agEl('input'),due=agEl('input'),save=agEl('button','Guardar recordatorio','primary'),notice=agEl('small');
+  name.required=true;name.maxLength=180;name.placeholder='Ej. Llamar a Comercial López';name.setAttribute('aria-label','Recordatorio');due.type='date';due.required=true;due.value=agDate(new Date());due.setAttribute('aria-label','Fecha del recordatorio');
+  form.append(name,due,save);details.append(agEl('summary','＋ Recordatorio del equipo'),form,agEl('small','Se guarda como tarea sin asignar en Equipo.'),notice);
+  if(agLink('admin-equipo'))content.append(details);
+  content.append(msg,count,list);agenda.replaceChildren(head,content);agenda.showModal();agenda.scrollTop=0;
+  let rows=[],limit=30,serial=0;
+  function draw(){
+   const today=agDate(new Date()),days=period.value==='week'?7:30;
+   const end=new Date(Date.parse(today)+days*86400000).toISOString().slice(0,10);
+   const filtered=rows.filter(r=>(filter.value==='Todo'||filter.value===r.kind)&&(period.value==='all'||(period.value==='late'?r.day<today:period.value==='today'?r.day===today:r.day>=today&&r.day<end)));
+   if(period.value==='all')filtered.sort((a,b)=>(a.day<today)-(b.day<today)||(a.day<today?b.day.localeCompare(a.day):a.day.localeCompare(b.day)));
+   count.textContent=filtered.length?filtered.length+(filtered.length===1?' actividad':' actividades'):'Sin actividades para estos filtros';
+   list.replaceChildren();
+   for(const r of filtered.slice(0,limit)){
+    const card=agEl('article'),when=r.day===today?'Hoy':(r.day<today?'Pasó · ':'')+r.day.split('-').reverse().join('/');
+    card.append(agEl('small',when+'  ·  '+r.kind,r.day<today?'late':r.day===today?'today':''),agEl('strong',r.title),agEl('small',r.note));
+    if(r.task){
+     const done=agButton('Marcar como hecha',async()=>{
+      if(!current()||done.disabled)return;
+      done.disabled=true;
+      try{await op('task_status',{id:r.task.id,revision:r.task.revision,status:'done'});if(current())loadAgenda();}
+      catch{if(current()){done.disabled=false;card.append(agEl('small','No se pudo confirmar. Actualizá la agenda.'));}}
+     });card.append(done);
+    }else card.append(agButton(r.route==='admin-commercial'?'Ver seguimiento de ventas':'Ver licencias',()=>go(r.route)));
+    list.append(card);
+   }
+   if(filtered.length>limit)list.append(agButton('Mostrar más',()=>{limit+=30;draw();}));
+  }
+  for(const control of [filter,period])control.addEventListener('change',()=>{limit=30;draw();});
+  async function loadAgenda(){
+   if(!current())return;
+   const call=++serial;refresh.disabled=true;msg.textContent='Actualizando agenda…';
+   const sources=[['licencias',()=>auth.api('/api/admin/licenses')],['cobros',()=>op('billing')],['seguimientos',agLink('admin-commercial')&&(()=>auth.api('/api/admin/sales-pipeline'))],['recordatorios',agLink('admin-equipo')&&(()=>op('team'))]];
+   const data=await Promise.allSettled(sources.map(async ([,fn])=>fn?fn():null));
+   if(!current()||call!==serial)return;
+   refresh.disabled=false;
+   const failed=sources.filter((s,i)=>data[i].status==='rejected').map(s=>s[0]);
+   msg.textContent=failed.length?'No se pudo actualizar: '+failed.join(', ')+'.':'Los cobros mensuales son estimaciones. Verificá los pagos antes de cobrar.';
+   rows=agRows(...data.map(x=>x.value));draw();
+  }
+  form.addEventListener('submit',async e=>{
+   e.preventDefault();if(!current()||save.disabled||!name.value.trim())return;
+   save.disabled=true;notice.textContent='Guardando…';
+   try{
+    await op('task_create',{title:name.value.trim(),kind:'task',memberId:'',businessId:'',priority:'normal',dueDate:due.value});
+    if(!current())return;
+    name.value='';filter.value='Recordatorios';period.value='all';notice.textContent='Recordatorio guardado en Equipo.';loadAgenda();
+   }catch{if(current())notice.textContent='No se confirmó el guardado. Actualizá antes de repetir.';}
+   finally{save.disabled=false;}
+  });
+  loadAgenda();
+ }
+ window.addEventListener('panaderia:logout',closeAgenda);
+ window.addEventListener('panaderia:pagenavigate',()=>{if(agenda.open)closeAgenda();});
  function links(){
   const u=window.PanaderiaAuth?.user;
   if(!media.matches||!u||body.matches('.auth-locked,.admin-support-mode,[data-ms-owner-work-mode]'))return [];
   const items=u.isPlatformAdmin===true&&body.classList.contains('platform-admin')?admin:
     body.hasAttribute('data-c8-owner')&&u.license?.valid===true&&u.role==='admin'&&!u.isPlatformAdmin?client:[];
-  return items.map(([key,label,icon])=>({key,label,icon,link:side.querySelector('a[data-page-link="'+key+'"]')}))
+  return items.map(([key,label,icon])=>({key,label,icon,link:key==='admin-agenda'?agLink('admin-licencias'):side.querySelector('a[data-page-link="'+key+'"]')}))
    .filter(({link})=>link&&!link.matches('[hidden],.d-none,.disabled,[aria-hidden=true],[aria-disabled=true]')&&!link.closest('.admin-nav-group[hidden]'));
  }
  let signature='';
  function update(){
+  if(agenda.open&&(!agAllowed()||agSession?.actor!==window.PanaderiaAuth.user))closeAgenda();
   const items=links(),next=items.map(x=>x.key).join(',');
   if(next!==signature){
    signature=next;
@@ -2092,12 +2218,12 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
     btn.type='button';i.className='bi bi-'+icon;i.setAttribute('aria-hidden','true');
     span.textContent=({administracion:'Gestión',movimientos:'Movim.',productos:'Stock'})[key]||label;
     btn.setAttribute('aria-label',label);btn.append(i,span);
-    btn.addEventListener('click',()=>links().find(x=>x.key===key)?.link.click());
+    btn.addEventListener('click',()=>key==='admin-agenda'?openAgenda():links().find(x=>x.key===key)?.link.click());
     return btn;
    }));
   }
   bar.hidden=!items.length;body.toggleAttribute('data-ms-shortcuts',!!items.length);
-  items.forEach(({link},i)=>{const btn=bar.children[i];if(link.classList.contains('active')||document.getElementById('page-'+link.dataset.pageLink)?.classList.contains('active'))btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
+  items.forEach(({link,key},i)=>{const btn=bar.children[i];if(key==='admin-agenda')return;if(link.classList.contains('active')||document.getElementById('page-'+link.dataset.pageLink)?.classList.contains('active'))btn.setAttribute('aria-current','page');else btn.removeAttribute('aria-current');});
  }
  const watch=new MutationObserver(update);
  watch.observe(side,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','aria-disabled','aria-hidden']});
