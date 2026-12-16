@@ -83,7 +83,22 @@ async function latestIncidents(sql){
  WHERE business_id IS NULL AND action='technical.incident_transition' AND entity_type='technical_incident' ORDER BY entity_id,id DESC) q ORDER BY id DESC LIMIT 30`;
  return rows.map(x=>x.incident).filter(x=>x&&valid(x.id)&&Object.hasOwn(STATES,x.state)&&Number.isSafeInteger(x.revision));
 }
-async function list(sql){return {signals:await recentSignals(sql),incidents:await latestIncidents(sql),repairSignals:await repairs.failures(sql),actions:Object.entries(ACTIONS).map(([id,a])=>({id,label:a.label,steps:a.steps})),formats:FORMATS,states:STATES};}
+
+async function observations(sql){
+ const rows=await sql`SELECT NOW() AS observed,kind,COUNT(*)::int AS total,MAX(created_at) AS last_seen,MAX(duration_ms) AS ms
+ FROM (SELECT created_at,duration_ms,CASE
+ WHEN category='js_error' THEN 'JavaScript'
+ WHEN category='promise_rejection' THEN 'Operación interrumpida'
+ WHEN category='api_error' THEN 'Error de API o red'
+ WHEN route='/api/notifications' OR message LIKE '/api/notifications %' THEN 'Demora en notificaciones'
+ WHEN route='/api/data' OR message LIKE '/api/data %' THEN 'Demora en datos del negocio'
+ ELSE 'Otras solicitudes lentas' END AS kind
+ FROM public.app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'
+ AND ((category='api_slow' AND duration_ms>=5000) OR ((category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%'))) AS recent
+ GROUP BY kind ORDER BY last_seen DESC`;
+ return {at:date(rows[0]?.observed||new Date()),items:rows.map(r=>({label:r.kind,count:Number(r.total),last:date(r.last_seen),ms:Number(r.ms)||0}))};
+}
+async function list(sql){return {observations:await observations(sql),signals:await recentSignals(sql),incidents:await latestIncidents(sql),repairSignals:await repairs.failures(sql),actions:Object.entries(ACTIONS).map(([id,a])=>({id,label:a.label,steps:a.steps})),formats:FORMATS,states:STATES};}
 async function currentIncident(sql,id){
  const rows=await sql`SELECT details->'incident' AS incident FROM public.app_audit_logs WHERE business_id IS NULL AND action='technical.incident_transition' AND entity_type='technical_incident' AND entity_id=${id} ORDER BY id DESC LIMIT 1`;
  const i=rows[0]?.incident;return i?.id===id&&Number.isSafeInteger(i.revision)?i:null;

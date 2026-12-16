@@ -58,3 +58,29 @@ test('legacy and unknown overview views keep complete response',async()=>{
 test('unauthorized and unsupported methods do not execute data SQL',async()=>{
   for(const query of ['', '?view=activity']){const denied=await overview(query,false);assert.equal(denied.authCalls,1);assert.deepEqual(denied.queries,[]);const invalid=await overview(query,true,'POST');assert.equal(invalid.result.status,405);assert.deepEqual(invalid.queries,[]);}
 });
+
+const {createReadPacer,repairInstalledScripts}=require('../technical-center');
+test('background reads are staggered, recover and respect a session change',async()=>{
+ const user={},auth={user,selectedBusinessId:'x'};
+ global.PanaderiaAuth=auth;global.document={hidden:false};
+ try{
+ let now=0,n=0,resolve;const p=createReadPacer(()=>now),notify=()=>{n++};
+ p.tick(user,'x',()=>new Promise(r=>resolve=r),notify);assert.equal(n,0);
+ now=6000;resolve();await Promise.resolve();assert.equal(n,1);
+ let d=0;p.tick(user,'x',()=>d++,notify);assert.equal(d,0);
+ now=40000;p.tick(user,'x',()=>d++,notify);assert.equal(d,1);
+ p.limit();const before=n;p.tick(user,'x',null,notify);assert.equal(n,before);
+ p.reset();p.tick(user,'x',null,notify);assert.equal(n,before+1);
+ p.tick(user,'x',()=>new Promise(r=>resolve=r),notify);auth.user={};resolve();await Promise.resolve();assert.equal(n,before+1);
+ }finally{delete global.PanaderiaAuth;delete global.document;}
+});
+test('only a verified script from the installed build replaces a damaged copy',async()=>{
+ const crypto=require('node:crypto'),hash=crypto.createHash('sha256').update('good').digest('hex');
+ let stored='broken',remote='wrong',writes=0;
+ const env={location:{origin:'https://example.org'},crypto:crypto.webcrypto,AbortSignal,
+ document:{querySelector:()=>({content:'build-012345abcdef'}),querySelectorAll:()=>[{src:'https://example.org/admin-nav.js?msasset='+hash}]},
+ caches:{keys:async()=>['mattsystem-pwa-v71-012345abcdef'],open:async()=>({match:async()=>new Response(stored),put:async(_,r)=>{writes++;stored=await r.text();}})},fetch:async()=>new Response(remote)};
+ assert.equal((await repairInstalledScripts(env)).failed,1);assert.equal(writes,0);
+ remote='good';assert.equal((await repairInstalledScripts(env)).fixed,1);
+ assert.equal((await repairInstalledScripts(env)).fixed,0);assert.equal(writes,1);
+});

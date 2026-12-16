@@ -202,7 +202,68 @@ function technicalDestinations(owner,hasHistory){
  ];
  return [['status','Estado del sistema','Disponibilidad y diagnóstico'],['incidents','Incidencias','Resolución y seguimiento'],...(hasHistory?[['history','Historial','Documentos archivados']]:[]),['tools','Herramientas','Operaciones y monitoreo']];
 }
-if(typeof module==='object'&&module.exports){module.exports={REPAIR_KINDS,REPAIR_STATES,repairOutcome,repairRecommendation,runSafeRepair,technicalDestinations,GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,operationSections,archivedReport,newArchiveId,shareTechnicalPdf,operationFileName,operationPdf,downloadTechnicalFile};return;}
+
+// Independent background reads. Never reschedule a mutation, a foreground refresh or an order.
+function createReadPacer(now){
+ let until=0,active=0;
+ const next=new Map();
+ function run(key,read){
+  if(now()<(next.get(key)||0))return;
+  const started=now();
+  const finish=()=>{
+   if(now()-started>=5000)next.set(key,now()+30000);
+   else if((next.get(key)||0)<=now())next.delete(key);
+  };
+  const result=read();
+  if(result?.then)result.then(finish,finish);
+  if(now()<until)next.set(key,Math.max(next.get(key)||0,started+90000));
+ }
+ function tick(user,business,data,notices){
+  if(active)return;
+  const current=()=>root.PanaderiaAuth?.user===user&&(root.PanaderiaAuth.selectedBusinessId||'')===business&&!document.hidden&&navigator.onLine!==false;
+  if(!current())return;
+  if(!data)return run('notices',notices);
+  active=1;
+  const done=()=>{active=0;if(current())run('notices',notices);};
+  try{
+   let task;
+   run('data',()=>task=data());
+   if(task?.then)task.then(done,done);else done();
+  }catch(error){active=0;throw error;}
+ }
+ return {tick,limit(){until=now()+1800000;next.set('notices',now()+90000);},reset(){until=0;next.clear();},remaining(){return Math.max(0,until-now());}};
+}
+async function repairInstalledScripts(env){
+ const result={checked:0,fixed:0,failed:0};
+ const digest=async response=>{
+  if(!response?.ok)return '';
+  const hash=await env.crypto.subtle.digest('SHA-256',await response.clone().arrayBuffer());
+  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+ };
+ const names=await env.caches.keys();
+ const build=env.document.querySelector('meta[name="mattsystem-build"]')?.content;
+ const suffix=build?.match(/-([a-f0-9]{12})$/)?.[1];
+ const name=suffix&&names.find(n=>/^mattsystem-pwa-v[0-9]+-[a-f0-9]{12}$/.test(n)&&n.endsWith('-'+suffix));
+ if(!name)throw Error('uninstalled');
+ const cache=await env.caches.open(name);
+ for(const s of env.document.querySelectorAll('script[src]')){
+  const url=new URL(s.src),expected=url.searchParams.get('msasset');
+  if(url.origin!==env.location.origin||!/^\/[a-z0-9-]+\.js$/i.test(url.pathname)||!/^([a-f0-9]{64})$/.test(expected||''))continue;
+  result.checked++;
+  try{
+   if(await digest(await cache.match(url.href))===expected)continue;
+   const fresh=new URL(url.href);fresh.searchParams.set('verify','1');
+   const res=await env.fetch(fresh.href,{credentials:'same-origin',cache:'no-store',redirect:'error',signal:env.AbortSignal.timeout(10000)});
+   if(await digest(res)!==expected)throw Error('integrity');
+   await cache.put(url.href,res);
+   if(await digest(await cache.match(url.href))!==expected)throw Error('verify');
+   result.fixed++;
+  }catch(_){result.failed++;}
+ }
+ if(!result.checked)throw Error('unverified');
+ return result;
+}
+if(typeof module==='object'&&module.exports){module.exports={createReadPacer,repairInstalledScripts,REPAIR_KINDS,REPAIR_STATES,repairOutcome,repairRecommendation,runSafeRepair,technicalDestinations,GUIDE,CHECKS,interpret,probe,safeHealth,safeTeamHealth,reportSections,makePdf,operationSections,archivedReport,newArchiveId,shareTechnicalPdf,operationFileName,operationPdf,downloadTechnicalFile};return;}
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 function installStyle(){
  if(document.getElementById('ms-tech-style'))return;
@@ -498,7 +559,64 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   let reportBusy=false,caseBusy=false,loadedCases=false;
   function lockReport(value){reportBusy=value;for(const b of section.querySelectorAll('button,select,input'))b.disabled=value;}
   function lockCases(value){caseBusy=value;for(const b of caseSection.querySelectorAll('button,select,input'))b.disabled=value;}
+
+  const fixBox=el('section',undefined,'ms-tech-box'),faults=el('div'),localState=el('p','', 'ms-tech-note'),fixActions=el('div',undefined,'ms-tech-actions');
+  localState.setAttribute('role','status');
+  fixBox.append(el('h2','Resolver errores y demoras'),faults,el('p','Las acciones se aplican solo en este navegador. Los eventos de las últimas 24 h incluyen otros dispositivos. No se repiten cobros ni se borran datos.','ms-tech-note'),fixActions,localState);
+  addSection('incidents',fixBox);
+  let repairing=false;
+  function fixButton(label,work){
+   button(fixActions,label,async()=>{
+    if(repairing||!alive())return;
+    repairing=true;const actor=root.PanaderiaAuth.user;
+    for(const b of fixActions.querySelectorAll('button'))b.disabled=true;
+    localState.textContent='Comprobando…';
+    try{
+     const result=await work();
+     if(alive()&&actor===root.PanaderiaAuth.user)localState.textContent=result;
+    }catch(e){if(alive())localState.textContent=e.message==='uninstalled'?'No hay una copia instalada de esta versión. Si el error se repite, requiere revisión del código.':'No se pudo verificar el resultado. La incidencia sigue abierta.';}
+    finally{repairing=false;for(const b of fixActions.querySelectorAll('button'))b.disabled=false;}
+   });
+  }
+  fixButton('Reparar archivos de la aplicación',async()=>{
+   const r=await repairInstalledScripts(root);
+   return 'Archivos comprobados: '+r.checked+' · Reparados y verificados: '+r.fixed+' · Sin recuperar: '+r.failed+'. '+(r.fixed?'Guardá tu trabajo y volvé a abrir el sistema para cargar los archivos. ':'')+(r.failed?'Revisá la conexión o la versión publicada.':r.fixed?'Comprobá la acción que fallaba.':'Archivos íntegros. Si el error persiste, hay que revisar el código.');
+  });
+  fixButton('Reducir consultas por 30 min',async()=>{
+   pacer().limit();return 'En este navegador, los avisos automáticos se consultarán con un intervalo mínimo de 90 segundos durante 30 minutos. Podés seguir consultándolos manualmente.';
+  });
+  fixButton('Restablecer frecuencia',async()=>{pacer().reset();return 'Frecuencia normal restablecida. Se mantiene la protección ante consultas lentas.';});
+  fixButton('Reintentar notificaciones y medir',async()=>{
+   const start=performance.now(),r=await root.PanaderiaAuth.api('/api/notifications');
+   if(!Array.isArray(r?.notifications))throw Error('invalid');
+   const elapsed=Math.round(performance.now()-start);
+   return 'Notificaciones · '+elapsed+' ms. '+(elapsed>=5000?'La demora continúa.':'La lectura respondió en menos de 5 segundos. Una sola prueba no confirma la resolución.');
+  });
+  fixButton('Verificar si se repite',async()=>{
+   const since=lastCheck;
+   const data=await root.PanaderiaAuth.api('/api/admin/technical-incidents');
+   if(!data?.observations||!alive())throw Error('unknown');
+   render(data);
+   if(!since)return 'Primera lectura registrada. Volvé a verificar después de usar la función afectada.';
+   const repeat=data.observations.items.some(x=>Date.parse(x.last)>since);
+   return repeat?'Se registraron nuevas demoras o errores desde la consulta anterior.':'Sin nuevos eventos desde la consulta anterior. Confirmá que la función se usó correctamente antes de cerrar.';
+  });
+  let lastCheck=0;
+  function showObservations(summary){
+   faults.replaceChildren();
+   if(!summary){faults.append(el('p','Sin datos verificados.'));return;}
+   lastCheck=Date.parse(summary.at);
+   const remaining=pacer().remaining();
+   faults.append(el('p','Últimas 24 h · '+localDate(summary.at)+(remaining?' · Frecuencia reducida por '+Math.ceil(remaining/60000)+' min':'')));
+   if(!summary.items.length)faults.append(el('p','Sin errores ni solicitudes de 5 segundos o más en esta ventana.'));
+   for(const item of summary.items){
+    const row=el('div',undefined,'ms-tech-check');
+    row.append(el('strong',item.label+' · '+item.count),el('small','Última vez: '+localDate(item.last)+(item.ms?' · Máximo: '+item.ms+' ms':'')));
+    faults.append(row);
+   }
+  }
   function render(data){
+   showObservations(data.observations);
    cases.replaceChildren();const ids=new Set(data.incidents.map(i=>i.id)),states=data.states||{},catalog=data.actions||[];
    const detected=el('div',undefined,'ms-tech-box');detected.append(el('h2','Solicitudes lentas detectadas'),el('p','Últimas 24 horas, hasta 30 señales de 5 segundos o más. No constituyen una causa confirmada.','ms-tech-note'));
    const pending=data.signals.filter(s=>!ids.has(s.id));
@@ -746,7 +864,22 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  function filter(){const q=normalize(search.value.trim());let visible=0;for(const r of records){r.d.hidden=!!q&&!r.words.includes(q);if(!r.d.hidden)visible++;}count.textContent=visible+' procedimientos disponibles';}
  search.addEventListener('input',filter);filter();guides.append(cases);addSection(owner?'manual':'incidents',guides);return panel;
 }
-root.MattsystemTechnicalCenter=Object.freeze({create});
+
+let paceScope=null;
+function pacer(){
+ const user=root.PanaderiaAuth?.user,business=root.PanaderiaAuth?.selectedBusinessId||'';
+ if(!paceScope||user!==paceScope.user||business!==paceScope.business)paceScope={user,business,clock:createReadPacer(()=>Date.now())};
+ return paceScope.clock;
+}
+root.MattsystemTechnicalCenter=Object.freeze({create,poll:(...args)=>pacer().tick(...args)});
+root.addEventListener('panaderia:logout',()=>{paceScope=null;});
+document.getElementById('msHealthResolve')?.addEventListener('click',()=>{
+ if(root.PanaderiaAuth?.user?.isPlatformAdmin!==true||document.body.classList.contains('admin-support-mode'))return;
+ const link=document.getElementById('adminTechnicalNav');if(!link||link.hidden)return;
+ link.click();
+ document.querySelector('#msTechnicalMount [data-tech-tab="incidents"]')?.click();
+});
+
 function sync(){
  const pub=document.querySelector('[data-ms-public-diagnostics]');if(pub&&!pub.children.length)pub.append(create({publicOnly:true}));
  const mount=document.getElementById('msTechnicalMount');if(!mount)return;
