@@ -2515,14 +2515,9 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 .account-topbar .account-legal-link:hover{color:#176b78;text-decoration:none}
 .mattsystem-legal-links{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 14px;min-width:0}
 .mattsystem-legal-links a{display:inline-flex;align-items:center;min-height:32px;color:#385e70;font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px;line-height:1.35}
-.mattsystem-legal-links a:hover,.auth-cookie-notice a:hover{color:#176b78}
-.mattsystem-legal-links a:focus-visible,.auth-cookie-notice a:focus-visible,.auth-cookie-notice button:focus-visible{outline:2px solid #176b78;outline-offset:3px;border-radius:3px}
+.mattsystem-legal-links a:hover{color:#176b78}
+.mattsystem-legal-links a:focus-visible{outline:2px solid #176b78;outline-offset:3px;border-radius:3px}
 .auth-legal-links{border-top:1px solid #e1e9ef;margin-top:12px;padding-top:8px}
-.auth-card .auth-cookie-notice{display:grid;gap:8px;margin-top:8px;padding:12px;border:1px solid #dce6ed;border-radius:10px;background:#f6f9fa;color:#385064;min-width:0}
-.auth-cookie-notice[hidden]{display:none!important}
-.auth-cookie-notice p{margin:0;font-size:12px;line-height:1.5;overflow-wrap:anywhere}
-.auth-cookie-notice a{color:#385e70;text-decoration:underline;text-underline-offset:2px}
-.auth-cookie-notice button{justify-self:end;min-height:44px;border:0;border-radius:8px;background:#176b78;color:#fff;padding:8px 14px;font-size:13px;font-weight:650;cursor:pointer}
 @media(max-width:480px){.mattsystem-legal-links{gap:0 10px}.mattsystem-legal-links a{min-height:36px}.auth-legal-links{margin-top:8px}}
 
 #mattsystemLegalDialog{position:fixed;inset:0;margin:auto;width:min(760px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;border:1px solid #dce6ed;border-radius:16px;background:#fff;color:#18354b;box-shadow:0 18px 64px rgba(20,43,69,.3);overflow:hidden;text-align:left}
@@ -3027,10 +3022,8 @@ html[data-mattsystem-theme="dark"] #healthDeploymentCard .health-deploy-note{col
 html[data-mattsystem-theme="dark"] .account-topbar .account-legal-divider{background:#223246}
 html[data-mattsystem-theme="dark"] .account-topbar .account-legal-link:hover{color:#8ee0d7}
 html[data-mattsystem-theme="dark"] .mattsystem-legal-links a{color:#8ee0d7}
-html[data-mattsystem-theme="dark"] .mattsystem-legal-links a:hover,html[data-mattsystem-theme="dark"] .auth-cookie-notice a:hover{color:#8ee0d7}
+html[data-mattsystem-theme="dark"] .mattsystem-legal-links a:hover{color:#8ee0d7}
 html[data-mattsystem-theme="dark"] .auth-legal-links{border-top:1px solid #3d5065}
-html[data-mattsystem-theme="dark"] .auth-card .auth-cookie-notice{border:1px solid #3d5065;background:#192635;color:#8ee0d7}
-html[data-mattsystem-theme="dark"] .auth-cookie-notice a{color:#8ee0d7}
 html[data-mattsystem-theme="dark"] #mattsystemLegalDialog{border:1px solid #3d5065;background:#192635;color:#8ee0d7}
 html[data-mattsystem-theme="dark"] #mattsystemLegalDialog .legal-dialog-header{border-bottom:1px solid #3d5065;background:#192635}
 html[data-mattsystem-theme="dark"] #mattsystemLegalDialog .legal-dialog-header small{color:#8ee0d7}
@@ -4313,7 +4306,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   gate.setAttribute('role', 'dialog');
   gate.setAttribute('aria-modal', 'true');
   gate.setAttribute('aria-labelledby', 'authTitle');
-  gate.innerHTML = '<section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=4" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia de acceso"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label><p class="auth-footnote"><i class="bi bi-shield-check" aria-hidden="true"></i> Acceso privado · Datos protegidos</p><p class="auth-commercial-link"><a href="/comercial.html">Conocer planes y licencias <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></p><nav class="mattsystem-legal-links auth-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav><section id="authCookieNotice" class="auth-cookie-notice" aria-label="Aviso de cookies" hidden><p>Usamos cookies necesarias para mantener tu sesión y reconocer dispositivos. <a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Más información</a>.</p><button id="authCookieUnderstood" type="button">Entendido</button></section></section>';
+  gate.innerHTML = '<section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=4" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia de acceso"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label><p class="auth-footnote"><i class="bi bi-shield-check" aria-hidden="true"></i> Acceso privado · Datos protegidos</p><p class="auth-commercial-link"><a href="/comercial.html">Conocer planes y licencias <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></p><nav class="mattsystem-legal-links auth-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a></nav></section>';
   document.body.appendChild(gate);
   // BEGIN MS_AUTH_SHELL_GUARD
   function lockPrivateShell() {
@@ -4342,22 +4335,6 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   window.addEventListener('pagehide',event=>{if(event.persisted)lockPrivateShell();});
   window.addEventListener('pageshow',event=>{if(event.persisted){lockPrivateShell();location.reload();}});
   // Cookie notice is informational; acknowledgement is not contractual consent.
-  (function initCookieNotice(){
-    const notice=document.getElementById('authCookieNotice'),button=document.getElementById('authCookieUnderstood');
-    if(!notice||!button)return;
-    const key='mattsystem_cookie_notice_v1';
-    let seen=false;
-    for(const name of ['localStorage','sessionStorage']){
-      try{if(window[name].getItem(key)==='1')seen=true;}catch(_){}
-    }
-    notice.hidden=seen;
-    button.addEventListener('click',()=>{
-      for(const name of ['localStorage','sessionStorage']){
-        try{window[name].setItem(key,'1');}catch(_){}
-      }
-      notice.hidden=true;
-    });
-  })();
   
   const content = document.getElementById('authContent');
   const esc = (s) => String(s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
