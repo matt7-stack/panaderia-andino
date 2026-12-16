@@ -1,9 +1,11 @@
 'use strict';
 (()=>{
  const endpoint='/api/legal/requests';
- const labels={approve:'Aprobada para gestión',deny:'Rechazada',paid:'Reintegro registrado'};
+ const labels={approve:'Aprobada para gestión',deny:'Rechazada',paid:'Reintegro registrado',cancel:'Licencia cancelada',completed:'Gestión manual finalizada'};
  const el=(tag,text)=>{const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;};
  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b;};
+ const documents={terms:'Términos y condiciones',privacy:'Privacidad',refund:'Reembolsos',cookies:'Cookies'};
+ const calendar=s=>s?s.split('-').reverse().join('/'):'Sin fecha';
  const money=n=>'Gs. '+Number(n).toLocaleString('es-PY');
  const date=s=>new Date(s).toLocaleString('es-PY',{timeZone:'America/Asuncion'});
  const css=el('style',`
@@ -57,7 +59,10 @@
   const head=el('header',dialog.getAttribute('aria-label')),body=el('div');
   head.append(button('Cerrar',()=>dialog.close()));dialog.append(head,body);document.body.append(dialog);
   dialog.onclose=()=>dialog.remove();dialog.showModal();
-  const post=x=>auth.api(endpoint,{method:'POST',body:JSON.stringify(x)});
+  const post=x=>{
+   if(!dialog.open||window.PanaderiaAuth?.user?.id!==user.id)throw Error('La sesión cambió. Volvé a abrir el panel.');
+   return auth.api(endpoint,{method:'POST',body:JSON.stringify(x)});
+  };
   const reload=async(notice='')=>{
    const docs=el('section');body.replaceChildren(docs);
    if(notice)docs.append(el('strong',notice));
@@ -80,8 +85,39 @@
    }
    const list=el('section');body.append(list);list.append(el('p','Consultando solicitudes…'));
    try{
-    const {requests,consents}=await auth.api(endpoint);
-    if(auth.user!==user||!dialog.open)return;
+    const {requests,consents,reviews=[],due=[],current,acceptance,version}=await auth.api(endpoint);
+    if(auth.user?.id!==user.id||!dialog.open)return;
+    if(!admin&&current){
+     const title='Licencia '+current.plan+' · '+version;
+     docs.append(el('p',title+(current.accepted?' · Aceptación registrada':'')));
+     if(!current.accepted){
+      const l=el('label'),accept=el('input');accept.type='checkbox';accept.style.cssText='width:18px;min-height:18px;vertical-align:middle';
+      l.append(accept,document.createTextNode(acceptance));docs.append(l);
+      action(docs,'Registrar aceptación',async()=>{
+       if(!accept.checked)throw Error('Leé las condiciones y marcá la casilla si estás de acuerdo.');
+       await post({action:'accept',accepted:true,version,license:current.id});await reload('Aceptación registrada.');
+      });
+     }
+    }
+    if(admin){
+     const late=reviews.filter(r=>r.overdue);
+     const alerts=el('section');body.insertBefore(alerts,list);
+     alerts.append(el('strong','Seguimiento legal'),el('p',late.length+' documentos por revisar · '+due.length+' negocios con 90 días cumplidos'));
+     const agenda=details(alerts,'Programar revisión de documentos');
+     agenda.open=late.length>0;
+     for(const [key,title] of Object.entries(documents)){
+      const row=reviews.find(r=>r.document===key);
+      agenda.append(el('p',title+' · '+(row?(row.overdue?'Revisar · ':'')+calendar(row.due):'Sin programar')));
+     }
+     const doc=field(agenda,'Documento',null,documents),next=field(agenda,'Próxima revisión','date');
+     agenda.append(el('p','Al llegar la fecha recibirás un aviso en la campana del administrador durante el control diario.'));
+     action(agenda,'Guardar fecha',async()=>{if(!next.value)throw Error('Elegí una fecha.');await post({action:'review',document:doc.value,due:next.value});await reload('Revisión programada.');});
+     if(due.length){
+      const review=details(alerts,'Revisar conservación de datos');
+      review.append(el('p','Verificá respaldos, contratos y obligaciones pendientes. Este listado no borra información.'));
+      for(const row of due)review.append(el('p',row.business+' · '+calendar(row.due)));
+     }
+    }
     list.replaceChildren(el('strong','Solicitudes · '+requests.length+'  '),button('Actualizar',()=>reload()));
     if(!requests.length)list.append(el('p','No hay solicitudes registradas.'));
     for(const r of requests){
@@ -89,8 +125,31 @@
      const d=r.decision;
      box.append(el('strong',r.subject+' · '+(d?labels[d.action]:'En revisión')),el('p',r.business+' · '+r.author+' · '+date(r.created_at)),el('p',r.message));
      if(d)box.append(el('p',(d.amount?money(d.amount)+' · ':'')+d.reason));
-     if(!admin||d&&(d.action!=='approve'||r.kind!=='refund'))continue;
-     const form=details(box,d?'Registrar devolución realizada':'Revisar solicitud');
+     if(r.plan)box.append(el('p','Plan '+r.plan+' · '+(r.expires?'Vencimiento '+calendar(r.expires):'Sin vencimiento registrado')+' · Ref. '+String(r.license).slice(-8)));
+     if(d?.calculation)box.append(el('p',money(d.calculation.base)+' · '+d.calculation.left+' de '+d.calculation.days+' días sin usar · 50 %'));
+     if(!admin||d&&d.action!=='approve')continue;
+     const form=details(box,d?(r.kind==='refund'?'Registrar devolución realizada':'Finalizar gestión'):'Revisar solicitud');
+     if(d&&r.kind!=='refund'){
+      const allowCancel=r.kind==='cancel'&&r.license&&r.license_revision&&['active','pending','suspended'].includes(r.license_status);
+      const note=field(form,'Resultado o motivo para el titular','textarea');
+      if(allowCancel){
+       form.append(el('p','La baja es inmediata. No elimina los datos ni realiza un reembolso. Antes de continuar, verificá la licencia y acordá la fecha con el titular.'));
+       action(form,'Cancelar esta licencia ahora',async()=>{
+        if(!note.value.trim())throw Error('Indicá el motivo.');
+        if(!confirm('¿Desactivar ahora la licencia '+r.plan+' de '+r.business+' (ref. '+r.license.slice(-8)+')? El negocio perderá el acceso.'))return '';
+        await post({id:r.id,action:'cancel',confirm:true,license:r.license,revision:r.license_revision,reason:note.value});
+        await reload('Licencia cancelada. Se registró el aviso al titular.');
+       });
+      }
+      form.append(el('p','Para un trámite realizado por otra vía, registrá el resultado. Esta opción no cambia la licencia ni borra datos.'));
+      action(form,'Registrar gestión manual finalizada',async()=>{
+       if(!note.value.trim())throw Error('Indicá el resultado.');
+       if(!confirm('¿Confirmás que ya realizaste la gestión de '+r.business+' por otra vía?'))return '';
+       await post({id:r.id,action:'completed',confirm:true,reason:note.value});
+       await reload('Resultado registrado.');
+      });
+      continue;
+     }
      let mode,manual,calc;
      if(!d&&r.kind==='refund'){
       mode=field(form,'Criterio',null,{commercial:'Comercial · 50 % del saldo',manual:'Legal o individual · importe revisado'});

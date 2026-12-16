@@ -25,3 +25,36 @@ test('no se registra un pago sin aprobación, ni se duplica una decisión',async
  const res=await run({is_platform_admin:true},{...i,action},()=>[{details:{kind:'refund'},previous}]);assert.equal(res.code,409);
  }
 });
+const admin={id:'10000000-0000-4000-8000-000000000001',is_platform_admin:true};
+const owner={id:'10000000-0000-4000-8000-000000000002',role:'admin',business_id:'10000000-0000-4000-8000-000000000003'};
+const ticket={id:'10000000-0000-4000-8000-000000000004',license:'10000000-0000-4000-8000-000000000005',reason:'Caso de prueba',revision:'rev',action:'cancel',confirm:true};
+const pending={status:'in_progress',details:{kind:'cancel',license:ticket.license},previous:{action:'approve'},revision:'rev'};
+test('una baja exige aprobación, confirmación expresa y la licencia vinculada',async()=>{
+ for(const input of [{confirm:false},{license:owner.id},{revision:null},{}]){
+  let count=0;
+  const res=await run(admin,{...ticket,...input},()=>{count++;return [Object.keys(input).length?pending:{...pending,previous:null}];});
+  assert.equal(res.code,409);assert.equal(count,1);
+ }
+ assert.equal((await run(owner,ticket)).code,400);
+});
+test('un cambio concurrente no confirma una baja',async()=>{
+ let calls=0;
+ const r=await run(admin,ticket,parts=>{if(++calls===1)return [pending];const query=parts.join('?');assert.match(query,/l.updated_at::text=/);assert.match(query,/l.business_id=t.business_id/);return [];});
+ assert.equal(r.code,409);assert.equal(calls,2);
+});
+test('no se acepta por defecto ni con una versión anterior',async()=>{
+ const {version}=require('../lib/legal-py');
+ for(const [accepted,v] of [[false,version],[true,'anterior'],['true',version]]){
+  assert.equal((await run(owner,{action:'accept',accepted,version:v,license:ticket.license})).code,400);
+ }
+});
+test('un recordatorio indica qué revisar, sin borrar datos',async()=>{
+ const {reminders}=require('../lib/legal-py');let calls=0;
+ const alerts=await reminders(async parts=>{assert.doesNotMatch(parts.join('?'),/\b(delete|update|insert)\b/i);return ++calls===1?[{document:'terms',overdue:true},{document:'privacy',overdue:false}]:[{business:'Ficticio'}];});
+ assert.equal(alerts.length,2);assert.match(alerts[0].message,/Términos/);assert.doesNotMatch(alerts[0].message,/Privacidad/);
+});
+test('solo administración programa revisiones y no admite fechas inexistentes',async()=>{
+ const q={action:'review',document:'terms',due:'2030-02-30'};
+ assert.equal((await run(admin,q)).code,400);
+ assert.equal((await run(owner,{...q,due:'2030-01-01'})).code,400);
+});

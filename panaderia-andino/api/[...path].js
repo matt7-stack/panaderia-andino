@@ -1017,6 +1017,10 @@ module.exports = async function handler(req, res) {
       const healthStatus=healthCritical?'critical':healthWarning?'warning':'healthy';
       await sql`INSERT INTO app_health_snapshots(overall_status,metrics) VALUES(${healthStatus},${JSON.stringify(healthMetrics)}::jsonb)`;
       const healthAlerts=[];
+      try{
+        const checks=await require('../lib/legal-py').reminders(sql);
+        for(const check of checks)healthAlerts.push(check);
+      }catch(e){console.warn('Legal reminders unavailable',String(e.code||'unknown').slice(0,20));}
       if(billingReminderStatus==='failed')healthAlerts.push({title:'Seguimiento de cobros: revisar',message:'No se pudo completar la comprobación diaria de cobros y renovaciones. Revisá Licencias.'});
       if(invalidBackups)healthAlerts.push({title:'Integridad de respaldos: revisar',message:'El diagnóstico diario detectó respaldos con checksum inválido.'});
       if(failed.length)healthAlerts.push({title:'Respaldos semanales incompletos',message:'No se pudo crear el respaldo de '+failed.length+' negocio(s). Se completaron '+created.length+' respaldo(s) y se conservaron las copias anteriores de los negocios afectados. Revisá el registro de respaldos.'});
@@ -1090,8 +1094,8 @@ module.exports = async function handler(req, res) {
       const sql=db();
       if(req.method==='GET'){
         const rows=user.is_platform_admin===true
-          ? await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by ORDER BY t.updated_at DESC LIMIT 200`
-          : await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by WHERE t.business_id=${user.business_id} AND (t.created_by=${user.id} OR NOT EXISTS (SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=t.id::text)) ORDER BY t.updated_at DESC LIMIT 100`;
+          ? await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by WHERE NOT EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=t.id::text) ORDER BY t.updated_at DESC LIMIT 200`
+          : await sql`SELECT t.*,b.name AS business_name,u.name AS creator_name,(SELECT COALESCE(json_agg(json_build_object('id',r.id,'message',r.message,'is_admin',r.is_admin,'created_at',r.created_at,'author_name',au.name) ORDER BY r.created_at),'[]'::json) FROM app_support_replies r JOIN app_users au ON au.id=r.author_user_id WHERE r.ticket_id=t.id) AS replies FROM app_support_tickets t JOIN businesses b ON b.id=t.business_id JOIN app_users u ON u.id=t.created_by WHERE t.business_id=${user.business_id} AND NOT EXISTS (SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=t.id::text) ORDER BY t.updated_at DESC LIMIT 100`;
         return send(res,200,{tickets:rows});
       }
       if(req.method==='POST'){
@@ -1106,7 +1110,7 @@ module.exports = async function handler(req, res) {
         if(user.is_platform_admin!==true)return send(res,403,{error:'Solo el administrador puede cambiar el estado.'});
         const input=body(req),id=String(input.id||''),status=String(input.status||'');
         if(!['open','in_progress','resolved','closed'].includes(status))return send(res,400,{error:'Estado no válido.'});
-        const rows=await sql`UPDATE app_support_tickets SET status=${status},updated_at=NOW() WHERE id=${id} RETURNING *`;
+        const rows=await sql`UPDATE app_support_tickets SET status=${status},updated_at=NOW() WHERE id=${id} AND NOT EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=${id}::text) RETURNING *`;
         if(!rows.length)return send(res,404,{error:'Solicitud no encontrada.'});
         return send(res,200,{ticket:rows[0]});
       }
@@ -1119,8 +1123,8 @@ module.exports = async function handler(req, res) {
       if(!ticketId||!message)return send(res,400,{error:'Falta la solicitud o el mensaje.'});
       const sql=db();
       const tickets=user.is_platform_admin===true
-        ? await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId}`
-        : await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId} AND business_id=${user.business_id} AND (created_by=${user.id} OR NOT EXISTS (SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=${ticketId}::text))`;
+        ? await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId} AND NOT EXISTS(SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=${ticketId}::text)`
+        : await sql`SELECT id FROM app_support_tickets WHERE id=${ticketId} AND business_id=${user.business_id} AND NOT EXISTS (SELECT 1 FROM app_audit_logs a WHERE a.action='legal.request' AND a.entity_id=${ticketId}::text)`;
       if(!tickets.length)return send(res,404,{error:'Solicitud no encontrada.'});
       const rows=await sql`INSERT INTO app_support_replies(ticket_id,author_user_id,message,is_admin) VALUES(${ticketId},${user.id},${message},${user.is_platform_admin===true}) RETURNING *`;
       await sql`UPDATE app_support_tickets SET updated_at=NOW(),status=CASE WHEN ${user.is_platform_admin===true}::boolean AND status='open' THEN 'in_progress' ELSE status END WHERE id=${ticketId}`;
