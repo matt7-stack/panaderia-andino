@@ -1683,7 +1683,7 @@
     if(currentModule!=='delivery'||!canModule('delivery')||!canDeliveryOffice())return;
     const order=(cache.delivery?.orders||[]).find(o=>String(o.id)===String(id));
     if(!order){window.alert('Actualizá los pedidos antes de imprimir.');return;}
-    const u=user();const business=String(u?.businessName||u?.business_name||u?.businessConfig?.name||'MATTSYSTEM');
+    const u=user();const business=String(u?.businessName||u?.business?.name||u?.business_name||u?.businessConfig?.name||'MATTSYSTEM');
     const popup=window.open('','_blank','width=480,height=700');
     if(!popup){window.alert('Permití las ventanas emergentes para imprimir el pedido.');return;}
     popup.opener=null;
