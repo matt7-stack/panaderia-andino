@@ -771,39 +771,147 @@
    }
    move(L.left,sectionSummary('Planes disponibles',[['Básico','Según catálogo'],['Profesional','Según catálogo'],['Empresa','Según catálogo']]));
  }
+ // Owner workspaces use the original forms and event handlers.
+ function sections(page,before,items){
+   const nav=field('nav','ms-area-nav','Secciones de '+page.querySelector('h1').textContent.trim());
+   page.classList.add('ms-area');
+   const buttons=[];
+   function choose(index){
+     if(!owner())return;
+     items.forEach(([, ,box],i)=>{
+       box.classList.toggle('ms-area-away',i!==index);
+       buttons[i].setAttribute('aria-pressed',String(i===index));
+     });
+     const box=items[index][2];
+     if(box.tagName==='DETAILS')box.open=true;
+     const details=box.querySelector('details[data-admin-ops="support"]');
+     if(details&&!details.hidden)details.open=true;
+   }
+   items.forEach(([label,ico,box],i)=>{
+     const button=node('button');button.type='button';button.append(icon(ico),node('span','',label));
+     if(box.id)button.setAttribute('aria-controls',box.id);
+     button.addEventListener('click',()=>choose(i));buttons.push(button);nav.append(button);
+   });
+   if(items.length===3)nav.classList.add('ms-three');
+   before.before(nav);choose(0);
+   return choose;
+ }
+ function simplify(page,L,description){
+   const banner=page.querySelector('.nine-hero');
+   banner.querySelector('.nine-hero-copy p').textContent=description;
+   banner.querySelector('.nine-hero-checks')?.remove();banner.querySelector('.nine-hero-art')?.remove();
+   const tools=page.querySelector('.nine-heading-actions');if(tools)banner.append(tools);
+   L.left.remove();L.right.remove();
+ }
  function support(page,L){
    const wrap=page.querySelector(':scope > .admin-support-queues'),contact=containerOf('adminSupportSettingsForm'),tickets=containerOf('adminSupportTickets'),trash=containerOf('adminTrashList'),source=$('adminSupportTickets');
-   const rows=()=>[...(source?.querySelectorAll('.support-ticket[data-ticket]')||[])],loaded=()=>rows().length>0||/no hay solicitudes|sin solicitudes/i.test(clean(source));
-   const statusOf=r=>r.querySelector('.badge')?.textContent.trim();
-   const count=status=>()=>loaded()?rows().filter(r=>statusOf(r)===status).length:'—';
-   metricBox(page,[['Solicitudes registradas','bi-inbox',()=>loaded()?rows().length:'—'],['Abiertas','bi-envelope-open',count('open')],['En proceso','bi-arrow-repeat',count('in_progress')],['Resueltas','bi-check-circle',count('resolved')],['Cerradas','bi-check2-all',count('closed')]], [source]);
-   if(source){
-     const f=filters('Buscar solicitudes',[['','Todos los estados'],['open','Abiertas'],['in_progress','En proceso'],['resolved','Resueltas'],['closed','Cerradas']],'Buscar cliente, asunto o solicitud');
-     source.before(f.bar);
-     const empty=node('p','small text-muted nine-filter-empty','No hay solicitudes que coincidan con los filtros.');empty.hidden=true;source.after(empty);
-     const states=[['open','Abiertas'],['in_progress','En proceso'],['resolved','Resueltas'],['closed','Cerradas']];
-     const overview=panel('Resumen del soporte','bi-pie-chart'),summary=node('div','nine-stage-distribution');overview.append(summary);
-     const render=()=>{
-       const records=rows(),query=normalize(f.search.value),status=f.select.value;let visible=0;
-       for(const row of records){const show=(!status||statusOf(row)===status)&&(!query||normalize(row.textContent+' '+row.dataset.ticket).includes(query));row.classList.toggle('nine-filtered-out',!show);if(show)visible++;}
-       empty.hidden=!records.length||visible!==0;f.status.textContent=loaded()?visible+' de '+records.length+' solicitudes':'Sin datos confirmados';
-       summary.replaceChildren();
-       for(const [key,label] of states){const row=node('div','nine-summary-line');row.append(node('span','',label),node('strong','',String(count(key)())));summary.append(row);}
-     };
-     watch([source],render);filterListen(f,render);move(L.right,overview);
-   }
-   move(L.main,tickets);move(L.right,contact,trash);
+   if(!tickets||!contact||!trash)return;
+   simplify(page,L,'Respondé solicitudes, asigná responsables y configurá el contacto por WhatsApp.');
+   const team=node('div','ms-team-tools');
+   move(L.main,tickets,team,contact,trash);
    if(wrap&&!wrap.children.length)wrap.remove();
+   const attach=()=>{
+    const details=page.querySelector('[data-admin-ops="support"]');
+    if(!details)return false;
+    team.append(details);return true;
+   };
+   if(!attach()){
+    const observer=new MutationObserver(()=>{if(attach())observer.disconnect()});
+    observer.observe(page,{childList:true});
+   }
+   sections(page,L.grid,[['Solicitudes','bi-inbox',tickets],['Asignación y plantillas','bi-person-check',team],['WhatsApp','bi-whatsapp',contact],['Papelera','bi-trash',trash]]);
+   const states=[['','Todas'],['open','Abiertas'],['in_progress','En proceso'],['resolved','Resueltas'],['closed','Cerradas']];
+   const names={open:'Abierta',in_progress:'En proceso',resolved:'Resuelta',closed:'Cerrada'};
+   const filtersBar=field('div','ms-ticket-states','Filtrar por estado');filtersBar.setAttribute('role','group');
+   const query=field('input','form-control','Buscar solicitudes');query.type='search';query.placeholder='Buscar por negocio, asunto o mensaje';
+   const result=node('small','ms-area-count');result.setAttribute('role','status');
+   let selected='';
+   const counters=states.map(([key,label])=>{
+    const button=node('button'),count=node('strong');button.type='button';button.append(node('span','',label),count);
+    button.addEventListener('click',()=>{selected=key;render()});filtersBar.append(button);return {button,count,key};
+   });
+   source.before(filtersBar,query,result);
+   function render(){
+    const rows=Array.from(source.querySelectorAll('.support-ticket[data-ticket]')),term=normalize(query.value);
+    const totals=new Map();let visible=0;
+    for(const row of rows){
+     const badge=row.querySelector('.badge');
+     const state=badge?.dataset.originalStatus||clean(badge);
+     if(badge&&Object.hasOwn(names,state)&&!badge.dataset.originalStatus){
+       badge.dataset.originalStatus=state;badge.textContent=names[state];
+     }
+     const text=Array.from(row.querySelectorAll('strong,p,small'),clean).join(' ');
+     const match=(!selected||selected===state)&&(!term||normalize(text+' '+row.dataset.ticket).includes(term));
+     row.classList.toggle('ms-area-away',!match);
+     if(match)visible++;
+     totals.set(state,(totals.get(state)||0)+1);
+    }
+    const loaded=rows.length||/no hay solicitudes|sin solicitudes/i.test(clean(source));
+    counters.forEach(({button,count,key})=>{
+      count.textContent=loaded?String(key?(totals.get(key)||0):rows.length):'—';
+      button.setAttribute('aria-pressed',String(selected===key));
+    });
+    result.textContent=rows.length?(visible?visible+' de '+rows.length+' solicitudes':'No hay coincidencias. Cambiá el estado o la búsqueda.'):'';
+   }
+   query.addEventListener('input',render);watch([source],render);
  }
  function cloud(page,L){
    const root=$('adminVersionCenter'),live=$('versionLiveDeployments'),form=$('releaseCreateForm'),commercial=$('versionCommercialDetails'),technical=$('versionTechnicalDetails');
-   if(!root)return;
-   metricBox(page,[['Producción activa','bi-cloud-check',()=>clean($('versionActiveDeployment')?.querySelector('.fw-semibold')||$('versionActiveDeployment'))],['Versión comercial','bi-layers',()=>clean($('versionLatestCommercial')?.querySelector('.fw-semibold')||$('versionLatestCommercial'))],['Entorno actual','bi-hdd-network',()=>clean($('versionRunningDeployment')?.querySelector('.fw-semibold')||$('versionRunningDeployment'))]],['versionActiveDeployment','versionLatestCommercial','versionRunningDeployment'].map($));
-   // Keep all version controls in their existing parent so the release handlers stay intact.
-   if(technical)technical.open=true;
+   if(!root||!live||!form||!commercial||!technical)return;
+   simplify(page,L,'Consultá la versión activa y gestioná los paquetes que reciben los negocios.');
    move(L.main,root);
-   move(L.right,linkedSummary('Sincronización de la nube',[['Producción',()=>clean($('versionActiveDeployment')?.querySelector('.fw-semibold')||$('versionActiveDeployment'))],['Estado',src('versionSyncStatus')]],['versionActiveDeployment','versionSyncStatus'].map($)));
-   const p=panel('Versiones y despliegues','bi-cloud');for(const a of [['Historial comercial','versionCommercialDetails','bi-layers'],['Historial técnico','versionDeploymentHistory','bi-clock-history'],['Nueva versión','releaseNewVersion','bi-rocket-takeoff']])p.append(action(a));move(L.right,p);
+   const choose=sections(page,root,[['Estado','bi-cloud-check',live],['Nueva versión','bi-plus-circle',form],['Historial y negocios','bi-building',commercial],['Despliegues','bi-hdd-network',technical]]);
+   const links=node('div','ms-cloud-links');
+   const check=node('button','nine-action');check.type='button';
+   check.append(icon('bi-check2-circle'),node('span','','Comprobación previa'),icon('bi-arrow-right'));
+   check.addEventListener('click',()=>{choose(3);reveal($('readinessReleaseCheck'));});
+   links.append(check,action(['Copias de seguridad','admin-backups','bi-database','route']));
+   const news=$('releaseNotesNav');
+   if(news){
+    const button=action(['Novedades y versiones','novedades','bi-megaphone','route']);
+    const sync=()=>{button.hidden=news.hidden;button.classList.toggle('ms-area-away',news.hidden)};
+    new MutationObserver(sync).observe(news,{attributes:true,attributeFilter:['hidden']});sync();links.append(button);
+   }
+   live.append(links);
+   commercial.querySelector('summary').textContent='Versiones comerciales, asignaciones y mejoras de licencias';
+   technical.querySelector('summary').textContent='Entorno, comprobación previa e historial de despliegues';
+ }
+ function organizeNotices(){
+   const page=$('page-admin-notificaciones'),inbox=$('msOwnerInbox'),push=$('msOwnerPushCard'),form=$('adminNotificationForm'),sent=$('adminSentNotifications');
+   const composer=form?.closest('article'),history=sent?.closest('article');
+   if(!page||!inbox||!composer||!history||!push||!$('msPagedInboxList')||page.dataset.msSorted)return;
+   page.dataset.msSorted='1';
+   const choose=sections(page,composer,[['Recibidas','bi-inbox',inbox],['Enviar','bi-send',composer],['Enviadas','bi-clock-history',history],['Dispositivo','bi-phone',push]]);
+   const description=composer.querySelector('.panel-heading p');
+   if(description)description.textContent='Elegí un negocio o enviá el aviso a todos los negocios.';
+   const target=$('adminNotificationTarget'),title=$('adminNotificationTitle'),message=$('adminNotificationMessage');
+   const preview=node('div','ms-send-preview'),audience=node('small'),subject=node('strong'),body=node('p');
+   preview.append(audience,subject,body);
+   const send=form.querySelector('button[type="submit"]');
+   if(send)send.parentElement.before(preview);else form.append(preview);
+   const update=()=>{
+     const option=target.selectedOptions[0];
+     if(option?.value==='all'&&option.textContent.startsWith('Todas los'))option.textContent='Todos los negocios y sus usuarios';
+     audience.textContent='Vista previa · '+(option?.textContent||'Seleccioná un destinatario');
+     subject.textContent=title.value.trim()||'Título del aviso';
+     body.textContent=message.value.trim()||'El mensaje aparecerá aquí.';
+   };
+   form.addEventListener('input',update);target.addEventListener('change',update);
+   watch([target,sent],update);form.addEventListener('submit',()=>setTimeout(update,0));
+   const search=field('input','form-control','Buscar comunicados enviados');search.type='search';search.placeholder='Buscar por título, mensaje o negocio';
+   const result=node('small','ms-area-count');result.setAttribute('role','status');sent.before(search,result);
+   function filter(){
+    const term=normalize(search.value),rows=[...sent.querySelectorAll(':scope > article')];let count=0;
+    for(const card of rows){
+     const show=normalize(Array.from(card.querySelectorAll('strong,p,small'),clean).join(' ')).includes(term);
+     card.classList.toggle('ms-area-away',!show);if(show)count++;
+    }
+    result.textContent=rows.length?(count?count+' de '+rows.length+' comunicados':'Sin coincidencias'):'';
+   }
+   search.addEventListener('input',filter);watch([sent],filter);
+   window.addEventListener('panaderia:pagenavigate',e=>{if(e.detail?.page==='admin-notificaciones'&&owner())choose(0);});
+   window.addEventListener('panaderia:logout',()=>{audience.textContent=subject.textContent=body.textContent=search.value='';});
+   page.querySelector('.ms-area-nav').addEventListener('click',update);
  }
  function contracts(page,L){
    const history=containerOf('contractList'),editor=containerOf('contractForm'),notice=page.querySelector(':scope > .contract-notice');
@@ -856,6 +964,55 @@
    for(const n of original)if(n.parentElement===page&&!n.classList.contains('nine-native-metrics'))L.main.append(n);
  }
  const css=String.raw`
+ body.platform-admin .page-view.ms-area{container-type:inline-size;--area-ink:#171537;--area-line:#dadbee;--area-fill:#f6f6fc;--area-muted:#565677;--area-active:#3d357f;--area-card:white}
+ html[data-mattsystem-theme=dark] body.platform-admin .page-view.ms-area{--area-ink:#f3f2ff;--area-line:#424762;--area-fill:#1d2941;--area-muted:#c3c7dd;--area-active:#54459d;--area-card:#152239}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(#page-admin-support,#page-admin-version-published,#page-admin-notificaciones).ms-area .ms-area-away{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area.active[data-admin-reference]{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
+ #page-admin-notificaciones.ms-area>.panel{grid-column:1/-1!important;min-width:0}
+ .ms-area.nine-reference .nine-workspace{display:block!important;margin:0!important;min-width:0}
+ .ms-area.nine-reference .nine-main{display:block!important;min-width:0}
+ .ms-area.nine-reference .nine-main>.panel{margin:0!important;min-width:0;max-width:none!important;width:100%!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(#page-admin-support,#page-admin-version-published).ms-area>.nine-hero,
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area[data-admin-reference]>.page-heading{display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;min-height:0!important;position:relative;background:linear-gradient(115deg,#191738,#49468e)!important;color:white!important;border-radius:12px!important;padding:17px 20px 17px 28px!important;margin:0!important;border:0!important}
+ .ms-area.nine-reference .nine-hero:before,#page-admin-notificaciones.ms-area>.page-heading:before{content:'';position:absolute;left:12px;top:16px;bottom:16px;width:4px;border-radius:6px;background:#ffcd43!important;box-shadow:none}
+ .ms-area.nine-reference .nine-hero .nine-hero-kicker,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area[data-admin-reference]>.page-heading .eyebrow{color:#ffda52!important;font-weight:700;font-size:11px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area[data-admin-reference]>.page-heading :is(h1,.page-subtitle,i){color:white!important}
+ #page-admin-version-published.ms-area #refreshVersionCenter{color:white!important;background:#ffffff15!important;border:1px solid #ffffff70!important;margin:0}
+ .ms-area .ms-area-nav,.ms-area .ms-ticket-states{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-column:1/-1;gap:5px;padding:5px;background:var(--area-fill);border:1px solid var(--area-line);border-radius:12px;margin:12px 0}
+ #page-admin-notificaciones.ms-area .ms-area-nav{margin:0}
+ .ms-area :is(.ms-area-nav,.ms-ticket-states) button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;min-width:0;padding:7px;border-radius:8px;border:0;font:inherit;font-size:13px;font-weight:650;color:var(--area-ink);background:transparent;line-height:1.25}
+ .ms-area :is(.ms-area-nav,.ms-ticket-states) button:is(:hover,:focus-visible){background:#786ad628}
+ .ms-area :is(.ms-area-nav,.ms-ticket-states) button:focus-visible{outline:3px solid #9481ec}
+ .ms-area :is(.ms-area-nav,.ms-ticket-states) button[aria-pressed=true]{color:white;background:var(--area-active);box-shadow:inset 0 -3px #ffcd43}
+ .ms-area .ms-area-nav button i{font-size:16px;color:inherit!important}
+ .ms-area .ms-ticket-states{grid-template-columns:repeat(5,minmax(0,1fr));background:none;border:0;padding:0}
+ .ms-area .ms-ticket-states button{background:var(--area-fill);flex-direction:column;gap:3px;min-height:60px}
+ .ms-area .ms-ticket-states strong{font-size:18px;color:inherit}
+ .ms-area .ms-area-count{display:block;color:var(--area-muted);margin:8px 0;font-size:13px}
+ .ms-area .ms-cloud-links{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px;margin-top:15px}
+ .ms-area .ms-cloud-links button{width:100%}
+ #page-admin-version-published.ms-area #adminVersionCenter>:is(details,form,section){border:0!important;margin:0!important;padding:3px!important;overflow-wrap:anywhere}
+ #page-admin-version-published.ms-area #adminVersionCenter summary{color:var(--area-ink);font-size:15px}
+ #page-admin-version-published.ms-area #versionLiveDeployments .row>div{overflow-wrap:anywhere;min-width:0}
+ .ms-area .ms-send-preview{display:grid;gap:7px;margin:12px 0;padding:14px 16px;background:var(--area-fill);border:1px solid var(--area-line);border-left:4px solid #8271d6;border-radius:10px;overflow-wrap:anywhere;color:var(--area-ink)}
+ .ms-area .ms-send-preview small{font-weight:600;color:var(--area-muted)}
+ .ms-area .ms-send-preview p{white-space:pre-wrap;margin:0}
+ #page-admin-support.ms-area #adminSupportTickets .support-ticket :is(p,.ticket-reply,.ticket-status,button){font-size:14px!important;line-height:1.45}
+ #page-admin-support.ms-area #adminSupportTickets .support-ticket small{font-size:12px}
+ #page-admin-support.ms-area .ms-team-tools details{margin:0!important}
+ #page-admin-notificaciones.ms-area #adminSentNotifications{max-height:none;overflow:visible}
+ .ms-area :is(.table-responsive,.ms-inbox-copy,.panel-heading){min-width:0;max-width:100%;overflow-wrap:anywhere}
+ @container(max-width:740px){
+  .ms-area .ms-area-nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ms-area .ms-area-nav button{font-size:12px;gap:6px}
+  .ms-area .ms-ticket-states{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .ms-area .ms-ticket-states button{font-size:12px;min-height:48px}
+  #page-admin-notificaciones.ms-area .ms-inbox-tools{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ms-area .panel-heading{flex-wrap:wrap;gap:8px}
+  .ms-area :is(input[type=search],select,textarea){font-size:16px!important;min-height:42px}
+  .ms-area .ms-cloud-links{grid-template-columns:1fr}
+ }
+
  #page-reportes-globales.nine-reference>.nine-hero{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;min-height:0;padding:17px 22px 17px 28px;background:linear-gradient(115deg,#191738,#49468e)!important;border-radius:12px}
  #page-reportes-globales .nine-hero .nine-hero-kicker{color:#ffda52}
  #page-reportes-globales .nine-hero .nine-heading-actions{margin:0}
@@ -1229,6 +1386,7 @@
    function sync(ev){
     if(!owner())return;
     const id=ev?.detail?.page||window.location?.hash?.slice(1);
+    if(id==='admin-notificaciones'||ownPage('admin-notificaciones')?.classList.contains('active'))organizeNotices();
     if(specs[id])mount(id);
     const active=document.querySelector('.page-view.active[data-page]');
     if(active&&specs[active.dataset.page])mount(active.dataset.page);
