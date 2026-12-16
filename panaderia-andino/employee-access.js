@@ -69,27 +69,44 @@
       wrapper.innerHTML='<label class="form-label fw-semibold" for="businessEmployeeWorkProfileSelect">Perfil de trabajo</label>'+
         '<select class="form-select" id="businessEmployeeWorkProfileSelect"><option value="custom">Personalizado · elegir permisos</option>'+
         Object.entries(workProfiles).map(([key,profile])=>'<option value="'+escapeHtml(key)+'">'+escapeHtml(profile.label)+'</option>').join('')+
-        '</select><p class="small text-muted mt-2 mb-0" id="businessEmployeeWorkProfileHint" aria-live="polite">Elegí un perfil para marcar automáticamente los permisos iniciales. Podés revisarlos antes de crear la cuenta.</p>';
+        '</select><p class="small text-muted mt-2 mb-0" id="businessEmployeeWorkProfileHint" aria-live="polite">Elegí un perfil para limitar el acceso a las tareas de esa persona. Usá Personalizado para elegir otros permisos.</p>';
       target.before(wrapper);
     }
     wrapper.hidden=!profileEligible()||role.value!=='employee';
   }
-  function applyCreateProfile(value) {
-    if(!profileEligible()||$('#businessEmployeeRole')?.value!=='employee'||!Object.hasOwn(workProfiles,value))return;
+  function profilePermissions(value) {
     const profile=workProfiles[value];
-    const selected=new Set(profile.permissions.filter(key=>{
-      const module=key.split('.')[0];
-      return module==='delivery'||authUser()?.license?.modules?.includes(module);
-    }));
-    $('#businessEmployeeCreatePermissions')?.querySelectorAll('[data-permission]').forEach(input=>{
-      input.checked=selected.has(input.dataset.permission);
+    if(!profile)return [];
+    const owner=authUser(),licensed=owner?.license?.modules||[],configured=owner?.businessConfig?.modules||[];
+    return profile.permissions.filter(key=>licensed.includes(key.split('.')[0])&&configured.includes(key.split('.')[0]));
+  }
+  function matchingProfile(permissions) {
+    const keys=Object.keys(permissions||{}).filter(key=>permissions[key]===true);
+    return Object.keys(workProfiles).find(key=>{const expected=profilePermissions(key);return expected.length>0&&expected.length===keys.length&&keys.every(k=>expected.includes(k));})||'custom';
+  }
+  function applyProfileToFields(container,value) {
+    const fixed=Object.hasOwn(workProfiles,value),selected=new Set(profilePermissions(value));
+    container?.querySelectorAll('[data-permission]').forEach(input=>{
+      if(fixed)input.checked=selected.has(input.dataset.permission);
+      input.disabled=fixed;
+      input.closest('label').hidden=fixed&&!selected.has(input.dataset.permission);
     });
+    container?.querySelectorAll('.col-12.col-lg-6').forEach(group=>{group.hidden=fixed&&![...group.querySelectorAll('[data-permission]')].some(input=>input.checked);});
+  }
+  function applyCreateProfile(value) {
+    if(!profileEligible()||$('#businessEmployeeRole')?.value!=='employee')return;
+    applyProfileToFields($('#businessEmployeeCreatePermissions'),value);
     const hint=$('#businessEmployeeWorkProfileHint');
-    if(hint)hint.textContent=profile.description+' Revisá los permisos antes de crear la cuenta.';
+    if(hint)hint.textContent=workProfiles[value]?workProfiles[value].description+' Para otros permisos, elegí Personalizado.':'Elegí los permisos específicos de esta cuenta.';
+  }
+  function editProfileMarkup(employee,canEdit) {
+    if(!canEdit||employee.role!=='employee'||!profileEligible())return '';
+    const current=matchingProfile(employee.permissions);
+    return '<label class="form-label mt-3 mb-1">Perfil de trabajo<select class="form-select form-select-sm" data-edit-work-profile><option value="custom" '+(current==='custom'?'selected':'')+'>Personalizado · elegir permisos</option>'+Object.entries(workProfiles).map(([key,profile])=>'<option value="'+key+'" '+(key===current?'selected':'')+'>'+escapeHtml(profile.label)+'</option>').join('')+'</select></label><p class="small text-muted mb-1" data-edit-profile-hint>'+escapeHtml(workProfiles[current]?.description||'Elegí los permisos de esta cuenta.')+'</p>';
   }
   function resetCreateProfileHint() {
     const hint=$('#businessEmployeeWorkProfileHint');
-    if(hint)hint.textContent='Elegí un perfil para marcar automáticamente los permisos iniciales. Podés revisarlos antes de crear la cuenta.';
+    if(hint)hint.textContent='Elegí un perfil para limitar el acceso a las tareas de esa persona. Usá Personalizado para elegir otros permisos.';
   }
   let loading = false, sessionEpoch = 0;
   const sessionCurrent = (epoch,user) => epoch === sessionEpoch && authUser() === user;
@@ -189,7 +206,7 @@
             ? '<span class="badge bg-warning text-dark">Solicitud pendiente</span>'
             : '<button class="btn btn-sm btn-outline-warning" type="button" data-employee-offboarding="request_termination">Solicitar baja</button>'))
         : (isOwner ? '<button class="btn btn-sm btn-outline-success" type="button" data-employee-offboarding="reactivate">Reactivar</button>' : '');
-      const roleLabel = employee.role === 'supervisor' ? 'Supervisor' : 'Empleado';
+      const roleLabel = employee.role === 'supervisor' ? 'Supervisor' : (workProfiles[matchingProfile(employee.permissions)]?.label||'Empleado');
       const canEdit = isOwner === true;
       const canOffboard = employee.role === 'employee' || isOwner;
       const setupPending = employee.password_setup_pending === true;
@@ -205,10 +222,11 @@
         '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><strong>' + escapeHtml(employee.name) +
         '</strong><div class="small text-muted">' + escapeHtml(employee.email) + ' · ' + roleLabel + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
         '<span class="badge ' + (active ? (setupPending ? 'bg-warning text-dark' : 'bg-success') : 'bg-secondary') + '">' + (active ? (setupPending ? 'Invitación pendiente · cupo reservado' : 'Activa') : 'Baja registrada') + '</span>' +
-        accessActions + (canOffboard ? action : '') + '</div></div>' + linkStatus + '<div class="row g-2 mt-2">' +
+        accessActions + (canOffboard ? action : '') + '</div></div>' + linkStatus + editProfileMarkup(employee,canEdit) + '<div class="row g-2 mt-2" data-employee-permission-fields>' +
         permissionMarkup(employee.permissions || {}, 'employee-' + employee.id, !canEdit) +
         '</div>' + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
     }).join('');
+    list.querySelectorAll('[data-edit-work-profile]').forEach(select=>applyProfileToFields(select.closest('[data-business-employee]').querySelector('[data-employee-permission-fields]'),select.value));
   }
   function renderOffboardingEvents(events) {
     const list = $('#businessEmployeeOffboardingHistory');
@@ -288,9 +306,11 @@
     }
     if (button) button.disabled = true;
     try {
-      const permissions = readPermissions($('#businessEmployeeCreatePermissions'));
+      const chosen=$('#businessEmployeeWorkProfileSelect')?.value;
+      const permissions = role==='employee'&&profileEligible()&&Object.hasOwn(workProfiles,chosen)?Object.fromEntries(allPermissionKeys.map(key=>[key,profilePermissions(chosen).includes(key)])):readPermissions($('#businessEmployeeCreatePermissions'));
       const result = await api('/api/business/users', { method: 'POST', body: JSON.stringify({ name, email, delivery: 'link', role, permissions }) });
       form.reset();
+      applyProfileToFields($('#businessEmployeeCreatePermissions'),'custom');
       resetCreateProfileHint();
       $('#businessEmployeeCreatePermissions')?.querySelectorAll('input[type="checkbox"]').forEach(input => { input.checked = false; });
       initializeCreatePermissions();
@@ -351,7 +371,8 @@
         await loadEmployees();
       } else if (save) {
         save.disabled = true;
-        const permissions = readPermissions(card);
+        const chosen=card.querySelector('[data-edit-work-profile]')?.value;
+        const permissions = profileEligible()&&Object.hasOwn(workProfiles,chosen)?Object.fromEntries(allPermissionKeys.map(key=>[key,profilePermissions(chosen).includes(key)])):readPermissions(card);
         await api('/api/business/users', { method: 'PATCH', body: JSON.stringify({ id, permissions }) });
         await loadEmployees();
         if(sessionCurrent(epoch,user))window.alert('Permisos actualizados. Las sesiones anteriores del empleado fueron revocadas.');
@@ -385,10 +406,15 @@
     const input=event.target;
     const select=$('#businessEmployeeWorkProfileSelect');
     if(input?.id==='businessEmployeeWorkProfileSelect'){
-      if(input.value==='custom')resetCreateProfileHint();else applyCreateProfile(input.value);
+      applyCreateProfile(input.value);
+    }else if(input?.matches?.('[data-edit-work-profile]')&&isOwner()){
+      const card=input.closest('[data-business-employee]');
+      applyProfileToFields(card.querySelector('[data-employee-permission-fields]'),input.value);
+      card.querySelector('[data-edit-profile-hint]').textContent=workProfiles[input.value]?.description||'Elegí los permisos específicos de esta cuenta.';
     }else if(input?.id==='businessEmployeeRole'){
       if(select&&select.value!=='custom'){
         select.value='custom';
+        applyProfileToFields($('#businessEmployeeCreatePermissions'),'custom');
         $('#businessEmployeeCreatePermissions')?.querySelectorAll('[data-permission]').forEach(item=>{item.checked=false;});
       }
       resetCreateProfileHint();

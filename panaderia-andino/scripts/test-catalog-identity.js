@@ -458,3 +458,40 @@ test('owner can classify preparation areas directly in order cashier without pub
  assert.match(ui,/if\(!preparationPanelAccess\(panel\)\|\|panel\.msPreparationBusy\)return/);
  assert.match(ui,/if\(scope!==erpScope\(\)\|\|!panel\.isConnected\|\|!preparationPanelAccess\(panel\)\)return/);
 });
+
+test('cashier history is compact and exposes operational actions only after expansion',()=>{
+ const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ const start=ui.indexOf('  function renderCompactOrderHistory('),end=ui.indexOf('  function renderDelivery(',start);
+ const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderCompactOrderHistory',{esc:v=>String(v??'').replace(/</g,'&lt;'),money:v=>'Gs. '+v,orderCanBeCollected:()=>true,fulfillmentLabel:()=> 'Local',localFulfillment:()=>true,orderPaymentControls:(o,can)=>can&&!o.catalog_paid?'<button data-catalog-collect>Registrar cobro</button>':''});
+ const item={id:'qa',daily_order_number:'PED-0001',recipient_name:'QA',created_at:'2026-12-15T22:00:00Z',status:'confirmed',total:18000,items:[{quantity:1,description:'Hamburguesa <QA>',unit_price:18000}]};
+ const active=render([item],true,{confirmed:'Confirmado'},()=>'<option>Confirmado</option>');
+ assert.match(active,/ms-order-history-row/);assert.match(active,/ms-history-total">Gs. 18000/);assert.match(active,/Hamburguesa &lt;QA>/);assert.match(active,/data-delivery-update/);assert.match(active,/data-catalog-collect/);assert.doesNotMatch(active,/<table|<details[^>]* open/);
+ const paid=render([{...item,status:'delivered',catalog_paid:true}],true,{delivered:'Entregado'},()=> '');
+ assert.doesNotMatch(paid,/data-delivery-update|data-catalog-collect/);
+ const readOnly=render([item],false,{confirmed:'Confirmado'},()=> '');
+ assert.doesNotMatch(readOnly,/data-delivery-update|data-catalog-collect/);
+ assert.match(ui,/renderGastroCashier\(data,form\)/);assert.match(ui,/ms-pos-primary/);
+});
+
+test('commercial pages and subscription API are owner-only; preset employees are restricted',()=>{
+ const root=path.join(__dirname,'..'),app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),api=fs.readFileSync(path.join(root,'api/[...path].js'),'utf8'),employee=fs.readFileSync(path.join(root,'employee-access.js'),'utf8');
+ const start=app.indexOf('  function clientPageAllowed('),end=app.indexOf('  let activeLicensedModule=',start);
+ const context=vm.createContext({clientModuleAvailable:()=>true,clientOperationalKeys:()=>['cash'],clientErpKeys:()=>['cash']});
+ vm.runInContext(app.slice(start,end)+'\nthis.allowed=clientPageAllowed;',context);
+ for(const role of ['employee','supervisor'])for(const page of ['info','configuracion'])assert.equal(context.allowed({role},page),false);
+ for(const page of ['info','configuracion'])assert.equal(context.allowed({role:'admin'},page),true);
+ for(const endpoint of ['/api/license/info','/api/license/verify-code','/api/license/activation-request']){
+  const begin=api.indexOf("if(path==='"+endpoint+"'){"),finish=api.indexOf('const sql',begin);
+  assert.match(api.slice(begin,finish),/user\.role!=='admin'/);
+ }
+ const a=app.indexOf('  const ownerWorkModes='),b=app.indexOf('  function renderOwnerWorkMode(',a);
+ const ctx=vm.createContext({clientPageAllowed:()=>true,window:{},localStorage:{}});
+ vm.runInContext(app.slice(a,b)+'\nthis.page=ownerWorkPage;this.module=ownerWorkModule;this.mode=employeeWorkCurrent;',ctx);
+ const cashier={role:'employee',license:{valid:true},businessConfig:{industry:'restaurantes'},permissions:{'delivery.view':true,'delivery.manage':true,'cash.view':true,'cash.open':true,'cash.close':true,'sales.create':true}};
+ assert.equal(ctx.mode(cashier),'cashier');for(const page of ['info','configuracion','cocina','repartos','notificaciones'])assert.equal(ctx.page(cashier,page),'pedidos');
+ assert.equal(ctx.page(cashier,'carta'),'carta');assert.equal(ctx.module(cashier,'cash'),true);assert.equal(ctx.module(cashier,'reports'),false);
+ for(const [permission,mode,page] of [['delivery.kitchen','kitchen','cocina'],['delivery.dispatch','dispatch','repartos']]){
+  const staff={...cashier,permissions:{[permission]:true}};assert.equal(ctx.mode(staff),mode);assert.equal(ctx.page(staff,'info'),page);assert.equal(ctx.page(staff,'pedidos'),page);
+ }
+ assert.match(employee,/data-edit-work-profile/);assert.match(employee,/input\.disabled=fixed/);assert.match(employee,/profilePermissions\(chosen\)/);
+});

@@ -1189,7 +1189,7 @@ module.exports = async function handler(req, res) {
     }
     if(path==='/api/license/info'){
       const user=await authenticated(req,res,false,true);if(!user)return;
-      if(user.is_platform_admin===true||!user.business_id)return send(res,403,{error:'Esta información está disponible desde una cuenta vinculada a un negocio.'});
+      if(user.is_platform_admin===true||user.role!=='admin'||!user.business_id)return send(res,403,{error:'Esta información está disponible desde una cuenta vinculada a un negocio.'});
       const sql=db();
       const licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
       const rows=await sql`SELECT l.license_code,l.system_name,l.plan,l.configuration_plan,
@@ -1208,7 +1208,7 @@ module.exports = async function handler(req, res) {
     if(path==='/api/license/verify-code'){
       const user=await authenticated(req,res,false,true);if(!user)return;
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
-      if(user.is_platform_admin===true||!user.business_id)return send(res,403,{error:'Esta verificación está disponible únicamente para cuentas de negocio.'});
+      if(user.is_platform_admin===true||user.role!=='admin'||!user.business_id)return send(res,403,{error:'Esta verificación está disponible únicamente para cuentas de negocio.'});
       const code=String(body(req).licenseCode||'').trim().toUpperCase();
       if(!/^MTS-[A-Z0-9]+-[A-F0-9]{6}$/.test(code))return send(res,400,{error:'Ingresá un código de licencia válido.'});
       const sql=db(),system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
@@ -1225,7 +1225,7 @@ module.exports = async function handler(req, res) {
     if(path==='/api/license/activation-request'){
       const user=await authenticated(req,res,false,true);if(!user)return;
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
-      if(user.is_platform_admin===true||!user.business_id)return send(res,403,{error:'Esta acción está disponible únicamente para cuentas de negocio.'});
+      if(user.is_platform_admin===true||user.role!=='admin'||!user.business_id)return send(res,403,{error:'Esta acción está disponible únicamente para cuentas de negocio.'});
       const sql=db(),licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
       const licenses=await sql`SELECT id,is_trial FROM app_licenses WHERE business_id=${user.business_id} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${licenseSystem})) ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) DESC,created_at DESC LIMIT 1`;
       if(!licenses.length)return send(res,404,{error:'No encontramos una prueba o licencia asociada a este negocio.'});

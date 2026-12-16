@@ -19,6 +19,28 @@ console.log('PASS catalog GPS: explicit coordinates only, no viewport or short-l
 
 
 
+async function checkCompactCashierBrowser(browser){
+ const source=mapSource;
+ const start=source.indexOf('  function renderCompactOrderHistory('),end=source.indexOf('  function renderDelivery(',start);
+ const css=source.match(/style\.textContent\+='( \.ms-pos-primary[^\n]+)';document.head.appendChild/)[1];
+ const render=new Function('esc','money','orderCanBeCollected','fulfillmentLabel','localFulfillment','orderPaymentControls',source.slice(start,end)+'\nreturn renderCompactOrderHistory;')(v=>String(v??''),v=>'Gs. '+v,()=>true,()=> 'Retiro en el local',()=>true,()=>'<button>Registrar cobro</button>');
+ const page=await browser.newPage({viewport:{width:390,height:844}});
+ try{
+  const orders=[{id:'qa',daily_order_number:'PED-0001',recipient_name:'Nombre de ejemplo de cliente',created_at:'2026-12-15T22:00:00Z',status:'confirmed',total:18000,items:[{quantity:1,description:'Pizza personalizada · Familiar · 2 sabores, borde de queso',unit_price:18000}]}];
+  await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1"><style>*{box-sizing:border-box}body{font:15px Arial;margin:12px}'+css+'</style><details><summary class="ms-pos-primary"><span class="ms-pos-primary-icon">+</span><span><strong>Nuevo pedido manual</strong><small>Registrar un pedido del local, retiro o delivery</small></span></summary><form><input placeholder="Cliente"></form></details>'+render(orders,true,{confirmed:'Confirmado'},()=>'<option>Confirmado</option>'));
+  await page.locator('.ms-pos-primary').click();assert(await page.locator('form').isVisible());await page.locator('.ms-pos-primary').click();
+  await page.locator('.ms-history-heading').click();
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:900});
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Collapsed history overflows '+width);
+   await page.locator('.ms-order-history-row>summary').click();assert(await page.locator('.ms-history-items').isVisible());
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Expanded history overflows '+width);
+   await page.locator('.ms-order-history-row>summary').click();
+  }
+  console.log('PASS compact cashier history: manual order and expandable details at four viewport sizes.');
+ }finally{await page.close();}
+}
+
 async function checkOrderPaymentBrowser(browser){
  const source=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const start=source.indexOf('  const orderPaymentBusy=new Set();'),end=source.indexOf('  function renderGastroCashier(',start);
@@ -613,6 +635,7 @@ async function checkPrivateShell(browser){
   await checkQuickCatalogProduct(browser);
   await checkPizzaPhotoConfigurator(browser);
   await checkOrderPaymentBrowser(browser);
+  await checkCompactCashierBrowser(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
   let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;

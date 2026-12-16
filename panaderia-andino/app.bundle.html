@@ -4738,7 +4738,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         (page === 'productos' && ['products.view','products.manage','inventory.view','inventory.manage'].some(key => employeePermissions[key] === true)) ||
         (page === 'erp' && Object.values(employeePermissions).some(value => value === true));
       link.hidden = platformAdmin ? !adminPages.includes(page) : (user.role === 'employee' ? !employeePageAllowed : ['admin-control','admin-tecnico','admin-inicio','administracion','admin-panaderias','admin-licencias','admin-cotizador','admin-precios','admin-commercial','admin-contracts','admin-matt-ai','admin-version-published','admin-usuarios','admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos','admin-notificaciones','admin-support','actividad','seguridad','admin-security-overview','reportes-globales'].includes(page));
-      if (!platformAdmin && user.role !== 'admin' && page === 'configuracion') link.hidden = true;
+      if (!platformAdmin && user.role !== 'admin' && ['configuracion','info'].includes(page)) link.hidden = true;
       if(page==='catalogo')link.hidden=platformAdmin||user.role!=='admin'||user.businessConfig?.catalogEnabled!==true||user.license?.valid!==true||!user.businessConfig?.modules?.includes('products')||!user.license?.modules?.includes('products');
       if (platformAdmin && businessPages.includes(page)) link.hidden = true;
     });
@@ -5119,6 +5119,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     return clientOperationalKeys(user).filter(key=>!['movements','invoices','employees','users'].includes(key));
   }
   function clientPageAllowed(user,page){
+    if(['info','configuracion'].includes(page))return user?.role==='admin'&&user?.isPlatformAdmin!==true&&user?.is_platform_admin!==true;
     if(page==='catalogo')return user?.role==='admin'&&user.businessConfig?.catalogEnabled===true&&clientModuleAvailable(user,'products');
     if(page==='carta')return clientModuleAvailable(user,'delivery')&&['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&(user?.role==='admin'||user?.permissions?.['delivery.view']===true||user?.permissions?.['delivery.manage']===true)&&user?.isPlatformAdmin!==true&&user?.is_platform_admin!==true;
     if(page==='cocina')return clientModuleAvailable(user,'delivery')&&['restaurantes','cafeterias_bares'].includes(user?.businessConfig?.industry)&&(user?.role==='admin'||user?.permissions?.['delivery.kitchen']===true);
@@ -5130,7 +5131,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(page==='erp')return clientErpKeys(user).length>0;
     return true;
   }
-  function clientSafePage(user){return clientPageAllowed(user,'dashboard')?'dashboard':clientPageAllowed(user,'modulos')?'modulos':'info';}
+  function clientSafePage(user){return clientPageAllowed(user,'dashboard')?'dashboard':clientPageAllowed(user,'modulos')?'modulos':user?.role==='admin'?'info':'notificaciones';}
   let activeLicensedModule=null;
   function closeLicensedModule(){
     if(!activeLicensedModule)return;
@@ -5280,7 +5281,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(ai)ai.hidden=!platform&&!(user?.license?.valid===true&&Array.isArray(user.license.modules)&&user.license.modules.includes('matt_ai'));
     if(platform){for(const page of ['cocina','repartos','carta']){const link=$('[data-page-link="'+page+'"]');if(link){link.hidden=true;link.setAttribute('aria-hidden','true');}}}
     if(!platform){
-      const pages=['dashboard','movimientos','notas','productos','catalogo','carta','pedidos','cocina','repartos','empleados','modulos','erp'];
+      const pages=['dashboard','movimientos','notas','productos','catalogo','carta','pedidos','cocina','repartos','empleados','modulos','erp','info','configuracion'];
       $$('.nav-menu [data-page-link]').forEach(link=>{
         const page=link.dataset.pageLink;
         if(pages.includes(page)){link.hidden=page==='erp'||!clientPageAllowed(user,page);link.setAttribute('aria-hidden',String(link.hidden));}
@@ -5309,11 +5310,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     return 'admin';
   }
   function ownerWorkCurrent(u){if(u?.role==='employee')return employeeWorkCurrent(u);return ownerWorkKey(u)===ownerWorkScope&&ownerWorkAllowed(u,ownerWorkMode)?ownerWorkMode:'admin';}
-  function ownerWorkPage(u,page){const mode=ownerWorkCurrent(u);return mode==='admin'||ownerWorkModes[mode].pages.includes(page)?page:ownerWorkModes[mode].page;}
+  function ownerWorkPage(u,page){const mode=ownerWorkCurrent(u);return mode==='admin'||(ownerWorkModes[mode].pages.includes(page)&&!(u?.role==='employee'&&['info','notificaciones'].includes(page)))?page:ownerWorkModes[mode].page;}
   function ownerWorkModule(u,key){const mode=ownerWorkCurrent(u);return mode==='admin'||(mode==='cashier'&&['cash','sales'].includes(key));}
   function renderOwnerWorkMode(u){
     const eligible=ownerWorkEligible(u),mode=ownerWorkCurrent(u),setting=$('#msWorkModeSetting'),hint=$('#msWorkModeHint'),select=$('#msWorkModeSelect'),exit=$('#msWorkModeExit');
     if(mode==='admin')document.body.removeAttribute('data-ms-owner-work-mode');else document.body.dataset.msOwnerWorkMode=mode;
+    if(u?.role==='employee'&&!u.isPlatformAdmin&&!u.is_platform_admin)document.body.dataset.msEmployeeWorkspace=mode;else document.body.removeAttribute('data-ms-employee-workspace');
     if(setting)setting.hidden=!eligible;if(hint)hint.hidden=!eligible;
     if(select){select.value=mode;for(const option of select.options)option.disabled=!ownerWorkAllowed(u,option.value);}
     if(exit)exit.hidden=!eligible||mode==='admin';
@@ -5332,7 +5334,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const employeeMode=employeeWorkCurrent(u);
     if(restore&&employeeMode!=='admin'){
       const currentPage=String(window.location.hash||'').replace(/^#/,'');
-      if(!ownerWorkModes[employeeMode].pages.includes(currentPage)){
+      if(ownerWorkPage(u,currentPage)!==currentPage){
         setTimeout(()=>{const current=window.PanaderiaAuth?.user;if(current===u&&employeeWorkCurrent(current)===employeeMode)pageNavigate(ownerWorkModes[employeeMode].page);},0);
       }
     }
@@ -5460,6 +5462,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     page=ownerWorkPage(currentUser,page);
     if(page!=='modulos')closeLicensedModule();
     if(page==='modulos'&&currentUser?.isPlatformAdmin===true)return;
+    if(currentUser&&currentUser.isPlatformAdmin!==true&&currentUser.role!=='admin'&&['info','configuracion'].includes(page))page=clientSafePage(currentUser);
     if(['cocina','repartos','carta'].includes(page)&&!clientPageAllowed(currentUser,page))page=currentUser?.isPlatformAdmin===true?'admin-inicio':clientSafePage(currentUser);
     // Preserve bookmarked delivery links for employees who work exclusively in the kitchen.
     if(page==='pedidos'&&!clientPageAllowed(currentUser,'pedidos')){if(clientPageAllowed(currentUser,'cocina'))page='cocina';else if(clientPageAllowed(currentUser,'repartos'))page='repartos';}
@@ -9656,7 +9659,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
  });
  let clientLicenseSequence=0;
  async function loadLicenseInfo(){
-   const container=$('#licenseInfoContent'),u=window.PanaderiaAuth?.user,seq=++clientLicenseSequence;const current=()=>seq===clientLicenseSequence&&window.PanaderiaAuth?.user===u&&!u?.isPlatformAdmin&&!u?.is_platform_admin&&!!(u?.businessId||u?.business_id);if(!container||!current())return;$('#msCommercialSubscription').hidden=true;$('#licenseActivationPanel').hidden=true;
+   const container=$('#licenseInfoContent'),u=window.PanaderiaAuth?.user,seq=++clientLicenseSequence;const current=()=>seq===clientLicenseSequence&&window.PanaderiaAuth?.user===u&&u?.role==='admin'&&!u?.isPlatformAdmin&&!u?.is_platform_admin&&!!(u?.businessId||u?.business_id);if(!container||!current())return;$('#msCommercialSubscription').hidden=true;$('#licenseActivationPanel').hidden=true;
    container.innerHTML='<article class="panel settings-card"><p class="text-muted mb-0">Consultando tu licencia…</p></article>';
    try{
      const result=await api('/api/license/info'),l=result.license||{};if(!current())return;
@@ -13057,6 +13060,7 @@ html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-conf
 body[data-ms-owner-work-mode="cashier"] .nav-menu [data-page-link]:not([data-page-link="carta"]):not([data-page-link="pedidos"]):not([data-page-link="modulos"]):not([data-page-link="notificaciones"]):not([data-page-link="info"]),
 body[data-ms-owner-work-mode="kitchen"] .nav-menu [data-page-link]:not([data-page-link="cocina"]):not([data-page-link="notificaciones"]):not([data-page-link="info"]),
 body[data-ms-owner-work-mode="dispatch"] .nav-menu [data-page-link]:not([data-page-link="repartos"]):not([data-page-link="notificaciones"]):not([data-page-link="info"]){display:none!important}
+body[data-ms-employee-workspace] .nav-menu :is([data-page-link="info"],[data-page-link="configuracion"]),body[data-ms-employee-workspace]:not([data-ms-employee-workspace="admin"]) .nav-menu [data-page-link="notificaciones"],body[data-ms-employee-workspace]:not([data-ms-employee-workspace="admin"]) :is(#msExperienceSetting,#msExperienceLevelHint,#mattsystemGuideButton,#mattAiButton,#msOwnerAccountNotifications,#msWorkModeSetting,#msWorkModeHint){display:none!important}
 body[data-ms-owner-work-mode] .client-nav-heading,body[data-ms-owner-work-mode] #msOwnerSearch,body[data-ms-owner-work-mode] #mattsystemGuideButton,body[data-ms-owner-work-mode] #mattAiButton{display:none!important}
 body[data-ms-owner-work-mode="kitchen"] #globalMonthPicker,body[data-ms-owner-work-mode="dispatch"] #globalMonthPicker{display:none!important}
 @media(max-width:575px){#msWorkModeExit{font-size:11px;padding:6px 8px}}
