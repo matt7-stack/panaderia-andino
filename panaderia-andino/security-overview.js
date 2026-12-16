@@ -74,11 +74,70 @@
  const tone=s=>['operational','healthy'].includes(s)?'ok':s==='critical'?'error':s==='warning'?'warn':undefined;
  const text=(tag,value)=>{const n=document.createElement(tag);n.textContent=String(value??'—');return n;};
  let seq=0,busy=false;
- function reset(){root.querySelectorAll('[data-cc-value]').forEach(n=>{n.textContent='—';delete n.dataset.ccTone;});root.querySelectorAll('[data-cc-list]').forEach(n=>n.replaceChildren(text('p','Sin consultar')));el('chart-line')?.removeAttribute('points');el('chart-area')?.removeAttribute('d');el('ring')?.style.removeProperty('--cc-progress');put('online','Sistema: sin consultar');put('update','Última consulta: —');}
+ function reset(){el('recovery')?.remove();root.querySelectorAll('[data-cc-value]').forEach(n=>{n.textContent='—';delete n.dataset.ccTone;});root.querySelectorAll('[data-cc-list]').forEach(n=>n.replaceChildren(text('p','Sin consultar')));el('chart-line')?.removeAttribute('points');el('chart-area')?.removeAttribute('d');el('ring')?.style.removeProperty('--cc-progress');put('online','Sistema: sin consultar');put('update','Última consulta: —');}
  function list(id,rows,empty){const n=el(id);n.replaceChildren();if(!rows.length){n.append(text('p',empty));return;}for(const row of rows){const line=document.createElement('div');line.append(text('strong',row[0]),text('time',row[1]));n.append(line);}}
  function timeline(rows){const n=el('timeline');n.replaceChildren();if(!rows.length){n.append(text('p','Sin actividad registrada'));return;}for(const r of rows.slice(0,5)){const item=document.createElement('article');item.className='cc-timeline-event';const mark=document.createElement('span');mark.className='cc-event-icon';const icon=document.createElement('i');icon.className='bi bi-clock-history';mark.append(icon);const copy=document.createElement('div');copy.append(text('strong',r.action||'Actividad registrada'),text('p',[r.actor_name||'Sistema',r.business_name].filter(Boolean).join(' · ')),text('time',date(r.created_at)));item.append(mark,copy);n.append(item);}}
  function chart(events){const bins=Array(12).fill(0);const now=Date.now();for(const e of events){const age=now-new Date(e.created_at).getTime();if(e.action==='auth.login_success'&&age>=0&&age<86400000)bins[11-Math.floor(age/7200000)]++;}const max=Math.max(1,...bins);const points=bins.map((v,i)=>[i*260/11,68-v/max*62]);el('chart-line').setAttribute('points',points.map(p=>p.join(',')).join(' '));el('chart-area').setAttribute('d','M0 68 L'+points.map(p=>p.join(' ')).join(' L')+' L260 68 Z');put('chart-note','Muestra de hasta 100 eventos de acceso');}
  function status(id,value,kind,checked){put(id+'-status',value,kind);put(id+'-checked',checked);}
+ let savingBackup=false;
+ function renderRecovery(checks,ready,current,auth){
+  const host=el('ring')?.closest('.cc-health-detail');if(!host)return;
+  const box=document.createElement('section');box.id='cc-recovery';
+  box.style.cssText='margin-top:10px;padding:12px;border:1px solid var(--m8-line,#8987ac55);border-radius:10px;display:grid;gap:8px;font-size:13px;line-height:1.45;overflow-wrap:anywhere';
+  host.after(box);
+  const add=(tag,message)=>{const n=text(tag,message);box.append(n);return n;};
+  function action(title,fn){
+   const b=add('button',title);b.type='button';b.className='cc-btn';
+   b.style.cssText='white-space:normal;height:auto;min-height:38px;justify-content:center;background:#4937ab;color:white;border-radius:8px';
+   b.addEventListener('click',()=>{if(current())fn(b);});return b;
+  }
+  const env=ready?.environment==='preview'?'Pruebas':ready?.environment==='production'?'Producción':'Entorno sin verificar';
+  add('strong',env+' · '+(ready?.ok===true?'Conexión verificada':'Revisá la conexión'));
+  const names={database:'Base de datos',application:'Aplicación',security:'Seguridad',backups:'Respaldos',modules:'Módulos'};
+  for(const [key,name] of Object.entries(names)){
+   const item=checks[key]||{};
+   if(['healthy','operational','not_applicable'].includes(item.status))continue;
+   add('strong',name+' · '+label(item.status));
+   if(key==='backups'){
+    if(num(item.valid)&&num(item.total))add('div',item.valid+' de '+item.total+' copias válidas. Última copia: '+date(item.latestAt)+'.');
+    if(item.businessesMissingBackup>0||item.ageHours>30||item.total===0){
+     add('div','Se requiere una copia cada 30 horas por negocio activo. '+(item.businessesMissingBackup>0?'Negocios sin respaldo reciente: '+item.businessesMissingBackup+'.':''));
+     if(ready?.ok===true&&['preview','production'].includes(ready.environment)){
+      const note=add('div','');note.setAttribute('role','status');
+      action('Crear respaldo en el servidor',async b=>{
+       if(savingBackup||busy)return;
+       const userForBackup=auth.user;savingBackup=true;b.disabled=true;let saved=false;
+       try{
+        note.textContent='Buscando negocios activos…';
+        const result=await auth.api('/api/admin/businesses');
+        if(!current())return;
+        const list=(result.businesses||result.items||[]).filter(x=>x.active===true);
+        if(list.length!==1||!list[0].id){note.textContent='Elegí el negocio en Gestionar respaldos.';return;}
+        const business=list[0];
+        if(!window.confirm(env+' · ¿Guardar una copia operativa de '+business.name+' en el servidor? No se restauran ni se eliminan datos.')){note.textContent='';return;}
+        if(!current())return;
+        note.textContent='Guardando copia…';
+        const reply=await auth.api('/api/business/backups',{method:'POST',headers:{'x-business-id':business.id},body:JSON.stringify({action:'create',label:'Respaldo manual desde el Panel de salud'})});
+        saved=reply?.ok===true&&!!reply.backup?.id;
+        if(!saved)throw Error('unconfirmed');
+       }catch(_){if(current())note.textContent='No se confirmó la copia. Revisá el historial antes de volver a intentarlo.';}
+       finally{savingBackup=false;b.disabled=false;}
+       if(saved&&active()&&auth.user===userForBackup)await load();
+      });
+     }
+    }
+    if(item.cronFailures30h>0)add('div','Fallos automáticos en 30 h: '+item.cronFailures30h+'. Una copia manual no corrige la programación.');
+    if(item.valid<item.total)add('div','Hay copias con errores de integridad. Revisalas antes de restaurar.');
+    action('Gestionar respaldos',()=>{}).dataset.adminGo='admin-backups';
+   }else if(key==='application'&&num(item.errors24h)){
+    add('div',item.errors24h+' errores y '+item.slowApi24h+' solicitudes lentas en las últimas 24 h. El aviso se retira al quedar sin errores, con menos de 3 demoras y ninguna de más de 10 segundos en esa ventana.');
+    action('Abrir Centro técnico',()=>{}).dataset.adminGo='admin-tecnico';
+   }else if(key==='security'&&item.lockedAccounts>0)add('div','Cuentas con bloqueo activo: '+item.lockedAccounts+'.');
+   else if(key==='modules'&&item.activeUnimplemented>0)add('div','Módulos activos sin implementar: '+item.activeUnimplemented+'.');
+  }
+  add('small','El porcentaje indica controles operativos entre los evaluados. Los avisos históricos se conservan.');
+  action('Volver a comprobar',()=>{if(!savingBackup)void load();});
+ }
  async function load(){if(!active()||busy)return;const auth=window.PanaderiaAuth,user=auth.user,token=++seq;const current=()=>active()&&window.PanaderiaAuth===auth&&auth.user===user&&token===seq;busy=true;refresh.disabled=true;reset();put('online','Consultando…');try{
  const res=await Promise.allSettled(['/api/health/ready','/api/admin/security','/api/admin/health','/api/admin/activity','/api/admin/maintenance'].map(p=>Promise.resolve().then(()=>auth.api(p))));
  if(!current())return;
@@ -99,7 +158,7 @@
  if(Array.isArray(activity?.activities)){const rows=activity.activities;timeline(rows);list('events-list',rows.slice(0,3).map(r=>[r.action||'Actividad',date(r.created_at)]),'Sin eventos registrados');}
  if(app){put('usage',num(app.events24h)?app.events24h:null);put('usage-note','Eventos registrados en 24 h');put('latency',num(app.p95ApiMs)?app.p95ApiMs+' ms':null);put('errors',num(app.errors24h)?app.errors24h:null);put('app-status',label(app.status),tone(app.status));}
  if(checks.database)put('database-status',label(checks.database.status),tone(checks.database.status));
- if(health){const services=['database','application','security','backups','modules'].map(k=>checks[k]?.status).filter(Boolean);const tested=services.filter(s=>['operational','healthy','warning','critical'].includes(s));const ok=tested.filter(s=>['operational','healthy'].includes(s)).length;put('services',tested.length?ok+'/'+tested.length:'—');put('service-status',tested.length?ok+'/'+tested.length:'—');if(tested.length){const pct=Math.round(ok/tested.length*100);put('health-percent',pct+'%');el('ring').style.setProperty('--cc-progress',pct+'%');}status('health',label(health.overall),tone(health.overall),stamp);}
+ if(health){const services=['database','application','security','backups','modules'].map(k=>checks[k]?.status).filter(Boolean);const tested=services.filter(s=>['operational','healthy','warning','critical'].includes(s));const ok=tested.filter(s=>['operational','healthy'].includes(s)).length;put('services',tested.length?ok+'/'+tested.length:'—');put('service-status',tested.length?ok+'/'+tested.length:'—');if(tested.length){const pct=Math.round(ok/tested.length*100);put('health-percent',pct+'%');el('ring').style.setProperty('--cc-progress',pct+'%');}status('health',label(health.overall),tone(health.overall),stamp);renderRecovery(checks,ready,current,auth);}
  if(maintenance){const scheduled=maintenance.enabled===true&&maintenance.startsAt&&new Date(maintenance.startsAt).getTime()>Date.now();put('maintenance',maintenance.active?'Activado':'Desactivado');put('window',scheduled?date(maintenance.startsAt):'Sin programar');put('maintenance-start',date(maintenance.startsAt));put('maintenance-end',date(maintenance.endsAt));put('maintenance-updated',date(maintenance.updatedAt));status('maintenance',maintenance.active?'Activo':scheduled?'Programado':'Inactivo',maintenance.active?'warn':scheduled?'ok':undefined,stamp);}
  if(backup){put('backup',date(backup.latestAt));put('backup-card',date(backup.latestAt));put('backup-note',label(backup.status));const pct=num(backup.valid)&&num(backup.total)&&backup.total>0?Math.round(100*backup.valid/backup.total)+'%':'—';put('integrity',pct);put('integrity-card',pct);put('integrity-note',num(backup.total)?backup.valid+'/'+backup.total+' copias válidas':'Sin verificar');status('backups',label(backup.status),tone(backup.status),stamp);const rows=Array.isArray(health.history)?health.history.filter(r=>r.metrics?.checks?.backups).slice(0,5):[];list('backup-list',rows.map(r=>[date(r.captured_at),r.metrics.checks.backups.valid+'/'+r.metrics.checks.backups.total+' válidos']),'Sin historial de verificaciones');}
  put('update','Última consulta: '+stamp+(res.some(x=>x.status==='rejected')?' · Consulta parcial':''));
