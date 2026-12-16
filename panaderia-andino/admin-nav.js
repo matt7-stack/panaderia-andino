@@ -1761,3 +1761,164 @@
  for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate'])window.addEventListener(event,refresh);
  refresh();
 })();
+
+// Client dashboard and navigation. The existing links and permission guards remain authoritative.
+(()=>{
+ const byId=id=>document.getElementById(id);
+ const body=document.body,home=byId('page-dashboard'),toggle=byId('menuToggle'),account=byId('accountMenu');
+ const side=byId('sidebar'),notice=side?.querySelector('[data-page-link="notificaciones"]');
+ if(!home||!toggle||!account||!side||!notice||byId('c8Bell'))return;
+ const style=document.createElement('style');style.id='ms-client-owner-eight';
+ style.textContent=`body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]){--c8-bg:#f5f6fc;--c8-paper:#fff;--c8-fg:#1b193b;--c8-muted:#5b5b76;--c8-border:#e2e2f0;--c8-accent:#5137b1;--c8-soft:#f0edff;--c8-gold:#ffce53}
+html[data-mattsystem-theme=dark] body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]){--c8-bg:#11142a;--c8-paper:#1b203a;--c8-fg:#f8f7ff;--c8-muted:#c4c6de;--c8-border:#353955;--c8-accent:#c6bbff;--c8-soft:#302c55}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar.sidebar{background:linear-gradient(165deg,#191939,#191634 63%,#262050)!important;border:0!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar :is(.sidebar-label,.client-nav-heading){color:#b6b2d7!important;font-size:10px!important;letter-spacing:.095em;padding:13px 12px 5px}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .client-nav-section:first-of-type .client-nav-heading{display:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .nav-link:not([hidden]){color:#edeaff!important;min-height:42px!important;padding:9px 12px!important;border-radius:9px!important;font-size:13px!important;gap:11px!important;line-height:1.3!important;box-shadow:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .nav-link i{color:#c4bcff!important;font-size:17px!important;width:21px;text-align:center}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .nav-link:is(:focus-visible,:hover){background:#343060!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .nav-link:is(.active,[aria-current=page]){color:white!important;background:#493c88!important;box-shadow:inset 3px 0 var(--c8-gold)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .nav-link:is(.active,[aria-current=page]) i{color:var(--c8-gold)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-menu .nav-count:not(.d-none){background:#ffce53!important;color:#211b46!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar{background:var(--c8-paper)!important;color:var(--c8-fg)!important;border-bottom:1px solid var(--c8-border)!important;gap:10px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar :is(#breadcrumbCurrent,#accountMenuToggle){color:var(--c8-fg)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #topbarCurrentDate{color:var(--c8-muted)!important;background:var(--c8-bg)!important;border-color:var(--c8-border)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #accountMenuToggle{background:var(--c8-paper)!important;border:1px solid var(--c8-border)!important;border-radius:12px!important;min-height:42px}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #accountMenuToggle .avatar{width:30px!important;height:30px!important;background:#352c73!important;color:#fff!important;box-shadow:0 0 0 2px #ffd469}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar :is(#menuToggle,#c8Bell):not([hidden]){display:inline-grid!important;place-items:center;width:42px!important;height:42px!important;min-width:42px!important;padding:0!important;background:var(--c8-soft)!important;color:var(--c8-accent)!important;border:none!important;border-radius:11px!important;font-size:20px!important;position:relative;cursor:pointer}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #c8Bell span:not([hidden]){position:absolute;top:-4px;right:-3px;font:700 10px/17px system-ui;background:var(--c8-gold);color:#1b193b;border-radius:12px;min-width:18px;padding:0 3px}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #accountMenuPanel{background:var(--c8-paper)!important;border:1px solid var(--c8-border)!important;color:var(--c8-fg)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #accountMenuPanel :is(.account-action i,.account-group-label){color:var(--c8-accent)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #accountMenuPanel .account-action:hover{background:var(--c8-soft)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .main-content:has(#page-dashboard.active){background:var(--c8-bg)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active{--ms-accent-text:var(--c8-accent);--ms-accent-soft:var(--c8-soft);--ms-text:var(--c8-fg);--ms-muted:var(--c8-muted);--ms-ui-surface:var(--c8-paper);--ms-ui-border:var(--c8-border);--ms-ui-accent:var(--c8-accent);color:var(--c8-fg);container-type:inline-size}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading{position:relative;background:radial-gradient(circle at 89% 130%,#8172d84d 0 15%,transparent 15.2% 21%,#a093ea21 21.2% 28%,transparent 28.2%),linear-gradient(112deg,#191738,#49468e)!important;border:0!important;border-radius:16px!important;color:white!important;padding:20px 22px 20px 30px!important;gap:14px!important;box-shadow:0 5px 16px #25204c12!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading:before{content:'';position:absolute;inset:20px auto 20px 14px!important;height:auto!important;width:4px!important;border-radius:5px;background:var(--c8-gold)!important;transform:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading:after{display:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading .eyebrow{display:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading h1{color:white!important;font-size:clamp(23px,3cqi,31px)!important;letter-spacing:-.025em;margin:6px 0!important;overflow-wrap:anywhere}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading #dashboardGreetingIcon{display:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading .page-subtitle{color:#e5e2ff!important;margin:0!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading :is(#msClientPlanLabel,#msDashboardExperienceLabel):not([hidden]){color:#ffdb7d!important;background:transparent!important;border:0!important;padding:0!important;font-size:12px!important;font-weight:650!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading #msDashboardExperienceLabel:not([hidden]){color:#e4dfff!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading .btn.btn-bakery:not([hidden]):not(:disabled){background:var(--c8-gold)!important;color:#221a42!important;border:0!important;border-radius:10px!important;font-weight:700!important;min-height:44px!important;box-shadow:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading .btn.btn-bakery:not([hidden]):hover{background:#ffda7c!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active :is(.panel,.summary-card){border:1px solid var(--c8-border)!important;background:var(--c8-paper)!important;border-radius:14px!important;box-shadow:0 3px 10px #29225406!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active :is(.panel-heading,.ms-daily-head) h3{color:var(--c8-fg)!important;font-size:17px!important;letter-spacing:-.02em}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #readinessBusinessIdentity{padding:12px 16px!important;border-inline-start:4px solid var(--c8-accent)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-grid{gap:9px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action:not([hidden]){background:var(--c8-bg)!important;border:1px solid var(--c8-border)!important;gap:10px!important;border-radius:11px!important;padding:10px 12px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action:not([hidden]):is(:hover,:focus-visible){border-color:var(--c8-accent)!important;background:var(--c8-soft)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action>i{background:var(--c8-soft)!important;color:var(--c8-accent)!important;border-radius:10px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action>i.bi-plus-circle,body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .income-card .summary-icon{background:#def6ed!important;color:#106048!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action>i.bi-dash-circle,body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .expense-card .summary-icon{background:#ffebef!important;color:#ac304c!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .profit-card .summary-icon{background:var(--c8-soft)!important;color:var(--c8-accent)!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .pending-card .summary-icon{background:#fff1cc!important;color:#835308!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active :is(.btn-outline-bakery,#msClientDailyHelp,#msClientPeriodFilter summary){color:var(--c8-accent)!important;border-color:var(--c8-border)!important;background:var(--c8-soft)!important;border-radius:9px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientPeriodFilter summary{padding:10px 13px;cursor:pointer}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .ms-easy-metric{background:var(--c8-bg)!important;border:1px solid var(--c8-border)!important;color:var(--c8-fg)!important;border-radius:10px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-grid{gap:12px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card{min-width:0!important;padding:15px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card h2{font-size:clamp(18px,2.1cqi,25px)!important;line-height:1.25!important;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card .summary-tag{display:none!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card .summary-label{font-weight:650!important;margin-bottom:5px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card .summary-icon{width:36px!important;height:36px!important;border-radius:10px!important}
+body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active :is(button,summary):focus-visible,body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) #sidebar .nav-link:focus-visible{outline:3px solid #b199ff!important;outline-offset:2px}
+@media(min-width:768px){
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]).c8-folded #sidebar.sidebar{display:none!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]).c8-folded .main-content{margin-left:0!important;width:100%!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar .topbar-actions{display:flex!important;gap:10px!important;align-items:center}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar .breadcrumb-label{flex:1;min-width:0}
+}
+@media(max-width:767.98px){
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar{grid-template-columns:42px minmax(0,1fr) auto auto auto!important;gap:6px!important;padding-inline:10px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #accountMenu{grid-column:5!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #c8Bell{grid-column:4;grid-row:1}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #accountMenuToggle .account-trigger-label{display:none!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .topbar.account-topbar #topbarCurrentDate{white-space:nowrap!important;font-size:10px!important}
+}
+@container(max-width:860px){
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:9px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+}
+@container(max-width:560px){
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading{padding:15px 15px 15px 23px!important;gap:9px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading:before{left:10px!important;top:15px!important;bottom:15px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.page-heading .btn.btn-bakery:not([hidden]){width:100%!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card{padding:12px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .summary-card .summary-foot{flex-wrap:wrap;gap:4px}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action:not([hidden]){flex-direction:column!important;align-items:flex-start!important;padding:10px!important;gap:6px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action>span{flex:auto!important;width:100%;overflow-wrap:anywhere}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-action strong{font-size:13px!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .ms-easy-grid{grid-template-columns:1fr!important}
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active .ms-easy-metric{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:5px;padding:10px!important}
+}
+@container(max-width:320px){
+ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active #msClientDaily .ms-daily-grid,body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locked):not([data-ms-owner-work-mode]) .page-content #page-dashboard.active>.summary-grid{grid-template-columns:minmax(0,1fr)!important}
+}`;
+ document.head.append(style);
+ const wide=window.matchMedia('(min-width:768px)');
+ const bell=document.createElement('button'),icon=document.createElement('i'),badge=document.createElement('span');
+ bell.id='c8Bell';bell.type='button';bell.hidden=true;bell.title='Notificaciones';
+ icon.className='bi bi-bell';icon.setAttribute('aria-hidden','true');badge.hidden=true;badge.setAttribute('aria-hidden','true');
+ bell.append(icon,badge);account.before(bell);
+ const greeting=byId('dashboardGreeting'),subtitle=home.querySelector('.page-heading .page-subtitle');
+ const originalSubtitle=subtitle?.textContent,navName=side.querySelector('[data-page-link="dashboard"] > span'),originalName=navName?.textContent;
+ const crumb=byId('breadcrumbCurrent');
+ const enabled=()=>{
+  const u=window.PanaderiaAuth?.user;
+  return u?.role==='admin'&&!u.isPlatformAdmin&&!u.is_platform_admin&&u.license?.valid===true&&body.hasAttribute('data-ms-client-session')&&!body.hasAttribute('data-ms-owner-work-mode')&&!body.classList.contains('auth-locked')&&!body.classList.contains('platform-admin');
+ };
+ const allowed=()=>enabled()&&!notice.hidden&&!notice.classList.contains('d-none')&&notice.getAttribute('aria-disabled')!=='true'&&notice.getAttribute('aria-hidden')!=='true';
+ function updateBell(){
+  bell.hidden=!allowed();
+  const counter=byId('notificationNavCount');
+  const count=!bell.hidden&&counter&&!counter.hidden&&!counter.classList.contains('d-none')?Number(counter.textContent):0;
+  badge.hidden=!(count>0);badge.textContent=count>99?'99+':count>0?String(count):'';
+  bell.setAttribute('aria-label',count>0?'Notificaciones sin leer: '+count:'Notificaciones');
+ }
+ bell.addEventListener('click',()=>{if(allowed())notice.click();});
+ function syncToggle(){
+  if(!enabled())return;
+  const open=wide.matches?!body.classList.contains('c8-folded'):side.classList.contains('open');
+  toggle.setAttribute('aria-expanded',String(open));toggle.setAttribute('aria-label',open?'Cerrar menú':'Abrir menú');
+ }
+ toggle.addEventListener('click',event=>{
+  if(!enabled()||!wide.matches)return;
+  event.preventDefault();event.stopImmediatePropagation();
+  body.classList.toggle('c8-folded');syncToggle();
+ },true);
+ function personalize(){
+  if(!greeting||!enabled())return;
+  const first=String(window.PanaderiaAuth.user.name||'').trim().split(/\s+/)[0].slice(0,35);
+  const hour=Number(new Intl.DateTimeFormat('es-PY',{timeZone:'America/Asuncion',hour:'2-digit',hourCycle:'h23'}).format(new Date()));
+  const message='¡'+(hour>=5&&hour<12?'Buenos días':hour>=12&&hour<19?'Buenas tardes':'Buenas noches')+(first?', '+first:'')+'!';
+  if(greeting.textContent!==message)greeting.textContent=message;
+ }
+ function clear(){
+  bell.hidden=true;badge.hidden=true;badge.textContent='';bell.setAttribute('aria-label','Notificaciones');
+  if(!body.hasAttribute('data-c8-owner'))return;
+  body.removeAttribute('data-c8-owner');body.classList.remove('c8-folded');
+  if(navName)navName.textContent=originalName;
+  if(subtitle)subtitle.textContent=originalSubtitle;
+  if(greeting)greeting.textContent=greeting.textContent.replace(/, .*?!$/,'!');
+  if(crumb?.textContent==='Inicio'&&home.classList.contains('active'))crumb.textContent=originalName||'Dashboard';
+  toggle.setAttribute('aria-expanded',String(side.classList.contains('open')));toggle.setAttribute('aria-label','Abrir menú');
+ }
+ function sync(){
+  if(!enabled()){clear();return;}
+  if(!body.hasAttribute('data-c8-owner'))body.setAttribute('data-c8-owner','');
+  if(navName&&navName.textContent!=='Inicio')navName.textContent='Inicio';
+  if(crumb&&home.classList.contains('active')&&crumb.textContent==='Dashboard')crumb.textContent='Inicio';
+  if(subtitle&&subtitle.textContent===originalSubtitle)subtitle.textContent='Resumen de movimientos generales. Consultá las ventas y los gastos por sucursal en sus módulos.';
+  personalize();updateBell();syncToggle();
+ }
+ new MutationObserver(sync).observe(body,{attributes:true,attributeFilter:['class','data-ms-owner-work-mode','data-ms-client-session']});
+ new MutationObserver(syncToggle).observe(side,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(updateBell).observe(notice,{attributes:true,attributeFilter:['class','hidden','aria-hidden','aria-disabled'],childList:true,subtree:true,characterData:true});
+ if(greeting)new MutationObserver(personalize).observe(greeting,{childList:true});
+ wide.addEventListener('change',()=>{if(enabled()){byId('sidebarBackdrop')?.click();syncToggle();}});
+ for(const event of ['panaderia:authenticated','panaderia:pagenavigate'])window.addEventListener(event,sync);
+ window.addEventListener('panaderia:logout',clear);
+ Promise.resolve(window.PanaderiaAuthReady).then(sync,clear);
+})();
