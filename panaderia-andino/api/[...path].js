@@ -1788,7 +1788,15 @@ module.exports = async function handler(req, res) {
               SELECT id,${amount},CASE WHEN billing_cycle='annual' THEN 'extra' WHEN billing_cycle='permanent' THEN 'setup' ELSE 'monthly' END,(SELECT CASE WHEN expires_at>=CURRENT_DATE AND ${durationType}<>'permanent' THEN expires_at+1 ELSE CURRENT_DATE END FROM target),expires_at,
                 CASE WHEN ${input.action==='activate'}::boolean THEN 'Activación de licencia' ELSE 'Renovación de licencia' END,
                 CASE WHEN ${input.action==='activate'}::boolean THEN 'Pago registrado al activar la licencia.' ELSE 'Pago registrado al renovar la licencia.' END,${admin.id}
-              FROM renewed WHERE ${input.action==='renew'}::boolean AND ${amount}>0 RETURNING id
+              FROM renewed WHERE ${input.action==='renew'}::boolean AND ${amount}>0 RETURNING *
+            ), license_income AS (
+              INSERT INTO app_admin_finance_entries(id,entry_date,entry_type,concept,amount,notes,created_by)
+              SELECT p.id,(p.paid_at AT TIME ZONE 'America/Asuncion')::date,'income',
+                LEFT('Cobro de licencia · ' || COALESCE(b.name,l.license_code,p.license_id::text),240),
+                p.amount,'license_payment:' || p.id::text,p.created_by
+              FROM payment p LEFT JOIN app_licenses l ON l.id=p.license_id
+              LEFT JOIN businesses b ON b.id=l.business_id
+              WHERE p.amount>0 RETURNING id
             ), audit AS (
               INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
               SELECT business_id,${admin.id},${input.action==='renew'?'license.renewed':'license.activated'},'license',id::text,
@@ -1831,7 +1839,16 @@ module.exports = async function handler(req, res) {
       if(!licenseId||!Number.isFinite(amount)||amount<=0||!['setup','monthly','extra'].includes(type))return send(res,400,{error:'Datos de pago no válidos.'});
       const sql=db(),exists=await sql`SELECT id FROM app_licenses WHERE id=${licenseId}`;
       if(!exists.length)return send(res,404,{error:'Licencia no encontrada.'});
-      const rows=await sql`INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *`;
+      const rows=await sql`WITH payment AS (INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *), license_income AS (
+              INSERT INTO app_admin_finance_entries(id,entry_date,entry_type,concept,amount,notes,created_by)
+              SELECT p.id,(p.paid_at AT TIME ZONE 'America/Asuncion')::date,'income',
+                LEFT('Cobro de licencia · ' || COALESCE(b.name,l.license_code,p.license_id::text),240),
+                p.amount,'license_payment:' || p.id::text,p.created_by
+              FROM payment p LEFT JOIN app_licenses l ON l.id=p.license_id
+              LEFT JOIN businesses b ON b.id=l.business_id
+              WHERE p.amount>0 RETURNING id
+            )
+            SELECT payment.* FROM payment JOIN license_income USING(id)`;
       await notifyAdminEmail('license_payment',rows[0].id);
       return send(res,201,{payment:rows[0]});
     }

@@ -1680,11 +1680,25 @@
  @media(max-width:760px){#msEightQuick:not(:empty){grid-template-columns:repeat(3,minmax(0,1fr));padding:6px}#msEightQuick button{font-size:12px}body.platform-admin #page-admin-inicio .ms-home-kpi{padding:10px;gap:6px;flex-wrap:wrap}}
  body:not(.platform-admin) .ms-eight-owner,body.admin-support-mode .ms-eight-owner{display:none!important}
  body.platform-admin:not(.admin-support-mode) #accountMenuToggle .avatar{background:#332968!important;color:white!important;border:1px solid #ffcd43}
+@media(max-width:800px){
+ #page-admin-usuarios #platformUsersPanel :is(.table-responsive,table,#usersTableBody){display:block!important;width:100%!important;min-width:0!important;max-width:100%!important;overflow:visible!important;border:0!important}
+ #page-admin-usuarios #platformUsersPanel table thead{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden!important}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody tr{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:5px 8px;align-items:center;padding:13px;margin:10px 0;border:1px solid #9287bb52;border-radius:12px}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody tr td{grid-column:1/-1;display:block!important;width:auto!important;min-width:0!important;max-width:100%!important;padding:0!important;border:0!important;white-space:normal!important;overflow-wrap:anywhere;background:transparent!important;box-shadow:none!important}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody td:nth-child(3){grid-column:1;line-height:1.4;font-weight:600}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody td:nth-child(4){grid-column:2}
+ #page-admin-usuarios #usersTableBody td .status-pill{max-width:none!important;width:auto!important;white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody .table-actions{display:flex!important;flex-wrap:wrap!important;justify-content:flex-start!important;gap:6px!important;width:100%!important;margin-top:5px}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody .table-actions button{min-height:42px;min-width:42px;max-width:100%!important;width:auto!important;white-space:normal!important;overflow-wrap:normal!important;word-break:normal!important}
+ #page-admin-usuarios #platformUsersPanel #usersTableBody button[data-user-access]{flex:1 0 100%;color:inherit;border:1px solid #8879ce;border-radius:8px}
+}
+@media(max-width:400px){#page-admin-usuarios #platformUsersPanel #usersTableBody tr{grid-template-columns:minmax(0,1fr)}#page-admin-usuarios #platformUsersPanel #usersTableBody td:nth-child(4){grid-column:1}}
  body[data-c8-owner] #sidebar .nav-menu.client-fold-mode{align-content:start!important;grid-template-columns:minmax(0,1fr)!important}
  body[data-c8-owner] #sidebar .nav-menu.client-fold-mode>.client-nav-section{order:-1;margin:0!important;padding:0!important;gap:0!important}
  body[data-c8-owner] #sidebar .nav-menu.client-fold-mode .client-nav-heading,body[data-c8-owner] #sidebar .client-fold-mode #businessToolsNav.ms-eight-direct,body[data-c8-owner] #sidebar .client-fold-mode .client-folds [hidden]{display:none!important}
  body[data-c8-owner] #sidebar .client-fold-mode>.client-nav-section:not(:has([data-page-link="dashboard"],#businessToolsNav:not(.ms-eight-direct):not([hidden]))){display:none!important}
  body[data-c8-owner] #sidebar .client-folds{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;min-width:0;margin:4px 0 12px}
+ body[data-c8-owner] #sidebar .client-direct-links{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-bottom:9px;border-bottom:1px solid #ffffff2b}
  body[data-c8-owner] #sidebar .client-folds section{min-width:0}
  body[data-c8-owner] #sidebar .client-fold-toggle{background:transparent;color:#f0efff;display:grid;grid-template-columns:20px minmax(0,1fr) 13px;align-items:center;min-height:46px;border:0;border-radius:10px;gap:9px;padding:10px;width:100%;font:inherit;font-size:13px;font-weight:650;line-height:1.35;text-align:left;cursor:pointer}
  body[data-c8-owner] #sidebar .client-fold-toggle i{font-size:17px;color:#c0b6ff;text-align:center}
@@ -1751,11 +1765,12 @@
   const cards=()=>Array.from(grid.querySelectorAll('button.licensed-module-card[data-module-key]:not(:disabled)'));
   const permitted=()=>window.PanaderiaAuth?.user&&!owner()&&available(entry);
   const specs=[
-   ['Ventas y pedidos','bi-bag-check',['sales','carta','pedidos','cocina','repartos','delivery','customers']],
-   ['Caja y finanzas','bi-wallet2',['cash','movimientos','movements','notas','invoices','receivables','reports']],
-   ['Productos y catálogo','bi-box-seam',['productos','products','catalogo','inventory','suppliers','purchases','recipes','production']],
+   ['', '', ['pedidos','carta','cocina','repartos','movimientos','movements','productos','products','catalogo']],
+   ['Ventas y clientes','bi-bag-check',['sales','delivery','customers']],
+   ['Finanzas e informes','bi-wallet2',['cash','notas','invoices','receivables','reports']],
+   ['Inventario y compras','bi-box-seam',['inventory','suppliers','purchases','recipes','production']],
    ['Equipo y sucursales','bi-people',['empleados','employees','users','branches']],
-   ['Cuenta y ayuda','bi-person-circle',['notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades']]
+   ['Configuración y ayuda','bi-person-circle',['notificaciones','info','configuracion','guia-uso','contacto-soporte','novedades']]
   ];
   const bank=new Map(),origins=new Map(),folds=[],wrap=document.createElement('div');
   wrap.className='client-folds';
@@ -1764,6 +1779,7 @@
   function expand(next){
    expanded=next;
    folds.forEach(({head,list},i)=>{
+    if(!head)return;
     const open=i===next;
     head.setAttribute('aria-expanded',String(open));
     list.hidden=!open;
@@ -1771,6 +1787,10 @@
   }
   specs.forEach(([title,symbol],i)=>{
    const group=document.createElement('section'),list=document.createElement('div');
+   if(!title){
+    list.className='client-direct-links';group.append(list);wrap.append(group);
+    folds.push({group,head:null,list});return;
+   }
    const head=button(title,symbol,'client-fold-toggle',()=>expand(expanded===i?-1:i));
    const arrow=document.createElement('i');arrow.className='bi bi-chevron-down';arrow.setAttribute('aria-hidden','true');
    list.id='msClientLinks'+i;list.className='client-fold-list';list.hidden=true;
@@ -1808,11 +1828,11 @@
      if(!available(link)||link.classList.contains('d-none'))continue;
      count++;
      if(bank.has(key))link.classList.toggle('active',chosen===key);
-     if(link.classList.contains('active')){active=key;parent=i;}
+     if(link.classList.contains('active')){active=key;parent=i||-1;}
     }
     if(group.hidden!==(count===0))group.hidden=count===0;
    });
-   folds.forEach(({head},i)=>head.classList.toggle('has-selection',parent===i));
+   folds.forEach(({head},i)=>head?.classList.toggle('has-selection',parent===i));
    if(active!==lastActive){lastActive=active;expand(parent);}
    if(folds[expanded]?.group.hidden)expand(-1);
   }
