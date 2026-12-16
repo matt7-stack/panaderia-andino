@@ -586,8 +586,36 @@
    L.grid.classList.add('mai-refined-workspace');
    L.left.classList.add('mai-quick-rail');L.main.classList.add('mai-chat-column');L.right.classList.add('mai-control-column');
    ctrl?.classList.add('mai-control-card');budget?.classList.add('mai-budget-card');topics?.classList.add('mai-topics-card');history?.classList.add('mai-history-card');
-   // Preserve the original assistant wrapper, including its account dialog restore anchor.
-   move(L.main,oldCols||chat,recommend);move(L.right,ctrl,budget,topics);move(L.grid,history);
+   // Move the entire assistant column. Its comment anchors restore the chat after the account dialog closes.
+   if(!oldCols||!ctrl||!budget||!topics||!history||!recommend){
+     move(L.main,oldCols||chat,recommend);move(L.right,ctrl,budget,topics);move(L.grid,history);return;
+   }
+   simplify(page,L,'Consultá datos de tu plataforma o iniciá una conversación privada.');
+   const assistant=node('div','mai-area mai-live'),settings=node('div','mai-area mai-settings');
+   const suggestions=node('div','mai-area'),log=node('div','mai-area');
+   move(assistant,oldCols,topics);
+   move(settings,kpis,ctrl,budget);move(suggestions,recommend);move(log,history);
+   move(L.main,assistant,suggestions,settings,log);
+   const choose=sections(page,L.grid,[
+     ['Asistente','bi-stars',assistant],['Recomendaciones','bi-lightbulb',suggestions],
+     ['Control y consumo','bi-sliders',settings],['Actividad','bi-clock-history',log]
+   ]);
+   const trigger=node('button','mai-status-link');trigger.type='button';
+   trigger.title='Ver control y consumo de MATT AI';
+   trigger.append(icon('bi-sliders'),node('span','','Control y consumo'));
+   trigger.addEventListener('click',()=>choose(2));
+   const note=$('maiState');
+   if(note){
+    const text=trigger.querySelector('span');
+    watch([note],()=>{text.textContent=note.textContent.trim()||'Control y consumo';});
+    page.querySelector('.nine-hero-copy')?.append(trigger);
+   }
+   const resetView=()=>{if(owner())choose(0)};
+   window.addEventListener('panaderia:authenticated',resetView);
+   window.addEventListener('panaderia:pagenavigate',event=>{
+    if(event.detail?.page==='admin-matt-ai')resetView();
+   });
+
  }
  function stats(page,L,original){
    const summary=page.querySelector(':scope > .summary-grid'),reports=containerOf('globalReportsTable'),clients=containerOf('globalClientsTable');
@@ -966,7 +994,7 @@
  const css=String.raw`
  body.platform-admin .page-view.ms-area{container-type:inline-size;--area-ink:#171537;--area-line:#dadbee;--area-fill:#f6f6fc;--area-muted:#565677;--area-active:#3d357f;--area-card:white}
  html[data-mattsystem-theme=dark] body.platform-admin .page-view.ms-area{--area-ink:#f3f2ff;--area-line:#424762;--area-fill:#1d2941;--area-muted:#c3c7dd;--area-active:#54459d;--area-card:#152239}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(#page-admin-support,#page-admin-version-published,#page-admin-notificaciones).ms-area .ms-area-away{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(#page-admin-support,#page-admin-version-published,#page-admin-notificaciones,#page-admin-matt-ai).ms-area .ms-area-away{display:none!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-notificaciones.ms-area.active[data-admin-reference]{grid-template-columns:minmax(0,1fr)!important;gap:12px!important}
  #page-admin-notificaciones.ms-area>.panel{grid-column:1/-1!important;min-width:0}
  .ms-area.nine-reference .nine-workspace{display:block!important;margin:0!important;min-width:0}
@@ -1379,6 +1407,84 @@
  }
  @container(max-width:420px){
  #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:minmax(0,1fr)!important}
+ }
+
+ /* Propuesta 8. Scope the palette to platform management, leaving business support and client pages alone. */
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico){
+  --m8-banner:linear-gradient(115deg,#191738,#49468e);--m8-gold:#ffcf49;--m8-primary:#4b38ac;--m8-accent:#5135bd;--m8-soft:#f2efff;--m8-line:#dbdced;--m8-card:#fff;--m8-ink:#181638;--m8-muted:#54546f;
+  --ms-adm-teal:var(--m8-accent);--ms-adm-accent:var(--m8-accent);--ms-adm-line:var(--m8-line);--ms-adm-subtle:var(--m8-soft);--ms-adm-surface:var(--m8-card);--ms-adm-ink:var(--m8-ink);--ms-adm-muted:var(--m8-muted);
+  --nine-accent:var(--m8-accent);--nine-blue:var(--m8-accent);--nine-line:var(--m8-line);--nine-text:var(--m8-ink);--nine-muted:var(--m8-muted);--nine-surface:var(--m8-card);
+  --ms-ui-accent-soft:var(--m8-soft);--ms-ui-accent-ink:var(--m8-accent);--ms-ui-accent:var(--m8-primary);
+ }
+ html[data-mattsystem-theme=dark] body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico){
+  --m8-accent:#c6b9ff;--m8-soft:#292745;--m8-card:#161e33;--m8-line:#414461;--m8-ink:#f6f5ff;--m8-muted:#c4c4da
+ }
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero),
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-control .cc-shell>.cc-heading{
+  background:var(--m8-banner)!important;color:white!important;border:0!important;border-radius:12px!important;position:relative;box-shadow:none!important;padding:17px 20px 17px 29px!important
+ }
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero):before,
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-control .cc-shell>.cc-heading:before{
+  content:'';position:absolute;left:12px!important;top:16px!important;bottom:16px!important;height:auto!important;width:4px!important;border-radius:4px;background:var(--m8-gold)!important;box-shadow:none!important;transform:none!important;pointer-events:none
+ }
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading) :is(h1,.nine-hero-heading,strong,.page-subtitle,.nine-hero-copy p){color:white!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading) :is(.eyebrow,.admin-welcome-kicker,.nine-hero-kicker,.heading-page-icon,.nine-hero-heading i,.nine-hero-checks i){color:var(--m8-gold)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference .nine-hero-checks{border-color:#ffffff55}
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference .nine-hero-art{filter:hue-rotate(77deg)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference .nine-hero:after{background:linear-gradient(130deg,#ffffff02,#b4a0ff36)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.btn-bakery,.cc-primary){background:var(--m8-primary)!important;color:#fff!important;border-color:var(--m8-primary)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.btn-outline-bakery,.nine-action){background:var(--m8-card)!important;color:var(--m8-accent)!important;border-color:var(--m8-line)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.btn-outline-bakery,.nine-action):hover{background:var(--m8-soft)!important;border-color:var(--m8-accent)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.nine-action,.nine-panel-title) i{color:var(--m8-accent)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero) :is(.btn-outline-bakery,.btn-bakery,.mai-status-link){background:#ffffff16!important;border:1px solid #ffffff65!important;color:white!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-control{--cc-teal:var(--m8-accent);--cc-line:var(--m8-line);--cc-card:var(--m8-card);--cc-soft:var(--m8-soft);--cc-ink:var(--m8-ink);--cc-muted:var(--m8-muted);--cc-bg:transparent}
+ /* The second banner contains only a repetition of the title, illustration and descriptive list. */
+ body.platform-admin:not(.admin-support-mode) #page-admin-control .cc-shell>.cc-hero{display:none!important}
+ body.platform-admin:not(.admin-support-mode) #page-admin-control .cc-shell{padding:0}
+ body.platform-admin:not(.admin-support-mode) #page-admin-control .cc-heading :is(h1,p){color:#fff!important}
+ body.platform-admin:not(.admin-support-mode) #page-admin-control #cc-refresh{background:#ffffff16;border:1px solid #ffffff65;color:white;min-height:42px}
+ body.platform-admin:not(.admin-support-mode) #page-admin-control #cc-online:not([data-cc-tone]){background:var(--m8-card);color:var(--m8-ink)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.ms-area>.nine-hero{display:flex!important;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;min-height:0!important}
+ #page-admin-matt-ai.ms-area .nine-hero-copy{flex:1 1 250px}
+ #page-admin-matt-ai.ms-area .mai-status-link{width:100%;display:flex;align-items:center;text-align:left;gap:9px;border-radius:8px;padding:8px 10px;font-size:13px;line-height:1.4;min-height:40px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.ms-area .mai-refined-workspace,
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.ms-area .mai-live>.mai-columns{display:block!important;min-width:0;width:100%}
+ #page-admin-matt-ai.ms-area .mai-area:not(.ms-area-away){display:grid;gap:12px;align-items:start;grid-template-columns:minmax(0,1fr)}
+ #page-admin-matt-ai.ms-area .mai-live:not(.ms-area-away){grid-template-columns:minmax(0,1.8fr) minmax(235px,1fr)}
+ #page-admin-matt-ai.ms-area .mai-settings .mai-kpis{display:grid!important;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr))!important;gap:10px}
+ #page-admin-matt-ai.ms-area #maiBudget{accent-color:var(--m8-primary)}
+ #page-admin-matt-ai.ms-area #maiChat{background:var(--m8-soft)!important;border:1px solid var(--m8-line);padding:12px;overflow-wrap:anywhere}
+ html body.platform-admin:not(.admin-support-mode) #page-admin-matt-ai.ms-area #maiChat .matt-ai-message.user{background:var(--m8-primary)!important;color:white!important}
+ #page-admin-matt-ai.ms-area #maiInput{min-width:0!important;width:100%}
+ #page-admin-matt-ai.ms-area #maiLinks{display:grid!important;grid-template-columns:minmax(0,1fr);gap:6px}
+ #page-admin-matt-ai.ms-area #maiLinks button{text-align:left;white-space:normal}
+ #page-admin-matt-ai.ms-area .mai-top-metrics>div>i{color:var(--m8-accent)!important;background:var(--m8-soft)!important}
+ @container(max-width:760px){
+  #page-admin-matt-ai.ms-area .mai-live:not(.ms-area-away){grid-template-columns:minmax(0,1fr)}
+  #page-admin-matt-ai.ms-area .mai-area .panel-heading{flex-wrap:wrap}
+  #page-admin-matt-ai.ms-area :is(#maiMode,#maiFilter){font-size:16px!important;min-width:0}
+  #page-admin-matt-ai.ms-area #maiAssistantPanel #maiForm{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important}
+  #page-admin-matt-ai.ms-area #maiAssistantPanel #maiSend{width:auto!important}
+  #page-admin-matt-ai.ms-area #maiAssistantPanel #maiChat{max-height:42dvh;min-height:170px}
+  #page-admin-control .cc-heading #cc-online{flex:1 1 130px;overflow-wrap:anywhere}
+ }
+
+ html body.platform-admin:not(.admin-support-mode) .page-content .page-view[data-admin-reference]:is(.active,.nine-reference)>:is(.page-heading,.admin-welcome,.nine-hero):after{background:linear-gradient(135deg,#8776da00,#b2a5ff36)!important;pointer-events:none}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias.page-view[data-admin-reference].active>.page-heading{background:var(--m8-banner)!important;padding:17px 20px 17px 29px!important;border-radius:12px!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias.page-view[data-admin-reference].active>.page-heading:before{display:block!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias.page-view[data-admin-reference].active>.page-heading :is(h1,.page-subtitle){color:white!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-licencias[data-admin-reference] #licenseCreateSubmit{background:var(--m8-primary)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.ms-area .mai-top-metrics>div{border-color:var(--m8-line)!important;background:var(--m8-card)!important}
+ #page-admin-matt-ai.ms-area .mai-settings .mai-top-metrics{margin:0!important}
+ #page-admin-matt-ai.ms-area .nine-hero .mai-status-link{width:auto;min-height:36px;margin-top:7px;font-size:12px;padding:6px 10px}
+ #page-admin-matt-ai.ms-area .nine-hero .nine-heading-actions{margin:0}
+ @container(max-width:600px){
+  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.ms-area>.nine-hero{display:grid!important;grid-template-columns:minmax(0,1fr) auto!important;gap:6px!important;padding:13px 12px 13px 24px!important}
+  #page-admin-matt-ai.ms-area .nine-hero-copy{display:contents}
+  #page-admin-matt-ai.ms-area .nine-hero .nine-hero-copy :is(p,.nine-hero-kicker){display:none!important}
+  #page-admin-matt-ai.ms-area .nine-hero .mai-status-link{grid-column:1/-1;grid-row:2}
+  #page-admin-matt-ai.ms-area .nine-heading-actions{grid-row:1;grid-column:2}
+  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-matt-ai.ms-area .mai-settings .mai-top-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  }
  `;
  function init(){
