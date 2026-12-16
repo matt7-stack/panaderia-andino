@@ -246,6 +246,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      await page.waitForFunction(()=>window.teamCalls.some(x=>x.command==='task_create'&&x.title==='Tarea nueva QA'));
      await page.locator('.tw-left').getByText('Tarea nueva QA',{exact:true}).waitFor();
      await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Integrantes'}).click();
+     await page.locator('#msTeamNative .team-invite > summary').click();
      await page.locator('#msTeamNative .tw-create summary').click();
      assert.equal(await page.locator('#msTeamNative .tw-create .ms-module-view-card').count(),19);
      const levels=await page.locator('.tw-create [data-team-module]').evaluateAll(nodes=>nodes.map(n=>Array.from(n.options,x=>x.value)));
@@ -266,6 +267,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      await page.locator('.tw-create button[type=submit]').click();
      await page.waitForFunction(()=>window.teamCalls.some(x=>x.command==='invite'&&x.permissions.businesses==='direct'&&x.name==='Invitado QA'));
      await page.locator('.ms-member-card').filter({hasText:'Invitado QA'}).waitFor();
+     await page.locator('#msTeamNative .team-fold:not(.team-invite) > summary').click();
      await page.locator('.tw-bottom .tw-shortcut').filter({hasText:'Asignar tarea'}).click();
      await page.locator('.tw-task-editor').waitFor();
      await page.locator('#msTeamNative .tw-tabs button').filter({hasText:'Integrantes'}).click();
@@ -357,8 +359,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
        if(id==='admin-equipo'){
         const boxes=await page.locator('#msTeamNative .tw-tabs button').evaluateAll(nodes=>nodes.map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,bottom:r.bottom};}));
         assert(boxes.every((a,i)=>boxes.every((b,j)=>i===j||a.right<=b.left+1||b.right<=a.left+1||a.bottom<=b.top+1||b.bottom<=a.top+1)),'Overlapping team tabs');
-        const form=await page.locator('#msTeamNative .tw-create').boundingBox(),left=await page.locator('#msTeamNative .tw-left').boundingBox();
-        assert(form&&left&&form.y>=left.y+left.height-2,'Team form overlaps directory on mobile');
+        const invite=page.locator('#msTeamNative .team-invite');
+        if(!await invite.evaluate(d=>d.open))await invite.locator(':scope > summary').click();
+        const form=await page.locator('#msTeamNative .tw-create').boundingBox(),directory=await page.locator('#msTeamNative .tw-directory').boundingBox(),tabsBox=await page.locator('#msTeamNative .tw-tabs').boundingBox();
+        assert(form&&directory&&tabsBox&&form.y>=tabsBox.y+tabsBox.height-2&&directory.y>=form.y+form.height-2,'Team form overlaps tabs or directory on mobile');
        }
        if(id==='admin-cotizador'||id==='admin-precios'){
         const cards=await page.locator('.nine-plan-card').evaluateAll(nodes=>nodes.map(n=>{const css=getComputedStyle(n),r=n.getBoundingClientRect();return {direction:css.flexDirection,width:r.width,children:[...n.children].map(c=>({width:c.getBoundingClientRect().width,scroll:c.scrollWidth,client:c.clientWidth}))};}));
