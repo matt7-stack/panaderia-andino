@@ -20,6 +20,13 @@ console.log('PASS catalog GPS: explicit coordinates only, no viewport or short-l
 
 
 async function checkPublicTrackingBrowser(browser){
+ // The service worker must leave both tracking assets and private status requests to the network.
+ const vm=require('node:vm'),listeners={};
+ vm.runInNewContext(fs.readFileSync(path.join(__dirname,'..','sw.js'),'utf8'),{URL,self:{location:{origin},addEventListener:(name,fn)=>{listeners[name]=fn;}}});
+ for(const path of ['/seguimiento.html','/seguimiento.js','/api/catalog/order-status']){
+  let intercepted=false;listeners.fetch({request:{url:origin+path,method:path.startsWith('/api')?'POST':'GET',mode:path.endsWith('.html')?'navigate':'cors'},respondWith(){intercepted=true;}});
+  assert(!intercepted,'Tracking must never cache or fall back to the private app: '+path);
+ }
  const trackingHtml=fs.readFileSync(path.join(__dirname,'..','seguimiento.html'),'utf8');
  const trackingJs=fs.readFileSync(path.join(__dirname,'..','seguimiento.js'),'utf8');
  const rid='88888888-8888-4888-8888-888888888888',calls=[];

@@ -61,6 +61,8 @@ self.addEventListener('fetch', (event) => {
 
   // Never serve an authenticated shell as a public storefront fallback.
   if(url.pathname==='/catalogo.html'||url.pathname.startsWith('/catalogo/'))return;
+  // Private tracking links are network-only and must never fall back to the authenticated shell.
+  if(url.pathname==='/seguimiento.html'||url.pathname==='/seguimiento.js')return;
   if (request.mode === 'navigate' && url.pathname==='/backup-recovery.html') {
     event.respondWith(fetch(request,{cache:'no-store'}).catch(async()=>(await caches.match('/backup-recovery.html',{cacheName:CACHE_NAME}))||Response.error()));
     return;
