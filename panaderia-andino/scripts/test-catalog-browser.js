@@ -21,7 +21,7 @@ console.log('PASS catalog GPS: explicit coordinates only, no viewport or short-l
 
 async function checkCompactCashierBrowser(browser){
  const source=mapSource;
- const start=source.indexOf('  function renderCompactOrderHistory('),end=source.indexOf('  function renderDelivery(',start);
+ const start=source.indexOf('  function orderTicketButton('),end=source.indexOf('  function renderDelivery(',start);
  const css=source.match(/style\.textContent\+='( \.ms-pos-primary[^\n]+)';document.head.appendChild/)[1];
  const render=new Function('esc','money','orderCanBeCollected','fulfillmentLabel','localFulfillment','orderPaymentControls',source.slice(start,end)+'\nreturn renderCompactOrderHistory;')(v=>String(v??''),v=>'Gs. '+v,()=>true,()=> 'Retiro en el local',()=>true,()=>'<button>Registrar cobro</button>');
  const page=await browser.newPage({viewport:{width:390,height:844}});
@@ -34,10 +34,30 @@ async function checkCompactCashierBrowser(browser){
    await page.setViewportSize({width,height:900});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Collapsed history overflows '+width);
    await page.locator('.ms-order-history-row>summary').click();assert(await page.locator('.ms-history-items').isVisible());
+   assert(await page.getByRole('button',{name:'Imprimir pedido'}).isVisible());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Expanded history overflows '+width);
    await page.locator('.ms-order-history-row>summary').click();
   }
-  console.log('PASS compact cashier history: manual order and expandable details at four viewport sizes.');
+  const result=await page.evaluate(({helpers,order})=>{
+   const run=new Function('esc','money','fulfillmentLabel','orderPaymentMethod','currentModule','canModule','canDeliveryOffice','cache','user','window',helpers+'\nreturn {openOrderTicket};');
+   let opened=0,focused=0,alerts=0,popup;
+   const proxy={alert(){alerts++;},open(){opened++;popup={document:document.implementation.createHTMLDocument(''),opener:window,focus(){focused++;}};return popup;}};
+   const mock={...order,catalog_paid:true,payment_method:'Transferencia',recipient_name:'<img src=x onerror=alert(1)>',phone:'999-PRIVATE',address:'private-address'};
+   const args=[v=>String(v??''),v=>'Gs. '+v,()=> 'Retiro en el local',o=>o.payment_method,'delivery',()=>true];
+   run(...args,()=>false,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
+   const denied=opened===0;
+   run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket('missing');
+   const missing=opened===0&&alerts===1;
+   run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
+   const paidText=popup.document.body.textContent,unsafe=popup.document.querySelector('img,script')!==null,isolated=popup.opener===null;
+   run(...args,()=>true,{delivery:{orders:[{...mock,catalog_paid:false}]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
+   return {denied,missing,opened,focused,paidText,unsafe,isolated,unpaidText:popup.document.body.textContent};
+  },{helpers:source.slice(start,end),order:orders[0]});
+  assert(result.denied&&result.missing&&result.opened===2&&result.focused===2&&result.isolated&&!result.unsafe);
+  assert.match(result.paidText,/Negocio QA.*PED-0001.*Pizza personalizada.*Gs\. 18000.*Cobro registrado · Transferencia/s);
+  assert(!result.paidText.includes('999-PRIVATE')&&!result.paidText.includes('private-address'));
+  assert.match(result.unpaidText,/Sin cobro registrado/);assert(!result.unpaidText.includes('Transferencia'));
+  console.log('PASS order tickets: correct payment state, read-only and unauthorized roles, escaped content and compact history at four widths.');
  }finally{await page.close();}
 }
 
