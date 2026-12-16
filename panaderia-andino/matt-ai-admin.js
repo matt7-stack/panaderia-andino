@@ -84,7 +84,18 @@ function init(){
   if(url.pathname!=='/app.bundle.html'||(url.searchParams.get('chat')!=='1'&&!window.__mattAiOpenRequested))return;
   if(openChat()){window.__mattAiOpenRequested=false;url.searchParams.delete('chat');window.history.replaceState(window.history.state,'',url.pathname+url.search+url.hash);}
  }
- function line(role,text){chat.append(el('div',text,'matt-ai-message '+role));chat.scrollTop=chat.scrollHeight;if(dialog.open&&dialogBody.contains(chat))dialogBody.scrollTop=dialogBody.scrollHeight;}
+ function line(role,text){const message=el('div',text,'matt-ai-message '+role);
+if(role==='assistant'&&chat.querySelector('.matt-ai-message.user')){
+ const copy=el('button','Copiar respuesta','mai-copy');copy.type='button';
+ copy.addEventListener('click',async event=>{
+  if(!event.isTrusted||!admin())return;
+  try{await navigator.clipboard.writeText(String(text));copy.textContent='Respuesta copiada';}
+  catch(_){copy.textContent='No se pudo copiar. Seleccioná el texto.';}
+  setTimeout(()=>{copy.textContent='Copiar respuesta';},2500);
+ });
+ message.append(copy);
+}
+chat.append(message);chat.scrollTop=chat.scrollHeight;if(dialog.open&&dialogBody.contains(chat))dialogBody.scrollTop=dialogBody.scrollHeight;}
  function button(parent,text,fn,primary=false){const b=el('button',text,primary?'btn btn-bakery':'btn btn-outline-bakery');b.type='button';b.addEventListener('click',()=>{if(admin()&&!busy)fn();});parent.append(b);return b;}
  function controls(){
  const allowed=admin()&&data?.enabled===true,available=mode.value==='free'?data?.freeAvailable===true:allowed;
@@ -100,7 +111,21 @@ function init(){
  free.disabled=busy||loading||!admin()||!data||(!data.freeEnabled&&(!data.freeReady||!allowed));
  $('maiNew').disabled=busy||loading||!admin();actions.querySelectorAll('button').forEach(b=>b.disabled=busy||loading||!allowed);$('maiLinks').querySelectorAll('button').forEach(b=>b.disabled=busy||!admin());
  }
- function shortcuts(){actions.replaceChildren();if(!data?.enabled||mode.value==='free')return;for(const q of ['Crear negocio','Licencias por vencer','Resumen de negocios','Catálogo de precios','Estado del sistema','Ingresos y gastos','Preparar cotización','Preparar contrato'])button(actions,q,()=>question(q));}
+ function shortcuts(){
+ actions.replaceChildren();if(!data?.enabled||mode.value==='free')return;
+ const extra=el('details',undefined,'mai-extra'),groups=el('div',undefined,'mai-prompts');
+ extra.open=!chat.querySelector('.matt-ai-message.user');
+ extra.append(el('summary','Consultas y acciones rápidas'),groups);
+ for(const [title,questions] of [
+  ['Seguimiento',['Resumen de negocios','Licencias por vencer','Ingresos y gastos','Estado del sistema']],
+  ['Gestión comercial',['Crear negocio','Catálogo de precios','Preparar cotización','Preparar contrato']]
+ ]){
+  const group=el('div');group.append(el('strong',title));
+  for(const q of questions)button(group,q,()=>question(q));
+  groups.append(group);
+ }
+ actions.append(extra);
+}
  function reset(){draft=null;history=[];chat.replaceChildren();input.value='';line('assistant',mode.value==='free'?'Conversación del administrador. No envíes contraseñas, documentos privados ni datos de clientes. No puedo ejecutar operaciones directamente.':'Hola. Puedo consultar datos reales, crear negocios con licencia pendiente y abrir las herramientas de administración. ¿Qué necesitás?');shortcuts();controls();}
  function rows(){const tbody=$('maiActivity');tbody.replaceChildren();const q=norm($('maiFilter').value);for(const r of (data?.activity||[]).filter(r=>norm(r.topic+' '+r.scope+' '+r.kind).includes(q))){const tr=el('tr');for(const v of [new Date(r.at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}),r.scope,r.kind,r.topic])tr.append(el('td',v));tbody.append(tr);}if(!tbody.children.length){const tr=el('tr'),td=el('td','No hay registros para mostrar.','text-muted');td.colSpan=4;tr.append(td);tbody.append(tr);}}
  function renderAvailability(){

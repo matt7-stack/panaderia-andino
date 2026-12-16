@@ -39,7 +39,7 @@
     .admin-nav-group__items[hidden]{display:none!important}
     .admin-nav-group .nav-link{min-height:41px;font-size:11px}
     .nav-menu a[data-page-link^="admin-equipo-"]{display:none!important}
-    .nav-menu [data-admin-nav-group="Equipo de trabajo"]:has(a.active[data-page-link^="admin-equipo-"]) a[data-page-link="admin-equipo"]{background:linear-gradient(120deg,#009da2,#006d78);color:white}
+    .nav-menu [data-admin-nav-group="Equipo de trabajo"]:has(a.active[data-page-link^="admin-equipo-"]) a[data-page-link="admin-equipo"]{background:linear-gradient(120deg,#393374,#4b38ac);color:white}
   `;
   document.head.appendChild(style);
   const shortcutSection = document.querySelector('.quick-actions-section');
@@ -706,9 +706,27 @@
  function team(page,L){
    const routes=page.querySelector('.ms-ref-team-routes'),native=$('msTeamNative');
    move(L.main,routes,native);
-   const p=panel('Roles y permisos','bi-shield-lock');
-   for(const a of [['Integrantes','admin-equipo-integrantes','bi-people','route'],['Permisos por módulo','admin-equipo-permisos','bi-key','route'],['Autorizaciones','admin-equipo-autorizaciones','bi-check2-square','route'],['Actividad reciente','admin-equipo-historial','bi-clock-history','route']])p.append(action(a));
-   move(L.right,p,sectionSummary('Control del equipo',[['Acceso','Según permisos asignados'],['Invitación','Privada, de un solo uso'],['Autorización','Administrador principal']]));
+   simplify(page,L,'Administrá integrantes, permisos, tareas y autorizaciones.');
+   const content=$('msTeam-content');if(!content)return;
+   const invite=node('details','team-fold team-invite'),links=node('details','team-fold');
+   invite.append(node('summary','','Crear integrante'));
+   links.append(node('summary','','Accesos rápidos y solicitudes pendientes'));
+   function arrange(){
+    const layout=content.querySelector('.tw-main'),tabs=layout?.querySelector('.tw-tabs');
+    const form=layout?.querySelector(':scope > .tw-create'),bottom=content.querySelector(':scope > .tw-bottom');
+    if(!tabs||!form||!bottom)return;
+    if(!invite.contains(form))invite.open=false;
+    invite.replaceChildren(invite.firstChild,form);
+    tabs.after(invite);
+    bottom.before(links);links.replaceChildren(links.firstChild,bottom);
+    const empty=content.querySelector('.tw-stats strong')?.textContent.trim()==='0';
+    const reveal=()=>{invite.open=true;};
+    if(empty){
+     layout.querySelector('.tw-empty button')?.addEventListener('click',reveal,true);
+     bottom.firstElementChild?.addEventListener('click',event=>{if(event.target.closest('button'))reveal();},true);
+    }
+   }
+   new MutationObserver(arrange).observe(content,{childList:true});arrange();
  }
  function sales(page,L){
    const summary=$('salesPipelineSummary'),form=containerOf('salesPipelineForm'),list=containerOf('salesPipelineList'),source=$('salesPipelineList');
@@ -1474,34 +1492,55 @@
   #msCloudNews .ms-news-heading .btn{min-height:42px;white-space:normal}
   #msCloudNews #releaseNoteForm :is(input:not([type=checkbox]),select,textarea){font-size:16px}
  }
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative{--tw-surface:var(--m8-card);--tw-line:var(--m8-line);--tw-text:var(--m8-ink);--tw-accent:var(--m8-accent);--team-soft:var(--m8-soft)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative #msTeam-title{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .tw-main{display:block!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .team-fold{margin:10px 0;border-radius:12px;border:1px solid var(--m8-line);background:var(--m8-card);min-width:0}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .team-fold>summary{padding:12px 15px;cursor:pointer;font-weight:700;color:var(--m8-accent);border-radius:11px;background:var(--m8-soft)}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .team-fold>.tw-bottom{padding:10px}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .team-invite>summary,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative button.primary:not(:disabled),html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .tw-avatar{background:var(--m8-primary)!important;color:white!important;border-color:var(--m8-primary)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .tw-tabs button.primary:not(:disabled){box-shadow:inset 0 -3px var(--m8-gold)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .tw-create>h2{display:none!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .tw-stat.cyan,html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference #msTeamNative .tw-stat.cyan i{background:var(--m8-soft)!important;color:var(--m8-accent)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference .nine-hero-heading i{background:#ffffff18!important;color:var(--m8-gold)!important}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiActions .mai-prompts{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:8px}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiActions .mai-prompts>div{border:1px solid var(--m8-line,#8883b955);border-radius:11px;padding:8px;display:grid;gap:5px;align-content:start}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiActions .mai-prompts strong{font-size:13px;padding:3px 6px;color:var(--m8-accent,inherit)}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiActions .mai-prompts button{background:var(--m8-soft,#8875ec1c)!important;color:var(--m8-accent,inherit)!important;border:0!important;white-space:normal;text-align:left;padding:8px 10px!important}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiActions .mai-prompts button:hover{background:#4937ab!important;color:white!important}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiSend,html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiChat .matt-ai-message.user{background:#4937ab!important;color:white!important;border-color:#4937ab!important}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) #maiChat .matt-ai-message.assistant{border-inline-start:3px solid #9986ec!important;background:var(--m8-soft,#8875ec1c)!important;color:var(--m8-ink,inherit)!important}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) .mai-extra{width:100%;padding:6px 0}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) .mai-extra summary{cursor:pointer;font-weight:600;padding:7px}
+ html body.platform-admin:not(.admin-support-mode) :is(#page-admin-matt-ai.ms-area,#maiAdminChatDialog) .mai-copy{display:block;font-size:12px;margin-top:7px;border:1px solid currentColor;border-radius:8px;padding:5px 9px;background:transparent;color:inherit}
  /* Propuesta 8. Scope the palette to platform management, leaving business support and client pages alone. */
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico){
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],.page-view[id^="page-admin-"],#page-admin-tecnico){
   --m8-banner:linear-gradient(115deg,#191738,#49468e);--m8-gold:#ffcf49;--m8-primary:#4b38ac;--m8-accent:#5135bd;--m8-soft:#f2efff;--m8-line:#dbdced;--m8-card:#fff;--m8-ink:#181638;--m8-muted:#54546f;
   --ms-adm-teal:var(--m8-accent);--ms-adm-accent:var(--m8-accent);--ms-adm-line:var(--m8-line);--ms-adm-subtle:var(--m8-soft);--ms-adm-surface:var(--m8-card);--ms-adm-ink:var(--m8-ink);--ms-adm-muted:var(--m8-muted);
   --nine-accent:var(--m8-accent);--nine-blue:var(--m8-accent);--nine-line:var(--m8-line);--nine-text:var(--m8-ink);--nine-muted:var(--m8-muted);--nine-surface:var(--m8-card);
   --ms-ui-accent-soft:var(--m8-soft);--ms-ui-accent-ink:var(--m8-accent);--ms-ui-accent:var(--m8-primary);
  }
- html[data-mattsystem-theme=dark] body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico){
+ html[data-mattsystem-theme=dark] body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],.page-view[id^="page-admin-"],#page-admin-tecnico){
   --m8-accent:#c6b9ff;--m8-soft:#292745;--m8-card:#161e33;--m8-line:#414461;--m8-ink:#f6f5ff;--m8-muted:#c4c4da
  }
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero),
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],.page-view[id^="page-admin-"],#page-admin-tecnico).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero),
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-control .cc-shell>.cc-heading{
   background:var(--m8-banner)!important;color:white!important;border:0!important;border-radius:12px!important;position:relative;box-shadow:none!important;padding:17px 20px 17px 29px!important
  }
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero):before,
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero):before,
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-control .cc-shell>.cc-heading:before{
   content:'';position:absolute;left:12px!important;top:16px!important;bottom:16px!important;height:auto!important;width:4px!important;border-radius:4px;background:var(--m8-gold)!important;box-shadow:none!important;transform:none!important;pointer-events:none
  }
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading) :is(h1,.nine-hero-heading,strong,.page-subtitle,.nine-hero-copy p){color:white!important}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading) :is(.eyebrow,.admin-welcome-kicker,.nine-hero-kicker,.heading-page-icon,.nine-hero-heading i,.nine-hero-checks i){color:var(--m8-gold)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view>:is(.nine-hero,.admin-welcome,.page-heading) :is(h1,.nine-hero-heading,strong,.page-subtitle,.nine-hero-copy p){color:white!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view>:is(.nine-hero,.admin-welcome,.page-heading) :is(.eyebrow,.admin-welcome-kicker,.nine-hero-kicker,.heading-page-icon,.nine-hero-heading i,.nine-hero-checks i){color:var(--m8-gold)!important}
  html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference .nine-hero-checks{border-color:#ffffff55}
  html body.platform-admin:not(.admin-support-mode) .page-content .page-view.nine-reference .nine-hero-art{filter:hue-rotate(77deg)}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo.nine-reference .nine-hero:after{background:linear-gradient(130deg,#ffffff02,#b4a0ff36)!important}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.btn-bakery,.cc-primary){background:var(--m8-primary)!important;color:#fff!important;border-color:var(--m8-primary)!important}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.btn-outline-bakery,.nine-action){background:var(--m8-card)!important;color:var(--m8-accent)!important;border-color:var(--m8-line)!important}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.btn-outline-bakery,.nine-action):hover{background:var(--m8-soft)!important;border-color:var(--m8-accent)!important}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view :is(.nine-action,.nine-panel-title) i{color:var(--m8-accent)!important}
- html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero) :is(.btn-outline-bakery,.btn-bakery,.mai-status-link){background:#ffffff16!important;border:1px solid #ffffff65!important;color:white!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view :is(.btn-bakery,.cc-primary){background:var(--m8-primary)!important;color:#fff!important;border-color:var(--m8-primary)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view :is(.btn-outline-bakery,.nine-action){background:var(--m8-card)!important;color:var(--m8-accent)!important;border-color:var(--m8-line)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view :is(.btn-outline-bakery,.nine-action):hover{background:var(--m8-soft)!important;border-color:var(--m8-accent)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view :is(.nine-action,.nine-panel-title) i{color:var(--m8-accent)!important}
+ html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,.page-view[id^="page-admin-"]).page-view>:is(.nine-hero,.admin-welcome,.page-heading,.ms-home-hero) :is(.btn-outline-bakery,.btn-bakery,.mai-status-link){background:#ffffff16!important;border:1px solid #ffffff65!important;color:white!important}
  html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-control{--cc-teal:var(--m8-accent);--cc-line:var(--m8-line);--cc-card:var(--m8-card);--cc-soft:var(--m8-soft);--cc-ink:var(--m8-ink);--cc-muted:var(--m8-muted);--cc-bg:transparent}
  /* The second banner contains only a repetition of the title, illustration and descriptive list. */
  body.platform-admin:not(.admin-support-mode) #page-admin-control .cc-shell>.cc-hero{display:none!important}

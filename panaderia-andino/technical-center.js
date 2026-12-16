@@ -337,6 +337,9 @@ function installStyle(){
  #msTechnicalMount .tech-family .ms-tech-tab:is(:hover,:focus-visible){background:#8d78ed24}
  #msTechnicalMount .tech-family .ms-tech-tab[aria-pressed=true]{background:#393374;color:white;box-shadow:inset 3px 0 #ffcd43}
  #msTechnicalMount .tech-family .ms-tech-tab small,#msTechnicalMount .tech-switch{display:none}
+ #msTechnicalMount .tech-organized [hidden]{display:none!important}
+ #msTechnicalMount .tech-organized .ms-tech-btn:not(.primary){color:var(--m8-accent,#5135bd);background:var(--m8-soft,#f2efff);border-color:var(--m8-line,#dbdced)}
+ #msTechnicalMount .tech-organized .ms-tech-btn[aria-pressed=true]:not(.primary){background:#393374;color:white;box-shadow:inset 3px 0 #ffcd43}
  #msTechnicalMount .tech-organized .ms-tech-btn.primary{background:#4937ab;border-color:#4937ab;color:white}
  #msTechnicalMount .tech-organized .ms-tech-btn:focus-visible,#msTechnicalMount .tech-switch:focus-visible{outline:3px solid #9080ed;outline-offset:2px}
  #msTechnicalMount .tech-organized .ms-tech-box{border-radius:12px;border-color:#8b8bb44a}
@@ -353,8 +356,8 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
  installStyle();const panel=el('div',undefined,'ms-tech');
  const hero=el('div',undefined,'ms-tech-hero');hero.append(el('small','MATTSYSTEM / OPERACIONES'),el('h2',publicOnly?'Diagnóstico de disponibilidad':'Centro Técnico Integral'),el('p','Disponibilidad, mantenimiento e informes con evidencia verificable.'));panel.append(hero);
  const destinations=technicalDestinations(owner,typeof historyApi==='function');
- let switcher;const panes={},tabs={};let currentPane='status',onHistorySelected=()=>{},onIncidentsSelected=()=>{},onReportsSelected=()=>{},loadedRepairCases=()=>{};
- function activatePane(key){if(!panes[key])return;currentPane=key;if(switcher){switcher.value=key;hero.querySelector("p").textContent=tabs[key].querySelector("strong").textContent+" · "+tabs[key].title;}for(const k of Object.keys(panes)){panes[k].hidden=k!==key;tabs[k].setAttribute('aria-pressed',String(k===key));}if(key==='history')onHistorySelected();if(key==='incidents')onIncidentsSelected();if(key==='reports')onReportsSelected();}
+ let syncFixes=()=>{},mountFixes,switcher;const panes={},tabs={};let currentPane='status',onHistorySelected=()=>{},onIncidentsSelected=()=>{},onReportsSelected=()=>{},loadedRepairCases=()=>{};
+ function activatePane(key){if(!panes[key])return;currentPane=key;syncFixes();if(switcher){switcher.value=key;hero.querySelector("p").textContent=tabs[key].querySelector("strong").textContent+" · "+tabs[key].title;}for(const k of Object.keys(panes)){panes[k].hidden=k!==key;tabs[k].setAttribute('aria-pressed',String(k===key));}if(key==='history')onHistorySelected();if(key==='incidents')onIncidentsSelected();if(key==='reports')onReportsSelected();}
  if(!publicOnly){const navigation=el('nav',undefined,'ms-tech-nav');navigation.setAttribute('aria-label','Secciones del Centro Técnico');
   for(const [key,label,description] of destinations){const b=el('button',undefined,'ms-tech-tab');b.type='button';b.dataset.techTab=key;b.append(el('strong',label),el('small',description));b.setAttribute('aria-pressed',String(key===currentPane));b.addEventListener('click',()=>activatePane(key));tabs[key]=b;navigation.append(b);}
 
@@ -623,8 +626,8 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   fixBox.append(el('h2','Resolver errores y demoras'),faults,el('p','Las acciones se aplican solo en este navegador. Los eventos de las últimas 24 h incluyen otros dispositivos. No se repiten cobros ni se borran datos.','ms-tech-note'),fixActions,localState);
   addSection('incidents',fixBox);
   let repairing=false;
-  function fixButton(label,work){
-   button(fixActions,label,async()=>{
+  function fixButton(kind,label,work){
+   const action=button(fixActions,label,async()=>{
     if(repairing||!alive())return;
     repairing=true;const actor=root.PanaderiaAuth.user;
     for(const b of fixActions.querySelectorAll('button'))b.disabled=true;
@@ -635,22 +638,23 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
     }catch(e){if(alive())localState.textContent=e.message==='uninstalled'?'No hay una copia instalada de esta versión. Si el error se repite, requiere revisión del código.':'No se pudo verificar el resultado. La incidencia sigue abierta.';}
     finally{repairing=false;for(const b of fixActions.querySelectorAll('button'))b.disabled=false;}
    });
+   action.dataset.repairKind=kind;
   }
-  fixButton('Reparar archivos de la aplicación',async()=>{
+  fixButton('application','Reparar archivos de la aplicación',async()=>{
    const r=await repairInstalledScripts(root);
    return 'Archivos comprobados: '+r.checked+' · Reparados y verificados: '+r.fixed+' · Sin recuperar: '+r.failed+'. '+(r.fixed?'Guardá tu trabajo y volvé a abrir el sistema para cargar los archivos. ':'')+(r.failed?'Revisá la conexión o la versión publicada.':r.fixed?'Comprobá la acción que fallaba.':'Archivos íntegros. Si el error persiste, hay que revisar el código.');
   });
-  fixButton('Reducir consultas por 30 min',async()=>{
+  fixButton('performance','Reducir consultas por 30 min',async()=>{
    pacer().limit();return 'En este navegador, los avisos automáticos se consultarán con un intervalo mínimo de 90 segundos durante 30 minutos. Podés seguir consultándolos manualmente.';
   });
-  fixButton('Restablecer frecuencia',async()=>{pacer().reset();return 'Frecuencia normal restablecida. Se mantiene la protección ante consultas lentas.';});
-  fixButton('Reintentar notificaciones y medir',async()=>{
+  fixButton('performance','Restablecer frecuencia',async()=>{pacer().reset();return 'Frecuencia normal restablecida. Se mantiene la protección ante consultas lentas.';});
+  fixButton('performance','Reintentar notificaciones y medir',async()=>{
    const start=performance.now(),r=await root.PanaderiaAuth.api('/api/notifications');
    if(!Array.isArray(r?.notifications))throw Error('invalid');
    const elapsed=Math.round(performance.now()-start);
    return 'Notificaciones · '+elapsed+' ms. '+(elapsed>=5000?'La demora continúa.':'La lectura respondió en menos de 5 segundos. Una sola prueba no confirma la resolución.');
   });
-  fixButton('Verificar si se repite',async()=>{
+  fixButton('both','Verificar si se repite',async()=>{
    const since=lastCheck;
    const data=await root.PanaderiaAuth.api('/api/admin/technical-incidents');
    if(!data?.observations||!alive())throw Error('unknown');
@@ -659,6 +663,16 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    const repeat=data.observations.items.some(x=>Date.parse(x.last)>since);
    return repeat?'Se registraron nuevas demoras o errores desde la consulta anterior.':'Sin nuevos eventos desde la consulta anterior. Confirmá que la función se usó correctamente antes de cerrar.';
   });
+  const original=document.createComment('local-repairs');
+  fixBox.before(original);
+  mountFixes=(target,kind)=>{
+   if(target){target.append(fixBox);onIncidentsSelected();}
+   else original.after(fixBox);
+   for(const action of fixActions.children){
+    action.hidden=!!kind&&action.dataset.repairKind!=='both'&&action.dataset.repairKind!==kind;
+   }
+   fixBox.querySelector('h2').textContent=kind?'Eventos recientes y acciones locales':'Resolver errores y demoras';
+  };
   let lastCheck=0;
   function showObservations(summary){
    faults.replaceChildren();
@@ -764,7 +778,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    section.append(controls,state,results);return section;
   }
   const prevention=focusedCommand('status','Prevención y señales de riesgo','Evaluá telemetría y respaldos programados sin añadir consultas automáticas. Los avisos existentes no se modifican.',[['detectar-riesgos','Evaluar señales de riesgo']]);go(prevention,'Abrir incidencias','incidents');
-  const repair=workspace('repair','Centro de reparación inteligente','Elegí el síntoma, ejecutá una comprobación segura y revisá su resultado. Si no se resuelve, el sistema intenta archivar un informe y alertar al administrador. No borra datos, no fuerza recargas, no repite escrituras y no modifica permisos.');
+  const repair=workspace('repair','Centro de reparación inteligente','Elegí el síntoma, ejecutá una comprobación segura y revisá su resultado. Los diagnósticos estándar conservan informes y alertas. Las acciones locales muestran el resultado en pantalla. No borra datos, no fuerza recargas, no repite escrituras y no modifica permisos.');
   const repairSelect=el('select');repairSelect.className='ms-tech-search';repairSelect.setAttribute('aria-label','Problema a resolver');
   for(const [key,def] of Object.entries(REPAIR_KINDS)){const option=el('option',def.label);option.value=key;repairSelect.append(option);}
   const repairHint=el('p',REPAIR_KINDS.connection.next,'ms-tech-note'),repairState=el('p','Sin reparación ejecutada.','ms-tech-status'),repairResult=el('div',undefined,'ms-tech-cases'),repairActions=el('div',undefined,'ms-tech-actions');
@@ -813,7 +827,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    }catch(_){if(sameRepairSession())repairState.textContent='No se confirmó el archivo ni la alerta. Conservá el PDF y reintentá solo el envío cuando vuelva la conexión.';}
   }
   const runRepair=button(repairActions,'Ejecutar reparación segura',async()=>{
-   if(repairBusy||busy||focusedBusy||opsCommandBusy||!sameRepairSession())return;
+   if(!REPAIR_KINDS[repairSelect.value]||repairBusy||busy||focusedBusy||opsCommandBusy||!sameRepairSession())return;
    if(pendingRepair&&!confirm('Hay evidencia sin confirmación de archivo o alerta. Descargá el PDF o confirmá que querés iniciar otro diagnóstico.'))return;
    const kind=repairSelect.value;if(!Object.hasOwn(REPAIR_KINDS,kind))return;setRepairBusy(true);repairResult.replaceChildren();repairState.textContent='Comprobando antes y después…';
    try{const result=await runSafeRepair(kind,repairEnv);if(!sameRepairSession())return;pendingRepair={kind,...result,requestId:newArchiveId(root.crypto),at:new Date().toISOString()};renderRepair(pendingRepair);await archiveRepair(pendingRepair);}
@@ -823,6 +837,27 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   const retryArchive=button(repairActions,'Reintentar solo archivo y alerta',async()=>{if(repairBusy||!pendingRepair||!sameRepairSession())return;setRepairBusy(true);try{renderRepair(pendingRepair);await archiveRepair(pendingRepair);}finally{if(sameRepairSession())setRepairBusy(false);}});
   retryArchive.disabled=true;
   repair.append(repairSelect,repairHint,repairActions,repairState,repairResult,el('p','Sincronización: la recuperación de conectividad no confirma el guardado de registros; se debe revisar la cola y el estado en el dispositivo del negocio. Sesión: comprobar identidad no crea ni renueva credenciales.','ms-tech-note'));
+  const standard=el('div'),local=el('div'),quickFixes=el('div',undefined,'ms-tech-actions');
+  standard.append(repairActions,repairState,repairResult,repair.lastElementChild);
+  repair.append(standard,local);
+  repairSelect.before(quickFixes);
+  const localKinds={
+   performance:['Rendimiento y solicitudes lentas','Medí las notificaciones, reducí temporalmente las consultas automáticas y volvé a medir. Para otras demoras, revisá las rutas en Intervenciones avanzadas.'],
+   application:['Error de aplicación','Verificá los archivos instalados y recuperá las copias dañadas. Si los archivos están íntegros y el error se repite, abrí una incidencia para revisar el código.']
+  };
+  for(const [key,[label]] of Object.entries(localKinds)){
+   const option=el('option',label);option.value=key;repairSelect.append(option);
+   button(quickFixes,label,()=>{if(repairBusy||!sameRepairSession())return;repairSelect.value=key;syncFixes();});
+  }
+  syncFixes=()=>{
+   const key=repairSelect.value,choice=localKinds[key];
+   standard.hidden=!!choice;local.hidden=!choice;
+   repairHint.textContent=choice?.[1]||REPAIR_KINDS[key]?.next||'';
+   for(const b of quickFixes.children)b.setAttribute('aria-pressed',String(b.textContent===choice?.[0]));
+   if(choice&&currentPane==='repair')mountFixes(local,key);
+   else if(local.firstChild)mountFixes(null,null);
+  };
+  repairSelect.addEventListener('change',syncFixes);syncFixes();
   const repairMore=workspace('repair','Intervenciones avanzadas y emergencia','Si la acción local no basta, utilizá las herramientas autorizadas. Las correcciones de código y las recuperaciones de datos requieren pruebas aisladas.');
   go(repairMore,'Diagnosticar módulos y permisos','tests');go(repairMore,'Optimizar rendimiento · diagnosticar rutas','performance');go(repairMore,'Preparar corrección y autorización','incidents');go(repairMore,'Preparar una versión o reversión','recovery');
   shortcuts(repairMore,[['Modo de emergencia · mantenimiento','admin-maintenance'],['Revisar sesiones y seguridad','admin-security-overview']]);
