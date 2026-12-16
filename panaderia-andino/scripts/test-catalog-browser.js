@@ -19,6 +19,51 @@ console.log('PASS catalog GPS: explicit coordinates only, no viewport or short-l
 
 
 
+async function checkPublicTrackingBrowser(browser){
+ const trackingHtml=fs.readFileSync(path.join(__dirname,'..','seguimiento.html'),'utf8');
+ const trackingJs=fs.readFileSync(path.join(__dirname,'..','seguimiento.js'),'utf8');
+ const rid='88888888-8888-4888-8888-888888888888',calls=[];
+ let current='pending',failure=0;
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.route('**/*',async route=>{
+   const u=new URL(route.request().url());
+   if(u.origin!==origin)return route.abort();
+   if(u.pathname==='/seguimiento.html')return route.fulfill({contentType:'text/html',body:trackingHtml});
+   if(u.pathname==='/seguimiento.js')return route.fulfill({contentType:'application/javascript',body:trackingJs});
+   if(u.pathname==='/api/catalog/order-status'){
+    calls.push({url:u.href,method:route.request().method(),body:route.request().postDataJSON(),headers:route.request().headers()});
+    if(failure)return route.fulfill({status:failure,json:{error:'QA error'}});
+    return route.fulfill({json:{orderNumber:'WEB-QA-LONG',displayOrderNumber:'PED-0001',orderDate:'2026-12-16',status:current,subtotal:18000,recipient_name:'PRIVATE-NAME',address:'PRIVATE-ADDRESS'}});
+   }
+   return route.abort();
+  });
+  await page.goto(origin+'/seguimiento.html#v1.invalid');
+  assert.match(await page.locator('#notice').textContent(),/no es válido/);assert.equal(calls.length,0);
+  await page.goto(origin+'/seguimiento.html#v1.'+bid+'.'+rid);
+  await page.locator('#orderCard').waitFor({state:'visible'});await page.waitForFunction(()=>!document.querySelector('#refresh').disabled);
+  assert.equal(calls.length,1);assert.equal(calls[0].method,'POST');assert.equal(calls[0].url,origin+'/api/catalog/order-status');assert.deepEqual(calls[0].body,{businessId:bid,requestId:rid});assert.equal(calls[0].headers.referer,undefined);
+  assert.equal(await page.locator('#orderNumber').textContent(),'PED-0001');
+  assert.equal(await page.locator('#orderDate').textContent(),'16/12/2026');
+  assert.match(await page.locator('#statusTitle').textContent(),/Pedido recibido/);
+  assert.doesNotMatch(await page.locator('body').textContent(),/PRIVATE-NAME|PRIVATE-ADDRESS/);
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:900});
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Tracking overflow '+width);
+  }
+  for(const [status,label] of [['confirmed','Pedido confirmado'],['preparing','En preparación'],['ready','Pedido listo'],['out_for_delivery','En camino'],['delivered','Pedido finalizado'],['cancelled','Pedido cancelado']]){
+   current=status;await page.locator('#refresh').click();
+   await page.waitForFunction(label=>document.querySelector('#statusTitle').textContent===label&&!document.querySelector('#refresh').disabled,label);
+  }
+  assert.equal(await page.locator('#steps').isVisible(),false);
+  failure=503;await page.locator('#refresh').click();await page.waitForFunction(()=>!document.querySelector('#refresh').disabled&&document.querySelector('#notice').textContent.includes('última consulta'));
+  failure=404;await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#orderCard').hidden&&document.querySelector('#notice').textContent.includes('No se encontró'));
+  assert.deepEqual(errors,[]);
+  console.log('PASS public private-link tracking: seven states, invalid link, POST bearer only, stale-state errors, privacy and four viewport sizes.');
+ }finally{await page.close();}
+}
+
 async function checkCompactCashierBrowser(browser){
  const source=mapSource;
  const start=source.indexOf('  function orderTicketButton('),end=source.indexOf('  function renderDelivery(',start);
@@ -656,6 +701,7 @@ async function checkPrivateShell(browser){
   await checkPizzaPhotoConfigurator(browser);
   await checkOrderPaymentBrowser(browser);
   await checkCompactCashierBrowser(browser);
+  await checkPublicTrackingBrowser(browser);
   const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],posts=[];
   page.on('pageerror',e=>errors.push(e.message));
   let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
@@ -810,6 +856,9 @@ async function checkPrivateShell(browser){
   assert.equal(posts.length,2);assert.deepEqual(posts[0],posts[1]);
   assert.equal(posts[1].expectedDeliveryFee,6000);assert.equal(posts[1].paymentPreference,'transfer');assert.deepEqual(posts[1].location,{latitude:-25.518,longitude:-54.618});
   assert.match(await page.locator('#receipt').textContent(),/WEB-QA-001/);
+  const tracking=new URL(await page.locator('#orderTrackingLink').getAttribute('href'));
+  assert.equal(await page.locator('#orderTrackingLink').isVisible(),true);
+  assert.equal(tracking.origin,origin);assert.equal(tracking.pathname,'/seguimiento.html');assert.equal(tracking.search,'');assert.equal(tracking.hash,'#v1.'+bid+'.'+posts[1].requestId);
   const wa=new URL(await page.locator('#whatsappOrder').getAttribute('href'));
   assert.equal(wa.origin,'https://wa.me');assert.equal(wa.pathname,'/595981123456');assert.match(wa.searchParams.get('text'),/WEB-QA-001/);assert.match(wa.searchParams.get('text'),/transferencia/);
   await page.locator('#restaurantBottomHome').click();
@@ -832,6 +881,7 @@ async function checkPrivateShell(browser){
   await page.locator('#orderReviewConfirm').click();
   await page.waitForFunction(()=>!document.querySelector('#summary').hidden&&document.querySelector('#whatsappOrder').hidden);
   assert.equal(posts.length,3);assert.equal(posts[2].method,'pickup');assert.equal(posts[2].expectedDeliveryFee,0);
+  assert.equal(new URL(await page.locator('#orderTrackingLink').getAttribute('href')).hash,'#v1.'+bid+'.'+posts[2].requestId);
   await page.locator('#restaurantBottomHome').click();
   accepting=false;
   await page.locator('#refreshCatalog').click();
