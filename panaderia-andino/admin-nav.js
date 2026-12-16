@@ -2055,7 +2055,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  const side=document.getElementById('sidebar'),body=document.body;
  if(!side||document.getElementById('msMobileShortcuts'))return;
  const media=matchMedia('(max-width:991px)');
- const admin=[['admin-inicio','Inicio','house-door'],['admin-panaderias','Negocios','shop'],['admin-usuarios','Usuarios','people'],['admin-licencias','Licencias','key'],['administracion','Administración','shield-check']];
+ const admin=[['admin-inicio','Inicio','house-door'],['admin-panaderias','Negocios','shop'],['admin-usuarios','Usuarios','people'],['admin-equipo','Equipo','person-badge'],['admin-licencias','Licencias','key']];
  const client=[['dashboard','Inicio','house-door'],['pedidos','Pedidos','bag-check'],['movimientos','Movimientos','arrow-left-right'],['productos','Disponibilidad','box-seam'],['catalogo','Catálogo','shop']];
  const bar=document.createElement('nav'),style=document.createElement('style');
  bar.id='msMobileShortcuts';bar.hidden=true;bar.setAttribute('aria-label','Accesos rápidos del menú');
@@ -2124,16 +2124,113 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  const names=['Todas','Licencias','Pruebas'];
  names.forEach((name,i)=>tabs.append(button(name,()=>{mode=i;render();})));
  for(const b of root.querySelectorAll('.ms-lic-table-tools button')){const text=b.id==='msLicenseExport'?'Exportar licencias comerciales':b.textContent.trim();b.setAttribute('aria-label',text);b.title=text;}
- filters.before(heading,tabs);filters.after(list,caption);root.append(sheet);
+ q('.ms-lic-commercial>.panel-heading').prepend(heading);filters.before(tabs);
+ function licensePdf(rows,date){
+  const pages=[],xs=[32,234,389,499,598,700],widths=[194,148,100,91,94,115];
+  const hex=v=>Array.from(String(v).normalize('NFC'),c=>(c==='—'?151:c.charCodeAt(0)>255?63:c.charCodeAt(0)).toString(16).padStart(2,'0')).join('');
+  let page='',y;
+  function line(x,at,s,size=10,font=1,color='0.11 0.11 0.24'){
+   page+=color+' rg BT /F'+font+' '+size+' Tf '+x+' '+at+' Td <'+hex(s)+'> Tj ET\n';
+  }
+  function start(){
+   page='0.08 0.07 0.22 rg 0 526 842 69 re f\n0.98 0.77 0.26 rg 26 543 3 34 re f\n0.92 0.91 0.99 rg 26 486 790 27 re f\n';
+   line(40,560,'MATTSYSTEM',16,2,'1 1 1');line(40,540,'Licencias y pruebas  ·  '+date,11,1,'1 1 1');
+   line(685,552,(rows.length-1)+' registros',11,2,'1 1 1');
+   rows[0].forEach((s,i)=>line(xs[i],496,s,10,2));y=466;
+  }
+  function end(){line(32,20,'MATTSYSTEM   /   Administración',9);line(743,20,'Pág. '+(pages.length+1),9);pages.push(page);}
+  start();
+  rows.slice(1).forEach((row,index)=>{
+   const cells=row.map((s,i)=>{
+    const lines=[''];let w=0;
+    for(const c of String(s)){const cw=/[MW@%]/.test(c)?10:/[A-ZÁÉÍÓÚÑ]/.test(c)?8:/[ .,:il]/.test(c)?3:6;
+     if(w+cw>widths[i]){lines.push('');w=0;}lines[lines.length-1]+=c;w+=cw;}
+    return lines;
+   });
+   const h=14+Math.max(...cells.map(a=>a.length))*13;
+   if(y-h<26){end();start();}
+   if(index%2)page+='0.97 0.97 0.99 rg 26 '+(y-h+15)+' 790 '+h+' re f\n';
+   cells.forEach((lines,i)=>lines.forEach((s,j)=>line(xs[i],y-j*13,s,10,i?1:2)));y-=h;
+  });
+  end();
+ const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
+ const kids=[];for(const stream of pages){const id=objects.length;kids.push(id+' 0 R');objects.push('<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents '+(id+1)+' 0 R >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'\nendstream');}
+ objects[2]='<< /Type /Pages /Count '+pages.length+' /Kids ['+kids.join(' ')+'] >>';
+ let pdf='%PDF-1.4\n',offsets=[0];for(let i=1;i<objects.length;i++){offsets.push(pdf.length);pdf+=i+' 0 obj\n'+objects[i]+'\nendobj\n';}
+ const xref=pdf.length;pdf+='xref\n0 '+objects.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+objects.length+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n';
+ return new TextEncoder().encode(pdf);
+}
+
+ // Store the small workbook as an uncompressed ZIP, without a remote script.
+ function licenseXlsx(rows){
+  const esc=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+  const ns='http://schemas.openxmlformats.org/',main=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
+  const relations=(kind,target)=>'<Relationships xmlns="'+ns+'package/2006/relationships"><Relationship Id="rId1" Type="'+rel+'/'+kind+'" Target="'+target+'"/></Relationships>';
+  const data=rows.map((row,i)=>'<row r="'+(i+1)+'">'+row.map((v,j)=>{
+   const ref=String.fromCharCode(65+j)+(i+1);
+   return typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t>'+esc(v)+'</t></is></c>';
+  }).join('')+'</row>').join('');
+  const cols=[42,30,20,20,26,22,22,20].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
+  const files={
+   '[Content_Types].xml':'<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+   '_rels/.rels':relations('officeDocument','xl/workbook.xml'),
+   'xl/workbook.xml':'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Licencias y pruebas" sheetId="1" r:id="rId1"/></sheets></workbook>',
+   'xl/_rels/workbook.xml.rels':relations('worksheet','worksheets/sheet1.xml'),
+   'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:H'+rows.length+'"/></worksheet>'
+  };
+  const encoder=new TextEncoder(),parts=[],directory=[];
+  let offset=0,centralSize=0;
+  const u16=n=>[n&255,n>>>8&255],u32=n=>[...u16(n),...u16(n>>>16)];
+  for(const [path,xml] of Object.entries(files)){
+   const name=encoder.encode(path),bytes=encoder.encode(xml);let crc=-1;
+   for(const b of bytes){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}
+   const meta=[20,0,0,0,0,0,0,0,33,0,...u32(~crc),...u32(bytes.length),...u32(bytes.length),...u16(name.length),0,0];
+   const header=new Uint8Array([80,75,3,4,...meta,...name]);
+   const entry=new Uint8Array([80,75,1,2,20,0,...meta,...Array(10).fill(0),...u32(offset),...name]);
+   parts.push(header,bytes);directory.push(entry);centralSize+=entry.length;offset+=header.length+bytes.length;
+  }
+  return new Blob([...parts,...directory,new Uint8Array([80,75,5,6,0,0,0,0,...u16(directory.length),...u16(directory.length),...u32(centralSize),...u32(offset),0,0])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+ }
+
+ const exportRows=[];
+ const download=button('',()=>{
+  if(!exportRows.length||!media.matches||!window.PanaderiaAuth?.user?.isPlatformAdmin)return;
+  const close=button('×',()=>sheet.close());close.setAttribute('aria-label','Cerrar');
+  const header=node('header','');title.textContent='Descargar listado';header.append(title,close);
+  sheet.replaceChildren(header,node('span','',names[mode]+' · '+caption.textContent));
+  for(const ext of ['pdf','xlsx'])sheet.append(button(ext==='pdf'?'Descargar PDF':'Descargar Excel (.xlsx)',()=>{
+   const date=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Asuncion'});
+   const rows=[['Negocio','Plan y modalidad','Estado','Vencimiento','Precio','Pagado'],...exportRows.map(x=>x.slice(0,6))];
+   const blob=ext==='pdf'?new Blob([licensePdf(rows,date)],{type:'application/pdf'}):licenseXlsx([[...rows[0],'Precio (Gs.)','Pagado (Gs.)'],...exportRows]);
+   const a=node('a','');a.href=URL.createObjectURL(blob);a.download='MATTSYSTEM-licencias-'+date+'.'+ext;
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);sheet.close();
+  }));
+  const csv=q('#msLicenseExport');
+  if(mode!==2&&!csv.disabled)sheet.append(button('CSV de licencias comerciales',()=>{sheet.close();csv.click();}));
+  sheet.showModal();
+ });
+ download.classList.add('lm-download');download.setAttribute('aria-label','Descargar PDF o Excel');download.append(node('i','bi bi-download'));
+ q('#msLicenseExport').before(download);
+filters.after(list,caption);root.append(sheet);
  style.textContent=`
+ #page-admin-licencias .ms-lic-lists .lm-download{display:none!important}
  #page-admin-licencias .ms-lic-lists :is(.lm-title,.lm-list,.lm-tabs,.lm-count){display:none}
  @media(max-width:800px){
- html body.platform-admin #page-admin-licencias[data-admin-reference] .ms-lic-lists.lm-ready :is(.ms-lic-trials,.ms-lic-commercial>.table-responsive,#msLicenseFilterCount,.ms-lic-commercial>.panel-heading>div:first-child){display:none!important}
+ html body.platform-admin #page-admin-licencias[data-admin-reference] .ms-lic-lists.lm-ready :is(.ms-lic-trials,.ms-lic-commercial>.table-responsive,#msLicenseFilterCount,.ms-lic-commercial>.panel-heading>div:first-of-type){display:none!important}
  html body.platform-admin #page-admin-licencias[data-admin-reference] .ms-lic-lists.lm-ready .ms-lic-commercial{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px}
- html body.platform-admin #page-admin-licencias[data-admin-reference] .lm-ready .ms-lic-commercial>.panel-heading{order:-1!important;padding:0!important;margin:0!important;border:none!important;display:flex!important;justify-content:flex-end!important}
+ html body.platform-admin #page-admin-licencias[data-admin-reference] .lm-ready .ms-lic-commercial>.panel-heading{order:-1!important;padding:0!important;margin:0!important;border:none!important;display:flex!important;justify-content:space-between!important;align-items:center!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:5px!important}
+ #page-admin-licencias .lm-ready .ms-lic-table-tools{flex:0 0 auto!important;width:auto!important;flex-wrap:nowrap!important}
  html body.platform-admin #page-admin-licencias[data-admin-reference] .lm-ready .ms-lic-table-tools button{font-size:0!important;gap:0!important;padding:0!important;min-height:42px!important;width:42px!important;min-width:42px!important}
  #page-admin-licencias .lm-ready .ms-lic-table-tools button i{font-size:17px!important}
- #page-admin-licencias .lm-ready .lm-title{display:block;order:-2;margin:0;font-size:17px}
+ #page-admin-licencias .lm-ready .lm-title{display:block;order:-2;margin:0!important;font-size:clamp(14px,4vw,17px)!important;line-height:1.22;min-width:0}
+ #page-admin-licencias .lm-ready #msLicenseExport{display:none!important}
+ #page-admin-licencias .lm-ready .ms-lic-table-tools .lm-download{display:grid!important;place-items:center;color:#fff!important;background:#5735b4!important}
+ #page-admin-licencias .lm-ready .lm-download:disabled{opacity:.5}
+ #page-admin-licencias .lm-ready .lm-card{border-left:3px solid #7653d3!important;background:#8b76cc08}
+ #page-admin-licencias .lm-ready .lm-card .lm-btn{background:#8b76cc16;color:inherit}
+ #page-admin-licencias .lm-ready .lm-card small{opacity:.86}
+ #page-admin-licencias .lm-ready .lm-count{margin-top:-4px}
+ 
  #page-admin-licencias .lm-ready .lm-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#8c79cd20;padding:3px;border-radius:12px}
  #page-admin-licencias .lm-ready .lm-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
  #page-admin-licencias .lm-ready .lm-count{display:block;font-size:12px}
@@ -2184,7 +2281,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  }
  function render(){
   if(sheet.open)sheet.close();
-  list.replaceChildren();
+  list.replaceChildren();exportRows.length=0;
   const mobile=media.matches&&window.PanaderiaAuth?.user?.isPlatformAdmin===true;
   root.classList.toggle('lm-ready',mobile);
   if(!mobile)return;
@@ -2210,16 +2307,21 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
     dates.append(node('span','lm-pill lm-'+(due?'due':isTrial&&state==='active'?'trial':state),label),node('small','',row.cells[3].textContent));
     if(isTrial&&state==='active')dates.append(node('small','',row.cells[4].textContent));
     const more=button('⋮',()=>open(row,sel,business,plan,isTrial));more.setAttribute('aria-label','Detalles y acciones de '+business);
+    const price=isTrial?'Gratuita':row.cells[4].textContent;
+    const collected=row.querySelector('.ms-lic-row-details small:last-child')?.textContent.replace(/^Pagado: */,'')||'';
+    const gs=v=>{const amount=v.split('/')[0].replace(/[^0-9]/g,'');return amount?Number(amount):'';};
+    exportRows.push([business,plan,label,row.cells[3].textContent,price,collected,gs(price),gs(collected)]);
     card.append(info,dates,more);list.append(card);count++;
    }
   }
   if(!list.childElementCount)list.append(node('small','','Sin resultados para esta selección.'));
+  download.disabled=!count;
   caption.textContent=count+' '+(count===1?'registro':'registros');
  }
  const observer=new MutationObserver(render);
  for(const table of [paid,trial])observer.observe(table,{childList:true});
  media.addEventListener('change',render);
- window.addEventListener('panaderia:logout',()=>{mode=0;sheet.close();sheet.replaceChildren();list.replaceChildren();});
+ window.addEventListener('panaderia:logout',()=>{mode=0;exportRows.length=0;sheet.close();sheet.replaceChildren();list.replaceChildren();});
  window.addEventListener('panaderia:pagenavigate',()=>{if(sheet.open)sheet.close();});
  render();
 })();
