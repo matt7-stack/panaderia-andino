@@ -689,6 +689,20 @@ async function checkPrivateShell(browser){
       assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Template overflow '+template+' at '+width);
     }
     assert.equal(await page.locator('#catalogGrid .item').count(),2);
+    if(template!=='restaurant'){
+      await page.locator('#restaurantBottomCarta').click();
+      assert.equal(await page.locator('.shop-hero').isVisible(),false,template);
+      assert(await page.locator('#catalogGrid').isVisible(),template);
+      await page.locator('#producto-'+pid+' .store-detail-link').click();
+      assert.equal(await page.locator('#storeTitle').textContent(),'Torta QA');
+      await page.locator('#storeClose').click();
+      await page.locator('#restaurantBottomInfo').click();
+      assert(await page.locator('#comercio').isVisible(),template);
+      assert.equal(await page.locator('#catalogGrid').isVisible(),false,template);
+      await page.locator('#restaurantBottomHome').click();
+      assert(await page.locator('.shop-hero').isVisible(),template);
+      assert.equal(await page.locator('#comercio').isVisible(),false,template);
+    }
     const food=['restaurant','cafe','bakery','butcher','fresh'].includes(template);
     assert.equal(await page.locator('body').getAttribute('data-food-menu'),String(food));
     assert.equal(await page.locator('#restaurantCategories [data-category="Pastelería"]').getAttribute('data-food-icon'),food?'cake':null);
@@ -734,6 +748,7 @@ async function checkPrivateShell(browser){
   assert.match(await page.locator('#cartTotal').textContent(),/Gs\.\s*0/);
   assert.equal(await page.locator('#prepareOrder').isDisabled(),true);
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  await page.locator('#restaurantBottomCart').click();
   await page.getByRole('button',{name:'Agregar una unidad de Torta QA'}).click();
   await page.locator('#recipient').fill('Cliente QA');
   await page.locator('#phone').fill('0981123456');
@@ -777,6 +792,7 @@ async function checkPrivateShell(browser){
   assert.match(await page.locator('#receipt').textContent(),/WEB-QA-001/);
   const wa=new URL(await page.locator('#whatsappOrder').getAttribute('href'));
   assert.equal(wa.origin,'https://wa.me');assert.equal(wa.pathname,'/595981123456');assert.match(wa.searchParams.get('text'),/WEB-QA-001/);assert.match(wa.searchParams.get('text'),/transferencia/);
+  await page.locator('#restaurantBottomHome').click();
   business={...business,whatsapp:'',contacts:[],delivery:false,pickup:true,latitude:null,longitude:null,address:'',city:'',hours:'',instagram:'',deliveryInfo:''};
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#payment').options[1].disabled&&document.querySelector('#method').options.length===1&&document.querySelector('#method').value==='pickup');
@@ -787,6 +803,7 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#payment').inputValue(),'cash');
   assert.equal(await page.locator('#contactCard').isVisible(),false);assert.equal(await page.locator('#locationCard').isVisible(),false);assert.equal(await page.locator('#socialCard').isVisible(),false);assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'No valid contact number means no shortcut');
   await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  await page.locator('#restaurantBottomCart').click();
   await page.locator('#recipient').fill('Retiro QA');await page.locator('#phone').fill('0981123456');
   await page.locator('#prepareOrder').click();
   await page.locator('#orderReviewDialog').waitFor({state:'visible'});
@@ -795,6 +812,7 @@ async function checkPrivateShell(browser){
   await page.locator('#orderReviewConfirm').click();
   await page.waitForFunction(()=>!document.querySelector('#summary').hidden&&document.querySelector('#whatsappOrder').hidden);
   assert.equal(posts.length,3);assert.equal(posts[2].method,'pickup');assert.equal(posts[2].expectedDeliveryFee,0);
+  await page.locator('#restaurantBottomHome').click();
   accepting=false;
   await page.locator('#refreshCatalog').click();
   await page.waitForFunction(()=>document.querySelector('#cartPanel').hidden);
