@@ -883,23 +883,72 @@
    }
    query.addEventListener('input',render);watch([source],render);
  }
+ let openCloudNotes=null;
  function cloud(page,L){
    const root=$('adminVersionCenter'),live=$('versionLiveDeployments'),form=$('releaseCreateForm'),commercial=$('versionCommercialDetails'),technical=$('versionTechnicalDetails');
    if(!root||!live||!form||!commercial||!technical)return;
    simplify(page,L,'Consultá la versión activa y gestioná los paquetes que reciben los negocios.');
    move(L.main,root);
-   const choose=sections(page,root,[['Estado','bi-cloud-check',live],['Nueva versión','bi-plus-circle',form],['Historial y negocios','bi-building',commercial],['Despliegues','bi-hdd-network',technical]]);
+   const news=$('releaseNotesNav'),cloudLink=$('adminVersionPublishedNav');
+   const original=$('page-novedades'),refresh=$('releaseRefresh'),composer=$('releaseAdminComposer'),list=$('releaseNotesList');
+   const items=[['Estado','bi-cloud-check',live],['Nueva versión','bi-plus-circle',form],['Historial y negocios','bi-building',commercial],['Despliegues','bi-hdd-network',technical]];
+   const section=node('section','ms-cloud-news');section.id='msCloudNews';
+   const controls=refresh?.parentElement,notice=$('releasePushStatus');
+   const integrated=news&&cloudLink&&original&&controls&&composer&&list&&notice;
+   if(integrated){
+    const heading=node('div','ms-news-heading');
+    heading.append(node('h2','','Novedades y versiones'));
+    const compose=node('details','ms-news-editor');
+    compose.append(node('summary','','Redactar una novedad'));
+    section.append(heading,compose,node('h3','','Historial de novedades'));
+    root.append(section);items.push(['Novedades y versiones','bi-megaphone',section]);
+   }
+   const choose=sections(page,root,items);
+   if(integrated){
+    const tab=page.querySelector('[aria-controls="msCloudNews"]');
+    const nav=tab.parentElement;
+    nav.classList.add('ms-cloud-tabs');
+    const slots=[controls,notice,composer,list].map(element=>{
+     const anchor=document.createComment('release-note-slot');element.before(anchor);return {element,anchor};
+    });
+    const allowed=()=>owner()&&!news.hidden&&news.getAttribute('aria-hidden')!=='true'&&!cloudLink.hidden;
+    function restore(){
+     for(const {element,anchor} of slots)if(section.contains(element))anchor.after(element);
+     section.querySelector('details').open=false;
+     if(owner())choose(0);
+    }
+    function openNews(loaded=false){
+     if(!allowed())return;
+     section.querySelector('.ms-news-heading').append(controls);
+     section.querySelector('.ms-news-heading').after(notice);
+     section.querySelector('details').append(composer);
+     section.append(list);
+     choose(4);
+     if(!loaded)refresh.click();
+    }
+    function visibility(){
+     const visible=allowed();
+     tab.classList.toggle('ms-area-away',!visible);
+     nav.classList.toggle('ms-with-news',visible);
+     if(!visible&&section.contains(list))restore();
+    }
+    tab.addEventListener('click',()=>openNews());
+    const observer=new MutationObserver(visibility);
+    for(const link of [news,cloudLink])observer.observe(link,{attributes:true,attributeFilter:['hidden','aria-hidden']});
+    window.addEventListener('panaderia:authenticated',()=>{restore();visibility()});
+    window.addEventListener('panaderia:logout',restore);
+    window.addEventListener('panaderia:pagenavigate',e=>{
+     if(e.detail?.page!=='admin-version-published')restore();
+     visibility();
+    });
+    visibility();
+    openCloudNotes=openNews;
+   }
    const links=node('div','ms-cloud-links');
    const check=node('button','nine-action');check.type='button';
    check.append(icon('bi-check2-circle'),node('span','','Comprobación previa'),icon('bi-arrow-right'));
    check.addEventListener('click',()=>{choose(3);reveal($('readinessReleaseCheck'));});
    links.append(check,action(['Copias de seguridad','admin-backups','bi-database','route']));
-   const news=$('releaseNotesNav');
-   if(news){
-    const button=action(['Novedades y versiones','novedades','bi-megaphone','route']);
-    const sync=()=>{button.hidden=news.hidden;button.classList.toggle('ms-area-away',news.hidden)};
-    new MutationObserver(sync).observe(news,{attributes:true,attributeFilter:['hidden']});sync();links.append(button);
-   }
    live.append(links);
    commercial.querySelector('summary').textContent='Versiones comerciales, asignaciones y mejoras de licencias';
    technical.querySelector('summary').textContent='Entorno, comprobación previa e historial de despliegues';
@@ -1409,6 +1458,22 @@
  #page-admin-equipo.nine-reference #msTeamNative .ms-member-card{grid-template-columns:minmax(0,1fr)!important}
  }
 
+
+ html body.platform-admin:not(.admin-support-mode) #sidebar .nav-menu #releaseNotesNav{display:none!important}
+ #page-admin-version-published .ms-cloud-tabs.ms-with-news{grid-template-columns:repeat(5,minmax(0,1fr))}
+ #msCloudNews .ms-news-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+ #msCloudNews .ms-news-heading h2{font-size:19px;font-weight:750;margin:0}
+ #msCloudNews>h3{font-size:16px;margin:17px 0 10px}
+ #msCloudNews .ms-news-editor{border:1px solid var(--m8-line);border-radius:10px;background:var(--m8-card)}
+ #msCloudNews .ms-news-editor>summary{padding:12px 14px;cursor:pointer;background:var(--m8-soft);border-radius:10px;min-height:44px}
+ #msCloudNews #releaseAdminComposer{margin:0!important;border:0!important;box-shadow:none!important}
+ #msCloudNews #releaseNotesList{overflow-wrap:anywhere}
+ @container(max-width:850px){
+  #page-admin-version-published .ms-cloud-tabs.ms-with-news{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #page-admin-version-published .ms-cloud-tabs.ms-with-news [aria-controls="msCloudNews"]{grid-column:1/-1}
+  #msCloudNews .ms-news-heading .btn{min-height:42px;white-space:normal}
+  #msCloudNews #releaseNoteForm :is(input:not([type=checkbox]),select,textarea){font-size:16px}
+ }
  /* Propuesta 8. Scope the palette to platform management, leaving business support and client pages alone. */
  html body.platform-admin:not(.admin-support-mode) .page-content :is(.page-view[data-admin-reference],#page-admin-panaderias,#page-admin-tecnico){
   --m8-banner:linear-gradient(115deg,#191738,#49468e);--m8-gold:#ffcf49;--m8-primary:#4b38ac;--m8-accent:#5135bd;--m8-soft:#f2efff;--m8-line:#dbdced;--m8-card:#fff;--m8-ink:#181638;--m8-muted:#54546f;
@@ -1492,6 +1557,18 @@
    function sync(ev){
     if(!owner())return;
     const id=ev?.detail?.page||window.location?.hash?.slice(1);
+    // Preserve bookmarks and notification links without fetching the list twice.
+    if(id==='novedades'&&ownPage('novedades')?.classList.contains('active')){
+     const cloudLink=$('adminVersionPublishedNav'),news=$('releaseNotesNav');
+     if(cloudLink&&!cloudLink.hidden&&news&&!news.hidden&&news.getAttribute('aria-hidden')!=='true'){
+      mount('admin-version-published');
+      if(openCloudNotes)queueMicrotask(()=>{
+       if(!owner()||!ownPage('novedades')?.classList.contains('active'))return;
+       cloudLink.click();
+       if(ownPage('admin-version-published')?.classList.contains('active'))openCloudNotes(true);
+      });
+     }
+    }
     if(id==='admin-notificaciones'||ownPage('admin-notificaciones')?.classList.contains('active'))organizeNotices();
     if(specs[id])mount(id);
     const active=document.querySelector('.page-view.active[data-page]');
