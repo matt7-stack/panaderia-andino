@@ -2106,3 +2106,120 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  for(const event of ['panaderia:authenticated','panaderia:pagenavigate','panaderia:logout'])window.addEventListener(event,update);
  update();
 })();
+
+/* One mobile list backed by the two original license tables. */
+(()=>{
+ const root=document.querySelector('#page-admin-licencias .ms-lic-lists');
+ if(!root)return;
+ const q=s=>root.querySelector(s),paid=q('#licensesTableBody'),trial=q('#trialAccessTableBody'),filters=q('.ms-lic-filters');
+ if(!paid||!trial||!filters)return;
+ const media=matchMedia('(max-width:800px)');
+ const node=(tag,cls,value)=>{const el=document.createElement(tag);el.className=cls;if(value!=null)el.textContent=value;return el;};
+ const button=(title,run)=>{const b=node('button','lm-btn',title);b.type='button';b.addEventListener('click',run);return b;};
+ const tabs=node('div','lm-tabs'),list=node('div','lm-list'),sheet=node('dialog','lm-sheet'),style=node('style','');
+ const heading=node('h3','lm-title','Licencias y pruebas');
+ const caption=node('small','lm-count');caption.setAttribute('aria-live','polite');
+ const title=node('h3','','');title.id='lmSheetTitle';sheet.setAttribute('aria-labelledby',title.id);
+ let mode=0;
+ const names=['Todas','Licencias','Pruebas'];
+ names.forEach((name,i)=>tabs.append(button(name,()=>{mode=i;render();})));
+ for(const b of root.querySelectorAll('.ms-lic-table-tools button')){const text=b.id==='msLicenseExport'?'Exportar licencias comerciales':b.textContent.trim();b.setAttribute('aria-label',text);b.title=text;}
+ filters.before(heading,tabs);filters.after(list,caption);root.append(sheet);
+ style.textContent=`
+ #page-admin-licencias .ms-lic-lists :is(.lm-title,.lm-list,.lm-tabs,.lm-count){display:none}
+ @media(max-width:800px){
+ html body.platform-admin #page-admin-licencias[data-admin-reference] .ms-lic-lists.lm-ready :is(.ms-lic-trials,.ms-lic-commercial>.table-responsive,#msLicenseFilterCount,.ms-lic-commercial>.panel-heading>div:first-child){display:none!important}
+ html body.platform-admin #page-admin-licencias[data-admin-reference] .ms-lic-lists.lm-ready .ms-lic-commercial{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px}
+ html body.platform-admin #page-admin-licencias[data-admin-reference] .lm-ready .ms-lic-commercial>.panel-heading{order:-1!important;padding:0!important;margin:0!important;border:none!important;display:flex!important;justify-content:flex-end!important}
+ html body.platform-admin #page-admin-licencias[data-admin-reference] .lm-ready .ms-lic-table-tools button{font-size:0!important;gap:0!important;padding:0!important;min-height:42px!important;width:42px!important;min-width:42px!important}
+ #page-admin-licencias .lm-ready .ms-lic-table-tools button i{font-size:17px!important}
+ #page-admin-licencias .lm-ready .lm-title{display:block;order:-2;margin:0;font-size:17px}
+ #page-admin-licencias .lm-ready .lm-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;background:#8c79cd20;padding:3px;border-radius:12px}
+ #page-admin-licencias .lm-ready .lm-list{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+ #page-admin-licencias .lm-ready .lm-count{display:block;font-size:12px}
+ #page-admin-licencias .lm-ready .lm-btn{color:inherit;border:0;background:transparent;border-radius:9px;font-size:12px;min-height:42px;min-width:0;font-weight:650;padding:4px}
+ #page-admin-licencias .lm-ready .lm-btn[aria-pressed=true]{background:#5636b3;color:white}
+ #page-admin-licencias .lm-ready .lm-card{display:grid;grid-template-columns:minmax(0,1fr) auto 42px;gap:4px;align-items:center;padding:11px 2px 11px 10px;border:1px solid #958bb84d;border-radius:13px}
+ #page-admin-licencias .lm-card strong{font-size:14px;overflow-wrap:anywhere;display:block}
+ #page-admin-licencias .lm-card small{display:block;font-size:12px;margin-top:4px;overflow-wrap:anywhere}
+ #page-admin-licencias .lm-card .lm-dates{text-align:right;font-variant-numeric:tabular-nums}
+ #page-admin-licencias .lm-card .lm-pill{display:inline-block;font:650 11px/1.3 system-ui;padding:4px 7px;border-radius:20px;background:#eeeaf9;color:#4f3887}
+ #page-admin-licencias .lm-card .lm-active{background:#d7f7e8;color:#0d6445}
+ #page-admin-licencias .lm-card .lm-due{background:#fff0c7;color:#805010}
+ #page-admin-licencias .lm-card :is(.lm-expired,.lm-suspended,.lm-cancelled){background:#ffe4e7;color:#912342}
+ #page-admin-licencias .lm-card .lm-btn{font-size:24px}
+ #page-admin-licencias .lm-ready .lm-btn:focus-visible{outline:2px solid #ab83ff}
+ }
+ #page-admin-licencias dialog.lm-sheet{position:fixed;inset:auto 0 0;margin:0 auto;box-sizing:border-box;width:min(100%,520px);max-width:100%;max-height:85dvh;overflow:auto;padding:18px 18px calc(18px + env(safe-area-inset-bottom));border:0;border-radius:20px 20px 0 0;background:var(--ms-ui-surface,#fff);color:inherit;overflow-wrap:anywhere}
+ #page-admin-licencias dialog.lm-sheet::backdrop{background:#10112f80}
+ #page-admin-licencias .lm-sheet[open]{display:grid;gap:10px}
+ #page-admin-licencias .lm-sheet header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+ #page-admin-licencias .lm-sheet h3{font-size:17px;margin:0}
+ #page-admin-licencias .lm-sheet :is(.lm-btn,select){padding:9px 12px;min-height:44px;border:1px solid #988ec557;border-radius:10px;background:#9182d715;color:inherit;font-weight:600;font-size:14px}
+ #page-admin-licencias .lm-sheet select{width:100%;color-scheme:light dark}
+ #page-admin-licencias .lm-sheet .lm-danger{background:#ffe5e7;color:#9b2138}
+ `;
+ document.head.append(style);
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ function open(row,sel,business,plan,isTrial){
+  if(!row.isConnected||!media.matches)return;
+  const header=node('header','');title.textContent=business;
+  const close=button('×',()=>sheet.close());close.setAttribute('aria-label','Cerrar');header.append(title,close);
+  sheet.replaceChildren(header,node('strong','',plan),node('span','','Vencimiento · '+row.cells[3].textContent));
+  sheet.append(node('span','',(isTrial?'Tiempo restante · ':'Precio · ')+row.cells[4].textContent));
+  for(const detail of row.cells[0].querySelectorAll('small,code'))sheet.append(node('small','',detail.textContent));
+  const state=sel.cloneNode(true);state.className='';state.removeAttribute('data-id');state.value=sel.value;
+  const label=node('label','','Cambiar estado');label.append(state);sheet.append(label);
+  state.addEventListener('change',()=>{
+   sheet.close();if(!row.isConnected||sel.disabled)return;
+   sel.value=state.value;sel.dispatchEvent(new Event('change',{bubbles:true}));
+  });
+  for(const action of row.querySelectorAll('button')){
+   const b=button(action.textContent.trim(),()=>{sheet.close();if(action.isConnected&&!action.disabled)action.click();});
+   b.disabled=action.disabled;
+   if(action.matches('.license-delete'))b.classList.add('lm-danger');
+   sheet.append(b);
+  }
+  sheet.showModal();
+ }
+ function render(){
+  if(sheet.open)sheet.close();
+  list.replaceChildren();
+  const mobile=media.matches&&window.PanaderiaAuth?.user?.isPlatformAdmin===true;
+  root.classList.toggle('lm-ready',mobile);
+  if(!mobile)return;
+  Array.from(tabs.children).forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
+  const term=norm(q('#msLicenseFilter').value),filter=q('#msLicenseStatusFilter').value;
+  let count=0;
+  for(const table of [paid,trial]){
+   const isTrial=table===trial;
+   if(mode===(isTrial?1:2))continue;
+   for(const row of table.rows){
+    const sel=row.querySelector('.license-status');
+    if(!sel){
+     if(row.querySelector('.text-danger')||/Cargando/.test(row.textContent))list.append(node('small','',row.textContent));
+     continue;
+    }
+    const business=row.querySelector('.ms-lic-business strong').textContent;
+    const plan=[row.cells[1].firstChild.textContent,isTrial?'Prueba gratuita':row.cells[1].querySelector('small')?.textContent].filter(Boolean).join(' · ');
+    if(isTrial&&((filter&&sel.value!==filter)||(term&&!norm(business+' '+plan).includes(term))))continue;
+    const card=node('article','lm-card'),info=node('div',''),dates=node('div','lm-dates');
+    info.append(node('strong','',business),node('small','',plan));
+    const due=row.querySelector('.ms-lic-due'),state=sel.dataset.state||sel.value;
+    const label=due?'Por vencer':isTrial&&state==='active'?'En prueba':sel.selectedOptions[0]?.textContent||state;
+    dates.append(node('span','lm-pill lm-'+(due?'due':isTrial&&state==='active'?'trial':state),label),node('small','',row.cells[3].textContent));
+    if(isTrial&&state==='active')dates.append(node('small','',row.cells[4].textContent));
+    const more=button('⋮',()=>open(row,sel,business,plan,isTrial));more.setAttribute('aria-label','Detalles y acciones de '+business);
+    card.append(info,dates,more);list.append(card);count++;
+   }
+  }
+  if(!list.childElementCount)list.append(node('small','','Sin resultados para esta selección.'));
+  caption.textContent=count+' '+(count===1?'registro':'registros');
+ }
+ const observer=new MutationObserver(render);
+ for(const table of [paid,trial])observer.observe(table,{childList:true});
+ media.addEventListener('change',render);
+ window.addEventListener('panaderia:logout',()=>{mode=0;sheet.close();sheet.replaceChildren();list.replaceChildren();});
+ window.addEventListener('panaderia:pagenavigate',()=>{if(sheet.open)sheet.close();});
+ render();
+})();
