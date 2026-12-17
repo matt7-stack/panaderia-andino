@@ -5010,11 +5010,6 @@ module.exports = async function handler(req, res) {
           if(!rows.length)return send(res,404,{error:'Proveedor no encontrado.'});return send(res,200,{supplier:rows[0]});
         }
         if(module==='sales'&&input.action==='cancel'&&can('sales.cancel')){
-          const splitRows=await sql`SELECT s.total,m.amount FROM app_sales s LEFT JOIN app_cash_movements m ON
-            m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number AND m.movement_type='income' AND m.category='Ventas'
-            WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%'`;
-          const refund=splitRows[0];
-          if(refund&&(splitRows.length!==1||!(Number(refund.amount)>0&&Number(refund.amount)<Number(refund.total))))return send(res,409,{error:'No se pudo verificar la parte en efectivo. No se anuló la venta.'});
           // Match sale creation: acquire all stock locks before the cash session.
           const [,rows]=await sql.transaction([
             sql`SELECT p.product_id FROM app_branch_inventory p
@@ -5024,8 +5019,20 @@ module.exports = async function handler(req, res) {
                   WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId}
                     AND s.status='completed' AND i.product_id IS NOT NULL AND i.inventory_tracked)
               ORDER BY p.product_id FOR UPDATE OF p`,
-            sql`WITH cancelled AS (UPDATE app_sales SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='completed' AND (payment_method IS DISTINCT FROM 'Mixto' OR sale_number NOT LIKE 'VTA-MX-%' OR ${!!refund}::boolean) RETURNING id,sale_number,total,payment_method),
-            split_cash AS MATERIALIZED (SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id FROM cancelled WHERE ${!!refund}::boolean),
+            sql`WITH split AS MATERIALIZED (
+              SELECT m.reference,min(m.amount) AS amount FROM app_sales s
+              JOIN app_cash_movements m ON m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number
+                AND m.movement_type='income' AND m.category='Ventas' AND m.payment_method='Efectivo'
+              WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed'
+                AND s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%'
+              GROUP BY m.reference HAVING count(*)=1
+            ), cancelled AS (UPDATE app_sales SET status='cancelled'
+              WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='completed'
+                AND (payment_method IS DISTINCT FROM 'Mixto' OR sale_number NOT LIKE 'VTA-MX-%'
+                  OR EXISTS(SELECT 1 FROM split WHERE reference=app_sales.sale_number AND amount>0 AND amount<app_sales.total))
+              RETURNING id,sale_number,total,payment_method),
+            split_cash AS MATERIALIZED (SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id,sp.amount
+              FROM cancelled c JOIN split sp ON sp.reference=c.sale_number),
             locked_cash AS MATERIALIZED (SELECT cs.id FROM app_cash_sessions cs
               WHERE cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
                 AND EXISTS(SELECT 1 FROM cancelled c WHERE lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash') AND c.total>0)
@@ -5034,12 +5041,12 @@ module.exports = async function handler(req, res) {
             stock AS (UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,updated_at=NOW() FROM items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
             movements AS (INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},${branchId},i.product_id,'entry',i.quantity,i.unit_cost,'Anulación de venta '||${id},${user.id} FROM items i RETURNING id),
             cash_refund AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,COALESCE(${refund?.amount??null}::numeric,c.total),CASE WHEN ${!!refund}::boolean THEN 'Efectivo' ELSE c.payment_method END,c.sale_number,${user.id}
-              FROM cancelled c CROSS JOIN (SELECT id FROM locked_cash UNION ALL SELECT id FROM split_cash) cs
-              WHERE (${!!refund}::boolean OR lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash')) AND c.total>0 RETURNING id)
+              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,COALESCE(cs.amount,c.total),CASE WHEN cs.amount IS NOT NULL THEN 'Efectivo' ELSE c.payment_method END,c.sale_number,${user.id}
+              FROM cancelled c CROSS JOIN (SELECT id,NULL::numeric AS amount FROM locked_cash UNION ALL SELECT id,amount FROM split_cash) cs
+              WHERE (cs.amount IS NOT NULL OR lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash')) AND c.total>0 RETURNING id)
             SELECT id FROM cancelled`
           ]);
-          if(!rows.length)return send(res,404,{error:'Venta no encontrada o ya anulada.'});return send(res,200,{ok:true});
+          if(!rows.length)return send(res,409,{error:'No se anuló la venta. Verificá el estado y el registro de efectivo.'});return send(res,200,{ok:true});
         }
         if(module==='purchases'&&input.action==='cancel'&&can('purchases.create')){
           const items=await sql`SELECT i.product_id,SUM(i.quantity) AS quantity,CASE WHEN SUM(i.quantity)>0 THEN SUM(i.quantity*i.unit_cost)/SUM(i.quantity) ELSE 0 END AS unit_cost,p.created_at AS purchase_created_at FROM app_purchase_items i JOIN app_purchases p ON p.business_id=i.business_id AND p.id=i.purchase_id WHERE i.business_id=${businessId} AND i.purchase_id=${id} AND p.branch_id=${branchId} AND i.product_id IS NOT NULL GROUP BY i.product_id,p.created_at`;
