@@ -307,18 +307,127 @@
     const form=canManage?'<article class="panel settings-card"><h3>Planificar producción</h3><form data-erp-form="production" class="row g-3">'+shiftFields+' <div class="col-md-4"><label class="form-label">Receta</label><select class="form-select" name="recipeId"><option value="">Sin receta</option>'+(data.recipes||[]).map(r=>'<option value="'+esc(r.id)+'">'+esc(r.name)+'</option>').join('')+'</select></div><div class="col-md-4"><label class="form-label">Producto de salida</label><select class="form-select" name="productId">'+productOptions()+'</select></div>'+formField('Cantidad planificada','plannedQuantity','number','1','min="0.01" step="0.01" required')+formField('Observación','notes')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Crear lote</button></div></form><small class="text-muted">Al completar un lote se descuentan los ingredientes, se suma el producto elaborado y se actualiza su costo promedio.</small></article>':'';
     return form+'<article class="panel settings-card mt-3"><h3>Lotes de producción</h3>'+table(['FECHA','RECETA / PRODUCTO','PLANIFICADO','ESTADO','ACCIÓN'],rows)+'</article>';
   }
+  // One branch-scoped clock for Inicio, Ventas, Pedidos and Caja.
+  let shiftClock=null,shiftRev=0,shiftTick,shiftDialog,shiftBusy=false;
+  function shiftMoney(raw){
+    const s=String(raw??'').trim();
+    if(!/^(?:[0-9]{1,12}|[1-9][0-9]{0,2}(?:\.[0-9]{3}){1,3})$/.test(s))return NaN;
+    return Number(s.replace(/\./g,''));
+  }
+  function shiftTime(seconds){
+    const n=Math.max(0,Math.ceil(seconds));
+    return [Math.floor(n/3600),Math.floor(n/60)%60,n%60].map(x=>String(x).padStart(2,'0')).join(':');
+  }
+  function shiftDay(dt){
+    return new Date(dt).toLocaleDateString('es-PY',{timeZone:'America/Asuncion'});
+  }
+  function shiftAvailable(){
+    return !!user()&&!user().isPlatformAdmin&&!user().is_platform_admin&&activeBranchId&&activeBranchId!=='all'&&canModule('cash')&&(allowed('cash.open')||allowed('cash.close'));
+  }
+  function clearShift(){
+    shiftRev++;shiftClock=null;clearInterval(shiftTick);shiftDialog?.close();
+    document.querySelectorAll('[data-shift-bar]').forEach(x=>x.remove());
+  }
+  function showShift(){
+    const state=shiftClock;
+    if(!state||state.scope!==erpScope()||state.branchId!==activeBranchId||!shiftAvailable())return;
+    const home=$('#page-dashboard>.page-heading'),erp=$('#erpContent');
+    if(home&&!$('#page-dashboard [data-shift-bar]'))home.insertAdjacentHTML('afterend','<div data-shift-bar></div>');
+    if(erp&&['cash','sales','delivery'].includes(currentModule)&&!directKitchenPage&&!directDispatchPage&&!erp.querySelector('[data-shift-bar]'))erp.insertAdjacentHTML('afterbegin','<div data-shift-bar></div>');
+    const open=state.open;
+    const btn=(key,title,style)=>'<button type="button" data-shift-action="'+key+'" class="btn '+style+'" style="min-height:44px;flex:1 1 auto">'+title+'</button>';
+    const actions=!state.canOperate?'':open?(allowed('cash.close')?btn('timer','Temporizador','btn-outline-bakery')+btn('close','Cerrar caja','btn-danger'):''):allowed('cash.open')?btn('open','Abrir caja','btn-bakery'):'';
+    const pending=state.pending.map(s=>'<div class="d-flex gap-2 flex-wrap align-items-center w-100 small mt-2"><span class="me-auto">Arqueo pendiente · '+esc(shiftDay(s.opened_at))+'</span>'+(state.canOperate&&allowed('cash.close')?btn('count','Contar efectivo','btn-outline-bakery').replace('data-shift-action','data-session="'+esc(s.id)+'" data-shift-action'):'')+'</div>').join('');
+    const markup='<section class="panel settings-card my-3 d-flex flex-wrap gap-2 align-items-center" style="padding:14px;min-width:0;overflow-wrap:anywhere"><div class="me-auto" style="min-width:0;flex:1 1 175px"><small class="d-block text-muted">'+esc(state.branchName)+'</small><strong><i class="bi bi-cash-stack" aria-hidden="true"></i> '+(open?'Caja abierta':'Caja cerrada')+'</strong><div class="small" data-shift-time style="font-variant-numeric:tabular-nums"></div><div data-shift-notice role="status" class="small fw-bold"></div></div><div class="d-flex gap-2 flex-wrap" style="max-width:100%">'+actions+'</div>'+pending+'</section>';
+    document.querySelectorAll('[data-shift-bar]').forEach(el=>el.innerHTML=markup);
+    tickShift();
+  }
+  function tickShift(){
+    const state=shiftClock;if(!state?.open||document.hidden)return;
+    if(state.scope!==erpScope()||state.branchId!==activeBranchId){clearShift();return;}
+    const now=state.serverNow+(performance.now()-state.at),open=state.open;
+    const left=open.due_at?(Date.parse(open.due_at)-now)/1000:null;
+    const auto=open.mode==='auto',elapsed=(now-Date.parse(open.opened_at))/1000;
+    const label=left===null?'Tiempo abierto · '+shiftTime(elapsed):(auto?'Cierre en ':'Aviso en ')+shiftTime(left);
+    const notice=left!==null&&left<=0?(auto?'Verificando cierre…':'Terminó el turno. Cerrá la caja.'):(shiftDay(open.opened_at)!==shiftDay(now)?'Jornada anterior pendiente':left!==null&&left<=600?'Quedan 10 minutos o menos.':'');
+    document.querySelectorAll('[data-shift-time]').forEach(el=>el.textContent=label);
+    document.querySelectorAll('[data-shift-notice]').forEach(el=>{if(el.textContent!==notice)el.textContent=notice;});
+    if(left!==null&&left<=0&&auto&&!shiftBusy&&performance.now()>=state.retry){
+      state.retry=performance.now()+15000;
+      void refreshShift();
+    }
+  }
+  async function refreshShift(data){
+    if(!shiftAvailable()){clearShift();return;}
+    const scope=erpScope(),branch=activeBranchId,rev=++shiftRev;
+    try{
+      const result=data||await api('cash','GET',undefined,'clock=1');
+      if(scope!==erpScope()||rev!==shiftRev||branch!==activeBranchId||result?.branchId!==branch||!Array.isArray(result.sessions))return;
+      const previous=shiftClock?.open;
+      shiftClock={...result,scope,at:performance.now(),retry:performance.now()+3000,open:result.sessions.find(s=>s.status==='open'),pending:result.sessions.filter(s=>s.status==='closed'&&s.executed_at&&!s.counted_at)};
+      clearInterval(shiftTick);showShift();
+      if(shiftClock.open)shiftTick=setInterval(tickShift,1000);
+      if(!data&&previous&&previous.id!==shiftClock.open?.id&&currentModule==='cash'&&$('#erpContent')?.closest('.page-view.active')&&$('#erpContent [data-shift-bar]')&&!shiftBusy){delete cache.cash;void loadModule('cash');}
+    }catch{
+      if(rev===shiftRev)document.querySelectorAll('[data-shift-notice]').forEach(el=>el.textContent='No se pudo verificar la caja. Revisá la conexión.');
+    }
+  }
+  function editShift(button){
+    const state=shiftClock,action=button.dataset.shiftAction;
+    if(!state||!state.canOperate||state.scope!==erpScope()||state.branchId!==activeBranchId||shiftBusy)return;
+    const sid=button.dataset.session||state.open?.id;
+    const timer=action==='timer'||action==='open',title={open:'Abrir caja',timer:'Programar turno',close:'Cerrar caja',count:'Registrar arqueo'}[action];
+    const d=document.createElement('dialog');shiftDialog?.close();shiftDialog=d;
+    d.className='panel settings-card';d.style.cssText='width:min(92vw,420px);max-height:88dvh;overflow:auto;margin:auto;padding:20px;border-radius:18px;color:inherit;position:fixed;';
+    d.innerHTML='<form class="d-grid gap-3"><div><small>'+esc(state.branchName)+'</small><h3 class="mb-0">'+title+'</h3></div>'+
+      (action==='timer'?'':'<label>'+(action==='open'?'Fondo inicial':'Efectivo contado')+' (Gs.)<input name="amount" class="form-control" inputmode="numeric" autocomplete="off" placeholder="Ej. 120.000" required maxlength="15"></label>')+
+      (timer?'<label>Al finalizar el turno<select name="mode" class="form-select"><option value="manual">Solo cierre manual</option><option value="alert">Avisarme y cerrar manualmente</option>'+(allowed('cash.close')?'<option value="auto">Cerrar automáticamente</option>':'')+'</select></label><div data-duration><div class="row g-2"><label class="col-6">Horas<input name="hours" type="number" class="form-control" min="0" max="24" value="8" required></label><label class="col-6">Minutos<input name="minutes" type="number" class="form-control" min="0" max="59" value="0" required></label></div><small data-hint></small></div>':'<small>Ingresá el efectivo real, sin transferencias. Una vez guardado no se puede modificar desde este formulario.</small>')+
+      '<div role="alert" class="text-danger small"></div><div class="d-flex gap-2 flex-wrap"><button type="button" class="btn btn-outline-secondary" data-cancel>Cancelar</button><button type="submit" class="btn btn-bakery flex-grow-1">'+(action==='timer'?'Guardar turno':title)+'</button></div></form>';
+    document.body.append(d);const form=d.querySelector('form'),f=form.elements,submit=form.querySelector('[type=submit]');
+    if(timer){
+      f.mode.value=action==='timer'?(state.open?.mode==='manual'||!state.open?.mode?'alert':state.open.mode):'manual';
+      const sync=()=>{
+        const manual=f.mode.value==='manual';
+        form.querySelector('[data-duration]').hidden=manual;f.hours.disabled=f.minutes.disabled=manual;
+        form.querySelector('[data-hint]').textContent='Desde ahora. '+(f.mode.value==='auto'?'Se cerrará con el saldo esperado y quedará pendiente contar el efectivo. Podés cerrar antes.':'Aviso en pantalla al vencer. La caja seguirá abierta.');
+      };
+      f.mode.onchange=sync;sync();
+    }
+    d.onclose=()=>{d.remove();if(shiftDialog===d)shiftDialog=null;};
+    d.querySelector('[data-cancel]').onclick=()=>d.close();
+    form.onsubmit=async event=>{
+      event.preventDefault();if(shiftBusy)return;
+      const err=form.querySelector('[role=alert]'),amount=f.amount?shiftMoney(f.amount.value):0,mode=f.mode?.value||'manual',minutes=mode==='manual'?0:Number(f.hours.value)*60+Number(f.minutes.value);
+      if(!Number.isSafeInteger(amount)){err.textContent='Ingresá un importe en guaraníes sin decimales.';return;}
+      if(mode!=='manual'&&(!Number.isInteger(minutes)||minutes<1||minutes>1440)){err.textContent='Elegí entre 1 minuto y 24 horas.';return;}
+      if(state.scope!==erpScope()||state.branchId!==activeBranchId||(action!=='count'&&sid!==shiftClock?.open?.id)){d.close();void refreshShift();return;}
+      shiftBusy=true;submit.disabled=true;
+      try{
+        const result=await api('cash','POST',{action,sessionId:sid,mode,minutes,openingAmount:amount,closingAmount:amount});
+        d.close();delete cache.cash;
+        if(state.scope!==erpScope()||state.branchId!==activeBranchId)return;
+        if(currentModule==='cash'&&$('#erpContent')?.closest('.page-view.active'))await loadModule('cash');else await refreshShift();
+        if(!timer&&result.session)window.alert('Efectivo contado '+money(amount)+' · Diferencia '+money(result.session.difference));
+      }catch(e){err.textContent=e.message||'Verificá la caja antes de volver a intentar.';}
+      finally{submit.disabled=false;shiftBusy=false;}
+    };
+    d.showModal();
+  }
+  document.addEventListener('click',e=>{const button=e.target.closest?.('[data-shift-action]');if(button)editShift(button);});
+  window.addEventListener('panaderia:logout',clearShift);
+  window.addEventListener('panaderia:branch-changed',()=>{clearShift();void refreshShift();});
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&shiftAvailable())void refreshShift();});
   function renderCash(data){
     const open=(data.sessions||[]).find(s=>s.status==='open');
     const openingDay=open?.opened_at?new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(open.opened_at)):'';
     const stale=!!open&&!!data.accountingDate&&openingDay!==data.accountingDate;
-    const daily=open?'<article class="panel settings-card mb-3 '+(stale?'border border-danger':'')+'"><h3>'+(stale?'Cierre pendiente del día anterior':'Caja abierta · '+esc(openingDay))+'</h3><p class="small">'+(stale?'Cerrá esta caja antes de registrar nuevos movimientos. Los importes del día anterior se conservan.':'Al finalizar la jornada, cerrá la caja para separar los movimientos del día siguiente.')+'</p>'+(allowed('cash.close')?'<button type="button" class="btn '+(stale?'btn-danger':'btn-outline-warning')+'" data-erp-close-cash="'+esc(open.id)+'">Cerrar caja de la jornada</button>':'<p class="small">Solicitá el cierre al responsable autorizado.</p>')+'</article>':'';
-    const sessions=(data.sessions||[]).map(s=>'<tr><td>'+new Date(s.opened_at).toLocaleString('es-PY')+'</td><td>'+money(s.opening_amount)+'</td><td>'+esc(s.status)+'</td><td>'+money(s.expected_amount)+'</td><td>'+(s.status==='open'&&allowed('cash.close')?'<button class="btn btn-sm btn-outline-warning" data-erp-close-cash="'+esc(s.id)+'">Cerrar caja</button>':'—')+'</td></tr>');
+    const sessions=(data.sessions||[]).map(s=>'<tr><td>'+new Date(s.opened_at).toLocaleString('es-PY',{timeZone:'America/Asuncion'})+'</td><td>'+money(s.opening_amount)+'</td><td>'+esc(s.status==='open'?'Abierta':s.executed_at&&s.closing_amount==null?'Arqueo pendiente':s.source==='timer'?'Automática':'Cerrada')+'</td><td>'+(s.expected_amount==null?'—':money(s.expected_amount))+'</td><td>'+(s.closing_amount==null?'—':money(s.closing_amount))+'</td><td>'+(s.difference==null?'—':money(s.difference))+'</td></tr>');
     const movements=(data.movements||[]).map(m=>'<tr><td>'+new Date(m.created_at).toLocaleString('es-PY')+'</td><td>'+esc(m.movement_type)+'</td><td>'+esc(m.description)+'</td><td>'+esc(m.category)+'</td><td>'+money(m.amount)+'</td></tr>');
     const expenses=(data.expenses||[]).map(e=>'<tr><td>'+esc(String(e.paid_at||e.created_at||'').slice(0,10))+'</td><td>'+esc(e.description)+'</td><td>'+esc(e.category)+'</td><td>'+esc(e.payment_method||'—')+'</td><td>'+esc(e.cash_mode==='current'?'Caja del registro':e.cash_mode==='historical'?'Histórico sin caja':e.cash_mode==='none'?'Sin salida de efectivo':'Registro anterior')+'</td><td>'+money(e.amount)+'</td></tr>');
     const expenseHistory='<article class="panel settings-card mt-3"><h3>Gastos de esta sucursal</h3><p class="small text-muted">Incluye todos los medios de pago. Informes usa la fecha contable; el efectivo histórico no modifica ninguna caja. Se muestran los últimos 1.000 gastos registrados.</p>'+table(['FECHA CONTABLE','CONCEPTO','CATEGORÍA','PAGO','EFECTIVO','IMPORTE'],expenses)+'</article>';
     const policy=data.canConfigureOpening?'<article class="panel settings-card"><h3>Apertura de caja para pedidos</h3><form data-erp-form="cash-opening-policy" class="row g-3"><div class="col-md-8"><label class="form-label">Modo de apertura</label><select class="form-select" name="automatic"><option value="true" '+(data.cashAutoOpen?'selected':'')+'>Automática al primer movimiento de efectivo</option><option value="false" '+(!data.cashAutoOpen?'selected':'')+'>Manual obligatoria</option></select><p class="small text-muted">Los pedidos y las transferencias no abren caja de efectivo. Una caja pendiente de un día anterior debe cerrarse antes de nuevos cobros.</p></div><div class="col-12"><button class="btn btn-bakery" type="submit">Guardar configuración</button></div></form></article>':'';
     const adjust=open?.opened_automatically&&data.canConfigureOpening?'<article class="panel settings-card mt-3"><h3>Caja abierta automáticamente</h3><form data-erp-form="cash-opening-adjust" data-session-id="'+esc(open.id)+'" class="row g-3">'+formField('Fondo inicial real','openingAmount','number',String(open.opening_amount),'min="0" step="1" required')+'<div class="col-12"><button class="btn btn-outline-bakery" type="submit">Corregir fondo inicial</button><p class="small text-muted">El ajuste queda auditado y no se cuenta como ingreso.</p></div></form></article>':'';
-    return daily+policy+adjust+(!open&&allowed('cash.open')?'<article class="panel settings-card"><h3>Abrir caja</h3><form data-erp-form="cash-open" class="row g-3">'+formField('Importe inicial','openingAmount','number','0','min="0" step="1"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Abrir caja</button></div></form></article>':'')+(open&&!stale&&allowed('cash.manage')?'<article class="panel settings-card"><h3>Registrar movimiento de caja</h3><p class="text-muted">Caja abierta · fondo inicial '+money(open.opening_amount)+'</p><form data-erp-form="cash" class="row g-3"><div class="col-md-4"><label class="form-label">Tipo</label><select class="form-select" name="movementType"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></div>'+formField('Categoría','category','text','Varios','required')+formField('Descripción','description','text','','required')+formField('Importe','amount','number','0','min="0.01" step="1" required')+formField('Método de pago','paymentMethod','text','Efectivo')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Registrar movimiento</button></div></form></article>':'')+expenseHistory+'<article class="panel settings-card mt-3"><h3>Sesiones de caja</h3>'+table(['APERTURA','FONDO INICIAL','ESTADO','SALDO ESPERADO','ACCIÓN'],sessions)+'</article><article class="panel settings-card mt-3"><h3>Movimientos recientes</h3>'+table(['FECHA','TIPO','DESCRIPCIÓN','CATEGORÍA','IMPORTE'],movements)+'</article>';
+    return policy+adjust+(open&&!stale&&allowed('cash.manage')?'<article class="panel settings-card"><h3>Registrar movimiento de caja</h3><p class="text-muted">Caja abierta · fondo inicial '+money(open.opening_amount)+'</p><form data-erp-form="cash" class="row g-3"><div class="col-md-4"><label class="form-label">Tipo</label><select class="form-select" name="movementType"><option value="income">Ingreso</option><option value="expense">Egreso</option></select></div>'+formField('Categoría','category','text','Varios','required')+formField('Descripción','description','text','','required')+formField('Importe','amount','number','0','min="0.01" step="1" required')+formField('Método de pago','paymentMethod','text','Efectivo')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Registrar movimiento</button></div></form></article>':'')+expenseHistory+'<article class="panel settings-card mt-3"><h3>Sesiones de caja</h3>'+table(['APERTURA','FONDO INICIAL','ESTADO','SALDO ESPERADO','CONTADO','DIFERENCIA'],sessions)+'</article><article class="panel settings-card mt-3"><h3>Movimientos recientes</h3>'+table(['FECHA','TIPO','DESCRIPCIÓN','CATEGORÍA','IMPORTE'],movements)+'</article>';
   }
   function renderReports(data){
     const canExport=allowed('reports.export');
@@ -1480,7 +1589,7 @@
       const collect=orderPaymentControls(o,canCollect);
       return '<article class="border rounded p-3 h-100 ms-cashier-card" data-cashier-card="'+esc(o.id)+'"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><div><strong class="d-block">Pedido '+esc(o.daily_order_number||o.order_number)+'</strong><small class="text-muted">'+(web?'Pedido web':'Pedido del local')+'</small></div><span class="badge '+state[2]+'">'+state[1]+'</span></div><div class="mt-3"><small class="text-muted d-block">Cliente</small><strong>'+esc(o.recipient_name||'Cliente ocasional')+'</strong>'+(o.phone?'<details class="small mt-1"><summary>Ver teléfono del cliente</summary>'+esc(o.phone)+'</details>':'')+'</div><div class="mt-2"><small class="text-muted d-block">Modalidad</small><strong>'+esc(fulfillmentLabel(o.address))+'</strong>'+(!local&&o.address?'<p class="small mb-1">'+esc(o.address)+'</p>':'')+(map?'<a class="btn btn-sm btn-outline-primary mt-1" href="'+map+'" target="_blank" rel="noopener noreferrer">Ver ubicación del cliente</a>':'')+'</div><div class="mt-3"><strong class="small">Detalle del pedido</strong><ul class="list-unstyled mb-2">'+items.map(i=>'<li class="border-bottom py-2 d-flex justify-content-between align-items-start gap-2"><span style="white-space:pre-line">'+esc(i.quantity)+' × '+esc(i.description)+'</span><strong class="text-nowrap">'+money(i.line_total??Number(i.quantity)*Number(i.unit_price))+'</strong></li>').join('')+'</ul>'+(o.notes?'<p class="small text-muted" style="white-space:pre-line">'+esc(o.notes)+'</p>':'')+'</div>'+(!pending&&needs?'<p class="small mb-2">'+(ready?'Cocina marcó los alimentos como listos.':o.status==='preparing'?'Cocina preparando alimentos.':'Pedido confirmado; pendiente de preparación en cocina.')+'</p>':'')+(!pending&&bar.length?'<div class="border rounded p-2 mb-2"><strong class="small">Bebidas a cargo de caja</strong><ul class="small mb-0">'+bar.map(i=>'<li>'+esc(i.quantity)+' × '+esc(i.description)+'</li>').join('')+'</ul></div>':'')+'<div class="border-top pt-2"><div class="d-flex justify-content-between"><span>Subtotal</span><strong>'+money(o.subtotal??o.total)+'</strong></div>'+(!local?'<div class="d-flex justify-content-between"><span>Delivery calculado</span><strong>'+money(o.delivery_fee||0)+'</strong></div>':'')+(Number(o.discount)>0?'<div class="d-flex justify-content-between"><span>Descuento</span><strong>− '+money(o.discount)+'</strong></div>':'')+'<div class="d-flex justify-content-between ms-cashier-total mt-2"><span>Total</span><span>'+money(o.total)+'</span></div><p class="small text-muted mb-2">Método de pago: '+esc(payment)+(orderCanBeCollected(o)?' · '+(paid?'Cobrado':'Pendiente de cobro'):'')+'</p></div>'+collect+'<div class="d-flex flex-wrap gap-2 mt-3 ms-cashier-actions">'+actions+'</div></article>';
     });
-    return (canModule('cash')?'<div class="mb-2 d-flex justify-content-end"><button type="button" class="btn btn-sm btn-outline-warning" data-open-cash-day>Caja / cerrar jornada</button></div>':'')+'<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Caja de pedidos</h3><p class="small text-muted mb-0">Pedidos de la web y del local. Confirmá, coordiná cocina y registrá el cobro sin cargar el pedido otra vez.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+gastroSoundButton()+(data.kitchen.canView&&allowed('delivery.kitchen')?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div>'+quickOrder+'<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded p-3"><small class="text-muted">Pedidos de hoy</small><strong class="d-block fs-3">'+Number(data.orderCounts?.today??0)+'</strong></div></div><div class="col-6"><div class="border rounded p-3"><small class="text-muted">Pedidos históricos</small><strong class="d-block fs-3">'+Number(data.orderCounts?.total??0)+'</strong></div></div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div><div class="row g-3">'+cards.map(card=>'<div class="col-12 col-lg-6 col-xxl-4">'+card+'</div>').join('')+'</div>'+(cards.length?'':'<p class="small text-muted mb-0">No hay pedidos activos.</p>')+'<p class="small text-muted mt-2 mb-0" data-gastro-notice role="status"></p></article>';
+    return '<article class="panel settings-card mb-3" data-gastro-cashier><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Caja de pedidos</h3><p class="small text-muted mb-0">Pedidos de la web y del local. Confirmá, coordiná cocina y registrá el cobro sin cargar el pedido otra vez.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-office-refresh>Actualizar pedidos</button>'+gastroSoundButton()+(data.kitchen.canView&&allowed('delivery.kitchen')?'<button type="button" class="btn btn-sm btn-bakery" data-kitchen-open>Abrir cocina</button>':'')+'</div></div>'+quickOrder+'<div class="row g-2 mb-3"><div class="col-6"><div class="border rounded p-3"><small class="text-muted">Pedidos de hoy</small><strong class="d-block fs-3">'+Number(data.orderCounts?.today??0)+'</strong></div></div><div class="col-6"><div class="border rounded p-3"><small class="text-muted">Pedidos históricos</small><strong class="d-block fs-3">'+Number(data.orderCounts?.total??0)+'</strong></div></div></div><div class="row g-2 mb-3">'+states.map(([s,label])=>'<div class="col-6 col-md-3"><div class="border rounded p-2"><small class="text-muted">'+label+'</small><strong class="d-block fs-4">'+all.filter(o=>o.status===s).length+'</strong></div></div>').join('')+'</div><div class="row g-3">'+cards.map(card=>'<div class="col-12 col-lg-6 col-xxl-4">'+card+'</div>').join('')+'</div>'+(cards.length?'':'<p class="small text-muted mb-0">No hay pedidos activos.</p>')+'<p class="small text-muted mt-2 mb-0" data-gastro-notice role="status"></p></article>';
   }
   function renderDeliveryDispatch(data){
     if(!gastroBusiness()||(!canDeliveryOffice()&&!allowed('delivery.dispatch')))return '';
@@ -1889,6 +1998,8 @@
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
       if(!fresh()||!canModule(module))return;
       cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
+      if(module==='cash')void refreshShift(cache.cash);
+      else if(['sales','delivery'].includes(module)&&shiftAvailable()){showShift();void refreshShift();}
       if(module==='sales'){
         for(const form of content.querySelectorAll('form[data-erp-form="sales"]')){
           saleBreakdown(form);
@@ -1902,7 +2013,7 @@
     if(!ensureUi())return;
     const scope=erpScope(),activation=++erpActivationRevision;
     const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
-    if(scope!==erpSessionScope){cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
+    if(scope!==erpSessionScope){clearShift();cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -1928,6 +2039,7 @@
     }
     if(!fresh())return;
     syncNavigation();renderTabs();syncRequestControls();
+    if(shiftAvailable())void refreshShift();else clearShift();
     window.dispatchEvent(new CustomEvent('panaderia:business-addons-ready',{detail:{modules:receivablesEnabled?['receivables']:[],userId:user?.id||'',businessId:user?.businessId||'',licenseCode:user?.license?.code||''}}));
     if(user&&canModule(currentModule)&&($('#erpContent')?.closest('#licensedModuleContent')||$('#page-erp')?.classList.contains('active')))loadModule(currentModule);
   }
@@ -2098,7 +2210,7 @@
       }
       if(module==='recipes')payload={name:value('name'),productId:value('productId'),yieldQuantity:Number(value('yieldQuantity')),instructions:value('instructions'),ingredients:[...form.querySelectorAll('.erp-recipe-ingredient')].map(row=>({productId:row.querySelector('[name="ingredientId"]')?.value,quantity:Number(row.querySelector('[name="ingredientQuantity"]')?.value),unit:row.querySelector('[name="ingredientUnit"]')?.value||'unidad'}))};
       if(module==='production')payload={recipeId:value('recipeId'),productId:value('productId'),plannedQuantity:Number(value('plannedQuantity')),planDate:value('planDate'),shift:value('shift'),notes:value('notes')};
-      if(module==='cash-open')payload={module:'cash',action:'open',openingAmount:Number(value('openingAmount'))};
+      
       if(module==='cash-opening-policy')payload={module:'cash',action:'opening_policy',automatic:value('automatic')==='true'};
       if(module==='cash-opening-adjust')payload={module:'cash',action:'opening_adjust',sessionId:form.dataset.sessionId,openingAmount:Number(value('openingAmount'))};
       if(module==='cash')payload={module:'cash',action:'movement',movementType:value('movementType'),category:value('category'),description:value('description'),amount:parseGsAmount(value('amount')),paymentMethod:value('paymentMethod')};
@@ -2146,7 +2258,7 @@
         window.alert('El consolidado de todas las sucursales está disponible solo para el dueño en Informes.');
         event.target.value=activeBranchId;return;
       }
-      activeBranchId=next;cache={};
+      activeBranchId=next;cache={};clearShift();if(shiftAvailable())void refreshShift();
       if(activeBranchId){if($('#page-carta')?.classList.contains('active'))void loadCartaPage();else loadModule(currentModule);}
       return;
     }
@@ -2175,12 +2287,6 @@
   document.addEventListener('input',event=>{if(event.target?.matches('[data-catalog-background-picker]')){const form=event.target.closest('form');if(form?.elements.appearance_background)form.elements.appearance_background.value=event.target.value;}if(event.target?.matches('[data-catalog-color-picker]')){const form=event.target.closest('form');if(form?.elements.profile_color)form.elements.profile_color.value=event.target.value;}markMenuDraftDirty(event);const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
   async function clickAction(event){
     const ticket=event.target.closest('[data-print-order]');if(ticket){openOrderTicket(ticket.dataset.printOrder);return;}
-    if(event.target.closest('[data-open-cash-day]')){
-      if(!canModule('cash'))return;
-      $('[data-page-link="erp"]')?.click();
-      window.dispatchEvent(new CustomEvent('panaderia:open-erp-module',{detail:{module:'cash'}}));
-      return;
-    }
     const preparationControl=event.target.closest('[data-preparation-action]');
     if(preparationControl){await handlePreparationClick(preparationControl);return;}
     const soundControl=event.target.closest('[data-gastro-sound]');if(soundControl){await enableGastroSound(soundControl);return;}
@@ -2379,7 +2485,7 @@
     const cancelPurchase=event.target.closest('[data-erp-cancel-purchase]');
     const remove=event.target.closest('[data-erp-delete]');
     const production=event.target.closest('[data-erp-production]');
-    const closeCash=event.target.closest('[data-erp-close-cash]');
+
     const editDebt=event.target.closest('[data-erp-edit-debt]');
     const cancelDebt=event.target.closest('[data-erp-cancel-debt]');
     const reversePayment=event.target.closest('[data-erp-reverse-payment]');
@@ -2404,7 +2510,6 @@
       else if(cancelPurchase){if(!window.confirm('¿Anular esta compra y descontar el stock ingresado?'))return;await api('purchases','PATCH',{id:cancelPurchase.dataset.erpCancelPurchase,action:'cancel'});}
       else if(remove){if(!window.confirm('¿Desactivar este registro? Los datos históricos se conservarán.'))return;await api(remove.dataset.erpDelete,'DELETE',{id:remove.dataset.id});}
       else if(production){if(production.dataset.action==='complete'){const produced=window.prompt('Cantidad realmente producida:','1');if(produced===null)return;const waste=window.prompt('Cantidad perdida en producción:','0');if(waste===null)return;await api('production','PATCH',{id:production.dataset.erpProduction,action:'complete',producedQuantity:Number(produced),wasteQuantity:Number(waste)});}else{await api('production','PATCH',{id:production.dataset.erpProduction,status:production.dataset.status});}}
-      else if(closeCash){const amount=window.prompt('Importe contado al cerrar caja (Gs.):','0');if(amount===null)return;await api('cash','POST',{action:'close',sessionId:closeCash.dataset.erpCloseCash,closingAmount:Number(amount)});}
       else if(event.target.closest('#erpExportCsv')){exportCsv();return;}
       else if(event.target.closest('#erpPrintReport')){window.print();return;}
       else return;
@@ -2485,6 +2590,7 @@
     selectModule(module);syncNavigation();renderTabs();loadModule(module);
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
+    if(event.detail?.page==='dashboard'&&shiftAvailable())void refreshShift();
     if(event.detail?.page!=='pedidos')cartaOrderShortcut=null;
     directKitchenPage=event.detail?.page==='cocina';
     directDispatchPage=event.detail?.page==='repartos';

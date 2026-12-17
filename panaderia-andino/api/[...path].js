@@ -935,6 +935,7 @@ module.exports = async function handler(req, res) {
       if(!backupCronAuthorized)return send(res,401,{error:'No autorizado.'});
       setRequestContext({ isPlatformAdmin: true });
       const sql = db();
+      try{await sql`SELECT public.app_cash_expire(NULL::uuid,NULL::uuid)`;}catch(e){console.warn('Cash timer sweep failed',e.code);}
       // Check daily so failed copies retry tomorrow. The seventh local date is due even if the cron ran later last week.
       const backupBusinesses = await sql`SELECT b.id, NOT EXISTS (
           SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id
@@ -4091,6 +4092,17 @@ module.exports = async function handler(req, res) {
         recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage']
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
+      if(branchId&&user.is_platform_admin!==true&&(module==='cash'||(req.method!=='GET'&&['sales','delivery','purchases'].includes(module)))){
+        await sql`SELECT public.app_cash_expire(${businessId}::uuid,${branchId}::uuid)`;
+      }
+      if(module==='cash'&&req.method==='GET'&&url.searchParams.get('clock')==='1'){
+        if(!canAny(readPermissions.cash)||user.is_platform_admin)return send(res,403,{error:'Caja no disponible.'});
+        const sessions=await sql`SELECT s.id,s.status,s.opened_at,t.due_at,t.mode,t.executed_at
+          FROM app_cash_sessions s LEFT JOIN app_cash_timers t ON t.session_id=s.id
+          WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND (s.status='open' OR (s.closing_amount IS NULL AND t.executed_at IS NOT NULL))
+          ORDER BY s.opened_at DESC`;
+        return send(res,200,{sessions,branchId,branchName:activeBranch.name,canOperate:activeBranch.can_operate,serverNow:Date.now()},{'Cache-Control':'private, no-store'});
+      }
       const kitchenResult=async(op,id=null,status=null)=>{
         try{
           const rows=await sql`SELECT public.app_catalog_kitchen_board(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,${op},${id}::uuid,${status}) AS result`;
@@ -4362,7 +4374,7 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'cash') {
           const [sessions,movements,expenses,policy]=await Promise.all([
-            sql`SELECT * FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY opened_at DESC LIMIT 200`,
+            sql`SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source FROM app_cash_sessions s LEFT JOIN app_cash_timers t ON t.session_id=s.id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.opened_at DESC LIMIT 200`,
             sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`,
             sql`SELECT e.*,m.cash_session_id,
                 CASE WHEN e.reference LIKE 'ms-expense:%' THEN
@@ -4373,7 +4385,7 @@ module.exports = async function handler(req, res) {
               ORDER BY COALESCE(e.paid_at,e.created_at) DESC,e.created_at DESC LIMIT 1000`,
             sql`SELECT cash_auto_open FROM app_business_config WHERE business_id=${businessId}`
           ]);
-          return send(res,200,{sessions,movements,expenses,cashAutoOpen:policy[0]?.cash_auto_open===true,canConfigureOpening:user.role==='admin'&&user.is_platform_admin!==true,accountingDate:businessExpenses.localDate(),activeBranchId:branchId,
+          return send(res,200,{sessions,movements,expenses,serverNow:Date.now(),canOperate:activeBranch.can_operate,branchName:activeBranch.name,branchId,cashAutoOpen:policy[0]?.cash_auto_open===true,canConfigureOpening:user.role==='admin'&&user.is_platform_admin!==true,accountingDate:businessExpenses.localDate(),activeBranchId:branchId,
             branches:branchRows.map(branch=>({id:branch.id,code:branch.code,name:branch.name}))});
         }
         if (module === 'reports') {
@@ -4893,14 +4905,15 @@ module.exports = async function handler(req, res) {
             if(!result||result.error)return send(res,result?.error==='forbidden'?403:409,{error:'No se pudo actualizar la apertura. Revisá el estado de la caja.'});
             return send(res,200,result);
           }
-          if(action==='open'){
-            if(!can('cash.open'))return send(res,403,{error:'No tenés permiso para abrir caja.'});
-            const amount=Number(input.openingAmount||0);if(!Number.isFinite(amount)||amount<0)return send(res,400,{error:'Importe inicial no válido.'});
-            const rows=await sql`INSERT INTO app_cash_sessions(business_id,branch_id,opened_by,opening_amount,status)
-              SELECT ${businessId},${branchId},${user.id},${amount},'open'
-              WHERE NOT EXISTS(SELECT 1 FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open') ON CONFLICT(business_id,branch_id) WHERE status='open' DO NOTHING RETURNING *`;
-            if(!rows.length)return send(res,409,{error:'Ya existe una caja abierta para este negocio.'});
-            return send(res,201,{session:rows[0]});
+          if(['open','timer','count'].includes(action)){
+            if(user.is_platform_admin||!can(action==='open'?'cash.open':'cash.close'))return send(res,403,{error:'No tenés permiso para esta acción de caja.'});
+            const mode=input.mode??'manual',minutes=input.minutes??0,sid=action==='open'?null:input.sessionId;
+            const amount=action==='timer'?0:action==='count'?input.closingAmount:input.openingAmount;
+            if((action!=='open'&&!catalogOrders.UUID.test(sid))||!['auto','alert','manual'].includes(mode)||!Number.isSafeInteger(minutes)||minutes<0||minutes>1440||(mode!=='manual'&&!minutes)||!Number.isSafeInteger(amount)||amount<0||amount>999999999999)return send(res,400,{error:'Verificá el importe y la duración del turno.'});
+            if(mode==='auto'&&!can('cash.close'))return send(res,403,{error:'No tenés permiso para programar cierres.'});
+            const [row]=await sql`SELECT public.app_cash_shift(${businessId}::uuid,${branchId}::uuid,${action},${sid}::uuid,${mode},${minutes}::integer,${amount}::numeric) AS result`;
+            if(!row?.result?.session)return send(res,409,{error:'Cambió el estado de la caja. Actualizá antes de continuar.'});
+            return send(res,action==='open'?201:200,row.result);
           }
           if(action==='movement'){
             if(!can('cash.manage'))return send(res,403,{error:'No tenés permiso para registrar movimientos de caja.'});
@@ -4922,7 +4935,7 @@ module.exports = async function handler(req, res) {
           if(action==='close'){
             if(!can('cash.close'))return send(res,403,{error:'No tenés permiso para cerrar caja.'});
             const sessionId=String(input.sessionId||''),closingAmount=Number(input.closingAmount);
-            if(!sessionId||!Number.isFinite(closingAmount)||closingAmount<0)return send(res,400,{error:'Ingresá el importe contado al cerrar la caja.'});
+            if(!catalogOrders.UUID.test(sessionId)||!Number.isSafeInteger(input.closingAmount)||closingAmount<0||closingAmount>999999999999)return send(res,400,{error:'Ingresá el importe contado al cerrar la caja.'});
             // Acquire the lock in an earlier statement so the totals statement
             // gets a fresh READ COMMITTED snapshot after any writer finishes.
             const [,rows]=await sql.transaction([
@@ -6263,6 +6276,7 @@ module.exports = async function handler(req, res) {
     }
     return send(res,404,{error:'Ruta no encontrada.'});
   } catch (err) {
+    if(err?.code==='MST01')return send(res,409,{code:'cash_shift_ended',error:'Terminó el turno. Abrí una caja nueva antes de cobrar.'});
     if(err?.code==='MSD01')return send(res,409,{code:'cash_previous_day',error:'Cerrá la caja del día anterior antes de registrar nuevos movimientos.'});
     if(err?.code==='MSD02')return send(res,409,{code:'cash_closed',error:'La apertura manual está activada. Abrí la caja antes de continuar.'});
     if(backupCronAuthorized){
