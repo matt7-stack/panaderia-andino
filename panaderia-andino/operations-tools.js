@@ -149,6 +149,7 @@
     offline:{icon:'cloud-check',description:'Revisá la conexión y las operaciones pendientes.'}
   };
   const render = () => {
+    importRevision++;importRows=[];
     const available=tabs();
     if(currentTab!=='home'&&!available.some(([key])=>key===currentTab))currentTab='home';
     const home=currentTab==='home';
@@ -168,12 +169,19 @@
       <div class="bt-notice">Importación disponible para el dueño y Supervisor. Se agregan registros nuevos sin borrar la información actual. Revisá el archivo antes de importar.</div>
       <div class="bt-card"><h3>Importar desde CSV o Excel</h3><form id="btImportForm"><div class="bt-grid"><div><label for="btImportTarget">Tipo de datos</label><select id="btImportTarget">${importTargets().map(key=>'<option value="'+esc(key)+'">'+esc(importTargetLabels[key]||key)+'</option>').join('')}</select></div><div><label for="btImportFile">Archivo CSV o Excel (.xlsx, .xls)</label><input id="btImportFile" type="file" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" required></div></div><div id="btImportPreview" class="bt-muted mt-3">Seleccioná un archivo para ver una vista previa.</div><button class="bt-btn mt-3" type="submit" disabled id="btImportSubmit">Importar registros</button></form></div>
       <div class="bt-card"><h3>Últimas importaciones</h3>${(cache.importLogs||[]).slice().reverse().slice(0,10).map(x=>`<div class="bt-row"><div><strong>${esc(x.target)}</strong><div class="bt-muted">${Number(x.rowsAdded||0)} filas · ${esc(x.createdBy||'')} · ${new Date(x.createdAt).toLocaleString('es-PY')}</div></div></div>`).join('')||'<p class="bt-muted mb-0">No hay importaciones registradas.</p>'}</div>`;
+    if(imp){
+      const help=document.createElement('p');
+      help.id='btProductGuide';help.className='bt-muted mt-2';
+      help.textContent='Columnas obligatorias de la primera hoja o CSV • Nombre y Precio (Gs.). Opcionales • Categoría y Disponibilidad (Disponible o Sin stock). Hasta 1.000 productos. Solo se agregan registros nuevos.';
+      help.hidden=imp.querySelector('#btImportTarget')?.value!=='products';
+      imp.querySelector('#btImportPreview')?.before(help);
+    }
     root.querySelector('[data-bt-panel="offline"]').innerHTML=`
       <div class="bt-card"><h3>Sincronización segura</h3><div id="btOfflineStatus" class="mb-3"></div><p class="bt-muted">Si se corta Internet, las tareas, comprobantes e importaciones realizadas desde esta sección se guardan temporalmente en este dispositivo. Al recuperar la conexión, MATTSYSTEM las envía al servidor y evita repetir operaciones ya sincronizadas.</p><p class="bt-muted">Mantené esta pestaña abierta y no recargues la página mientras estés sin conexión. No cierres sesión ni borres los datos del navegador hasta que la cola quede vacía. Los archivos Excel requieren que el lector se haya cargado previamente con Internet; CSV también funciona sin conexión. La edición general de movimientos y otros módulos todavía requiere conexión.</p><button type="button" class="bt-btn" id="btSyncNow">Sincronizar ahora</button></div>
       <div class="bt-card"><h3>Alcance actual del modo sin conexión</h3><ul class="bt-muted mb-0"><li>Cola local de operaciones pendientes aislada por navegador/dispositivo.</li><li>Reintento automático al recuperar conexión.</li><li>Identificador único por operación para evitar duplicados.</li><li>La primera sincronización requiere haber iniciado sesión y tener acceso al negocio.</li></ul></div>`;
     setStatus();
   };
-  const parseCSV = text => {
+  const parseCSV = (text,strict=false) => {
     const firstLine=String(text).split(/\r?\n/,1)[0]||'';
     const counts={',':0,';':0,'\t':0};let inQuotes=false;
     for(let i=0;i<firstLine.length;i++){const c=firstLine[i];if(c==='"'&&inQuotes&&firstLine[i+1]==='"'){i++;continue;}if(c==='"'){inQuotes=!inQuotes;continue;}if(!inQuotes&&Object.prototype.hasOwnProperty.call(counts,c))counts[c]++;}
@@ -182,6 +190,7 @@
     for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&quoted&&text[i+1]==='"'){field+='"';i++;}else if(c==='"'){quoted=!quoted;}else if(c===delimiter&&!quoted){row.push(field);field='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(v=>String(v).trim()))rows.push(row);row=[];field='';}else field+=c;}
     row.push(field);if(row.some(v=>String(v).trim()))rows.push(row);if(rows.length<2)return [];
     const headers=rows.shift().map(h=>String(h).trim().replace(/^\uFEFF/,'').toLowerCase());
+    if(strict&&(quoted||new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length||rows.some(values=>values.length>headers.length)))throw new Error('Revisá las columnas y separadores del CSV. Cada encabezado debe ser único.');
     return rows.map(values=>Object.fromEntries(headers.map((h,i)=>[h,String(values[i]??'').trim()])));
   };
   let xlsxLoadPromise=null;
@@ -196,13 +205,53 @@
     });
     return xlsxLoadPromise;
   };
+  function productRows(rows){
+    const names=new Map([['name','name'],['nombre','name'],['producto','name'],['precio','price'],['precio gs','price'],['price','price'],['categoria','category'],['category','category'],['available','available'],['disponibilidad','available']]);
+    const yes=['true','si','1','disponible','en stock','con stock',''],no=['false','no','0','sin stock','agotado','no disponible'];
+    const clean=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase().replace(/[().]/g,'').replace(/\s+/g,' ').trim();
+    return rows.map((row,index)=>{
+      const fields={};
+      const reject=reason=>{throw new Error('Registro '+(index+1)+' · '+reason);};
+      for(const [header,value] of Object.entries(row)){
+        if(/_\d+$/.test(header)&&names.has(clean(header.replace(/_\d+$/,''))))reject('Hay columnas repetidas.');
+        const key=names.get(clean(header));
+        if(!key)continue;
+        if(Object.hasOwn(fields,key))reject('Hay dos columnas para el mismo dato.');
+        fields[key]=value;
+      }
+      const name=String(fields.name??'').trim(),category=String(fields.category??'').trim();
+      if(!name||name.length>100)reject('Revisá la columna Nombre (1 a 100 caracteres).');
+      if(category.length>60)reject('La categoría supera los 60 caracteres.');
+      const raw=String(fields.price??'').trim().replace(/^(?:gs\.?|₲)\s*/i,'');
+      if(!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(raw))reject('Revisá Precio. Usá 120000 o 120.000. Si es gratuito, escribí 0.');
+      const price=Number(raw.replace(/\./g,''));
+      if(!Number.isSafeInteger(price))reject('El precio excede el máximo admitido.');
+      const state=clean(fields.available);
+      if(!yes.includes(state)&&!no.includes(state))reject('Usá Disponible o Sin stock en Disponibilidad.');
+      return {name,category,price,available:yes.includes(state)};
+    });
+  }
+  function productPreview(rows){
+    return '<strong>'+rows.length+' productos · Vista previa de los primeros 5</strong><ul style="padding:0;list-style:none;overflow-wrap:anywhere">'+rows.slice(0,5).map(p=>'<li style="padding:10px 0;border-bottom:1px solid #8885"><strong>'+esc(p.name)+'</strong> · Gs. '+p.price.toLocaleString('es-PY')+'<br>'+esc(p.category||'Sin categoría')+' · '+(p.available?'Disponible':'Sin stock')+'</li>').join('')+'</ul>';
+  }
+  let importRevision=0;
   const prepareImport = async file => {
+    const revision=++importRevision,scope=activeScope,target=root.querySelector('#btImportTarget')?.value;
+    const current=()=>revision===importRevision&&scope===activeScope&&target===root.querySelector('#btImportTarget')?.value;
+    const products=target==='products';
     importRows=[];const preview=root.querySelector('#btImportPreview'),submit=root.querySelector('#btImportSubmit');if(submit)submit.disabled=true;if(!file){if(preview)preview.textContent='Seleccioná un archivo para ver una vista previa.';return;}
     if(file.size>5*1024*1024){if(preview)preview.textContent='El archivo supera el límite de 5 MB. Dividilo antes de importarlo.';return;}
-    try{let rows;if(/\.csv$/i.test(file.name)||file.type==='text/csv')rows=parseCSV(await file.text());else{await loadXLSX();const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false}),sheet=book.Sheets[book.SheetNames[0]];rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:false});}
+    try{let rows;if(/\.csv$/i.test(file.name)||file.type==='text/csv')rows=parseCSV(await file.text(),products);else{await loadXLSX();const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false}),sheet=book.Sheets[book.SheetNames[0]];rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:products});}
+      if(!current())return;
+      if(!rows.length)throw new Error('El archivo no contiene registros.');
       if(rows.length>1000)throw new Error('El archivo contiene '+rows.length+' filas. El máximo permitido es 1.000; dividilo en archivos más pequeños.');
+      if(products){
+        const normalized=productRows(rows);
+        if(preview)preview.innerHTML=productPreview(normalized);
+        importRows=normalized;if(submit)submit.disabled=false;return;
+      }
       importRows=rows;if(preview)preview.innerHTML=`<strong>${importRows.length} filas detectadas</strong><div class="bt-muted">Vista previa (primeras 5 filas):</div><pre style="white-space:pre-wrap;max-height:150px;overflow:auto;font-size:10px">${esc(JSON.stringify(importRows.slice(0,5),null,2))}</pre>`;if(submit)submit.disabled=!importRows.length;
-    }catch(error){if(preview)preview.textContent=error.message||'No se pudo leer el archivo.';}
+    }catch(error){if(current()&&preview)preview.textContent=error.message||'No se pudo leer el archivo.';}
   };
   const bindEvents = () => {
     root.addEventListener('click',async e=>{
@@ -214,12 +263,17 @@
     });
     root.addEventListener('change',async e=>{
       const status=e.target.closest('[data-bt-task-status]');if(status){try{const result=await queueOrSend({operationId:uid(),action:'task_status',taskId:status.dataset.btTaskStatus,status:status.value});notify(result.queued?'Cambio guardado en el dispositivo; se sincronizará al recuperar Internet.':'Estado de tarea actualizado.');}catch(error){notify(error.message||'No se pudo actualizar la tarea.');}}
+      if(e.target.id==='btImportTarget'){
+        root.querySelector('#btProductGuide').hidden=e.target.value!=='products';
+        root.querySelector('#btImportFile').value='';
+        await prepareImport(null);
+      }
       if(e.target.id==='btImportFile')await prepareImport(e.target.files?.[0]);
     });
     root.addEventListener('submit',async e=>{
       if(e.target.id==='btTaskForm'){e.preventDefault();const button=e.target.querySelector('button[type="submit"]');button.disabled=true;try{const result=await queueOrSend({operationId:uid(),action:'task_create',title:root.querySelector('#btTaskTitle').value,description:root.querySelector('#btTaskDescription').value,assignedToUserId:root.querySelector('#btTaskAssignee').value,dueDate:root.querySelector('#btTaskDue').value||null});notify(result.queued?'Tarea guardada localmente; pendiente de sincronización.':'Tarea asignada correctamente.');await refresh();render();}catch(error){notify(error.message||'No se pudo asignar la tarea.');}finally{button.disabled=false;}}
       if(e.target.id==='btAttachmentForm'){e.preventDefault();const button=e.target.querySelector('button[type="submit"]'),file=root.querySelector('#btFile').files?.[0];if(!file)return;if(file.size>1100000){notify('El archivo supera el límite de 1,1 MB.');return;}button.disabled=true;try{const dataUrl=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(new Error('No se pudo leer el archivo.'));reader.readAsDataURL(file);});const result=await queueOrSend({operationId:uid(),action:'attachment_add',movementId:root.querySelector('#btMovement').value,name:file.name,mime:file.type,dataUrl});notify(result.queued?'Comprobante guardado en el dispositivo; se enviará al recuperar Internet.':'Comprobante adjuntado al movimiento.');await refresh();render();}catch(error){notify(error.message||'No se pudo adjuntar el comprobante.');}finally{button.disabled=false;}}
-      if(e.target.id==='btImportForm'){e.preventDefault();if(!importRows.length){notify('No hay filas válidas para importar.');return;}const button=root.querySelector('#btImportSubmit');button.disabled=true;try{const result=await queueOrSend({operationId:uid(),action:'import_rows',target:root.querySelector('#btImportTarget').value,rows:importRows});notify(result.queued?'Importación guardada localmente; se enviará al recuperar Internet.':result.result?.alreadyApplied?'Esta importación ya estaba sincronizada; no se duplicaron registros.':`Importación completada: ${result.result?.rowsAdded||0} registros.`);importRows=[];await refresh();render();}catch(error){notify(error.message||'No se pudo importar el archivo.');}finally{button.disabled=false;}}
+      if(e.target.id==='btImportForm'){e.preventDefault();if(root.querySelector('#btImportSubmit')?.disabled)return;if(!importRows.length){notify('No hay filas válidas para importar.');return;}const button=root.querySelector('#btImportSubmit');button.disabled=true;try{const result=await queueOrSend({operationId:uid(),action:'import_rows',target:root.querySelector('#btImportTarget').value,rows:importRows});notify(result.queued?'Importación guardada localmente; se enviará al recuperar Internet.':result.result?.alreadyApplied?'Esta importación ya estaba sincronizada; no se duplicaron registros.':`Importación completada: ${result.result?.rowsAdded||0} registros.`);importRows=[];await refresh();render();}catch(error){notify(error.message||'No se pudo importar el archivo.');}finally{button.disabled=false;}}
     });
   };
   const init = async () => {
