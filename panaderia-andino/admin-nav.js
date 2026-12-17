@@ -2581,3 +2581,51 @@ filters.after(list,caption);root.append(sheet);
  window.addEventListener('pageshow',measure);
  measure();
 })();
+// Manual fullscreen stays accessible in the account menu even on older PWA installs.
+(()=>{
+ const panel=document.getElementById('accountMenuPanel');
+ const anchor=document.getElementById('accountProfileButton');
+ if(!panel||!anchor||document.getElementById('msFullscreenToggle'))return;
+ const root=document.documentElement;
+ const button=document.createElement('button'),icon=document.createElement('i'),label=document.createElement('span');
+ const hint=document.createElement('p');
+ button.id='msFullscreenToggle';button.type='button';button.className='account-action';
+ icon.setAttribute('aria-hidden','true');button.append(icon,label);
+ hint.id='msScreenMessage';hint.hidden=true;hint.setAttribute('role','status');
+ hint.style.cssText='font-size:13px;line-height:1.4;margin:0 8px 8px;overflow-wrap:anywhere';
+ anchor.after(button,hint);
+ const native=()=>document.fullscreenElement||document.webkitFullscreenElement;
+ const installed=window.matchMedia?.('(display-mode: fullscreen)');
+ let timer;
+ function explain(message){
+  clearTimeout(timer);hint.textContent=message;hint.hidden=!message;
+  if(message)timer=setTimeout(()=>{hint.hidden=true;hint.textContent=''},5000);
+ }
+ function sync(){
+  const active=!!native();
+  icon.className=active?'bi bi-fullscreen-exit':'bi bi-fullscreen';
+  label.textContent=active?'Salir de pantalla completa':'Pantalla completa';
+  button.setAttribute('aria-pressed',String(active));
+ }
+ for(const event of ['fullscreenchange','webkitfullscreenchange'])document.addEventListener(event,sync);
+ window.addEventListener('pageshow',sync);
+ button.addEventListener('click',async()=>{
+  explain('');
+  const exit=native();
+  const method=exit?(document.exitFullscreen||document.webkitExitFullscreen):(root.requestFullscreen||root.webkitRequestFullscreen);
+  if(!exit&&installed?.matches){
+   explain('El celular abrió la app en pantalla completa. Para ver la barra, abrí MATTSYSTEM en Chrome mientras se actualiza la instalación.');
+   return;
+  }
+  if(!method){explain('Este navegador no permite cambiar la pantalla completa.');return}
+  try{
+   if(exit)await method.call(document);
+   else await method.call(root);
+   sync();
+   if(!panel.hidden)document.getElementById('accountMenuToggle')?.click();
+  }catch(_){
+   sync();explain('El navegador no permitió cambiar la pantalla. Probá desde una pestaña de Chrome.');
+  }
+ });
+ sync();
+})();
