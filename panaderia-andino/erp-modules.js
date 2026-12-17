@@ -1998,7 +1998,7 @@
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
       if(!fresh()||!canModule(module))return;
       cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
-      if(module==='cash')void refreshShift(cache.cash);
+      if(module==='cash'&&cache.cash?.branchId===branch&&Array.isArray(cache.cash.sessions))void refreshShift(cache.cash);
       else if(['sales','delivery'].includes(module)&&shiftAvailable()){showShift();void refreshShift();}
       if(module==='sales'){
         for(const form of content.querySelectorAll('form[data-erp-form="sales"]')){
