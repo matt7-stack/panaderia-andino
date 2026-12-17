@@ -100,3 +100,47 @@ test('industry names are consistent across 21 profiles and never mutate license 
  assert.match(staff,/MattsystemIndustryProfiles\?\.title\(authUser\(\),group\.module/);
  assert.match(staff,/data-permission="\'\s*\+\s*escapeHtml\(key\)/);
 });
+
+function previewModel(){
+ const window={};
+ for(const id of ['ms-industry-profiles','ms-license-menu-preview']){
+  const code=html.split('<script id="'+id+'">')[1].split('</script>')[0];
+  vm.runInNewContext(code,{window});
+ }
+ return window.MattsystemMenuPreview.model;
+}
+test('preview uses industry titles and separates extras without changing plan access',()=>{
+ const model=previewModel();
+ const plan=Object.freeze(['products','sales','products']);
+ const selected=Object.freeze(['sales','inventory','delivery']);
+ const result=model({industry:'restaurantes',included:plan,extra:selected,online:true});
+ assert.deepEqual([...result.groups[0]].sort(),['Platos y disponibilidad','Punto de venta','Mi menú online'].sort());
+ assert.deepEqual([...result.groups[1]],['Pedidos y cocina','Inventario de cocina']);
+ assert.equal(plan.length,3);
+});
+test('preview never carries a catalog grant to a different selection',()=>{
+ const model=previewModel(),draft={industry:'barberias_peluquerias',included:['products']};
+ assert.ok(model({...draft,online:true}).groups[0].includes('Mis servicios online'));
+ for(const online of [false,null,undefined]){
+  const view=model({...draft,online});
+  assert.equal(view.groups[0].length,1);
+  assert.equal(view.pending,online==null);
+ }
+ assert.equal(model({...draft,included:[],online:true}).groups[0].length,0);
+ assert.match(html,/createCatalogState.businessId===id\?createCatalogState.enabled:null/);
+});
+test('disabled and unfinished modules are not advertised',()=>{
+ const result=previewModel()({industry:'otro_rubro',included:['sales'],extra:['cash','inventory'],catalog:[
+ {module_key:'cash',implemented:false},{module_key:'inventory',active:false},{module_key:'sales',title:'Ventas'}
+ ]});
+ assert.equal(result.groups[1].length,0);
+ assert.equal(result.groups[0][0],'Ventas');
+});
+test('retired industries are excluded only from the new business selector',()=>{
+ const source=html.split("const industrySelect=fields.querySelector('#businessIndustry');")[1].split('const industryPreview=')[0];
+ const removed=[];
+ const options=['restaurantes','carnicerias_pollerias','fruterias_verdulerias','farmacias'].map(value=>({value,remove(){removed.push(value)}}));
+ vm.runInNewContext(source,{industrySelect:{options}});
+ assert.deepEqual(removed,['carnicerias_pollerias','fruterias_verdulerias']);
+ for(const industry of removed)assert.match(html.split('id="editBusinessIndustry"')[1].split('</select>')[0],new RegExp(industry));
+});
