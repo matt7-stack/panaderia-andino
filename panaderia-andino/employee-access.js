@@ -19,11 +19,13 @@
     { title: 'Sucursales', items: [['branches.view', 'Consultar sucursales'], ['branches.manage', 'Administrar sucursales']] },
     { title: 'Pedidos y entregas', module: 'delivery', items: [['delivery.view', 'Consultar pedidos y entregas'], ['delivery.manage', 'Registrar pedidos y actualizar entregas']] },
     { title: 'Cocina (menú gastronómico)', items: [['delivery.kitchen', 'Consultar órdenes, iniciar preparación y marcar como listo (sin importes ni datos de contacto)']] },
+    { title: 'Mozo', gastronomic: true, items: [['delivery.waiter','Enviar pedidos de mesa a cocina']] },
     { title: 'Repartidor (menú gastronómico)', gastronomic: true, items: [['delivery.dispatch', 'Consultar únicamente repartos, abrir ubicación GPS y marcar en camino o entregado']] }
   ];
   const allPermissionKeys = groups.flatMap(group => group.items.map(item => item[0]));
   // Presets are permission templates, never new roles or authorization bypasses.
   const workProfiles = Object.freeze({
+    "waiter":{"label":"Mozo","description":"Carta y pedidos de mesa, sin cobros.","permissions":["delivery.view","delivery.waiter"]},
     "cashier": {
       "label": "Cajero",
       "description": "Carta, pedidos y cobros de caja según la licencia. Sin descuentos ni cambios de precio por defecto.",

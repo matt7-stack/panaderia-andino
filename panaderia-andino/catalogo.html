@@ -1209,12 +1209,27 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
 #storeDetail h2,#storeDetail p{overflow-wrap:anywhere;white-space:pre-line}
 #storeDetail button,#storeDetail a{display:block;text-align:center;padding:12px;margin:8px 0;width:100%;border-radius:10px;background:var(--accent);color:white;border:none;cursor:pointer}
 #storeDetail #storeClose{position:sticky;top:0;width:auto;margin:0 0 8px auto;background:#eef2f4;color:#182d3c}
+</style><style>
+#bookTable{margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:16px}
+#bookTable summary{cursor:pointer;font-weight:750}
+#bookingForm{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,165px),1fr));align-items:end}
+#bookingForm label,#bookingForm input,#pickupTime{min-width:0;width:100%;box-sizing:border-box}
+#bookingForm button{padding:12px;border-radius:12px;background:var(--accent,#165850);color:white;font-weight:700}
+#bookTable output{display:block;margin-top:.65rem;font-weight:650}
+body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #bookTable,body:is([data-store-page="carrito"],[data-store-page="informacion"]) #bookTable{display:none}
 </style></head>
 <body>
 <header class="top" id="inicio"><div class="shop-header"><button type="button" id="restaurantMenuToggle" class="restaurant-icon-button restaurant-only" aria-label="Abrir menú" aria-controls="shopNav" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav><div class="restaurant-top-actions restaurant-only"><button type="button" id="restaurantSearchToggle" class="restaurant-icon-button" aria-label="Buscar y filtrar platos" aria-expanded="false" aria-controls="restaurantFilterControls"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg></button><button type="button" id="restaurantHeaderCart" class="restaurant-icon-button restaurant-cart-trigger" aria-label="Ver carrito" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h3l2.4 11.5a2 2 0 0 0 2 1.5h9.2a2 2 0 0 0 2-1.5L22 7H6m4 13h.01m8 0h.01"/></svg><span id="restaurantCartCount" class="restaurant-cart-count" hidden>0</span></button></div></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" class="shop-hero-carousel" hidden><div class="shop-hero-carousel-frame"><img id="shopCover" alt="" width="960" height="540"><div class="shop-hero-carousel-shade" aria-hidden="true"></div><button type="button" id="heroCarouselPrev" class="hero-carousel-arrow hero-carousel-prev" aria-label="Imagen anterior" hidden>‹</button><button type="button" id="heroCarouselNext" class="hero-carousel-arrow hero-carousel-next" aria-label="Imagen siguiente" hidden>›</button></div><div class="shop-hero-carousel-footer"><figcaption id="shopCoverCaption"></figcaption><div id="heroCarouselDots" class="hero-carousel-dots" aria-label="Elegir imagen" hidden></div><button id="heroCarouselPause" class="hero-carousel-pause" type="button" aria-label="Pausar imágenes" hidden>Ⅱ</button></div></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div><p id="restaurantStatus" class="restaurant-status" role="status" hidden></p></div></div></header>
 <main>
 <section id="closedNotice" class="message" role="status" hidden style="padding:32px 16px;text-align:center"><h2>Estamos cerrados</h2><p id="closedNext">Volvé durante nuestro horario de atención.</p></section>
-<div id="shopPromotion" class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading" tabindex="-1"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
+<details id="bookTable" hidden><summary>Reservar una mesa</summary>
+<p id="bookHint"></p><form id="bookingForm">
+<label>Nombre<input name="guest" autocomplete="name" required minlength="2" maxlength="90"></label>
+<label>Teléfono<input name="phone" type="tel" autocomplete="tel" maxlength="25" required></label>
+<label>Personas<input name="party" type="number" value="1" min="1" required></label>
+<label>Fecha<input name="date" type="date" required></label><label>Hora<input name="time" type="time" required></label>
+<button type="submit">Confirmar reserva</button></form><output id="bookResult" role="status"></output></details>
+<div id="shopPromotion"  class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading" tabindex="-1"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
 <div id="restaurantFilterControls"><div class="toolbar"><span id="catalogStatus" role="status">Consultando disponibilidad…</span><button type="button" id="refreshCatalog">Actualizar</button></div>
 <div class="filters"><input id="search" type="search" placeholder="Buscar productos" aria-label="Buscar productos" maxlength="100"><select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select><select id="availability" aria-label="Filtrar por disponibilidad"><option value="">Todos los productos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div></div>
 <nav id="restaurantCategories" class="restaurant-categories" aria-label="Categorías del menú" hidden></nav><div class="food-methods-mount"><div id="restaurantMethods" class="restaurant-methods" role="group" aria-label="Cómo recibir tu pedido" hidden><button type="button" data-method="delivery" aria-pressed="false">Delivery</button><button type="button" data-method="pickup" aria-pressed="false">Retiro</button></div></div><p id="productLinkStatus" role="status" hidden></p><div class="layout" id="layout"><section id="catalogProducts"><div id="catalogMessage" class="message" role="status">Cargando catálogo…</div><div class="grid" id="catalogGrid"></div></section>
@@ -1225,7 +1240,7 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
 <label for="method">Modalidad</label><select id="method"><option value="pickup">Retiro en el local</option></select>
 <div id="addressField" hidden><label for="address">Dirección o indicaciones</label><input id="address" maxlength="200" autocomplete="street-address"><div id="deliveryGpsControls" class="d-grid gap-2 mt-2" hidden><strong>Ubicación exacta de entrega</strong><div class="delivery-map-actions"><button id="useDeliveryLocation" type="button" class="secondary">Usar mi ubicación actual</button></div><div id="deliveryMap" role="application" aria-label="Mapa para elegir el punto exacto de entrega"></div><p id="deliveryLocationStatus" class="muted" role="status">Mové el mapa o arrastrá el marcador hasta el domicilio y confirmá el punto.</p><input id="deliveryPin" type="hidden"><a id="deliveryLocationMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Verificar punto exacto en Google Maps ↗</a><small class="muted">El negocio recibirá el punto confirmado. Si no querés compartir tu GPS, podés seleccionar el lugar directamente en el mapa.</small></div></div>
 <label for="payment">Forma de pago</label><select id="payment"><option value="cash">Efectivo al recibir o retirar</option><option value="transfer" disabled>Transferencia coordinada por WhatsApp</option></select><p id="paymentHint" class="muted">El pago se acuerda con el negocio. No se cobra dinero en esta página.</p>
-<label id="orderDateLabel" for="date">Fecha solicitada (opcional)</label><input id="date" type="date">
+<label id="orderDateLabel" for="date">Fecha solicitada (opcional)</label><input id="date" type="date"><div id="pickupSlot" hidden><label for="pickupTime">Hora de retiro</label><input id="pickupTime" type="time"><small id="pickupHint"></small></div>
 <label for="notes">Personalización u observaciones (opcional)</label><textarea id="notes" maxlength="300" rows="3"></textarea>
 <p class="muted" id="orderConditions">Al enviar, tus datos de contacto y pedido se compartirán con el negocio. El total final queda sujeto a confirmación.</p>
 <button id="prepareOrder" type="submit" class="primary" style="width:100%" disabled>Revisar pedido</button>
@@ -2184,6 +2199,13 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
      if(before!==JSON.stringify(products))invalidate();
      $('businessName').textContent=clean(business.name,140)||'Catálogo';document.title=$('businessName').textContent+' | Catálogo';
      renderShopProfile(business);syncOrderDate();
+     const info=business.hospitality;
+     $('bookTable').hidden=!(orderMode&&info?.reservations);
+     if(!$('bookTable').hidden){
+       $('bookingForm').elements.date.min=today();
+       $('bookingForm').elements.party.max=info.seats;
+       $('bookHint').textContent='Hasta '+info.seats+' personas por mesa · '+info.duration+' min · Hora de Paraguay. Si hay lugar, tu reserva se confirma al instante.';
+     }
      trackAnalytics('visit');renderCategories();applySchedule(result.schedule);
    if(isRestaurantStorefront())syncRestaurantPage(false);
    else {syncStore();renderProducts();}
@@ -2319,7 +2341,30 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
    else{$('search').value='';$('availability').value='';renderProducts();}
  });
  $('restaurantMethods').addEventListener('click',event=>{const choice=event.target.closest('button[data-method]');if(!choice||choice.hidden||choice.disabled||!orderMode||scheduleClosed||!fresh||pendingSubmission||submitting||preparing)return;const value=choice.dataset.method;if(!['pickup','delivery'].includes(value)||business?.[value]!==true)return;$('method').value=value;$('method').dispatchEvent(new Event('change'));});
- function syncOrderDate(){const day=today(),field=$('date'),automatic=business?.menuType==='gastronomic';field.min=day;if(automatic||!field.value||field.value<day)field.value=day;field.hidden=automatic;$('orderDateLabel').hidden=automatic;$('orderDateLabel').textContent='Fecha del pedido';}
+ let bookingAttempt=null;
+ $('bookingForm').addEventListener('submit',async e=>{
+   e.preventDefault();
+   const form=e.currentTarget,button=form.querySelector('button'),out=$('bookResult');
+   if(button.disabled||!orderMode||!business?.hospitality?.reservations)return;
+   const fields=Object.fromEntries(new FormData(form));
+   const data={...fields,guest:fields.guest.trim(),phone:fields.phone.replace(/\D/g,''),party:Number(fields.party),businessId,action:'reserve'};
+   const key=JSON.stringify(data);
+   if(bookingAttempt?.key!==key)bookingAttempt={key,id:crypto.randomUUID()};
+   button.disabled=true;out.textContent='Consultando disponibilidad…';
+   try{
+     const res=await fetch('/api/catalog/order',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({...data,requestId:bookingAttempt.id})});
+     const reply=await res.json();
+     if(!res.ok||!reply.table){out.textContent=reply.error||'Revisá los datos.';return;}
+     out.textContent='Reserva confirmada · Mesa '+reply.table+' · '+data.date.split('-').reverse().join('/')+' a las '+data.time+' · '+data.party+' persona(s).';
+     form.reset();
+   }catch{out.textContent='No pudimos verificar la reserva. Reintentá con los mismos datos.';}
+   finally{button.disabled=false;}
+ });
+ function syncOrderDate(){
+   const bakery=business?.hospitality?.bakery===true&&$('method').value==='pickup';
+   $('pickupSlot').hidden=!bakery;$('pickupTime').required=bakery;
+   if(bakery)$('pickupHint').textContent='Hora de Paraguay · Anticipación mínima de '+business.hospitality.lead+' min.';
+   const day=today(),field=$('date'),automatic=!bakery&&business?.menuType==='gastronomic';field.min=day;if(automatic||!field.value||field.value<day)field.value=day;field.hidden=automatic;$('orderDateLabel').hidden=automatic;$('orderDateLabel').textContent='Fecha del pedido';}
  syncOrderDate();
  $('menuClose').addEventListener('click',closeMenu);
  $('menuDialog').addEventListener('close',()=>{menuProduct=null;});
@@ -2342,7 +2387,7 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
  $('refreshCatalog').addEventListener('click',()=>{if(!pendingSubmission&&!submitting)loadCatalog();});
  for(const id of ['search','category','availability'])$(id).addEventListener(id==='search'?'input':'change',renderProducts);
  $('orderForm').addEventListener('input',invalidate);
- $('method').addEventListener('change',()=>{const delivery=business?.delivery===true&&$('method').value==='delivery';$('addressField').hidden=!delivery;$('deliveryGpsControls').hidden=!delivery;$('address').required=delivery&&!needsDeliveryGps(business);if(!delivery){$('address').value='';$('deliveryPin').value='';deliveryLocation=null;$('deliveryLocationMap').removeAttribute('href');$('deliveryLocationStatus').textContent='Mové el mapa o arrastrá el marcador hasta el domicilio.';$('deliveryLocationMap').hidden=true;}else if(ensureDeliveryMap())setTimeout(()=>deliveryMapInstance.invalidateSize(),0);invalidate();renderCart();});
+ $('method').addEventListener('change',()=>{syncOrderDate();const delivery=business?.delivery===true&&$('method').value==='delivery';$('addressField').hidden=!delivery;$('deliveryGpsControls').hidden=!delivery;$('address').required=delivery&&!needsDeliveryGps(business);if(!delivery){$('address').value='';$('deliveryPin').value='';deliveryLocation=null;$('deliveryLocationMap').removeAttribute('href');$('deliveryLocationStatus').textContent='Mové el mapa o arrastrá el marcador hasta el domicilio.';$('deliveryLocationMap').hidden=true;}else if(ensureDeliveryMap())setTimeout(()=>deliveryMapInstance.invalidateSize(),0);invalidate();renderCart();});
  $('useDeliveryLocation').addEventListener('click',()=>{if(!('geolocation' in navigator)){ $('deliveryLocationStatus').textContent='Este dispositivo no permite obtener GPS. Podés elegir el punto directamente en el mapa.';return;}const button=$('useDeliveryLocation');button.disabled=true;$('deliveryLocationStatus').textContent='Obteniendo ubicación exacta…';navigator.geolocation.getCurrentPosition(position=>{if(business?.delivery!==true||$('method').value!=='delivery'||pendingSubmission||submitting||preparing){button.disabled=false;return;}button.disabled=false;setDeliveryPoint({latitude:position.coords.latitude,longitude:position.coords.longitude});},error=>{$('deliveryLocationStatus').textContent=error.code===1?'Permiso de ubicación denegado. Marcá el punto directamente en el mapa.':'No se pudo obtener el GPS. Podés elegir el punto en el mapa.';button.disabled=false;},{enableHighAccuracy:true,timeout:12000,maximumAge:0});});
 
  function showOrderReview(payload,selected,changed=false){
@@ -2368,7 +2413,7 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
    add('Nombre',payload.recipient);add('Teléfono',payload.phone);
    add('Modalidad',payload.method==='delivery'?'Entrega a domicilio':'Retiro en el local');
    if(payload.method==='delivery'){add('Dirección o indicaciones',payload.address);if(payload.location){const p=node('p');p.append(node('strong','Ubicación GPS'));const map=node('a','Verificar punto exacto en Google Maps','info-link');map.href='https://www.google.com/maps?q='+encodeURIComponent(payload.location.latitude+','+payload.location.longitude);map.target='_blank';map.rel='noopener noreferrer';p.append(map);details.append(p);}}
-   add('Forma de pago',payload.paymentPreference==='transfer'?'Transferencia coordinada por WhatsApp':'Efectivo al recibir o retirar');add('Fecha solicitada',payload.date);add('Observaciones',payload.notes);
+   add('Forma de pago',payload.paymentPreference==='transfer'?'Transferencia coordinada por WhatsApp':'Efectivo al recibir o retirar');add('Fecha solicitada',payload.date);if(payload.time)add('Hora de retiro',payload.time);add('Observaciones',payload.notes);
    $('orderReviewMessage').textContent=changed?'El pedido cambió. Revisá los datos y el total actualizado antes de confirmar nuevamente.':'Comprobá los productos, cantidades, datos de entrega y total antes de confirmar.';
    if(!$('orderReviewDialog').open)$('orderReviewDialog').showModal();
    return snapshot;
@@ -2421,6 +2466,10 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
      const expectedDeliveryFee=refreshedFee;
      if(method==='delivery'&&(business?.menuType==='gastronomic'||business?.deliveryTariff?.mode==='distance')&&!deliveryLocation){$('cartNotice').textContent='Para delivery, compartí tu ubicación GPS exacta antes de enviar el pedido.';return;}
      const payload={businessId,expectedDeliveryFee,...(method==='delivery'&&deliveryLocation?{location:deliveryLocation}:{}),items:selected.map(([,line])=>({productId:line.productId,quantity:line.count,expectedPrice:line.price,...(line.multibuy&&!line.selection?{expectedLineTotal:cartQuote(line).total}:{}),...(line.selection?{selection:line.selection}:{})})),recipient,phone,method,paymentPreference,date:day,address,notes};
+     if(method==='pickup'&&business?.hospitality?.bakery){
+       if(!$('pickupTime').value||!day){$('cartNotice').textContent='Elegí fecha y hora de retiro.';return;}
+       payload.time=$('pickupTime').value;
+     }
      const rows=selected.map(([,line])=>({name:line.name,count:line.count,price:line.price,details:line.details||'',components:line.comboComponents?.map(c=>(c.quantity*line.count)+' × '+c.name).join(', ')||'',total:cartQuote(line).total,free:cartQuote(line).free}));
      const snapshot=JSON.stringify({payload,rows,whatsapp:paymentPreference==='transfer'?(business?.whatsapp||''):''});
      if(approval!==snapshot){showOrderReview(payload,selected,!!approval);return;}

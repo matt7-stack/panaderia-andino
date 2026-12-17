@@ -3633,7 +3633,7 @@ module.exports = async function handler(req, res) {
         return send(res,403,{error:'Solo el Dueño o Supervisor del negocio puede administrar sus empleados.'});
       const sql = db();
       const licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
-      const moduleRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules FROM app_business_config bc
+      const moduleRows=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules,bc.industry_key FROM app_business_config bc
         LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
         WHERE bc.business_id=${user.business_id} LIMIT 1`;
       const configured=moduleRows[0]?.configured_modules,licensed=moduleRows[0]?.licensed_modules;
@@ -3643,8 +3643,8 @@ module.exports = async function handler(req, res) {
       const operationalAccounts=user.role==='admin'&&user.license_is_valid===true&&Array.isArray(configured)&&Array.isArray(licensed)&&enabledModules?.includes('delivery')&&['cash','sales','products','inventory'].every(key=>enabledModules.includes(key));
       const operationalPolicy=operationalAccounts&&!advancedAccounts?await sql`SELECT 1 FROM app_module_catalog WHERE module_key='delivery' AND commercial_mode='core' AND active AND implemented LIMIT 1`:[];
       if(!advancedAccounts&&!operationalPolicy.length)return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'La gestión de usuarios no está incluida en la configuración contratada.'});
-      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen','delivery.dispatch'];
-      const operationalPermissions=new Set(['sales.view','sales.create','products.view','inventory.view','cash.view','cash.manage','cash.open','cash.close','delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch']);
+      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen','delivery.dispatch','delivery.waiter'];
+      const operationalPermissions=new Set(['sales.view','sales.create','products.view','inventory.view','cash.view','cash.manage','cash.open','cash.close','delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch','delivery.waiter']);
       const grantPermissions=requested=>Object.fromEntries(permissionKeys.map(key=>[key,requested[key]===true&&(advancedAccounts||operationalPermissions.has(key))]));
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
@@ -4032,6 +4032,7 @@ module.exports = async function handler(req, res) {
       const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
       const input = req.method === 'GET' ? {} : body(req);
       const module = String(req.method === 'GET' ? url.searchParams.get('module') || '' : input.module || url.searchParams.get('module') || '').toLowerCase();
+      let sector;
       let cashLicensed=user.is_platform_admin===true;
       if(user.is_platform_admin!==true){
         const moduleConfig=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules
@@ -4039,6 +4040,7 @@ module.exports = async function handler(req, res) {
           LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
           WHERE bc.business_id=${businessId} LIMIT 1`;
         const config=moduleConfig[0];
+        sector=config?.industry_key;
         cashLicensed=Array.isArray(config?.configured_modules)&&config.configured_modules.includes('cash')&&Array.isArray(config?.licensed_modules)&&config.licensed_modules.includes('cash');
         if(!config||!Array.isArray(config.configured_modules)||!config.configured_modules.includes(module))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'Este módulo no está incluido en la configuración contratada. Solicitá una ampliación al administrador.'});
         if(!Array.isArray(config.licensed_modules)||!config.licensed_modules.includes(module))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Este módulo no está habilitado en la licencia de tu negocio. Contactá al administrador.'});
@@ -4103,6 +4105,8 @@ module.exports = async function handler(req, res) {
         if(user.is_platform_admin===true)return send(res,403,{error:'No tenés permiso para acceder a este cobro.'});
         if(!catalogOrders.UUID.test(id)||!(isGet?['list','read'].includes(op):req.method==='PATCH'&&['choose','attach','collect'].includes(op)))return send(res,400,{error:'Acción de cobro inválida.'});
         if(isGet?!canAny(readPermissions[module])&&!(can('delivery.manage')&&can('sales.create')):!can('delivery.manage')||!can('sales.create')||!activeBranch?.can_operate)return send(res,403,{error:'No tenés permiso para acceder a este cobro.'});
+        if(module==='delivery'&&can('delivery.waiter')&&!can('delivery.manage'))return send(res,403,{error:'Acceso restringido a caja.'});
+        if(kind==='order'&&op==='collect'&&(await sql`SELECT 1 FROM app_delivery_events WHERE business_id=${businessId} AND order_id=${id} AND event_type='created' AND details->>'roomTable' IS NOT NULL LIMIT 1`).length)return send(res,409,{error:'Cobrá la cuenta completa desde Mesas.'});
         const parameters=isGet?{proofId:url.searchParams.get('proofId')}:op==='choose'?{method:input.method}:op==='collect'?{method:input.method,total:input.total,confirmed:input.confirmed}:{name:input.name,mime:input.mime,base64:input.base64};
         if(op==='attach'&&(typeof input.base64!=='string'||input.base64.length>1466670))return send(res,413,{error:'El comprobante supera el límite de 1,1 MB.'});
         let result;
@@ -4213,10 +4217,12 @@ module.exports = async function handler(req, res) {
         return send(res,200,{quote,message:messages[quote.state]||'No se pudo calcular el costo de envío.',subtotal,fulfillment},{'Cache-Control':'private, no-store, max-age=0'});
       }
       if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('officePulse')==='1'){
+        if(can('delivery.waiter')&&!can('delivery.manage'))return send(res,403,{error:'Acceso restringido a caja.'});
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
         const kitchen=await kitchenResult('info');
         if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
         const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.cashier_payment_choice,o.cashier_collectable,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
+          (SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
           public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
@@ -4247,7 +4253,7 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'delivery') {
           const [orders,customers,products,branches,events,kitchen,deliverySettings]=await Promise.all([
-            sql`SELECT o.*,b.name AS branch_name,concat_ws(' ',c.name,c.last_name) AS customer_name,
+            sql`SELECT o.*,b.name AS branch_name,(SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
               public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
@@ -4275,7 +4281,18 @@ module.exports = async function handler(req, res) {
             inRoute:orders.filter(x=>x.status==='out_for_delivery').length,
             delivered:orders.filter(x=>x.status==='delivered').length
           };
-          return send(res,200,{orders,customers,products,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
+          let room=null;
+          const waiter=can('delivery.waiter')&&!can('delivery.manage');
+          if(['restaurantes','cafeterias_bares','panaderias'].includes(sector)&&!user.is_platform_admin&&(can('delivery.manage')||waiter)){
+            const [settings]=await sql`SELECT tables_count,seats,duration,online,lead_minutes FROM app_room_settings WHERE business_id=${businessId} AND branch_id=${branchId}`;
+            room={...settings,main:activeBranch.is_main,bakery:sector==='panaderias',owner,waiter};
+            if(settings?.tables_count&&!room.bakery){
+              room.tickets=await sql`SELECT * FROM public.app_room_open(${businessId}::uuid,${branchId}::uuid)`;
+              if(!waiter)room.bookings=await sql`SELECT id,guest,phone,party,table_no,starts_at,ends_at,status FROM app_room_bookings WHERE business_id=${businessId} AND branch_id=${branchId} AND ends_at>now() AND status IN ('confirmed','seated') ORDER BY starts_at`;
+            }
+          }
+          if(waiter)return send(res,200,{room,products,orders:[],customers:[],branches:[],events:[],deliveryEnabled:false});
+          return send(res,200,{room,orders,customers,products,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
         if(module==='sales'&&url.searchParams.get('commissions')==='1'){
           if(user.role!=='admin'||user.is_platform_admin||!branchId)return send(res,403,{error:'Solo el dueño puede consultar las comisiones de una sucursal.'});
@@ -4374,7 +4391,7 @@ module.exports = async function handler(req, res) {
         }
       }
       if (req.method === 'POST') {
-        if (!canAny(writePermissions[module])) return send(res,403,{error:'No tenés permiso para registrar cambios en este módulo.'});
+        if (!canAny(writePermissions[module])&&!(module==='delivery'&&can('delivery.waiter'))) return send(res,403,{error:'No tenés permiso para registrar cambios en este módulo.'});
         if(!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
         if (module === 'branches') {
           if(!manager)return send(res,403,{error:'Solo el dueño puede crear sucursales.'});
@@ -4397,7 +4414,10 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'delivery') {
           const raw=Array.isArray(input.items)?input.items:[];
-          const recipientName=String(input.recipientName||'').trim().slice(0,120);
+          const roomTable=input.roomTable??null;
+          if(roomTable!==null&&(!Number.isInteger(roomTable)||roomTable<1||roomTable>100||input.fulfillment!=='local'||user.is_platform_admin||!['restaurantes','cafeterias_bares'].includes(sector)))return send(res,400,{error:'Mesa inválida.'});
+          if(!can('delivery.manage')&&(!roomTable||input.paymentMethod||input.customerId||input.discount||input.deliveryFeeOverride||input.scheduledFor||raw.some(i=>!i?.productId)))return send(res,403,{error:'El mozo solo puede registrar productos de la carta en una mesa.'});
+          const recipientName=((roomTable?'Mesa '+roomTable+' · ':'')+String(input.recipientName||'').trim()).replace(/ · $/,'').slice(0,120);
           // Existing delivery clients can omit fulfillment; only explicit local/pickup
           // requests use the canonical address markers consumed by the order workflow.
           const fulfillment=input.fulfillment===undefined?'delivery':input.fulfillment;
@@ -4452,6 +4472,7 @@ module.exports = async function handler(req, res) {
             ? await sql`SELECT id FROM app_branches WHERE id=${requestedDeliveryBranchId} AND business_id=${businessId} AND active=TRUE LIMIT 1`
             : await sql`SELECT id FROM app_branches WHERE business_id=${businessId} AND is_main=TRUE AND active=TRUE LIMIT 1`;
           if(!branch.length)return send(res,400,{error:'Seleccioná una sucursal activa para preparar el pedido.'});
+          if(roomTable&&String(branch[0].id)!==String(branchId))return send(res,403,{error:'Sucursal incorrecta.'});
           if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)&&item.can_operate===true))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
           const productById=new Map(products.map(product=>[String(product.id),product]));
           // A POS selection is quoted using the same business/branch-scoped menu
@@ -4578,6 +4599,7 @@ module.exports = async function handler(req, res) {
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
                 ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
               WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
+                AND CASE WHEN ${roomTable}::int IS NULL THEN true ELSE public.app_room_action(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},jsonb_build_object('action','room_check','seat',${roomTable}::int))->>'ok'='true' END
               ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *`,
             sql`WITH created AS (
               SELECT * FROM app_delivery_orders WHERE id=${orderId} AND business_id=${businessId} AND branch_id=${branch[0].id}
@@ -4588,7 +4610,7 @@ module.exports = async function handler(req, res) {
               RETURNING id
             ), event_row AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
-              SELECT business_id,id,${user.id},'created',jsonb_build_object('order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource}::text,'delivery_fee',${deliveryFee}::numeric,'delivery_distance_meters',${deliveryDistanceMeters}::numeric,'delivery_location_saved',${deliveryPoint!==null}::boolean)
+              SELECT business_id,id,${user.id},'created',jsonb_build_object('roomTable',${roomTable}::int,'order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource}::text,'delivery_fee',${deliveryFee}::numeric,'delivery_distance_meters',${deliveryDistanceMeters}::numeric,'delivery_location_saved',${deliveryPoint!==null}::boolean)
               FROM created RETURNING id
             ), confirmation_row AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
@@ -4598,6 +4620,7 @@ module.exports = async function handler(req, res) {
           ]);
           if(!rows.length){
             const existing=await sql`SELECT * FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branch[0].id} AND idempotency_key=${idempotencyKey} LIMIT 1`;
+            if(!existing.length&&roomTable)return send(res,409,{error:'Mesa no disponible. Verificá el número o marcá la llegada de la reserva en Caja.'});
             if(!existing.length)return send(res,409,{error:'La modalidad no está disponible o el pedido no se pudo registrar. Actualizá la pantalla e intentá nuevamente.'});
             if(Number(existing[0].total)!==total||existing[0].recipient_name!==recipientName||existing[0].address!==address)
               return send(res,409,{error:'La clave de envío ya fue utilizada para otro pedido. Actualizá el formulario e intentá nuevamente.'});
@@ -4838,8 +4861,13 @@ module.exports = async function handler(req, res) {
         if (module === 'production') {
           const recipeId=String(input.recipeId||'')||null,productId=String(input.productId||'')||null,planned=Number(input.plannedQuantity);
           if(!Number.isFinite(planned)||planned<=0||(!recipeId&&!productId))return send(res,400,{error:'Seleccioná una receta o producto e ingresá una cantidad válida.'});
+          let plan='';
+          if(sector==='panaderias'){
+            if(!/^\d{4}-\d{2}-\d{2}$/.test(input.planDate)||!Number.isFinite(Date.parse(input.planDate))||new Date(input.planDate).toISOString().slice(0,10)!==input.planDate||!['Mañana','Tarde','Noche'].includes(input.shift))return send(res,400,{error:'Elegí fecha y turno.'});
+            plan='[Turno '+input.planDate+' '+input.shift+'] ';
+          }
           const rows=await sql`INSERT INTO app_production_batches(business_id,branch_id,recipe_id,product_id,planned_quantity,status,notes,actor_user_id)
-            VALUES(${businessId},${branchId},${recipeId},${productId},${planned},'planned',${String(input.notes||'').slice(0,1000)||null},${user.id}) RETURNING *`;
+            VALUES(${businessId},${branchId},${recipeId},${productId},${planned},'planned',${(plan+String(input.notes||'')).slice(0,1000)||null},${user.id}) RETURNING *`;
           return send(res,201,{batch:rows[0]});
         }
         if (module === 'cash') {
@@ -4918,6 +4946,15 @@ module.exports = async function handler(req, res) {
       if (req.method === 'PATCH') {
         if(module==='branches'&&!manager)return send(res,403,{error:'Solo el dueño puede administrar sucursales.'});
         if(module!=='branches'&&!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
+        if(module==='delivery'&&['room_settings','room_booking','room_collect'].includes(input.action)){
+          if(user.is_platform_admin||!activeBranch.can_operate||!can('delivery.manage')||(input.action==='room_settings'&&!owner)||(input.action==='room_collect'&&(!can('sales.create')||input.confirmed!==true)))return send(res,403,{error:'Acceso restringido.'});
+          const valid=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+          if(input.action==='room_settings'&&(sector==='panaderias'?!valid(input.lead,0,43200):(!valid(input.count,0,100)||!valid(input.seats,1,40)||!valid(input.duration,15,360)||typeof input.online!=='boolean'))||
+            input.action==='room_booking'&&!catalogOrders.UUID.test(input.id)||input.action==='room_collect'&&(!valid(input.seat,1,100)||!Array.isArray(input.ids)||!Number.isFinite(input.total)))return send(res,400,{error:'Revisá los datos.'});
+          const [row]=await sql`SELECT public.app_room_action(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${JSON.stringify(input)}::jsonb) AS result`;
+          if(!row?.result?.ok)return send(res,409,{error:({occupied:'Revisá la hora de la reserva y las cuentas abiertas.',changed:'La cuenta cambió. Actualizá antes de cobrar.',payment:'No se cobró la cuenta. Revisá la caja, el stock y el estado de los pedidos.'})[row?.result?.error]||'Operación no disponible.'});
+          return send(res,200,row.result);
+        }
         if(module==='branches'&&manager){
           if(input.action==='assign_user'||input.action==='unassign_user'){
             const targetBranch=String(input.branchId||''),email=String(input.email||'').trim().toLowerCase();
@@ -5357,7 +5394,14 @@ module.exports = async function handler(req, res) {
       const rows=await db()`SELECT public.app_catalog_public_profile(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${part},false) AS result`;
       const result=rows[0]?.result;
       if(!result)return send(res,404,{error:'Catálogo no disponible.'});
-      if(part==='data')return send(res,200,result);
+      if(part==='data'){
+        if(result.acceptingOrders===true&&result.business?.id){
+          setRequestContext({publicCatalogBusinessId:result.business.id});
+          const [info]=await db()`SELECT public.app_room_public(${result.business.id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'info','{}'::jsonb) AS result`;
+          if(!info?.result?.error)result.business.hospitality=info?.result;
+        }
+        return send(res,200,result);
+      }
       if(part==='logo'){
         const image=catalogIdentity.decodeLogo(result.logo);
         if(!image)return send(res,404,{error:'Logo no disponible.'});
@@ -5483,7 +5527,7 @@ module.exports = async function handler(req, res) {
       const catalogReply=result=>{
         if(!result||typeof result!=='object')return send(res,503,{error:'El servicio de pedidos no está disponible.',code:'CATALOG_UNAVAILABLE'});
         if(!result.error)return send(res,path==='/api/catalog/order'&&!result.duplicate?201:200,result);
-        const errors={forbidden:[403,'Solicitud no autorizada.'],invalid:[400,'Revisá los datos de la solicitud.'],unavailable:[409,'Este negocio no está recibiendo pedidos.'],closed:[409,'El negocio está cerrado. Volvé en el próximo horario de apertura.'],capacity:[409,'Se alcanzó el límite diario. Consultá al negocio.'],changed:[409,'Cambió el precio o la disponibilidad. Actualizá el carrito.'],location_required:[400,'Compartí la ubicación GPS para calcular el delivery.'],below_minimum:[409,'El pedido no alcanza el mínimo de delivery.'],outside_coverage:[409,'La ubicación está fuera de la tarifa automática. Consultá con el negocio.'],conflict:[409,'La solicitud ya fue utilizada con otros datos.'],not_found:[404,'No se encontró la solicitud.'],rate:[429,'Demasiadas solicitudes. Intentá más tarde.']};
+        const errors={no_table:[409,'No quedan mesas para ese horario. Elegí otra hora.'],booking_time:[409,'Revisá el horario de atención y la capacidad de la mesa.'],pickup_time:[409,'Elegí un horario de retiro dentro de la atención y con suficiente anticipación.'],forbidden:[403,'Solicitud no autorizada.'],invalid:[400,'Revisá los datos de la solicitud.'],unavailable:[409,'Este negocio no está recibiendo pedidos.'],closed:[409,'El negocio está cerrado. Volvé en el próximo horario de apertura.'],capacity:[409,'Se alcanzó el límite diario. Consultá al negocio.'],changed:[409,'Cambió el precio o la disponibilidad. Actualizá el carrito.'],location_required:[400,'Compartí la ubicación GPS para calcular el delivery.'],below_minimum:[409,'El pedido no alcanza el mínimo de delivery.'],outside_coverage:[409,'La ubicación está fuera de la tarifa automática. Consultá con el negocio.'],conflict:[409,'La solicitud ya fue utilizada con otros datos.'],not_found:[404,'No se encontró la solicitud.'],rate:[429,'Demasiadas solicitudes. Intentá más tarde.']};
         const [status,error]=errors[result.error]||[503,'No se pudo consultar el servicio de pedidos.'];
         return send(res,status,{error,code:'CATALOG_'+String(result.error).toUpperCase()});
       };
@@ -5511,9 +5555,23 @@ module.exports = async function handler(req, res) {
         const rows=await db()`SELECT public.app_catalog_order_status(${input.businessId}::uuid,${input.requestId}::uuid) AS result`;
         return catalogReply(rows[0]?.result);
       }
+      if(input.action==='reserve'){
+        if(!catalogOrders.UUID.test(input.businessId)||!catalogOrders.V4.test(input.requestId)||typeof input.guest!=='string'||typeof input.phone!=='string'||!Number.isInteger(input.party))return send(res,400,{error:'Revisá los datos de la reserva.'});
+        setRequestContext({publicCatalogBusinessId:input.businessId.toLowerCase()});
+        const [row]=await db()`SELECT public.app_room_public(${input.businessId}::uuid,${system},'reserve',${JSON.stringify(input)}::jsonb) AS result`;
+        return catalogReply(row?.result);
+      }
       let normalized;
       try{normalized=catalogOrders.normalizeOrder(input);}catch(err){return send(res,400,{error:err.message,code:err.code});}
       setRequestContext({publicCatalogBusinessId:normalized.businessId});
+      if(normalized.method==='pickup'){
+        const [info]=await db()`SELECT public.app_room_public(${normalized.businessId}::uuid,${system},'info','{}'::jsonb) AS result`;
+        if(info?.result?.bakery){
+          if(typeof input.time!=='string'||!input.time)return catalogReply({error:'pickup_time'});
+          const [row]=await db()`SELECT public.app_room_public(${normalized.businessId}::uuid,${system},'pickup',${JSON.stringify({...normalized,time:input.time})}::jsonb) AS result`;
+          return catalogReply(row?.result);
+        }
+      }
       const rows=await db()`SELECT public.app_catalog_submit_order_v2(${normalized.businessId}::uuid,${system},${JSON.stringify(normalized)}::jsonb) AS result`;
       return catalogReply(rows[0]?.result);
     }
@@ -5523,7 +5581,14 @@ module.exports = async function handler(req, res) {
       setRequestContext({ publicCatalogBusinessId: businessId.toLowerCase() });
       const sql=db();
       const published=await sql`SELECT public.app_catalog_public_profile(${businessId.toLowerCase()},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'data',true) AS result`;
-      if(published[0]?.result)return send(res,200,published[0].result);
+      if(published[0]?.result){
+        const result=published[0].result;
+        if(result.acceptingOrders&&result.business){
+          const [info]=await sql`SELECT public.app_room_public(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'info','{}'::jsonb) AS result`;
+          if(!info?.result?.error)result.business.hospitality=info?.result;
+        }
+        return send(res,200,result);
+      }
       const legacy=await sql`SELECT public.app_catalog_legacy_allowed(${businessId}::uuid) AS allowed`;
       if(legacy[0]?.allowed!==true)return send(res,404,{error:'Catálogo no disponible.'});
       const rows=await sql`SELECT b.id,b.name,b.address,b.phone,st.data,st.updated_at::text AS updated_at FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id WHERE b.id=${businessId} AND b.active=TRUE LIMIT 1`;
