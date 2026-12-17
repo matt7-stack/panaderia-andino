@@ -50,3 +50,4 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-lice
 #page-admin-control .cc-hero{background:linear-gradient(125deg,#29254A,#44366C);border-color:#625287}
 #page-admin-control .cc-hero-copy{border-left-color:#F5CA85}
 #page-admin-control .cc-hero h2 i,#page-admin-control .cc-hero li i{color:#DCD2FF}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-dashboard.active>.page-heading:has(#dashboardGreeting) h1{color:#F1F5F9!important}
