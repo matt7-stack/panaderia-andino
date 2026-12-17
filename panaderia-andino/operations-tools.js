@@ -181,7 +181,7 @@
       <div class="bt-card"><h3>Alcance actual del modo sin conexión</h3><ul class="bt-muted mb-0"><li>Cola local de operaciones pendientes aislada por navegador/dispositivo.</li><li>Reintento automático al recuperar conexión.</li><li>Identificador único por operación para evitar duplicados.</li><li>La primera sincronización requiere haber iniciado sesión y tener acceso al negocio.</li></ul></div>`;
     setStatus();
   };
-  const parseCSV = (text,strict=false) => {
+  const parseCSV = text => {
     const firstLine=String(text).split(/\r?\n/,1)[0]||'';
     const counts={',':0,';':0,'\t':0};let inQuotes=false;
     for(let i=0;i<firstLine.length;i++){const c=firstLine[i];if(c==='"'&&inQuotes&&firstLine[i+1]==='"'){i++;continue;}if(c==='"'){inQuotes=!inQuotes;continue;}if(!inQuotes&&Object.prototype.hasOwnProperty.call(counts,c))counts[c]++;}
@@ -190,7 +190,7 @@
     for(let i=0;i<text.length;i++){const c=text[i];if(c==='"'&&quoted&&text[i+1]==='"'){field+='"';i++;}else if(c==='"'){quoted=!quoted;}else if(c===delimiter&&!quoted){row.push(field);field='';}else if((c==='\n'||c==='\r')&&!quoted){if(c==='\r'&&text[i+1]==='\n')i++;row.push(field);if(row.some(v=>String(v).trim()))rows.push(row);row=[];field='';}else field+=c;}
     row.push(field);if(row.some(v=>String(v).trim()))rows.push(row);if(rows.length<2)return [];
     const headers=rows.shift().map(h=>String(h).trim().replace(/^\uFEFF/,'').toLowerCase());
-    if(strict&&(quoted||new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length||rows.some(values=>values.length>headers.length)))throw new Error('Revisá las columnas y separadores del CSV. Cada encabezado debe ser único.');
+    if((quoted||new Set(headers.filter(Boolean)).size!==headers.filter(Boolean).length||rows.some(values=>values.length>headers.length)))throw new Error('Revisá las columnas y separadores del CSV. Cada encabezado debe ser único.');
     return rows.map(values=>Object.fromEntries(headers.map((h,i)=>[h,String(values[i]??'').trim()])));
   };
   let xlsxLoadPromise=null;
@@ -241,7 +241,7 @@
     const products=target==='products';
     importRows=[];const preview=root.querySelector('#btImportPreview'),submit=root.querySelector('#btImportSubmit');if(submit)submit.disabled=true;if(!file){if(preview)preview.textContent='Seleccioná un archivo para ver una vista previa.';return;}
     if(file.size>5*1024*1024){if(preview)preview.textContent='El archivo supera el límite de 5 MB. Dividilo antes de importarlo.';return;}
-    try{let rows;if(/\.csv$/i.test(file.name)||file.type==='text/csv')rows=parseCSV(await file.text(),products);else{await loadXLSX();const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false}),sheet=book.Sheets[book.SheetNames[0]];rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:products});}
+    try{let rows;if(/\.csv$/i.test(file.name)||file.type==='text/csv')rows=parseCSV(await file.text());else{await loadXLSX();const book=XLSX.read(await file.arrayBuffer(),{type:'array',cellDates:false}),sheet=book.Sheets[book.SheetNames[0]];rows=XLSX.utils.sheet_to_json(sheet,{defval:'',raw:products});}
       if(!current())return;
       if(!rows.length)throw new Error('El archivo no contiene registros.');
       if(rows.length>1000)throw new Error('El archivo contiene '+rows.length+' filas. El máximo permitido es 1.000; dividilo en archivos más pequeños.');
