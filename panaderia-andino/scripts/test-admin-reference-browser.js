@@ -52,10 +52,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   const layoutMarker='/* License configuration: keep the optional service';
   assert(nav.includes(layoutMarker));
   await licensePage.addScriptTag({content:nav.slice(nav.indexOf(layoutMarker))});
-  const previewStart=html.indexOf(' function updateLicensePlanPreview(){');
+  const previewStart=html.indexOf(' function previewLicenseMenu(){');
   const previewEnd=html.indexOf(" $('#licensePlanSettingsForm')?.addEventListener",previewStart);
   assert(previewStart>=0&&previewEnd>previewStart);
-  await licensePage.addScriptTag({content:"const $=s=>document.querySelector(s);const esc=s=>String(s);let licensePlanSettings=window.qaPlans,licensePlanModuleCatalog=window.qaModules,licenseDraft=null,licenseContextReady=true;function syncLicensePlanCards(){};"+html.slice(previewStart,previewEnd)+"\nupdateLicensePlanPreview();"});
+  await licensePage.addScriptTag({content:"const $=s=>document.querySelector(s);const esc=s=>String(s);let licensePlanSettings=window.qaPlans,licensePlanModuleCatalog=window.qaModules,licenseDraft=null,licenseContextReady=true;let createCatalogState={businessId:'',enabled:null,revision:0};function syncLicensePlanCards(){};"+html.slice(previewStart,previewEnd)+"\nupdateLicensePlanPreview();"});
   const branches=licensePage.locator('[data-license-addon="branches"]'),receivables=licensePage.locator('[data-license-addon="receivables"]');
   const config=licensePage.locator('#licenseIncludeConfiguration'),tier=licensePage.locator('#licenseConfigurationTier');
   const users=licensePage.locator('#licenseUserLimit'),devices=licensePage.locator('#licenseDeviceLimit');
