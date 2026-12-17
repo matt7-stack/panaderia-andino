@@ -209,14 +209,59 @@
   }
   function renderProducts(data){
     const canManage=allowed('products.manage');
-    const rows=(data.products||[]).map(p=>'<tr><td>'+esc(p.sku||'—')+'</td><td><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'')+'</small></td><td>'+esc(p.unit)+'</td><td>'+money(p.sale_price)+'</td><td>'+money(p.cost_price)+'</td><td>'+Number(p.stock||0)+'</td><td>'+Number(p.min_stock||0)+'</td><td>'+(canManage?'<button class="btn btn-sm btn-outline-danger" data-erp-delete="products" data-id="'+esc(p.id)+'">Desactivar</button>':'—')+'</td></tr>');
+    const rows=(data.products||[]).map(p=>'<tr><td>'+esc(p.sku||'—')+'</td><td><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'')+'</small></td><td>'+esc(p.unit)+'</td><td>'+money(p.sale_price)+'</td><td>'+money(p.cost_price)+'</td><td>'+Number(p.stock||0)+'</td><td>'+Number(p.min_stock||0)+'</td><td>'+(p.active&&p.commissionRate!=null&&manager()?'<details class="mb-2"><summary style="cursor:pointer">Comisión · '+esc(p.commissionRate)+'%</summary><form class="mt-2" data-erp-form="commission-rate" data-product="'+esc(p.id)+'"><label>Porcentaje para ventas nuevas<input class="form-control" style="min-width:90px" name="rate" required type="number" min="0" max="100" step="0.01" value="'+esc(p.commissionRate)+'"></label><button type="submit" class="btn btn-sm btn-bakery mt-1">Guardar porcentaje</button></form></details>':'')+(canManage?'<button class="btn btn-sm btn-outline-danger" data-erp-delete="products" data-id="'+esc(p.id)+'">Desactivar</button>':'—')+'</td></tr>');
     const form=canManage?'<article class="panel settings-card"><h3>Nuevo producto</h3><form data-erp-form="products" class="row g-3">'+formField('Nombre *','name','text','','required maxlength="120"')+formField('Código SKU','sku','text','','maxlength="60"')+formField('Categoría','category')+formField('Unidad','unit','text','unidad')+formField('Precio de venta','salePrice','number','0','min="0" step="1"')+formField('Costo unitario','costPrice','number','0','min="0" step="1"')+formField('Stock mínimo','minStock','number','0','min="0" step="0.01"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Guardar producto</button></div></form></article>':'';
     return form+'<article class="panel settings-card mt-3"><h3>Catálogo e inventario de productos</h3>'+table(['SKU','PRODUCTO','UNIDAD','VENTA','COSTO','STOCK','MÍNIMO','ACCIÓN'],rows)+'</article>';
   }
+  function salePaymentFields(){
+    const split=user()?.businessConfig?.modules?.includes('cash')&&user()?.license?.modules?.includes('cash');
+    return '<div class="col-12 col-md-5"><label class="form-label d-block">Método de pago<select class="form-select" name="paymentMethod"><option>Efectivo</option><option>Transferencia</option><option>Tarjeta</option>'+(split?'<option value="Mixto">Efectivo + transferencia</option>':'')+'<option>Otro</option></select></label></div>'+
+      '<div class="col-12 col-md-5" hidden data-other-method><label class="form-label d-block">Otro medio<input class="form-control" maxlength="40" name="customPayment"></label></div>'+
+      '<div class="col-12" hidden data-split><div class="row g-2"><label class="col-sm-6">Efectivo (Gs.)<input class="form-control" inputmode="numeric" name="cashPart" placeholder="40.000"></label><label class="col-sm-6">Transferencia (Gs.)<input class="form-control" name="bankPart" readonly></label></div></div>'+
+      '<strong class="col-12" data-sale-total role="status"></strong>';
+  }
+  function saleBreakdown(form){
+    const field=k=>form.elements.namedItem(k);
+    let total=Number(form.dataset.quoteTotal);
+    if(!form.dataset.quoteId){
+      total=-Number(field('discount')?.value||0);
+      for(const row of form.querySelectorAll('.erp-sale-item')){
+        if(row.querySelector('[name=productId]').value)total+=Number(row.querySelector('[name=quantity]').value)*Number(row.querySelector('[name=unitPrice]').value);
+      }
+    }
+    const method=field('paymentMethod').value,mixed=method==='Mixto',other=method==='Otro';
+    form.querySelector('[data-split]').hidden=!mixed;
+    form.querySelector('[data-other-method]').hidden=!other;
+    const raw=field('cashPart').value.trim(),cash=/^(?:[0-9]+|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(raw)?Number(raw.replace(/\./g,'')):0;
+    const ok=Number.isSafeInteger(total)&&Number.isSafeInteger(cash)&&cash>0&&cash<total;
+    field('bankPart').value=ok?(total-cash).toLocaleString('es-PY'):'';
+    form.querySelector('[data-sale-total]').textContent='Total · '+money(total)+(mixed&&!ok?' · Ingresá un efectivo mayor que cero y menor al total.':'');
+    if(mixed&&!ok)return null;
+    if(other&&(!field('customPayment').value.trim()||field('customPayment').value.trim().toLowerCase()==='mixto'))return null;
+    return mixed?{paymentMethod:method,cashAmount:cash,transferAmount:total-cash}:{paymentMethod:other?field('customPayment').value.trim():method};
+  }
+  function refreshSale(e){
+    const form=e.target.closest?.('form[data-erp-form="sales"]');
+    if(form)queueMicrotask(()=>{if(form.isConnected)saleBreakdown(form);});
+  }
+  function quoteCards(sales){
+    const quotes=sales.filter(s=>s.status==='draft'&&s.sale_number.startsWith('PRE-'));
+    if(!quotes.length)return '';
+    return '<article class="panel settings-card mt-3"><h3>Presupuestos pendientes</h3><p>Sin cobro ni reserva de stock. Confirmá la aprobación del cliente antes de vender.</p>'+quotes.map(q=>
+      '<details class="border rounded p-3 mt-2"><summary style="overflow-wrap:anywhere;cursor:pointer">'+esc(q.sale_number)+' · '+esc(q.customer_name||'Consumidor final')+' · '+money(q.total)+'</summary>'+
+      '<ul class="mt-2">'+(q.items||[]).map(i=>'<li>'+esc(i.description)+' × '+esc(i.quantity)+' · '+money(i.line_total)+'</li>').join('')+'</ul>'+
+      (Number(q.discount)>0?'<p>Descuento · '+money(q.discount)+'</p>':'')+
+      (allowed('sales.create')?'<form data-erp-form="sales" class="row g-2" data-quote-id="'+esc(q.id)+'" data-quote-total="'+esc(q.total)+'">'+salePaymentFields()+'<div class="col-12"><button class="btn btn-bakery" type="submit">Convertir en venta</button></div></form>':'')+'</details>').join('')+'</article>';
+  }
+  function commissionPanel(){
+    if(user()?.role!=='admin'||user()?.isPlatformAdmin)return '';
+    const month=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit'}).format(new Date());
+    return '<details class="panel settings-card mt-3"><summary style="cursor:pointer">Comisiones por vendedor</summary><p class="small mt-2">Ventas de esta sucursal después de descuentos. El porcentaje se configura en Productos. Este informe no registra pagos.</p><form class="d-flex flex-wrap align-items-end gap-2" data-erp-form="commission-report"><label>Mes<input type="month" required class="form-control" name="period" value="'+month+'"></label><button type="submit" class="btn btn-bakery">Consultar</button></form><div class="mt-2" data-commission-result role="status"></div></details>';
+  }
   function renderSales(data){
-    const rows=(data.sales||[]).map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+esc(s.payment_method||'—')+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
+    const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+(s.cash_amount!=null?'Efectivo '+money(s.cash_amount)+'<br>Transferencia '+money(Number(s.total)-Number(s.cash_amount)):esc(s.payment_method||'—'))+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
     const canSell=allowed('sales.create');
-    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><form data-erp-form="sales" class="row g-3"><div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+formField('Método de pago','paymentMethod','text','Efectivo','maxlength="40"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Registrar venta</button></div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><form data-erp-form="sales" class="row g-3"><div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
   }
   function renderInventory(data){
     const canManage=allowed('inventory.manage');
@@ -1881,6 +1926,19 @@
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
     const button=event.submitter||form.querySelector('button[type="submit"]');if(form.dataset.submitting==='true')return;if(button)button.disabled=true;const posFields=form.querySelector('[data-pos-fields]');let posOrderSaved=false;if(posFields){if(!form.querySelector('.erp-delivery-item')){if(button)button.disabled=false;return;}form.dataset.submitting='true';posFields.disabled=true;}
     try{
+      if(module==='commission-rate'){
+        await api('products','PATCH',{action:'commission',id:form.dataset.product,rate:value('rate')});
+        if(form.isConnected){cache={};await loadModule('products');}return;
+      }
+      if(module==='commission-report'){
+        const out=form.parentElement.querySelector('[data-commission-result]');
+        out.textContent='Calculando…';
+        try{
+          const report=await api('sales','GET',undefined,'commissions=1&period='+encodeURIComponent(value('period')));
+          if(form.isConnected)out.innerHTML=report.entries.length?table(['USUARIO','VENTAS','COMISIÓN'],report.entries.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+esc(r.sales)+'</td><td>'+money(r.commission)+'</td></tr>')):'Sin comisiones en este mes.';
+        }catch(error){out.textContent='No se pudo consultar el informe.';throw error;}
+        return;
+      }
       if(module==='catalog-media'){
         if(!catalogOwner())throw Error('Solo el dueño puede editar la presentación.');
         if(catalogWorkspaceOtherDraft(form)&&!window.confirm('Hay cambios sin guardar en otras secciones. ¿Descartarlos y guardar solo la presentación?'))return;
@@ -1966,6 +2024,18 @@
       if(module==='sales'){
         const product=operationalProducts().find(p=>String(p.id)===value('productId'));
         payload={customerId:value('customerId'),discount:Number(value('discount')),paymentMethod:value('paymentMethod'),items:[...form.querySelectorAll('.erp-sale-item')].map(row=>{const product=operationalProducts().find(p=>String(p.id)===row.querySelector('[name="productId"]')?.value);return {productId:row.querySelector('[name="productId"]')?.value,description:product?.name||'',quantity:Number(row.querySelector('[name="quantity"]')?.value),unitPrice:Number(row.querySelector('[name="unitPrice"]')?.value)};})};
+        const saveQuote=event.submitter?.hasAttribute('data-save-quote');
+        if(saveQuote)payload.action='quote';
+        else{
+          const payment=saleBreakdown(form);
+          if(!payment)throw Error('Revisá los importes y el medio de pago.');
+          if(form.dataset.quoteId){
+            if(!window.confirm('¿El cliente aprobó el presupuesto? Se registrará la venta por '+money(form.dataset.quoteTotal)+' y se descontará el stock.'))return;
+            payload={action:'convert_quote',quoteId:form.dataset.quoteId};
+          }
+          Object.assign(payload,payment);
+        }
+        form.dataset.submitting='true';
       }
       if(module==='purchases'){
         const product=operationalProducts().find(p=>String(p.id)===value('productId'));
@@ -2000,9 +2070,9 @@
       form.reset();cache={};await loadModule(currentModule);
       const orderNumber=result?.order?.daily_order_number||result?.order?.order_number;
       const orderMessage=module==='delivery'&&result?.order?'Pedido '+orderNumber+(result.order.status==='confirmed'?' confirmado y enviado directamente a Cocina para preparar.':' registrado correctamente.'):'Operación registrada correctamente.';
-      window.alert(orderMessage);
+      window.alert(result?.quoteNumber?'Presupuesto '+result.quoteNumber+' guardado. No se descontó stock ni se registró un cobro.':orderMessage);
     }catch(error){window.alert(error.message||'No se pudo guardar el registro.');}
-    finally{if(posFields){posFields.disabled=false;delete form.dataset.submitting;if(form.isConnected)form.dataset.posDirty=posOrderSaved?'false':'true';}if(button)button.disabled=false;}
+    finally{if(module==='sales')delete form.dataset.submitting;if(posFields){posFields.disabled=false;delete form.dataset.submitting;if(form.isConnected)form.dataset.posDirty=posOrderSaved?'false':'true';}if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
     if(event.target?.name==='fulfillment'&&event.target.closest('[data-erp-form="delivery"]')){const form=event.target.form,delivery=event.target.value==='delivery',address=form.elements.namedItem('address'),fee=form.elements.namedItem('deliveryFee');address.required=delivery;address.disabled=!delivery;form.querySelector('[data-order-address]').hidden=!delivery;fee.disabled=!delivery;form.querySelector('[data-order-delivery-fee]').hidden=!delivery;if(!delivery){address.value='';fee.value='0';}return;}
@@ -2359,6 +2429,7 @@
     if(!labels[module]||!canModule(module))return;
     selectModule(module);syncNavigation();renderTabs();loadModule(module);
   });
+  for(const ev of ['input','change','click'])document.addEventListener(ev,refreshSale,true);
   window.addEventListener('panaderia:pagenavigate',event=>{
     if(event.detail?.page!=='pedidos')cartaOrderShortcut=null;
     directKitchenPage=event.detail?.page==='cocina';

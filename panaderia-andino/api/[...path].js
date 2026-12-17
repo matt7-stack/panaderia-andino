@@ -4032,12 +4032,14 @@ module.exports = async function handler(req, res) {
       const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
       const input = req.method === 'GET' ? {} : body(req);
       const module = String(req.method === 'GET' ? url.searchParams.get('module') || '' : input.module || url.searchParams.get('module') || '').toLowerCase();
+      let cashLicensed=user.is_platform_admin===true;
       if(user.is_platform_admin!==true){
         const moduleConfig=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules
           FROM app_business_config bc
           LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
           WHERE bc.business_id=${businessId} LIMIT 1`;
         const config=moduleConfig[0];
+        cashLicensed=Array.isArray(config?.configured_modules)&&config.configured_modules.includes('cash')&&Array.isArray(config?.licensed_modules)&&config.licensed_modules.includes('cash');
         if(!config||!Array.isArray(config.configured_modules)||!config.configured_modules.includes(module))return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'Este módulo no está incluido en la configuración contratada. Solicitá una ampliación al administrador.'});
         if(!Array.isArray(config.licensed_modules)||!config.licensed_modules.includes(module))return send(res,403,{code:'MODULE_NOT_LICENSED',error:'Este módulo no está habilitado en la licencia de tu negocio. Contactá al administrador.'});
         if(module==='delivery'){
@@ -4275,11 +4277,37 @@ module.exports = async function handler(req, res) {
           };
           return send(res,200,{orders,customers,products,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
+        if(module==='sales'&&url.searchParams.get('commissions')==='1'){
+          if(user.role!=='admin'||user.is_platform_admin||!branchId)return send(res,403,{error:'Solo el dueño puede consultar las comisiones de una sucursal.'});
+          const period=String(url.searchParams.get('period')||'');
+          if(!/^20[0-9]{2}-(0[1-9]|1[0-2])$/.test(period))return send(res,400,{error:'Elegí el mes de las ventas.'});
+          const entries=await sql`WITH sales AS (
+            SELECT s.id,s.sale_number,s.actor_user_id,s.created_at,s.subtotal,s.total
+            FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND s.subtotal>0
+            AND s.actor_user_id IS NOT NULL AND s.created_at>=(${period+'-01'}::date::timestamp AT TIME ZONE 'America/Asuncion')
+            AND s.created_at<((${period+'-01'}::date+interval '1 month') AT TIME ZONE 'America/Asuncion')
+          ), amounts AS (
+            SELECT s.actor_user_id,s.id,round(sum(i.line_total*s.total/s.subtotal*r.rate/100)) AS earned
+            FROM sales s JOIN app_sale_items i ON i.business_id=${businessId} AND i.sale_id=s.id
+            JOIN LATERAL(SELECT rate FROM app_product_commission_rates r WHERE r.business_id=i.business_id AND r.product_id=i.product_id
+              AND r.effective_at<=s.created_at ORDER BY r.effective_at DESC,r.id DESC LIMIT 1) r ON r.rate>0
+            GROUP BY s.id,s.actor_user_id
+          ) SELECT a.actor_user_id,COALESCE(u.name,'Usuario sin ficha') AS name,count(*) AS sales,sum(earned) AS commission
+            FROM amounts a LEFT JOIN app_users u ON u.business_id=${businessId} AND u.id=a.actor_user_id
+            GROUP BY a.actor_user_id,u.name ORDER BY commission DESC`;
+          return send(res,200,{period,entries});
+        }
         if (module === 'products') {
           const full=can('products.view')||can('products.manage');
           const rows=full
             ? await sql`SELECT p.id,p.sku,p.name,p.category,p.unit,p.sale_price,COALESCE(i.average_cost,p.cost_price) AS cost_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active,p.stock_mode,p.catalog_available,p.catalog_max_per_order,p.created_at,p.updated_at FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} ORDER BY p.name LIMIT 2000`
             : await sql`SELECT p.id,p.name,p.unit,p.sale_price,COALESCE(i.stock,0) AS stock,COALESCE(i.min_stock,p.min_stock) AS min_stock,p.active,p.stock_mode FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`;
+          if(user.role==='admin'&&!user.is_platform_admin){
+            const rates=await sql`SELECT DISTINCT ON(product_id) product_id,rate FROM app_product_commission_rates
+              WHERE business_id=${businessId} ORDER BY product_id,effective_at DESC,id DESC`;
+            const current=new Map(rates.map(r=>[r.product_id,Number(r.rate)]));
+            for(const row of rows)row.commissionRate=current.get(row.id)??0;
+          }
           return send(res,200,{products:rows});
         }
         if (module === 'customers') {
@@ -4291,7 +4319,9 @@ module.exports = async function handler(req, res) {
           return send(res,200,{suppliers:rows});
         }
         if (module === 'sales') {
-          const rows=await sql`SELECT s.*,concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total,'inventory_tracked',i.inventory_tracked) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.created_at DESC LIMIT 500`;
+          const rows=await sql`SELECT s.*,CASE WHEN s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%' THEN
+            (SELECT m.amount FROM app_cash_movements m WHERE m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number AND m.movement_type='income' AND m.category='Ventas' LIMIT 1) END AS cash_amount,
+            concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total,'inventory_tracked',i.inventory_tracked) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.created_at DESC LIMIT 500`;
           return send(res,200,{sales:rows});
         }
         if (module === 'purchases') {
@@ -4630,13 +4660,27 @@ module.exports = async function handler(req, res) {
           return send(res,201,{movement:rows[0],stock:Number(rows[0].stock)});
         }
         if (module === 'sales') {
-          const raw=Array.isArray(input.items)?input.items:[];if(!raw.length||raw.length>100)return send(res,400,{error:'Agregá entre 1 y 100 artículos a la venta.'});
+          const draft=input.action==='quote',convert=input.action==='convert_quote';
+          if(input.action&&!draft&&!convert&&input.action!=='create')return send(res,400,{error:'Acción de venta inválida.'});
+          if((draft||convert)&&!can('sales.view'))return send(res,403,{error:'Para presupuestar necesitás acceso al historial de ventas.'});
+          let quote=null;
+          if(convert){
+            if(!catalogOrders.UUID.test(String(input.quoteId||'')))return send(res,400,{error:'Presupuesto inválido.'});
+            const found=await sql`SELECT s.id,s.customer_id,s.discount,s.total,s.sale_number,
+              (SELECT json_agg(json_build_object('productId',i.product_id,'description',i.description,'quantity',i.quantity,'unitPrice',i.unit_price) ORDER BY i.id)
+                FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id) AS items
+              FROM app_sales s WHERE s.id=${input.quoteId} AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='draft' AND s.sale_number LIKE 'PRE-%'`;
+            quote=found[0];
+            if(!quote)return send(res,409,{error:'El presupuesto ya se convirtió o no está disponible en esta sucursal.'});
+          }
+          const source=quote||input;
+          const raw=Array.isArray(source.items)?source.items:[];if(!raw.length||raw.length>100)return send(res,400,{error:'Agregá entre 1 y 100 artículos a la venta.'});
           const canOverrideSalePrice=manager||permissions['sales.price_override']===true;
           const canDiscountSale=manager||permissions['sales.discount']===true;
           const requestedItems=raw.map(item=>({product_id:item.productId?String(item.productId):null,description:String(item.description||'').trim().slice(0,160),quantity:Number(item.quantity),unit_price:Number(item.unitPrice)}));
           if(requestedItems.some(item=>!item.description||!Number.isFinite(item.quantity)||item.quantity<=0||!Number.isFinite(item.unit_price)||item.unit_price<0||(item.product_id&&!/^[0-9a-f-]{36}$/i.test(item.product_id))))return send(res,400,{error:'Hay artículos con descripción, cantidad o precio no válidos.'});
           const productIds=[...new Set(requestedItems.filter(item=>item.product_id).map(item=>item.product_id))];
-          if(productIds.length)await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
+          if(!draft&&productIds.length)await sql`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,min_stock,average_cost) SELECT ${businessId},${branchId},p.id,0,p.min_stock,GREATEST(COALESCE(p.cost_price,0),0) FROM app_products p WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) ON CONFLICT(business_id,branch_id,product_id) DO NOTHING`;
           const products=productIds.length?await sql`SELECT p.id,p.name,COALESCE(i.stock,0) AS stock,COALESCE(i.average_cost,p.cost_price) AS cost_price,p.sale_price,p.active,p.stock_mode FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const byId=new Map(products.map(product=>[String(product.id),product]));
@@ -4650,16 +4694,37 @@ module.exports = async function handler(req, res) {
           });
           if(items.some(item=>!item))return send(res,403,{error:'El precio de venta debe coincidir con el catálogo. Solicitá autorización para modificarlo.'});
           const required=new Map();for(const item of items)if(item.product_id)required.set(item.product_id,(required.get(item.product_id)||0)+item.quantity);
-          for(const [id,qty] of required){if(byId.get(id).stock_mode!=='unlimited'&&Number(byId.get(id).stock||0)<qty)return send(res,409,{error:'Existencias insuficientes para '+byId.get(id).name+'.'});}
-          const customerId=String(input.customerId||'')||null;
+          if(!draft)for(const [id,qty] of required){if(byId.get(id).stock_mode!=='unlimited'&&Number(byId.get(id).stock||0)<qty)return send(res,409,{error:'Existencias insuficientes para '+byId.get(id).name+'.'});}
+          const customerId=String((quote?quote.customer_id:input.customerId)||'')||null;
           if(customerId){const customer=await sql`SELECT id FROM app_customers WHERE id=${customerId} AND business_id=${businessId} AND active=TRUE LIMIT 1`;if(!customer.length)return send(res,400,{error:'El cliente no pertenece a este negocio o está inactivo.'});}
           const payload=items.map(item=>({...item,unit_cost:item.product_id?Number(byId.get(item.product_id).cost_price||0):0}));
-          const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_price,0),discount=Number(input.discount??0);
+          const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_price,0),discount=Number(source.discount??0);
           if(!Number.isFinite(discount)||discount<0||discount>subtotal)return send(res,400,{error:'El descuento no puede superar el subtotal.'});
           if(!canDiscountSale&&discount>0)return send(res,403,{error:'No tenés autorización para aplicar descuentos en ventas.'});
-          const total=subtotal-discount,saleNumber='VTA-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(2).toString('hex').toUpperCase(),paymentMethod=String(input.paymentMethod||'').slice(0,40)||null;
+          const total=subtotal-discount;
+          if(!Number.isFinite(total)||total<0||quote&&Math.abs(Number(quote.total)-total)>0.001)return send(res,409,{error:'Revisá el total de la operación.'});
+          const paymentMethod=String(input.paymentMethod||'Efectivo').trim().slice(0,40);
+          const mixed=!draft&&paymentMethod==='Mixto',cashAmount=mixed?input.cashAmount:total;
+          if(!draft&&(!paymentMethod||paymentMethod.toLowerCase()==='mixto'&&!mixed))return send(res,400,{error:'Revisá el medio de pago.'});
+          if(mixed&&(!Number.isSafeInteger(total)||!Number.isSafeInteger(cashAmount)||!Number.isSafeInteger(input.transferAmount)||cashAmount<=0||input.transferAmount<=0||cashAmount+input.transferAmount!==total))
+            return send(res,400,{error:'Efectivo y transferencia deben ser positivos y sumar el total exacto en guaraníes.'});
+          if(mixed&&!cashLicensed)return send(res,403,{error:'El pago combinado requiere Caja habilitada.'});
+          const saleNumber=(draft?'PRE-':mixed?'VTA-MX-':'VTA-')+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(6).toString('hex').toUpperCase();
           const payloadJson=JSON.stringify(payload);
-          const saleId=crypto.randomUUID();
+          const saleId=quote?.id||crypto.randomUUID();
+          if(draft){
+            await sql.transaction([
+              sql`INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,actor_user_id)
+                VALUES(${saleId},${businessId},${branchId},${customerId},${saleNumber},'draft',${subtotal},${discount},${total},${user.id})`,
+              sql`INSERT INTO app_sale_items(business_id,sale_id,product_id,description,quantity,unit_price,unit_cost,line_total,inventory_tracked)
+                SELECT ${businessId},${saleId},x.product_id,x.description,x.quantity,x.unit_price,x.unit_cost,x.quantity*x.unit_price,false
+                FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id uuid,description text,quantity numeric,unit_price numeric,unit_cost numeric)`
+            ]);
+            return send(res,201,{quoteId:saleId,quoteNumber:saleNumber,total});
+          }
+          const cashMethod=mixed?'Efectivo':paymentMethod;
+          // Converting updates a draft, so the insert-only cash-day trigger does not run.
+          const resolveSession=mixed||(convert&&cashLicensed&&total>0&&['efectivo','cash'].includes(paymentMethod.toLowerCase()));
           // Keep the stock locks until items, inventory and cash are committed.
           // Child policies must see a parent inserted by an earlier statement.
           const [rows]=await sql.transaction([
@@ -4670,17 +4735,27 @@ module.exports = async function handler(req, res) {
             ), stock_check AS (
               SELECT NOT EXISTS (SELECT 1 FROM (SELECT x.product_id::uuid AS product_id,SUM(x.quantity) AS quantity FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id text,quantity numeric) WHERE x.product_id IS NOT NULL GROUP BY x.product_id) requested
                 LEFT JOIN locked_products lp ON lp.id=requested.product_id WHERE lp.id IS NULL OR lp.active IS DISTINCT FROM true OR (lp.stock_mode<>'unlimited' AND lp.stock<requested.quantity)) AS ok
+            ), converted AS (
+              UPDATE app_sales SET status='completed',notes='Presupuesto '||sale_number,sale_number=${saleNumber},
+                actor_user_id=${user.id},payment_method=${paymentMethod},created_at=NOW()
+              WHERE ${convert}::boolean AND id=${saleId} AND business_id=${businessId} AND branch_id=${branchId}
+                AND status='draft' AND sale_number=${quote?.sale_number||null} AND (SELECT ok FROM stock_check)
+              RETURNING id
             ), sale AS (
               INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
-              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok RETURNING id
-            ) SELECT sale.id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE`,
+              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok AND NOT ${convert}::boolean RETURNING id
+            ) SELECT COALESCE(sale.id,converted.id) AS id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE LEFT JOIN converted ON TRUE`,
+            ...(convert?[sql`DELETE FROM app_sale_items i USING app_sales s WHERE i.sale_id=s.id AND i.business_id=s.business_id
+              AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.id=${saleId} AND s.sale_number=${saleNumber}`]:[]),
             sql`WITH sale AS (
-              SELECT id FROM app_sales WHERE id=${saleId} AND business_id=${businessId} AND branch_id=${branchId}
+              SELECT id FROM app_sales WHERE id=${saleId} AND business_id=${businessId} AND branch_id=${branchId} AND sale_number=${saleNumber}
             ), locked_cash AS MATERIALIZED (
+              SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id FROM sale WHERE ${resolveSession}::boolean
+              ), ordinary_cash AS MATERIALIZED (
               SELECT cs.id FROM app_cash_sessions cs
               WHERE cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
-                AND lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') AND ${total}::numeric>0
-              FOR UPDATE OF cs
+                AND NOT ${resolveSession}::boolean AND lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') AND ${total}::numeric>0 FOR UPDATE OF cs
+              
             ), item_rows AS (
               INSERT INTO app_sale_items(business_id,sale_id,product_id,description,quantity,unit_price,unit_cost,line_total,inventory_tracked)
               SELECT ${businessId},sale.id,NULLIF(x.product_id,'')::uuid,x.description,x.quantity,x.unit_price,x.unit_cost,x.quantity*x.unit_price,COALESCE(p.stock_mode='limited',false)
@@ -4696,13 +4771,13 @@ module.exports = async function handler(req, res) {
               FROM item_rows i WHERE i.product_id IS NOT NULL AND i.inventory_tracked RETURNING id
             ), cash AS (
               INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              SELECT ${businessId},${branchId},cs.id,'income','Ventas','Venta '||${saleNumber},${total},${paymentMethod},${saleNumber},${user.id}
-              FROM sale CROSS JOIN locked_cash cs
-              WHERE lower(COALESCE(${paymentMethod},'')) IN ('efectivo','cash') AND ${total}::numeric > 0 RETURNING id
+              SELECT ${businessId},${branchId},cs.id,'income','Ventas','Venta '||${saleNumber},${cashAmount},${cashMethod},${saleNumber},${user.id}
+              FROM sale CROSS JOIN (SELECT id FROM locked_cash UNION ALL SELECT id FROM ordinary_cash) cs
+              WHERE lower(COALESCE(${cashMethod},'')) IN ('efectivo','cash') AND ${total}::numeric > 0 RETURNING id
             )
             SELECT sale.id FROM sale`
           ]);
-          if(!rows[0]?.id)return send(res,409,{error:'No se pudo registrar la venta: el stock cambió o no hay existencias suficientes.'});
+          if(!rows[0]?.id)return send(res,409,{error:convert?'Actualizá las existencias y verificá si el presupuesto ya fue convertido.':'El stock cambió o es insuficiente para la venta.'});
           return send(res,201,{saleId:rows[0].id,saleNumber,subtotal,discount,total});
         }
         if (module === 'purchases') {
@@ -4911,6 +4986,17 @@ module.exports = async function handler(req, res) {
         }
         if(module==='branches'&&!manager)return send(res,403,{error:'Solo el dueño puede administrar sucursales.'});
         const id=String(input.id||'');if(!id)return send(res,400,{error:'Falta el identificador del registro.'});
+        if(module==='products'&&input.action==='commission'){
+          if(user.role!=='admin'||user.is_platform_admin)return send(res,403,{error:'Solo el dueño puede definir comisiones.'});
+          const rate=String(input.rate??'').trim().replace(',','.');
+          if(!catalogOrders.UUID.test(id)||!/^\d{1,3}(?:\.\d{1,2})?$/.test(rate)||Number(rate)>100)
+            return send(res,400,{error:'Ingresá un porcentaje de 0 a 100 con hasta dos decimales.'});
+          const saved=await sql`INSERT INTO app_product_commission_rates(business_id,product_id,rate,changed_by)
+            SELECT p.business_id,p.id,${rate}::numeric,${user.id} FROM app_products p WHERE p.id=${id} AND p.business_id=${businessId} AND p.active
+            RETURNING rate`;
+          if(!saved.length)return send(res,404,{error:'Producto o servicio no disponible.'});
+          return send(res,200,{rate:Number(saved[0].rate)});
+        }
         if(module==='products'&&can('products.manage')){
           const rows=await sql`UPDATE app_products SET name=COALESCE(NULLIF(${String(input.name||'').trim().slice(0,120)},''),name),sku=CASE WHEN ${input.sku===undefined}::boolean THEN sku ELSE NULLIF(${String(input.sku||'').trim().slice(0,60)},'') END,category=CASE WHEN ${input.category===undefined}::boolean THEN category ELSE NULLIF(${String(input.category||'').trim().slice(0,80)},'') END,unit=COALESCE(NULLIF(${String(input.unit||'').trim().slice(0,24)},''),unit),sale_price=CASE WHEN ${input.salePrice===undefined}::boolean THEN sale_price ELSE ${Number(input.salePrice)} END,cost_price=CASE WHEN ${input.costPrice===undefined}::boolean THEN cost_price ELSE ${Number(input.costPrice)} END,min_stock=CASE WHEN ${input.minStock===undefined}::boolean THEN min_stock ELSE ${Number(input.minStock)} END,active=CASE WHEN ${typeof input.active==='boolean'}::boolean THEN ${input.active} ELSE active END,updated_at=NOW() WHERE id=${id} AND business_id=${businessId} RETURNING *`;
           if(!rows.length)return send(res,404,{error:'Producto no encontrado.'});return send(res,200,{product:rows[0]});
@@ -4924,6 +5010,11 @@ module.exports = async function handler(req, res) {
           if(!rows.length)return send(res,404,{error:'Proveedor no encontrado.'});return send(res,200,{supplier:rows[0]});
         }
         if(module==='sales'&&input.action==='cancel'&&can('sales.cancel')){
+          const splitRows=await sql`SELECT s.total,m.amount FROM app_sales s LEFT JOIN app_cash_movements m ON
+            m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number AND m.movement_type='income' AND m.category='Ventas'
+            WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed' AND s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%'`;
+          const refund=splitRows[0];
+          if(refund&&(splitRows.length!==1||!(Number(refund.amount)>0&&Number(refund.amount)<Number(refund.total))))return send(res,409,{error:'No se pudo verificar la parte en efectivo. No se anuló la venta.'});
           // Match sale creation: acquire all stock locks before the cash session.
           const [,rows]=await sql.transaction([
             sql`SELECT p.product_id FROM app_branch_inventory p
@@ -4933,7 +5024,8 @@ module.exports = async function handler(req, res) {
                   WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId}
                     AND s.status='completed' AND i.product_id IS NOT NULL AND i.inventory_tracked)
               ORDER BY p.product_id FOR UPDATE OF p`,
-            sql`WITH cancelled AS (UPDATE app_sales SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='completed' RETURNING id,sale_number,total,payment_method),
+            sql`WITH cancelled AS (UPDATE app_sales SET status='cancelled' WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='completed' AND (payment_method IS DISTINCT FROM 'Mixto' OR sale_number NOT LIKE 'VTA-MX-%' OR ${!!refund}::boolean) RETURNING id,sale_number,total,payment_method),
+            split_cash AS MATERIALIZED (SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id FROM cancelled WHERE ${!!refund}::boolean),
             locked_cash AS MATERIALIZED (SELECT cs.id FROM app_cash_sessions cs
               WHERE cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
                 AND EXISTS(SELECT 1 FROM cancelled c WHERE lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash') AND c.total>0)
@@ -4942,9 +5034,9 @@ module.exports = async function handler(req, res) {
             stock AS (UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,updated_at=NOW() FROM items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
             movements AS (INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},${branchId},i.product_id,'entry',i.quantity,i.unit_cost,'Anulación de venta '||${id},${user.id} FROM items i RETURNING id),
             cash_refund AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,c.total,c.payment_method,c.sale_number,${user.id}
-              FROM cancelled c CROSS JOIN locked_cash cs
-              WHERE lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash') AND c.total>0 RETURNING id)
+              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,COALESCE(${refund?.amount??null}::numeric,c.total),CASE WHEN ${!!refund}::boolean THEN 'Efectivo' ELSE c.payment_method END,c.sale_number,${user.id}
+              FROM cancelled c CROSS JOIN (SELECT id FROM locked_cash UNION ALL SELECT id FROM split_cash) cs
+              WHERE (${!!refund}::boolean OR lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash')) AND c.total>0 RETURNING id)
             SELECT id FROM cancelled`
           ]);
           if(!rows.length)return send(res,404,{error:'Venta no encontrada o ya anulada.'});return send(res,200,{ok:true});
