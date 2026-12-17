@@ -4095,7 +4095,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 <div class="page-heading"><div><p class="eyebrow">GESTIÓN DE PLATAFORMA</p><h1><i class="bi bi-person-gear heading-page-icon"></i> Equipo de trabajo</h1><p class="page-subtitle">Gestioná tu equipo administrativo, sus permisos y las autorizaciones.</p></div></div>
 <nav class="ms-ref-routes ms-ref-team-routes" aria-label="Apartados del equipo"><button type="button" class="ms-ref-route" data-admin-go="admin-equipo"><i class="bi bi-person-plus" aria-hidden="true"></i><span>Crear integrante</span></button><button type="button" class="ms-ref-route" data-admin-go="admin-equipo-integrantes"><i class="bi bi-people" aria-hidden="true"></i><span>Integrantes</span></button><button type="button" class="ms-ref-route" data-admin-go="admin-equipo-autorizaciones"><i class="bi bi-check2-square" aria-hidden="true"></i><span>Autorizaciones</span></button><button type="button" class="ms-ref-route" data-admin-go="admin-equipo-historial"><i class="bi bi-clock-history" aria-hidden="true"></i><span>Historial</span></button><button type="button" class="ms-ref-route" data-admin-go="admin-equipo-permisos"><i class="bi bi-shield-lock" aria-hidden="true"></i><span>Roles y permisos</span></button></nav>
 <div id="msTeamNative"><button type="button" id="msTeam-logout" hidden>Cerrar sesión</button><section class="panel" id="msTeam-login" hidden><h1 id="msTeam-loginTitle">Acceso del equipo</h1><p class="muted" id="msTeam-loginHint">Ingresá con tu cuenta de integrante.</p><form class="stack" id="msTeam-loginForm"><label class="field" id="msTeam-emailField">Correo electrónico<input type="email" name="email" autocomplete="username" maxlength="254" required></label><label class="field">Contraseña<input type="password" name="password" autocomplete="current-password" minlength="12" maxlength="200" required></label><button class="primary" id="msTeam-loginSubmit">Ingresar</button><p id="msTeam-loginError" role="alert" class="error"></p></form></section>
-<div class="ms-team-workspace" id="msTeam-workspace" hidden><aside id="msTeam-nav" hidden aria-label="Menú del equipo"></aside><section><div class="ms-team-toolbar"><h2 id="msTeam-title">Equipo de trabajo</h2><button type="button" id="msTeam-refresh" title="Actualizar equipo de trabajo" aria-label="Actualizar equipo de trabajo"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Actualizar</span></button><p id="msTeam-subtitle" class="muted"></p></div><div id="msTeam-status" role="status" hidden class="notice"></div><div id="msTeam-linkPanel" class="panel" hidden><h2>Invitación privada</h2><p class="muted">El integrante elige su propia contraseña al abrir el enlace. El enlace nuevo vence en 24 horas, se usa una sola vez y debe compartirse de forma privada.</p><input id="msTeam-invitationLink" readonly aria-label="Enlace privado"><div class="row" style="margin-top:10px"><button id="msTeam-copyLink" type="button">Copiar enlace</button><button id="msTeam-closeLink" type="button">Ocultar</button></div></div><div id="msTeam-content"></div></section></div>
+<div class="ms-team-workspace" id="msTeam-workspace" hidden><aside id="msTeam-nav" hidden aria-label="Menú del equipo"></aside><section><div class="ms-team-toolbar"><h2 id="msTeam-title">Equipo de trabajo</h2><button type="button" id="msTeam-refresh" title="Actualizar equipo de trabajo" aria-label="Actualizar equipo de trabajo"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Actualizar</span></button><p id="msTeam-subtitle" class="muted"></p></div><div id="msTeam-status" role="status" hidden class="notice"></div><dialog id="msTeam-linkPanel" aria-labelledby="msTeam-inviteTitle" hidden><h2 id="msTeam-inviteTitle">Invitación privada</h2><strong id="msTeam-recipient"></strong><p class="muted">El integrante elige su propia contraseña al abrir el enlace. El enlace nuevo vence en 24 horas, se usa una sola vez y debe compartirse de forma privada.</p><input id="msTeam-invitationLink" readonly aria-label="Enlace privado"><div class="row" style="margin-top:10px"><button id="msTeam-copyLink" type="button">Copiar enlace</button><button id="msTeam-shareLink" type="button">Compartir</button><button id="msTeam-closeLink" type="button">Cerrar</button></div><p role="status" id="msTeam-linkStatus"></p></dialog><div id="msTeam-content"></div></section></div>
 <article class="panel" id="msTeamLoading" hidden><p class="text-muted mb-0">Cargando equipo de trabajo…</p></article></div></section>
         <section class="page-view" id="page-accesos-rapidos" data-page="accesos-rapidos" data-admin-reference="1">
           <div class="page-heading"><div><p class="eyebrow">CENTRO DE CONTROL</p><h1><i class="bi bi-lightning-charge-fill heading-page-icon"></i> Accesos rápidos</h1><p class="page-subtitle">Tus herramientas principales, organizadas para administrar la plataforma sin perder tiempo.</p></div></div>
@@ -11233,6 +11233,15 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equi
 }
 @media(max-width:360px){html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo #msTeamNative .tw-tabs button:nth-child(-n+3){flex-direction:column!important}}
 </style>
+<style>
+#msTeamNative dialog#msTeam-linkPanel[open]{position:fixed!important;inset:0!important;margin:auto!important;width:min(440px,92vw)!important;max-height:88vh;max-height:88dvh;overflow:auto;box-sizing:border-box;padding:20px!important;border:1px solid var(--team-line,#8699aa);border-radius:18px;box-shadow:0 20px 70px #0004;color:inherit;overflow-wrap:anywhere}
+#msTeam-linkPanel::backdrop{background:rgba(7,14,33,.65)}
+#msTeamNative #msTeam-linkPanel .row{display:flex;flex-wrap:wrap;gap:8px}
+#msTeamNative #msTeam-linkPanel button{min-height:44px;flex:1 1 auto}
+#msTeamNative #msTeam-linkPanel #msTeam-copyLink{background:#006e70!important;color:white!important}
+#msTeamNative #msTeam-invitationLink{font-size:16px;min-width:0;width:100%;box-sizing:border-box}
+#msTeamNative #msTeam-linkStatus:empty{display:none}
+</style>
 <script id="ms-platform-team-native">
 (()=>{'use strict';
 const $=id=>document.getElementById('msTeam-'+id);
@@ -11258,10 +11267,53 @@ const info=(message,error=false)=>{$('status').textContent=message;$('status').c
 const api=async(command,params={})=>{const response=await fetch('/api/platform-team/'+(owner?'owner':'member'),{method:command==='list'?'GET':'POST',credentials:'same-origin',cache:'no-store',...(command==='list'?{}:{headers:{'Content-Type':'application/json'},body:JSON.stringify({command,...params})})});const json=await response.json().catch(()=>({}));if(!response.ok){const err=new Error(json.error||'No se pudo conectar con el sistema.');err.status=response.status;throw err}return json};
 const field=(label,input)=>add(el('label','field'),document.createTextNode(label),input);
 const select=(choices,value)=>{const node=el('select');for(const [key,name] of Object.entries(choices)){const o=el('option','',name);o.value=key;node.append(o)}node.value=value in choices?value:Object.keys(choices)[0];return node};
-const clearInvitation=()=>{$('linkPanel').hidden=true;$('invitationLink').value=''};
-function revealInvite(path){if(!document.getElementById('page-admin-equipo').classList.contains('active')||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;if(typeof path!=='string'||!/^\/equipo\.html#invite=[A-Za-z0-9_-]{43}$/.test(path))return;$('invitationLink').value=location.origin+path;$('linkPanel').hidden=false}
-$('copyLink').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('invitationLink').value);info('Enlace copiado.')}catch(_){$('invitationLink').select();info('Copiá el enlace seleccionado.')}});
+const inviteDialog=$('linkPanel');
+const canInvite=()=>document.getElementById('page-admin-equipo').classList.contains('active')&&window.PanaderiaAuth?.user?.isPlatformAdmin===true;
+const clearInvitation=()=>{
+ if(inviteDialog.open)inviteDialog.close?.();inviteDialog.removeAttribute('open');
+ inviteDialog.hidden=true;
+ $('invitationLink').value='';$('recipient').textContent='';$('linkStatus').textContent='';
+};
+inviteDialog.addEventListener('cancel',clearInvitation);
+function revealInvite(path,recipient){
+ if(!canInvite())return false;
+ clearInvitation();
+ if(typeof path!=='string'||!/^\/equipo\.html#invite=[A-Za-z0-9_-]{43}$/.test(path))return false;
+ $('recipient').textContent=recipient;
+ $('invitationLink').value=location.origin+path;
+ $('shareLink').hidden=typeof navigator.share!=='function';
+ inviteDialog.hidden=false;
+ if(typeof inviteDialog.showModal==='function')inviteDialog.showModal();
+ else{inviteDialog.setAttribute('open','');inviteDialog.scrollIntoView({block:'center'});}
+ return true;
+}
+$('copyLink').addEventListener('click',async()=>{
+ const input=$('invitationLink'),link=input.value;
+ if(!link||!canInvite())return;
+ try{await navigator.clipboard.writeText(link);if(input.value===link)$('linkStatus').textContent='Enlace copiado.'}
+ catch(_){if(input.value===link){input.focus();input.select();$('linkStatus').textContent='Seleccioná Copiar para guardar el enlace.'}}
+});
+$('shareLink').addEventListener('click',async()=>{
+ const url=$('invitationLink').value;
+ if(!url||!canInvite())return;
+ try{await navigator.share({title:'MATTSYSTEM',text:'Activá tu cuenta de equipo en MATTSYSTEM.',url})}
+ catch(e){if(e.name!=='AbortError'&&$('invitationLink').value===url)$('linkStatus').textContent='Usá Copiar enlace para enviarlo manualmente.'}
+});
 $('closeLink').addEventListener('click',clearInvitation);
+async function issueInvitation(command,params,recipient){
+ const epoch=viewEpoch;
+ clearInvitation();
+ const r=await api(command,params);
+ if(epoch!==viewEpoch||!canInvite())return;
+ if(command==='invite')createDraft=null;
+ const shown=revealInvite(r.invitationPath,recipient);
+ info(shown?'Invitación lista. Compartila en privado.':'No se recibió el enlace. En Integrantes, usá Nuevo enlace.',!shown);
+ try{await load()}catch(e){
+  if(epoch!==viewEpoch||!canInvite())return;
+  if(e.status===401||e.status===403)clearInvitation();
+  info('No se pudo actualizar la lista. Usá Actualizar sin volver a crear al integrante.',true);
+ }
+}
 function showLogin(){data=null;$('workspace').hidden=true;$('logout').hidden=true;$('login').hidden=false;$('emailField').hidden=!!invite;$('loginForm').elements.email.required=!invite;$('loginForm').elements.password.autocomplete=invite?'new-password':'current-password';$('loginTitle').textContent=invite?'Activá tu cuenta':'Acceso del equipo';$('loginHint').textContent=invite?'Elegí una contraseña segura de al menos 12 caracteres.':'Ingresá con tu cuenta de integrante.';$('loginSubmit').textContent=invite?'Activar cuenta':'Ingresar'}
 function showWorkspace(){document.getElementById('msTeamLoading').hidden=true;$('login').hidden=true;$('workspace').hidden=false;$('logout').hidden=owner;$('subtitle').textContent=owner?'Administrador principal · control de integrantes y solicitudes':data.member.name+' · '+(roleNames[data.member.role]||'Integrante');renderNav()}
 let viewEpoch=0;
@@ -11285,7 +11337,9 @@ const accessSummary=el('p','muted');accessSummary.setAttribute('role','status');
  for(const input of Object.values(inputs))input.addEventListener('change',summarize);
  if(!member){role.addEventListener('change',applyRole);form.append(el('p','muted','Ventas, soporte y técnico tienen plantillas editables. El administrador secundario se configura manualmente.'));const apply=button('Aplicar plantilla del puesto',()=>{if(role.value!=='administrator')applyRole();});apply.hidden=role.value==='administrator';role.addEventListener('change',()=>{apply.hidden=role.value==='administrator';});form.append(apply);}
  form.append(accessSummary);summarize();
-const advanced=el('details','tw-advanced');advanced.open=!!member;const bulk=el('div','tw-bulk');const setAll=(enable)=>{for(const [key,v] of Object.entries(inputs)){v.value=enable?'direct':'none';v.dispatchEvent(new Event('change'));if(views[key]&&enable)views[key].value='full';}};bulk.append(button('Habilitar todos',()=>{if(confirm('¿Dar acceso completo a los 19 módulos? Las acciones críticas siguen reservadas al propietario.'))setAll(true)}),button('Quitar todos',()=>setAll(false)));add(advanced,el('summary','','Acceso a módulos · '+Object.keys(sections).length+' áreas'),bulk,grid,el('p','muted','Acceso completo permite las operaciones directas implementadas por el servidor. Las operaciones especiales requieren autorización.'));const protection=panel('Protección del administrador principal','La titularidad, las autorizaciones críticas y la administración del equipo permanecen bajo control del propietario.');protection.classList.add('tw-protection');const submit=el('button','primary',member?'Guardar permisos':'Crear integrante');submit.type='submit';form.append(advanced,protection,submit);form.addEventListener('submit',e=>{e.preventDefault();const source=submit;if(member&&!confirm('¿Guardar permisos? Se cerrarán las sesiones y se revocarán las solicitudes pendientes del integrante.'))return;perform(async()=>{const permissions=Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.value]));const moduleViews=Object.fromEntries(Object.entries(views).filter(([key,v])=>permissions[key]!=='none'&&v.value==='full').map(([key])=>[key,'full']));const r=await api(member?'update':'invite',{role:role.value,permissions,moduleViews,...(member?{memberId:member.id}:{name:name.value.trim(),email:email.value.trim()})});if(!member)createDraft=null;await load();if(r.invitationPath){revealInvite(r.invitationPath);$('linkPanel').scrollIntoView({block:'start',behavior:'smooth'});}info(member?'Permisos guardados.':'Invitación creada. Compartí el enlace privado.')},source)});return form}
+const advanced=el('details','tw-advanced');advanced.open=!!member;const bulk=el('div','tw-bulk');const setAll=(enable)=>{for(const [key,v] of Object.entries(inputs)){v.value=enable?'direct':'none';v.dispatchEvent(new Event('change'));if(views[key]&&enable)views[key].value='full';}};bulk.append(button('Habilitar todos',()=>{if(confirm('¿Dar acceso completo a los 19 módulos? Las acciones críticas siguen reservadas al propietario.'))setAll(true)}),button('Quitar todos',()=>setAll(false)));add(advanced,el('summary','','Acceso a módulos · '+Object.keys(sections).length+' áreas'),bulk,grid,el('p','muted','Acceso completo permite las operaciones directas implementadas por el servidor. Las operaciones especiales requieren autorización.'));const protection=panel('Protección del administrador principal','La titularidad, las autorizaciones críticas y la administración del equipo permanecen bajo control del propietario.');protection.classList.add('tw-protection');const submit=el('button','primary',member?'Guardar permisos':'Crear integrante');submit.type='submit';form.append(advanced,protection,submit);form.addEventListener('submit',e=>{e.preventDefault();const source=submit;if(member&&!confirm('¿Guardar permisos? Se cerrarán las sesiones y se revocarán las solicitudes pendientes del integrante.'))return;perform(async()=>{const permissions=Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.value]));const moduleViews=Object.fromEntries(Object.entries(views).filter(([key,v])=>permissions[key]!=='none'&&v.value==='full').map(([key])=>[key,'full']));const params={role:role.value,permissions,moduleViews};
+if(!member)return issueInvitation('invite',{...params,name:name.value.trim(),email:email.value.trim()},name.value.trim());
+await api('update',{...params,memberId:member.id});await load();info('Permisos guardados.')},source)});return form}
 function invitePanel(){if(createDraft)return[createDraft];const p=panel('Crear integrante','Agregá un integrante y definí su rol y permisos. La cuenta quedará pendiente hasta activar su invitación.');p.classList.add('tw-create');p.querySelector('h2').prepend(el('i','bi bi-person-plus'));p.append(permissionEditor(null));createDraft=p;return[p]}
 function memberState(m){return !m.active?'inactive':m.passwordReady?'active':'pending'}
 const memberStateNames={active:'Activo',pending:'Pendiente',inactive:'Desactivado'};
@@ -11320,14 +11374,16 @@ function members(){
    },m.active?'':'primary');change.dataset.teamAction=m.active?'suspend':'reactivate';buttons.append(change);
    if(m.active){
     const reset=button(m.passwordReady?'Restablecer contraseña':'Nuevo enlace',e=>{
-     if(!confirm('¿Generar un enlace privado para '+m.name+'? Se revocarán las sesiones y solicitudes pendientes.'))return;
-     perform(async()=>{const r=await api('reinvite',{memberId:m.id});await load();revealInvite(r.invitationPath);info('Nuevo enlace generado.')},e.currentTarget);
+     if(!confirm('¿Generar un enlace privado para '+m.name+'? El enlace anterior dejará de funcionar. Se revocarán las sesiones y solicitudes pendientes.'))return;
+     perform(()=>issueInvitation('reinvite',{memberId:m.id},m.name),e.currentTarget);
     });reset.dataset.teamAction='reinvite';buttons.append(reset);
    }
    const remove=button('Eliminar integrante',e=>{
     if(!confirm('¿Eliminar a '+m.name+'? Se cerrarán sus sesiones y se revocará su acceso. Se conservará el historial.'))return;
     perform(async()=>{await api('delete',{memberId:m.id});clearInvitation();await load();info('Integrante eliminado. Se conservó su historial.')},e.currentTarget);
-   },'danger ms-member-delete');remove.dataset.teamAction='delete';buttons.append(remove);const controls=el('div','tw-row-actions');const edit=button('Editar',()=>{details.open=!details.open;});const more=button('Más',()=>{buttons.hidden=!buttons.hidden;});buttons.hidden=true;add(controls,edit,more);add(row,controls,details,buttons);details.hidden=true;edit.addEventListener('click',()=>{details.hidden=!details.open;});records.append(row);
+   },'danger ms-member-delete');remove.dataset.teamAction='delete';buttons.append(remove);const controls=el('div','tw-row-actions');const edit=button('Editar',()=>{details.open=!details.open;});const more=button('Más',()=>{buttons.hidden=!buttons.hidden;});buttons.hidden=true;add(controls,edit,more);
+   if(m.active&&!m.passwordReady)controls.prepend(button('Nuevo enlace',()=>buttons.querySelector('[data-team-action="reinvite"]').click(),'primary'));
+   add(row,controls,details,buttons);details.hidden=true;edit.addEventListener('click',()=>{details.hidden=!details.open;});records.append(row);
   }
  }
  search.addEventListener('input',renderRecords);filter.addEventListener('change',renderRecords);roleFilter.addEventListener('change',renderRecords);
@@ -12062,7 +12118,7 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-usua
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-usuarios[data-admin-reference] #platformUsersPanel>.panel{width:100%!important;max-width:none!important}
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo[data-admin-reference] #msTeamNative .ms-team-workspace{gap:10px!important}
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo[data-admin-reference] #msTeamNative .ms-member-card{background:var(--ms-adm-surface)!important;border-color:var(--ms-adm-line)!important}
-html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo[data-admin-reference] #msTeamNative #msTeam-linkPanel{border-color:var(--ms-adm-accent)!important;background:color-mix(in srgb,var(--ms-adm-accent) 8%,var(--ms-adm-surface))!important}
+html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equipo[data-admin-reference] #msTeamNative #msTeam-linkPanel{border-color:var(--ms-adm-accent)!important;background:var(--ms-adm-surface,Canvas)!important}
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-cotizador[data-admin-reference] .col-xl-4>.panel{border-color:var(--ms-adm-accent)!important}
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-cotizador[data-admin-reference] .col-xl-4>.panel .panel-heading{background:linear-gradient(112deg,#173a51,#352957)!important;border-radius:9px 9px 0 0;padding:11px!important}
 html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-cotizador[data-admin-reference] .col-xl-4>.panel .panel-heading :is(h3,p){color:#f3f9fd!important}
