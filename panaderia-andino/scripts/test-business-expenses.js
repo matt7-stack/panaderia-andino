@@ -98,7 +98,8 @@ function routeHarness({role='admin',permissions={},requestedBranch=BRANCH,canOpe
     if(query.startsWith('SELECT bc.modules'))return[{configured_modules:['cash'],licensed_modules:licensed?['cash']:[]}];
     if(query.startsWith('SELECT id,code,name,is_main')||query.startsWith('SELECT b.id,b.code'))return[{id:BRANCH,name:'QA Principal',code:'MAIN',can_operate:canOperate,is_main:true,address:'Private address'}];
     if(query.startsWith('SELECT cash_auto_open FROM app_business_config'))return[{cash_auto_open:true}];
-    if(query.startsWith('SELECT * FROM app_cash_sessions')||query.startsWith('SELECT m.*,s.status')||query.startsWith('SELECT e.*,m.cash_session_id'))return[];
+    if(query.startsWith('SELECT public.app_cash_expire(')){assert.deepEqual(values,[BUSINESS,BRANCH]);return [{app_cash_expire:0}];}
+    if(query.startsWith('SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source FROM app_cash_sessions')||query.startsWith('SELECT m.*,s.status')||query.startsWith('SELECT e.*,m.cash_session_id'))return[];
     throw new Error('Unexpected SQL: '+query);
   };
   const context=vm.createContext({URL,console,process:{env:{}},path:'/api/business/erp',body:req=>req.body,db:()=>sql,authenticated:async()=>({id:USER,business_id:BUSINESS,role,permissions}),
@@ -130,12 +131,13 @@ test('cash without branch addon returns only the authorized operational branch c
 test('ERP initializes the principal branch from cash when the branch addon is not licensed',async()=>{
   const source=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),select={value:'',innerHTML:'',hidden:false,replaceChildren(){this.innerHTML='';},closest:selector=>selector==='#licensedModuleContent'?{}:null},requests=[],loaded=[];
   const user={id:USER,businessId:BUSINESS,role:'admin'};
-  const context=vm.createContext({branchChoices:[],activeBranchId:'stale-branch',receivablesEnabled:false,cache:{},currentModule:'cash',
+  const clockEvents=[];
+  const context=vm.createContext({clearShift:()=>clockEvents.push('clear'),shiftAvailable:()=>true,refreshShift:()=>clockEvents.push(context.activeBranchId),branchChoices:[],activeBranchId:'stale-branch',receivablesEnabled:false,cache:{},currentModule:'cash',
     ensureUi:()=>true,api:async module=>{requests.push(module);throw Object.assign(new Error('Module not licensed'),{status:403});},canModule:module=>module==='cash',manager:()=>true,$:()=>select,esc:String,
     syncNavigation:()=>{},renderTabs:()=>{},syncRequestControls:()=>{},loadModule:module=>loaded.push(module),stopGastroPulse:()=>{},gastroSound:false,deliveryKitchenView:false,directKitchenPage:false,directDispatchPage:false,cartaRevision:0,cartaData:null,cartaDataScope:null,closeCartaPresentation:()=>{},
     CustomEvent:class{constructor(type,options){this.type=type;Object.assign(this,options);}},window:{dispatchEvent:()=>{},PanaderiaAuth:{user,api:async endpoint=>{requests.push(endpoint);return{activeBranchId:BRANCH,branches:[{id:BRANCH,name:'Principal',code:'MAIN'}]};}}}});
   vm.runInContext(between(source,'  let erpLoadRevision=','  function manager()')+'\n'+between(source,'  async function activate(user){','  async function submitForm(event){')+'\nthis.activateCash=activate;',context);
-  await context.activateCash(user);assert.equal(select.value,BRANCH);assert.equal(context.activeBranchId,BRANCH);assert.match(select.innerHTML,/Principal/);
+  await context.activateCash(user);assert.deepEqual(clockEvents,['clear',BRANCH]);assert.equal(select.value,BRANCH);assert.equal(context.activeBranchId,BRANCH);assert.match(select.innerHTML,/Principal/);
   assert(requests.includes('/api/business/erp?module=cash'));assert.deepEqual(loaded,['cash']);assert(!requests.some(value=>String(value).includes('stale-branch')));
 });
 
