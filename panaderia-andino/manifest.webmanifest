@@ -6,10 +6,10 @@
   "lang": "es-PY",
   "start_url": "/app.bundle.html",
   "scope": "/",
-  "display": "standalone",
+  "display": "fullscreen",
   "display_override": [
-    "standalone",
-    "minimal-ui"
+    "fullscreen",
+    "standalone"
   ],
   "orientation": "any",
   "background_color": "#F8FAFC",

@@ -133,14 +133,14 @@ window.MattsystemIndustryProfiles=Object.freeze({get,forUser,meta,title,pageTitl
 })();
 </script>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
   <meta name="description" content="Gestión de Negocio: sistema integral para administrar operaciones, ingresos, gastos, notas y configuración.">
   <meta name="theme-color" content="#172438">
   <meta name="application-name" content="MATTSYSTEM">
   <meta name="mattsystem-version" content="2.0.1">
   <meta name="mattsystem-build" content="2026.12.06-r8">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="apple-mobile-web-app-title" content="MATTSYSTEM">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg?v=4" type="image/svg+xml">
@@ -3596,6 +3596,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
               <label class="ms-experience-setting" id="msExperienceSetting" hidden><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
               <p id="msExperienceLevelHint" hidden class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
+              <button class="account-action" type="button" id="msFullscreenToggle" hidden><i class="bi bi-fullscreen" aria-hidden="true"></i><span>Pantalla completa</span></button>
               <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
               <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">MATT AI</span></button>
@@ -10343,11 +10344,12 @@ html.auth-locked #authGate {
   max-width: none !important;
   height: 100vh !important;
   height: 100dvh !important;
-  min-height: 100vh !important;
+  min-height: 0 !important;
+  align-items: safe center !important;
   margin: 0 !important;
   box-sizing: border-box !important;
   display: grid !important;
-  place-items: center !important;
+  justify-items: center !important;
   overflow-y: auto !important;
   overflow-x: clip !important;
   background:
@@ -13240,6 +13242,63 @@ html.auth-locked #msCartaCustomerDialog,html:not([data-ms-authenticated="true"])
 
 @media(max-width:1100px){#page-configuracion .settings-grid{grid-template-columns:minmax(0,1fr)!important}}
 @media(max-width:700px){html body[data-ms-client-plan]:not(.platform-admin):not(.auth-locked) #page-configuracion>.settings-tabs{grid-template-columns:repeat(2,minmax(0,1fr))!important}#page-configuracion .form-actions>.btn{flex:1 1 140px}#page-configuracion .settings-card{padding:12px!important}#page-catalogo .settings-card{padding:12px!important}}
+</style>
+<style id="ms-screen-layout">
+:root{
+ --ms-inset-t:env(safe-area-inset-top,0px);--ms-inset-b:env(safe-area-inset-bottom,0px);
+ --ms-inset-l:env(safe-area-inset-left,0px);--ms-inset-r:env(safe-area-inset-right,0px);
+ --ms-screen:100vh;--ms-bar:0px;--ms-head:0px;--ms-notice:0px;
+ --ms-bottom:calc(max(var(--ms-bar),var(--ms-inset-b)) + var(--ms-notice));
+}
+@supports(height:100dvh){:root{--ms-screen:100dvh}}
+html{scroll-padding-block:calc(var(--ms-head) + 6px) calc(var(--ms-bottom) + 8px)}
+html body .app-shell,html body .app-shell>.main-content{min-height:var(--ms-screen)!important;box-sizing:border-box}
+html.auth-locked body #authGate{
+ height:var(--ms-screen)!important;min-height:0!important;align-items:safe center!important;
+ scroll-padding-bottom:calc(var(--ms-notice) + 10px);
+ padding-bottom:calc(max(12px,var(--ms-inset-b)) + var(--ms-notice))!important;
+}
+html body #msFullscreenToggle[hidden]{display:none!important}
+html body #mattsystemPwaBanner{bottom:calc(var(--ms-bottom) + 8px)!important;max-height:40dvh;overflow:auto;flex-wrap:wrap}
+html body #msCartaCustomerDialog .ms-carta-top{padding-top:calc(10px + var(--ms-inset-t))}
+html body #msCartaCustomerDialog .ms-carta-view{padding-bottom:calc(20px + var(--ms-inset-b))}
+@media(max-width:991px),(pointer:coarse){
+ html body .app-shell>.main-content>.topbar.account-topbar:has(#accountMenu,#msOwnerToolbar){
+  box-sizing:border-box!important;height:auto!important;min-height:calc(56px + var(--ms-inset-t))!important;
+  padding:calc(6px + var(--ms-inset-t)) max(9px,var(--ms-inset-r)) 6px max(9px,var(--ms-inset-l))!important;
+ }
+ html body .app-shell>.main-content>.page-content:has(#page-dashboard,.page-view){
+  min-width:0;box-sizing:border-box;
+  padding-left:max(10px,var(--ms-inset-l))!important;padding-right:max(10px,var(--ms-inset-r))!important;
+  padding-bottom:calc(10px + var(--ms-bottom))!important;
+ }
+ html body .app-shell #sidebar.sidebar{
+  box-sizing:border-box!important;top:0!important;height:var(--ms-screen)!important;max-height:var(--ms-screen)!important;
+  padding-top:calc(12px + var(--ms-inset-t))!important;padding-bottom:calc(10px + var(--ms-inset-b))!important;
+  padding-left:max(10px,var(--ms-inset-l))!important;
+ }
+ html body #accountMenu #accountMenuPanel{max-width:calc(100vw - 20px - var(--ms-inset-l) - var(--ms-inset-r))!important;max-height:calc(var(--ms-screen) - var(--ms-head) - var(--ms-bottom) - 16px)!important;overflow-y:auto!important;overscroll-behavior:contain}
+ html body .toast-container{bottom:calc(var(--ms-bottom) + 8px)!important}
+ html body .modal.show{top:var(--ms-inset-t);height:calc(var(--ms-screen) - var(--ms-inset-t) - var(--ms-inset-b));overflow-y:auto}
+ html body dialog[open]:not(#msCartaCustomerDialog):not(#maiAdminChatDialog){max-height:calc(var(--ms-screen) - var(--ms-inset-t) - var(--ms-inset-b) - 16px)!important}
+ html body #page-catalogo .ms-catalog-savebar{bottom:var(--ms-bottom)!important}
+ html body .app-shell .page-footer{flex-wrap:wrap;min-width:0;max-width:100%}
+ html body .app-shell .page-footer nav{display:flex;flex-wrap:wrap;max-width:100%;min-width:0}
+ html body #msMobileShortcuts button span{max-width:100%;overflow-wrap:anywhere}
+}
+@media(max-width:540px){
+ html.auth-locked body #authGate{padding:0!important;align-items:stretch!important;grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(min-content,1fr)}
+ html.auth-locked body #authGate>.auth-card{
+  margin:0!important;width:100%!important;max-width:none!important;min-width:0;box-sizing:border-box;
+  padding:calc(20px + var(--ms-inset-t)) max(18px,var(--ms-inset-r)) calc(18px + var(--ms-inset-b) + var(--ms-notice)) max(18px,var(--ms-inset-l))!important;
+  border:0!important;border-radius:0!important;box-shadow:none!important;align-self:stretch!important
+ }
+ html.auth-locked body #authGate input{font-size:16px!important}
+}
+@media(max-height:460px) and (orientation:landscape){
+ html body .app-shell>.main-content>.topbar.account-topbar:has(#accountMenu){position:relative!important}
+ html body #page-catalogo .ms-catalog-savebar{position:static!important}
+}
 </style>
 </body>
 </html>

@@ -2069,15 +2069,13 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  style.textContent=`
  #msMobileShortcuts{display:none!important}
  @media(max-width:991px){
- body[data-ms-shortcuts]:not(.auth-locked):not(.modal-open):not(:has(#sidebar.open,dialog[open],input:focus,textarea:focus,[contenteditable=true]:focus)) #msMobileShortcuts:not([hidden]){
+ body[data-ms-shortcuts]:not(.auth-locked):not(.modal-open):not(:has(#sidebar.open,#accountMenuPanel:not([hidden]),dialog[open],input:focus,textarea:focus,[contenteditable=true]:focus)) #msMobileShortcuts:not([hidden]){
  display:flex!important;position:fixed;bottom:0;left:0;right:0;z-index:1000;background:#141339;border-top:1px solid #554e85;box-shadow:0 -3px 14px #0e0d2c22;padding:4px max(4px,env(safe-area-inset-right)) calc(4px + env(safe-area-inset-bottom)) max(4px,env(safe-area-inset-left));gap:2px}
  #msMobileShortcuts button{appearance:none;display:grid;flex:1 1 0;min-width:0;min-height:54px;align-content:center;justify-items:center;gap:4px;background:none;border:0;color:#f5f3ff;font:600 11px/1.15 system-ui;padding:4px 0;border-radius:10px;cursor:pointer}
  #msMobileShortcuts button i{font-size:19px;line-height:1}
  #msMobileShortcuts button[aria-current=page]{background:#5137ac}
  #msMobileShortcuts button[aria-current=page] i{color:#ffcf57}
  #msMobileShortcuts button:focus-visible{outline:2px solid #ffcf57}
- body[data-ms-shortcuts] .main-content:after{content:"";display:block;height:calc(72px + env(safe-area-inset-bottom));flex:none}
- body[data-ms-shortcuts] #page-catalogo .ms-catalog-savebar{bottom:calc(64px + env(safe-area-inset-bottom))}
  }
  `;
  document.head.append(style);body.append(bar);
@@ -2558,4 +2556,47 @@ filters.after(list,caption);root.append(sheet);
  window.addEventListener('panaderia:logout',()=>{mode=0;exportRows.length=0;sheet.close();sheet.replaceChildren();list.replaceChildren();});
  window.addEventListener('panaderia:pagenavigate',()=>{if(sheet.open)sheet.close();});
  render();
+})();
+
+// Keep the scrollable area aligned with visible controls, including wrapped labels.
+(()=>{
+ const root=document.documentElement,header=document.querySelector('.account-topbar');
+ const shortcuts=document.getElementById('msMobileShortcuts');
+ const button=document.getElementById('msFullscreenToggle');
+ const mode=matchMedia('(display-mode: fullscreen)');
+ function measure(){
+  const set=(name,el)=>{
+   const px=Math.ceil(el?.getBoundingClientRect().height||0)+'px';
+   if(root.style.getPropertyValue(name)!==px)root.style.setProperty(name,px);
+  };
+  set('--ms-bar',shortcuts);set('--ms-head',header);
+ }
+ if(window.ResizeObserver){
+  const observer=new ResizeObserver(measure);
+  for(const el of [header,shortcuts])if(el)observer.observe(el);
+ }else{
+  for(const event of ['focusin','focusout','panaderia:pagenavigate','panaderia:authenticated'])
+   window.addEventListener(event,()=>requestAnimationFrame(measure));
+ }
+ window.addEventListener('resize',measure,{passive:true});
+ window.addEventListener('pageshow',measure);
+ measure();
+ if(!button)return;
+ const sync=()=>{
+  const active=!!document.fullscreenElement;
+  button.hidden=!document.fullscreenEnabled||!root.requestFullscreen||(!active&&mode.matches);
+  button.querySelector('span').textContent=active?'Salir de pantalla completa':'Pantalla completa';
+  button.querySelector('i').className=active?'bi bi-fullscreen-exit':'bi bi-fullscreen';
+  measure();
+ };
+ document.addEventListener('fullscreenchange',sync);
+ mode.addEventListener?.('change',sync);
+ button.addEventListener('click',async()=>{
+  try{
+   if(document.fullscreenElement)await document.exitFullscreen();
+   else await root.requestFullscreen({navigationUI:'hide'});
+   if(!document.getElementById('accountMenuPanel')?.hidden)document.getElementById('accountMenuToggle')?.click();
+  }catch(_){button.querySelector('span').textContent='Pantalla completa no disponible';}
+ });
+ sync();
 })();
