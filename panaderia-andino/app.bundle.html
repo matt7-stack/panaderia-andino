@@ -140,7 +140,7 @@ window.MattsystemIndustryProfiles=Object.freeze({get,forUser,meta,title,pageTitl
   <meta name="mattsystem-version" content="2.0.1">
   <meta name="mattsystem-build" content="2026.12.06-r8">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="MATTSYSTEM">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg?v=4" type="image/svg+xml">
@@ -3596,7 +3596,6 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
               <label class="ms-experience-setting" id="msExperienceSetting" hidden><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
               <p id="msExperienceLevelHint" hidden class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
-              <button class="account-action" type="button" id="msFullscreenToggle" hidden><i class="bi bi-fullscreen" aria-hidden="true"></i><span>Pantalla completa</span></button>
               <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
               <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">MATT AI</span></button>
@@ -3660,14 +3659,14 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
         <!-- DASHBOARD -->
         <section class="page-view active" id="page-dashboard" data-page="dashboard">
           <div class="page-heading">
-            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><p id="msClientPlanLabel" class="ms-client-plan-label" hidden></p><p id="msDashboardExperienceLabel" class="ms-experience-mode-label" hidden aria-live="polite"></p><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
+            <div><p class="eyebrow">RESUMEN DEL NEGOCIO</p><div class="ms-home-labels"><p id="msClientPlanLabel" class="ms-client-plan-label" hidden></p><p id="msDashboardExperienceLabel" class="ms-experience-mode-label" hidden aria-live="polite"></p></div><h1><span id="dashboardGreeting">¡Buen día!</span> <span class="heading-icon" id="dashboardGreetingIcon">☀️</span></h1><p class="page-subtitle">Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.</p></div>
             <button class="btn btn-bakery" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo movimiento</button>
           </div>
 
-          <section id="readinessBusinessIdentity" class="panel settings-card mb-3" hidden><div class="d-flex gap-3 align-items-center flex-wrap"><img id="readinessBusinessLogo" alt="Logo del negocio" width="48" height="48" style="object-fit:contain" hidden><div><small class="text-muted">Tu negocio</small><h2 id="readinessBusinessTitle" class="h5 mb-0"></h2></div></div></section>
+          <section id="readinessBusinessIdentity" class="panel settings-card mb-3" hidden><div class="d-flex gap-3 align-items-center flex-wrap"><img id="readinessBusinessLogo" alt="Logo del negocio" width="48" height="48" style="object-fit:contain" hidden><i class="bi bi-shop ms-store-icon" aria-hidden="true"></i><div><small class="text-muted">Tu negocio</small><h2 id="readinessBusinessTitle" class="h5 mb-0"></h2></div></div></section>
           <section id="msClientDaily" class="panel settings-card mb-3" hidden>
- <div class="ms-daily-head"><div><h3>¿Qué necesitás hacer?</h3><p id="msExperienceDailyDescription">Accesos a las tareas de todos los días, según tu licencia y permisos.</p></div><button type="button" id="msClientDailyHelp" class="btn btn-sm btn-outline-bakery"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
- <div id="msClientDailyActions" class="ms-daily-grid"></div><p id="msClientDailyEmpty" class="small text-muted mb-0 mt-2" hidden>Usá el buscador para encontrar los apartados disponibles en tu cuenta.</p>
+ <div class="ms-daily-head"><div><h3>¿Qué necesitás hacer?</h3><span id="msDailyIndustry" hidden></span></div><button type="button" id="msClientDailyHelp" class="btn btn-sm btn-outline-bakery"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
+ <p id="msExperienceDailyDescription">Accesos a las tareas de todos los días, según tu licencia y permisos.</p><div id="msClientDailyActions" class="ms-daily-grid"></div><p id="msClientDailyEmpty" class="small text-muted mb-0 mt-2" hidden>Usá el buscador para encontrar los apartados disponibles en tu cuenta.</p>
  </section>
           <section id="readinessOnboarding" class="panel settings-card mb-3" hidden><details id="msOnboardingDetails" open><summary class="ms-onboard-summary"><span><strong>Primeros pasos</strong><small id="msOnboardingHint">Configurá tu negocio a tu ritmo.</small></span><strong id="readinessOnboardingPercent">0%</strong></summary><progress id="readinessOnboardingProgress" max="100" value="0" aria-label="Progreso de configuración"></progress><div id="readinessOnboardingSteps" class="d-grid gap-2 mt-2"></div></details></section>
           <section class="panel settings-card mb-3" id="msEasyToday" hidden aria-labelledby="msEasyTodayTitle">
@@ -5007,7 +5006,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   const invoiceModal = bootstrap.Modal.getOrCreateInstance(invoiceModalEl);
   const invoicePaymentModal = bootstrap.Modal.getOrCreateInstance(invoicePaymentModalEl);
   const simpleModal = bootstrap.Modal.getOrCreateInstance(simpleModalEl);
-  const appToast = bootstrap.Toast.getOrCreateInstance($('#appToast'), { delay: 3000 });
+  const appToast = bootstrap.Toast.getOrCreateInstance($('#appToast'), { delay: 5000 });
   let activeInvoiceTab = 'issued';
   let activePaymentInvoiceId = '';
   let simpleModalMode = '';
@@ -6004,7 +6003,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const user=window.PanaderiaAuth?.user;
     const visible=!!(cloudReady&&user&&user.isPlatformAdmin!==true&&user.is_platform_admin!==true);
     root.hidden=!visible;list.replaceChildren();if(!visible)return;
-    const profile=window.MattsystemIndustryProfiles?.forUser(user);const headline=root.querySelector('.ms-daily-head h3');if(headline)headline.textContent=profile?'Operación diaria · '+profile.label:'¿Qué necesitás hacer?';
+    const profile=window.MattsystemIndustryProfiles?.forUser(user);const headline=root.querySelector('.ms-daily-head h3');if(headline)headline.textContent=profile?'Operación diaria':'¿Qué necesitás hacer?';
+    const industry=document.getElementById('msDailyIndustry');
+    if(industry){industry.textContent=profile?.label||'';industry.hidden=!industry.textContent;}
     const tasks=msClientTaskDefinitions(user,clientOperationalKeys(user),msExperienceLevels[msExperienceGet(user)].limit);
     for(const [key,label,description,icon] of tasks){
       const button=document.createElement('button'),symbol=document.createElement('i'),copy=document.createElement('span'),title=document.createElement('strong'),hint=document.createElement('small');
@@ -9604,7 +9605,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 (function(){
  const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  // Este bloque es un IIFE independiente y no hereda el notify privado del módulo principal.
- function notify(message){const text=$('#toastMessage');if(text)text.textContent=String(message);const toast=$('#appToast');if(toast&&window.bootstrap?.Toast){window.bootstrap.Toast.getOrCreateInstance(toast,{delay:3500}).show();}else{window.alert(String(message));}}
+ function notify(message){const text=$('#toastMessage');if(text)text.textContent=String(message);const toast=$('#appToast');if(toast&&window.bootstrap?.Toast){window.bootstrap.Toast.getOrCreateInstance(toast,{delay:5000}).show();}else{window.alert(String(message));}}
  const api=async(path,options={})=>{if(typeof window.PanaderiaAuth?.api==='function')return window.PanaderiaAuth.api(path,options);const method=String(options.method||'GET').toUpperCase(),attempts=method==='GET'?2:1;let r,lastError;for(let attempt=1;attempt<=attempts;attempt++){const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),15000);try{r=await fetch(path,{credentials:'same-origin',cache:'no-store',headers:{'Content-Type':'application/json'},...options,signal:controller.signal});lastError=null;break;}catch(error){lastError=error;if(error?.name==='AbortError'||attempt===attempts)break;await new Promise(resolve=>setTimeout(resolve,300*attempt));}finally{clearTimeout(timer);}}if(lastError)throw new Error(lastError.name==='AbortError'?'El servidor tardó demasiado en responder. Reintentá en unos segundos.':'No se pudo conectar con el servidor. Revisá tu conexión e intentá nuevamente.');let j={};try{j=await r.json();}catch(_){throw new Error('El servidor devolvió una respuesta no válida ('+r.status+').');}if(!r.ok)throw new Error(j.error||('Error de servidor ('+r.status+').'));return j;};
  async function loadOverview(){if(!$('#adminBusinessOverview'))return;try{const r=await api('/api/admin/overview');$('#overviewActive').textContent=Number(r.totals?.active||0);$('#overviewInactive').textContent=Number(r.totals?.inactive||0);$('#overviewAttention').textContent=Number(r.totals?.needsAttention||0);$('#overviewOpenTickets').textContent=(r.ticketCounts||[]).filter(x=>x.status==='open'||x.status==='in_progress').reduce((a,x)=>a+Number(x.total||0),0);}catch(e){console.error('No se pudo cargar el resumen administrativo:',e);$('#overviewActive').textContent='—';$('#overviewInactive').textContent='—';$('#overviewAttention').textContent='—';$('#overviewOpenTickets').textContent='—';}}
  async function loadTickets(){if(!$('#adminSupportTickets')||window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;const target=$('#adminSupportTickets');target.innerHTML='<p class="text-muted">Cargando solicitudes…</p>';try{const r=await api('/api/support/tickets');const tickets=Array.isArray(r.tickets)?r.tickets:[];target.innerHTML=tickets.length?tickets.map(t=>'<div class="support-ticket" data-ticket="'+esc(t.id)+'"><div class="d-flex justify-content-between gap-2 flex-wrap"><strong>'+esc(t.subject)+'</strong><span class="badge bg-light text-dark">'+esc(t.status)+'</span></div><p class="mb-1">'+esc(t.message)+'</p><small class="text-muted">'+esc(t.business_name)+' · '+esc(t.creator_name)+' · '+new Date(t.created_at).toLocaleString('es-PY')+'</small>'+(t.replies||[]).map(r=>'<div class="border rounded p-2 mt-2"><small class="text-muted">'+esc(r.author_name)+' · '+new Date(r.created_at).toLocaleString('es-PY')+'</small><p class="mb-0">'+esc(r.message)+'</p></div>').join('')+'<div class="d-flex gap-2 mt-2 flex-wrap"><select class="form-select form-select-sm ticket-status" style="max-width:180px"><option value="open" '+(t.status==='open'?'selected':'')+'>Abierta</option><option value="in_progress" '+(t.status==='in_progress'?'selected':'')+'>En proceso</option><option value="resolved" '+(t.status==='resolved'?'selected':'')+'>Resuelta</option><option value="closed" '+(t.status==='closed'?'selected':'')+'>Cerrada</option></select><button class="btn btn-outline-bakery btn-sm ticket-status-save">Guardar estado</button></div><textarea class="form-control mt-2 ticket-reply" placeholder="Escribí una respuesta..." maxlength="3000"></textarea><button class="btn btn-bakery btn-sm mt-2 ticket-reply-send">Responder</button></div>').join(''):'<p class="text-muted">No hay solicitudes todavía.</p>';}catch(e){target.innerHTML='<p class="text-danger" role="alert">'+esc(e.message||'No se pudieron cargar las solicitudes.')+'</p><button type="button" class="btn btn-outline-bakery btn-sm" data-retry-support="tickets">Reintentar</button>';}}
@@ -13258,7 +13259,6 @@ html.auth-locked body #authGate{
  scroll-padding-bottom:calc(var(--ms-notice) + 10px);
  padding-bottom:calc(max(12px,var(--ms-inset-b)) + var(--ms-notice))!important;
 }
-html body #msFullscreenToggle[hidden]{display:none!important}
 html body #mattsystemPwaBanner{bottom:calc(var(--ms-bottom) + 8px)!important;max-height:40dvh;overflow:auto;flex-wrap:wrap}
 html body #msCartaCustomerDialog .ms-carta-top{padding-top:calc(10px + var(--ms-inset-t))}
 html body #msCartaCustomerDialog .ms-carta-view{padding-bottom:calc(20px + var(--ms-inset-b))}
@@ -13298,6 +13298,70 @@ html body #msCartaCustomerDialog .ms-carta-view{padding-bottom:calc(20px + var(-
 @media(max-height:460px) and (orientation:landscape){
  html body .app-shell>.main-content>.topbar.account-topbar:has(#accountMenu){position:relative!important}
  html body #page-catalogo .ms-catalog-savebar{position:static!important}
+}
+</style>
+<style id="ms-mobile-home">
+/* Keep plan and experience distinct even when text is enlarged. */
+html body #page-dashboard.active>.page-heading .ms-home-labels{
+ display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;max-width:100%;min-width:0
+}
+html body #page-dashboard.active>.page-heading .ms-home-labels :is(#msClientPlanLabel,#msDashboardExperienceLabel):not([hidden]){
+ max-width:100%;white-space:normal!important;overflow-wrap:anywhere;margin:0!important;line-height:1.4!important
+}
+@media(max-width:767.98px){
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) .app-shell .main-content>.page-content:has(#page-dashboard.active){
+  padding-top:10px!important;padding-inline:max(12px,var(--ms-inset-l)) max(12px,var(--ms-inset-r))!important
+ }
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting){
+  display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:13px!important;
+  padding:17px!important;margin:0 0 12px!important;border:1px solid #8177da55!important;border-radius:18px!important;
+  background:radial-gradient(ellipse at top right,#6156b472,transparent 67%),linear-gradient(120deg,#201e48,#342d69)!important;
+  box-shadow:0 5px 14px #10102a12!important
+ }
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting)::before,
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting)::after{display:none!important}
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting)>div{min-width:0!important;width:100%!important;max-width:none!important}
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting) .eyebrow{display:none!important}
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting) h1{
+  color:#fff!important;font-size:clamp(20px,5.6vw,25px)!important;line-height:1.2!important;margin:10px 0 6px!important;letter-spacing:-.03em!important;overflow-wrap:anywhere
+ }
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting) .page-subtitle{
+  color:#e0def7!important;font-size:13px!important;line-height:1.45!important;margin:0!important
+ }
+ html body #page-dashboard.active>.page-heading .ms-home-labels #msClientPlanLabel:not([hidden]),
+ html body #page-dashboard.active>.page-heading .ms-home-labels #msDashboardExperienceLabel:not([hidden]){
+  padding:4px 8px!important;font-size:11px!important;font-weight:600!important;border-radius:8px!important;
+  background:#ffffff12!important;color:#f3efff!important;border:1px solid #ffffff24!important
+ }
+ html body #page-dashboard.active>.page-heading .ms-home-labels #msClientPlanLabel:not([hidden]){color:#ffe291!important;background:#ffcc4814!important;border-color:#f7d46836!important}
+ html body #page-dashboard.active>.page-heading:has(#dashboardGreeting)>.btn.btn-bakery:not([hidden]){
+  border-radius:12px!important;margin:0!important;width:100%!important;min-height:44px!important;
+  background:#e4dfff!important;color:#221951!important;border:0!important;font-weight:700!important
+ }
+ html body #page-dashboard.active #readinessBusinessIdentity.panel:not([hidden]){
+  border:1px solid var(--ms-border)!important;border-radius:14px!important;padding:11px 14px!important;margin:0 0 12px!important
+ }
+ html body #page-dashboard #readinessBusinessIdentity #readinessBusinessTitle{font-size:17px!important;overflow-wrap:anywhere;line-height:1.3!important}
+ html body #page-dashboard #readinessBusinessIdentity #readinessBusinessLogo{width:40px;height:40px;border-radius:9px}
+ html body #page-dashboard #readinessBusinessIdentity>div>div{min-width:0;flex:1}
+ html body #page-dashboard #readinessBusinessIdentity .ms-store-icon{display:none}
+ html body #page-dashboard #readinessBusinessIdentity #readinessBusinessLogo[hidden]+.ms-store-icon{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:var(--ms-accent-soft);color:var(--ms-accent-text);font-size:19px}
+ html body #page-dashboard.active #msClientDaily.panel:not([hidden]){padding:14px!important;margin:0 0 12px!important;border-radius:16px!important}
+ html body #page-dashboard.active #msClientDaily .ms-daily-head:has(#msClientDailyHelp){align-items:center!important;flex-wrap:wrap!important;gap:8px!important;margin-bottom:8px!important}
+ html body #page-dashboard #msClientDaily .ms-daily-head:has(#msClientDailyHelp)>div{flex:1 1 145px!important}
+ html body #page-dashboard #msClientDaily .ms-daily-head:has(#msClientDailyHelp) h3{margin:0!important;font-size:16px!important;line-height:1.35!important}
+ html body #page-dashboard #msClientDaily #msDailyIndustry:not([hidden]){display:block;margin-top:3px;color:var(--ms-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere}
+ html body #page-dashboard #msClientDaily #msExperienceDailyDescription{font-size:12px!important;line-height:1.45!important;color:var(--ms-muted)!important;margin:0 0 12px!important}
+ html body #page-dashboard.active #msClientDaily #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important;gap:7px!important}
+ html body #page-dashboard.active #msClientDaily #msClientDailyActions .ms-daily-action:not([hidden]){
+  display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:flex-start!important;
+  gap:11px!important;min-height:57px!important;padding:9px 12px!important;width:100%!important;min-width:0;box-sizing:border-box
+ }
+ html body #page-dashboard #msClientDaily #msClientDailyActions .ms-daily-action>span{flex:1 1 0!important;width:auto!important;min-width:0!important;text-align:left!important;overflow-wrap:anywhere}
+ html body #page-dashboard #msClientDaily #msClientDailyActions .ms-daily-action strong{font-size:14px!important;line-height:1.32!important}
+ html body #page-dashboard #msClientDaily #msClientDailyActions .ms-daily-action::after{
+  content:"";width:8px;height:8px;flex:none;border-top:2px solid currentColor;border-right:2px solid currentColor;transform:rotate(45deg);opacity:.58;margin-right:3px
+ }
 }
 </style>
 </body>

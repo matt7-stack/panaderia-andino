@@ -2044,7 +2044,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   if(!body.hasAttribute('data-c8-owner'))body.setAttribute('data-c8-owner','');
   if(navName&&navName.textContent!=='Inicio')navName.textContent='Inicio';
   if(crumb&&home.classList.contains('active')&&crumb.textContent==='Dashboard')crumb.textContent='Inicio';
-  if(subtitle&&subtitle.textContent===originalSubtitle)subtitle.textContent='Resumen de movimientos generales. Consultá las ventas y los gastos por sucursal en sus módulos.';
+  if(subtitle&&subtitle.textContent===originalSubtitle)subtitle.textContent='Movimientos generales. Consultá ventas y gastos por sucursal en sus módulos.';
   personalize();updateBell();syncToggle();
  }
  new MutationObserver(sync).observe(body,{attributes:true,attributeFilter:['class','data-ms-owner-work-mode','data-ms-client-session']});
@@ -2562,9 +2562,7 @@ filters.after(list,caption);root.append(sheet);
 (()=>{
  const root=document.documentElement,header=document.querySelector('.account-topbar');
  const shortcuts=document.getElementById('msMobileShortcuts');
- const button=document.getElementById('msFullscreenToggle');
- if(!root||(!header&&!shortcuts&&!button))return;
- const mode=matchMedia('(display-mode: fullscreen)');
+ if(!root||(!header&&!shortcuts))return;
  function measure(){
   const set=(name,el)=>{
    const px=Math.ceil(el?.getBoundingClientRect().height||0)+'px';
@@ -2582,22 +2580,4 @@ filters.after(list,caption);root.append(sheet);
  window.addEventListener('resize',measure,{passive:true});
  window.addEventListener('pageshow',measure);
  measure();
- if(!button)return;
- const sync=()=>{
-  const active=!!document.fullscreenElement;
-  button.hidden=!document.fullscreenEnabled||!root.requestFullscreen||(!active&&mode.matches);
-  button.querySelector('span').textContent=active?'Salir de pantalla completa':'Pantalla completa';
-  button.querySelector('i').className=active?'bi bi-fullscreen-exit':'bi bi-fullscreen';
-  measure();
- };
- document.addEventListener('fullscreenchange',sync);
- mode.addEventListener?.('change',sync);
- button.addEventListener('click',async()=>{
-  try{
-   if(document.fullscreenElement)await document.exitFullscreen();
-   else await root.requestFullscreen({navigationUI:'hide'});
-   if(!document.getElementById('accountMenuPanel')?.hidden)document.getElementById('accountMenuToggle')?.click();
-  }catch(_){button.querySelector('span').textContent='Pantalla completa no disponible';}
- });
- sync();
 })();
