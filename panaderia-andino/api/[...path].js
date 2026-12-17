@@ -238,6 +238,13 @@ async function getVersionDeployments() {
   return result;
 }
 
+function licenseGuaraniAmount(value){
+   if(typeof value!=='string'&&typeof value!=='number')return NaN;
+   const raw=String(value).trim();
+   if(!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(raw))return NaN;
+   const amount=Number(raw.replace(/\./g,''));
+   return Number.isSafeInteger(amount)&&amount<=999999999999?amount:NaN;
+ }
 function parseMoney(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : NaN;
   let raw = String(value ?? '').trim().replace(/[^0-9,.-]/g, '');
@@ -1866,7 +1873,7 @@ module.exports = async function handler(req, res) {
         return send(res,200,{ok:true});
       }
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
-      const input=body(req),licenseId=String(input.licenseId||''),amount=parseMoney(input.amount),type=String(input.paymentType||'monthly');
+      const input=body(req),licenseId=String(input.licenseId||''),amount=licenseGuaraniAmount(input.amount),type=String(input.paymentType||'monthly');
       if(!licenseId||!Number.isFinite(amount)||amount<=0||!['setup','monthly','extra'].includes(type))return send(res,400,{error:'Datos de pago no válidos.'});
       const after=String(input.paymentAfter||'');
       if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(after))return send(res,409,{error:'Actualizá Licencias antes de cobrar.'});

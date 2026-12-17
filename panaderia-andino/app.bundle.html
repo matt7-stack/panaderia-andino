@@ -9863,7 +9863,9 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    const shop=x=>'<div class="ms-lic-business"><i class="bi bi-shop" aria-hidden="true"></i><strong>'+esc(x.business_name||'—')+'</strong></div>';
    if(table)table.innerHTML=commercial.map(x=>{
      const days=licenseUiDays(x.expires_at),due=(x.effective_status||x.status)==='active'&&days!==null&&days>=0&&days<=7;
-     return '<tr><td>'+shop(x)+'<details class="ms-lic-row-details"><summary>Detalles</summary><div><small>Sistema: '+esc(x.system_name||'Mattsystem')+'</small><small>Creada: '+esc(licenseUiDate(x.created_at||x.sold_at,true))+'</small><code>'+esc(x.license_code)+'</code><button type="button" class="btn btn-sm btn-outline-bakery license-copy-code" data-code="'+esc(x.license_code)+'" aria-label="Copiar código de licencia"><i class="bi bi-clipboard"></i> Copiar código</button><small>Licencia: '+esc(licenseUiMoney(x.setup_amount))+'</small><small>Configuración: '+esc(licenseUiMoney(x.configuration_amount))+'</small><small>Pagado: '+esc(licenseUiMoney(x.paid_total))+'</small></div></details></td><td>'+name(x)+'<small class="ms-lic-cell-sub">'+esc(cycle(x))+'</small></td><td>'+licenseUiStatusSelect(x)+(due?'<small class="ms-lic-due">Por vencer</small>':'')+'</td><td>'+esc(date(x))+'</td><td><strong>'+esc(amount(x))+'</strong></td><td><details class="ms-lic-row-actions"><summary aria-label="Acciones de licencia"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i> Acciones</summary><div><button type="button" class="btn btn-sm btn-outline-bakery license-renew" data-id="'+esc(x.id)+'">Renovar</button><button type="button" class="btn btn-sm btn-outline-bakery license-payment" data-id="'+esc(x.id)+'">Registrar pago</button><button type="button" class="btn btn-sm btn-outline-danger license-delete" data-id="'+esc(x.id)+'">Eliminar</button></div></details></td></tr>';
+     const price=x.billing_cycle==='annual'?Number(x.annual_amount||0)*(Number(x.billing_term_years)||1):Number((x.billing_cycle==='permanent'?x.setup_amount:x.monthly_amount)||0);
+     const addon=x.billing_cycle==='permanent'?Number(x.monthly_amount||0):0;
+     return '<tr data-license-price="'+price+'" data-license-addon="'+addon+'" data-license-paid="'+Number(x.paid_total||0)+'"><td>'+shop(x)+'<details class="ms-lic-row-details"><summary>Detalles</summary><div><small>Sistema: '+esc(x.system_name||'Mattsystem')+'</small><small>Creada: '+esc(licenseUiDate(x.created_at||x.sold_at,true))+'</small><code>'+esc(x.license_code)+'</code><button type="button" class="btn btn-sm btn-outline-bakery license-copy-code" data-code="'+esc(x.license_code)+'" aria-label="Copiar código de licencia"><i class="bi bi-clipboard"></i> Copiar código</button><small>Licencia: '+esc(licenseUiMoney(x.setup_amount))+'</small><small>Configuración: '+esc(licenseUiMoney(x.configuration_amount))+'</small><small>Pagado: '+esc(licenseUiMoney(x.paid_total))+'</small></div></details></td><td>'+name(x)+'<small class="ms-lic-cell-sub">'+esc(cycle(x))+'</small></td><td>'+licenseUiStatusSelect(x)+(due?'<small class="ms-lic-due">Por vencer</small>':'')+'</td><td>'+esc(date(x))+'</td><td><strong>'+esc(amount(x))+'</strong></td><td><details class="ms-lic-row-actions"><summary aria-label="Acciones de licencia"><i class="bi bi-three-dots-vertical" aria-hidden="true"></i> Acciones</summary><div><button type="button" class="btn btn-sm btn-outline-bakery license-renew" data-id="'+esc(x.id)+'">Renovar</button><button type="button" class="btn btn-sm btn-outline-bakery license-payment" data-id="'+esc(x.id)+'">Registrar pago</button><button type="button" class="btn btn-sm btn-outline-danger license-delete" data-id="'+esc(x.id)+'">Eliminar</button></div></details></td></tr>';
    }).join('')||'<tr><td colspan="6" class="text-center">No hay licencias que coincidan.</td></tr>';
    if(trialTable)trialTable.innerHTML=trial.map(x=>{
      const days=licenseUiDays(x.expires_at),state=x.effective_status||x.status;
@@ -10066,6 +10068,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    }catch(x){alert(x.message);await loadLicenses();}
  });
  // BEGIN SAFE_LICENSE_RENEWAL
+ function licenseGuaraniAmount(value){
+   if(typeof value!=='string'&&typeof value!=='number')return NaN;
+   const raw=String(value).trim();
+   if(!/^(?:\d+|[1-9]\d{0,2}(?:\.\d{3})+)$/.test(raw))return NaN;
+   const amount=Number(raw.replace(/\./g,''));
+   return Number.isSafeInteger(amount)&&amount<=999999999999?amount:NaN;
+ }
  const msRenewalBusy=new WeakSet(),msRenewalPending=new WeakMap();
  async function submitSafeLicenseRenewal(button){
    const user=window.PanaderiaAuth?.user,scope=window.PanaderiaAuth?.selectedBusinessId,id=String(button?.dataset?.id||'');
@@ -10087,11 +10096,12 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
        if(!choice||!current())return;
        const raw=prompt('Importe recibido en guaraníes (0 si no vas a registrar el pago ahora):','0');
        if(raw===null||!current())return;
-       if(!/^\d+$/.test(raw.trim())||!Number.isSafeInteger(Number(raw))){alert('Ingresá un importe entero en guaraníes, igual o mayor que cero.');return;}
-       const message='Confirmar renovación de '+String(license.business_name||license.license_code||'la licencia')+' · '+licenseTermLabel(choice.durationType,choice.durationDays)+' · Gs. '+Number(raw).toLocaleString('es-PY')+'. Revisá que el pago no esté registrado anteriormente.';
+       const received=licenseGuaraniAmount(raw);
+       if(!Number.isSafeInteger(received)){alert('Ingresá guaraníes enteros, por ejemplo 120000 o 120.000.');return;}
+       const message='Confirmar renovación de '+String(license.business_name||license.license_code||'la licencia')+' · '+licenseTermLabel(choice.durationType,choice.durationDays)+' · Gs. '+received.toLocaleString('es-PY')+'. Revisá que el pago no esté registrado anteriormente.';
        if(!window.confirm(message)||!current())return;
        if(typeof globalThis.crypto?.randomUUID!=='function'){alert('No se pudo preparar una solicitud segura. Actualizá el sistema.');return;}
-       payload={action:'renew',id,amount:Number(raw),durationType:choice.durationType,durationDays:choice.durationDays,renewalRequestId:globalThis.crypto.randomUUID(),renewalRevision:license.renewal_revision};
+       payload={action:'renew',id,amount:received,durationType:choice.durationType,durationDays:choice.durationDays,renewalRequestId:globalThis.crypto.randomUUID(),renewalRevision:license.renewal_revision};
        pending.set(id,payload);
      }
      if(!current())return;
@@ -10141,12 +10151,13 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    if(msRenewalBusy.has(paymentUser)||msRenewalPending.get(paymentUser)?.has(String(b.dataset.id))){alert('Primero comprobá la renovación pendiente antes de registrar otro pago.');return;}
    const license=platformLicenseRows.find(x=>String(x.id)===String(b.dataset.id));const cycle=license?.billing_cycle;if(!license||!Array.isArray(license.payments)){alert('Actualizá las licencias antes de cobrar.');return;}
    const previous=license.payments[0],paymentAfter=previous?.id||'00000000-0000-0000-0000-000000000000';
-   const amount=prompt('Importe recibido en guaraníes:',cycle==='annual'?String(Number(license.annual_amount||0)*(Number(license.billing_term_years)||1)):cycle==='permanent'?String(license.setup_amount||0):'');if(amount===null)return;
-   if(!Number.isSafeInteger(Number(amount))||Number(amount)<=0){alert('Ingresá un importe entero positivo en guaraníes.');return;}
-   const repeat=previous&&!previous.voided_at&&Number(previous.amount)===Number(amount)&&Date.now()-Date.parse(previous.paid_at)<86400000;
-   if(!confirm((repeat?'Ya hay un cobro por este importe en las últimas 24 horas. ':'')+'¿Registrar '+(repeat?'OTRO ':'')+'cobro de Gs. '+Number(amount).toLocaleString('es-PY')+' para '+(license.business_name||license.license_code)+'?'))return;
+   const raw=prompt('Importe recibido en guaraníes (ej. 120000 o 120.000)',cycle==='annual'?String(Number(license.annual_amount||0)*(Number(license.billing_term_years)||1)):cycle==='permanent'?String(license.setup_amount||0):'');if(raw===null)return;
+   const amount=licenseGuaraniAmount(raw);
+   if(!Number.isSafeInteger(amount)||amount<=0){alert('Ingresá un monto positivo en guaraníes, por ejemplo 120000 o 120.000.');return;}
+   const repeat=previous&&!previous.voided_at&&Number(previous.amount)===amount&&Date.now()-Date.parse(previous.paid_at)<86400000;
+   if(!confirm((repeat?'Ya hay un cobro por este importe en las últimas 24 horas. ':'')+'¿Registrar '+(repeat?'OTRO ':'')+'cobro de Gs. '+amount.toLocaleString('es-PY')+' para '+(license.business_name||license.license_code)+'?'))return;
    msRenewalBusy.add(paymentUser);b.disabled=true;
-   try{await api('/api/admin/license-payments',{method:'POST',body:JSON.stringify({licenseId:b.dataset.id,paymentAfter,amount:Number(amount),paymentType:cycle==='annual'?'extra':cycle==='permanent'?'setup':'monthly',reference:cycle==='annual'?(Number(license.billing_term_years)>1?'Suscripción por '+Number(license.billing_term_years)+' años':'Suscripción anual'):cycle==='permanent'?'Licencia permanente':''})});if(window.PanaderiaAuth?.user!==paymentUser)return;
+   try{await api('/api/admin/license-payments',{method:'POST',body:JSON.stringify({licenseId:b.dataset.id,paymentAfter,amount:amount,paymentType:cycle==='annual'?'extra':cycle==='permanent'?'setup':'monthly',reference:cycle==='annual'?(Number(license.billing_term_years)>1?'Suscripción por '+Number(license.billing_term_years)+' años':'Suscripción anual'):cycle==='permanent'?'Licencia permanente':''})});if(window.PanaderiaAuth?.user!==paymentUser)return;
      window.dispatchEvent(new CustomEvent('mattsystem:payment-recorded'));
      const refreshed=await loadLicenses().catch(()=>false);
      alert('Pago registrado como ingreso.'+(refreshed===false?' Actualizá la lista.':''));}

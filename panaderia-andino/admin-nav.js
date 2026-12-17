@@ -2389,6 +2389,13 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
 }
 
  // Store the small workbook as an uncompressed ZIP, without a remote script.
+ function licenseExportAmounts(data,isTrial){
+  if(isTrial)return ['','',''];
+  return [data.licensePrice,data.licenseAddon,data.licensePaid].map(value=>{
+   const n=Number(value);
+   return value!==''&&Number.isFinite(n)&&n>=0?n:'';
+  });
+ }
  function licenseXlsx(rows){
   const esc=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
   const ns='http://schemas.openxmlformats.org/',main=ns+'spreadsheetml/2006/main',rel=ns+'officeDocument/2006/relationships';
@@ -2397,13 +2404,13 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
    const ref=String.fromCharCode(65+j)+(i+1);
    return typeof v==='number'?'<c r="'+ref+'"><v>'+v+'</v></c>':'<c r="'+ref+'" t="inlineStr"><is><t>'+esc(v)+'</t></is></c>';
   }).join('')+'</row>').join('');
-  const cols=[42,30,20,20,26,22,22,20].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
+  const cols=[42,30,20,20,54,22,24,33,20].map((w,i)=>'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+w+'" customWidth="1"/>').join('');
   const files={
    '[Content_Types].xml':'<Types xmlns="'+ns+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
    '_rels/.rels':relations('officeDocument','xl/workbook.xml'),
    'xl/workbook.xml':'<workbook xmlns="'+main+'" xmlns:r="'+rel+'"><sheets><sheet name="Licencias y pruebas" sheetId="1" r:id="rId1"/></sheets></workbook>',
    'xl/_rels/workbook.xml.rels':relations('worksheet','worksheets/sheet1.xml'),
-   'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:H'+rows.length+'"/></worksheet>'
+   'xl/worksheets/sheet1.xml':'<worksheet xmlns="'+main+'"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+cols+'</cols><sheetData>'+data+'</sheetData><autoFilter ref="A1:I'+rows.length+'"/></worksheet>'
   };
   const encoder=new TextEncoder(),parts=[],directory=[];
   let offset=0,centralSize=0;
@@ -2428,7 +2435,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   for(const ext of ['pdf','xlsx'])sheet.append(button(ext==='pdf'?'Descargar PDF':'Descargar Excel (.xlsx)',()=>{
    const date=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Asuncion'});
    const rows=[['Negocio','Plan y modalidad','Estado','Vencimiento','Precio','Pagado'],...exportRows.map(x=>x.slice(0,6))];
-   const blob=ext==='pdf'?new Blob([licensePdf(rows,date)],{type:'application/pdf'}):licenseXlsx([[...rows[0],'Precio (Gs.)','Pagado (Gs.)'],...exportRows]);
+   const blob=ext==='pdf'?new Blob([licensePdf(rows,date)],{type:'application/pdf'}):licenseXlsx([[...rows[0],'Precio (Gs.)','Complemento mensual (Gs.)','Pagado (Gs.)'],...exportRows]);
    const a=node('a','');a.href=URL.createObjectURL(blob);a.download='MATTSYSTEM-licencias-'+date+'.'+ext;
    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000);sheet.close();
   }));
@@ -2536,8 +2543,8 @@ filters.after(list,caption);root.append(sheet);
     const more=button('⋮',()=>open(row,sel,business,plan,isTrial));more.setAttribute('aria-label','Detalles y acciones de '+business);
     const price=isTrial?'Gratuita':row.cells[4].textContent;
     const collected=row.querySelector('.ms-lic-row-details small:last-child')?.textContent.replace(/^Pagado: */,'')||'';
-    const gs=v=>{const amount=v.split('/')[0].replace(/[^0-9]/g,'');return amount?Number(amount):'';};
-    exportRows.push([business,plan,label,row.cells[3].textContent,price,collected,gs(price),gs(collected)]);
+    const values=licenseExportAmounts(row.dataset,isTrial);
+    exportRows.push([business,plan,label,row.cells[3].textContent,price,collected,...values]);
     card.append(info,dates,more);list.append(card);count++;
    }
   }

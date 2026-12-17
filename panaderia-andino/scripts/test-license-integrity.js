@@ -32,3 +32,23 @@ test('Administrator sees a void action for payments, deletion only for manual en
   assert.doesNotMatch(list,/<prueba>/);
   assert.equal(nodes.adminPrivateIncomeTotal.textContent,'240000');
 });
+
+test('License form and server agree on whole guaranies and reject malformed grouping',()=>{
+  for(const source of [ui,api]){
+    const parse=vm.runInNewContext('('+source.match(/function licenseGuaraniAmount\(value\)\{[\s\S]*?\n \}/)[0]+')');
+    for(const raw of [120000,'120000','120.000',' 120.000 '])assert.equal(parse(raw),120000);
+    assert.equal(parse('1.200.000'),1200000);
+    for(const raw of ['120.00','1.20.000','1,20','1e5','-1','',null,true,'1.000.000.000.000'])assert.ok(Number.isNaN(parse(raw)));
+  }
+  assert.match(ui,/const amount=licenseGuaraniAmount\(raw\)/);
+  assert.match(api,/amount=licenseGuaraniAmount\(input.amount\)/);
+});
+test('Mobile license workbook separates recurring extras from permanent license price',()=>{
+  const nav=read('admin-nav.js');
+  const amounts=vm.runInNewContext(nav.slice(nav.indexOf('function licenseExportAmounts'),nav.indexOf('function licenseXlsx'))+';licenseExportAmounts');
+  assert.deepEqual([...amounts({licensePrice:'1200000',licenseAddon:'35000',licensePaid:'120000'},false)],[1200000,35000,120000]);
+  assert.deepEqual([...amounts({},true)],['','','']);
+  assert.match(nav,/Complemento mensual \(Gs\.\)/);
+  assert.match(nav,/autoFilter ref="A1:I/);
+  assert.match(ui,/data-license-addon=/);
+});
