@@ -144,3 +144,25 @@ test('retired industries are excluded only from the new business selector',()=>{
  assert.deepEqual(removed,['carnicerias_pollerias','fruterias_verdulerias']);
  for(const industry of removed)assert.match(html.split('id="editBusinessIndustry"')[1].split('</select>')[0],new RegExp(industry));
 });
+
+function productTools(){
+ const source=fs.readFileSync(path.join(root,'operations-tools.js'),'utf8');
+ return vm.runInNewContext('(()=>{'+source.slice(source.indexOf('const parseCSV ='),source.indexOf('let xlsxLoadPromise'))+source.slice(source.indexOf('function productRows('),source.indexOf('function productPreview('))+'return {productRows,parseCSV}})()');
+}
+test('product import preserves integer prices and reads Spanish headings and availability',()=>{
+ const {productRows,parseCSV}=productTools();
+ const rows=productRows(parseCSV('Nombre;Precio (Gs.);Categoría;Disponibilidad\nCafé;120.000;Bebidas;Sin stock\nTé;120000;Bebidas;Disponible',true));
+ assert.equal(rows[0].price,120000);
+ assert.equal(rows[0].category,'Bebidas');
+ assert.equal(rows[0].available,false);
+ assert.equal(rows[1].available,true);
+ assert.equal(rows[1].price,120000);
+ assert.equal(productRows([{Producto:'Prueba',Precio:0}])[0].price,0);
+});
+test('product imports reject missing, ambiguous and invalid amounts instead of accepting zero',()=>{
+ const {productRows,parseCSV}=productTools();
+ for(const value of ['',null,'120.00','1,200','-1','120.000.1',1.5,'abc'])assert.throws(()=>productRows([{Nombre:'Café',Precio:value}]),/Precio/);
+ assert.throws(()=>productRows([{Nombre:'Café',Precio:120,price:500}]));
+ assert.throws(()=>parseCSV('Nombre,Precio\nCafé,120,000',true));
+ assert.throws(()=>parseCSV('Nombre,Precio,Precio\nCafé,120,000',true));
+});
