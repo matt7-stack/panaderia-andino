@@ -7634,7 +7634,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   const adminMoney=value=>'Gs. '+Math.round(Number(value||0)).toLocaleString('es-PY');
   async function loadAdminPrivateFinance(){
     if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;
-    const month=monthISO();
+    const month=new Date().toLocaleDateString('sv-SE',{timeZone:'America/Asuncion'}).slice(0,7);
     try{
       const result=await window.PanaderiaAuth.api('/api/admin/private-finance?month='+encodeURIComponent(month));
       const totals=result.totals||{},income=Number(totals.income||0),expense=Number(totals.expense||0),balance=income-expense;
@@ -7643,7 +7643,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       const notesRoot=document.getElementById('adminPrivateNotesList');
       if(notesRoot){const notes=result.notes||[];notesRoot.innerHTML=notes.length?notes.map(note=>'<article class="admin-private-note"><div class="d-flex justify-content-between align-items-start gap-2"><strong>'+releaseEsc(note.title||'Nota')+'</strong><button type="button" class="btn btn-sm btn-outline-danger" data-admin-note-delete="'+releaseEsc(note.id)+'" aria-label="Eliminar nota"><i class="bi bi-trash"></i></button></div><p class="mb-1 mt-2">'+releaseEsc(note.content)+'</p><small class="text-muted">'+releaseEsc(note.created_at?new Date(note.created_at).toLocaleString('es-PY'):'')+'</small></article>').join(''):'<p class="text-muted small mb-0">Todavía no guardaste notas.</p>';}
       const financeRoot=document.getElementById('adminPrivateFinanceList');
-      if(financeRoot){const entries=result.entries||[];financeRoot.innerHTML=entries.length?'<table class="table table-sm admin-private-table align-middle mb-0"><thead><tr><th>Fecha</th><th>Tipo</th><th>Concepto</th><th class="text-end">Monto</th><th></th></tr></thead><tbody>'+entries.map(entry=>'<tr><td>'+releaseEsc(entry.entry_date?new Date(entry.entry_date+'T12:00:00').toLocaleDateString('es-PY'):'')+'</td><td><span class="status-pill '+(entry.entry_type==='income'?'status-income':'status-expense')+'">'+(entry.entry_type==='income'?'Ingreso':'Pago')+'</span></td><td>'+releaseEsc(entry.concept)+(entry.payment_method?'<small class="d-block text-muted">'+releaseEsc(entry.payment_method)+'</small>':'')+'</td><td class="text-end text-nowrap">'+adminMoney(entry.amount)+'</td><td class="text-end"><button type="button" class="btn btn-sm btn-outline-danger" data-admin-finance-delete="'+releaseEsc(entry.id)+'" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button></td></tr>').join('')+'</tbody></table>':'<p class="text-muted small mb-0">Todavía no hay pagos ni ingresos registrados.</p>';}
+      if(financeRoot){const entries=result.entries||[];financeRoot.innerHTML=entries.length?'<table class="table table-sm admin-private-table align-middle mb-0"><thead><tr><th>Fecha</th><th>Tipo</th><th>Concepto</th><th class="text-end">Monto</th><th></th></tr></thead><tbody>'+entries.map(entry=>'<tr><td>'+releaseEsc(entry.entry_date?new Date(entry.entry_date+'T12:00:00').toLocaleDateString('es-PY'):'')+'</td><td><span class="status-pill '+(entry.voided_at?'status-expense':entry.entry_type==='income'?'status-income':'status-expense')+'">'+(entry.voided_at?'Anulado':entry.entry_type==='income'?'Ingreso':'Pago')+'</span></td><td>'+releaseEsc(entry.concept)+(entry.voided_at?'<small class="d-block text-muted">'+releaseEsc(new Date(entry.voided_at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}))+' · '+releaseEsc(entry.void_reason)+'</small>':'')+(entry.payment_method?'<small class="d-block text-muted">'+releaseEsc(entry.payment_method)+'</small>':'')+'</td><td class="text-end text-nowrap">'+adminMoney(entry.amount)+'</td><td class="text-end">'+(entry.voided_at?'—':entry.payment_id?'<button type="button" class="btn btn-sm btn-outline-danger" data-void-payment="'+releaseEsc(entry.payment_id)+'">Anular cobro</button>':'<button type="button" class="btn btn-sm btn-outline-danger" data-admin-finance-delete="'+releaseEsc(entry.id)+'" aria-label="Eliminar registro"><i class="bi bi-trash"></i></button>')+'</td></tr>').join('')+'</tbody></table>':'<p class="text-muted small mb-0">Todavía no hay pagos ni ingresos registrados.</p>';}
     }catch(error){
       console.error('No se pudieron cargar las finanzas privadas del administrador:',error);
       ['adminPrivateIncomeTotal','adminPrivateExpenseTotal','adminPrivateBalanceTotal'].forEach(id=>{const node=document.getElementById(id);if(node)node.textContent='—';});
@@ -7651,6 +7651,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
       const entries=document.getElementById('adminPrivateFinanceList');if(entries)entries.innerHTML='<p class="text-danger small mb-0">No se pudieron cargar los movimientos.</p>';
     }
   }
+  window.addEventListener('mattsystem:payment-recorded',()=>{void loadAdminCenter();});
   async function loadAdminCenter(){
     if(!window.PanaderiaAuth?.user?.isPlatformAdmin)return;
     try{
@@ -7782,6 +7783,24 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     catch(error){alert(error.message||'No se pudo eliminar la nota.');}
   });
   document.getElementById('adminPrivateFinanceList')?.addEventListener('click',async event=>{
+    const voidButton=event.target.closest('[data-void-payment]');
+    if(voidButton){
+      if(voidButton.disabled)return;
+      const reason=prompt('Motivo de la anulación (hasta 300 caracteres)')?.trim();
+      if(!reason)return;
+      if(reason.length>300){alert('El motivo supera los 300 caracteres.');return;}
+      const row=voidButton.closest('tr');
+      if(!confirm('¿Anular '+row.cells[2].innerText+' por '+row.cells[3].innerText+'? Se descontará del mes original. El vencimiento no cambia y no se devuelve dinero automáticamente.'))return;
+      voidButton.disabled=true;
+      try{
+        await window.PanaderiaAuth.api('/api/admin/license-payments',{method:'PATCH',body:JSON.stringify({action:'void',id:voidButton.dataset.voidPayment,reason})});
+        window.dispatchEvent(new CustomEvent('mattsystem:payment-voided'));
+        await loadAdminCenter();
+        alert('Cobro anulado. Se conservó el historial.');
+      }catch(error){alert(error.message||'Verificá el estado del cobro antes de reintentar.');}
+      finally{voidButton.disabled=false;}
+      return;
+    }
     const button=event.target.closest('[data-admin-finance-delete]');if(!button||!confirm('¿Eliminar este registro administrativo?'))return;
     try{await window.PanaderiaAuth.api('/api/admin/private-finance',{method:'DELETE',body:JSON.stringify({kind:'entry',id:button.dataset.adminFinanceDelete})});await loadAdminPrivateFinance();}
     catch(error){alert(error.message||'No se pudo eliminar el registro.');}
@@ -10100,13 +10119,15 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    }finally{msRenewalBusy.delete(user);if(current())button.disabled=false;}
  }
  // END SAFE_LICENSE_RENEWAL
+ window.addEventListener('mattsystem:payment-voided',()=>{if(licenseContextReady)void loadLicenses();});
  $('#page-admin-licencias')?.addEventListener('click',async e=>{
    const convert=e.target.closest('.license-convert');if(convert){try{prepareTrialConversion(convert.dataset.id);}catch(error){alert(error.message);}return;}
    const copy=e.target.closest('.license-copy-code');if(copy){try{await copyLicenseCode(copy.dataset.code);notify('Código de licencia copiado.');}catch(error){alert(error.message);}return;}
    const remove=e.target.closest('.license-delete');
    if(remove){
      const row=remove.closest('tr'),code=row?.querySelector('code')?.textContent||'esta licencia';
-     if(!window.confirm('¿Eliminar definitivamente la licencia '+code+'? También se eliminarán los pagos asociados. Esta acción no se puede deshacer.'))return;
+     if(platformLicenseRows.find(x=>String(x.id)===remove.dataset.id)?.payments?.length){alert('Esta licencia tiene cobros registrados. Podés desactivarla para conservar el historial.');return;}
+     if(!window.confirm('¿Eliminar definitivamente la licencia '+code+'? Esta acción no se puede deshacer.'))return;
      remove.disabled=true;remove.textContent='Eliminando…';
      try{await api('/api/admin/licenses',{method:'DELETE',body:JSON.stringify({id:remove.dataset.id})});await loadLicenses();notify('Licencia eliminada correctamente.');}
      catch(error){remove.disabled=false;remove.textContent='Eliminar';alert(error.message||'No se pudo eliminar la licencia.');}
@@ -10116,10 +10137,21 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
    if(renew){await submitSafeLicenseRenewal(renew);return;}
    const b=e.target.closest('.license-payment');if(!b)return;
    const paymentUser=window.PanaderiaAuth?.user;
+   if(!paymentUser||!licenseContextReady||licensePresentationUser!==paymentUser||b.disabled)return;
    if(msRenewalBusy.has(paymentUser)||msRenewalPending.get(paymentUser)?.has(String(b.dataset.id))){alert('Primero comprobá la renovación pendiente antes de registrar otro pago.');return;}
-   const license=platformLicenseRows.find(x=>String(x.id)===String(b.dataset.id));const cycle=license?.billing_cycle;const amount=prompt('Importe recibido en guaraníes:',cycle==='annual'?String(Number(license.annual_amount||0)*(Number(license.billing_term_years)||1)):cycle==='permanent'?String(license.setup_amount||0):'');if(amount===null)return;
-   try{await api('/api/admin/license-payments',{method:'POST',body:JSON.stringify({licenseId:b.dataset.id,amount:Number(amount),paymentType:cycle==='annual'?'extra':cycle==='permanent'?'setup':'monthly',reference:cycle==='annual'?(Number(license.billing_term_years)>1?'Suscripción por '+Number(license.billing_term_years)+' años':'Suscripción anual'):cycle==='permanent'?'Licencia permanente':''})});await loadLicenses();alert('Pago registrado.');}
-   catch(x){alert(x.message);}
+   const license=platformLicenseRows.find(x=>String(x.id)===String(b.dataset.id));const cycle=license?.billing_cycle;if(!license||!Array.isArray(license.payments)){alert('Actualizá las licencias antes de cobrar.');return;}
+   const previous=license.payments[0],paymentAfter=previous?.id||'00000000-0000-0000-0000-000000000000';
+   const amount=prompt('Importe recibido en guaraníes:',cycle==='annual'?String(Number(license.annual_amount||0)*(Number(license.billing_term_years)||1)):cycle==='permanent'?String(license.setup_amount||0):'');if(amount===null)return;
+   if(!Number.isSafeInteger(Number(amount))||Number(amount)<=0){alert('Ingresá un importe entero positivo en guaraníes.');return;}
+   const repeat=previous&&!previous.voided_at&&Number(previous.amount)===Number(amount)&&Date.now()-Date.parse(previous.paid_at)<86400000;
+   if(!confirm((repeat?'Ya hay un cobro por este importe en las últimas 24 horas. ':'')+'¿Registrar '+(repeat?'OTRO ':'')+'cobro de Gs. '+Number(amount).toLocaleString('es-PY')+' para '+(license.business_name||license.license_code)+'?'))return;
+   msRenewalBusy.add(paymentUser);b.disabled=true;
+   try{await api('/api/admin/license-payments',{method:'POST',body:JSON.stringify({licenseId:b.dataset.id,paymentAfter,amount:Number(amount),paymentType:cycle==='annual'?'extra':cycle==='permanent'?'setup':'monthly',reference:cycle==='annual'?(Number(license.billing_term_years)>1?'Suscripción por '+Number(license.billing_term_years)+' años':'Suscripción anual'):cycle==='permanent'?'Licencia permanente':''})});if(window.PanaderiaAuth?.user!==paymentUser)return;
+     window.dispatchEvent(new CustomEvent('mattsystem:payment-recorded'));
+     const refreshed=await loadLicenses().catch(()=>false);
+     alert('Pago registrado como ingreso.'+(refreshed===false?' Actualizá la lista.':''));}
+   catch(x){alert((x.message||'No se pudo confirmar el pago.')+' Verificá los ingresos antes de volver a cobrar.');}
+   finally{msRenewalBusy.delete(paymentUser);b.disabled=false;}
  });
  // Carga por apartado: no consultar licencias, soporte y papelera al entrar en Administración.
  const adminSectionLoads=new WeakMap();

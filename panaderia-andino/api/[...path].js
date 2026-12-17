@@ -872,7 +872,7 @@ module.exports = async function handler(req, res) {
           if(topic==='licenses')data.upcoming=await sql`SELECT b.name,l.plan,l.expires_at FROM app_licenses l JOIN businesses b ON b.id=l.business_id WHERE b.active AND l.status='active' AND l.expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30 ORDER BY l.expires_at LIMIT 20`;
         }else if(topic==='prices')data=await sql`SELECT display_name,setup_amount,monthly_amount,permanent_price FROM app_license_plan_settings ORDER BY monthly_amount`;
         else if(topic==='health'){const rows=await sql`SELECT (SELECT count(*)::int FROM app_business_backups) AS backups,(SELECT count(*)::int FROM app_backup_log WHERE status<>'completed' AND created_at>NOW()-INTERVAL '7 days' AND NOT EXISTS (SELECT 1 FROM app_backup_log resolved WHERE resolved.business_id IS NULL AND resolved.details->>'source'='daily_cron' AND resolved.status='completed' AND resolved.created_at>app_backup_log.created_at)) AS failed_backups,(SELECT count(*)::int FROM app_health_events WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000) AS slow_requests,(SELECT count(*)::int FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%') AS errors`;data=rows[0];}
-        else if(topic==='finance'){const rows=await sql`SELECT (SELECT COALESCE(SUM(amount),0) FROM app_license_payments WHERE paid_at>=date_trunc('month',CURRENT_DATE) AND paid_at<date_trunc('month',CURRENT_DATE)+INTERVAL '1 month') AS income,(SELECT COALESCE(SUM(amount),0) FROM app_platform_expenses WHERE expense_date>=date_trunc('month',CURRENT_DATE) AND expense_date<date_trunc('month',CURRENT_DATE)+INTERVAL '1 month') AS expenses`;data=rows[0];}
+        else if(topic==='finance'){const rows=await sql`SELECT (SELECT COALESCE(SUM(amount),0) FROM app_license_payments WHERE voided_at IS NULL AND date_trunc('month',paid_at AT TIME ZONE 'America/Asuncion')=date_trunc('month',now() AT TIME ZONE 'America/Asuncion')) AS income,(SELECT COALESCE(SUM(amount),0) FROM app_platform_expenses WHERE expense_date>=date_trunc('month',(now() AT TIME ZONE 'America/Asuncion')::date) AND expense_date<date_trunc('month',(now() AT TIME ZONE 'America/Asuncion')::date)+INTERVAL '1 month') AS expenses`;data=rows[0];}
         else if(topic==='commercial'||topic==='quotation')data=await sql`SELECT status,COUNT(*)::int AS total FROM app_quotations GROUP BY status ORDER BY status`;
         return send(res,200,{topic,label:ai.label(topic),data});
       }
@@ -1568,7 +1568,7 @@ module.exports = async function handler(req, res) {
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();
       if(req.method==='GET'){
-        const rows=await sql`SELECT l.*,l.updated_at::text AS renewal_revision,CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,b.name AS business_name,b.ruc AS business_ruc,COALESCE((SELECT SUM(p.amount) FROM app_license_payments p WHERE p.license_id=l.id),0)::numeric AS paid_total,COALESCE((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'payment_type',p.payment_type,'paid_at',p.paid_at,'reference',p.reference) ORDER BY p.paid_at DESC) FROM app_license_payments p WHERE p.license_id=l.id),'[]'::json) AS payments FROM app_licenses l JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 500`;
+        const rows=await sql`SELECT l.*,l.updated_at::text AS renewal_revision,CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,b.name AS business_name,b.ruc AS business_ruc,COALESCE((SELECT SUM(p.amount) FROM app_license_payments p WHERE p.license_id=l.id AND p.voided_at IS NULL),0)::numeric AS paid_total,COALESCE((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'payment_type',p.payment_type,'paid_at',p.paid_at,'reference',p.reference,'voided_at',p.voided_at) ORDER BY p.paid_at DESC,p.id DESC) FROM app_license_payments p WHERE p.license_id=l.id),'[]'::json) AS payments FROM app_licenses l JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 500`;
         const commercial=rows.filter(x=>x.is_trial!==true),trials=rows.filter(x=>x.is_trial===true);
         return send(res,200,{licenses:rows,totals:{count:commercial.length,active:commercial.filter(x=>x.effective_status==='active').length,monthly:commercial.filter(x=>x.effective_status==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0),trials:trials.length,activeTrials:trials.filter(x=>x.effective_status==='active').length}});
       }
@@ -1683,31 +1683,33 @@ module.exports = async function handler(req, res) {
       if(req.method==='DELETE'){
         const input=body(req),id=String(input.id||'');
         if(!/^[0-9a-f-]{36}$/i.test(id))return send(res,400,{error:'Licencia no válida.'});
+        const linked=await sql`SELECT 1 FROM app_license_payments WHERE license_id=${id} LIMIT 1`;
+        if(linked.length)return send(res,409,{error:'Esta licencia tiene historial de cobros. Desactivala para conservar los registros.'});
         const removed=await sql`WITH target AS MATERIALIZED (
             SELECT id,business_id,license_code FROM app_licenses WHERE id=${id} LIMIT 1
           ),
-          deleted_payments AS (
-            DELETE FROM app_license_payments
-            WHERE license_id IN (SELECT id FROM target)
-            RETURNING id
-          ),
+
+
+
+
+
           deleted_license AS (
             DELETE FROM app_licenses
             WHERE id IN (SELECT id FROM target)
-              AND (SELECT COUNT(*) FROM deleted_payments)>=0
+
             RETURNING id,business_id,license_code
           ),
           audit AS (
             INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
             SELECT business_id,${admin.id},'license.deleted','license',id::text,
-              jsonb_build_object('licenseCode',license_code,'deletedPayments',(SELECT COUNT(*) FROM deleted_payments))
+              jsonb_build_object('licenseCode',license_code,'deletedPayments',0)
             FROM deleted_license
             RETURNING entity_id
           )
           SELECT entity_id FROM audit`;
         if(!removed.length)return send(res,404,{error:'La licencia no existe o ya fue eliminada.'});
         await notifyAdminEmail('license_deleted');
-        return send(res,200,{ok:true,deleted:true,id,deletedPayments:true});
+        return send(res,200,{ok:true,deleted:true,id,deletedPayments:false});
       }
       if(req.method==='PATCH'){
         const input=body(req),id=String(input.id||'');
@@ -1846,12 +1848,33 @@ module.exports = async function handler(req, res) {
     }
     if(path==='/api/admin/license-payments'){
       const admin=await authenticated(req,res,true);if(!admin)return;
+      if(req.method==='PATCH'){
+        const input=body(req),id=String(input.id||''),reason=String(input.reason||'').trim();
+        if(input.action!=='void'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)||!reason||reason.length>300)
+          return send(res,400,{error:'Indicá el cobro y un motivo de hasta 300 caracteres.'});
+        const sql=db();
+        const result=await sql`WITH canceled AS (
+          UPDATE app_license_payments SET voided_at=now(),voided_by=${admin.id},void_reason=${reason}
+          WHERE id=${id} AND voided_at IS NULL
+          RETURNING id,license_id,amount,void_reason,voided_by
+        )
+        INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+        SELECT l.business_id,c.voided_by,'license.payment_voided','license_payment',c.id::text,
+          jsonb_build_object('licenseId',l.id,'amount',c.amount,'reason',c.void_reason)
+        FROM canceled c JOIN app_licenses l ON l.id=c.license_id RETURNING entity_id`;
+        if(!result.length)return send(res,409,{error:'El cobro ya fue anulado o no existe. Actualizá la lista.'});
+        return send(res,200,{ok:true});
+      }
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
       const input=body(req),licenseId=String(input.licenseId||''),amount=parseMoney(input.amount),type=String(input.paymentType||'monthly');
       if(!licenseId||!Number.isFinite(amount)||amount<=0||!['setup','monthly','extra'].includes(type))return send(res,400,{error:'Datos de pago no válidos.'});
+      const after=String(input.paymentAfter||'');
+      if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(after))return send(res,409,{error:'Actualizá Licencias antes de cobrar.'});
       const sql=db(),exists=await sql`SELECT id FROM app_licenses WHERE id=${licenseId}`;
       if(!exists.length)return send(res,404,{error:'Licencia no encontrada.'});
-      const rows=await sql`WITH payment AS (INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by) VALUES(${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id}) RETURNING *), license_income AS (
+      const rows=await sql`WITH payment AS (INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by,payment_after) SELECT ${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id},${after}::uuid
+            WHERE ${after}::uuid=COALESCE((SELECT id FROM app_license_payments WHERE license_id=${licenseId} ORDER BY paid_at DESC,id DESC LIMIT 1),'00000000-0000-0000-0000-000000000000'::uuid)
+            ON CONFLICT (license_id,payment_after) DO NOTHING RETURNING *), license_income AS (
               INSERT INTO app_admin_finance_entries(id,entry_date,entry_type,concept,amount,notes,created_by)
               SELECT p.id,(p.paid_at AT TIME ZONE 'America/Asuncion')::date,'income',
                 LEFT('Cobro de licencia · ' || COALESCE(b.name,l.license_code,p.license_id::text),240),
@@ -1861,6 +1884,7 @@ module.exports = async function handler(req, res) {
               WHERE p.amount>0 RETURNING id
             )
             SELECT payment.* FROM payment JOIN license_income USING(id)`;
+      if(!rows.length)return send(res,409,{error:'Ya se registró un cobro desde esa consulta. Verificá el historial antes de volver a cobrar.'});
       await notifyAdminEmail('license_payment',rows[0].id);
       return send(res,201,{payment:rows[0]});
     }
@@ -2378,7 +2402,7 @@ module.exports = async function handler(req, res) {
             (SELECT COUNT(*) FROM app_users u WHERE u.business_id=l.business_id AND u.active=TRUE
               AND u.role IN ('employee','supervisor') AND u.is_platform_admin=FALSE)>l.user_limit) AS user_limit_exceeded
           FROM app_licenses`,
-        sql`SELECT COUNT(*)::int AS payments_30d,COALESCE(SUM(amount),0)::numeric(14,2) AS paid_amount_30d FROM app_license_payments WHERE paid_at>NOW()-INTERVAL '30 days'`,
+        sql`SELECT COUNT(*)::int AS payments_30d,COALESCE(SUM(amount),0)::numeric(14,2) AS paid_amount_30d FROM app_license_payments WHERE voided_at IS NULL AND paid_at>NOW()-INTERVAL '30 days'`,
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours')::int AS events_24h,
           COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
           COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h,
@@ -5466,11 +5490,11 @@ module.exports = async function handler(req, res) {
       if(req.method==='GET'){
         const [rows,totals,settings,upcomingServices,upcomingLicenses,licenseIncome]=await Promise.all([
           sql`SELECT id,expense_date,category,description,amount,recurrence,renewal_date,notes,created_at FROM app_platform_expenses ORDER BY COALESCE(renewal_date,expense_date) ASC NULLS LAST,created_at DESC LIMIT 500`,
-          sql`SELECT COALESCE(SUM(amount) FILTER(WHERE date_trunc('month',expense_date)=date_trunc('month',CURRENT_DATE)),0)::numeric AS month_total,COALESCE(SUM(amount),0)::numeric AS all_total FROM app_platform_expenses`,
+          sql`SELECT COALESCE(SUM(amount) FILTER(WHERE date_trunc('month',expense_date)=date_trunc('month',(now() AT TIME ZONE 'America/Asuncion')::date)),0)::numeric AS month_total,COALESCE(SUM(amount),0)::numeric AS all_total FROM app_platform_expenses`,
           sql`SELECT enabled,days_before,alert_days FROM app_platform_notification_settings WHERE id=1 LIMIT 1`,
           sql`SELECT id,category,description,renewal_date,amount FROM app_platform_expenses WHERE renewal_date BETWEEN CURRENT_DATE AND CURRENT_DATE+30 ORDER BY renewal_date ASC LIMIT 100`,
           sql`SELECT l.id,l.expires_at,b.name AS business_name,l.plan FROM app_licenses l JOIN businesses b ON b.id=l.business_id WHERE l.status='active' AND l.expires_at IS NOT NULL AND l.expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30 ORDER BY l.expires_at ASC LIMIT 200`,
-          sql`SELECT COALESCE(SUM(amount),0)::numeric AS month_license_income FROM app_license_payments WHERE paid_at>=date_trunc('month',CURRENT_DATE) AND paid_at<date_trunc('month',CURRENT_DATE)+INTERVAL '1 month'`
+          sql`SELECT COALESCE(SUM(amount),0)::numeric AS month_license_income FROM app_license_payments WHERE voided_at IS NULL AND date_trunc('month',paid_at AT TIME ZONE 'America/Asuncion')=date_trunc('month',now() AT TIME ZONE 'America/Asuncion')`
         ]);
         return send(res,200,{expenses:rows,totals:totals[0]||{month_total:0,all_total:0},settings:settings[0]||{enabled:true,days_before:15},upcomingServices,upcomingLicenses,licenseIncome:licenseIncome[0]||{month_license_income:0}});
       }
@@ -5503,13 +5527,16 @@ module.exports = async function handler(req, res) {
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();
       if(req.method==='GET'){
-        const requestedMonth=String(req.query?.month||new Date().toISOString().slice(0,7));
+        const requestedMonth=String(req.query?.month||new Date().toLocaleDateString('sv-SE',{timeZone:'America/Asuncion'}).slice(0,7));
         if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth))return send(res,400,{error:'El mes solicitado no es válido.'});
         const monthStart=requestedMonth+'-01';
         const [notes,entries,totals]=await Promise.all([
           sql`SELECT id,title,content,created_at,updated_at FROM app_admin_private_notes ORDER BY updated_at DESC,created_at DESC LIMIT 200`,
-          sql`SELECT id,entry_date,entry_type,concept,amount,payment_method,notes,created_at FROM app_admin_finance_entries ORDER BY entry_date DESC,created_at DESC LIMIT 500`,
-          sql`SELECT COALESCE(SUM(amount) FILTER(WHERE entry_type='income'),0)::numeric AS income,COALESCE(SUM(amount) FILTER(WHERE entry_type='expense'),0)::numeric AS expense FROM app_admin_finance_entries WHERE entry_date>=${monthStart}::date AND entry_date<(${monthStart}::date+INTERVAL '1 month')`
+          sql`SELECT f.id,f.entry_date::text AS entry_date,f.entry_type,f.concept,f.amount,f.payment_method,f.notes,f.created_at,
+              p.id AS payment_id,p.voided_at,p.void_reason,p.voided_by
+            FROM app_admin_finance_entries f LEFT JOIN app_license_payments p ON p.id=f.id
+            ORDER BY f.entry_date DESC,f.created_at DESC LIMIT 500`,
+          sql`SELECT COALESCE(SUM(amount) FILTER(WHERE entry_type='income'),0)::numeric AS income,COALESCE(SUM(amount) FILTER(WHERE entry_type='expense'),0)::numeric AS expense FROM app_admin_finance_entries f WHERE NOT EXISTS (SELECT 1 FROM app_license_payments p WHERE p.id=f.id AND p.voided_at IS NOT NULL) AND entry_date>=${monthStart}::date AND entry_date<(${monthStart}::date+INTERVAL '1 month')`
         ]);
         return send(res,200,{notes,entries,totals:totals[0]||{income:0,expense:0},month:requestedMonth},{'Cache-Control':'no-store, max-age=0'});
       }
@@ -5535,7 +5562,10 @@ module.exports = async function handler(req, res) {
         if(!/^[0-9a-f-]{36}$/i.test(id)||!['note','entry'].includes(kind))return send(res,400,{error:'Registro no válido.'});
         const rows=kind==='note'
           ? await sql`DELETE FROM app_admin_private_notes WHERE id=${id} RETURNING id`
-          : await sql`DELETE FROM app_admin_finance_entries WHERE id=${id} RETURNING id`;
+          : await sql`DELETE FROM app_admin_finance_entries WHERE id=${id}
+              AND COALESCE(notes,'') NOT LIKE 'license_payment:%'
+              AND NOT EXISTS(SELECT 1 FROM app_license_payments p WHERE p.id=app_admin_finance_entries.id) RETURNING id`;
+        if(kind==='entry'&&!rows.length)return send(res,409,{error:'Registro inexistente o protegido. Para corregir un ingreso de licencia usá Anular cobro.'});
         return send(res,200,{ok:true,deleted:rows.length});
       }
       return send(res,405,{error:'Método no permitido.'});
