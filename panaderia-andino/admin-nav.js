@@ -2563,6 +2563,7 @@ filters.after(list,caption);root.append(sheet);
  const root=document.documentElement,header=document.querySelector('.account-topbar');
  const shortcuts=document.getElementById('msMobileShortcuts');
  const button=document.getElementById('msFullscreenToggle');
+ if(!root||(!header&&!shortcuts&&!button))return;
  const mode=matchMedia('(display-mode: fullscreen)');
  function measure(){
   const set=(name,el)=>{
