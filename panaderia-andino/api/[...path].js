@@ -4416,7 +4416,7 @@ module.exports = async function handler(req, res) {
           const raw=Array.isArray(input.items)?input.items:[];
           const roomTable=input.roomTable??null;
           if(roomTable!==null&&(!Number.isInteger(roomTable)||roomTable<1||roomTable>100||input.fulfillment!=='local'||user.is_platform_admin||!['restaurantes','cafeterias_bares'].includes(sector)))return send(res,400,{error:'Mesa inválida.'});
-          if(!can('delivery.manage')&&(!roomTable||input.paymentMethod||input.customerId||input.discount||input.deliveryFeeOverride||input.scheduledFor||raw.some(i=>!i?.productId)))return send(res,403,{error:'El mozo solo puede registrar productos de la carta en una mesa.'});
+          if(!manager&&permissions['delivery.waiter']===true&&permissions['delivery.manage']!==true&&(!roomTable||input.paymentMethod||input.customerId||input.discount||input.deliveryFeeOverride||input.scheduledFor||raw.some(i=>!i?.productId)))return send(res,403,{error:'El mozo solo puede registrar productos de la carta en una mesa.'});
           const recipientName=((roomTable?'Mesa '+roomTable+' · ':'')+String(input.recipientName||'').trim()).replace(/ · $/,'').slice(0,120);
           // Existing delivery clients can omit fulfillment; only explicit local/pickup
           // requests use the canonical address markers consumed by the order workflow.
@@ -4599,7 +4599,7 @@ module.exports = async function handler(req, res) {
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
                 ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
               WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
-                AND CASE WHEN ${roomTable}::int IS NULL THEN true ELSE public.app_room_action(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},jsonb_build_object('action','room_check','seat',${roomTable}::int))->>'ok'='true' END
+                AND CASE WHEN ${roomTable}::numeric IS NULL THEN true ELSE public.app_room_action(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},jsonb_build_object('action','room_check','seat',${roomTable}::numeric))->>'ok'='true' END
               ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *`,
             sql`WITH created AS (
               SELECT * FROM app_delivery_orders WHERE id=${orderId} AND business_id=${businessId} AND branch_id=${branch[0].id}
@@ -4610,7 +4610,7 @@ module.exports = async function handler(req, res) {
               RETURNING id
             ), event_row AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
-              SELECT business_id,id,${user.id},'created',jsonb_build_object('roomTable',${roomTable}::int,'order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource}::text,'delivery_fee',${deliveryFee}::numeric,'delivery_distance_meters',${deliveryDistanceMeters}::numeric,'delivery_location_saved',${deliveryPoint!==null}::boolean)
+              SELECT business_id,id,${user.id},'created',jsonb_build_object('roomTable',${roomTable}::numeric,'order_number',order_number,'total',total,'delivery_fee_source',${deliveryFeeSource}::text,'delivery_fee',${deliveryFee}::numeric,'delivery_distance_meters',${deliveryDistanceMeters}::numeric,'delivery_location_saved',${deliveryPoint!==null}::boolean)
               FROM created RETURNING id
             ), confirmation_row AS (
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
