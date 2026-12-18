@@ -4116,7 +4116,7 @@ module.exports = async function handler(req, res) {
           const board=await work.board(sql,businessId,branchId,sector,owner,user.id);
           return send(res,200,{...board,canWrite:activeBranch.can_operate&&can('sales.create'),principal:activeBranch.is_main},{'Cache-Control':'private, no-store'});
         }
-        if(req.method!=='POST'||!activeBranch.can_operate||!can('sales.create')||(!owner&&['offer','variant','batch','terms','pack'].includes(input.kind)))return send(res,403,{error:'No tenés permiso para hacer este cambio.'});
+        if(req.method!=='POST'||!activeBranch.can_operate||!can('sales.create')||(!owner&&['offer','variant','batch','terms','account','pack'].includes(input.kind)))return send(res,403,{error:'No tenés permiso para hacer este cambio.'});
         return work.act(sql,send,res,businessId,branchId,String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem'),input,sector);
       }
       const kitchenResult=async(op,id=null,status=null)=>{
@@ -4712,6 +4712,16 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'sales') {
           const draft=input.action==='quote',convert=input.action==='convert_quote';
+          const queued=input.offline;
+          let queuedNumber=null;
+          if(queued){
+            if(input.action||queued.actor!==user.id||queued.branch!==branchId||queued.business!==businessId||!cashLicensed||!catalogOrders.V4.test(queued.id)||!catalogOrders.UUID.test(queued.session)||!Number.isSafeInteger(queued.time))return send(res,400,{error:'Verificá la cuenta y la sucursal de la venta pendiente.'});
+            queuedNumber=(input.paymentMethod==='Mixto'?'VTA-MX-':'VTA-')+'OFF-'+crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0,24).toUpperCase();
+            const [past]=await sql`SELECT sale_number,status FROM app_sales WHERE business_id=${businessId} AND branch_id=${branchId} AND actor_user_id=${user.id} AND id=${queued.id}`;
+            if(past)return past.sale_number===queuedNumber&&past.status==='completed'?send(res,200,{saleId:queued.id,saleNumber:queuedNumber,duplicate:true}):send(res,409,{error:'Verificá la venta ya registrada.'});
+            const [session]=await sql`SELECT id FROM app_cash_sessions WHERE id=${queued.session} AND business_id=${businessId} AND branch_id=${branchId} AND status='open'`;
+            if(!session)return send(res,409,{error:'El turno original está cerrado. Revisá la venta pendiente con el dueño.'});
+          }
           if(input.action&&!draft&&!convert&&input.action!=='create')return send(res,400,{error:'Acción de venta inválida.'});
           if((draft||convert)&&!can('sales.view'))return send(res,403,{error:'Para presupuestar necesitás acceso al historial de ventas.'});
           let quote=null;
@@ -4736,8 +4746,8 @@ module.exports = async function handler(req, res) {
           if(products.length!==productIds.length||products.some(product=>product.active!==true))return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const byId=new Map(products.map(product=>[String(product.id),product]));
           const quantityPrice=new Map();
-          if(!quote&&productIds.length&&['ferreterias','distribuidoras'].includes(typeof sector==='string'?sector:'')){
-            const rules=await sql`SELECT product_id,body FROM app_sector_entries WHERE business_id=${businessId} AND branch_id=${branchId} AND sector=${sector} AND kind='terms' AND status='active'`;
+          if(productIds.length&&['ferreterias','distribuidoras','comercios_generales','otro_rubro'].includes(typeof sector==='string'?sector:'')){
+            const rules=await sql`SELECT product_id,body FROM app_sector_entries WHERE business_id=${businessId} AND branch_id=${branchId} AND sector=${sector} AND (kind='terms' OR (kind='account' AND body->>'customer'=${String((quote?quote.customer_id:input.customerId)||'')})) AND status='active' ORDER BY (kind='account')`;
             for(const rule of rules)quantityPrice.set(String(rule.product_id),rule.body);
           }
           const items=requestedItems.map(item=>{
@@ -4747,7 +4757,7 @@ module.exports = async function handler(req, res) {
             const rule=quantityPrice.get(item.product_id);
             const catalogPrice=rule&&item.quantity>=Number(rule.minimum)?Number(rule.price):Number(product.sale_price||0);
             if(!canOverrideSalePrice&&item.unit_price!==catalogPrice)return null;
-            return {...item,unit_price:canOverrideSalePrice?item.unit_price:catalogPrice};
+            return {...item,description:queued?product.name:item.description,unit_price:canOverrideSalePrice?item.unit_price:catalogPrice};
           });
           if(items.some(item=>!item))return send(res,403,{error:'El precio de venta debe coincidir con el catálogo. Solicitá autorización para modificarlo.'});
           const required=new Map();for(const item of items)if(item.product_id)required.set(item.product_id,(required.get(item.product_id)||0)+item.quantity);
@@ -4766,9 +4776,9 @@ module.exports = async function handler(req, res) {
           if(mixed&&(!Number.isSafeInteger(total)||!Number.isSafeInteger(cashAmount)||!Number.isSafeInteger(input.transferAmount)||cashAmount<=0||input.transferAmount<=0||cashAmount+input.transferAmount!==total))
             return send(res,400,{error:'Efectivo y transferencia deben ser positivos y sumar el total exacto en guaraníes.'});
           if(mixed&&!cashLicensed)return send(res,403,{error:'El pago combinado requiere Caja habilitada.'});
-          const saleNumber=(draft?'PRE-':mixed?'VTA-MX-':'VTA-')+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(6).toString('hex').toUpperCase();
+          const saleNumber=(draft?'PRE-':mixed?'VTA-MX-':'VTA-')+(queuedNumber?queuedNumber.slice(mixed?7:4):Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(6).toString('hex').toUpperCase());
           const payloadJson=JSON.stringify(payload);
-          const saleId=quote?.id||crypto.randomUUID();
+          const saleId=quote?.id||queued?.id||crypto.randomUUID();
           if(draft){
             await sql.transaction([
               sql`INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,actor_user_id)
@@ -4800,7 +4810,9 @@ module.exports = async function handler(req, res) {
               RETURNING id
             ), sale AS (
               INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
-              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok AND NOT ${convert}::boolean RETURNING id
+              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok AND NOT ${convert}::boolean
+              AND (${queued?.session||null}::uuid IS NULL OR EXISTS(SELECT 1 FROM app_cash_sessions cs LEFT JOIN app_cash_timers t ON t.session_id=cs.id
+                WHERE cs.id=${queued?.session||null}::uuid AND cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open' AND (t.mode IS DISTINCT FROM 'auto' OR t.due_at>clock_timestamp()) FOR UPDATE OF cs)) RETURNING id
             ) SELECT COALESCE(sale.id,converted.id) AS id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE LEFT JOIN converted ON TRUE`,
             ...(convert?[sql`DELETE FROM app_sale_items i USING app_sales s WHERE i.sale_id=s.id AND i.business_id=s.business_id
               AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.id=${saleId} AND s.sale_number=${saleNumber}`]:[]),

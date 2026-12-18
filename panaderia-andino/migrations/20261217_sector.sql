@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS public.app_sector_entries(
 CREATE INDEX IF NOT EXISTS sector_workspace ON public.app_sector_entries(business_id,branch_id,sector,kind,starts_at);
 CREATE UNIQUE INDEX IF NOT EXISTS sector_serial ON public.app_sector_entries(business_id,lower(btrim(body->>'serial'))) WHERE kind='serial' AND status<>'cancelled';
 CREATE UNIQUE INDEX IF NOT EXISTS sector_product ON public.app_sector_entries(business_id,branch_id,kind,product_id) WHERE kind IN ('variant','batch','terms') AND status='active';
+CREATE UNIQUE INDEX IF NOT EXISTS sector_customer_price ON public.app_sector_entries(business_id,branch_id,sector,product_id,(body->>'customer')) WHERE kind='account' AND status='active';
 CREATE UNIQUE INDEX IF NOT EXISTS sector_offer ON public.app_sector_entries(business_id,branch_id,product_id,staff_id) WHERE kind='offer' AND status='active';
 CREATE TABLE IF NOT EXISTS public.app_sector_events(
  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),business_id uuid NOT NULL,branch_id uuid NOT NULL,
@@ -34,7 +35,7 @@ DROP POLICY IF EXISTS sector_read ON public.app_sector_entries;
 CREATE POLICY sector_read ON public.app_sector_entries FOR SELECT TO mattsystem_app USING(
  public.app_context_is_valid() AND business_id=public.app_context_business_id() AND public.app_user_can_view_branch(business_id,branch_id)
  AND EXISTS(SELECT 1 FROM public.app_users u WHERE u.business_id=app_sector_entries.business_id AND u.active AND u.id=public.app_context_user_id() AND
- (u.role='admin' OR (kind IN ('variant','batch','terms') AND (u.permissions @> '{"products.view":true}' OR u.permissions @> '{"sales.create":true}')) OR
+ (u.role='admin' OR (kind IN ('variant','batch','terms','account') AND (u.permissions @> '{"products.view":true}' OR u.permissions @> '{"sales.create":true}')) OR
  (u.permissions @> '{"sales.view":true}' AND staff_id=u.id))));
 DROP POLICY IF EXISTS sector_event_read ON public.app_sector_events;
 CREATE POLICY sector_event_read ON public.app_sector_events FOR SELECT TO mattsystem_app USING(business_id=public.app_context_business_id() AND EXISTS(SELECT 1 FROM public.app_sector_entries e WHERE e.id=entry_id AND e.business_id=app_sector_events.business_id AND e.branch_id=app_sector_events.branch_id));
@@ -107,6 +108,7 @@ BEGIN
       k='variant' AND cfg.industry_key='tiendas_ropa_calzados' AND owner_mode OR
       k='batch' AND cfg.industry_key='farmacias' AND owner_mode OR
       k='terms' AND cfg.industry_key IN ('ferreterias','distribuidoras') AND owner_mode OR
+      k='account' AND cfg.industry_key IN ('distribuidoras','comercios_generales','otro_rubro') AND owner_mode OR
       k='list' AND cfg.industry_key='ferreterias' OR k='serial' AND cfg.industry_key='electronica_tecnologia' OR
       k='route' AND cfg.industry_key='distribuidoras') IS NOT TRUE OR jsonb_typeof(data) IS DISTINCT FROM 'object' THEN RETURN '{"error":"invalid"}'; END IF;
    IF k IN ('offer','job','pack','route','list','serial') THEN
@@ -114,7 +116,8 @@ BEGIN
      IF NOT owner_mode AND worker IS DISTINCT FROM uid THEN RETURN '{"error":"forbidden"}'; END IF;
      IF NOT EXISTS(SELECT 1 FROM public.app_users u WHERE u.id=worker AND u.business_id=bid AND u.active AND (u.role='admin' OR (u.permissions @> '{"sales.view":true}' AND EXISTS(SELECT 1 FROM public.app_user_branch_access a WHERE a.business_id=bid AND a.user_id=u.id AND a.branch_id=br AND a.can_view)))) THEN RETURN '{"error":"invalid"}'; END IF;
    END IF;
-   IF k IN ('offer','variant','batch','terms','serial') THEN
+   IF k='account' AND NOT EXISTS(SELECT 1 FROM public.app_customers WHERE id=(data->>'customer')::uuid AND business_id=bid AND active) THEN RETURN '{"error":"invalid"}'; END IF;
+   IF k IN ('offer','variant','batch','terms','serial','account') THEN
      product:=(p->>'product')::uuid;
      SELECT name,sale_price INTO item_name,rate FROM public.app_products WHERE business_id=bid AND id=product AND active;
      IF NOT FOUND THEN RETURN '{"error":"invalid"}'; END IF;
@@ -153,6 +156,7 @@ BEGIN
    IF action IN ('status','cancel') THEN
      state:=CASE WHEN action='cancel' THEN 'cancelled' ELSE p->>'status' END;
      IF (state='cancelled' OR (k IN ('visit','job','route','list','serial') AND ((e.status='active' AND state='working') OR (e.status='working' AND state='ready') OR (e.status IN ('active','working','ready') AND state='done')))) IS NOT TRUE THEN RETURN '{"error":"invalid"}'; END IF;
+   ELSIF action='move' AND k='visit' AND start_time IS NOT NULL THEN NULL;
    ELSIF action='session' AND k='pack' THEN
      SELECT count(*) INTO used FROM public.app_sector_events WHERE entry_id=e.id AND event='session';
      IF used>=(data->>'sessions')::int THEN RETURN '{"error":"capacity"}'; END IF;
@@ -164,6 +168,8 @@ BEGIN
      IF linked+value>(data->>'total')::numeric THEN RETURN '{"error":"amount"}'; END IF;
    ELSIF action='share' AND k IN ('visit','job') AND stamp IS NOT NULL THEN
      UPDATE public.app_sector_entries SET access_hash=stamp WHERE id=e.id;
+   ELSIF action='edit' AND k='route' THEN
+     data:=data||(p->'data');
    ELSIF action='edit' AND k='job' THEN
      data:=data||(p->'data');
      SELECT coalesce(sum(a.total),0) INTO linked FROM public.app_sector_events ev JOIN public.app_sales a ON a.id=ev.sale_id AND a.status='completed' WHERE ev.entry_id=e.id;

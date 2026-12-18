@@ -261,7 +261,7 @@
   function renderSales(data){
     const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+(s.cash_amount!=null?'Efectivo '+money(s.cash_amount)+'<br>Transferencia '+money(Number(s.total)-Number(s.cash_amount)):esc(s.payment_method||'—'))+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
     const canSell=allowed('sales.create');
-    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><form data-erp-form="sales" class="row g-3"><div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="row g-3"><div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
   }
   function renderInventory(data){
     const canManage=allowed('inventory.manage');
@@ -1920,8 +1920,8 @@
     if(gastroBusiness()&&directOrdersPage)return salon+(data.kitchen?.enabled===true?renderGastroCashier(data,form):form)+renderPreparationSettings({available:data.kitchen?.enabled===true},'cashier')+renderCompactOrderHistory(orders,canManage,statusLabels,statusOptions);
     return salon+renderGastroCashier(data)+(catalogOwner()?'<div class="mb-3"><button type="button" class="btn btn-outline-bakery" data-open-catalog><i class="bi bi-shop"></i> Configurar mi catálogo</button></div>':'')+'<div class="row g-3 mb-3"><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Pendientes</small><h3 class="mb-0">'+Number(summary.pending||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En preparación</small><h3 class="mb-0">'+Number(summary.inPreparation||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En camino</small><h3 class="mb-0">'+Number(summary.inRoute||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Entregados</small><h3 class="mb-0">'+Number(summary.delivered||0)+'</h3></article></div></div>'+form+dispatchPanel+'<article class="panel settings-card"><div class="panel-heading"><div><h3>Seguimiento de pedidos</h3><p>Pedidos de la web y los registrados en el sistema, en un solo lugar.</p></div><label class="small">Origen <select class="form-select form-select-sm" data-delivery-origin-filter><option value="all">Todos</option><option value="web">Web</option><option value="internal">Sistema</option></select></label></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>PEDIDO</th><th>DESTINATARIO</th><th>DIRECCIÓN / SUCURSAL</th><th>ARTÍCULOS</th><th>TOTAL</th><th>ESTADO / ACCIÓN</th></tr></thead><tbody>'+itemRows+'</tbody></table></div>'+(orders.length?'':'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</article><article class="panel settings-card mt-3"><h3>Historial de movimientos de entrega</h3><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>FECHA</th><th>PEDIDO</th><th>EVENTO</th><th>USUARIO</th><th>DETALLE</th></tr></thead><tbody>'+events+'</tbody></table></div>'+(events?'':'<p class="text-muted small mb-0">Todavía no hay eventos de entrega.</p>')+'</article>';
   }
-  const workKinds={barberias_peluquerias:'offer visit',centros_estetica:'offer visit pack',empresas_servicios:'offer visit',talleres_mecanicos:'job',reparacion_celulares_computadoras:'job',tiendas_ropa_calzados:'variant',farmacias:'batch',electronica_tecnologia:'serial',ferreterias:'terms list',distribuidoras:'terms route'};
-  const workLabels={offer:'Servicio',visit:'Turno',pack:'Paquete',job:'Orden de trabajo',variant:'Variante',batch:'Lote',serial:'Equipo',terms:'Precio mayorista',list:'Lista de materiales',route:'Ruta de reparto',alias:'Nombre público del profesional',duration:'Minutos',online:'Ofrecer en el catálogo',guest:'Nombre',phone:'Teléfono',model:'Modelo',diagnosis:'Diagnóstico',parts:'Repuestos',cost:'Costo de repuestos',labor:'Mano de obra',warranty:'Garantía',photo:'Foto privada',title:'Nombre',total:'Total en Gs.',sessions:'Sesiones',detail:'Detalle',address:'Dirección o zona',recurrence:'Frecuencia acordada',color:'Color',size:'Talle',lot:'Número de lote',presentation:'Presentación',laboratory:'Laboratorio',prescription:'Requiere receta',minimum:'Desde cuántas unidades',price:'Precio por unidad',installments:'Cuotas',date:'Fecha',time:'Hora de Paraguay',active:'Activo',working:'En curso',ready:'Listo',done:'Finalizado',cancelled:'Cancelado',session:'Sesión',share:'Enlace privado',new:'Alta',book:'Reserva',link:'Venta vinculada',edit:'Presupuesto',move:'Reprogramación',cancel:'Cancelación'};
+  const workKinds={barberias_peluquerias:'offer visit',centros_estetica:'offer visit pack',empresas_servicios:'offer visit',talleres_mecanicos:'job',reparacion_celulares_computadoras:'job',tiendas_ropa_calzados:'variant',farmacias:'batch',electronica_tecnologia:'serial',ferreterias:'terms list',distribuidoras:'terms account route',comercios_generales:'account',otro_rubro:'account'};
+  const workLabels={account:'Precio por cliente',customer:'Cliente',delivered:'Entregas',returned:'Devoluciones',collected:'Cobros rendidos en Gs.',offer:'Servicio',visit:'Turno',pack:'Paquete',job:'Orden de trabajo',variant:'Variante',batch:'Lote',serial:'Equipo',terms:'Precio mayorista',list:'Lista de materiales',route:'Ruta de reparto',alias:'Nombre público del profesional',duration:'Minutos',online:'Ofrecer en el catálogo',guest:'Nombre',phone:'Teléfono',model:'Modelo',diagnosis:'Diagnóstico',parts:'Repuestos',cost:'Costo de repuestos',labor:'Mano de obra',warranty:'Garantía',photo:'Foto privada',title:'Nombre',total:'Total en Gs.',sessions:'Sesiones',detail:'Detalle',address:'Dirección o zona',recurrence:'Frecuencia acordada',color:'Color',size:'Talle',lot:'Número de lote',presentation:'Presentación',laboratory:'Laboratorio',prescription:'Requiere receta',minimum:'Desde cuántas unidades',price:'Precio por unidad',installments:'Cuotas',date:'Fecha',time:'Hora de Paraguay',active:'Activo',working:'En curso',ready:'Listo',done:'Finalizado',cancelled:'Cancelado',session:'Sesión',share:'Enlace privado',new:'Alta',book:'Reserva',link:'Venta vinculada',edit:'Presupuesto',move:'Reprogramación',cancel:'Cancelación'};
   async function workPhoto(file){
     const img=await createImageBitmap(file),c=document.createElement('canvas'),ratio=Math.min(1,850/Math.max(img.width,img.height));
     c.width=Math.round(img.width*ratio);c.height=Math.round(img.height*ratio);
@@ -1941,36 +1941,38 @@
     let board,busy=false;
     const btn=(op,label)=>`<button class="btn btn-outline-primary btn-sm" type="button" data-work="${op}">${label}</button>`;
     const select=(key,label,items)=>`<label class="d-block my-2">${label}<select class="form-select" name="${key}" required><option value="">Elegí una opción</option>${items.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select></label>`;
-    const numeric='duration total sessions cost labor installments minimum price'.split(' ');
+    const numeric='duration total sessions cost labor installments minimum price delivered returned collected'.split(' ');
     function fields(keys,d={}){
       return keys.split(' ').filter(Boolean).map(k=>{
         const t=numeric.includes(k)?'number':['date','time'].includes(k)?k:k==='photo'?'file':['online','prescription'].includes(k)?'checkbox':k==='phone'?'tel':'text';
         if(t==='checkbox')return `<label class="d-block my-2"><input type="checkbox" name="${k}"> ${workLabels[k]}</label>`;
-        return `<label class="d-block my-2">${workLabels[k]}<input class="form-control" type="${t}" name="${k}" value="${esc(d[k]??(['cost','labor'].includes(k)?0:''))}" ${t==='file'?'accept="image/*"':''} ${t==='number'?'min="'+(k==='duration'?5:['cost','labor'].includes(k)?0:1)+'"':''} ${['photo','detail','diagnosis','parts','warranty','address','recurrence'].includes(k)?'':'required'}></label>`;
+        return `<label class="d-block my-2">${workLabels[k]}<input class="form-control" type="${t}" name="${k}" value="${esc(d[k]??(['cost','labor','delivered','returned','collected'].includes(k)?0:''))}" ${t==='file'?'accept="image/*"':''} ${t==='number'?'min="'+(k==='duration'?5:['cost','labor','delivered','returned','collected'].includes(k)?0:1)+'"':''} ${['photo','detail','diagnosis','parts','warranty','address','recurrence'].includes(k)?'':'required'}></label>`;
       }).join('');
     }
     const form=(op,k,html,label)=>`<details class="my-2"><summary class="fw-semibold py-2">${label}</summary><form data-task="${op}" data-kind="${k}">${html}<button class="btn btn-primary" type="submit">Guardar</button></form></details>`;
     function create(k){
       const {owner,staff,entries,products,principal,sector}=board;
-      if(!board.canWrite||(!owner&&['offer','terms','batch','variant','pack'].includes(k)))return '';
+      if(!board.canWrite||(!owner&&['account','offer','terms','batch','variant','pack'].includes(k)))return '';
       let html=['variant','batch'].includes(k)?'<p>Usá un producto distinto por cada variante o lote para mantener las existencias separadas.</p>':'';
-      if(['offer','terms','variant','batch','serial'].includes(k))html+=select('product','Producto o servicio',products.map(p=>[p.id,p.name+' · '+money(p.sale_price)]));
+      if(['account','offer','terms','variant','batch','serial'].includes(k))html+=select('product','Producto o servicio',products.map(p=>[p.id,p.name+' · '+money(p.sale_price)]));
       if(owner&&['offer','job','pack','serial','route','list'].includes(k))html+=select('staff','Responsable',staff.map(p=>[p.id,p.name]));
       if(k==='visit')html+=select('offer','Servicio y profesional',entries.filter(e=>e.kind==='offer'&&e.status==='active').map(e=>[e.id,e.data.title+' · '+e.data.alias]));
-      const keys={offer:'alias duration'+(principal&&sector!=='empresas_servicios'?' online':''),visit:'guest phone date time'+(sector==='empresas_servicios'?' address recurrence detail photo':''),job:'guest model phone',pack:'title guest phone total sessions detail',serial:'guest phone serial warranty total installments detail',terms:'minimum price',batch:'lot presentation laboratory prescription',variant:'size color',route:'title address detail',list:'title detail'};
+      if(k==='account')html+=select('customer','Cliente',(cache.customers?.customers||[]).filter(x=>x.active!==false).map(x=>[x.id,x.name]));
+      const keys={account:'price',offer:'alias duration'+(principal&&sector!=='empresas_servicios'?' online':''),visit:'guest phone date time'+(sector==='empresas_servicios'?' address recurrence detail photo':''),job:'guest model phone',pack:'title guest phone total sessions detail',serial:'guest phone serial warranty total installments detail',terms:'minimum price',batch:'lot presentation laboratory prescription',variant:'size color',route:'title address detail',list:'title detail'};
       return form('new',k,html+fields(keys[k]),'+ '+workLabels[k]);
     }
     const when=v=>new Date(v).toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'});
     function card(e){
       const k=e.kind,d=e.data,p=board.products.find(x=>x.id===e.product_id),paid=e.history.reduce((n,h)=>n+Number(h.amount||0),0);
       const heading=[workLabels[k]+' #'+e.number,d.guest,d.title,d.alias,d.color,d.size,d.lot,e.starts_at&&when(e.starts_at),workLabels[e.status]].filter(Boolean).join(' · ');
-      let html=Object.entries(d).filter(([key,v])=>v&&key!=='offer'&&key!=='title').map(([key,v])=>'<div>'+workLabels[key]+' · '+esc(v===true?'Sí':numeric.includes(key)&&['cost','labor','total','price'].includes(key)?money(v):v)+'</div>').join('');
+      let html=Object.entries(d).filter(([key,v])=>v&&key!=='offer'&&key!=='title').map(([key,v])=>'<div>'+workLabels[key]+' · '+esc(key==='customer'?(cache.customers?.customers||[]).find(x=>x.id===v)?.name||'Ficha privada':v===true?'Sí':numeric.includes(key)&&['cost','labor','total','price'].includes(key)?money(v):v)+'</div>').join('');
       if(p)html+='Stock · '+esc(p.stock)+' '+esc(p.unit||'');
       if(d.address)html+='<p><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(d.address)+'">Abrir en Maps</a></p>';
       if(d.total)html+='<p>Ventas vinculadas '+money(paid)+' · Resta vincular '+money(d.total-paid)+'</p>';
       if(k==='pack')html+='<p>Sesiones usadas · '+e.history.filter(h=>h.event==='session').length+' de '+d.sessions+'</p>';
       if(e.photo)html+=btn('photo','Ver foto');
-      if(board.canWrite&&!['done','cancelled'].includes(e.status)&&(board.owner||!['terms','batch','variant','offer','pack'].includes(k))){
+      if(board.canWrite&&!['done','cancelled'].includes(e.status)&&(board.owner||!['account','terms','batch','variant','offer','pack'].includes(k))){
+        if(k==='route')html+=form('edit',k,fields('delivered returned collected',d),'Rendición de recorrido · Sin movimiento de caja');
         if(k==='job')html+=form('edit',k,fields('diagnosis parts cost labor warranty photo',d),'Diagnóstico y presupuesto');
         if(k==='visit'&&e.status==='active')html+=form('move',k,fields('date time'),'Reprogramar');
         if(d.total>paid&&board.sales.length)html+=form('link',k,select('sale','Venta ya registrada',board.sales.map(s=>[s.id,s.sale_number+' · '+money(s.total)])),'Vincular venta sin duplicar ingreso');
@@ -2034,17 +2036,20 @@
     root.onsubmit=e=>{e.preventDefault();e.stopPropagation();void save(e.target);};
     root.onclick=e=>{const button=e.target.closest('[data-work]');if(button)void save(button);};
     try{await refresh();out.textContent='';}catch(err){out.textContent=err.message;return;}
-    if(!valid()||!board||!workKinds[industry].includes('terms'))return;
+    if(!valid()||!board||!/(terms|account)/.test(workKinds[industry]))return;
     for(const form of content.querySelectorAll('form[data-erp-form="sales"]')){
       const price=row=>{
         if(!valid()||form.dataset.quoteId||!row)return;
         const id=row.querySelector('[name=productId]').value;
-        const rule=board.entries.find(e=>e.kind==='terms'&&e.product_id===id&&e.status==='active')?.data;
-        if(!rule)return;
-        row.querySelector('[name=unitPrice]').value=Number(row.querySelector('[name=quantity]').value)>=rule.minimum?rule.price:board.products.find(p=>p.id===id)?.sale_price;
+        const customer=form.elements.customerId.value;
+        const rules=board.entries.filter(e=>e.product_id===id&&e.status==='active');
+        const rule=(rules.find(e=>e.kind==='account'&&e.data.customer===customer)||rules.find(e=>e.kind==='terms'))?.data;
+        if(!rule&&!row.dataset.customerPricing)return;
+        row.dataset.customerPricing=rule?'yes':'';
+        row.querySelector('[name=unitPrice]').value=rule&&Number(row.querySelector('[name=quantity]').value)>=rule.minimum?rule.price:board.products.find(p=>p.id===id)?.sale_price;
         saleBreakdown(form);
       };
-      for(const ev of ['input','change'])form.addEventListener(ev,e=>{if(['productId','quantity'].includes(e.target.name))queueMicrotask(()=>price(e.target.closest('.erp-sale-item')));});
+      for(const ev of ['input','change'])form.addEventListener(ev,e=>{if(e.target.name==='customerId')form.querySelectorAll('.erp-sale-item').forEach(price);if(['productId','quantity'].includes(e.target.name))queueMicrotask(()=>price(e.target.closest('.erp-sale-item')));});
       form.querySelectorAll('.erp-sale-item').forEach(price);
     }
   }
@@ -2126,6 +2131,7 @@
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
       if(!fresh()||!canModule(module))return;
       cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
+      if(module==='sales'&&typeof pendingSales==='function')void pendingSales(true);
       if(module==='sales'&&typeof workPanel==='function')void workPanel(content,user()?.businessConfig?.industry);
       if(module==='cash'&&cache.cash?.branchId===branch&&Array.isArray(cache.cash.sessions))void refreshShift(cache.cash);
       else if(['sales','delivery'].includes(module)&&shiftAvailable()){showShift();void refreshShift();}
@@ -2202,6 +2208,59 @@
     form.elements.image.value='';form.elements.removeImage.checked=false;
     if($('#catalogMediaImageState'))$('#catalogMediaImageState').textContent=(row.hasImage?'Imagen guardada':'Sin imagen')+' · Compresión automática';catalogWorkspaceMarkClean(form);
   }
+  function pendingPrefix(){
+    const u=user(),bid=u?.businessId||u?.business_id;
+    return u?.id&&bid&&activeBranchId&&activeBranchId!=='all'?'matt.pending.sale.v1:'+bid+':'+u.id+':'+activeBranchId+':':'';
+  }
+  function bufferSale(payload){
+    const prefix=pendingPrefix(),u=user();
+    if(!prefix||!window.crypto?.randomUUID||payload.action||payload.items.some(i=>!i.productId)||!payload.items.length)throw Error('Para esta operación necesitás conexión.');
+    const session=shiftClock?.scope===erpScope()&&shiftClock?.branchId===activeBranchId&&shiftClock?.open;
+    if(!session||session.due_at&&Date.parse(session.due_at)<=Date.now())throw Error('Para guardar sin conexión necesitás un turno de caja abierto y verificado.');
+    if(!window.confirm('¿Guardar en este dispositivo hasta recuperar la conexión? La venta se registrará al sincronizar con el mismo turno abierto.'))return;
+    const id=crypto.randomUUID(),key=prefix+id;
+    const data={...payload,items:payload.items.map(({productId,quantity,unitPrice})=>({productId,description:'Producto',quantity,unitPrice})),offline:{id,actor:u.id,business:u.businessId||u.business_id,branch:activeBranchId,session:session.id,time:Date.now()}};
+    const raw=JSON.stringify(data);
+    localStorage.setItem(key,raw);
+    if(localStorage.getItem(key)!==raw)throw Error('No se pudo guardar en este dispositivo.');
+    return true;
+  }
+  let syncingSales=false;
+  async function pendingSales(auto=false){
+    const prefix=pendingPrefix(),panel=document.querySelector('[data-pending-sales]');
+    if(!prefix||syncingSales||!panel||currentModule!=='sales'||!allowed('sales.create'))return;
+    const valid=()=>panel.isConnected&&prefix===pendingPrefix()&&currentModule==='sales';
+    syncingSales=true;
+    let saved=0;
+    try{
+      const records=Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>[k,JSON.parse(localStorage.getItem(k))]).sort((a,b)=>a[1].offline.time-b[1].offline.time);
+      panel.replaceChildren();panel.hidden=!records.length;
+      if(!records.length)return;
+      const label=document.createElement('strong'),retry=document.createElement('button');
+      label.textContent=records.length+' ventas pendientes en este dispositivo · ';
+      retry.type='button';retry.className='btn btn-outline-primary btn-sm';retry.textContent='Sincronizar';retry.onclick=()=>pendingSales(true);
+      panel.append(label,retry);
+      for(const [key,p] of records){
+        if(!valid())break;
+        const line=document.createElement('p');
+        line.textContent=new Date(p.offline.time).toLocaleString('es-PY')+' · '+money(p.items.reduce((n,i)=>n+i.unitPrice*i.quantity,-p.discount))+' · '+p.paymentMethod;
+        panel.append(line);
+        if(!auto||!navigator.onLine)continue;
+        try{
+          if(prefix+p.offline.id!==key)throw Error('Registro local inválido.');
+          const r=await api('sales','POST',p);
+          if(r?.saleId!==p.offline.id)throw Error('Sin confirmación del servidor.');
+          localStorage.removeItem(key);line.remove();saved++;
+        }catch(err){line.append(' · '+(err.message||'Reintentá con conexión.'));break;}
+      }
+      if(saved&&valid()){
+        label.textContent=saved+' sincronizadas · '+(records.length-saved)+' pendientes. ';
+        if(records.length===saved){retry.remove();window.alert('Ventas sincronizadas.');await loadModule('sales');}
+      }
+    }catch(err){panel.hidden=false;panel.textContent='No se pudo leer el almacenamiento del dispositivo.';}
+    finally{syncingSales=false;}
+  }
+  window.addEventListener?.('online',()=>pendingSales(true));
   async function submitForm(event){
     const form=event.target.closest('[data-erp-form]');if(!form)return;
     event.preventDefault();
@@ -2330,6 +2389,10 @@
             payload={action:'convert_quote',quoteId:form.dataset.quoteId};
           }
           Object.assign(payload,payment);
+        }
+        if(navigator.onLine===false){
+          if(bufferSale(payload)){form.reset();saleBreakdown(form);void pendingSales(false);window.alert('Guardada en este dispositivo. Volvé a Ventas con conexión antes de cerrar el turno.');}
+          return;
         }
         form.dataset.submitting='true';
       }

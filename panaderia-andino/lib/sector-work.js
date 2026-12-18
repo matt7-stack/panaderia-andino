@@ -2,12 +2,12 @@
 const types={
  barberias_peluquerias:['offer','visit'],centros_estetica:['offer','visit','pack'],empresas_servicios:['offer','visit'],
  talleres_mecanicos:['job'],reparacion_celulares_computadoras:['job'],tiendas_ropa_calzados:['variant'],
- farmacias:['batch'],electronica_tecnologia:['serial'],ferreterias:['terms','list'],distribuidoras:['terms','route']
+ farmacias:['batch'],electronica_tecnologia:['serial'],ferreterias:['terms','list'],distribuidoras:['terms','account','route'],comercios_generales:['account'],otro_rubro:['account']
 };
 const fields={
  offer:'alias duration online',visit:'offer guest phone address recurrence detail photo',pack:'guest phone title total sessions detail',
  job:'guest model phone diagnosis parts cost labor warranty photo',serial:'guest phone serial warranty total installments detail',
- variant:'color size',batch:'laboratory presentation lot prescription',terms:'minimum price',list:'title detail',route:'title address detail'
+ variant:'color size',batch:'laboratory presentation lot prescription',terms:'minimum price',account:'customer price',list:'title detail',route:'title address detail'
 };
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 function invalid(){throw new TypeError('Datos de rubro inválidos');}
@@ -31,17 +31,17 @@ function normalize(p,sector,external=false){
    out.date=p.date;out.time=p.time;
  }
  if(!['new','edit','book'].includes(op))return out;
- if(op==='edit'&&k!=='job')invalid();
+ if(op==='edit'&&!['route','job'].includes(k))invalid();
  const data=out.data={};
- for(const name of (external?'guest phone offer':op==='edit'?'diagnosis parts cost labor warranty photo':fields[k]).split(' ')){
+ for(const name of (external?'guest phone offer':op==='edit'&&k==='route'?'delivered returned collected':op==='edit'?'diagnosis parts cost labor warranty photo':fields[k]).split(' ')){
    const v=p.data?.[name];
    if(name==='photo'){
      if(!v)continue;
      if(typeof v!=='string'||v.length>320000||!/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]+=*$/u.test(v))invalid();
      data.photo=v;
    }else if(['online','prescription'].includes(name))data[name]=v===true;
-   else if(['duration','total','sessions','cost','labor','installments','minimum','price'].includes(name)){
-     if(!Number.isSafeInteger(v)||v<(['labor','cost'].includes(name)?0:1)||v>({duration:720,sessions:500,installments:120,minimum:1000000}[name]||1000000000))invalid();
+   else if(['duration','total','sessions','cost','labor','installments','minimum','price','delivered','returned','collected'].includes(name)){
+     if(!Number.isSafeInteger(v)||v<(['labor','cost','delivered','returned','collected'].includes(name)?0:1)||v>({duration:720,sessions:500,installments:120,minimum:1000000}[name]||1000000000))invalid();
      data[name]=v;
    }else{
      if(v!=null&&typeof v!=='string')invalid();
@@ -53,6 +53,7 @@ function normalize(p,sector,external=false){
    }
  }
  if(data.phone!==undefined&&!/^\d{6,18}$/.test(data.phone))invalid();
+ if(k==='account'){if(!uuid.test(data.customer))invalid();data.minimum=1;}
  if(k==='job'){data.total=data.cost+data.labor;if(op==='new')data.title=data.model;}
  if(k==='visit'&&!uuid.test(data.offer))invalid();
  if(k==='offer'&&sector==='empresas_servicios')data.online=false;

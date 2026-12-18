@@ -16,3 +16,27 @@ test('Catálogo y panel se pueden interpretar',()=>{
  new vm.Script(src.split('<script>')[1].split('</script>')[0]);
  new vm.Script(fs.readFileSync(__dirname+'/../erp-modules.js','utf8'));
 });
+test('Una venta sin red queda aislada por sucursal y se conserva hasta recibir el mismo identificador', async()=>{
+ const source=fs.readFileSync(__dirname+'/../erp-modules.js','utf8');
+ const localStorage={};
+ Object.defineProperties(localStorage,{setItem:{value(k,v){this[k]=v;}},getItem:{value(k){return this[k];}},removeItem:{value(k){delete this[k];}}});
+ const el=()=>({append(){},replaceChildren(){},remove(){},isConnected:true});
+ const c={localStorage,window:{confirm:()=>true,alert(){},crypto:require('node:crypto')},crypto:require('node:crypto'),user:()=>({id:'user',businessId:'biz'}),activeBranchId:'A',shiftClock:{scope:'scope',branchId:'A',open:{id:'cash'}},erpScope:()=>'scope',currentModule:'sales',allowed:()=>true,document:{querySelector:el,createElement:el},navigator:{onLine:true},money:String,loadModule:async()=>{}};
+ vm.runInNewContext(source.slice(source.indexOf('  function pendingPrefix('),source.indexOf("  window.addEventListener?.('online',()=>pendingSales")),c);
+ const sale={items:[{productId:'sku',quantity:1,unitPrice:10,description:'Privado'}],discount:0,paymentMethod:'Efectivo'};
+ assert.ok(c.bufferSale(sale));assert.equal(Object.keys(localStorage).length,1);
+ assert.ok(!Object.values(localStorage)[0].includes('Privado'));
+ let ids=[];c.api=async(m,verb,p)=>{ids.push(p.offline.id);return {saleId:ids.length===1?'wrong':p.offline.id};};
+ c.activeBranchId='B';await c.pendingSales(true);assert.equal(ids.length,0);
+ c.activeBranchId='A';await c.pendingSales(true);assert.equal(Object.keys(localStorage).length,1);
+ await c.pendingSales(true);assert.equal(ids.length,2);assert.equal(ids[0],ids[1]);assert.equal(Object.keys(localStorage).length,0);
+ c.shiftClock.open=null;assert.throws(()=>c.bufferSale(sale));
+});
+test('Tarifas por cliente y rendición sin importes negativos',()=>{
+ const account={op:'new',kind:'account',requestId,product:requestId,data:{customer:requestId,price:5000}};
+ assert.equal(normalize(account,'comercios_generales').data.minimum,1);
+ assert.throws(()=>normalize(account,'farmacias'));
+ const report={op:'edit',id:requestId,revision:1,requestId,kind:'route',data:{delivered:3,returned:0,collected:5000}};
+ assert.deepEqual(normalize(report,'distribuidoras').data,report.data);
+ report.data.collected=-1;assert.throws(()=>normalize(report,'distribuidoras'));
+});
