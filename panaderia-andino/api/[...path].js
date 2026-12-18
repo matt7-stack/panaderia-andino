@@ -4036,7 +4036,7 @@ module.exports = async function handler(req, res) {
       let sector;
       let cashLicensed=user.is_platform_admin===true;
       if(user.is_platform_admin!==true){
-        const moduleConfig=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules
+        const moduleConfig=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules,bc.industry_key
           FROM app_business_config bc
           LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
           WHERE bc.business_id=${businessId} LIMIT 1`;
@@ -4102,6 +4102,22 @@ module.exports = async function handler(req, res) {
           WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND (s.status='open' OR (s.closing_amount IS NULL AND t.executed_at IS NOT NULL))
           ORDER BY s.opened_at DESC`;
         return send(res,200,{sessions,branchId,branchName:activeBranch.name,canOperate:activeBranch.can_operate,serverNow:Date.now()},{'Cache-Control':'private, no-store'});
+      }
+      if(module==='sales'&&url.searchParams.get('sector')==='1'){
+        const work=require('../lib/sector-work');
+        if(user.is_platform_admin||!Object.hasOwn(work.types,sector)||!can('sales.view')||!activeBranch)return send(res,403,{error:'Rubro no disponible.'});
+        if(req.method==='GET'){
+          if(url.searchParams.has('photo')){
+            const id=url.searchParams.get('photo');
+            if(!catalogOrders.UUID.test(id))return send(res,400,{error:'Identificador incorrecto.'});
+            const [row]=await sql`SELECT body->>'photo' AS photo FROM app_sector_entries WHERE business_id=${businessId} AND branch_id=${branchId} AND sector=${sector} AND id=${id} AND (staff_id=${user.id} OR ${owner}::boolean)`;
+            return send(res,row?.photo?200:404,{photo:row?.photo},{'Cache-Control':'private, no-store'});
+          }
+          const board=await work.board(sql,businessId,branchId,sector,owner,user.id);
+          return send(res,200,{...board,canWrite:activeBranch.can_operate&&can('sales.create'),principal:activeBranch.is_main},{'Cache-Control':'private, no-store'});
+        }
+        if(req.method!=='POST'||!activeBranch.can_operate||!can('sales.create')||(!owner&&['offer','variant','batch','terms','pack'].includes(input.kind)))return send(res,403,{error:'No tenés permiso para hacer este cambio.'});
+        return work.act(sql,send,res,businessId,branchId,String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem'),input,sector);
       }
       const kitchenResult=async(op,id=null,status=null)=>{
         try{
@@ -4719,11 +4735,17 @@ module.exports = async function handler(req, res) {
           const products=productIds.length?await sql`SELECT p.id,p.name,COALESCE(i.stock,0) AS stock,COALESCE(i.average_cost,p.cost_price) AS cost_price,p.sale_price,p.active,p.stock_mode FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb))`:[];
           if(products.length!==productIds.length||products.some(product=>product.active!==true))return send(res,400,{error:'Uno o más productos no pertenecen a este negocio o están inactivos.'});
           const byId=new Map(products.map(product=>[String(product.id),product]));
+          const quantityPrice=new Map();
+          if(!quote&&productIds.length&&['ferreterias','distribuidoras'].includes(typeof sector==='string'?sector:'')){
+            const rules=await sql`SELECT product_id,body FROM app_sector_entries WHERE business_id=${businessId} AND branch_id=${branchId} AND sector=${sector} AND kind='terms' AND status='active'`;
+            for(const rule of rules)quantityPrice.set(String(rule.product_id),rule.body);
+          }
           const items=requestedItems.map(item=>{
             if(!item.product_id)return canOverrideSalePrice?item:null;
             const product=byId.get(item.product_id);
             if(!product)return null;
-            const catalogPrice=Number(product.sale_price||0);
+            const rule=quantityPrice.get(item.product_id);
+            const catalogPrice=rule&&item.quantity>=Number(rule.minimum)?Number(rule.price):Number(product.sale_price||0);
             if(!canOverrideSalePrice&&item.unit_price!==catalogPrice)return null;
             return {...item,unit_price:canOverrideSalePrice?item.unit_price:catalogPrice};
           });
@@ -5410,8 +5432,9 @@ module.exports = async function handler(req, res) {
       if(part==='data'){
         if(result.acceptingOrders===true&&result.business?.id){
           setRequestContext({publicCatalogBusinessId:result.business.id});
-          const [info]=await db()`SELECT public.app_room_public(${result.business.id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'info','{}'::jsonb) AS result`;
+          const [info]=await db()`SELECT public.app_room_public(${result.business.id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'info','{}'::jsonb) AS result,public.app_sector_action(${result.business.id}::uuid,NULL::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'{"op":"public"}'::jsonb) AS industry`;
           if(!info?.result?.error)result.business.hospitality=info?.result;
+          if(info?.industry?.offers||info?.industry?.variants)result.business.industryOptions=info.industry;
         }
         return send(res,200,result);
       }
@@ -5568,6 +5591,12 @@ module.exports = async function handler(req, res) {
         const rows=await db()`SELECT public.app_catalog_order_status(${input.businessId}::uuid,${input.requestId}::uuid) AS result`;
         return catalogReply(rows[0]?.result);
       }
+      if(input.action==='sector'&&path==='/api/catalog/order'){
+        if(typeof input.businessId!=='string'||!catalogOrders.UUID.test(input.businessId))return send(res,400,{error:'Identificá el negocio.'});
+        const bid=input.businessId.toLowerCase();
+        setRequestContext({publicCatalogBusinessId:bid});
+        return require('../lib/sector-work').act(db(),send,res,bid,null,system,input,null,true);
+      }
       if(input.action==='reserve'){
         if(!catalogOrders.UUID.test(input.businessId)||!catalogOrders.V4.test(input.requestId)||typeof input.guest!=='string'||typeof input.phone!=='string'||!Number.isInteger(input.party))return send(res,400,{error:'Revisá los datos de la reserva.'});
         setRequestContext({publicCatalogBusinessId:input.businessId.toLowerCase()});
@@ -5597,8 +5626,9 @@ module.exports = async function handler(req, res) {
       if(published[0]?.result){
         const result=published[0].result;
         if(result.acceptingOrders&&result.business){
-          const [info]=await sql`SELECT public.app_room_public(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'info','{}'::jsonb) AS result`;
+          const [info]=await sql`SELECT public.app_room_public(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'info','{}'::jsonb) AS result,public.app_sector_action(${businessId}::uuid,NULL::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},'{"op":"public"}'::jsonb) AS industry`;
           if(!info?.result?.error)result.business.hospitality=info?.result;
+          if(info?.industry?.offers||info?.industry?.variants)result.business.industryOptions=info.industry;
         }
         return send(res,200,result);
       }

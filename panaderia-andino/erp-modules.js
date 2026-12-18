@@ -1920,6 +1920,134 @@
     if(gastroBusiness()&&directOrdersPage)return salon+(data.kitchen?.enabled===true?renderGastroCashier(data,form):form)+renderPreparationSettings({available:data.kitchen?.enabled===true},'cashier')+renderCompactOrderHistory(orders,canManage,statusLabels,statusOptions);
     return salon+renderGastroCashier(data)+(catalogOwner()?'<div class="mb-3"><button type="button" class="btn btn-outline-bakery" data-open-catalog><i class="bi bi-shop"></i> Configurar mi catálogo</button></div>':'')+'<div class="row g-3 mb-3"><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Pendientes</small><h3 class="mb-0">'+Number(summary.pending||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En preparación</small><h3 class="mb-0">'+Number(summary.inPreparation||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">En camino</small><h3 class="mb-0">'+Number(summary.inRoute||0)+'</h3></article></div><div class="col-6 col-xl-3"><article class="panel settings-card"><small class="text-muted">Entregados</small><h3 class="mb-0">'+Number(summary.delivered||0)+'</h3></article></div></div>'+form+dispatchPanel+'<article class="panel settings-card"><div class="panel-heading"><div><h3>Seguimiento de pedidos</h3><p>Pedidos de la web y los registrados en el sistema, en un solo lugar.</p></div><label class="small">Origen <select class="form-select form-select-sm" data-delivery-origin-filter><option value="all">Todos</option><option value="web">Web</option><option value="internal">Sistema</option></select></label></div><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>PEDIDO</th><th>DESTINATARIO</th><th>DIRECCIÓN / SUCURSAL</th><th>ARTÍCULOS</th><th>TOTAL</th><th>ESTADO / ACCIÓN</th></tr></thead><tbody>'+itemRows+'</tbody></table></div>'+(orders.length?'':'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</article><article class="panel settings-card mt-3"><h3>Historial de movimientos de entrega</h3><div class="table-responsive"><table class="table data-table align-middle"><thead><tr><th>FECHA</th><th>PEDIDO</th><th>EVENTO</th><th>USUARIO</th><th>DETALLE</th></tr></thead><tbody>'+events+'</tbody></table></div>'+(events?'':'<p class="text-muted small mb-0">Todavía no hay eventos de entrega.</p>')+'</article>';
   }
+  const workKinds={barberias_peluquerias:'offer visit',centros_estetica:'offer visit pack',empresas_servicios:'offer visit',talleres_mecanicos:'job',reparacion_celulares_computadoras:'job',tiendas_ropa_calzados:'variant',farmacias:'batch',electronica_tecnologia:'serial',ferreterias:'terms list',distribuidoras:'terms route'};
+  const workLabels={offer:'Servicio',visit:'Turno',pack:'Paquete',job:'Orden de trabajo',variant:'Variante',batch:'Lote',serial:'Equipo',terms:'Precio mayorista',list:'Lista de materiales',route:'Ruta de reparto',alias:'Nombre público del profesional',duration:'Minutos',online:'Ofrecer en el catálogo',guest:'Nombre',phone:'Teléfono',model:'Modelo',diagnosis:'Diagnóstico',parts:'Repuestos',cost:'Costo de repuestos',labor:'Mano de obra',warranty:'Garantía',photo:'Foto privada',title:'Nombre',total:'Total en Gs.',sessions:'Sesiones',detail:'Detalle',address:'Dirección o zona',recurrence:'Frecuencia acordada',color:'Color',size:'Talle',lot:'Número de lote',presentation:'Presentación',laboratory:'Laboratorio',prescription:'Requiere receta',minimum:'Desde cuántas unidades',price:'Precio por unidad',installments:'Cuotas',date:'Fecha',time:'Hora de Paraguay',active:'Activo',working:'En curso',ready:'Listo',done:'Finalizado',cancelled:'Cancelado',session:'Sesión',share:'Enlace privado',new:'Alta',book:'Reserva',link:'Venta vinculada',edit:'Presupuesto',move:'Reprogramación',cancel:'Cancelación'};
+  async function workPhoto(file){
+    const img=await createImageBitmap(file),c=document.createElement('canvas'),ratio=Math.min(1,850/Math.max(img.width,img.height));
+    c.width=Math.round(img.width*ratio);c.height=Math.round(img.height*ratio);
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();
+    const photo=c.toDataURL('image/jpeg',.65);
+    if(photo.length>320000)throw Error('Elegí una foto más pequeña.');
+    return photo;
+  }
+  async function workPanel(content,industry){
+    if(!workKinds[industry])return;
+    const scope=erpScope(),branch=activeBranchId,root=document.createElement('article');
+    const valid=()=>root.isConnected&&scope===erpScope()&&branch===activeBranchId;
+    root.className='panel settings-card mb-3';content.prepend(root);
+    root.style.cssText='min-width:0;overflow-wrap:anywhere;display:block';
+    root.innerHTML='<h3>Operación del negocio</h3><div role="status">Cargando…</div><div class="work-body"></div>';
+    const out=root.querySelector('[role=status]'),body=root.lastElementChild;
+    let board,busy=false;
+    const btn=(op,label)=>`<button class="btn btn-outline-primary btn-sm" type="button" data-work="${op}">${label}</button>`;
+    const select=(key,label,items)=>`<label class="d-block my-2">${label}<select class="form-select" name="${key}" required><option value="">Elegí una opción</option>${items.map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join('')}</select></label>`;
+    const numeric='duration total sessions cost labor installments minimum price'.split(' ');
+    function fields(keys,d={}){
+      return keys.split(' ').filter(Boolean).map(k=>{
+        const t=numeric.includes(k)?'number':['date','time'].includes(k)?k:k==='photo'?'file':['online','prescription'].includes(k)?'checkbox':k==='phone'?'tel':'text';
+        if(t==='checkbox')return `<label class="d-block my-2"><input type="checkbox" name="${k}"> ${workLabels[k]}</label>`;
+        return `<label class="d-block my-2">${workLabels[k]}<input class="form-control" type="${t}" name="${k}" value="${esc(d[k]??(['cost','labor'].includes(k)?0:''))}" ${t==='file'?'accept="image/*"':''} ${t==='number'?'min="'+(k==='duration'?5:['cost','labor'].includes(k)?0:1)+'"':''} ${['photo','detail','diagnosis','parts','warranty','address','recurrence'].includes(k)?'':'required'}></label>`;
+      }).join('');
+    }
+    const form=(op,k,html,label)=>`<details class="my-2"><summary class="fw-semibold py-2">${label}</summary><form data-task="${op}" data-kind="${k}">${html}<button class="btn btn-primary" type="submit">Guardar</button></form></details>`;
+    function create(k){
+      const {owner,staff,entries,products,principal,sector}=board;
+      if(!board.canWrite||(!owner&&['offer','terms','batch','variant','pack'].includes(k)))return '';
+      let html=['variant','batch'].includes(k)?'<p>Usá un producto distinto por cada variante o lote para mantener las existencias separadas.</p>':'';
+      if(['offer','terms','variant','batch','serial'].includes(k))html+=select('product','Producto o servicio',products.map(p=>[p.id,p.name+' · '+money(p.sale_price)]));
+      if(owner&&['offer','job','pack','serial','route','list'].includes(k))html+=select('staff','Responsable',staff.map(p=>[p.id,p.name]));
+      if(k==='visit')html+=select('offer','Servicio y profesional',entries.filter(e=>e.kind==='offer'&&e.status==='active').map(e=>[e.id,e.data.title+' · '+e.data.alias]));
+      const keys={offer:'alias duration'+(principal&&sector!=='empresas_servicios'?' online':''),visit:'guest phone date time'+(sector==='empresas_servicios'?' address recurrence detail photo':''),job:'guest model phone',pack:'title guest phone total sessions detail',serial:'guest phone serial warranty total installments detail',terms:'minimum price',batch:'lot presentation laboratory prescription',variant:'size color',route:'title address detail',list:'title detail'};
+      return form('new',k,html+fields(keys[k]),'+ '+workLabels[k]);
+    }
+    const when=v=>new Date(v).toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'});
+    function card(e){
+      const k=e.kind,d=e.data,p=board.products.find(x=>x.id===e.product_id),paid=e.history.reduce((n,h)=>n+Number(h.amount||0),0);
+      const heading=[workLabels[k]+' #'+e.number,d.guest,d.title,d.alias,d.color,d.size,d.lot,e.starts_at&&when(e.starts_at),workLabels[e.status]].filter(Boolean).join(' · ');
+      let html=Object.entries(d).filter(([key,v])=>v&&key!=='offer'&&key!=='title').map(([key,v])=>'<div>'+workLabels[key]+' · '+esc(v===true?'Sí':numeric.includes(key)&&['cost','labor','total','price'].includes(key)?money(v):v)+'</div>').join('');
+      if(p)html+='Stock · '+esc(p.stock)+' '+esc(p.unit||'');
+      if(d.address)html+='<p><a target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(d.address)+'">Abrir en Maps</a></p>';
+      if(d.total)html+='<p>Ventas vinculadas '+money(paid)+' · Resta vincular '+money(d.total-paid)+'</p>';
+      if(k==='pack')html+='<p>Sesiones usadas · '+e.history.filter(h=>h.event==='session').length+' de '+d.sessions+'</p>';
+      if(e.photo)html+=btn('photo','Ver foto');
+      if(board.canWrite&&!['done','cancelled'].includes(e.status)&&(board.owner||!['terms','batch','variant','offer','pack'].includes(k))){
+        if(k==='job')html+=form('edit',k,fields('diagnosis parts cost labor warranty photo',d),'Diagnóstico y presupuesto');
+        if(k==='visit'&&e.status==='active')html+=form('move',k,fields('date time'),'Reprogramar');
+        if(d.total>paid&&board.sales.length)html+=form('link',k,select('sale','Venta ya registrada',board.sales.map(s=>[s.id,s.sale_number+' · '+money(s.total)])),'Vincular venta sin duplicar ingreso');
+        html+='<div class="d-flex flex-wrap gap-2 my-2">';
+        if(['visit','job'].includes(k))html+=btn('share','Generar enlace privado');
+        if(k==='pack')html+=btn('session','Registrar sesión');
+        if(['visit','job','serial','route','list'].includes(k)){
+          if(e.status==='active')html+=btn('working','Iniciar');
+          if(e.status==='working')html+=btn('ready','Listo');
+          html+=btn('done','Finalizar');
+        }
+        html+=btn('cancelled','Cancelar registro')+'</div>';
+      }
+      return `<details data-entry="${e.id}" class="border-top py-2"><summary>${esc(heading)}</summary>${html}<small>${e.history.map(h=>esc(when(h.at)+' · '+(workLabels[h.event]||h.event)+(h.ticket?' '+h.ticket+' '+(h.amount?money(h.amount):'anulada'):''))).join('<br>')}</small></details>`;
+    }
+    async function refresh(){
+      const next=await api('sales','GET',undefined,'sector=1');
+      if(!valid()||next.sector!==industry)return;
+      board=next;
+      body.innerHTML=workKinds[industry].split(' ').map(create).join('')+'<input type="search" class="form-control my-2" placeholder="Buscar por cliente, fecha o número" aria-label="Buscar registros"><div></div>';
+      const search=body.querySelector('input[type=search]');
+      const draw=()=>{body.lastElementChild.innerHTML=board.entries.filter(e=>(JSON.stringify(e.data)+' '+e.number+' '+(e.starts_at?when(e.starts_at):'')).toLowerCase().includes(search.value.toLowerCase())).map(card).join('')||'<small>Sin registros</small>';};
+      search.oninput=draw;draw();
+    }
+    async function save(el){
+      if(!valid()||busy||!board)return;
+      busy=true;out.textContent='Procesando…';
+      try{
+        const entry=board.entries.find(e=>e.id===el.closest('[data-entry]')?.dataset.entry);
+        const action=el.dataset.task||el.dataset.work,k=entry?.kind||el.dataset.kind;
+        if(action==='photo'){
+          const r=await api('sales','GET',undefined,'sector=1&photo='+entry.id);
+          if(valid()){const img=document.createElement('img');img.src=r.photo;img.style.maxWidth='100%';el.replaceWith(img);out.textContent='';}return;
+        }
+        if(['share','done','cancelled','session','link'].includes(action)&&!confirm(action==='share'?'El enlace anterior dejará de funcionar. ¿Continuar?':'¿Confirmás esta acción?')){out.textContent='';return;}
+        const status=['working','ready','done','cancelled'].includes(action)?action:undefined;
+        const payload={kind:k,id:entry?.id,revision:entry?.revision,op:status?'status':action,status,requestId:el.dataset.req||=crypto.randomUUID(),data:{}};
+        if(el.tagName==='FORM'){
+          for(let [key,value] of new FormData(el)){
+            if(key==='photo'){if(value.size)payload.data.photo=await workPhoto(value);continue;}
+            if(['sale','date','time','product','staff'].includes(key))payload[key]=value;
+            else payload.data[key]=numeric.includes(key)?Number(value):['online','prescription'].includes(key)?true:value;
+          }
+          if(k==='job'&&action==='new')Object.assign(payload.data,{cost:0,labor:0});
+        }
+        if(action==='share')payload.key=el.dataset.privateKey||=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
+        if(!valid())return;
+        await api('sales','POST',payload,'sector=1');
+        if(!valid())return;
+        out.textContent='Guardado.';
+        if(action==='share'){
+          const url=location.origin+'/catalogo.html?businessId='+encodeURIComponent(user().businessId||user().business_id)+'#seguimiento='+entry.id+'.'+payload.key;
+          const d=entry.data,phone=d.phone.replace(/^0/,'595');
+          const msg=[d.title,d.diagnosis,d.parts,d.total?money(d.total):'',url].filter(Boolean).join('\n');
+          out.innerHTML=`<input readonly class="form-control" value="${esc(url)}"><a target="_blank" rel="noopener noreferrer" href="https://wa.me/${phone}?text=${encodeURIComponent(msg)}">Compartir por WhatsApp</a>`;
+        }
+        await refresh();
+      }catch(err){out.textContent=err.message||'Revisá los datos.';}
+      finally{busy=false;out.scrollIntoView({block:'nearest'});}
+    }
+    root.onsubmit=e=>{e.preventDefault();e.stopPropagation();void save(e.target);};
+    root.onclick=e=>{const button=e.target.closest('[data-work]');if(button)void save(button);};
+    try{await refresh();out.textContent='';}catch(err){out.textContent=err.message;return;}
+    if(!valid()||!board||!workKinds[industry].includes('terms'))return;
+    for(const form of content.querySelectorAll('form[data-erp-form="sales"]')){
+      const price=row=>{
+        if(!valid()||form.dataset.quoteId||!row)return;
+        const id=row.querySelector('[name=productId]').value;
+        const rule=board.entries.find(e=>e.kind==='terms'&&e.product_id===id&&e.status==='active')?.data;
+        if(!rule)return;
+        row.querySelector('[name=unitPrice]').value=Number(row.querySelector('[name=quantity]').value)>=rule.minimum?rule.price:board.products.find(p=>p.id===id)?.sale_price;
+        saleBreakdown(form);
+      };
+      for(const ev of ['input','change'])form.addEventListener(ev,e=>{if(['productId','quantity'].includes(e.target.name))queueMicrotask(()=>price(e.target.closest('.erp-sale-item')));});
+      form.querySelectorAll('.erp-sale-item').forEach(price);
+    }
+  }
   function renderModule(module,data){
     if(module==='products')return renderProducts(data);
     if(module==='sales')return renderSales(data);
@@ -1998,6 +2126,7 @@
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
       if(!fresh()||!canModule(module))return;
       cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
+      if(module==='sales'&&typeof workPanel==='function')void workPanel(content,user()?.businessConfig?.industry);
       if(module==='cash'&&cache.cash?.branchId===branch&&Array.isArray(cache.cash.sessions))void refreshShift(cache.cash);
       else if(['sales','delivery'].includes(module)&&shiftAvailable()){showShift();void refreshShift();}
       if(module==='sales'){

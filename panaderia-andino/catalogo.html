@@ -1217,7 +1217,7 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
 #bookingForm button{padding:12px;border-radius:12px;background:var(--accent,#165850);color:white;font-weight:700}
 #bookTable output{display:block;margin-top:.65rem;font-weight:650}
 body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #bookTable,body:is([data-store-page="carrito"],[data-store-page="informacion"]) #bookTable{display:none}
-</style></head>
+</style><style>#industryBox{max-width:38rem;padding:1.1rem;margin:1rem auto;background:#fff;color:#172039;border:1px solid #dedee9;border-radius:18px;overflow-wrap:anywhere}#industryBox :is(select,input,button){display:block;width:100%;min-height:44px;padding:.6rem;border:1px solid #aaa9c2;border-radius:10px;margin:.35rem 0 .8rem;font:inherit}#industryBox button{color:white;background:#403687}#industryBox a{color:#4438a0;text-decoration:underline}</style></head>
 <body>
 <header class="top" id="inicio"><div class="shop-header"><button type="button" id="restaurantMenuToggle" class="restaurant-icon-button restaurant-only" aria-label="Abrir menú" aria-controls="shopNav" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg></button><div class="shop-brand"><div id="brandMark" class="brand-mark" hidden><img id="brandLogo" alt="" hidden><span id="brandInitials" aria-hidden="true"></span></div><div class="brand-name"><small>Tienda online</small><h1 id="businessName">Cargando…</h1></div></div><nav class="shop-nav" id="shopNav" aria-label="Menú del catálogo"><a href="#productos">Productos</a><a href="#comercio" id="shopContactNav" hidden>Contacto</a></nav><div class="restaurant-top-actions restaurant-only"><button type="button" id="restaurantSearchToggle" class="restaurant-icon-button" aria-label="Buscar y filtrar platos" aria-expanded="false" aria-controls="restaurantFilterControls"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z"/></svg></button><button type="button" id="restaurantHeaderCart" class="restaurant-icon-button restaurant-cart-trigger" aria-label="Ver carrito" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h3l2.4 11.5a2 2 0 0 0 2 1.5h9.2a2 2 0 0 0 2-1.5L22 7H6m4 13h.01m8 0h.01"/></svg><span id="restaurantCartCount" class="restaurant-cart-count" hidden>0</span></button></div></div><div class="shop-hero"><div class="hero-copy"><span class="hero-kicker">Comprá directamente al comercio</span><h2 id="shopHeadline">Encontrá tus productos favoritos</h2><p id="shopDescription">Explorá el catálogo y prepará tu pedido online.</p><a href="#productos" class="hero-action">Explorar productos <span aria-hidden="true">→</span></a></div><div class="hero-detail"><figure id="shopCoverFigure" class="shop-hero-carousel" hidden><div class="shop-hero-carousel-frame"><img id="shopCover" alt="" width="960" height="540"><div class="shop-hero-carousel-shade" aria-hidden="true"></div><button type="button" id="heroCarouselPrev" class="hero-carousel-arrow hero-carousel-prev" aria-label="Imagen anterior" hidden>‹</button><button type="button" id="heroCarouselNext" class="hero-carousel-arrow hero-carousel-next" aria-label="Imagen siguiente" hidden>›</button></div><div class="shop-hero-carousel-footer"><figcaption id="shopCoverCaption"></figcaption><div id="heroCarouselDots" class="hero-carousel-dots" aria-label="Elegir imagen" hidden></div><button id="heroCarouselPause" class="hero-carousel-pause" type="button" aria-label="Pausar imágenes" hidden>Ⅱ</button></div></figure><p id="businessContact">Productos y disponibilidad</p><div class="service-tags" id="shopServices" aria-label="Modalidades disponibles"></div><p id="restaurantStatus" class="restaurant-status" role="status" hidden></p></div></div></header>
 <main>
@@ -1229,6 +1229,7 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
 <label>Personas<input name="party" type="number" value="1" min="1" required></label>
 <label>Fecha<input name="date" type="date" required></label><label>Hora<input name="time" type="time" required></label>
 <button type="submit">Confirmar reserva</button></form><output id="bookResult" role="status"></output></details>
+<section id="industryBox" hidden></section>
 <div id="shopPromotion"  class="promo-banner" role="note" hidden></div><div id="productos" class="section-heading" tabindex="-1"><div><small>CATÁLOGO</small><h2>Nuestros productos</h2></div><span id="productCount" class="muted"></span></div>
 <div id="restaurantFilterControls"><div class="toolbar"><span id="catalogStatus" role="status">Consultando disponibilidad…</span><button type="button" id="refreshCatalog">Actualizar</button></div>
 <div class="filters"><input id="search" type="search" placeholder="Buscar productos" aria-label="Buscar productos" maxlength="100"><select id="category" aria-label="Filtrar por categoría"><option value="">Todas las categorías</option></select><select id="availability" aria-label="Filtrar por disponibilidad"><option value="">Todos los productos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div></div>
@@ -1985,7 +1986,7 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
   function renderProducts(){
    if($('storeDetail').open)$('storeDetail').close();
    const grid=$('catalogGrid'),query=fold($('search').value),category=$('category').value,availability=$('availability').value;
-   const visible=orderedCatalogProducts(products.filter(p=>(!query||fold(p.name+' '+p.category+' '+p.description).includes(query))&&(!category||p.category===category)&&(!availability||(availability==='available'?p.available:!p.available))));
+   const visible=orderedCatalogProducts(products.filter(p=>['size','color'].every(k=>!$('filter-'+k)?.value||business.industryOptions?.variants?.[p.id]?.[k]===$('filter-'+k).value)&&(!query||fold(p.name+' '+p.category+' '+p.description).includes(query))&&(!category||p.category===category)&&(!availability||(availability==='available'?p.available:!p.available))));
    for(const b of $('restaurantCategories').querySelectorAll('[data-category]'))b.setAttribute('aria-pressed',String(b.dataset.category===category));
    grid.replaceChildren();
    const fragment=document.createDocumentFragment();
@@ -2002,6 +2003,8 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
      else if(food&&!restaurantListView)card.append(placeholder());
      if(food)card.append(copy);
      if(showSection(business,'offers')&&(p.featured||p.promotion)){const badges=node('div',undefined,'product-badges');if(p.featured)badges.append(node('span','Destacado','product-tag'));if(p.promotion)badges.append(node('span',p.promotion,'product-tag'));copy.append(badges);}
+     const variant=business.industryOptions?.variants?.[p.id];
+     if(variant)copy.append(node('strong',variant.size+' · '+variant.color));
      if(p.category)copy.append(node('span',p.category,'category'));
      copy.append(node('h2',p.name),node('p',p.description,'description'));
      if(business?.showPrices!==false){
@@ -2198,7 +2201,7 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
      if(menuProduct){const current=products.find(p=>p.id===menuProduct.id);if(!orderMode||!current||JSON.stringify(current)!==JSON.stringify(menuProduct))closeMenu();else updateMenuPrice();}
      if(before!==JSON.stringify(products))invalidate();
      $('businessName').textContent=clean(business.name,140)||'Catálogo';document.title=$('businessName').textContent+' | Catálogo';
-     renderShopProfile(business);syncOrderDate();
+     renderShopProfile(business);syncOrderDate();showIndustry(business);
      const info=business.hospitality;
      $('bookTable').hidden=!(orderMode&&info?.reservations);
      if(!$('bookTable').hidden){
@@ -2341,6 +2344,63 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
    else{$('search').value='';$('availability').value='';renderProducts();}
  });
  $('restaurantMethods').addEventListener('click',event=>{const choice=event.target.closest('button[data-method]');if(!choice||choice.hidden||choice.disabled||!orderMode||scheduleClosed||!fresh||pendingSubmission||submitting||preparing)return;const value=choice.dataset.method;if(!['pickup','delivery'].includes(value)||business?.[value]!==true)return;$('method').value=value;$('method').dispatchEvent(new Event('change'));});
+ let appointmentAttempt;
+ function showIndustry(b){
+   const box=$('industryBox'),offers=orderMode?b.industryOptions?.offers:[],vars=b.industryOptions?.variants||{};
+   box.replaceChildren();box.hidden=true;
+   for(const key of ['size','color']){
+     const values=[...new Set(Object.values(vars).map(v=>v[key]))];
+     if(!values.length)continue;
+     const sel=node('select');sel.id='filter-'+key;sel.append(new Option(key==='size'?'Todos los talles':'Todos los colores',''));
+     for(const v of values)sel.append(new Option(v,v));
+     sel.onchange=renderProducts;box.hidden=false;box.append(sel);
+   }
+   if(!offers?.length)return;
+   box.hidden=false;
+   const form=node('form'),out=node('p');
+   form.innerHTML='<h2>Agendá tu turno</h2><label>Servicio y profesional<select name="offer" required></select></label><label>Nombre<input required maxlength="160" name="guest"></label><label>Teléfono<input name="phone" type="tel" required></label><label>Fecha<input name="date" type="date" required></label><label>Hora de Paraguay<input type="time" name="time" required></label><button>Confirmar turno</button>';
+   for(const v of offers)form.elements.offer.append(new Option(v.title+' · '+v.professional+' · '+v.duration+' min'+(v.price==null?'':' · '+money(v.price)),v.id));
+   box.append(form,out);
+   form.onsubmit=async e=>{
+     e.preventDefault();
+     const {date,time,...data}=Object.fromEntries(new FormData(form)),token=JSON.stringify([data,date,time,businessId]);
+     if(appointmentAttempt?.token!==token)appointmentAttempt={token,requestId:crypto.randomUUID(),key:Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('')};
+     const {requestId,key}=appointmentAttempt;
+     const btn=form.querySelector('button');btn.disabled=true;out.textContent='Consultando disponibilidad…';
+     try{
+       const r=await appointment({op:'book',data,date,time,requestId,key});
+       const a=node('a','Ver, cambiar o cancelar el turno');
+       a.href='/catalogo.html?businessId='+encodeURIComponent(businessId)+'#seguimiento='+r.id+'.'+key;
+       out.replaceChildren('Turno confirmado para el '+date.split('-').reverse().join('/')+' a las '+time+'. Guardá este enlace privado. ',a);
+       form.hidden=true;
+     }catch(err){out.textContent=err.message;btn.disabled=false;}
+   };
+ }
+ async function appointment(payload){
+   const r=await fetch('/api/catalog/order',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,businessId,action:'sector'})});
+   const data=await r.json();if(!r.ok)throw Error(data.error||'Revisá el enlace.');return data;
+ }
+ async function tracking(match){
+   const [,id,key]=match,box=node('main');box.id='industryBox';document.body.replaceChildren(box);box.textContent='Consultando…';
+   try{
+     const record=await appointment({op:'track',id,key});
+     const states={active:'Confirmado',working:'En curso',ready:'Listo',done:'Finalizado',cancelled:'Cancelado'};
+     box.replaceChildren(node('h2',record.title+' · #'+record.number),node('p',states[record.status]));
+     if(record.start)box.append(node('p',new Date(record.start).toLocaleString('es-PY',{timeZone:'America/Asuncion'})+' · Paraguay'));
+     if(record.total!=null)box.append(node('p',money(record.total)));
+     if(record.kind!=='visit'||record.status!=='active'||Date.parse(record.start)<=Date.now())return;
+     const f=node('form'),out=node('p');
+     f.innerHTML='<label>Nueva fecha<input type="date" name="date" required></label><label>Hora de Paraguay<input type="time" name="time" required></label><button>Reprogramar</button><button type="button">Cancelar turno</button>';
+     box.append(f,out);
+     async function change(op){
+       if(f.inert||!confirm(op==='move'?'¿Reprogramar el turno?':'¿Cancelar el turno?'))return;
+       f.inert=true;
+       try{await appointment({id,key,op,revision:record.revision,requestId:crypto.randomUUID(),...Object.fromEntries(new FormData(f))});location.reload();}
+       catch(err){out.textContent=err.message;f.inert=false;}
+     }
+     f.onsubmit=e=>{e.preventDefault();change('move');};f.lastElementChild.onclick=()=>change('cancel');
+   }catch(err){box.textContent=err.message;}
+ }
  let bookingAttempt=null;
  $('bookingForm').addEventListener('submit',async e=>{
    e.preventDefault();
@@ -2508,6 +2568,8 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
      $('cartNotice').textContent='No se pudo confirmar la respuesta. Reintentá el mismo pedido sin modificarlo para evitar duplicados.';
    }finally{submitting=false;const message=$('cartNotice').textContent;renderCart();renderProducts();if(message)$('cartNotice').textContent=message;}
  });
+ const trackMatch=/^#seguimiento=([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(location.hash);
+ if(trackMatch){void tracking(trackMatch);return;}
  loadCatalog();
  // Avoid idle polling. Refresh when returning to the tab or before submission.
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&navigator.onLine!==false&&!submitting&&(scheduleClosed||Date.now()-lastRead>=90000))loadCatalog();});
