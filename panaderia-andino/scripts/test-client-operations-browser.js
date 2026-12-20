@@ -5,6 +5,8 @@ const root=path.resolve(__dirname,'..');
 const html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
 const css=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?<\/style>/gi).join('\n');
 const shell=fs.readFileSync(path.join(root,'client-shell.js'),'utf8');
+const legacy=fs.readFileSync(path.join(root,'admin-nav.js'),'utf8');
+const ownerStyle=legacy.match(/style.id='ms-client-owner-eight';\s*style.textContent=`([\s\S]*?)`;/)[1];
 const erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
 const photos=process.env.MS_QA_SCREENSHOTS_DIR;
 module.exports=async function checkOperationalScreens(browser){
@@ -12,7 +14,7 @@ module.exports=async function checkOperationalScreens(browser){
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   // Serve a private, synthetic origin so storage and browser form validation work.
-  await page.route('**/*',r=>r.request().url()==='https://mattsystem-qa.invalid/'?r.fulfill({contentType:'text/html',body:'<!doctype html><html data-ms-authenticated="true"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+css+'</head><body data-ms-client-session="true" data-ms-experience="intermediate"><div class="app-shell"></div><div class="sidebar-backdrop" id="sidebarBackdrop"></div></body></html>'}):r.abort());
+  await page.route('**/*',r=>r.request().url()==='https://mattsystem-qa.invalid/'?r.fulfill({contentType:'text/html',body:'<!doctype html><html data-ms-authenticated="true"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+css+'</head><body data-ms-client-session="true" data-c8-owner data-ms-experience="intermediate"><div class="app-shell"></div><div class="sidebar-backdrop" id="sidebarBackdrop"></div></body></html>'}):r.abort());
   await page.goto('https://mattsystem-qa.invalid/');
   await page.evaluate(html=>{
    const src=new DOMParser().parseFromString(html,'text/html'),app=document.querySelector('.app-shell');app.append(src.querySelector('#sidebar').cloneNode(true),src.querySelector('.main-content').cloneNode(true));
@@ -83,7 +85,7 @@ module.exports=async function checkOperationalScreens(browser){
   await open('pedidos');const originalOrder=await controls('[data-pos-form]');
   await open('sales');const originalSale=await controls('form[data-erp-form="sales"]');
   const logoPath=path.join(root,'icons','icon.svg');
-  await page.addScriptTag({content:shell});await page.waitForSelector('#msV1Dock',{state:'visible'});
+  await page.addStyleTag({content:ownerStyle});await page.addScriptTag({content:shell});await page.waitForSelector('#msV1Dock',{state:'visible'});
   if(fs.existsSync(logoPath))await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,'data:image/svg+xml;base64,'+fs.readFileSync(logoPath).toString('base64'));
   const capture=async(name,selector)=>{
    await page.locator(selector).first().waitFor({state:'visible'});

@@ -14,7 +14,7 @@
  ${scope} #msV1Dock button[aria-current=page] .v1-icon{color:var(--v1-gold)}
  #msV1Home,#msV1Bell,#msV1DrawerHeader,#msV1DrawerNav,#msV1DrawerFooter,#msV1Dock,#msV1Context,#msV1Attention{display:none}
  ${scope}{overflow:hidden!important;--v1-navy:#191b3a;--v1-gold:#e9c16a;--v1-paper:#fff;--v1-bg:#f4f5fa;--v1-ink:#23223e;--v1-muted:#66677e;--v1-line:#e3e4ed;--v1-purple:#5942af;--v1-soft:#efebff}
- html[data-mattsystem-theme=dark] body[data-ms-v1-shell]{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
+ ${scope.replace("html","html[data-mattsystem-theme=dark]")}{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
  ${scope} .app-shell,${scope} .main-content{box-sizing:border-box;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:var(--ms-v1-height,100dvh)!important;width:100%!important;max-width:100%!important;overflow:hidden!important;margin:0!important}
  ${scope} .main-content{display:flex!important;flex-direction:column!important;background:var(--v1-bg)!important}
  ${scope} .topbar.account-topbar{position:relative!important;inset:auto!important;flex:0 0 auto;display:flex!important;align-items:center!important;gap:8px!important;min-height:56px!important;height:auto!important;width:100%!important;box-sizing:border-box;padding:calc(6px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))!important;background:linear-gradient(110deg,#181a39,#36266a)!important;color:white!important;border:0!important;border-bottom:2px solid var(--v1-gold)!important;z-index:1005!important}
@@ -119,6 +119,8 @@
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action strong{font-size:13px!important;color:var(--v1-ink)!important;line-height:1.3!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action small{display:none!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action::after{display:none!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions .ms-daily-action:not([hidden]){min-height:58px!important}
  ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions .ms-daily-action small{display:block!important;color:var(--v1-muted)!important;font-size:12px!important}
  ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions .ms-daily-action:not(:first-child){display:none!important}
  ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions .ms-daily-action:first-child{background:#5942af!important;color:white!important;min-height:48px!important}
@@ -128,6 +130,15 @@
  ${scope} #msV1Context .v1-context-version{margin-left:auto;white-space:nowrap;color:var(--v1-purple);font-weight:750}
  ${scope} #msV1DrawerFooter .v1-version-hint{font-size:11px;line-height:1.35;color:var(--v1-muted);margin:0}
  ${scope} #page-dashboard.active{gap:8px!important}
+ ${scope} #page-dashboard:has(#msV1Context:not([hidden])) #msDashboardExperienceLabel{display:none!important}
+ ${scope} #page-dashboard.active>.page-heading .page-subtitle{color:var(--v1-muted)!important}
+ ${scope} #page-dashboard.active>.page-heading .ms-home-labels:has(#msClientPlanLabel[hidden]){display:none!important}
+ ${scope} #page-dashboard.active>.page-heading h1{font-size:19px!important;line-height:1.25!important}
+ ${scope} #page-dashboard.active>.page-heading .btn.btn-bakery:not([hidden]){min-height:44px!important;padding:7px 12px!important;background:#5942af!important;color:#fff!important}
+ ${scope} .page-content .ms-experience-details:not(.ms-experience-expanded)>summary{padding:9px 11px!important;min-height:44px!important;border:1px solid var(--v1-line)!important;border-radius:9px!important;color:var(--v1-ink)!important;background:var(--v1-paper)!important;font-size:13px!important}
+ ${scope} .page-content .ms-experience-details.ms-experience-expanded>summary{display:none!important}
+ ${scope} #page-dashboard>.ms-experience-details{margin:0!important}
+ 
  ${scope} #readinessBusinessIdentity:not([hidden]){margin:0!important}
  ${scope} #page-dashboard #msClientDaily{margin:0!important}
  ${scope} #page-dashboard #msClientDailyHelp{min-height:40px!important;padding:6px 10px!important}
