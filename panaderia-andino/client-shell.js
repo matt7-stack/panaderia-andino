@@ -1,0 +1,224 @@
+/* MATTSYSTEM V1: client presentation only. Original navigation and permission gates remain authoritative. */
+(()=> {
+ 'use strict';
+ const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+ const body=document.body, side=$('#sidebar'), nav=side?.querySelector('.nav-menu'), toggle=$('#menuToggle'), header=$('.topbar.account-topbar'), main=$('.main-content'), content=main?.querySelector('.page-content'), home=$('#page-dashboard'), backdrop=$('#sidebarBackdrop');
+ if(!nav||!toggle||!header||!main||!content||!home||!backdrop||$('#msV1Dock'))return;
+ const scope='html body[data-ms-client-session][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked)';
+ const style=document.createElement('style');style.id='ms-v1-client-shell-style';style.textContent=`
+ #msV1Home,#msV1Bell,#msV1DrawerHeader,#msV1DrawerNav,#msV1Dock,#msV1Context,#msV1Attention{display:none}
+ ${scope}{overflow:hidden!important;--v1-navy:#191b3a;--v1-gold:#e9c16a;--v1-paper:#fff;--v1-bg:#f4f5fa;--v1-ink:#23223e;--v1-muted:#66677e;--v1-line:#e3e4ed;--v1-purple:#5942af;--v1-soft:#efebff}
+ html[data-mattsystem-theme=dark] body[data-ms-v1-shell]{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
+ ${scope} .app-shell,${scope} .main-content{box-sizing:border-box;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:var(--ms-v1-height,100dvh)!important;width:100%!important;max-width:100%!important;overflow:hidden!important;margin:0!important}
+ ${scope} .main-content{display:flex!important;flex-direction:column!important;background:var(--v1-bg)!important}
+ ${scope} .topbar.account-topbar{position:relative!important;inset:auto!important;flex:0 0 auto;display:flex!important;align-items:center!important;gap:8px!important;min-height:56px!important;height:auto!important;width:100%!important;box-sizing:border-box;padding:calc(6px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))!important;background:linear-gradient(110deg,#181a39,#36266a)!important;color:white!important;border:0!important;border-bottom:2px solid var(--v1-gold)!important;z-index:1005!important}
+ ${scope} #menuToggle,${scope} #msV1Bell,${scope} #accountMenuToggle{display:flex!important;align-items:center;justify-content:center;flex:none;min-width:44px;min-height:44px;background:#ffffff14!important;color:white!important;border:1px solid #ffffff25!important;border-radius:10px!important;box-shadow:none!important}
+ ${scope} #menuToggle i,${scope} #msV1Bell i{font-size:21px}
+ ${scope} #msV1Home{display:flex;align-items:center;gap:8px;background:none;border:0;color:white;min-width:0;min-height:44px;padding:0;font:750 14px/1 system-ui;letter-spacing:.025em;cursor:pointer;white-space:nowrap}
+ ${scope} #msV1Home img{width:35px;height:35px;border-radius:9px;flex:none}
+ ${scope} #msV1Home span{overflow:hidden;text-overflow:ellipsis}
+ ${scope} #msV1Home:disabled{opacity:.9;cursor:default}
+ ${scope} .topbar.account-topbar .breadcrumb-label{flex:1 1 auto!important;min-width:0!important;display:flex!important;justify-content:center;overflow:hidden;white-space:nowrap;color:#e1def4!important;font-size:12px!important}
+ ${scope} #topbarCurrentDate,${scope} #c8Bell,${scope} #msOwnerToolbar,${scope} #msMobileShortcuts{display:none!important}
+ ${scope} .topbar.account-topbar .topbar-actions{display:flex!important;align-items:center!important;gap:7px!important;flex:none;margin-left:auto!important;min-width:0!important}
+ ${scope} #accountMenuToggle .avatar{background:#ffffff20!important;color:#fff!important}
+ ${scope} #accountMenuPanel{max-height:calc(var(--ms-v1-height,100dvh) - 76px)!important;overflow-y:auto!important;z-index:1010!important}
+ ${scope} #msV1Bell{position:relative}
+ ${scope} #msV1Bell[hidden]{display:none!important}
+ ${scope} #msV1Bell span:not([hidden]){position:absolute;top:1px;right:1px;background:var(--v1-gold);color:#191b3a;border-radius:10px;padding:2px 4px;font:700 10px/1.1 system-ui}
+ ${scope} .page-content{position:relative!important;flex:1 1 0!important;min-height:0!important;max-height:none!important;width:100%!important;max-width:1600px!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain;padding:16px max(16px,env(safe-area-inset-right)) 22px max(16px,env(safe-area-inset-left))!important;scroll-padding:18px 0 30px!important;margin:0 auto!important;background:var(--v1-bg)!important}
+ ${scope} #msV1Dock:not([hidden]){display:flex!important;position:relative!important;flex:0 0 auto;justify-content:center;gap:4px;align-items:stretch;min-height:62px;background:var(--v1-navy);border-top:1px solid #454263;padding:5px max(5px,env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) max(5px,env(safe-area-inset-left));z-index:1000}
+ ${scope}[data-ms-v1-keyboard] #msV1Dock{display:none!important}
+ ${scope} #msV1Dock button{position:relative;display:grid;align-content:center;justify-items:center;gap:4px;flex:1 1 0;max-width:150px;min-width:0;min-height:53px;padding:5px 2px;background:none;border:0;border-radius:9px;color:#dedcf0;font:650 11px/1.1 system-ui;text-align:center;cursor:pointer}
+ ${scope} #msV1Dock i{font-size:20px;line-height:1}
+ ${scope} #msV1Dock button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ ${scope} #msV1Dock button[aria-current=page]{background:#5942af;color:white}
+ ${scope} #msV1Dock button[aria-current=page] i{color:var(--v1-gold)}
+ ${scope} #sidebar.sidebar,${scope}.c8-folded #sidebar.sidebar{display:flex!important;position:fixed!important;top:0!important;left:0!important;bottom:0!important;width:min(85vw,318px)!important;max-width:100%!important;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:none!important;box-sizing:border-box;flex-direction:column;gap:0!important;padding:0!important;background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:0!important;box-shadow:6px 0 24px #10102b30!important;transform:translateX(-110%)!important;transition:transform .2s ease!important;visibility:hidden;pointer-events:none;z-index:1042!important;overflow:hidden!important}
+ ${scope} #sidebar.sidebar.open,${scope}.c8-folded #sidebar.sidebar.open{transform:translateX(0)!important;visibility:visible;pointer-events:auto}
+ ${scope} #sidebar.sidebar>.brand,${scope} #sidebar.sidebar>.sidebar-label,${scope} #sidebar.sidebar>.nav-menu,${scope} #sidebar.sidebar>.sidebar-bottom{display:none!important}
+ ${scope} #sidebarBackdrop.show{display:block!important;position:fixed!important;inset:0!important;background:#10132b80!important;z-index:1041!important}
+ ${scope} #msV1DrawerHeader{display:flex;align-items:center;flex:none;gap:10px;padding:calc(12px + env(safe-area-inset-top)) 12px 12px;border-bottom:2px solid var(--v1-gold);background:var(--v1-navy);color:white}
+ ${scope} #msV1DrawerHeader .v1-drawer-id{flex:1;min-width:0;display:grid;gap:3px}
+ ${scope} #msV1DrawerHeader strong,${scope} #msV1DrawerHeader small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ ${scope} #msV1DrawerHeader small{color:#d8d5f0;font-size:12px}
+ ${scope} #msV1DrawerHeader button{color:white;border:1px solid #ffffff30;border-radius:9px;background:#ffffff13;min-width:44px;min-height:44px;font-size:20px}
+ ${scope} #msV1DrawerNav{display:block;flex:1 1 auto;min-height:0;padding:10px 9px calc(15px + env(safe-area-inset-bottom));overflow-y:auto;overscroll-behavior:contain}
+ ${scope} #msV1DrawerNav section{margin:0 0 13px}
+ ${scope} #msV1DrawerNav h2{font:750 11px/1.2 system-ui;letter-spacing:.055em;text-transform:uppercase;color:var(--v1-muted);background:var(--v1-bg);border-left:3px solid var(--v1-gold);border-radius:6px;padding:9px 10px;margin:0 0 4px}
+ ${scope} #msV1DrawerNav button{width:100%;display:flex;align-items:center;gap:11px;text-align:left;min-height:45px;border:0;background:transparent;color:var(--v1-ink);padding:9px 10px;border-radius:8px;font:600 14px/1.25 system-ui;cursor:pointer}
+ ${scope} #msV1DrawerNav button i{font-size:18px;color:var(--v1-purple);width:24px;text-align:center}
+ ${scope} #msV1DrawerNav button[aria-current=page]{background:var(--v1-soft);color:var(--v1-purple);font-weight:750}
+ ${scope} #msV1DrawerNav button:hover{background:var(--v1-soft)}
+ ${scope} :is(#msV1Dock,#msV1DrawerNav,#msV1Home,#msV1Bell,#msV1DrawerHeader) button:focus-visible,${scope} #msV1Home:focus-visible{outline:2px solid var(--v1-gold);outline-offset:-2px}
+ ${scope} #page-dashboard.active{display:flex!important;flex-direction:column;gap:12px}
+ ${scope} #page-dashboard.active>.page-heading{order:-30;background:none!important;box-shadow:none!important;border:0!important;border-radius:0!important;padding:4px 0!important;margin:0!important;min-height:0!important}
+ ${scope} #page-dashboard.active>.page-heading:before{display:none!important}
+ ${scope} #page-dashboard.active>.page-heading .eyebrow,${scope} #page-dashboard.active>.page-heading .heading-icon{display:none!important}
+ ${scope} #page-dashboard.active>.page-heading h1{font-size:clamp(21px,4vw,29px)!important;color:var(--v1-ink)!important;margin:0!important}
+ ${scope} #page-dashboard.active>.page-heading .page-subtitle{font-size:12px!important;line-height:1.35!important;max-width:70ch}
+ ${scope} #readinessBusinessIdentity:not([hidden]){order:-40;margin:0!important;padding:10px 12px!important;background:var(--v1-paper)!important;border:1px solid var(--v1-line)!important;box-shadow:none!important;border-radius:12px!important}
+ ${scope} #readinessBusinessIdentity #readinessBusinessTitle{font-size:16px!important}
+ ${scope} #msV1Context:not([hidden]){display:flex;order:-39;align-items:center;gap:8px;margin:0;padding:9px 11px;background:var(--v1-soft);color:var(--v1-ink);border-radius:9px;font:600 12px/1.3 system-ui}
+ ${scope} #msV1Attention:not([hidden]){display:flex;order:-38;align-items:center;gap:9px;border:1px solid #c09239;background:var(--v1-paper);color:var(--v1-ink);border-radius:12px;padding:10px 12px;min-height:46px;text-align:left;font:650 13px/1.3 system-ui}
+ ${scope} #msV1Attention i{color:#b88329}
+ ${scope} #msV1Attention span:last-child{margin-left:auto;color:var(--v1-purple)}
+ ${scope} #msSatisfactionClient:not([hidden]){order:-37}
+ ${scope} #readinessOnboarding:not([hidden]){order:-36}
+ ${scope} #msClientDaily:not([hidden]){order:-25}
+ ${scope} #msEasyToday:not([hidden]){order:-24}
+ ${scope} #msClientPeriodFilter:not([hidden]){order:-23}
+ ${scope} #page-dashboard.active>.summary-grid{order:-22;gap:10px!important;margin:0!important}
+ ${scope} #page-dashboard.active :is(.panel,.summary-card){border-radius:13px!important;border:1px solid var(--v1-line)!important;background:var(--v1-paper)!important;box-shadow:0 2px 8px #24234d08!important}
+ ${scope} #page-dashboard.active>.panel{margin-block:0!important}
+ ${scope} #page-dashboard.active .summary-card{padding:12px!important;min-width:0!important}
+ ${scope} #page-dashboard.active .summary-tag{display:none!important}
+ ${scope} #page-dashboard.active .summary-card h2{font-size:clamp(17px,4.7vw,26px)!important;overflow-wrap:anywhere}
+ ${scope} #page-dashboard.active .summary-label{font-size:12px!important}
+ ${scope} #page-dashboard.active .ms-daily-head h3{font-size:16px!important}
+ ${scope} #page-dashboard.active #msExperienceDailyDescription{font-size:12px!important;margin-bottom:8px!important}
+ ${scope}[data-ms-experience="simple"] #msClientDailyActions .ms-daily-action:not(:first-child){display:none!important}
+ ${scope}[data-ms-experience="simple"] #msClientDailyActions{grid-template-columns:minmax(0,1fr)!important}
+ @media(max-width:600px){
+ ${scope} .topbar.account-topbar{gap:6px!important;padding-inline:max(8px,env(safe-area-inset-left)) max(8px,env(safe-area-inset-right))!important}
+ ${scope} #msV1Home{font-size:12px;flex:1 1 auto;overflow:hidden}
+ ${scope} #msV1Home img{width:31px;height:31px}
+ ${scope} .topbar.account-topbar .breadcrumb-label{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%);overflow:hidden!important}
+ ${scope} #accountMenuToggle :is(.account-trigger-label,.user-chevron){display:none!important}
+ ${scope} #accountMenuToggle{padding:4px!important}
+ ${scope} #msWorkModeExit:not([hidden]){max-width:65px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ ${scope} .page-content{padding:11px max(10px,env(safe-area-inset-right)) 18px max(10px,env(safe-area-inset-left))!important}
+ ${scope} #page-dashboard.active>.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ ${scope} #page-dashboard.active .summary-card{padding:10px!important}
+ ${scope} #page-dashboard.active .summary-foot{font-size:10px!important}
+ }
+ @media(prefers-reduced-motion:reduce){${scope} #sidebar.sidebar{transition:none!important}}
+ `;
+ document.head.append(style);
+ function make(tag,id,cls){const node=document.createElement(tag);if(id)node.id=id;if(cls)node.className=cls;return node;}
+ const button=(id,label,icon)=>{const b=make('button',id);b.type='button';b.setAttribute('aria-label',label);if(icon){const i=make('i',null,'bi '+icon);i.setAttribute('aria-hidden','true');b.append(i);}return b;};
+ const brand=button('msV1Home','Inicio del negocio activo');
+ const logo=make('img');logo.src='/icons/icon.svg?v=4';logo.alt='';const title=make('span');title.textContent='MATTSYSTEM';brand.append(logo,title);toggle.after(brand);
+ const bell=button('msV1Bell','Notificaciones','bi-bell');const badge=make('span');badge.hidden=true;bell.append(badge);$('#accountMenu')?.before(bell);
+ const drawerHeader=make('div','msV1DrawerHeader');const ident=make('div',null,'v1-drawer-id');const name=make('strong'),business=make('small');ident.append(name,business);const close=button(null,'Cerrar menú','bi-x-lg');drawerHeader.append(ident,close);
+ const drawer=make('nav','msV1DrawerNav');drawer.setAttribute('aria-label','Módulos del negocio');side.prepend(drawerHeader,drawer);
+ const dock=make('nav','msV1Dock');dock.hidden=true;dock.setAttribute('aria-label','Accesos de uso diario');main.append(dock);
+ const context=make('div','msV1Context');context.hidden=true;const branchIcon=make('i',null,'bi bi-geo-alt');branchIcon.setAttribute('aria-hidden','true');const branchText=make('span');context.append(branchIcon,branchText);home.prepend(context);
+ const attention=button('msV1Attention','Ver notificaciones','bi-exclamation-circle');attention.hidden=true;const attentionText=make('span'),attentionLink=make('span');attentionLink.textContent='Ver';attention.append(attentionText,attentionLink);home.prepend(attention);
+ const enabled=()=>{const u=window.PanaderiaAuth?.user;return !!(u&&['admin','supervisor','employee'].includes(u.role)&&!u.isPlatformAdmin&&!u.is_platform_admin&&u.license?.valid===true&&body.hasAttribute('data-ms-client-session')&&!body.classList.contains('auth-locked')&&!body.classList.contains('platform-admin')&&!body.classList.contains('admin-support-mode'));};
+ const available=el=>!!el&&!el.hidden&&!el.disabled&&!el.classList.contains('d-none')&&!el.classList.contains('disabled')&&el.getAttribute('aria-hidden')!=='true'&&el.getAttribute('aria-disabled')!=='true'&&!el.classList.contains('admin-only-menu');
+ const labelOverrides={dashboard:'Inicio',modulos:'Herramientas',pedidos:'Pedidos',cocina:'Cocina',repartos:'Repartos',productos:'Disponibilidad'};
+ const groups=[['Principal',['dashboard','notificaciones']],['Operación',['pedidos','cash','sales','cocina','repartos','carta','sector','delivery','catalogo','notas','receivables','customers','reservations','appointments','orders','bar','waiter']],['Inventario y compras',['productos','products','inventory','suppliers','purchases','recipes','production','waste','scanner']],['Gestión',['movimientos','empleados','employees','branches','reports','commissions','expenses','users','modulos']],['Cuenta y ayuda',['configuracion','info','guia-uso','contacto-soporte']]];
+ const extraAdmin=new Set(['erp','admin-inicio','administracion','salud-sistema','actividad','seguridad','reportes-globales','accesos-rapidos','novedades']);
+ const modePages={cashier:['pedidos','carta','modulos','notificaciones','info'],kitchen:['cocina','notificaciones','info'],dispatch:['repartos','notificaciones','info']};
+ function actual(){
+  if(!enabled())return [];
+  const mode=body.dataset.msOwnerWorkMode, items=new Map();
+  for(const link of $$('.nav-link[data-page-link],.ms-eight-module[data-client-module]',nav)){
+   if(!available(link))continue;
+   const page=link.dataset.pageLink,key=page||link.dataset.clientModule;
+   if(!key||key.startsWith('admin-')||extraAdmin.has(key))continue;
+   if(mode&&(page?!modePages[mode]?.includes(page):!(mode==='cashier'&&['cash','sales'].includes(key))))continue;
+   if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!available(card))continue;}
+   // Active delivery service may be disabled; retain a real dispatch route if the existing system allows pending deliveries.
+   const label=labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
+   const icon=[...(link.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
+   const current=page?link.classList.contains('active')||link.getAttribute('aria-current')==='page':!!$('.licensed-module-card.is-current[data-module-key="'+CSS.escape(key)+'"]');
+   items.set(key,{key,label,icon,link,active:current});
+  }
+  if([...items.values()].some(x=>x.active&&x.link.dataset.clientModule)&&items.has('modulos'))items.get('modulos').active=false;
+  return [...items.values()];
+ }
+ const shortLabel=(x)=>({productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas'}[x.key]||x.label.split(' y ')[0]);
+ function daily(items){
+  const industry=window.PanaderiaAuth?.user?.businessConfig?.industry||'',match=(rx)=>items.filter(x=>rx.test(x.label)).map(x=>x.key);
+  const gastro=['restaurantes','cafeterias_bares'].includes(industry),bakery=/panader/i.test(industry),services=/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry);
+  const tasks=gastro?['pedidos','cash',...match(/mesero/i),'cocina','repartos','carta','sales']:bakery?[...match(/encargo|retiro/i),'sales','cash','inventory','productos','pedidos']:services?[...match(/agenda|cita|turno/i),'receivables','cash','sales','customers','notas']:['sales','cash','inventory','productos','pedidos','movimientos','notas'];
+  const order=['dashboard',...tasks,...items.filter(x=>groups[1][1].includes(x.key)||groups[2][1].includes(x.key)).map(x=>x.key)];
+  return [...new Set(order)].map(key=>items.find(x=>x.key===key)).filter(Boolean).slice(0,5);
+ }
+ const isOpen=()=>side.classList.contains('open');
+ function syncToggle(){if(!enabled())return;toggle.setAttribute('aria-controls','sidebar');toggle.setAttribute('aria-expanded',String(isOpen()));toggle.setAttribute('aria-label',isOpen()?'Cerrar menú':'Abrir menú');}
+ function setOpen(open,returnFocus=false){
+  if(!enabled()&&open)return;
+  side.classList.toggle('open',open);backdrop.classList.toggle('show',open);syncToggle();
+  if(open)close.focus({preventScroll:true});else if(returnFocus)toggle.focus({preventScroll:true});
+ }
+ function modalActive(){return !!$('.modal.show,dialog[open],#accountMenuPanel:not([hidden])');}
+ function go(key){
+  const target=actual().find(x=>x.key===key);
+  if(!target)return;
+  // The original link is the single navigation path, including its existing permission and draft guards.
+  if(key==='dashboard'&&home.classList.contains('active')){content.scrollTo({top:0,behavior:'auto'});setOpen(false,true);return;}
+  if(window.MattsystemClientNavigationGuard?.()===false)return;
+  setOpen(false);target.link.click();
+ }
+ function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,item.icon);b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
+ let signature='',queued=false,actor='';
+ function sync(){
+  queued=false;
+  if(!enabled()){
+   if(body.hasAttribute('data-ms-v1-shell')){setOpen(false);delete body.dataset.msV1Shell;delete body.dataset.msV1Keyboard;body.style.removeProperty('--ms-v1-height');}
+   dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
+  }
+  const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,body.dataset.msOwnerWorkMode||'']);
+  if(actor!==key){setOpen(false);actor=key;signature='';}
+  body.dataset.msV1Shell='';
+  const items=actual(), shortcuts=daily(items),sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>x.key)]);
+  if(signature!==sig){
+   signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
+   const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
+   const others=items.filter(x=>!known.has(x.key));if(others.length)sections.splice(2,0,['Otros módulos',others]);
+   drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   const search=$('#msOwnerSearch'),toolbar=$('#msOwnerToolbar');
+   if(available(search)&&available(toolbar)){const section=make('section'),heading=make('h2'),b=button(null,'Buscar apartados','bi-search');heading.textContent='Navegación';const text=make('span');text.textContent='Buscar apartados';b.append(text);b.addEventListener('click',()=>{setOpen(false);search.click();});section.append(heading,b);drawer.prepend(section);}
+   dock.replaceChildren(...shortcuts.map(x=>navButton(x,true)));dock.hidden=!shortcuts.length;
+  }
+  const safeHome=items.find(x=>x.key==='dashboard')||shortcuts[0]||items[0];brand.disabled=!safeHome;brand.setAttribute('aria-label',safeHome?'Ir a '+safeHome.label+' del negocio activo':'MATTSYSTEM');
+  name.textContent=String(u.name||'Mi cuenta');business.textContent=$('#readinessBusinessTitle')?.textContent?.trim()||u.businessName||'';
+  const select=$('#erpBranchSelect'),option=select?.selectedOptions?.[0];
+  const branch=window.MattsystemClientBranchLabel?.()||(option&&select.value&&select.value!=='all'?option.textContent.trim():'');
+  context.hidden=!branch;branchText.textContent=branch?'Sucursal activa: '+branch:'';
+  bell.hidden=!items.some(x=>x.key==='notificaciones');const countEl=$('#notificationNavCount'),count=!bell.hidden&&countEl&&!countEl.hidden&&!countEl.classList.contains('d-none')?Number(countEl.textContent)||0:0;
+  badge.hidden=count<=0;badge.textContent=count>99?'99+':String(count);bell.setAttribute('aria-label',count?'Notificaciones sin leer: '+count:'Notificaciones');
+  attention.hidden=count<=0;attentionText.textContent=count===1?'1 notificación sin leer':count+' notificaciones sin leer';
+  syncToggle();viewport();
+ }
+ function schedule(){if(!queued){queued=true;requestAnimationFrame(sync);}}
+ brand.addEventListener('click',()=>{const items=actual(),target=items.find(x=>x.key==='dashboard')||daily(items)[0]||items[0];if(target)go(target.key);});
+ bell.addEventListener('click',()=>go('notificaciones'));attention.addEventListener('click',()=>go('notificaciones'));close.addEventListener('click',()=>setOpen(false,true));
+ document.addEventListener('click',e=>{if(enabled()&&e.target.closest('#menuToggle')){e.preventDefault();e.stopImmediatePropagation();if(!modalActive())setOpen(!isOpen(),true);}},true);
+ backdrop.addEventListener('click',()=>{if(enabled())setOpen(false,true);});
+ document.addEventListener('keydown',e=>{if(enabled()&&isOpen()&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();setOpen(false,true);}},true);
+ const interactive='input,textarea,select,button,a,[contenteditable],[role=slider],.carousel,[data-carousel],.table-responsive,[data-no-swipe]';
+ let gesture=null;
+ function horizontalScroller(el){for(let p=el;p&&p!==content&&p!==side;p=p.parentElement){const x=getComputedStyle(p).overflowX;if(/auto|scroll/.test(x)&&p.scrollWidth>p.clientWidth+3)return true;}return false;}
+ document.addEventListener('touchstart',e=>{
+  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||e.target.closest(interactive)||horizontalScroller(e.target))return;
+  const t=e.touches[0],open=isOpen();
+  if(open?!side.contains(e.target):!(t.clientX>=24&&t.clientX<=54&&content.contains(e.target)))return;
+  gesture={x:t.clientX,y:t.clientY,open,time:performance.now()};
+ },{passive:true});
+ document.addEventListener('touchmove',e=>{if(!gesture)return;if(e.touches.length!==1){gesture=null;return;}const t=e.touches[0],dx=Math.abs(t.clientX-gesture.x),dy=Math.abs(t.clientY-gesture.y);if(dy>18&&dy>dx*.7)gesture=null;},{passive:true});
+ document.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
+ document.addEventListener('touchend',e=>{const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||!e.changedTouches.length||isOpen()!==g.open)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(performance.now()-g.time>800||Math.abs(dx)<75||Math.abs(dx)<1.7*Math.abs(dy))return;if(g.open?dx<0:dx>0)setOpen(!g.open,true);},{passive:true});
+ let baseline=0;
+ function viewport(){
+  if(!enabled())return;const vv=window.visualViewport;
+  if(!vv||vv.scale!==1){body.style.removeProperty('--ms-v1-height');return;}
+  const h=Math.round(vv.height);if(h>0)body.style.setProperty('--ms-v1-height',h+'px');
+  const edit=document.activeElement?.matches('input:not([type=button]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]');
+  if(!edit)baseline=h;
+  const keyboard=!!edit&&baseline>h+100;body.toggleAttribute('data-ms-v1-keyboard',keyboard);
+  if(keyboard&&content.contains(document.activeElement)){const box=document.activeElement.getBoundingClientRect(),area=content.getBoundingClientRect();if(box.bottom>area.bottom-12||box.top<area.top)document.activeElement.scrollIntoView({block:'nearest',inline:'nearest'});}
+ }
+ window.visualViewport?.addEventListener('resize',viewport);window.addEventListener('resize',viewport);document.addEventListener('focusin',()=>{if(enabled())requestAnimationFrame(viewport);});document.addEventListener('focusout',()=>requestAnimationFrame(viewport));
+ new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','aria-disabled','disabled','aria-current']});
+ new MutationObserver(syncToggle).observe(side,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(schedule).observe(body,{attributes:true,attributeFilter:['class','data-ms-client-session','data-ms-owner-work-mode','data-ms-experience']});
+ const grid=$('#licensedModulesGrid');if(grid)new MutationObserver(schedule).observe(grid,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','disabled','aria-hidden']});
+ const identity=$('#readinessBusinessTitle');if(identity)new MutationObserver(schedule).observe(identity,{childList:true,characterData:true,subtree:true});
+ document.addEventListener('change',e=>{if(e.target.id==='erpBranchSelect')schedule();});
+ for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:business-addons-ready','panaderia:branch-changed','mattsystem:erp-module-changed','mattsystem:client-branch-ready'])window.addEventListener(event,schedule);
+ Promise.resolve(window.PanaderiaAuthReady).then(schedule,schedule);schedule();
+})();

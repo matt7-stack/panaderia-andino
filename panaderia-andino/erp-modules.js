@@ -1203,6 +1203,16 @@
   }
   function catalogWorkspaceMarkClean(form){if(form)form.msCatalogBaseline=catalogWorkspaceSnapshot(form);}
   function catalogWorkspaceDirty(form){return !!form&&typeof form.msCatalogBaseline==='string'&&form.msCatalogBaseline!==catalogWorkspaceSnapshot(form);}
+  // Read-only client shell adapters: reuse the POS/catalog draft markers, never change branch or data.
+  window.MattsystemClientBranchLabel=()=>activeBranchId==='all'?'Todas las sucursales':String(branchChoices.find(b=>String(b.id)===String(activeBranchId))?.name||'');
+  window.MattsystemClientNavigationGuard=()=>{
+    const view=$('.page-view.active');if(!view)return true;
+    const pos=view.querySelector('[data-pos-form][data-pos-dirty="true"]');
+    if(view.querySelector('[data-submitting="true"]')){window.alert('Esperá a que termine el registro antes de salir.');return false;}
+    const catalog=view.querySelector('.ms-catalog-workspace');
+    const dirty=!!pos||!!catalog&&([...catalog.querySelectorAll('form')].some(catalogWorkspaceDirty)||!!catalog.querySelector('[data-menu-draft][data-dirty="true"]'));
+    return !dirty||window.confirm('Hay cambios sin guardar. ¿Descartarlos?');
+  };
   function catalogWorkspaceOtherDraft(form){const workspace=form.closest('.ms-catalog-workspace');return !!workspace&&([...workspace.querySelectorAll('form')].some(other=>other!==form&&catalogWorkspaceDirty(other))||!!workspace.querySelector('[data-menu-draft][data-dirty="true"]'));}
   function catalogWorkspaceRefreshState(content){
     const status=content.querySelector('[data-catalog-dirty]');
@@ -2255,6 +2265,7 @@
         const select=$('#erpBranchSelect');
         if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('')+(manager()?'<option value="all">Todas las sucursales · Consolidado</option>':'');select.value=activeBranchId;select.hidden=branchChoices.length<2&&!manager();}
       }catch(error){if(!fresh())return;branchChoices=[];activeBranchId='';}
+      window.dispatchEvent(new Event('mattsystem:client-branch-ready'));
     }
     syncNavigation();
     if(user&&user.isPlatformAdmin!==true&&user.businessId&&(user.license?.isTrial!==true||user.license.modules?.includes('receivables'))){
