@@ -6,6 +6,12 @@
  if(!nav||!toggle||!header||!main||!content||!home||!backdrop||$('#msV1Dock'))return;
  const scope='html body[data-ms-client-session][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked)';
  const style=document.createElement('style');style.id='ms-v1-client-shell-style';style.textContent=`
+ #menuToggle>.v1-icon{display:none}
+ ${scope} #menuToggle>.v1-icon{display:block}
+ ${scope} #menuToggle>i{display:none}
+ ${scope} .v1-icon{flex:none;display:block}
+ ${scope} #msV1DrawerNav .v1-icon{color:var(--v1-purple);width:24px;height:20px}
+ ${scope} #msV1Dock button[aria-current=page] .v1-icon{color:var(--v1-gold)}
  #msV1Home,#msV1Bell,#msV1DrawerHeader,#msV1DrawerNav,#msV1DrawerFooter,#msV1Dock,#msV1Context,#msV1Attention{display:none}
  ${scope}{overflow:hidden!important;--v1-navy:#191b3a;--v1-gold:#e9c16a;--v1-paper:#fff;--v1-bg:#f4f5fa;--v1-ink:#23223e;--v1-muted:#66677e;--v1-line:#e3e4ed;--v1-purple:#5942af;--v1-soft:#efebff}
  html[data-mattsystem-theme=dark] body[data-ms-v1-shell]{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
@@ -145,7 +151,12 @@
  `;
  document.head.append(style);
  function make(tag,id,cls){const node=document.createElement(tag);if(id)node.id=id;if(cls)node.className=cls;return node;}
- const button=(id,label,icon)=>{const b=make('button',id);b.type='button';b.setAttribute('aria-label',label);if(icon){const i=make('i',null,'bi '+icon);i.setAttribute('aria-hidden','true');b.append(i);}return b;};
+ const iconPaths={
+  'bi-list':'M4 6h16M4 12h16M4 18h16','bi-x-lg':'m6 6 12 12M18 6 6 18','bi-house-door-fill':'m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7','bi-bell':'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4','bi-box-arrow-right':'M13 3H4v18h9M9 12h12m-4-4 4 4-4 4','bi-person-circle':'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2','bi-people-fill':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6','bi-geo-alt':'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0ZM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','bi-search':'M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z','bi-bag-check':'M5 8h14l2 13H3L5 8Zm3 0V6a4 4 0 0 1 8 0v2m-7 6 2 2 4-4','bi-fire':'M12 2c0 5-6 6-6 12a6 6 0 0 0 12 0c0-4-3-8-6-12Zm0 19c-3-2-3-5 0-8 3 3 3 6 0 8Z','bi-bicycle':'M7 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm11 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM7 16l5-8 6 8M10 8h5','bi-shop-window':'M3 8l2-5h14l2 5M3 8v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V8H3m2 6v7h14v-7M10 21v-5h4v5','bi-journal-text':'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5','bi-box-seam':'m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10','bi-arrow-left-right':'M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4','bi-receipt-cutoff':'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm3 5h8m-8 4h8m-8 4h4','bi-book-half':'M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2V4Zm9 2v15','bi-headset':'M3 13v-2a9 9 0 0 1 18 0v5l-4 4h-5M3 12h4v5H3zM17 12h4v5h-4z','bi-gear-fill':'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2m0-12-2 2m-8 8-2 2M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z','bi-info-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1','bi-exclamation-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6m0 3v1','cash':'M3 6h18v13H3zM3 11h18M7 15h3','sales':'M4 3h16v18H4zM8 7h8M8 11h8M8 15h4','reports':'M4 3v18h17M8 16v-5m5 5V7m5 9V4','bi-grid':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'
+ };
+ function drawIcon(icon){const n='http://www.w3.org/2000/svg',s=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width','20');s.setAttribute('height','20');s.setAttribute('aria-hidden','true');s.setAttribute('class','v1-icon');p.setAttribute('d',iconPaths[icon]||iconPaths['bi-grid']);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.7');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');s.append(p);return s;}
+ const button=(id,label,icon)=>{const b=make('button',id);b.type='button';b.setAttribute('aria-label',label);if(icon)b.append(drawIcon(icon));return b;};
+ toggle.append(drawIcon('bi-list'));
  const brand=button('msV1Home','Inicio del negocio activo');
  const logo=make('img');logo.src='/icons/icon.svg?v=4';logo.alt='';const title=make('span');title.textContent='MATTSYSTEM';brand.append(logo,title);toggle.after(brand);
  const bell=button('msV1Bell','Notificaciones','bi-bell');const badge=make('span');badge.hidden=true;bell.append(badge);$('#accountMenu')?.before(bell);
@@ -173,7 +184,7 @@
    const page=link.dataset.pageLink,key=page||link.dataset.clientModule;
    if(!key||key.startsWith('admin-')||extraAdmin.has(key))continue;
    if(mode&&(page?!modePages[mode]?.includes(page):!(mode==='cashier'&&['cash','sales'].includes(key))))continue;
-   if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!available(card))continue;}
+   if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!card||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue; /* Search-hidden licensed cards remain available. */}
    // Active delivery service may be disabled; retain a real dispatch route if the existing system allows pending deliveries.
    const label=(isGastro()?{pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',movimientos:'Movimientos (ingresos y gastos)'}[key]:null)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
    const icon=[...(link.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
@@ -209,14 +220,14 @@
   if(key==='account'||key==='search'){setOpen(false);target.link.click();return;}
   if(key==='dashboard'&&home.classList.contains('active')){content.scrollTo({top:0,behavior:'auto'});setOpen(false,true);return;}
   if(window.MattsystemClientNavigationGuard?.()===false)return;
-  setOpen(false);target.link.click();
+  setOpen(false);target.link.click();content.scrollTop=0;
  }
- function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,item.icon);b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
+ function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
  let signature='',queued=false,actor='';
  function sync(){
   queued=false;
   if(!enabled()){
-   if(body.hasAttribute('data-ms-v1-shell')){setOpen(false);delete body.dataset.msV1Shell;delete body.dataset.msV1Keyboard;body.style.removeProperty('--ms-v1-height');}
+   if(body.hasAttribute('data-ms-v1-shell')){setOpen(false);delete body.dataset.msV1Shell;delete body.dataset.msV1Keyboard;const exp=$('#msExperienceLevel'),label=$('#msExperienceSetting span');if(label?.lastChild?.nodeType===3)label.lastChild.textContent=' Nivel de experiencia';if(exp)for(const [i,opt] of Array.from(exp.options).entries())if(versionKeys.includes(opt.value))opt.textContent=['Simple · Esencial','Intermedio · Más herramientas','Completo · Todo lo habilitado'][i];body.style.removeProperty('--ms-v1-height');}
    dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
   }
   const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,body.dataset.msOwnerWorkMode||'']);
