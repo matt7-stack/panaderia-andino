@@ -348,3 +348,10 @@ test('weekly backup skips recent copies while daily checks and reminders continu
  assert.ok(h.calls.some(c=>c.statement.includes('INSERT INTO app_health_snapshots')));
  assert.ok(!h.calls.some(c=>c.statement.startsWith('INSERT INTO app_backup_log')));
 });
+
+test('restore receipt describes new business settings only if present in the restored snapshot',async()=>{
+ const receipt={ok:true,restored:true,backupId:SELECTED,scope:'operational',version:2,safetyBackupId:SNAPSHOT};
+ const modern=await backup.restoreBackup(database([{result:{...receipt,rowsRestored:{businessPreferences:1}}}]),BUSINESS,SELECTED);
+ const old=await backup.restoreBackup(database([{result:receipt}]),BUSINESS,SELECTED);
+ assert.match(modern.message,/automatizaciones e impresión térmica/);assert.doesNotMatch(old.message,/automatizaciones e impresión térmica/);
+});

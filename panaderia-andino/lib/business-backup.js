@@ -146,7 +146,8 @@ async function restoreBackup(sql, businessId, backupId) {
   const message = result.scope === 'legacy'
     ? 'Se restauró la copia antigua de configuración y datos sincronizados (app_state). Esta copia no contiene el historial relacional de ventas, caja, inventario ni cuentas por cobrar. Recargá el sistema.'
     : 'Se restauraron los datos operativos del negocio y se guardó una copia del estado anterior. Las cuentas de acceso, los permisos y las licencias vigentes se conservaron. Recargá el sistema.';
-  return {...result, message};
+  const preferences = result.scope==='operational' && result.rowsRestored?.businessPreferences===1 ? ' Se restauraron también las preferencias de automatizaciones e impresión térmica.' : '';
+  return {...result, message: message + preferences};
 }
 
 // PostgreSQL substring offsets count characters, while JavaScript strings count

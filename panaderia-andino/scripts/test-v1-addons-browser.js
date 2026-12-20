@@ -53,15 +53,17 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   for(const width of [360,1280]){
    const automation=await browser.newPage({viewport:{width,height:800}});
    await secureContent(automation,'<section id="page-configuracion" class="active"><article id="msAutomationSettings" hidden></article></section>');
-   await automation.evaluate(()=>{window.autoCalls=[];const rules={stock:false,purchases:false,debts:false,expenses:false,weekly:false,monthly:false,cash:false,anomalies:false};window.PanaderiaAuth={user:{id:'owner',role:'admin',businessId:'qa',license:{valid:true,code:'qa'}},api:async(url,opt)=>{window.autoCalls.push([url,opt.method,opt.body]);return {available:{...rules,stock:true,expenses:true,weekly:true},settings:{rules,daysBefore:3,expenseLimit:0}}}};window.PanaderiaAuthReady=Promise.resolve()});
+   await automation.evaluate(()=>{window.autoCalls=[];const rules={stock:false,purchases:false,debts:false,appointments:false,expenses:false,weekly:false,monthly:false,cash:false,anomalies:false};window.PanaderiaAuth={user:{id:'owner',role:'admin',businessId:'qa',license:{valid:true,code:'qa'}},api:async(url,opt)=>{window.autoCalls.push([url,opt.method,opt.body]);return {available:{...rules,stock:true,appointments:true,expenses:true,weekly:true},settings:{rules,daysBefore:3,appointmentDays:1,expenseLimit:0}}}};window.PanaderiaAuthReady=Promise.resolve()});
    await automation.addScriptTag({content:app.split('<script id="msBusinessAutomationV1">')[1].split('</script>')[0]});
    await automation.getByLabel('Aviso por stock mínimo',{exact:true}).check();
    assert.equal(await automation.getByLabel('Sugerencias de reposición y compras (módulo no disponible)').isDisabled(),true);
+   await automation.getByLabel('Recordatorio de citas próximas',{exact:true}).check();
+   await automation.getByLabel('Anticipación de citas (días)',{exact:true}).fill('2');
    await automation.getByLabel('Límite diario de gastos',{exact:true}).check();
    await automation.getByLabel('Límite diario de gastos (Gs.)',{exact:true}).fill('250000');
    await automation.getByRole('button',{name:'Guardar automatizaciones'}).click();
    await automation.getByText('Preferencias guardadas.',{exact:false}).waitFor();
-   assert.deepEqual(await automation.evaluate(()=>{const payload=JSON.parse(window.autoCalls.find(x=>x[1]==='PUT')[2]);return [payload.rules.stock,payload.rules.expenses,payload.rules.purchases,payload.expenseLimit]}),[true,true,false,250000]);
+   assert.deepEqual(await automation.evaluate(()=>{const payload=JSON.parse(window.autoCalls.find(x=>x[1]==='PUT')[2]);return [payload.rules.stock,payload.rules.expenses,payload.rules.purchases,payload.expenseLimit,payload.rules.appointments,payload.appointmentDays]}),[true,true,false,250000,true,2]);
    await automation.evaluate(()=>{window.PanaderiaAuth.user.role='employee';window.dispatchEvent(new CustomEvent('panaderia:authenticated'))});
    assert.equal(await automation.locator('#msAutomationSettings').isVisible(),false);
    await automation.close();console.log('Automatizaciones '+width+'px: guardado, módulos y cambio de sesión');

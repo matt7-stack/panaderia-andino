@@ -13619,7 +13619,7 @@ html body #page-dashboard.active>.page-heading .ms-home-labels :is(#msClientPlan
 (function(){
  'use strict';
  const root=document.getElementById('msAutomationSettings');if(!root)return;
- const labels={stock:'Aviso por stock mínimo',purchases:'Sugerencias de reposición y compras',debts:'Deudas vencidas o próximas a vencer',expenses:'Límite diario de gastos',weekly:'Resumen semanal',monthly:'Resumen mensual',cash:'Caja abierta de días anteriores',anomalies:'Diferencias en cierres de caja'};
+ const labels={stock:'Aviso por stock mínimo',purchases:'Sugerencias de reposición y compras',debts:'Deudas vencidas o próximas a vencer',appointments:'Recordatorio de citas próximas',expenses:'Límite diario de gastos',weekly:'Resumen semanal',monthly:'Resumen mensual',cash:'Caja abierta de días anteriores',anomalies:'Diferencias en cierres de caja'};
  const account=()=>window.PanaderiaAuth?.user;
  const scope=()=>{const u=account();return u?.role==='admin'&&!u.isPlatformAdmin&&!u.is_platform_admin&&u.businessId&&u.license?.valid===true?JSON.stringify([u.id,u.businessId,u.license.code||'']):null};
  const active=()=>document.getElementById('page-configuracion')?.classList.contains('active');
@@ -13641,6 +13641,7 @@ html body #page-dashboard.active>.page-heading .ms-home-labels :is(#msClientPlan
    }
    const number=(label,id,value,max,min,disabled)=>{const l=el('label',label,'form-label mb-0');l.htmlFor=id;const i=el('input',undefined,'form-control');i.type='number';i.id=id;i.min=min;i.max=max;i.step='1';i.required=true;i.value=value;i.disabled=disabled;form.append(l,i);return i};
    const days=number('Anticipación de deudas (días)','msAutomationDays',response.settings.daysBefore,30,0,!response.available.debts);
+   const appointmentDays=number('Anticipación de citas (días)','msAutomationAppointmentDays',response.settings.appointmentDays??1,7,0,!response.available.appointments);
    const limit=number('Límite diario de gastos (Gs.)','msAutomationExpenseLimit',response.settings.expenseLimit,1000000000000,0,!response.available.expenses);
    const status=el('p','','small mb-0');status.setAttribute('role','status');
    const save=el('button','Guardar automatizaciones','btn btn-bakery');save.type='submit';form.append(save,status);root.append(form);
@@ -13650,7 +13651,7 @@ html body #page-dashboard.active>.page-heading .ms-home-labels :is(#msClientPlan
     if(rules.expenses&&Number(limit.value)<=0){status.textContent='Ingresá un límite de gastos mayor a cero.';return}
     save.disabled=true;status.textContent='Guardando…';
     try{
-     await window.PanaderiaAuth.api('/api/business/automation',{method:'PUT',body:JSON.stringify({rules,daysBefore:Number(days.value),expenseLimit:Number(limit.value)})});
+     await window.PanaderiaAuth.api('/api/business/automation',{method:'PUT',body:JSON.stringify({rules,daysBefore:Number(days.value),appointmentDays:Number(appointmentDays.value),expenseLimit:Number(limit.value)})});
      if(current(run,s))status.textContent='Preferencias guardadas. Los avisos se comprobarán en el próximo proceso diario.';
     }catch(e){if(current(run,s))status.textContent=e.message||'No se pudieron guardar las preferencias.'}
     finally{save.disabled=false}
