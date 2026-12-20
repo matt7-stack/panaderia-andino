@@ -1917,7 +1917,7 @@
 
   function drawOrderTicket(doc,ticket,settings){
     const create=(tag,content,parent)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=String(content);parent.appendChild(n);return n;};
-    const kind=ticket.kind==='sale'?'sale':'order',layout=thermalLayout(settings,kind),kitchen=layout?.template==='kitchen';
+    const kind=ticket.kind==='sale'?'sale':'order',layout=settings?thermalLayout(settings,kind):null,kitchen=layout?.template==='kitchen';
     doc.title=(kind==='sale'?'Venta ':'Pedido ')+ticket.number;
     const style=create('style','@page{margin:8mm}*{box-sizing:border-box}body{font:14px/1.4 system-ui,sans-serif;color:#111;margin:0 auto;padding:12px;width:100%;max-width:80mm}h1{font-size:19px;margin:0 0 4px;text-align:center}h2{font-size:17px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:18px;font-weight:800}.foot{font-size:11px;text-align:center;margin:12px 0}button{padding:8px 14px;width:100%;margin-bottom:14px}@media print{button{display:none}body{padding:0}}',doc.head);
     style.id='ms-order-ticket-style';
