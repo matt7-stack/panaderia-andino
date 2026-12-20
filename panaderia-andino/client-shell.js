@@ -211,10 +211,12 @@
    if(!available(link))continue;
    const page=link.dataset.pageLink,key=page||link.dataset.clientModule;
    if(!key||key.startsWith('admin-')||extraAdmin.has(key))continue;
+   // These are existing gastronomic-only routes. Non-gastronomic order modules keep their own keys.
+   if(!isGastro()&&['cocina','repartos','carta','bar','waiter'].includes(key))continue;
    if(mode&&(page?!modePages[mode]?.includes(page):!(mode==='cashier'&&['cash','sales'].includes(key))))continue;
    if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!card||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue; /* Search-hidden licensed cards remain available. */}
    // Active delivery service may be disabled; retain a real dispatch route if the existing system allows pending deliveries.
-   const label=(isGastro()?{pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',movimientos:'Movimientos (ingresos y gastos)'}[key]:null)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
+   const label=(isGastro()?{sales:'Ventas',cash:'Caja',pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales',movimientos:'Movimientos (ingresos y gastos)'}[key]:null)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
    const icon=[...(link.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
    const current=page?link.classList.contains('active')||link.getAttribute('aria-current')==='page':!!$('.licensed-module-card.is-current[data-module-key="'+CSS.escape(key)+'"]');
    items.set(key,{key,label,icon,link,active:current});
@@ -225,11 +227,14 @@
   if(available(search)&&available(toolbar))items.set('search',{key:'search',label:'Buscar apartados',icon:'bi-search',link:search,active:false});
   return [...items.values()];
  }
- const shortLabel=(x)=>({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas'}[x.key]||x.label.split(' y ')[0]);
+ const shortLabel=(x)=>{const u=window.PanaderiaAuth?.user,industry=u?.businessConfig?.industry||'';
+  // Sales already hosts the sector-work agenda and job board. These are shortcuts to Sales, not new modules.
+  if(x.key==='sales'&&u?.role==='admin'){if(/taller|reparacion/i.test(industry))return 'Órdenes';if(/barber|peluquer|estetic|servicio/i.test(industry))return 'Agenda';}
+  return ({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas'}[x.key]||x.label.split(' y ')[0]);};
  function daily(items){
   const industry=window.PanaderiaAuth?.user?.businessConfig?.industry||'',match=(rx)=>items.filter(x=>rx.test(x.label)).map(x=>x.key);
   const gastro=['restaurantes','cafeterias_bares'].includes(industry),bakery=/panader/i.test(industry),services=/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry),workshop=/taller|reparacion/i.test(industry);
-  const tasks=gastro?['pedidos','cash',...match(/mesero/i),'cocina','repartos','carta','sales']:bakery?['production',...match(/encargo|retiro/i),'sales','cash','inventory','productos','pedidos']:workshop?[...match(/orden.*trabajo|taller/i),'sales','cash','customers','inventory']:services?[...match(/agenda|cita|turno/i),'receivables','cash','sales','customers','notas']:['sales','cash','inventory','productos','pedidos','movimientos','notas'];
+  const tasks=gastro?['pedidos','cash',...match(/mesero/i),'cocina','repartos','carta','sales']:bakery?['production',...match(/encargo|retiro/i),'pedidos','delivery','sales','cash','inventory','productos']:workshop?[...match(/orden.*trabajo|taller/i),'sales','cash','customers','inventory']:services?[...match(/agenda|cita|turno/i),'sales','cash','receivables','customers','notas']:['sales','cash','inventory','productos','pedidos','movimientos','notas'];
   const order=['dashboard',...tasks,...items.filter(x=>groups[1][1].includes(x.key)||groups[2][1].includes(x.key)).map(x=>x.key)];
   return [...new Set(order)].map(key=>items.find(x=>x.key===key)).filter(Boolean).slice(0,5);
  }
@@ -264,7 +269,7 @@
   const items=actual(), shortcuts=daily(items);
   // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
   const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
-  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>x.key)]);
+  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
   if(signature!==sig){
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);

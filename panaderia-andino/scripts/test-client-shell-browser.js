@@ -23,7 +23,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    const authorized=['dashboard','notificaciones','pedidos','cocina','carta','productos','modulos','configuracion','info','movimientos','notas','contacto-soporte','repartos','catalogo','empleados','guia-uso'];
    for(const link of nav.querySelectorAll('[data-page-link]')){link.hidden=!authorized.includes(link.dataset.pageLink);link.setAttribute('aria-hidden',String(link.hidden));}
    const grid=document.querySelector('#licensedModulesGrid');
-   for(const [key,label] of [['cash','Caja'],['sales','Ventas'],['inventory','Inventario'],['sector','Mesas y reservas'],['recipes','Recetas'],['production','Producción'],['purchases','Compras'],['suppliers','Proveedores'],['customers','Clientes'],['receivables','Cuentas por cobrar'],['reports','Informes'],['branches','Sucursales']]){
+   for(const [key,label] of [['cash','Caja y cobros'],['sales','Punto de venta'],['inventory','Inventario de cocina'],['sector','Mesas y reservas'],['recipes','Recetas y componentes'],['production','Producción de cocina'],['purchases','Compras de ingredientes'],['suppliers','Proveedores'],['customers','Clientes'],['receivables','Cuentas por cobrar'],['reports','Informes'],['branches','Sucursales']]){
     const card=document.createElement('button');card.className='licensed-module-card';card.dataset.moduleKey=key;card.textContent=label;grid.append(card);
     const link=document.createElement('button');link.className='nav-link ms-eight-module';link.dataset.clientModule=key;link.innerHTML='<i class="bi bi-grid"></i><span>'+label+'</span>';nav.append(link);
    }
@@ -69,7 +69,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   const navTop=await navState();assert(navTop.max>0);assert(navTop.header[1]<=navTop.nav[0]+1&&navTop.nav[1]<=navTop.footer[0]+1&&navTop.footer[1]<=741);
   const groupTitles=await page.locator('#msV1DrawerNav h2').allTextContents();assert(groupTitles.includes('Ventas y pedidos')&&groupTitles.includes('Productos e inventario')&&groupTitles.includes('Compras y contactos')&&groupTitles.includes('Finanzas')&&groupTitles.includes('Negocio y equipo'));
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="pedidos"]').innerText(),'Caja de pedidos');
-  assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="cash"]').innerText(),'Caja');
+  assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="cash"]').innerText(),'Caja');assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="sales"]').innerText(),'Ventas');assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="inventory"]').innerText(),'Inventario');
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="notificaciones"] .v1-nav-count').innerText(),'2');
   if(photos)await page.screenshot({path:path.join(photos,'02-menu-arriba.png')});
   await page.locator('#msV1DrawerNav').evaluate(n=>n.scrollTop=n.scrollHeight);const navBottom=await navState();
@@ -96,7 +96,13 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.waitForFunction(()=>document.querySelector('#msV1Dock button:nth-child(2)').dataset.msV1Key==='sales');assert.deepEqual((await keys()).slice(0,4),['dashboard','sales','cash','inventory']);checks++;
   await page.evaluate(()=>document.body.dataset.msExperience='simple');await page.waitForTimeout(50);assert.equal(await page.locator('#msClientDailyActions .ms-daily-action').nth(1).isVisible(),false);
   await page.evaluate(()=>document.body.dataset.msExperience='complete');assert.equal(await page.locator('#msClientDailyActions .ms-daily-action').nth(1).isVisible(),true);checks+=2;
-  await page.evaluate(()=>{window.PanaderiaAuth.user.role='employee';document.body.dataset.msOwnerWorkMode='kitchen';for(const el of document.querySelectorAll('#sidebar .nav-menu .nav-link')){el.hidden=el.dataset.pageLink!=='cocina';}});
+  for(const [industry,expected,label] of [['panaderias',['dashboard','production','pedidos'],null],['barberias_peluquerias',['dashboard','sales','cash'],'Agenda'],['talleres_mecanicos',['dashboard','sales','cash'],'Órdenes'],['empresas_servicios',['dashboard','sales','cash'],'Agenda']]){
+   await page.evaluate(industry=>{window.PanaderiaAuth.user.businessConfig.industry=industry;window.dispatchEvent(new Event('panaderia:authenticated'));},industry);
+   await page.waitForFunction(expected=>Array.from(document.querySelectorAll('#msV1Dock button')).slice(0,3).map(x=>x.dataset.msV1Key).join()===expected.join(),expected);
+   if(label)await page.waitForFunction(label=>document.querySelector('#msV1Dock [data-ms-v1-key="sales"]').textContent.trim()===label,label);
+   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="cocina"]').count(),0);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="repartos"]').count(),0);checks+=3;
+  }
+  await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='restaurantes';window.PanaderiaAuth.user.role='employee';document.body.dataset.msOwnerWorkMode='kitchen';for(const el of document.querySelectorAll('#sidebar .nav-menu .nav-link')){el.hidden=el.dataset.pageLink!=='cocina';}});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock').childElementCount===1);assert.deepEqual(await keys(),['cocina']);assert.equal(await page.locator('#msV1Bell').isVisible(),false);await page.locator('#menuToggle').click();assert.equal(await page.locator('#msV1DrawerFooter .v1-interface').isVisible(),false);await page.keyboard.press('Escape');checks+=3;
   await page.evaluate(()=>{window.PanaderiaAuth.user.isPlatformAdmin=true;document.body.classList.add('platform-admin');window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>!document.body.hasAttribute('data-ms-v1-shell'));assert.equal(await page.locator('#msV1Dock').isVisible(),false);assert.equal(await page.locator('#msV1Home').isVisible(),false);checks+=2;
