@@ -3782,6 +3782,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
             <button class="btn btn-bakery" type="button" data-open-movement="income"><i class="bi bi-plus-lg"></i> Nuevo movimiento</button>
           </div>
 
+          <section class="panel settings-card mb-3" id="msSatisfactionClient" hidden aria-label="Encuesta de satisfacción"></section>
           <section id="readinessBusinessIdentity" class="panel settings-card mb-3" hidden><div class="d-flex gap-3 align-items-center flex-wrap"><img id="readinessBusinessLogo" alt="Logo del negocio" width="48" height="48" style="object-fit:contain" hidden><i class="bi bi-shop ms-store-icon" aria-hidden="true"></i><div><small class="text-muted">Tu negocio</small><h2 id="readinessBusinessTitle" class="h5 mb-0"></h2></div></div></section>
           <section id="msClientDaily" class="panel settings-card mb-3" hidden>
  <div class="ms-daily-head"><div><h3>¿Qué necesitás hacer?</h3><span id="msDailyIndustry" hidden></span></div><button type="button" id="msClientDailyHelp" class="btn btn-sm btn-outline-bakery"><i class="bi bi-search" aria-hidden="true"></i> Buscar</button></div>
@@ -4174,6 +4175,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
 
 <section class="page-view" id="page-admin-notificaciones" data-page="admin-notificaciones" data-admin-reference="1">
           <div class="page-heading"><div><p class="eyebrow">COMUNICACIÓN DE PLATAFORMA</p><h1><i class="bi bi-bell heading-page-icon"></i> Notificaciones</h1><p class="page-subtitle">Revisá tus avisos personales y enviá comunicados a los negocios.</p></div></div>
+          <article class="panel settings-card mt-3" id="msSatisfactionAdmin" hidden></article>
           <article class="panel settings-card mt-3" id="msOwnerPushCard">
             <div class="panel-heading"><div><h3><i class="bi bi-phone"></i> Notificaciones en este dispositivo</h3><p>Recibí avisos importantes incluso cuando MATTSYSTEM esté cerrado, si tu dispositivo lo permite.</p></div></div>
             <p id="msOwnerPushStatus" class="small text-muted" role="status" aria-live="polite">Comprobando este dispositivo…</p>
@@ -13511,5 +13513,107 @@ html body #page-dashboard.active>.page-heading .ms-home-labels :is(#msClientPlan
  }
 }
 </style>
+
+<script>
+(function(){
+ 'use strict';
+ const $=s=>document.querySelector(s),adminRoot=$('#msSatisfactionAdmin'),clientRoot=$('#msSatisfactionClient');
+ if(!adminRoot||!clientRoot)return;
+ const account=()=>window.PanaderiaAuth?.user;
+ const scope=()=>{const u=account();return u?JSON.stringify([u.id,u.businessId,u.isPlatformAdmin===true,u.license?.valid===true,u.license?.code||'']):null};
+ let revision=0,loadedScope=null,loadedPage=null,activeCampaign=null,noCampaignScope=null,noCampaignUntil=0;
+ const request=(url,method='GET',data)=>window.PanaderiaAuth.api(url,{method,...(data===undefined?{}:{body:JSON.stringify(data)})});
+ const platform=()=>account()?.isPlatformAdmin===true||account()?.is_platform_admin===true;
+ const field=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=text;if(cls)el.className=cls;return el};
+ const append=(parent,...nodes)=>parent.append(...nodes);
+ const msg=(node,text,error=false)=>{node.textContent=text;node.className=error?'text-danger small mb-0':'text-muted small mb-0';};
+ const localDate=(date)=>{const d=new Date(date-new Date(date).getTimezoneOffset()*60000);return d.toISOString().slice(0,16)};
+ const dateLabel=value=>new Date(value).toLocaleString('es-PY',{dateStyle:'short',timeStyle:'short'});
+ function clear(){revision++;loadedScope=null;loadedPage=null;activeCampaign=null;for(const root of [adminRoot,clientRoot]){root.hidden=true;root.replaceChildren()}}
+ function fresh(run,s){return run===revision&&scope()===s}
+ async function loadClient(run,s){
+   try{
+     const result=await request('/api/business/satisfaction');
+     if(!fresh(run,s)||platform()||!$('#page-dashboard')?.classList.contains('active'))return;
+     clientRoot.replaceChildren();const c=result?.campaign;activeCampaign=c?.id||null;clientRoot.hidden=!c;if(!c){noCampaignScope=s;noCampaignUntil=Date.now()+300000;return;}
+     const title=field('h3',c.title),q=field('p',c.question),form=field('form',undefined,'d-grid gap-2');
+     const label=field('label','Valoración de 1 (muy insatisfecho) a 5 (muy satisfecho)','form-label mb-0');label.htmlFor='msSatisfactionRating';
+     const select=field('select',undefined,'form-select');select.id='msSatisfactionRating';select.required=true;
+     const empty=field('option','Seleccioná una valoración');empty.value='';select.append(empty);
+     for(const [v,t] of [[1,'Muy insatisfecho'],[2,'Insatisfecho'],[3,'Neutral'],[4,'Satisfecho'],[5,'Muy satisfecho']]){const option=field('option',v+' — '+t);option.value=v;select.append(option)}
+     const l2=field('label','Comentario (opcional)','form-label mb-0');l2.htmlFor='msSatisfactionComment';const comment=field('textarea',undefined,'form-control');comment.id=l2.htmlFor;comment.maxLength=500;comment.rows=2;
+     const submit=field('button','Enviar respuesta','btn btn-bakery');submit.type='submit';const status=field('p','','small text-muted');status.setAttribute('role','status');
+     append(form,label,select,l2,comment,submit,status);append(clientRoot,title,q,form);
+     form.addEventListener('submit',async event=>{
+       event.preventDefault();if(submit.disabled||!fresh(run,s)||activeCampaign!==c.id)return;
+       submit.disabled=true;
+       try{await request('/api/business/satisfaction','POST',{campaignId:c.id,rating:Number(select.value),comment:comment.value});
+         if(fresh(run,s)){activeCampaign=null;clientRoot.replaceChildren(field('p','Gracias por tu respuesta.','mb-0 text-success'));setTimeout(()=>{if(fresh(run,s)){clientRoot.hidden=true;clientRoot.replaceChildren()}},2500)}
+       }catch(e){if(fresh(run,s))msg(status,e.message||'No se pudo enviar la respuesta.',true)}
+       finally{submit.disabled=false}
+     });
+   }catch(_){if(fresh(run,s)){clientRoot.hidden=true;clientRoot.replaceChildren()}}
+ }
+ async function loadAdmin(run,s){
+   adminRoot.hidden=false;adminRoot.replaceChildren(field('h3','Encuestas de satisfacción'),field('p','Cargando encuestas…','text-muted'));
+   try{
+     const result=await request('/api/admin/satisfaction');if(!fresh(run,s)||!platform())return;
+     adminRoot.replaceChildren(field('h3','Encuestas de satisfacción'),field('p','Programá una encuesta para las cuentas de un negocio con el complemento activo. Se mostrará en Inicio durante el período elegido.','text-muted small'));
+     const requestId=crypto.randomUUID(),form=field('form',undefined,'row g-3'),status=field('p','','small text-muted');status.setAttribute('role','status');
+     const makeField=(label,control,cls='col-12')=>{const wrap=field('div',undefined,cls),l=field('label',label,'form-label');l.htmlFor=control.id;append(wrap,l,control);form.append(wrap);return control};
+     const select=field('select',undefined,'form-select');select.id='msSurveyBusiness';select.required=true;
+     const first=field('option','Seleccioná negocio');first.value='';select.append(first);
+     for(const b of result.businesses||[]){const op=field('option',b.name);op.value=b.id;select.append(op)}
+     makeField('Negocio',select);
+     const input=(id,type,max,value='')=>{const i=field('input',undefined,'form-control');i.id=id;i.type=type;i.required=true;i.value=value;if(max)i.maxLength=max;return i};
+     const title=makeField('Título',input('msSurveyTitle','text',100,'Encuesta de satisfacción'));
+     const question=makeField('Pregunta',input('msSurveyQuestion','text',240,'¿Qué tan satisfecho estás con MATTSYSTEM?'));
+     const start=makeField('Inicio',input('msSurveyStart','datetime-local',null,localDate(Date.now())),'col-md-6');
+     const end=makeField('Fin',input('msSurveyEnd','datetime-local',null,localDate(Date.now()+7*86400000)),'col-md-6');
+     const submit=field('button','Programar encuesta','btn btn-bakery');submit.type='submit';submit.disabled=!(result.businesses||[]).length;
+     const row=field('div',undefined,'col-12');append(row,submit,status);form.append(row);
+     if(submit.disabled)msg(status,'Activá el complemento en un negocio para programar una encuesta.');
+     form.addEventListener('submit',async event=>{
+       event.preventDefault();if(!fresh(run,s)||submit.disabled)return;submit.disabled=true;
+       try{await request('/api/admin/satisfaction','POST',{requestId,businessId:select.value,title:title.value,question:question.value,startsAt:new Date(start.value).toISOString(),endsAt:new Date(end.value).toISOString()});if(fresh(run,s))await loadAdmin(run,s)}
+       catch(error){if(fresh(run,s))msg(status,error.message||'No se pudo programar la encuesta.',true)}finally{submit.disabled=false}
+     });
+     adminRoot.append(form,field('hr'),field('h4','Encuestas programadas'));
+     const list=field('div',undefined,'d-grid gap-2');adminRoot.append(list);
+     if(!(result.campaigns||[]).length)list.append(field('p','Todavía no hay encuestas.','text-muted'));
+     for(const c of result.campaigns||[]){
+       const card=field('article',undefined,'border rounded p-3'),state=c.cancelled?'Cancelada':Date.parse(c.ends_at)<=Date.now()?'Finalizada':Date.parse(c.starts_at)>Date.now()?'Programada':'Activa';
+       append(card,field('strong',c.title),field('p',c.business_name+' · '+state,'small mb-1'),field('p',dateLabel(c.starts_at)+' — '+dateLabel(c.ends_at),'small text-muted mb-1'),field('p',c.responses+' respuestas · '+(c.average_rating==null?'Sin valoración':Number(c.average_rating).toLocaleString('es-PY')+'/5'),'small mb-2'));
+       const actions=field('div',undefined,'d-flex flex-wrap gap-2'),detail=field('div',undefined,'mt-2');
+       const resultsButton=field('button','Ver respuestas','btn btn-outline-bakery btn-sm');resultsButton.type='button';actions.append(resultsButton);
+       resultsButton.addEventListener('click',async()=>{resultsButton.disabled=true;try{
+         const r=await request('/api/admin/satisfaction?campaignId='+encodeURIComponent(c.id));if(!fresh(run,s))return;
+         detail.replaceChildren();for(const reply of r.responses||[]){const line=field('p',reply.rating+'/5 · '+(reply.comment||'Sin comentario'),'border-bottom small py-2 mb-0');detail.append(line)}
+         if(!detail.childElementCount)detail.append(field('p','Todavía no hay respuestas.','text-muted small'));
+       }catch(error){if(fresh(run,s))msg(detail,error.message||'No se pudieron cargar las respuestas.',true)}finally{resultsButton.disabled=false}});
+       if(!c.cancelled&&Date.parse(c.ends_at)>Date.now()){
+         const cancel=field('button','Cancelar encuesta','btn btn-outline-danger btn-sm');cancel.type='button';actions.append(cancel);
+         cancel.addEventListener('click',async()=>{if(!fresh(run,s)||!window.confirm('¿Cancelar esta encuesta y dejar de mostrarla? Las respuestas ya recibidas se conservan.'))return;cancel.disabled=true;
+           try{await request('/api/admin/satisfaction','PUT',{action:'cancel',campaignId:c.id});if(fresh(run,s))await loadAdmin(run,s)}
+           catch(error){if(fresh(run,s))msg(detail,error.message||'No se pudo cancelar.',true)}finally{cancel.disabled=false}
+         });
+       }
+       append(card,actions,detail);list.append(card);
+     }
+   }catch(error){if(fresh(run,s)){adminRoot.replaceChildren(field('h3','Encuestas de satisfacción'),field('p',error.message||'No se pudieron consultar las encuestas.','text-muted small'));const retry=field('button','Reintentar','btn btn-outline-bakery btn-sm');retry.type='button';retry.onclick=()=>loadAdmin(run,s);adminRoot.append(retry)}}
+ }
+ function sync(force=false){
+   const s=scope(),u=account(),page=platform()&&$('#page-admin-notificaciones')?.classList.contains('active')?'admin':!platform()&&u?.license?.valid===true&&$('#page-dashboard')?.classList.contains('active')?'client':null;
+   if(!s||!page){clear();return}
+   if(!force&&loadedScope===s&&loadedPage===page)return;
+   clear();loadedScope=s;loadedPage=page;const run=revision;
+   if(page==='admin')void loadAdmin(run,s);else if(force||noCampaignScope!==s||Date.now()>=noCampaignUntil)void loadClient(run,s);
+ }
+ window.addEventListener('panaderia:authenticated',()=>sync(true));
+ window.addEventListener('panaderia:pagenavigate',()=>sync());
+ window.addEventListener('pagehide',clear);
+ Promise.resolve(window.PanaderiaAuthReady).then(()=>sync()).catch(()=>{});
+})();
+</script>
 </body>
 </html>

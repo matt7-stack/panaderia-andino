@@ -87,3 +87,8 @@ jobs:
         if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-catalog-browser.js
+
+      - name: Verify opt-in scanner, satisfaction surveys and thermal layouts
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
+        working-directory: panaderia-andino
+        run: node scripts/test-v1-addons-browser.js

@@ -163,6 +163,50 @@
     }
   }
   function operationalProducts(){return cache[currentModule]?.products||cache.products?.products||[];}
+
+  // PRODUCT_SCANNER_BEGIN: use the same branch-scoped options and submit pipeline as manual sales.
+  function matchScannedProduct(products,value){
+    const code=typeof value==='string'?value.trim():'';
+    if(!code||code.length>60||/[\x00-\x1F\x7F]/.test(code))return {error:'Ingresá un código válido.'};
+    const matches=(Array.isArray(products)?products:[]).filter(p=>p&&p.active!==false&&typeof p.sku==='string'&&p.sku.trim()===code);
+    if(!matches.length)return {error:'Código no encontrado. Revisá el SKU del producto.'};
+    if(matches.length!==1)return {error:'Código duplicado. Corregí los SKU antes de escanear.'};
+    return {product:matches[0]};
+  }
+  function scannerPanel(data){
+    if(data?.scannerEnabled!==true||!allowed('sales.create')||user()?.isPlatformAdmin===true)return '';
+    return '<div class="col-12"><div class="border rounded p-3"><label class="form-label" for="msScanProductCode"><i class="bi bi-upc-scan"></i> Escáner de productos</label><div class="d-flex flex-wrap gap-2"><input id="msScanProductCode" class="form-control flex-grow-1" style="min-width:0;flex-basis:180px" type="text" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escaneá o ingresá el SKU"><button class="btn btn-outline-bakery" type="button" data-ms-scan-product>Agregar</button></div><small class="text-muted">Conectá un lector USB/Bluetooth en modo teclado y escaneá con este campo seleccionado.</small><p class="small mb-0 mt-2" data-ms-scan-status role="status" aria-live="polite"></p></div></div>';
+  }
+  function addScannedProduct(form){
+    const input=form?.querySelector('#msScanProductCode'),status=form?.querySelector('[data-ms-scan-status]'),container=form?.querySelector('#erpSaleItems');
+    if(!input||!status||!container||!form.isConnected||form.dataset.submitting==='true'||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create')||cache.sales?.scannerEnabled!==true||user()?.isPlatformAdmin===true)return;
+    const result=matchScannedProduct(cache.sales.products,input.value);
+    if(result.error){status.textContent=result.error;status.className='small mb-0 mt-2 text-danger';input.select();return;}
+    const product=result.product,rows=Array.from(container.querySelectorAll('.erp-sale-item'));
+    let row=rows.find(r=>r.querySelector('[name="productId"]')?.value===String(product.id));
+    if(row){
+      const qty=row.querySelector('[name="quantity"]'),n=Number(qty.value);
+      if(!Number.isFinite(n)||n<=0||n+1>1000000){status.textContent='Revisá la cantidad de este artículo.';status.className='small text-danger';return;}
+      qty.value=String(Math.round((n+1)*100)/100);qty.dispatchEvent(new Event('input',{bubbles:true}));
+    }else{
+      row=rows.find(r=>!r.querySelector('[name="productId"]')?.value);
+      if(!row){container.insertAdjacentHTML('beforeend',saleItemRow());row=container.lastElementChild;}
+      const select=row.querySelector('[name="productId"]');select.value=String(product.id);
+      if(select.value!==String(product.id)){status.textContent='El producto ya no está disponible.';status.className='small text-danger';return;}
+      row.querySelector('[name="quantity"]').value='1';
+      select.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    saleBreakdown(form);status.textContent=product.name+' agregado a la venta. Confirmá el cobro cuando esté lista.';
+    status.className='small mb-0 mt-2 text-success';input.value='';input.focus();
+  }
+  document.addEventListener('keydown',event=>{
+    const input=event.target.closest?.('#msScanProductCode');if(!input||event.key!=='Enter')return;
+    event.preventDefault();event.stopPropagation();if(!event.repeat&&!event.isComposing)addScannedProduct(input.closest('form[data-erp-form="sales"]'));
+  });
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('[data-ms-scan-product]');if(button){event.preventDefault();addScannedProduct(button.closest('form[data-erp-form="sales"]'));}
+  });
+  // PRODUCT_SCANNER_END
   function productOptions(selected,products=operationalProducts()){
     return '<option value="">Seleccionar producto</option>'+products.filter(p=>p.active!==false).map(p=>'<option value="'+esc(p.id)+'" '+(String(p.id)===String(selected||'')?'selected':'')+'>'+esc(p.name)+' · Stock '+Number(p.stock||0)+'</option>').join('');
   }
@@ -259,9 +303,9 @@
     return '<details class="panel settings-card mt-3"><summary style="cursor:pointer">Comisiones por vendedor</summary><p class="small mt-2">Ventas de esta sucursal después de descuentos. El porcentaje se configura en Productos. Este informe no registra pagos.</p><form class="d-flex flex-wrap align-items-end gap-2" data-erp-form="commission-report"><label>Mes<input type="month" required class="form-control" name="period" value="'+month+'"></label><button type="submit" class="btn btn-bakery">Consultar</button></form><div class="mt-2" data-commission-result role="status"></div></details>';
   }
   function renderSales(data){
-    const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+(s.cash_amount!=null?'Efectivo '+money(s.cash_amount)+'<br>Transferencia '+money(Number(s.total)-Number(s.cash_amount)):esc(s.payment_method||'—'))+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
+    const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+(s.cash_amount!=null?'Efectivo '+money(s.cash_amount)+'<br>Transferencia '+money(Number(s.total)-Number(s.cash_amount)):esc(s.payment_method||'—'))+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.status==='completed'&&data.thermalPrinting?.enabled===true?'<button type="button" class="btn btn-sm btn-outline-bakery ms-1" data-ms-print-sale="'+esc(s.id)+'"><i class="bi bi-printer"></i> Imprimir</button>':'')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
     const canSell=allowed('sales.create');
-    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="row g-3"><div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="row g-3">'+scannerPanel(data)+'<div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
   }
   function renderInventory(data){
     const canManage=allowed('inventory.manage');
@@ -1830,23 +1874,67 @@
     const collected=order.catalog_paid===true;
     return {businessName:String(businessName||'MATTSYSTEM'),branch:String(order.branch_name||''),number:String(order.daily_order_number||order.order_number||'Pedido'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(order.recipient_name||'Cliente ocasional'),fulfillment:fulfillmentLabel(order.address),state:stateLabels[order.status]||String(order.status||''),paid:collected,method:collected?String(orderPaymentMethod(order)||''):'',items:(Array.isArray(order.items)?order.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(order.total)};
   }
-  function drawOrderTicket(doc,ticket){
+
+  // THERMAL_PRINT_BEGIN
+  function thermalLayout(settings,kind){
+    const width=Number(settings?.widthMm),margin=Number(settings?.marginMm),template=settings?.template,destination=String(settings?.destination||'');
+    if(!Number.isInteger(width)||width<48||width>120||!Number.isInteger(margin)||margin<0||margin>10||2*margin>=width||!['standard','compact','kitchen'].includes(template)||template==='kitchen'&&kind!=='order'||destination.length>60||/[\x00-\x1F\x7F]/.test(destination))return null;
+    return {width,margin,template,destination};
+  }
+  function thermalPanel(data,module){
+    const config=data?.thermalPrinting;if(config?.enabled!==true||config.canManage!==true||user()?.role!=='admin'||user()?.isPlatformAdmin===true)return '';
+    const kind=module==='sales'?'sale':'order',s=thermalLayout(config.settings,kind);if(!s)return '';
+    return '<details class="panel settings-card mb-3"><summary class="fw-semibold"><i class="bi bi-printer"></i> Impresión térmica</summary><form class="row g-2 mt-2" data-ms-thermal-settings="'+kind+'"><div class="col-md-4"><label class="form-label">Ancho del papel (mm)<input class="form-control" name="widthMm" type="number" min="48" max="120" step="1" value="'+s.width+'" required></label></div><div class="col-md-4"><label class="form-label">Margen (mm)<input class="form-control" name="marginMm" type="number" min="0" max="10" step="1" value="'+s.margin+'" required></label></div><div class="col-md-4"><label class="form-label">Plantilla<select class="form-select" name="template">'+[['standard','Detallada'],['compact','Compacta'],...(kind==='order'?[['kitchen','Comanda de cocina (sin importes)']]:[])].map(([key,label])=>'<option value="'+key+'" '+(s.template===key?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><div class="col-12"><label class="form-label">Destino de impresión<input class="form-control" name="destination" maxlength="60" value="'+esc(s.destination)+'" placeholder="Ej. Caja, Cocina, Mostrador"></label><p class="small text-muted mb-2">El destino es una identificación del puesto. Elegí la impresora física y el tamaño de papel correspondiente en el diálogo de impresión del dispositivo.</p><button type="submit" class="btn btn-sm btn-bakery">Guardar formato</button><p class="small mt-2 mb-0" role="status" data-ms-thermal-status></p></div></form></details>';
+  }
+  document.addEventListener('submit',async event=>{
+    const form=event.target.closest?.('[data-ms-thermal-settings]');if(!form)return;event.preventDefault();event.stopPropagation();
+    const kind=form.dataset.msThermalSettings,module=kind==='sale'?'sales':'delivery',scope=erpScope(),branch=activeBranchId,button=form.querySelector('button[type=submit]'),status=form.querySelector('[data-ms-thermal-status]');
+    if(!button||button.disabled||currentModule!==module||!canModule(module)||cache[module]?.thermalPrinting?.canManage!==true||user()?.role!=='admin'||user()?.isPlatformAdmin===true)return;
+    button.disabled=true;
+    try{
+      const body={documentKind:kind,widthMm:Number(form.elements.widthMm.value),marginMm:Number(form.elements.marginMm.value),template:form.elements.template.value,destination:form.elements.destination.value};
+      if(!thermalLayout(body,kind))throw Error('Revisá las medidas y la plantilla.');
+      const result=await window.PanaderiaAuth.api('/api/business/thermal-print',{method:'PUT',body:JSON.stringify(body)});
+      if(scope!==erpScope()||branch!==activeBranchId||currentModule!==module||!form.isConnected)return;
+      if(result?.enabled!==true||!thermalLayout(result.settings,kind))throw Error('No se pudo confirmar el formato guardado.');
+      cache[module].thermalPrinting=result;status.textContent='Formato guardado.';status.className='small mt-2 text-success';
+    }catch(error){if(form.isConnected&&scope===erpScope()){status.textContent=error.message||'No se pudo guardar.';status.className='small mt-2 text-danger'}}
+    finally{button.disabled=false}
+  });
+  function saleTicketData(sale,businessName){
+    const date=new Date(sale.created_at);
+    return {kind:'sale',businessName:String(businessName||'MATTSYSTEM'),branch:String(sale.branch_name||''),number:String(sale.sale_number||'Venta'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(sale.customer_name||'Consumidor final'),fulfillment:'',state:'Venta registrada',paid:true,method:String(sale.payment_method||''),items:(Array.isArray(sale.items)?sale.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(sale.total)};
+  }
+  function openSaleThermalTicket(id){
+    if(currentModule!=='sales'||!canModule('sales')||!canRead('sales')||user()?.isPlatformAdmin===true||cache.sales?.thermalPrinting?.enabled!==true)return;
+    const sale=(cache.sales.sales||[]).find(s=>String(s.id)===String(id)&&s.status==='completed');
+    if(!sale){window.alert('La venta ya no está disponible. Actualizá el historial.');return;}
+    const settings=cache.sales.thermalPrinting.settings;if(!thermalLayout(settings,'sale'))return;
+    const u=user(),popup=window.open('','_blank','width=480,height=700');
+    if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
+    popup.opener=null;drawOrderTicket(popup.document,saleTicketData(sale,u?.businessName),settings);popup.focus();
+  }
+  // THERMAL_PRINT_END
+  function drawOrderTicket(doc,ticket,settings){
     const create=(tag,content,parent)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=String(content);parent.appendChild(n);return n;};
-    doc.title='Pedido '+ticket.number;
+    const kind=ticket.kind==='sale'?'sale':'order',layout=thermalLayout(settings,kind),kitchen=layout?.template==='kitchen';
+    doc.title=(kind==='sale'?'Venta ':'Pedido ')+ticket.number;
     const style=create('style','@page{margin:8mm}*{box-sizing:border-box}body{font:14px/1.4 system-ui,sans-serif;color:#111;margin:0 auto;padding:12px;width:100%;max-width:80mm}h1{font-size:19px;margin:0 0 4px;text-align:center}h2{font-size:17px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:18px;font-weight:800}.foot{font-size:11px;text-align:center;margin:12px 0}button{padding:8px 14px;width:100%;margin-bottom:14px}@media print{button{display:none}body{padding:0}}',doc.head);
     style.id='ms-order-ticket-style';
+    if(layout){const w=layout.width-2*layout.margin,compact=layout.template!=='standard';create('style','@page{margin:'+layout.margin+'mm}body{max-width:'+w+'mm;font-size:'+(compact?12:14)+'px;padding:4px}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0;'+(kitchen?'display:block;':'')+'}.total{font-size:'+(compact?15:18)+'px}@media print{body{width:'+w+'mm;max-width:100%;padding:0}}',doc.head);}
     const main=create('main',undefined,doc.body);
     const printButton=create('button','Imprimir',main);printButton.type='button';printButton.addEventListener('click',()=>doc.defaultView.print());
     create('h1',ticket.businessName,main);
+    if(layout?.destination)create('p','Destino: '+layout.destination,main);
     if(ticket.branch)create('p',ticket.branch,main);
     create('h2',ticket.number,main);
     if(ticket.date)create('p',ticket.date,main);
-    create('p',ticket.client,main);create('p',ticket.fulfillment,main);create('p',ticket.state,main);
+    if(!kitchen&&ticket.client)create('p',ticket.client,main);if(ticket.fulfillment)create('p',ticket.fulfillment,main);create('p',ticket.state,main);
     const items=create('ul',undefined,main);
-    for(const item of ticket.items){const line=create('li',undefined,items);create('span',item.quantity+' × '+item.description,line);create('strong',item.total,line);}
-    const total=create('p',undefined,main);total.className='total';create('span','Total del pedido',total);create('strong',ticket.total,total);
-    create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);
-    const foot=create('p','Comanda del pedido · No es comprobante fiscal',main);foot.className='foot';
+    for(const item of ticket.items){const line=create('li',undefined,items);create('span',item.quantity+' × '+item.description,line);if(!kitchen)create('strong',item.total,line);}
+    if(!kitchen){const total=create('p',undefined,main);total.className='total';create('span',kind==='sale'?'Total de venta':'Total del pedido',total);create('strong',ticket.total,total);
+    create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
+    const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
   }
   function openOrderTicket(id){
     if(currentModule!=='delivery'||!canModule('delivery')||!canDeliveryOffice())return;
@@ -1856,7 +1944,7 @@
     const popup=window.open('','_blank','width=480,height=700');
     if(!popup){window.alert('Permití las ventanas emergentes para imprimir el pedido.');return;}
     popup.opener=null;
-    drawOrderTicket(popup.document,orderTicketData(order,business));
+    drawOrderTicket(popup.document,orderTicketData(order,business),cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
     popup.focus();
   }
   function renderCompactOrderHistory(orders,canManage,statusLabels,statusOptions){
@@ -2055,7 +2143,7 @@
   }
   function renderModule(module,data){
     if(module==='products')return renderProducts(data);
-    if(module==='sales')return renderSales(data);
+    if(module==='sales')return thermalPanel(data,module)+renderSales(data);
     if(module==='inventory')return renderInventory(data);
     if(module==='customers'||module==='suppliers')return renderContacts(module,data);
     if(module==='purchases')return renderPurchases(data);
@@ -2065,7 +2153,7 @@
     if(module==='reports')return renderReports(data);
     if(module==='receivables')return renderReceivables(data);
     if(module==='branches')return renderBranches(data);
-    if(module==='delivery')return renderDelivery(data);
+    if(module==='delivery')return thermalPanel(data,module)+renderDelivery(data);
     return '<p class="text-muted">Módulo no disponible.</p>';
   }
   function applyExperience(content=$('#erpContent')){
@@ -2109,9 +2197,10 @@
       const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]={...(next[key]||{}),...result};}));
       if(canRead(module)&&!(module==='receivables'&&next.receivables))fetchModule(module);
       // Inventory and recipes use the product list in their own branch-scoped response.
-      if(['sales','purchases','production'].includes(module)&&canLoadProducts())jobs.push(api(module,'GET',undefined,'productOptions=1').then(result=>{next[module]={...(next[module]||{}),products:result.products||[]};}));
+      if(['sales','purchases','production'].includes(module)&&canLoadProducts())jobs.push(api(module,'GET',undefined,'productOptions=1').then(result=>{next[module]={...(next[module]||{}),products:result.products||[],scannerEnabled:result.scannerEnabled===true};}));
       if(['sales','purchases'].includes(module)&&canModule('customers')&&!next.customers)fetchModule('customers');
       if(module==='purchases'&&canModule('suppliers')&&!next.suppliers)fetchModule('suppliers');
+      if(['sales','delivery'].includes(module)&&user()?.isPlatformAdmin!==true&&user()?.is_platform_admin!==true)jobs.push(window.PanaderiaAuth.api('/api/business/thermal-print?kind='+(module==='sales'?'sale':'order'),{method:'GET'}).then(result=>{next[module]={...(next[module]||{}),thermalPrinting:result};}).catch(()=>{next[module]={...(next[module]||{}),thermalPrinting:{enabled:false}};}));
       await Promise.all(jobs);
       if(!fresh()||!canModule(module))return;
       if(module==='delivery'&&gastroBusiness()&&(allowed('delivery.manage')||allowed('delivery.waiter'))&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin){
@@ -2478,6 +2567,7 @@
   document.addEventListener('change',event=>{const filter=event.target.closest('[data-delivery-origin-filter]');if(!filter)return;const panel=filter.closest('article');panel?.querySelectorAll('[data-order-origin]').forEach(row=>{row.hidden=filter.value!=='all'&&filter.value!==row.dataset.orderOrigin;});});
   document.addEventListener('input',event=>{if(event.target?.matches('[data-catalog-background-picker]')){const form=event.target.closest('form');if(form?.elements.appearance_background)form.elements.appearance_background.value=event.target.value;}if(event.target?.matches('[data-catalog-color-picker]')){const form=event.target.closest('form');if(form?.elements.profile_color)form.elements.profile_color.value=event.target.value;}markMenuDraftDirty(event);const form=event.target?.closest('[data-erp-form="catalog-settings"]');if(form&&catalogOwner())refreshCatalogDesignPreview(form);});
   async function clickAction(event){
+    const saleThermal=event.target.closest('[data-ms-print-sale]');if(saleThermal){openSaleThermalTicket(saleThermal.dataset.msPrintSale);return;}
     const ticket=event.target.closest('[data-print-order]');if(ticket){openOrderTicket(ticket.dataset.printOrder);return;}
     const preparationControl=event.target.closest('[data-preparation-action]');
     if(preparationControl){await handlePreparationClick(preparationControl);return;}

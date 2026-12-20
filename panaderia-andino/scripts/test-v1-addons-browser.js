@@ -1,0 +1,54 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{chromium}=require('playwright');
+const root=path.join(__dirname,'..'),app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+const survey=app.slice(app.lastIndexOf('<script>',app.indexOf("const $=s=>document.querySelector(s),adminRoot=$('#msSatisfactionAdmin')"))+8,app.indexOf('</script>',app.indexOf("const $=s=>document.querySelector(s),adminRoot=$('#msSatisfactionAdmin')")));
+const scanner=erp.slice(erp.indexOf('// PRODUCT_SCANNER_BEGIN'),erp.indexOf('// PRODUCT_SCANNER_END'));
+const thermal=erp.slice(erp.indexOf('// THERMAL_PRINT_BEGIN'),erp.indexOf('// THERMAL_PRINT_END'));
+const draw=erp.slice(erp.indexOf('  function drawOrderTicket('),erp.indexOf('  function openOrderTicket('));
+const secureContent=async(page,html)=>{await page.route('http://127.0.0.1:8383/',route=>route.fulfill({contentType:'text/html',body:html}));await page.goto('http://127.0.0.1:8383/')};
+const markup='<main><section id="page-dashboard" class="active"><section id="msSatisfactionClient" hidden></section></section><section id="page-admin-notificaciones"><article id="msSatisfactionAdmin" hidden></article></section></main>';
+(async()=>{
+ const browser=await chromium.launch({headless:true,...((process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH)?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
+ try{
+  for(const width of [360,768,1280]){
+   const page=await browser.newPage({viewport:{width,height:850}});
+   await secureContent(page,markup);
+   await page.evaluate(()=>{window.calls=[];window.responded=false;window.PanaderiaAuth={user:{id:'user1',businessId:'shop1',license:{valid:true,code:'qa'}},api:async(url,opt)=>{window.calls.push([url,opt.method]);if(opt.method==='POST'){window.responded=true;return {ok:true}}return {campaign:window.responded?null:{id:'campaign1',title:'Encuesta de prueba',question:'¿Cómo fue?',ends_at:'2027-01-01'}}}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user)});
+   await page.addScriptTag({content:survey});
+   await page.getByLabel('Valoración de 1 (muy insatisfecho) a 5 (muy satisfecho)').selectOption('5');
+   await page.getByLabel('Comentario (opcional)').fill('Muy bien');
+   await page.getByRole('button',{name:'Enviar respuesta'}).click();
+   await page.getByText('Gracias por tu respuesta.').waitFor();
+   await page.evaluate(()=>{document.querySelector('#page-dashboard').classList.remove('active');window.dispatchEvent(new CustomEvent('panaderia:pagenavigate'));document.querySelector('#page-dashboard').classList.add('active');window.dispatchEvent(new CustomEvent('panaderia:pagenavigate'))});
+   await page.waitForFunction(()=>window.calls.filter(x=>x[1]==='GET').length===2);
+   assert.equal(await page.getByRole('button',{name:'Enviar respuesta'}).count(),0);
+   assert.equal(await page.locator('#msSatisfactionAdmin').isVisible(),false);
+   assert.equal(await page.evaluate(()=>window.calls.filter(x=>x[1]==='POST').length),1);
+   await page.close();
+   console.log('Encuesta cliente '+width+'px: respuesta única y aislamiento visual');
+  }
+  const admin=await browser.newPage({viewport:{width:390,height:850}});
+  await secureContent(admin,markup);
+  await admin.evaluate(()=>{document.querySelector('#page-dashboard').classList.remove('active');document.querySelector('#page-admin-notificaciones').classList.add('active');window.sent=[];window.PanaderiaAuth={user:{id:'admin',isPlatformAdmin:true},api:async(url,opt)=>{if(opt.method==='POST'){window.sent.push(JSON.parse(opt.body));return {ok:true}}return {businesses:[{id:'shop1',name:'Negocio QA'}],campaigns:[]}}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user)});
+  await admin.addScriptTag({content:survey});
+  await admin.getByLabel('Negocio',{exact:true}).selectOption('shop1');
+  await admin.getByRole('button',{name:'Programar encuesta'}).click();
+  await admin.waitForFunction(()=>window.sent.length===1);
+  assert.equal(await admin.evaluate(()=>window.sent[0].businessId),'shop1');
+  assert.ok(await admin.evaluate(()=>Date.parse(window.sent[0].endsAt)>Date.parse(window.sent[0].startsAt)));
+  assert.equal(await admin.locator('#msSatisfactionClient').isVisible(),false);
+  await admin.close();console.log('Administrador: programación con destino y período');
+  const page=await browser.newPage({viewport:{width:360,height:700}});
+  await page.setContent('<form data-erp-form="sales"><div id="scan"></div><div id="erpSaleItems"><div class="erp-sale-item"><select name="productId"><option value="">Elegí</option><option value="p1">Producto</option></select><input name="quantity" type="number" value="1"></div></div><button type="submit">Registrar venta</button></form>');
+  await page.addScriptTag({content:`const cache={sales:{scannerEnabled:true,products:[{id:'p1',sku:'00123',name:'Producto',active:true}]}};const currentModule='sales',canModule=()=>true,allowed=()=>true,user=()=>({role:'admin'});let calculations=0,submissions=0;const saleBreakdown=()=>calculations++;function saleItemRow(){return ''};document.addEventListener('submit',e=>{e.preventDefault();submissions++});`+scanner+`\ndocument.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.addonCounters=()=>({calculations,submissions});`});
+  await page.locator('#msScanProductCode').fill('00123');await page.locator('#msScanProductCode').press('Enter');
+  assert.equal(await page.locator('[name=productId]').inputValue(),'p1');assert.equal(await page.locator('[name=quantity]').inputValue(),'1');await page.locator('#msScanProductCode').fill('00123');await page.locator('#msScanProductCode').press('Enter');
+  assert.equal(await page.locator('[name=quantity]').inputValue(),'2');assert.equal(await page.evaluate(()=>window.addonCounters().submissions),0);
+  await page.close();console.log('Escáner: Enter agrega y acumula cantidad sin enviar venta');
+  const print=await browser.newPage({viewport:{width:360,height:800}});
+  await print.setContent('<html><head></head><body></body></html>');
+  await print.addScriptTag({content:thermal+draw+`\ndrawOrderTicket(document,{businessName:'Negocio de prueba',number:'PED-0001',client:'Cliente privado',fulfillment:'Local',state:'Confirmado',items:[{quantity:2,description:'Pizza',total:'Gs. 10000'}],total:'Gs. 10000',paid:true,method:'Efectivo'},{widthMm:58,marginMm:3,template:'kitchen',destination:'Cocina'});`});
+  assert.ok(await print.getByText('Destino: Cocina').isVisible());assert.ok(await print.getByText('2 × Pizza').isVisible());assert.equal(await print.getByText('Gs. 10000').count(),0);assert.equal(await print.getByText('Cliente privado').count(),0);assert.ok(await print.getByText('Comanda de cocina · No es comprobante fiscal').isVisible());await print.close();
+  console.log('Impresión: comanda 58 mm con destino, sin información financiera');
+ }finally{await browser.close()}
+})().catch(err=>{console.error(err);process.exit(1)});

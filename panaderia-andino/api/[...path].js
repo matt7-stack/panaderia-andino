@@ -4020,6 +4020,99 @@ module.exports = async function handler(req, res) {
       return send(res,200,{ok:true,data,updatedAt:saved[0]?.updated_at||null});
     }
 
+
+    // Scheduled satisfaction campaigns: only the platform administrator creates/cancels campaigns.
+    if(path==='/api/admin/satisfaction'){
+      const admin=await authenticated(req,res,true);if(!admin)return;
+      const sql=db(),surveys=require('../lib/satisfaction-surveys');
+      if(req.method==='GET'){
+        const businesses=await sql`SELECT b.id,b.name FROM businesses b JOIN app_business_addons a ON a.business_id=b.id AND a.module_key='satisfaction_surveys' JOIN app_module_catalog m ON m.module_key=a.module_key WHERE b.active=TRUE AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' ORDER BY b.name`;
+        const campaigns=await sql`SELECT c.id,c.business_id,c.title,c.question,c.starts_at,c.ends_at,c.cancelled,b.name AS business_name,COUNT(r.user_id)::int AS responses,ROUND(AVG(r.rating),2) AS average_rating FROM app_satisfaction_campaigns c JOIN businesses b ON b.id=c.business_id LEFT JOIN app_satisfaction_responses r ON r.campaign_id=c.id AND r.business_id=c.business_id GROUP BY c.id,b.name ORDER BY c.created_at DESC LIMIT 100`;
+        const url=new URL(req.url,'https://'+(req.headers.host||'localhost')),campaignId=url.searchParams.get('campaignId');
+        let responses=[];
+        if(campaignId){if(!surveys.uuid(campaignId))return send(res,400,{error:'Encuesta inválida.'});
+          responses=await sql`SELECT rating,comment,answered_at FROM app_satisfaction_responses WHERE campaign_id=${campaignId} ORDER BY answered_at DESC LIMIT 100`;}
+        return send(res,200,{businesses,campaigns,responses});
+      }
+      if(req.method==='POST'){
+        const input=surveys.campaignInput(body(req));if(!input)return send(res,400,{error:'Revisá el negocio, el contenido y el intervalo de la encuesta (máximo 90 días).'});
+        const rows=await sql`INSERT INTO app_satisfaction_campaigns(business_id,request_id,title,question,starts_at,ends_at,created_by)
+          SELECT b.id,${input.requestId},${input.title},${input.question},${input.startsAt}::timestamptz,${input.endsAt}::timestamptz,${admin.id}
+          FROM businesses b JOIN app_business_addons a ON a.business_id=b.id AND a.module_key='satisfaction_surveys'
+          JOIN app_module_catalog m ON m.module_key=a.module_key
+          WHERE b.id=${input.businessId} AND b.active AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon'
+          ON CONFLICT(business_id,request_id) DO NOTHING RETURNING id`;
+        if(!rows.length){const prior=await sql`SELECT id FROM app_satisfaction_campaigns WHERE business_id=${input.businessId} AND request_id=${input.requestId} AND title=${input.title} AND question=${input.question} AND starts_at=${input.startsAt}::timestamptz AND ends_at=${input.endsAt}::timestamptz LIMIT 1`;if(prior.length)return send(res,200,{ok:true,id:prior[0].id,alreadyCreated:true});return send(res,409,{error:'El complemento no está activado o la solicitud ya tiene otra encuesta. Actualizá antes de reintentar.'});}
+        return send(res,201,{ok:true,id:rows[0].id});
+      }
+      if(req.method==='PUT'){
+        const input=body(req);if(input.action!=='cancel'||!surveys.uuid(input.campaignId))return send(res,400,{error:'Encuesta inválida.'});
+        const rows=await sql`UPDATE app_satisfaction_campaigns SET cancelled=TRUE WHERE id=${input.campaignId} AND cancelled=FALSE RETURNING id`;
+        if(!rows.length)return send(res,404,{error:'La encuesta no está disponible.'});
+        return send(res,200,{ok:true});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
+    if(path==='/api/business/satisfaction'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      const sql=db(),surveys=require('../lib/satisfaction-surveys'),businessId=user.business_id;
+      if(user.is_platform_admin===true||!surveys.uuid(businessId))return send(res,403,{error:'Disponible solo para cuentas de negocio.'});
+      if(req.method==='GET'){
+        const rows=await sql`SELECT c.id,c.title,c.question,c.ends_at FROM app_satisfaction_campaigns c
+          JOIN app_business_addons a ON a.business_id=c.business_id AND a.module_key='satisfaction_surveys'
+          JOIN app_module_catalog m ON m.module_key=a.module_key
+          WHERE c.business_id=${businessId} AND NOT c.cancelled AND c.starts_at<=NOW() AND c.ends_at>NOW()
+          AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon'
+          AND NOT EXISTS(SELECT 1 FROM app_satisfaction_responses r WHERE r.campaign_id=c.id AND r.user_id=${user.id} AND r.business_id=${businessId})
+          ORDER BY c.starts_at,c.created_at LIMIT 1`;
+        return send(res,200,{campaign:rows[0]||null});
+      }
+      if(req.method==='POST'){
+        const input=surveys.responseInput(body(req));if(!input)return send(res,400,{error:'Elegí una valoración de 1 a 5 y un comentario de hasta 500 caracteres.'});
+        const rows=await sql`INSERT INTO app_satisfaction_responses(campaign_id,business_id,user_id,rating,comment)
+          SELECT c.id,c.business_id,${user.id},${input.rating},${input.comment}
+          FROM app_satisfaction_campaigns c JOIN app_business_addons a ON a.business_id=c.business_id AND a.module_key='satisfaction_surveys'
+          JOIN app_module_catalog m ON m.module_key=a.module_key
+          WHERE c.id=${input.campaignId} AND c.business_id=${businessId} AND NOT c.cancelled AND c.starts_at<=NOW() AND c.ends_at>NOW()
+          AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon'
+          ON CONFLICT(campaign_id,user_id) DO NOTHING RETURNING campaign_id`;
+        if(rows.length)return send(res,201,{ok:true});
+        const existing=await sql`SELECT 1 FROM app_satisfaction_responses WHERE campaign_id=${input.campaignId} AND user_id=${user.id} AND business_id=${businessId} LIMIT 1`;
+        return existing.length?send(res,200,{ok:true,alreadyAnswered:true}):send(res,409,{error:'La encuesta ya no está disponible.'});
+      }
+      return send(res,405,{error:'Método no permitido.'});
+    }
+
+
+    if(path==='/api/business/thermal-print'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      const sql=db(),thermal=require('../lib/thermal-print'),businessId=user.business_id;
+      if(user.is_platform_admin===true||!businessId)return send(res,403,{error:'Disponible solo para cuentas de negocio.'});
+      if(!['GET','PUT'].includes(req.method))return send(res,405,{error:'Método no permitido.'});
+      const owner=user.role==='admin',permissions=user.permissions||{},can=key=>owner||permissions[key]===true;
+      const url=new URL(req.url,'https://'+(req.headers.host||'localhost'));
+      const input=req.method==='PUT'?thermal.validate(body(req)):null;
+      const kind=req.method==='PUT'?input?.documentKind:url.searchParams.get('kind');
+      if(!['sale','order'].includes(kind))return send(res,400,{error:'Configuración de impresión inválida.'});
+      if(req.method==='PUT'&&!owner)return send(res,403,{error:'Solo el dueño puede modificar las plantillas.'});
+      const requiredModule=kind==='sale'?'sales':'delivery';
+      if(!Array.isArray(user.license_modules)||!user.license_modules.includes(requiredModule)||!Array.isArray(user.business_modules)||!user.business_modules.includes(requiredModule))return send(res,403,{error:'El módulo operativo no está incluido en la licencia.'});
+      if(kind==='sale'&&!can('sales.view')&&!can('sales.create')||kind==='order'&&!can('delivery.view')&&!can('delivery.manage'))return send(res,403,{error:'No tenés permiso para acceder a la impresión de este módulo.'});
+      const entitled=await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='thermal_printing' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`;
+      if(!entitled.length)return req.method==='GET'?send(res,200,{enabled:false}):send(res,403,{error:'El complemento de impresión térmica no está activo.'});
+      if(req.method==='GET'){
+        const rows=await sql`SELECT width_mm,margin_mm,template,destination FROM app_thermal_print_settings WHERE business_id=${businessId} AND document_kind=${kind} LIMIT 1`;
+        return send(res,200,{enabled:true,settings:thermal.fromRow(rows[0],kind),canManage:owner});
+      }
+      const saved=await sql`INSERT INTO app_thermal_print_settings(business_id,document_kind,width_mm,margin_mm,template,destination,updated_by)
+        SELECT ${businessId},${kind},${input.widthMm},${input.marginMm},${input.template},${input.destination},${user.id}
+        WHERE EXISTS(SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='thermal_printing' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon')
+        ON CONFLICT(business_id,document_kind) DO UPDATE SET width_mm=EXCLUDED.width_mm,margin_mm=EXCLUDED.margin_mm,template=EXCLUDED.template,destination=EXCLUDED.destination,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+        RETURNING width_mm,margin_mm,template,destination`;
+      if(!saved.length)return send(res,403,{error:'El complemento de impresión térmica ya no está activo.'});
+      return send(res,200,{enabled:true,settings:thermal.fromRow(saved[0],kind),canManage:true});
+    }
+
     if (path === '/api/business/erp') {
       const user = await authenticated(req,res,false); if (!user) return;
       const sql = db();
@@ -4272,8 +4365,9 @@ module.exports = async function handler(req, res) {
         }
         if(url.searchParams.get('productOptions')==='1'&&['sales','purchases','production'].includes(module)){
           if(!canAny([...readPermissions[module],...writePermissions[module]]))return send(res,403,{error:'No tenés permiso para consultar los productos de este módulo.'});
-          const rows=await sql`SELECT p.id,p.name,p.unit,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,CASE WHEN ${module!=='sales'||canAny(['products.view','products.manage'])}::boolean THEN COALESCE(i.average_cost,p.cost_price) ELSE NULL END AS cost_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`;
-          return send(res,200,{products:rows});
+          const scannerEnabled=module==='sales'&&user.is_platform_admin!==true&&can('sales.create')&&(await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon' LIMIT 1`).length>0;
+          const rows=await sql`SELECT p.id,p.name,p.unit,p.sale_price,p.stock_mode,CASE WHEN ${scannerEnabled}::boolean THEN p.sku ELSE NULL END AS sku,COALESCE(i.stock,0) AS stock,CASE WHEN ${module!=='sales'||canAny(['products.view','products.manage'])}::boolean THEN COALESCE(i.average_cost,p.cost_price) ELSE NULL END AS cost_price,p.active FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`;
+          return send(res,200,{products:rows,scannerEnabled});
         }
         if (!canAny(readPermissions[module]) && !(module==='branches'&&branchRows.length)) return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
         if (module === 'branches') {
