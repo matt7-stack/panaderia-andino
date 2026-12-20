@@ -162,6 +162,46 @@
       if(content)content.innerHTML='<div class="alert alert-info">Tu negocio todavía no tiene módulos operativos habilitados para esta cuenta. Si necesitás ampliar el servicio, solicitá los módulos al administrador.</div>';
     }
   }
+  // THERMAL_PRINT_BEGIN
+  function thermalLayout(settings,kind){
+    const width=Number(settings?.widthMm),margin=Number(settings?.marginMm),template=settings?.template,destination=String(settings?.destination||'');
+    if(!Number.isInteger(width)||width<48||width>120||!Number.isInteger(margin)||margin<0||margin>10||2*margin>=width||!['standard','compact','kitchen'].includes(template)||template==='kitchen'&&kind!=='order'||destination.length>60||/[\x00-\x1F\x7F]/.test(destination))return null;
+    return {width,margin,template,destination};
+  }
+  function thermalPanel(data,module){
+    const config=data?.thermalPrinting;if(config?.enabled!==true||config.canManage!==true||user()?.role!=='admin'||user()?.isPlatformAdmin===true)return '';
+    const kind=module==='sales'?'sale':'order',s=thermalLayout(config.settings,kind);if(!s)return '';
+    return '<details class="panel settings-card mb-3"><summary class="fw-semibold"><i class="bi bi-printer"></i> Impresión térmica</summary><form class="row g-2 mt-2" data-ms-thermal-settings="'+kind+'"><div class="col-md-4"><label class="form-label">Ancho del papel (mm)<input class="form-control" name="widthMm" type="number" min="48" max="120" step="1" value="'+s.width+'" required></label></div><div class="col-md-4"><label class="form-label">Margen (mm)<input class="form-control" name="marginMm" type="number" min="0" max="10" step="1" value="'+s.margin+'" required></label></div><div class="col-md-4"><label class="form-label">Plantilla<select class="form-select" name="template">'+[['standard','Detallada'],['compact','Compacta'],...(kind==='order'?[['kitchen','Comanda de cocina (sin importes)']]:[])].map(([key,label])=>'<option value="'+key+'" '+(s.template===key?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><div class="col-12"><label class="form-label">Destino de impresión<input class="form-control" name="destination" maxlength="60" value="'+esc(s.destination)+'" placeholder="Ej. Caja, Cocina, Mostrador"></label><p class="small text-muted mb-2">El destino es una identificación del puesto. Elegí la impresora física y el tamaño de papel correspondiente en el diálogo de impresión del dispositivo.</p><button type="submit" class="btn btn-sm btn-bakery">Guardar formato</button><p class="small mt-2 mb-0" role="status" data-ms-thermal-status></p></div></form></details>';
+  }
+  document.addEventListener('submit',async event=>{
+    const form=event.target.closest?.('[data-ms-thermal-settings]');if(!form)return;event.preventDefault();event.stopPropagation();
+    const kind=form.dataset.msThermalSettings,module=kind==='sale'?'sales':'delivery',scope=erpScope(),branch=activeBranchId,button=form.querySelector('button[type=submit]'),status=form.querySelector('[data-ms-thermal-status]');
+    if(!button||button.disabled||currentModule!==module||!canModule(module)||cache[module]?.thermalPrinting?.canManage!==true||user()?.role!=='admin'||user()?.isPlatformAdmin===true)return;
+    button.disabled=true;
+    try{
+      const body={documentKind:kind,widthMm:Number(form.elements.widthMm.value),marginMm:Number(form.elements.marginMm.value),template:form.elements.template.value,destination:form.elements.destination.value};
+      if(!thermalLayout(body,kind))throw Error('Revisá las medidas y la plantilla.');
+      const result=await window.PanaderiaAuth.api('/api/business/thermal-print',{method:'PUT',body:JSON.stringify(body)});
+      if(scope!==erpScope()||branch!==activeBranchId||currentModule!==module||!form.isConnected)return;
+      if(result?.enabled!==true||!thermalLayout(result.settings,kind))throw Error('No se pudo confirmar el formato guardado.');
+      cache[module].thermalPrinting=result;status.textContent='Formato guardado.';status.className='small mt-2 text-success';
+    }catch(error){if(form.isConnected&&scope===erpScope()){status.textContent=error.message||'No se pudo guardar.';status.className='small mt-2 text-danger'}}
+    finally{button.disabled=false}
+  });
+  function saleTicketData(sale,businessName){
+    const date=new Date(sale.created_at);
+    return {kind:'sale',businessName:String(businessName||'MATTSYSTEM'),branch:String(sale.branch_name||''),number:String(sale.sale_number||'Venta'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(sale.customer_name||'Consumidor final'),fulfillment:'',state:'Venta registrada',paid:true,method:String(sale.payment_method||''),items:(Array.isArray(sale.items)?sale.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(sale.total)};
+  }
+  function openSaleThermalTicket(id){
+    if(currentModule!=='sales'||!canModule('sales')||!canRead('sales')||user()?.isPlatformAdmin===true||cache.sales?.thermalPrinting?.enabled!==true)return;
+    const sale=(cache.sales.sales||[]).find(s=>String(s.id)===String(id)&&s.status==='completed');
+    if(!sale){window.alert('La venta ya no está disponible. Actualizá el historial.');return;}
+    const settings=cache.sales.thermalPrinting.settings;if(!thermalLayout(settings,'sale'))return;
+    const u=user(),popup=window.open('','_blank','width=480,height=700');
+    if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
+    popup.opener=null;drawOrderTicket(popup.document,saleTicketData(sale,u?.businessName),settings);popup.focus();
+  }
+  // THERMAL_PRINT_END
   // PRODUCT_SCANNER_BEGIN: use the same branch-scoped options and submit pipeline as manual sales.
   function matchScannedProduct(products,value){
     const code=typeof value==='string'?value.trim():'';
@@ -1875,46 +1915,6 @@
     return {businessName:String(businessName||'MATTSYSTEM'),branch:String(order.branch_name||''),number:String(order.daily_order_number||order.order_number||'Pedido'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(order.recipient_name||'Cliente ocasional'),fulfillment:fulfillmentLabel(order.address),state:stateLabels[order.status]||String(order.status||''),paid:collected,method:collected?String(orderPaymentMethod(order)||''):'',items:(Array.isArray(order.items)?order.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(order.total)};
   }
 
-  // THERMAL_PRINT_BEGIN
-  function thermalLayout(settings,kind){
-    const width=Number(settings?.widthMm),margin=Number(settings?.marginMm),template=settings?.template,destination=String(settings?.destination||'');
-    if(!Number.isInteger(width)||width<48||width>120||!Number.isInteger(margin)||margin<0||margin>10||2*margin>=width||!['standard','compact','kitchen'].includes(template)||template==='kitchen'&&kind!=='order'||destination.length>60||/[\x00-\x1F\x7F]/.test(destination))return null;
-    return {width,margin,template,destination};
-  }
-  function thermalPanel(data,module){
-    const config=data?.thermalPrinting;if(config?.enabled!==true||config.canManage!==true||user()?.role!=='admin'||user()?.isPlatformAdmin===true)return '';
-    const kind=module==='sales'?'sale':'order',s=thermalLayout(config.settings,kind);if(!s)return '';
-    return '<details class="panel settings-card mb-3"><summary class="fw-semibold"><i class="bi bi-printer"></i> Impresión térmica</summary><form class="row g-2 mt-2" data-ms-thermal-settings="'+kind+'"><div class="col-md-4"><label class="form-label">Ancho del papel (mm)<input class="form-control" name="widthMm" type="number" min="48" max="120" step="1" value="'+s.width+'" required></label></div><div class="col-md-4"><label class="form-label">Margen (mm)<input class="form-control" name="marginMm" type="number" min="0" max="10" step="1" value="'+s.margin+'" required></label></div><div class="col-md-4"><label class="form-label">Plantilla<select class="form-select" name="template">'+[['standard','Detallada'],['compact','Compacta'],...(kind==='order'?[['kitchen','Comanda de cocina (sin importes)']]:[])].map(([key,label])=>'<option value="'+key+'" '+(s.template===key?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label></div><div class="col-12"><label class="form-label">Destino de impresión<input class="form-control" name="destination" maxlength="60" value="'+esc(s.destination)+'" placeholder="Ej. Caja, Cocina, Mostrador"></label><p class="small text-muted mb-2">El destino es una identificación del puesto. Elegí la impresora física y el tamaño de papel correspondiente en el diálogo de impresión del dispositivo.</p><button type="submit" class="btn btn-sm btn-bakery">Guardar formato</button><p class="small mt-2 mb-0" role="status" data-ms-thermal-status></p></div></form></details>';
-  }
-  document.addEventListener('submit',async event=>{
-    const form=event.target.closest?.('[data-ms-thermal-settings]');if(!form)return;event.preventDefault();event.stopPropagation();
-    const kind=form.dataset.msThermalSettings,module=kind==='sale'?'sales':'delivery',scope=erpScope(),branch=activeBranchId,button=form.querySelector('button[type=submit]'),status=form.querySelector('[data-ms-thermal-status]');
-    if(!button||button.disabled||currentModule!==module||!canModule(module)||cache[module]?.thermalPrinting?.canManage!==true||user()?.role!=='admin'||user()?.isPlatformAdmin===true)return;
-    button.disabled=true;
-    try{
-      const body={documentKind:kind,widthMm:Number(form.elements.widthMm.value),marginMm:Number(form.elements.marginMm.value),template:form.elements.template.value,destination:form.elements.destination.value};
-      if(!thermalLayout(body,kind))throw Error('Revisá las medidas y la plantilla.');
-      const result=await window.PanaderiaAuth.api('/api/business/thermal-print',{method:'PUT',body:JSON.stringify(body)});
-      if(scope!==erpScope()||branch!==activeBranchId||currentModule!==module||!form.isConnected)return;
-      if(result?.enabled!==true||!thermalLayout(result.settings,kind))throw Error('No se pudo confirmar el formato guardado.');
-      cache[module].thermalPrinting=result;status.textContent='Formato guardado.';status.className='small mt-2 text-success';
-    }catch(error){if(form.isConnected&&scope===erpScope()){status.textContent=error.message||'No se pudo guardar.';status.className='small mt-2 text-danger'}}
-    finally{button.disabled=false}
-  });
-  function saleTicketData(sale,businessName){
-    const date=new Date(sale.created_at);
-    return {kind:'sale',businessName:String(businessName||'MATTSYSTEM'),branch:String(sale.branch_name||''),number:String(sale.sale_number||'Venta'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(sale.customer_name||'Consumidor final'),fulfillment:'',state:'Venta registrada',paid:true,method:String(sale.payment_method||''),items:(Array.isArray(sale.items)?sale.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(sale.total)};
-  }
-  function openSaleThermalTicket(id){
-    if(currentModule!=='sales'||!canModule('sales')||!canRead('sales')||user()?.isPlatformAdmin===true||cache.sales?.thermalPrinting?.enabled!==true)return;
-    const sale=(cache.sales.sales||[]).find(s=>String(s.id)===String(id)&&s.status==='completed');
-    if(!sale){window.alert('La venta ya no está disponible. Actualizá el historial.');return;}
-    const settings=cache.sales.thermalPrinting.settings;if(!thermalLayout(settings,'sale'))return;
-    const u=user(),popup=window.open('','_blank','width=480,height=700');
-    if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
-    popup.opener=null;drawOrderTicket(popup.document,saleTicketData(sale,u?.businessName),settings);popup.focus();
-  }
-  // THERMAL_PRINT_END
   function drawOrderTicket(doc,ticket,settings){
     const create=(tag,content,parent)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=String(content);parent.appendChild(n);return n;};
     const kind=ticket.kind==='sale'?'sale':'order',layout=thermalLayout(settings,kind),kitchen=layout?.template==='kitchen';
