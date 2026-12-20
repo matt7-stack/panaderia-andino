@@ -59,7 +59,17 @@ jobs:
       - name: Verify expense form retries and branch changes
         if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
+        env:
+          MS_QA_SCREENSHOTS_DIR: ${{ github.workspace }}/panaderia-andino/qa-screenshots
         run: npm run test:browser
+      - name: Guardar capturas de la navegación de clientes (datos ficticios)
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mattsystem-navegacion-qa
+          path: panaderia-andino/qa-screenshots/*.png
+          if-no-files-found: warn
+          retention-days: 7
       - name: Verify mobile readability across viewports
         if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
