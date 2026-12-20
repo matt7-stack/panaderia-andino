@@ -538,7 +538,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const legalTemplates=[...html.matchAll(/<template id="legal-template-[^"]+">[\s\S]*?<\/template>/g)].map(m=>m[0]).join('');
   const legalScript=html.match(/<script id="mattsystem-legal-dialog-script">[\s\S]*?<\/script>/)?.[0];
   assert(legalDialog&&legalTemplates&&legalScript);
-  const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
+  const gate=html.match(/gate\.innerHTML = '(<aside class="ms-v1-intro"[\s\S]*?)';/)?.[1];
   const noticeScript=fs.readFileSync(path.join(__dirname,'..','storage-choice.js'),'utf8');
   assert(html.includes('/storage-choice.js'));
   assert(gate&&noticeScript,'Missing legal notice markup or script');
@@ -633,7 +633,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const appearance=html.match(/<script id="mattsystem-appearance-script">[\s\S]*?<\/script>/)?.[0];
   const header=html.match(/<header class="topbar account-topbar">[\s\S]*?<\/header>/)?.[0];
   const account=html.match(/<script id="mattsystem-account-menu-script">[\s\S]*?<\/script>/)?.[0];
-  const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
+  const gate=html.match(/gate\.innerHTML = '(<aside class="ms-v1-intro"[\s\S]*?)';/)?.[1];
   assert(appearance&&header&&account&&gate);
   const fixture=admin=>'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#142b45">'+styles+appearance+'</head><body class="'+(admin?'platform-admin':'')+'"><main class="main-content">'+header+'<section class="page-view active"><article class="panel" id="themePanel"><h3>Datos</h3><p class="text-muted">Información</p><input id="themeField" class="form-control" value="120000"><table class="table data-table"><thead><tr><th>Importe</th></tr></thead><tbody><tr><td class="amount-income">120000</td></tr></tbody></table><button class="btn btn-bakery" type="button">Guardar</button></article><div class="modal-content bakery-modal" id="themeModal"><div class="modal-header">Modal</div><div class="modal-body">Contenido</div></div></section></main><div id="themeLogin" hidden>'+gate+'</div>'+account+'</body></html>';
   await page.route('https://theme-test.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:fixture(true)}));
@@ -679,14 +679,14 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
  try{
- const gate=html.match(/gate\.innerHTML = '(<section class="auth-card"[\s\S]*?)';/)?.[1];
+ const gate=html.match(/gate\.innerHTML = '(<aside class="ms-v1-intro"[\s\S]*?)';/)?.[1];
  const login=html.match(/function showLogin\(message = '', deferSupport = false\) \{[\s\S]*?content\.innerHTML = `([\s\S]*?)`;/)?.[1];
  assert(gate&&login);
  const markup=gate.replace('<div id="authContent"></div>','<div id="authContent">'+login+'</div>');
  const page=await browser.newPage();
  for(const width of [320,390,1024])for(const theme of ['light','dark']){
   await page.setViewportSize({width,height:width===320?600:800});
-  await page.setContent('<!doctype html><html data-mattsystem-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div id="authGate" class="auth-gate">'+markup+'</div></body></html>');
+  await page.setContent('<!doctype html><html class="auth-locked" data-mattsystem-theme="'+theme+'"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="auth-locked"><div id="authGate" class="auth-gate">'+markup+'</div></body></html>');
   await page.locator('#authEmail').waitFor();
   const actual=await page.evaluate(()=>{const card=document.querySelector('.auth-card'),field=document.querySelector('#authEmail'),submit=document.querySelector('#authLoginButton'),appearance=document.querySelector('.auth-card .mattsystem-appearance'),r=card.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,fieldHeight:field.getBoundingClientRect().height,font:parseFloat(getComputedStyle(field).fontSize),buttonHeight:submit.getBoundingClientRect().height,appearanceOverflow:appearance.scrollWidth-appearance.clientWidth,legal:document.querySelectorAll('.auth-legal-links a').length};});
   assert(actual.left>=-1&&actual.right<=actual.viewport+1,JSON.stringify(actual));
