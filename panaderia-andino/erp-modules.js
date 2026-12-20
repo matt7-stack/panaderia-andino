@@ -2265,7 +2265,7 @@
         const select=$('#erpBranchSelect');
         if(select){select.innerHTML=branchChoices.map(b=>'<option value="'+esc(b.id)+'">'+esc(b.name)+(b.is_main?' · Principal':'')+'</option>').join('')+(manager()?'<option value="all">Todas las sucursales · Consolidado</option>':'');select.value=activeBranchId;select.hidden=branchChoices.length<2&&!manager();}
       }catch(error){if(!fresh())return;branchChoices=[];activeBranchId='';}
-      window.dispatchEvent(new Event('mattsystem:client-branch-ready'));
+      if(typeof CustomEvent==='function'&&typeof window.dispatchEvent==='function')window.dispatchEvent(new CustomEvent('mattsystem:client-branch-ready'));
     }
     syncNavigation();
     if(user&&user.isPlatformAdmin!==true&&user.businessId&&(user.license?.isTrial!==true||user.license.modules?.includes('receivables'))){
