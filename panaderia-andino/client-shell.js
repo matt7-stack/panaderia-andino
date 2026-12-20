@@ -67,6 +67,9 @@
  ${scope} #msV1DrawerNav button i{font-size:18px;color:var(--v1-purple);width:24px;text-align:center}
  ${scope} #msV1DrawerNav button[aria-current=page]{background:var(--v1-soft)!important;color:var(--v1-purple)!important;font-weight:750}
  ${scope} #msV1DrawerNav button:hover{background:var(--v1-soft)!important}
+ ${scope} #msV1DrawerNav button:focus-visible, ${scope} #msV1DrawerHeader button:focus-visible{outline:2px solid var(--v1-purple);outline-offset:-2px}
+ ${scope} #msV1DrawerNav button .v1-icon{flex-shrink:0}
+ ${scope} #msV1DrawerNav button span:not(.v1-nav-count){min-width:0;overflow-wrap:anywhere}
  ${scope} :is(#msV1Dock,#msV1DrawerNav,#msV1Home,#msV1Bell,#msV1DrawerHeader) button:focus-visible,${scope} #msV1Home:focus-visible{outline:2px solid var(--v1-gold);outline-offset:-2px}
  ${scope} #msV1DrawerHeader .v1-drawer-avatar{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:12px;background:var(--v1-soft);color:var(--v1-purple);font:750 16px/1 system-ui}
  ${scope} #msV1DrawerHeader strong{font-size:16px;line-height:1.2}
@@ -115,6 +118,7 @@
  ${scope} #page-dashboard #msClientDaily .ms-daily-head{gap:8px!important;margin-bottom:8px!important}
  ${scope} #page-dashboard #msClientDaily #msExperienceDailyDescription{display:none!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action:not([hidden]){padding:8px 9px!important;min-height:52px!important;gap:8px!important;align-items:center!important;border-radius:9px!important;background:var(--v1-bg)!important;border:1px solid var(--v1-line)!important}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action>svg{color:var(--v1-purple);background:var(--v1-soft);border-radius:7px;padding:6px;width:30px;height:30px;box-sizing:border-box;flex:none}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action>i{width:30px!important;height:30px!important;flex:0 0 30px!important;font-size:16px!important;background:var(--v1-soft)!important;color:var(--v1-purple)!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action strong{font-size:13px!important;color:var(--v1-ink)!important;line-height:1.3!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action small{display:none!important}
@@ -240,7 +244,7 @@
  document.head.append(style);
  function make(tag,id,cls){const node=document.createElement(tag);if(id)node.id=id;if(cls)node.className=cls;return node;}
  const iconPaths={
-  'bi-list':'M4 6h16M4 12h16M4 18h16','bi-x-lg':'m6 6 12 12M18 6 6 18','bi-house-door-fill':'m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7','bi-bell':'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4','bi-box-arrow-right':'M13 3H4v18h9M9 12h12m-4-4 4 4-4 4','bi-person-circle':'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2','bi-people-fill':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6','bi-geo-alt':'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0ZM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','bi-search':'M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z','bi-bag-check':'M5 8h14l2 13H3L5 8Zm3 0V6a4 4 0 0 1 8 0v2m-7 6 2 2 4-4','bi-fire':'M12 2c0 5-6 6-6 12a6 6 0 0 0 12 0c0-4-3-8-6-12Zm0 19c-3-2-3-5 0-8 3 3 3 6 0 8Z','bi-bicycle':'M7 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm11 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM7 16l5-8 6 8M10 8h5','bi-shop-window':'M3 8l2-5h14l2 5M3 8v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V8H3m2 6v7h14v-7M10 21v-5h4v5','bi-journal-text':'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5','bi-box-seam':'m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10','bi-arrow-left-right':'M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4','bi-receipt-cutoff':'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm3 5h8m-8 4h8m-8 4h4','bi-book-half':'M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2V4Zm9 2v15','bi-headset':'M3 13v-2a9 9 0 0 1 18 0v5l-4 4h-5M3 12h4v5H3zM17 12h4v5h-4z','bi-gear-fill':'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2m0-12-2 2m-8 8-2 2M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z','bi-info-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1','bi-exclamation-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6m0 3v1','cash':'M3 6h18v13H3zM3 11h18M7 15h3','sales':'M4 3h16v18H4zM8 7h8M8 11h8M8 15h4','reports':'M4 3v18h17M8 16v-5m5 5V7m5 9V4','bi-grid':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'
+  'bi-plus-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m-4.5 9h9M12 7.5v9','bi-dash-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m-4.5 9h9','bi-calendar-event':'M3 6h18v15H3zM7 3v6m10-6v6M3 11h18m-14 5h3m4 0h3','bi-list':'M4 6h16M4 12h16M4 18h16','bi-x-lg':'m6 6 12 12M18 6 6 18','bi-house-door-fill':'m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7','bi-bell':'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4','bi-box-arrow-right':'M13 3H4v18h9M9 12h12m-4-4 4 4-4 4','bi-person-circle':'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2','bi-people-fill':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6','bi-geo-alt':'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0ZM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','bi-search':'M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z','bi-bag-check':'M5 8h14l2 13H3L5 8Zm3 0V6a4 4 0 0 1 8 0v2m-7 6 2 2 4-4','bi-fire':'M12 2c0 5-6 6-6 12a6 6 0 0 0 12 0c0-4-3-8-6-12Zm0 19c-3-2-3-5 0-8 3 3 3 6 0 8Z','bi-bicycle':'M7 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm11 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM7 16l5-8 6 8M10 8h5','bi-shop-window':'M3 8l2-5h14l2 5M3 8v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V8H3m2 6v7h14v-7M10 21v-5h4v5','bi-journal-text':'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5','bi-box-seam':'m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10','bi-arrow-left-right':'M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4','bi-receipt-cutoff':'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm3 5h8m-8 4h8m-8 4h4','bi-book-half':'M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2V4Zm9 2v15','bi-headset':'M3 13v-2a9 9 0 0 1 18 0v5l-4 4h-5M3 12h4v5H3zM17 12h4v5h-4z','bi-gear-fill':'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2m0-12-2 2m-8 8-2 2M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z','bi-info-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1','bi-exclamation-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6m0 3v1','cash':'M3 6h18v13H3zM3 11h18M7 15h3','sales':'M4 3h16v18H4zM8 7h8M8 11h8M8 15h4','reports':'M4 3v18h17M8 16v-5m5 5V7m5 9V4','bi-grid':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'
  };
  function drawIcon(icon){const n='http://www.w3.org/2000/svg',s=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width','20');s.setAttribute('height','20');s.setAttribute('aria-hidden','true');s.setAttribute('class','v1-icon');p.setAttribute('d',iconPaths[icon]||iconPaths['bi-grid']);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.7');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');s.append(p);return s;}
  const button=(id,label,icon)=>{const b=make('button',id);b.type='button';b.setAttribute('aria-label',label);if(icon)b.append(drawIcon(icon));return b;};
@@ -251,7 +255,7 @@
  const drawerHeader=make('div','msV1DrawerHeader');const avatar=make('span',null,'v1-drawer-avatar');avatar.setAttribute('aria-hidden','true');const ident=make('div',null,'v1-drawer-id');const name=make('strong'),business=make('small');ident.append(name,business);const close=button(null,'Cerrar menú','bi-x-lg');drawerHeader.append(avatar,ident,close);
  const drawer=make('nav','msV1DrawerNav');drawer.setAttribute('aria-label','Módulos del negocio');const footer=make('div','msV1DrawerFooter'),versionBox=make('div',null,'v1-interface'),versionLabel=make('span',null,'v1-interface-label');versionLabel.textContent='Versión de interfaz';
  const versions=make('div',null,'v1-versions');versions.setAttribute('role','group');versions.setAttribute('aria-label','Versión de interfaz');
- const versionKeys=['simple','intermediate','complete'],versionHints=['Esencial · tarea principal','Intermedia · accesos y resumen','Completa · todas las herramientas'];const versionHint=make('p',null,'v1-version-hint');versionHint.setAttribute('aria-live','polite');const versionButtons=versionKeys.map((key,i)=>{const b=button(null,'Versión '+(i+1));b.textContent='Versión '+(i+1);b.dataset.versionKey=key;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{const setting=$('#msExperienceSetting'),select=$('#msExperienceLevel');if(!enabled()||!available(setting)||!available(select)||!['admin','supervisor'].includes(window.PanaderiaAuth.user.role)||select.value===key)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));if(body.dataset.msExperience===key){setOpen(false,true);content.scrollTop=0;}else{select.value=body.dataset.msExperience||select.value;}schedule();});return b;});versions.append(...versionButtons);versionBox.append(versionLabel,versions,versionHint);
+ const versionKeys=['simple','intermediate','complete'],versionHints=['Esencial · tarea principal','Intermedia · accesos y resumen','Completa · todas las herramientas'];const versionHint=make('p',null,'v1-version-hint');versionHint.setAttribute('aria-live','polite');const versionButtons=versionKeys.map((key,i)=>{const b=button(null,'Versión '+(i+1));b.textContent='Versión '+(i+1);b.dataset.versionKey=key;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{const setting=$('#msExperienceSetting'),select=$('#msExperienceLevel');if(!enabled()||!available(setting)||!available(select)||!['admin','supervisor'].includes(window.PanaderiaAuth.user.role)||select.value===key)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));if(body.dataset.msExperience===key){setOpen(false,true);if(home.classList.contains('active'))content.scrollTop=0;}else{select.value=body.dataset.msExperience||select.value;}schedule();});return b;});versions.append(...versionButtons);versionBox.append(versionLabel,versions,versionHint);
  const drawerEnd=make('div',null,'v1-drawer-end'),logout=button(null,'Salir','bi-box-arrow-right'),logoutText=make('span'),revision=make('small');logoutText.textContent='Salir';logout.append(logoutText);revision.textContent='MATTSYSTEM V1';drawerEnd.append(logout,revision);footer.append(versionBox,drawerEnd);side.prepend(drawerHeader,drawer,footer);
  const dock=make('nav','msV1Dock');dock.hidden=true;dock.setAttribute('aria-label','Accesos de uso diario');main.append(dock);
  const context=make('div','msV1Context');context.hidden=true;const branchIcon=make('i',null,'bi bi-geo-alt');branchIcon.setAttribute('aria-hidden','true');const branchText=make('span');const contextVersion=make('span',null,'v1-context-version');context.append(branchIcon,branchText,contextVersion);home.prepend(context);
@@ -260,6 +264,10 @@
  const available=el=>!!el&&!el.hidden&&!el.disabled&&!el.classList.contains('d-none')&&!el.classList.contains('disabled')&&el.getAttribute('aria-hidden')!=='true'&&el.getAttribute('aria-disabled')!=='true'&&!el.classList.contains('admin-only-menu');
  const labelOverrides={dashboard:'Inicio',modulos:'Herramientas',cocina:'Cocina',repartos:'Repartos',catalogo:'Mi catálogo online',reports:'Informes',info:'Mi suscripción','contacto-soporte':'Contactar a soporte','guia-uso':'Guía de uso'};
  const isGastro=()=>['restaurantes','cafeterias_bares'].includes(window.PanaderiaAuth?.user?.businessConfig?.industry);
+ const agendaIndustries=new Set(['barberias_peluquerias','centros_estetica','empresas_servicios']);
+ const workshopIndustries=new Set(['talleres_mecanicos','reparacion_celulares_computadoras']);
+ function salesLabel(industry){return agendaIndustries.has(industry)?'Agenda y ventas':workshopIndustries.has(industry)?'Órdenes de trabajo y ventas':null;}
+ const nativeRoutes={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',delivery:'pedidos'};
  const groups=[['Principal',['dashboard','notificaciones']],['Ventas y pedidos',['sales','cash','pedidos','carta','cocina','repartos','catalogo','delivery','waiter','bar','sector','reservations','appointments','orders']],['Productos e inventario',['productos','products','inventory','recipes','production','waste','scanner']],['Compras y contactos',['purchases','suppliers','customers']],['Finanzas',['movimientos','notas','receivables','reports','expenses','commissions']],['Negocio y equipo',['empleados','employees','branches','users','configuracion','info','modulos']],['Cuenta y ayuda',['account','guia-uso','contacto-soporte','search']]];
 
  const extraAdmin=new Set(['erp','admin-inicio','administracion','salud-sistema','actividad','seguridad','reportes-globales','accesos-rapidos','novedades']);
@@ -277,21 +285,20 @@
    if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!card||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue; /* Search-hidden licensed cards remain available. */}
    // Active delivery service may be disabled; retain a real dispatch route if the existing system allows pending deliveries.
    const industry=window.PanaderiaAuth?.user?.businessConfig?.industry;
-   const sectorLabel=industry==='panaderias'?{pedidos:'Encargos y retiros',delivery:'Encargos y retiros',production:'Producción'}[key]:/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry||'')&&key==='cash'?'Caja y cobros':null;
+   const sectorLabel=(key==='sales'&&salesLabel(industry))||(industry==='panaderias'?{pedidos:'Encargos y retiros',delivery:'Encargos y retiros',production:'Producción'}[key]:/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry||'')&&key==='cash'?'Caja y cobros':null);
    const label=(isGastro()?{sales:'Ventas',cash:'Caja',pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales',movimientos:'Movimientos (ingresos y gastos)'}[key]:sectorLabel)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
    const icon=[...(link.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
    const current=page?link.classList.contains('active')||link.getAttribute('aria-current')==='page':!!$('.licensed-module-card.is-current[data-module-key="'+CSS.escape(key)+'"]');
    items.set(key,{key,label,icon,link,active:current});
   }
-  const nativeRoutes={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',delivery:'pedidos'};
   for(const card of $$('.licensed-module-card[data-module-key]',document)){
-   const key=card.dataset.moduleKey;if(!key||items.has(key)||items.has(nativeRoutes[key])||nav.querySelector('[data-client-module="'+CSS.escape(key)+'"]')||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue;
+   const key=card.dataset.moduleKey;if(!key||!available(nav.querySelector('[data-page-link=modulos]'))||items.has(key)||items.has(nativeRoutes[key])||nav.querySelector('[data-client-module="'+CSS.escape(key)+'"]')||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue;
    if(mode&&!(mode==='cashier'&&['cash','sales'].includes(key)))continue;
-   const label=(isGastro()?{sales:'Ventas',cash:'Caja',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales'}[key]:null)||card.querySelector('strong')?.textContent?.trim()||card.textContent.trim();
+   const label=(key==='sales'&&salesLabel(window.PanaderiaAuth?.user?.businessConfig?.industry))||(isGastro()?{sales:'Ventas',cash:'Caja',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales'}[key]:null)||card.querySelector('strong')?.textContent?.trim()||card.textContent.trim();
    const icon=[...(card.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
    items.set(key,{key,label,icon,link:card,active:card.classList.contains('is-current')});
   }
-  if(items.has('pedidos')&&items.has('delivery'))items.delete('delivery');
+  for(const [alias,native] of Object.entries(nativeRoutes)){if(alias!==native&&items.has(native)&&items.has(alias))items.delete(alias);}
   if([...items.values()].some(x=>x.active&&(x.link.dataset.clientModule||x.link.dataset.moduleKey))&&items.has('modulos'))items.get('modulos').active=false;
   const account=$('#accountMenuToggle'),search=$('#msOwnerSearch'),toolbar=$('#msOwnerToolbar');
   if(available(account))items.set('account',{key:'account',label:'Mi cuenta',icon:'bi-person-circle',link:account,active:false});
@@ -300,7 +307,7 @@
  }
  const shortLabel=(x)=>{const u=window.PanaderiaAuth?.user,industry=u?.businessConfig?.industry||'';
   // Sales already hosts the sector-work agenda and job board. These are shortcuts to Sales, not new modules.
-  if(x.key==='sales'&&u?.role==='admin'){if(/taller|reparacion/i.test(industry))return 'Órdenes';if(/barber|peluquer|estetic|servicio/i.test(industry))return 'Agenda';}
+  if(x.key==='sales'){if(workshopIndustries.has(industry))return 'Órdenes';if(agendaIndustries.has(industry))return 'Agenda';}
   if(industry==='panaderias'&&['pedidos','delivery'].includes(x.key))return 'Encargos';
   if(/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry)&&x.key==='cash')return 'Cobros';
   return ({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas',production:'Producir'}[x.key]||x.label.split(' y ')[0]);};
@@ -313,9 +320,20 @@
  }
  const isOpen=()=>side.classList.contains('open');
  function syncToggle(){if(!enabled())return;toggle.setAttribute('aria-controls','sidebar');toggle.setAttribute('aria-expanded',String(isOpen()));toggle.setAttribute('aria-label',isOpen()?'Cerrar menú':'Abrir menú');}
+ let drawerOwnsInert=false;
+ function syncDrawerAccessibility(){
+  const open=enabled()&&isOpen();
+  if(open){
+   side.setAttribute('role','dialog');side.setAttribute('aria-modal','true');side.setAttribute('aria-label','Menú del negocio');
+   if(!main.inert){main.inert=true;drawerOwnsInert=true;}
+  }else{
+   side.removeAttribute('role');side.removeAttribute('aria-modal');side.removeAttribute('aria-label');
+   if(drawerOwnsInert){main.inert=false;drawerOwnsInert=false;}
+  }
+ }
  function setOpen(open,returnFocus=false){
   if(!enabled()&&open)return;
-  side.classList.toggle('open',open);backdrop.classList.toggle('show',open);syncToggle();
+  side.classList.toggle('open',open);backdrop.classList.toggle('show',open);syncToggle();syncDrawerAccessibility();
   if(open)close.focus({preventScroll:true});else if(returnFocus)toggle.focus({preventScroll:true});
  }
  function modalActive(){return !!$('.modal.show,dialog[open],#accountMenuPanel:not([hidden])');}
@@ -340,6 +358,11 @@
   if(actor!==key){setOpen(false);actor=key;signature='';}
   body.dataset.msV1Shell='';
   const items=actual(), shortcuts=daily(items);
+  for(const icon of $$('#msClientDailyActions .ms-daily-action>i')){
+   const iconName=[...icon.classList].find(x=>x.startsWith('bi-'));
+   const aliases={'bi-cart':'sales','bi-cart3':'sales','bi-cash-stack':'cash','bi-boxes':'bi-box-seam','bi-box':'bi-box-seam','bi-bag':'bi-bag-check','bi-calendar-check':'bi-calendar-event','bi-calendar3':'bi-calendar-event','bi-calendar':'bi-calendar-event','bi-cash-coin':'cash','bi-wallet2':'cash','bi-people':'bi-people-fill','bi-bar-chart':'reports','bi-book':'bi-book-half','bi-gear':'bi-gear-fill','bi-receipt':'bi-receipt-cutoff','bi-plus-circle':'bi-plus-circle','bi-dash-circle':'bi-dash-circle','bi-truck':'bi-bicycle'};
+   icon.replaceWith(drawIcon(aliases[iconName]||iconName));
+  }
   // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
   const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
   const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
@@ -347,7 +370,9 @@
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
    const others=items.filter(x=>!known.has(x.key));if(others.length)sections.splice(sections.length-1,0,['Otros módulos',others]);
+   const focusedKey=drawer.contains(document.activeElement)?document.activeElement.dataset.msV1Key:null;
    drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   if(focusedKey&&isOpen()){const restored=$$('[data-ms-v1-key]',drawer).find(el=>el.dataset.msV1Key===focusedKey);(restored||close).focus({preventScroll:true});}
    dock.replaceChildren(...shortcuts.map(x=>navButton(x,true)));dock.hidden=!shortcuts.length;
   }
   const safeHome=items.find(x=>x.key==='dashboard')||shortcuts[0]||items.find(x=>!['account','search'].includes(x.key));brand.disabled=!safeHome;brand.setAttribute('aria-label',safeHome?'Ir a '+safeHome.label+' del negocio activo':'MATTSYSTEM');
@@ -362,7 +387,8 @@
   versionBox.hidden=!available(setting)||!['admin','supervisor'].includes(u.role)||!experience;
   const appliedLevel=body.dataset.msExperience||experience?.value,index=versionKeys.indexOf(appliedLevel);
   for(const b of versionButtons){b.disabled=versionBox.hidden||!available(experience);b.setAttribute('aria-pressed',String(appliedLevel===b.dataset.versionKey));}
-  versionHint.textContent=experience?.disabled?'Sincronizando preferencia…':versionHints[index]||'Elegí tu versión de interfaz';
+  const pending=$('#msExperienceLevelHint')?.textContent||'';
+  versionHint.textContent=experience?.disabled?'Sincronizando preferencia…':/pendiente de sincronizar|guardado en este dispositivo/i.test(pending)?'Guardado en este dispositivo · pendiente de sincronizar':versionHints[index]||'Elegí tu versión de interfaz';
   contextVersion.textContent=index>=0?'Versión '+(index+1):'';
   logout.hidden=!available($('#logoutTopButton'));
 
@@ -376,26 +402,42 @@
   badge.hidden=count<=0;badge.textContent=count>99?'99+':String(count);bell.setAttribute('aria-label',count?'Notificaciones sin leer: '+count:'Notificaciones');
   attention.hidden=count<=0;attentionText.textContent=count===1?'1 notificación sin leer':count+' notificaciones sin leer';
   const panel=$('#licensedModulePanel');if(panel&&!panel.hidden&&panel.classList.contains('licensed-module-modal-open')){panel.removeAttribute('aria-modal');panel.setAttribute('role','region');panel.setAttribute('aria-labelledby','licensedModuleTitle');}
-  syncToggle();viewport();
+  if(panel&&!panel.hidden&&panel.classList.contains('licensed-module-modal-open')&&items.some(i=>i.key==='sales'&&i.active)){
+   const heading=$('#licensedModuleTitle'),sector=salesLabel(u.businessConfig?.industry);
+   if(heading&&sector&&heading.textContent!==sector)heading.textContent=sector;
+  }
+  syncToggle();syncDrawerAccessibility();viewport();
  }
  function schedule(){if(!queued){queued=true;requestAnimationFrame(sync);}}
  brand.addEventListener('click',()=>{const items=actual(),target=items.find(x=>x.key==='dashboard')||daily(items)[0]||items.find(x=>!['account','search'].includes(x.key));if(target)go(target.key);});
  bell.addEventListener('click',()=>go('notificaciones'));attention.addEventListener('click',()=>go('notificaciones'));close.addEventListener('click',()=>setOpen(false,true));logout.addEventListener('click',()=>{if(enabled()&&available($('#logoutTopButton'))){setOpen(false);$('#logoutTopButton').click();}});
  document.addEventListener('click',e=>{if(enabled()&&e.target.closest('#menuToggle')){e.preventDefault();e.stopImmediatePropagation();if(!modalActive())setOpen(!isOpen(),true);}},true);
  backdrop.addEventListener('click',()=>{if(enabled())setOpen(false,true);});
- document.addEventListener('keydown',e=>{if(enabled()&&isOpen()&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();setOpen(false,true);}},true);
+ document.addEventListener('keydown',e=>{
+  if(!enabled()||!isOpen())return;
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();setOpen(false,true);return;}
+  if(e.key!=='Tab')return;
+  const focusable=$$('button:not(:disabled)',side).filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility==='visible');
+  if(!focusable.length){e.preventDefault();return;}
+  const first=focusable[0],last=focusable.at(-1),active=document.activeElement;
+  if(e.shiftKey&&(active===first||!side.contains(active))){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&(active===last||!side.contains(active))){e.preventDefault();first.focus();}
+ },true);
+ document.addEventListener('click',e=>{if(enabled()&&performance.now()<swipedUntil&&e.target.closest('#msV1DrawerNav button')){e.preventDefault();e.stopImmediatePropagation();}},true);
  const interactive='input,textarea,select,button,a,[contenteditable],[role=slider],.carousel,[data-carousel],.table-responsive,[data-no-swipe]';
- let gesture=null;
+ let gesture=null,swipedUntil=0;
  function horizontalScroller(el){for(let p=el;p&&p!==content&&p!==side;p=p.parentElement){const x=getComputedStyle(p).overflowX;if(/auto|scroll/.test(x)&&p.scrollWidth>p.clientWidth+3)return true;}return false;}
  document.addEventListener('touchstart',e=>{
-  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||e.target.closest(interactive)||horizontalScroller(e.target))return;
+  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||horizontalScroller(e.target))return;
+  // Sidebar rows are navigation buttons, not editors: allow a closing swipe across their surface.
+  if(e.target.closest(interactive)&&!(isOpen()&&e.target.closest('#msV1DrawerNav button')))return;
   const t=e.touches[0],open=isOpen();
   if(open?!side.contains(e.target):!(t.clientX>=24&&t.clientX<=54&&content.contains(e.target)))return;
   gesture={x:t.clientX,y:t.clientY,open,time:performance.now()};
  },{passive:true});
  document.addEventListener('touchmove',e=>{if(!gesture)return;if(e.touches.length!==1){gesture=null;return;}const t=e.touches[0],dx=Math.abs(t.clientX-gesture.x),dy=Math.abs(t.clientY-gesture.y);if(dy>18&&dy>dx*.7)gesture=null;},{passive:true});
  document.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
- document.addEventListener('touchend',e=>{const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||!e.changedTouches.length||isOpen()!==g.open)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(performance.now()-g.time>800||Math.abs(dx)<75||Math.abs(dx)<1.7*Math.abs(dy))return;if(g.open?dx<0:dx>0)setOpen(!g.open,true);},{passive:true});
+ document.addEventListener('touchend',e=>{const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||!e.changedTouches.length||isOpen()!==g.open)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(performance.now()-g.time>800||Math.abs(dx)<75||Math.abs(dx)<1.7*Math.abs(dy))return;if(g.open?dx<0:dx>0){if(g.open)swipedUntil=performance.now()+400;setOpen(!g.open,true);}},{passive:true});
  let baseline=0;
  function viewport(){
   if(!enabled())return;const vv=window.visualViewport;
@@ -408,7 +450,7 @@
  }
  window.visualViewport?.addEventListener('resize',viewport);window.addEventListener('resize',viewport);document.addEventListener('focusin',()=>{if(enabled())requestAnimationFrame(viewport);});document.addEventListener('focusout',()=>requestAnimationFrame(viewport));
  new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','aria-disabled','disabled','aria-current']});
- new MutationObserver(syncToggle).observe(side,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(()=>{syncToggle();if(enabled())syncDrawerAccessibility();}).observe(side,{attributes:true,attributeFilter:['class']});
  new MutationObserver(schedule).observe(body,{attributes:true,attributeFilter:['class','data-ms-client-session','data-ms-owner-work-mode','data-ms-experience']});
  const grid=$('#licensedModulesGrid');if(grid)new MutationObserver(schedule).observe(grid,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','disabled','aria-hidden']});
  for(const el of [$('#msExperienceSetting'),$('#msExperienceLevel'),$('#logoutTopButton')])if(el)new MutationObserver(schedule).observe(el,{attributes:true,attributeFilter:['hidden','disabled','aria-hidden','class']});

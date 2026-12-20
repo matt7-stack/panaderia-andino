@@ -74,6 +74,11 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   if(photos){fs.mkdirSync(photos,{recursive:true});const iconPath=path.join(root,'icons','icon.svg');if(fs.existsSync(iconPath)){const logo='data:image/svg+xml;base64,'+fs.readFileSync(iconPath).toString('base64');await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,logo);}await page.screenshot({path:path.join(photos,'01-inicio.png')});}
   await page.locator('#menuToggle').click();await page.waitForTimeout(300);
   await page.evaluate(()=>document.querySelector('#licensedModulesGrid [data-module-key="inventory"]').hidden=true);await page.waitForTimeout(60);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="inventory"]').count(),1);await page.evaluate(()=>document.querySelector('#licensedModulesGrid [data-module-key="inventory"]').hidden=false);
+  assert.equal(await page.locator('.main-content').evaluate(e=>e.inert),true);
+  assert.equal(await page.locator('#sidebar').getAttribute('aria-modal'),'true');
+  await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent.trim()),'Salir');
+  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Cerrar menú');
+  assert.equal(await page.locator('#msClientDailyActions .ms-daily-action > svg').count(),2);
   const navState=()=>page.evaluate(()=>{const r=id=>{const x=document.getElementById(id).getBoundingClientRect();return [Math.round(x.top),Math.round(x.bottom)]};const n=document.getElementById('msV1DrawerNav');return {header:r('msV1DrawerHeader'),nav:r('msV1DrawerNav'),footer:r('msV1DrawerFooter'),scroll:n.scrollTop,max:n.scrollHeight-n.clientHeight};});
   assert.equal(await page.locator('#msV1DrawerNav').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=cash]').evaluate(e=>getComputedStyle(e).color),'rgb(35, 34, 62)');
@@ -97,17 +102,26 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.setViewportSize({width:320,height:740});await page.waitForTimeout(100);
   const swipe=async(x,y,dx,dy,target='.page-content')=>page.evaluate(({x,y,dx,dy,target})=>{const e=document.querySelector(target);const touch=(x,y)=>new Touch({identifier:1,target:e,clientX:x,clientY:y});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[touch(x,y)]}));e.dispatchEvent(new TouchEvent('touchmove',{bubbles:true,touches:[touch(x+dx,y+dy)]}));e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[touch(x+dx,y+dy)]}));},{x,y,dx,dy,target});
   await swipe(30,180,105,4);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),true);
-  await swipe(170,180,-110,4,'#msV1DrawerNav');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  await swipe(170,180,-110,4,'#msV1DrawerNav [data-ms-v1-key=pedidos]');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  assert.equal(await page.locator('.main-content').evaluate(e=>e.inert),false);
+  await page.waitForTimeout(410);
   await swipe(30,180,10,120);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
   await swipe(4,180,110,1);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
   await swipe(30,180,110,1,'#qaInput');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);checks+=5;
   await page.locator('#msV1Dock [data-ms-v1-key="pedidos"]').click();await page.waitForSelector('#page-pedidos',{state:'visible'});
+  await page.evaluate(()=>{const p=document.querySelector('#page-pedidos');p.style.minHeight='1300px';const field=document.createElement('input');field.id='qaDraft';p.append(field);field.value='Borrador de pedido';document.querySelector('.page-content').scrollTop=350;});
+  await page.locator('#menuToggle').click();await page.locator('#msV1DrawerFooter [data-version-key=simple]').click();
+  await page.waitForFunction(()=>document.body.dataset.msExperience==='simple'&&!document.querySelector('#msExperienceLevel').disabled);
+  assert.equal(await page.locator('#qaDraft').inputValue(),'Borrador de pedido');
+  assert.equal(await page.locator('.page-content').evaluate(e=>e.scrollTop),350);
   await page.evaluate(()=>window.fixtureGuard=false);await page.locator('#msV1Home').click();assert.equal(await page.locator('#page-pedidos').evaluate(e=>e.classList.contains('active')),true);
   await page.evaluate(()=>window.fixtureGuard=true);await page.locator('#msV1Home').click();await page.waitForSelector('#page-dashboard',{state:'visible'});assert.equal(await page.evaluate(()=>window.PanaderiaAuth.user.businessId),'business-qa');checks+=3;
   await page.evaluate(()=>{for(const v of document.querySelectorAll('.page-view'))v.classList.toggle('active',v.id==='page-modulos');const p=document.querySelector('#licensedModulePanel');p.hidden=false;p.classList.add('licensed-module-modal-open');p.setAttribute('aria-modal','true');document.body.classList.add('licensed-module-modal-active');window.dispatchEvent(new Event('panaderia:pagenavigate'));});
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#licensedModulePanel')).position==='relative'&&!document.querySelector('#licensedModulePanel').hasAttribute('aria-modal'));
   assert.equal(await page.locator('#msV1Dock').isVisible(),true);assert.equal(await page.locator('#licensedModulePanel').getAttribute('aria-modal'),null);checks+=2;
   await page.evaluate(()=>{const p=document.querySelector('#licensedModulePanel');p.hidden=true;p.classList.remove('licensed-module-modal-open');document.body.classList.remove('licensed-module-modal-active');for(const v of document.querySelectorAll('.page-view'))v.classList.toggle('active',v.id==='page-dashboard');});
+  await page.evaluate(()=>{const n=document.querySelector('#sidebar .nav-menu'),g=document.querySelector('#licensedModulesGrid');const c=document.createElement('button');c.className='licensed-module-card';c.dataset.moduleKey='products';c.textContent='Productos';g.append(c);const l=document.createElement('button');l.className='nav-link ms-eight-module';l.dataset.clientModule='products';l.textContent='Productos';n.append(l);});
+  await page.waitForTimeout(100);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=products]').count(),0);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=productos]').count(),1);
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='comercio';window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock button:nth-child(2)').dataset.msV1Key==='sales');assert.deepEqual((await keys()).slice(0,4),['dashboard','sales','cash','inventory']);checks++;
 
