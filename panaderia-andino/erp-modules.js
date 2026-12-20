@@ -2034,7 +2034,8 @@
     const valid=()=>root.isConnected&&scope===erpScope()&&branch===activeBranchId;
     root.className='panel settings-card mb-3';content.prepend(root);
     root.style.cssText='min-width:0;overflow-wrap:anywhere;display:block';
-    root.innerHTML='<h3>Operación del negocio</h3><div role="status">Cargando…</div><div class="work-body"></div>';
+    const heading=!user()?.isPlatformAdmin&&!user()?.is_platform_admin?({barberias_peluquerias:'Agenda de turnos',centros_estetica:'Agenda y tratamientos',empresas_servicios:'Agenda de servicios',talleres_mecanicos:'Órdenes de trabajo',reparacion_celulares_computadoras:'Órdenes de trabajo'}[industry]||'Operación del negocio'):'Operación del negocio';
+    root.innerHTML='<h3>'+esc(heading)+'</h3><div role="status">Cargando…</div><div class="work-body"></div>';
     const out=root.querySelector('[role=status]'),body=root.lastElementChild;
     let board,busy=false;
     const btn=(op,label)=>`<button class="btn btn-outline-primary btn-sm" type="button" data-work="${op}">${label}</button>`;
@@ -2900,3 +2901,4 @@
   });
   Promise.resolve(window.PanaderiaAuthReady).then(u=>{syncCatalogNavigation();return activate(u);}).catch(()=>{});
 })();
+

@@ -105,6 +105,14 @@
  ${scope} #page-dashboard.active #msExperienceDailyDescription{font-size:12px!important;margin-bottom:8px!important}
  ${scope}[data-ms-experience="simple"] #msClientDailyActions .ms-daily-action:not(:first-child){display:none!important}
  ${scope}[data-ms-experience="simple"] #msClientDailyActions{grid-template-columns:minmax(0,1fr)!important}
+ /* Sector boards use the same controls, with compact grouped rows and accessible summaries. */
+ ${scope} .work-body>details,${scope} .work-body [data-entry]{border:1px solid var(--v1-line)!important; border-radius:9px; padding:0 10px!important;margin:7px 0!important;background:var(--v1-paper)}
+ ${scope} .work-body summary{min-height:44px;display:list-item;padding:11px 0!important;line-height:1.35;cursor:pointer;color:var(--v1-ink);font-weight:650;overflow-wrap:anywhere}
+ ${scope} .work-body details[open]>summary{border-bottom:1px solid var(--v1-line);margin-bottom:8px}
+ ${scope} .work-body details[open]{padding-bottom:10px!important}
+ ${scope} .work-body [data-entry] details{margin:8px 0}
+ ${scope} .work-body .btn-primary{background:#5942af!important;border-color:#5942af!important;color:#fff!important}
+ ${scope} .work-body>input[type=search]{margin:10px 0!important}
  /* Shared private workspaces. The existing panel/form nodes and handlers remain intact. */
  ${scope} .page-content{max-width:1200px!important}
  ${scope} .page-content .page-view.active:not(#page-dashboard)>.page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 12px!important;margin:0 0 12px!important;min-height:0!important;background:none!important;box-shadow:none!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important}
@@ -216,7 +224,9 @@
    if(mode&&(page?!modePages[mode]?.includes(page):!(mode==='cashier'&&['cash','sales'].includes(key))))continue;
    if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!card||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue; /* Search-hidden licensed cards remain available. */}
    // Active delivery service may be disabled; retain a real dispatch route if the existing system allows pending deliveries.
-   const label=(isGastro()?{sales:'Ventas',cash:'Caja',pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales',movimientos:'Movimientos (ingresos y gastos)'}[key]:null)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
+   const industry=window.PanaderiaAuth?.user?.businessConfig?.industry;
+   const sectorLabel=industry==='panaderias'?{pedidos:'Encargos y retiros',delivery:'Encargos y retiros',production:'Producción'}[key]:/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry||'')&&key==='cash'?'Caja y cobros':null;
+   const label=(isGastro()?{sales:'Ventas',cash:'Caja',pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales',movimientos:'Movimientos (ingresos y gastos)'}[key]:sectorLabel)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
    const icon=[...(link.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
    const current=page?link.classList.contains('active')||link.getAttribute('aria-current')==='page':!!$('.licensed-module-card.is-current[data-module-key="'+CSS.escape(key)+'"]');
    items.set(key,{key,label,icon,link,active:current});
@@ -230,6 +240,8 @@
  const shortLabel=(x)=>{const u=window.PanaderiaAuth?.user,industry=u?.businessConfig?.industry||'';
   // Sales already hosts the sector-work agenda and job board. These are shortcuts to Sales, not new modules.
   if(x.key==='sales'&&u?.role==='admin'){if(/taller|reparacion/i.test(industry))return 'Órdenes';if(/barber|peluquer|estetic|servicio/i.test(industry))return 'Agenda';}
+  if(industry==='panaderias'&&['pedidos','delivery'].includes(x.key))return 'Encargos';
+  if(/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry)&&x.key==='cash')return 'Cobros';
   return ({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas'}[x.key]||x.label.split(' y ')[0]);};
  function daily(items){
   const industry=window.PanaderiaAuth?.user?.businessConfig?.industry||'',match=(rx)=>items.filter(x=>rx.test(x.label)).map(x=>x.key);
