@@ -339,9 +339,9 @@ test('el formulario de cobros interpreta el ejemplo 200.000 como doscientos mil 
     reset() {}
   };
   const context = vm.createContext({
-    cache: {}, currentModule: 'receivables',
+    cache: {}, currentModule: 'receivables', clientV1: () => true,
     FormData: class { get(name) { return values[name]; } },
-    api: async (module, method, payload) => requests.push(JSON.parse(JSON.stringify({ module, method, payload }))),
+    api: async (module, method, payload) => { assert.equal(form.dataset.submitting, 'true'); requests.push(JSON.parse(JSON.stringify({ module, method, payload }))); },
     loadModule: async () => {},
     window: { alert: message => alerts.push(message) }
   });
@@ -353,6 +353,7 @@ test('el formulario de cobros interpreta el ejemplo 200.000 como doscientos mil 
     action: 'payment', debtId: 'synthetic-debt', amount: 200000, paymentMethod: 'Efectivo', idempotencyKey: 'synthetic-payment-key'
   } });
   assert.equal(button.disabled, false);
+  assert.equal(form.dataset.submitting, undefined);
   assert.deepEqual(alerts, ['Operación registrada correctamente.']);
 });
 
