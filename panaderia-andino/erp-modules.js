@@ -1203,6 +1203,26 @@
   }
   function catalogWorkspaceMarkClean(form){if(form)form.msCatalogBaseline=catalogWorkspaceSnapshot(form);}
   function catalogWorkspaceDirty(form){return !!form&&typeof form.msCatalogBaseline==='string'&&form.msCatalogBaseline!==catalogWorkspaceSnapshot(form);}
+  // Private V1 forms: track actual edits (including line additions), never persist business data here.
+  const clientDrafts=new WeakSet();
+  const clientV1=()=>document.body.hasAttribute('data-ms-v1-shell')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin;
+  function clientDraftForm(target){
+    if(!clientV1())return null;
+    const form=target?.closest?.('form[data-erp-form],form[data-task]');
+    if(!form||form.matches('[data-pos-form], [data-erp-form^="catalog-"], [data-erp-form="commission-report"]')||!form.closest('.page-view.active'))return null;
+    return form;
+  }
+  for(const eventName of ['input','change'])document.addEventListener(eventName,event=>{
+    if(!event.target?.matches?.('input:not([type=search]):not([type=hidden]):not([readonly]),select,textarea:not([readonly])'))return;
+    const form=clientDraftForm(event.target);if(form)clientDrafts.add(form);
+  },true);
+  document.addEventListener('click',event=>{
+    const row=event.target?.closest?.('[data-erp-add-row],[data-erp-remove-row]');
+    if(!row)return;
+    if(row.hasAttribute('data-erp-remove-row')&&row.closest('.erp-line-item')?.parentElement?.querySelectorAll('.erp-line-item').length<=1)return;
+    const form=clientDraftForm(row);if(form)clientDrafts.add(form);
+  },true);
+  document.addEventListener('reset',event=>clientDrafts.delete(event.target),true);
   // Read-only client shell adapters: reuse the POS/catalog draft markers, never change branch or data.
   window.MattsystemClientBranchLabel=()=>activeBranchId==='all'?'Todas las sucursales':String(branchChoices.find(b=>String(b.id)===String(activeBranchId))?.name||'');
   window.MattsystemClientNavigationGuard=()=>{
@@ -1210,7 +1230,7 @@
     const pos=view.querySelector('[data-pos-form][data-pos-dirty="true"]');
     if(view.querySelector('[data-submitting="true"]')){window.alert('Esperá a que termine el registro antes de salir.');return false;}
     const catalog=view.querySelector('.ms-catalog-workspace');
-    const dirty=!!pos||!!catalog&&([...catalog.querySelectorAll('form')].some(catalogWorkspaceDirty)||!!catalog.querySelector('[data-menu-draft][data-dirty="true"]'));
+    const dirty=!!pos||clientV1()&&[...view.querySelectorAll('form[data-erp-form],form[data-task]')].some(form=>clientDrafts.has(form))||!!catalog&&([...catalog.querySelectorAll('form')].some(catalogWorkspaceDirty)||!!catalog.querySelector('[data-menu-draft][data-dirty="true"]'));
     return !dirty||window.confirm('Hay cambios sin guardar. ¿Descartarlos?');
   };
   function catalogWorkspaceOtherDraft(form){const workspace=form.closest('.ms-catalog-workspace');return !!workspace&&([...workspace.querySelectorAll('form')].some(other=>other!==form&&catalogWorkspaceDirty(other))||!!workspace.querySelector('[data-menu-draft][data-dirty="true"]'));}
@@ -2098,7 +2118,7 @@
     }
     async function save(el){
       if(!valid()||busy||!board)return;
-      busy=true;out.textContent='Procesando…';
+      busy=true;if(clientV1())root.dataset.submitting='true';out.textContent='Procesando…';
       try{
         const entry=board.entries.find(e=>e.id===el.closest('[data-entry]')?.dataset.entry);
         const action=el.dataset.task||el.dataset.work,k=entry?.kind||el.dataset.kind;
@@ -2120,7 +2140,7 @@
         if(action==='share')payload.key=el.dataset.privateKey||=Array.from(crypto.getRandomValues(new Uint8Array(32)),x=>x.toString(16).padStart(2,'0')).join('');
         if(!valid())return;
         await api('sales','POST',payload,'sector=1');
-        if(!valid())return;
+        clientDrafts.delete(el);if(!valid())return;
         out.textContent='Guardado.';
         if(action==='share'){
           const url=location.origin+'/catalogo.html?businessId='+encodeURIComponent(user().businessId||user().business_id)+'#seguimiento='+entry.id+'.'+payload.key;
@@ -2130,7 +2150,7 @@
         }
         await refresh();
       }catch(err){out.textContent=err.message||'Revisá los datos.';}
-      finally{busy=false;out.scrollIntoView({block:'nearest'});}
+      finally{busy=false;delete root.dataset.submitting;out.scrollIntoView({block:'nearest'});}
     }
     root.onsubmit=e=>{e.preventDefault();e.stopPropagation();void save(e.target);};
     root.onclick=e=>{const button=e.target.closest('[data-work]');if(button)void save(button);};
@@ -2367,6 +2387,7 @@
     event.preventDefault();
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
     const button=event.submitter||form.querySelector('button[type="submit"]');if(form.dataset.submitting==='true')return;if(button)button.disabled=true;const posFields=form.querySelector('[data-pos-fields]');let posOrderSaved=false;if(posFields){if(!form.querySelector('.erp-delivery-item')){if(button)button.disabled=false;return;}form.dataset.submitting='true';posFields.disabled=true;}
+    if(clientV1())form.dataset.submitting='true';
     try{
       if(module.startsWith('room_')){
         const body={action:module};
@@ -2532,7 +2553,7 @@
       const orderMessage=module==='delivery'&&result?.order?'Pedido '+orderNumber+(result.order.status==='confirmed'?' confirmado y enviado directamente a Cocina para preparar.':' registrado correctamente.'):'Operación registrada correctamente.';
       window.alert(result?.quoteNumber?'Presupuesto '+result.quoteNumber+' guardado. No se descontó stock ni se registró un cobro.':orderMessage);
     }catch(error){window.alert(error.message||'No se pudo guardar el registro.');}
-    finally{if(module==='sales')delete form.dataset.submitting;if(posFields){posFields.disabled=false;delete form.dataset.submitting;if(form.isConnected)form.dataset.posDirty=posOrderSaved?'false':'true';}if(button)button.disabled=false;}
+    finally{delete form.dataset.submitting;if(posFields){posFields.disabled=false;delete form.dataset.submitting;if(form.isConnected)form.dataset.posDirty=posOrderSaved?'false':'true';}if(button)button.disabled=false;}
   }
   document.addEventListener('change',event=>{
     if(event.target?.name==='fulfillment'&&event.target.closest('[data-erp-form="delivery"]')){const form=event.target.form,delivery=event.target.value==='delivery',address=form.elements.namedItem('address'),fee=form.elements.namedItem('deliveryFee');address.required=delivery;address.disabled=!delivery;form.querySelector('[data-order-address]').hidden=!delivery;fee.disabled=!delivery;form.querySelector('[data-order-delivery-fee]').hidden=!delivery;if(!delivery){address.value='';fee.value='0';}return;}
@@ -2547,6 +2568,8 @@
     if(event.target?.id==='catalogMediaKey'){refreshCatalogMediaEditor(event.target);return;}
     if(event.target?.id==='erpBranchSelect'){
       const next=String(event.target.value||'');
+      if(clientV1()&&next===String(activeBranchId))return;
+      if(clientV1()&&window.MattsystemClientNavigationGuard?.()===false){event.target.value=activeBranchId;return;}
       if(next==='all'&&(currentModule!=='reports'||!manager())){
         window.alert('El consolidado de todas las sucursales está disponible solo para el dueño en Informes.');
         event.target.value=activeBranchId;return;
@@ -2772,6 +2795,7 @@
     if(removeRow){const row=removeRow.closest('.erp-line-item'),parent=row?.parentElement;if(parent?.querySelectorAll('.erp-line-item').length>1)row.remove();return;}
     const tab=event.target.closest('[data-erp-tab]');
     if(tab){
+      if(clientV1()&&(tab.dataset.erpTab===currentModule||window.MattsystemClientNavigationGuard?.()===false))return;
       selectModule(tab.dataset.erpTab);
       renderTabs();loadModule(currentModule);return;
     }

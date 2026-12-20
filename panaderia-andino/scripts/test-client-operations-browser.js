@@ -31,11 +31,11 @@ module.exports=async function checkOperationalScreens(browser){
    document.querySelector('#accountMenuPanel').hidden=true;
    document.querySelector('#readinessBusinessTitle').textContent='Negocio QA';
    window.MattsystemClientBranchLabel=()=> 'Sucursal QA';
-   const state=window.qaOps={writes:[],orders:[],sales:[],alerts:[]};
+   const state=window.qaOps={writes:[],orders:[],sales:[],alerts:[],confirms:[],allowDiscard:true,closed:0};
    const products=[{id:'qa-product',name:'Sándwich de pollo',category:'Comidas',sale_price:18000,price:18000,cost_price:9000,stock:20,min_stock:3,unit:'unidad',active:true,available:true},{id:'qa-drink',name:'Agua mineral',category:'Bebidas',sale_price:5000,price:5000,stock:2,min_stock:4,active:true,available:true}];
    const details=products.map(p=>({id:p.id,menuSpec:null}));
    const base={products,customers:[],suppliers:[],branches:[{id:'qa-branch',name:'Sucursal QA'}]};
-   window.alert=m=>state.alerts.push(String(m));window.confirm=()=>true;
+   window.alert=m=>state.alerts.push(String(m));window.confirm=m=>{state.confirms.push(String(m));return state.allowDiscard;};
    window.PanaderiaAuthReady=new Promise(()=>{});
    window.PanaderiaAuth={user:{id:'qa-owner',name:'Dueño QA',role:'admin',businessId:'qa-business',businessName:'Negocio QA',license:{valid:true,modules},businessConfig:{industry:'restaurantes',modules,catalogEnabled:true}},api:async(endpoint,options={})=>{
     const u=new URL(endpoint,location.origin),module=u.searchParams.get('module'),method=options.method||'GET',body=options.body?JSON.parse(options.body):null;
@@ -45,6 +45,7 @@ module.exports=async function checkOperationalScreens(browser){
       const order={id:'qa-order-'+state.orders.length,daily_order_number:'PED-QA-001',order_number:'PED-QA-001',recipient_name:body.recipientName,created_at:'2026-12-20T12:00:00Z',status:'confirmed',catalog_paid:false,catalog_order:false,cashier_collectable:true,requires_kitchen:true,address:'LOCAL',notes:body.notes,total:body.items.reduce((sum,i)=>sum+i.quantity*i.unitPrice,0),items:body.items.map(i=>({description:i.description,quantity:i.quantity,unit_price:i.unitPrice}))};state.orders.push(order);return {order};
      }
      if(method==='POST'&&module==='sales'){
+      if(state.deferSale)await new Promise(resolve=>state.releaseSale=resolve);
       const sale={id:'qa-sale-'+state.sales.length,sale_number:'VTA-QA-001',created_at:'2026-12-20T12:00:00Z',status:'completed',customer_name:'Consumidor final',payment_method:body.paymentMethod,total:body.items.reduce((sum,i)=>sum+i.quantity*i.unitPrice,-(body.discount||0))};state.sales.push(sale);return {saleId:sale.id};
      }
      throw Error('Unexpected write in QA: '+module);
@@ -97,6 +98,19 @@ module.exports=async function checkOperationalScreens(browser){
   };
   await open('sales');assert.deepEqual(await controls('form[data-erp-form="sales"]'),originalSale,'Sales controls unchanged');await capture('04-ventas','form[data-erp-form="sales"]');
   await open('cash');await capture('05-caja','form[data-erp-form="cash"]');
+  const cash=page.locator('form[data-erp-form=cash]');
+  await cash.locator('[name=description]').fill('Borrador de movimiento');
+  await page.evaluate(()=>{const state=window.qaOps;state.allowDiscard=false;document.querySelector('#erpBranchSelect').add(new Option('Otra sucursal ficticia','qa-other'));document.querySelector('#closeLicensedModule').addEventListener('click',()=>state.closed++);document.addEventListener('keydown',e=>{if(e.key==='Escape')state.closed++;});});
+  await page.locator('#erpBranchSelect').selectOption('qa-other');
+  assert.equal(await page.locator('#erpBranchSelect').inputValue(),'qa-branch');
+  assert.equal(await cash.locator('[name=description]').inputValue(),'Borrador de movimiento');
+  await page.locator('#closeLicensedModule').click();await page.keyboard.press('Escape');await page.locator('#msV1Home').click();
+  assert.equal(await page.evaluate(()=>window.qaOps.closed),0);
+  assert.equal(await cash.locator('[name=description]').inputValue(),'Borrador de movimiento');
+  assert.equal(await page.evaluate(()=>window.qaOps.confirms.filter(x=>x.includes('cambios sin guardar')).length),4);
+  // A deliberate reset clears the draft guard.
+  await cash.evaluate(f=>f.reset());assert.equal(await page.evaluate(()=>window.MattsystemClientNavigationGuard()),true);
+  await page.evaluate(()=>window.qaOps.allowDiscard=true);
   await open('pedidos');assert.deepEqual(await controls('[data-pos-form]'),originalOrder,'Order controls unchanged');await capture('06-caja-de-pedidos','[data-pos-panel]');
   await page.locator('.ms-pos-primary').click();const order=page.locator('[data-pos-form]');await order.locator('[name=recipientName]').fill('Cliente QA');await order.locator('[data-pos-product="qa-product"]').click();
   assert.match(await order.locator('[data-pos-total]').textContent(),/18[.\s]?000/);await order.locator('[data-pos-submit]').click();
@@ -113,7 +127,15 @@ module.exports=async function checkOperationalScreens(browser){
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='comercios_generales';for(const link of document.querySelectorAll('#sidebar [data-page-link]'))if(['cocina','pedidos','repartos','carta'].includes(link.dataset.pageLink)){link.hidden=true;link.setAttribute('aria-hidden','true');}});
   await open('sales');const sale=page.locator('form[data-erp-form="sales"]').first();await sale.locator('[name=productId]').selectOption('qa-product');await sale.locator('[name=quantity]').fill('2');await sale.locator('[name=paymentMethod]').selectOption('Transferencia');
   assert.match(await sale.locator('[data-sale-total]').textContent(),/36[.\s]?000/);await capture('14-comercio-venta','form[data-erp-form="sales"]');await sale.locator('[data-sale-total]').scrollIntoViewIfNeeded();if(photos)await page.screenshot({path:path.join(photos,'15-comercio-total-y-pago.png')});
-  await sale.locator('button[type=submit]:not([data-save-quote])').click();await page.waitForFunction(()=>window.qaOps.sales.length===1);
+  await page.evaluate(()=>{window.qaOps.allowDiscard=false;window.qaOps.deferSale=true;});
+  assert.equal(await page.evaluate(()=>window.MattsystemClientNavigationGuard()),false);
+  await sale.locator('button[type=submit]:not([data-save-quote])').click();
+  await page.waitForFunction(()=>typeof window.qaOps.releaseSale==='function');
+  await page.locator('#msV1Home').click();await page.locator('#closeLicensedModule').click();
+  assert.equal(await page.evaluate(()=>window.qaOps.closed),0);
+  assert.equal(await page.evaluate(()=>window.qaOps.alerts.filter(x=>x.includes('Esperá a que termine')).length),2);
+  await page.evaluate(()=>{window.qaOps.allowDiscard=true;window.qaOps.releaseSale();});
+  await page.waitForFunction(()=>window.qaOps.sales.length===1);
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST'],['sales','POST']]);
   assert.equal(await page.evaluate(()=>window.qaOps.sales[0].total),36000);assert.equal(await page.evaluate(()=>window.qaOps.sales[0].payment_method),'Transferencia');
   const setSector=async(industry,role='admin')=>{
