@@ -117,6 +117,21 @@
  ${scope} .page-content :is(.panel-heading h2,.panel-heading h3,.settings-card h3){font-size:clamp(16px,2.5vw,19px)!important;line-height:1.3!important}
  ${scope} .page-content :is(.btn,.form-control,.form-select){min-height:40px!important;font-size:14px!important}
  ${scope} .page-content .btn{padding:7px 12px!important;border-radius:9px!important}
+ ${scope} .page-content :is(.btn-bakery,.ms-pos-primary){background:#5942af!important;border-color:#5942af!important;color:#fff!important}
+ ${scope} .page-content .btn-outline-bakery{color:var(--v1-purple)!important;border-color:#bdb2e4!important;background:var(--v1-paper)!important}
+ ${scope} .page-content :is(.btn-bakery,.ms-pos-primary):hover{background:#46348e!important;border-color:#46348e!important}
+ ${scope} .page-content #erpTabs[hidden],${scope} .page-content #erpTabs[data-v1-all-duplicated],${scope} .page-content #erpTabs [data-v1-duplicate]{display:none!important}
+ ${scope} #licensedModuleContent>.page-heading>div:first-child:has(>h1):not(:has(button,input,select,a)){display:none!important}
+ ${scope} #licensedModuleContent>.page-heading:has(>div:nth-child(2)>button[hidden]){display:none!important}
+ ${scope} .page-content .ms-kitchen-order>div:first-child{display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between}
+ ${scope} .page-content .ms-kitchen-order small.d-block{display:block}
+ ${scope} .page-content .ms-inventory-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+ ${scope} .page-content .ms-inventory-summary>div{display:grid;gap:3px;padding:9px;background:var(--v1-bg);border-radius:9px}
+ ${scope} .page-content .ms-inventory-item{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 0;border-bottom:1px solid var(--v1-line)}
+ ${scope} .page-content .ms-inventory-item small,${scope} .page-content .ms-stock-badge{display:block}
+ ${scope} .page-content .ms-stock-value{text-align:right;flex:none}
+ ${scope} .page-content #catalogPageContent .ms-catalog-tab{min-height:48px!important;border-radius:9px!important}
+
  ${scope} .page-content :is(.table th,.table td){padding:9px 10px!important;vertical-align:middle!important}
  ${scope} .page-content .table-responsive{max-width:100%;overflow-x:auto}
  ${scope} .page-content #licensedModulesGrid .licensed-module-card:not([hidden]){min-height:0!important;padding:12px!important;align-self:stretch}
@@ -237,7 +252,10 @@
   const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,body.dataset.msOwnerWorkMode||'']);
   if(actor!==key){setOpen(false);actor=key;signature='';}
   body.dataset.msV1Shell='';
-  const items=actual(), shortcuts=daily(items),sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>x.key)]);
+  const items=actual(), shortcuts=daily(items);
+  // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
+  const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
+  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>x.key)]);
   if(signature!==sig){
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
