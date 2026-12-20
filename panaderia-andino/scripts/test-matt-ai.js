@@ -1,22 +1,14 @@
 'use strict';
-const {test}=require('node:test'),assert=require('node:assert/strict'),{allowed,operation}=require('../lib/matt-ai');
+const {test}=require('node:test'),assert=require('node:assert/strict'),{allowed,operation,teamQuestion}=require('../lib/matt-ai');
 const owner={role:'admin',is_platform_admin:false,license_is_valid:true,business_modules:['matt_ai','cash','users','employees'],license_modules:['matt_ai','cash','users','employees']};
+const admin={is_platform_admin:true};
 const id='ab7ef837-0783-4b28-882d-d59ac2ec0132';
-test('global suspension overrides every license and admin actions',()=>{assert.equal(allowed(owner,false,true).available,false);assert.equal(allowed({is_platform_admin:true},false,false).available,false);});
-test('addon and both license and business config required',()=>{assert.equal(allowed(owner,true,false).available,false);assert.equal(allowed({...owner,license_is_valid:false},true,true).available,false);assert.equal(allowed({...owner,license_modules:['cash']},true,true).available,false);assert.equal(allowed(owner,true,true).available,true);});
-test('employee creation is owner-only, cash permission explicit',()=>{const supervisor={...owner,role:'supervisor',permissions:{'cash.manage':true}};const c=allowed(supervisor,true,true);assert.equal(c.employee,false);assert.equal(c.expense,true);assert.equal(allowed({...supervisor,permissions:{}},true,true).expense,false);});
-test('no arbitrary routing; confirmation required; ignore user-supplied tenant, role escalation and permissions',()=>{const c=allowed(owner,true,true),input={action:'employee',name:'Test',email:'test@example.invalid',role:'employee',businessId:'other',permissions:{admin:true},requestId:id};assert.equal(operation(owner,c,input),null);assert.equal(operation(owner,c,{...input,confirm:true,role:'admin'}),null);assert.deepEqual(operation(owner,c,{...input,confirm:true}),{path:'/api/business/users',body:{name:'Test',email:'test@example.invalid',role:'employee',delivery:'link',permissions:{}}});assert.equal(operation(owner,c,{...input,action:'delete',confirm:true}),null);});
-test('expenses retain same idempotency key and explicit branch; raw payload fields not passed',()=>{const c=allowed(owner,true,true),input={action:'expense',confirm:true,requestId:id,branchId:id,item:{amount:1000,date:'2026-12-04',category:'Insumos',description:'Harina',payment:'Efectivo',cashMode:'current',businessId:'other'}};const op=operation(owner,c,input);assert.equal(op.path,'/api/business/erp');assert.equal(op.body.requestId,id);assert.equal(op.body.action,'expenses_batch');assert.equal(op.body.items[0].businessId,undefined);assert.equal(operation(owner,c,{...input,branchId:'all'}),null);});
-
-test('guided operations reject malformed types, invalid amounts, dates and permissions',()=>{
- const c=allowed(owner,true,true);
- const expense={action:'expense',confirm:true,requestId:id,branchId:id,item:{amount:1000,date:'2026-12-04',category:'Insumos',description:'Harina',payment:'Efectivo',cashMode:'current'}};
- for(const item of [{amount:'1000'},{amount:0},{amount:Infinity},{date:'2026-02-30'},{description:{text:'bad'}},{category:'\u0000'},{payment:'unsupported'},{cashMode:'none'}])assert.equal(operation(owner,c,{...expense,item:{...expense.item,...item}}),null);
- assert.equal(operation({...owner,role:'employee'},c,expense),null);
- assert.equal(operation(owner,c,{...expense,requestId:[id]}),null);
- assert.equal(operation(owner,c,{action:'employee',confirm:true,requestId:id,name:['Name'],email:'test@example.invalid',role:'employee'}),null);
- assert.equal(operation(owner,c,{action:'employee',confirm:true,requestId:id,name:'Name',email:'invalid',role:'employee'}),null);
-});
+test('global suspension overrides administrator access',()=>{assert.equal(allowed(admin,false,true).available,false);assert.equal(allowed(admin,true,false).available,true);});
+test('business owner, supervisor and employees are denied even with old AI addon',()=>{for(const role of ['admin','supervisor','employee']){const u={...owner,role};assert.deepEqual(allowed(u,true,true),{available:false,expense:false,employee:false,admin:false});assert.equal(operation(u,{available:true,admin:true},{action:'business',confirm:true,requestId:id,name:'Empresa',ownerName:'QA',email:'qa@example.invalid',plan:'basic'}),null);}});
+test('only confirmed admin pending business creation remains, no client mutation',()=>{let b={action:'business',confirm:true,requestId:id,name:'Empresa QA',ownerName:'Usuario QA',email:'qa@example.invalid',plan:'basic'};let c=allowed(admin,true,false);assert.equal(operation(admin,c,{...b,confirm:false}),null);assert.equal(operation(admin,c,{...b,action:'employee'}),null);assert.equal(operation(admin,c,{...b,action:'expense'}),null);assert.equal(operation(admin,c,{...b,plan:'wrong'}),null);const op=operation(admin,c,b);assert.equal(op.path,'/api/admin/businesses');assert.equal(op.body.activationMode,'pending');assert.equal(op.body.activateTrial,false);});
+test('team assistant requires AI permission and global enablement first',async()=>{const calls=[];const read=async s=>{calls.push(s);return {error:'forbidden'}};assert.deepEqual(await teamQuestion(read,'Licencias'),{error:'forbidden'});assert.deepEqual(calls,['ai']);assert.match((await teamQuestion(async()=>({rows:[{setting_key:'matt_ai',enabled:false}]}),'Licencias')).answer,/suspendido/);});
+test('team question respects the requested section, returns only bounded count and no private records',async()=>{let calls=[];const read=async s=>{calls.push(s);return s==='ai'?{rows:[{setting_key:'matt_ai',enabled:true}]}:{rows:[{private:'SECRET'}]}};let r=await teamQuestion(read,'Licencias');assert.deepEqual(calls,['ai','licenses']);assert.match(r.answer,/1 registros/);assert.doesNotMatch(JSON.stringify(r),/SECRET/);assert.deepEqual(await teamQuestion(async s=>s==='ai'?{rows:[{setting_key:'matt_ai',enabled:true}]}:{error:'forbidden'},'Licencias'),{error:'forbidden'});calls=[];assert.match((await teamQuestion(read,'Crear nuevo negocio')).answer,/No realizo cambios/);assert.deepEqual(calls,['ai']);});
+test('team query validates input before reading',async()=>{for(const q of [{},'', 'a'.repeat(501)])assert.deepEqual(await teamQuestion(()=>{throw Error('must not read')},q),{error:'invalid_input'});});
 test('non-idempotent creation reserves each actor and request once under a transaction lock',async()=>{
  const {reserveCreation}=require('../lib/matt-ai');
  const seen=new Set(),calls=[];
@@ -29,9 +21,9 @@ test('non-idempotent creation reserves each actor and request once under a trans
   const key=JSON.stringify(items[1].values.slice(0,3));
   if(seen.has(key))return [[],[]];seen.add(key);return [[],[{id:1}]];
  };
- const user={...owner,id,business_id:'dc3c872a-0783-4b28-882d-d59ac2ec0132'};
- assert.equal(await reserveCreation(sql,user,id,'employee'),true);
- assert.equal(await reserveCreation(sql,user,id,'employee'),false);
- assert.equal(await reserveCreation(sql,user,'not-an-id','employee'),false);
+ const user={...admin,id};
+ assert.equal(await reserveCreation(sql,user,id,'business_create'),true);
+ assert.equal(await reserveCreation(sql,user,id,'business_create'),false);
+ assert.equal(await reserveCreation(sql,user,'not-an-id','business_create'),false);
  assert.equal(calls.length,2);
 });

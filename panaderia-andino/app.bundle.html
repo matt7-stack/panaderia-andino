@@ -3530,6 +3530,53 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 #businessLicenseEditForm .row>*{min-width:0}
 @media(max-width:480px){.ms-catalog-permission{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px}.ms-catalog-permission .btn{justify-self:start;min-height:38px}#businessLicenseEditForm{padding:16px!important}}
 </style>
+<style id="ms-v1-auth-layout">
+#authGate:not(.auth-gate-hidden){display:grid!important;grid-template-columns:minmax(0,47fr) minmax(0,53fr)!important;place-items:stretch!important;padding:0!important;background:#0c1230!important;color:#dbe5ff;overflow:auto!important;overflow-x:hidden!important}
+#authGate.auth-gate-hidden{display:none!important}
+#authGate .ms-v1-intro{display:flex;flex-direction:column;min-width:0;background:#101a40;border-right:1px solid #26376a;padding:clamp(30px,4vw,58px);color:#dbe5ff}
+#authGate .ms-v1-intro header{display:flex;align-items:center;gap:13px;margin-bottom:clamp(24px,4vh,42px)}
+#authGate .ms-v1-intro header img{border-radius:12px;background:#172758;border:1px solid #2b4383;padding:5px}
+#authGate .ms-v1-intro header strong{display:block;color:#e3ebff;font-size:21px;letter-spacing:.4px;line-height:1.1}
+#authGate .ms-v1-intro header small{font-size:10px;letter-spacing:1.8px;color:#b5c4ed;font-weight:700}
+#authGate .ms-v1-intro h2{font-size:clamp(28px,3vw,42px);line-height:1.15;color:#f0f4ff;letter-spacing:-.6px;margin:0 0 14px}
+#authGate .ms-v1-intro>p{font-size:15px;line-height:1.6;color:#abbada;max-width:510px;margin:0 0 24px}
+#authGate .ms-v1-features{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-bottom:28px}
+#authGate .ms-v1-features span{display:flex;align-items:center;min-height:44px;gap:9px;padding:9px 12px;border:1px solid #2b3d75;border-radius:12px;background:#162047;color:#dbe5ff;font-size:13px;font-weight:650}
+#authGate .ms-v1-intro i{color:#52b9ef}
+#authGate .ms-v1-steps{background:#162047;border:1px solid #2b3d75;border-radius:16px;padding:19px 20px}
+#authGate .ms-v1-steps h3{font-size:12px;text-transform:uppercase;letter-spacing:1.3px;color:#a4b6df;margin:0 0 10px}
+#authGate .ms-v1-steps ol{list-style:none;counter-reset:auth-step;padding:0;margin:0}
+#authGate .ms-v1-steps li{counter-increment:auth-step;position:relative;padding:13px 0 13px 47px;line-height:1.55}
+#authGate .ms-v1-steps li+li{border-top:1px solid #2b3d75}
+#authGate .ms-v1-steps li:before{content:counter(auth-step);position:absolute;left:0;top:14px;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#203571;color:#7fd3ff;border:1px solid #345195;font-weight:700}
+#authGate .ms-v1-steps strong,#authGate .ms-v1-steps small{display:block}
+#authGate .ms-v1-steps strong{font-size:14px;color:#e5ecff}
+#authGate .ms-v1-steps small{font-size:12px;color:#a9b8d8}
+#authGate .ms-v1-intro footer{display:flex;flex-wrap:wrap;gap:14px;color:#b1c0de;font-size:12px;margin-top:auto;padding-top:30px}
+html body #authGate .auth-card{display:flex!important;flex-direction:column;justify-content:center;align-self:stretch!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:100%;padding:clamp(28px,5vw,72px)!important;margin:0!important;border:0!important;border-radius:0!important;box-shadow:none!important;background:#0c1230!important;color:#e3ebff!important}
+html body #authGate .auth-card>*{width:100%;max-width:420px;margin-left:auto!important;margin-right:auto!important}
+html body #authGate .auth-card .auth-brand{display:none!important}
+html body #authGate .auth-card .auth-heading h1{color:#e3ebff!important;font-size:clamp(28px,3vw,36px)!important}
+html body #authGate .auth-card .auth-heading>span{color:#65c6ed!important}
+html body #authGate .auth-card :is(.auth-heading p,.auth-footnote,.auth-commercial-link,.auth-form label,.mattsystem-appearance,.auth-legal-links){color:#b9c6e3!important}
+html body #authGate .auth-card :is(input,select){background:#162047!important;color:#e1e9ff!important;border:1px solid #33477f!important;border-radius:12px!important}
+html body #authGate .auth-card input::placeholder{color:#92a4cc!important}
+html body #authGate .auth-card :is(input,select,button,a):focus-visible{outline:2px solid #64d3ff!important;outline-offset:2px}
+html body #authGate .auth-card .auth-submit:not(:disabled){background:linear-gradient(95deg,#3054e1,#087fae)!important;color:#fff!important}
+html body #authGate .auth-card :is(a,#loginForgotAccess,#loginActivateLicense,.auth-password-toggle,.auth-legal-links button){color:#7ed5fd!important}
+html body #authGate .auth-card #loginActivateLicense{display:block;border:1px solid #33477f;border-radius:12px;padding:12px;text-decoration:none;font-weight:650}
+html body #authGate .auth-card #forgotAccessHelp{background:#172649!important;color:#d0e0ff!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card{background:#f6f8fd!important;color:#18233c!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card .auth-heading h1{color:#18233c!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card .auth-heading>span{color:#086c9a!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card :is(.auth-heading p,.auth-footnote,.auth-commercial-link,.auth-form label,.mattsystem-appearance,.auth-legal-links){color:#425477!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card :is(input,select){background:#fff!important;color:#18233c!important;border-color:#c0cde6!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card input::placeholder{color:#647494!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card :is(a,#loginForgotAccess,#loginActivateLicense,.auth-password-toggle,.auth-legal-links button){color:#09658d!important}
+html[data-mattsystem-theme="light"] body #authGate .auth-card #forgotAccessHelp{color:#334764!important;background:#e8effb!important}
+@media(max-width:840px){#authGate:not(.auth-gate-hidden){grid-template-columns:minmax(0,1fr)!important;align-items:start!important}#authGate .ms-v1-intro{display:none!important}html body #authGate .auth-card{min-height:100dvh;padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom))!important}html body #authGate .auth-card .auth-brand{display:flex!important;gap:12px;margin-bottom:24px!important}html body #authGate .auth-card .auth-brand strong,html body #authGate .auth-card .auth-brand small{color:inherit!important}}
+body:not(.platform-admin) #mattAiButton{display:none!important}
+</style>
 </head>
 <body class="auth-locked">
 <div id="msAuthBoot" role="status"><strong>MATTSYSTEM</strong><span>Preparando acceso seguro…</span><noscript>Activá JavaScript para iniciar sesión.</noscript></div>
@@ -3664,7 +3711,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
               <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
               <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
-              <button class="account-action" type="button" id="mattAiButton"><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">MATT AI</span></button>
+              <button class="account-action" type="button" id="mattAiButton" hidden><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">MATT AI</span></button>
               <div class="account-legal-divider" aria-hidden="true"></div>
               <p class="account-group-label">Información legal</p>
               <a class="account-action account-legal-link" id="accountTermsLink" href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Términos y condiciones</span></a>
@@ -4373,7 +4420,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
   gate.setAttribute('role', 'dialog');
   gate.setAttribute('aria-modal', 'true');
   gate.setAttribute('aria-labelledby', 'authTitle');
-  gate.innerHTML = '<section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=4" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia de acceso"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label><p class="auth-footnote"><i class="bi bi-shield-check" aria-hidden="true"></i> Acceso privado · Uso autorizado</p><p class="auth-commercial-link"><a href="/comercial.html">Conocer planes y licencias <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></p><nav class="mattsystem-legal-links auth-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a><button type="button" data-storage-settings style="border:0;background:transparent;color:inherit;text-decoration:underline;font-size:12px">Preferencias de cookies</button></nav></section>';
+  gate.innerHTML = '<aside class="ms-v1-intro" aria-label="MATTSYSTEM"><header><img src="/icons/icon.svg?v=4" alt="" width="48" height="48"><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></header><h2>Todo tu negocio,<br>en un solo panel.</h2><p>Gestioná ventas, stock, clientes y tu catálogo online desde cualquier equipo, con la información siempre al día.</p><div class="ms-v1-features"><span><i class="bi bi-graph-up-arrow"></i> Ventas</span><span><i class="bi bi-box-seam"></i> Stock</span><span><i class="bi bi-people"></i> Clientes</span><span><i class="bi bi-shop-window"></i> Catálogo online</span><span><i class="bi bi-cash-stack"></i> Caja</span><span><i class="bi bi-bar-chart"></i> Reportes</span></div><section class="ms-v1-steps"><h3>Primeros pasos</h3><ol><li><strong>Recibí tu acceso</strong><small>El administrador te proporciona un enlace privado.</small></li><li><strong>Creá tu contraseña</strong><small>Elegí una contraseña segura desde el enlace.</small></li><li><strong>Ingresá al sistema</strong><small>Iniciá sesión con tu correo y tu contraseña.</small></li></ol></section><footer><span><i class="bi bi-shield-check"></i> Acceso protegido</span><span><i class="bi bi-arrow-repeat"></i> Copias de seguridad</span><span><i class="bi bi-headset"></i> Soporte técnico</span></footer></aside><section class="auth-card" aria-label="Acceso a MATTSYSTEM"><div class="auth-brand"><span class="auth-brand-icon"><img src="/icons/icon.svg?v=4" alt="Logo MATTSYSTEM" width="48" height="48"></span><div><strong>MATTSYSTEM</strong><small>GESTIÓN EMPRESARIAL</small></div></div><div id="authContent"></div><label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia de acceso"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label><p class="auth-footnote"><i class="bi bi-shield-check" aria-hidden="true"></i> Acceso privado · Uso autorizado</p><p class="auth-commercial-link"><a href="/comercial.html">Conocer planes y licencias <i class="bi bi-arrow-up-right" aria-hidden="true"></i></a></p><nav class="mattsystem-legal-links auth-legal-links" aria-label="Información legal"><a href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer">Términos y condiciones</a><a href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer">Política de privacidad</a><a href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer">Cookies</a><button type="button" data-storage-settings style="border:0;background:transparent;color:inherit;text-decoration:underline;font-size:12px">Preferencias de cookies</button></nav></section>';
   document.body.appendChild(gate);
   // BEGIN MS_AUTH_SHELL_GUARD
   function lockPrivateShell() {
@@ -5322,7 +5369,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     const scope=clientModuleScope(user);
     if(scope!==addonScope){enabledBusinessAddons.clear();addonScope=scope;}
     const ai=$('#mattAiButton');
-    if(ai)ai.hidden=!platform&&!(user?.license?.valid===true&&Array.isArray(user.license.modules)&&user.license.modules.includes('matt_ai'));
+    if(ai)ai.hidden=!platform;
     if(platform){for(const page of ['cocina','repartos','carta']){const link=$('[data-page-link="'+page+'"]');if(link){link.hidden=true;link.setAttribute('aria-hidden','true');}}}
     if(!platform){
       const pages=['dashboard','movimientos','notas','productos','catalogo','carta','pedidos','cocina','repartos','empleados','modulos','erp','info','configuracion'];
@@ -5602,7 +5649,7 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
     if(!link)return;
     const user=window.PanaderiaAuth?.user;
     const isPlatformAdmin=user?.isPlatformAdmin===true||user?.is_platform_admin===true;
-    if(!isPlatformAdmin&&link.id==='mattAiButton')return;
+    if(!isPlatformAdmin&&link.id==='mattAiButton'){event.preventDefault();event.stopImmediatePropagation();return;}
     event.preventDefault();event.stopImmediatePropagation();
     if(!isPlatformAdmin)return;
     if(link.id==='mattAiButton'){

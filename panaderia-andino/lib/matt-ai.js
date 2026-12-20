@@ -1,21 +1,12 @@
 'use strict';
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const has=(u,k)=>Array.isArray(u.business_modules)&&u.business_modules.includes(k)&&Array.isArray(u.license_modules)&&u.license_modules.includes(k);
 const plain=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const validId=x=>typeof x==='string'&&UUID.test(x);
 const text=(x,max)=>typeof x==='string'&&x.trim().length>0&&x.trim().length<=max&&!/[\x00-\x1f\x7f]/.test(x)?x.trim():null;
 const emailOk=x=>typeof x==='string'&&x.length<=254&&/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x);
-function validDate(x){
- if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(x))return false;
- const d=new Date(x+'T12:00:00Z');
- return Number.isFinite(+d)&&d.toISOString().slice(0,10)===x;
-}
 function allowed(user,enabled,addon){
- const admin=user.is_platform_admin===true;
- const available=enabled===true&&(admin||(user.license_is_valid===true&&has(user,'matt_ai')&&addon===true));
- const owner=!admin&&user.role==='admin';
- const canCash=available&&!admin&&has(user,'cash')&&(owner||user.permissions?.['cash.manage']===true);
- return {available,expense:canCash,employee:available&&owner&&has(user,'employees')&&has(user,'users'),admin};
+ const admin=user?.is_platform_admin===true;
+ return {available:enabled===true&&admin,expense:false,employee:false,admin};
 }
 function operation(user,capability,input){
  if(!plain(input)||!plain(capability)||capability.available!==true||input.confirm!==true||!validId(input.requestId))return null;
@@ -28,25 +19,14 @@ function operation(user,capability,input){
   if(!name||!ownerName||email===null||(email&&!emailOk(email))||!['basic','professional','enterprise'].includes(plan))return null;
   return {path:'/api/admin/businesses',body:{name,ownerName,email,licensePlanKey:plan,activationMode:'pending',configMode:'template',activateTrial:false,commercialConfirmed:false,includeConfiguration:false,additionalCoreModules:[],additionalModules:[]}};
  }
- if(input.action==='expense'&&capability.expense===true&&verified.expense){
-  const x=input.item;if(!plain(x)||!validId(input.branchId))return null;
-  const description=text(x.description,100),category=text(x.category,80),amount=x.amount,payment=x.payment;
-  if(!description||!category||!Number.isSafeInteger(amount)||amount<1||amount>999999999999||!validDate(x.date)||!['Efectivo','Transferencia','Tarjeta','QR'].includes(payment))return null;
-  if(payment==='Efectivo'?!['current','historical'].includes(x.cashMode):x.cashMode!=='none')return null;
-  return {path:'/api/business/erp',body:{module:'cash',action:'expenses_batch',branchId:input.branchId,requestId:input.requestId,items:[{date:x.date,description,category,amount,payment,cashMode:x.cashMode}]}};
- }
- if(input.action==='employee'&&capability.employee===true&&verified.employee){
-  const name=text(input.name,70),email=typeof input.email==='string'?input.email.trim():'';
-  if(!name||!emailOk(email)||!['employee','supervisor'].includes(input.role))return null;
-  return {path:'/api/business/users',body:{name,email,role:input.role,delivery:'link',permissions:{}}};
- }
+
  return null;
 }
 // Reserve before a non-idempotent creation. Concurrent requests for the same
 // actor serialize. A failed or uncertain request cannot be silently retried
 // with the same ID: the user reviews the original list before starting again.
 async function reserveCreation(sql,user,requestId,topic){
- if(!validId(user?.id)||!validId(requestId)||!['business_create','employee'].includes(topic))return false;
+ if(!validId(user?.id)||!validId(requestId)||topic!=='business_create'||user.is_platform_admin!==true)return false;
  const businessId=user.is_platform_admin===true?null:user.business_id;
  if(businessId!==null&&!validId(businessId))return false;
  const [,reserved]=await sql.transaction([
@@ -59,4 +39,21 @@ async function reserveCreation(sql,user,requestId,topic){
  ]);
  return Array.isArray(reserved)&&reserved.length===1;
 }
-module.exports={allowed,operation,reserveCreation};
+
+// The separate platform-team session never becomes a platform-admin session.
+// Each answer crosses the existing SQL permission gate twice: first AI,
+// then the requested module. No unrestricted SQL, external model or actions.
+async function teamQuestion(read,question){
+ if(typeof question!=='string'||!question.trim()||question.length>500)return {error:'invalid_input'};
+ const ai=await read('ai');
+ if(!ai||ai.error)return {error:ai?.error||'forbidden'};
+ if(!Array.isArray(ai.rows)||!ai.rows.some(row=>row.setting_key==='matt_ai'&&row.enabled===true))return {answer:'MATT AI está suspendido por el administrador.'};
+ const key=require('./matt-ai-admin').topic(question);
+ const sections={businesses:'businesses',licenses:'licenses',prices:'prices',health:'health',finance:'finance',quotation:'quotes',contract:'contracts',users:'users',commercial:'commercial'};
+ if(!Object.hasOwn(sections,key))return {answer:'Puedo orientarte sobre negocios, licencias, precios, salud, finanzas, cotizaciones, contratos, usuarios y ventas, según tus permisos. No realizo cambios desde este chat.'};
+ const section=sections[key],data=await read(section);
+ if(!data||data.error)return {error:data?.error||'forbidden'};
+ if(!Array.isArray(data.rows))return {error:'forbidden'};
+ return {section,answer:require('./matt-ai-admin').label(key)+': '+data.rows.length+' registros accesibles en la consulta actual. Abrí el módulo correspondiente para ver los detalles autorizados. Este resultado no representa necesariamente el total.'};
+}
+module.exports={allowed,operation,reserveCreation,teamQuestion};

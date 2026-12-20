@@ -727,7 +727,7 @@ module.exports = async function handler(req, res) {
         if(emailEvent)await notifyAdminEmail(emailEvent);
         return response(value);
       }
-      if(!['list','read','submit','execute','login','activate','logout','work_list','work_update','technical_history','technical_save'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
+      if(!['list','read','submit','execute','login','activate','logout','work_list','work_update','technical_history','technical_save','ai_ask'].includes(cmd)||requestMethod==='POST'&&cmd==='list')return send(res,400,{error:'Operación no disponible.'});
       // Only a signed, non-admin bootstrap context can call member RPCs.
       setRequestContext({bootstrapMode:true,isPlatformAdmin:false,userId:'',businessId:'',loginEmail:''});
       const setSession=token=>({'Set-Cookie':'ms_team_session='+token+'; Path=/api/platform-team; HttpOnly; Secure; SameSite=Strict; Max-Age=43200'});
@@ -754,6 +754,13 @@ module.exports = async function handler(req, res) {
       }
       const token=String(req.headers.cookie||'').split(';').map(x=>x.trim()).find(x=>x.startsWith('ms_team_session='))?.slice('ms_team_session='.length);
       if(!tokenValid(token))return send(res,401,{error:'Iniciá sesión en el equipo.'},clearSession);
+      if(cmd==='ai_ask'){
+        const result=await require('../lib/matt-ai').teamQuestion(async section=>{
+          const rows=await db()`SELECT public.app_platform_team_member_command(${digest(token)},'read',${JSON.stringify({section})}::jsonb) AS result`;
+          return rows[0]?.result;
+        },input.question);
+        return response(result);
+      }
       if(cmd==='technical_history'||cmd==='technical_save'){
         const command=cmd==='technical_history'?'list':'save';let payload=command==='save'?require('../lib/technical-history').observation(input):{};
         if(!payload)return send(res,400,{error:'Diagnóstico inválido.'});
@@ -841,7 +848,7 @@ module.exports = async function handler(req, res) {
     }
 
     if(path==='/api/matt-ai'){
-      const user=await authenticated(req,res,false);if(!user)return;
+      const user=await authenticated(req,res,true);if(!user)return;
       const sql=db(),assistant=require('../lib/matt-ai');
       const admin=user.is_platform_admin===true;
       const config=await sql`SELECT enabled FROM app_platform_settings WHERE setting_key='matt_ai' LIMIT 1`;
@@ -852,19 +859,17 @@ module.exports = async function handler(req, res) {
         const rows=await sql`WITH changed AS (INSERT INTO app_platform_settings(setting_key,enabled,display_name,updated_by,updated_at) VALUES('matt_ai',${input.enabled},'Matt AI',${user.id},NOW()) ON CONFLICT(setting_key) DO UPDATE SET enabled=EXCLUDED.enabled,updated_by=EXCLUDED.updated_by,updated_at=NOW() RETURNING enabled), audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) SELECT NULL,${user.id},'assistant.global_status','platform_settings','matt_ai',jsonb_build_object('enabled',enabled) FROM changed RETURNING id) SELECT enabled FROM changed`;
         return send(res,200,{enabled:rows[0]?.enabled===true});
       }
-      const addon=admin?[]:user.license_is_trial===true?await sql`SELECT 1 FROM app_module_catalog m WHERE m.module_key='matt_ai' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`:await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${user.business_id} AND a.module_key='matt_ai' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`;
-      const capability=assistant.allowed(user,globalEnabled,addon.length>0);
+      const capability=assistant.allowed(user,globalEnabled,false);
       if(requestMethod==='GET'){
-        let branches=[],summary=null;
-        if(capability.expense)branches=user.role==='admin'?await sql`SELECT id,name FROM app_branches WHERE business_id=${user.business_id} AND active ORDER BY is_main DESC,name`:await sql`SELECT b.id,b.name FROM app_branches b JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} WHERE b.business_id=${user.business_id} AND b.active AND a.can_view AND a.can_operate ORDER BY b.is_main DESC,b.name`;
+        const branches=[];let summary=null;
         if(admin&&globalEnabled){
-          const rows=await sql`SELECT (SELECT count(*)::int FROM businesses WHERE active) AS businesses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) AS licenses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30) AS expiring,(SELECT count(*)::int FROM app_business_backups) AS backups,(SELECT count(*)::int FROM app_business_addons WHERE module_key='matt_ai' AND contracted AND enabled AND status='active') AS assistant_businesses`;
+          const rows=await sql`SELECT (SELECT count(*)::int FROM businesses WHERE active) AS businesses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) AS licenses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30) AS expiring,(SELECT count(*)::int FROM app_business_backups) AS backups`;
           summary=rows[0]||null;
         }
         return send(res,200,{...capability,globalEnabled,branches,summary,mode:'local_guided',externalEnabled:false,provider:'Vercel AI Gateway',model:'openai/gpt-5-nano',externalStatus:'pending_cost_verification'});
       }
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
-      if(!capability.available)return send(res,403,{code:'MATT_AI_DISABLED',error:'Matt AI está suspendido o no está contratado en tu licencia.'});
+      if(!capability.available)return send(res,403,{code:'MATT_AI_DISABLED',error:'Matt AI está suspendido por el administrador.'});
 
       const input=body(req),ai=require('../lib/matt-ai-admin');
       if(!input||typeof input!=='object'||Array.isArray(input)||Buffer.byteLength(JSON.stringify(input),'utf8')>16000)return send(res,400,{error:'Solicitud de Matt AI inválida.'});
@@ -872,7 +877,6 @@ module.exports = async function handler(req, res) {
         if(typeof input.question!=='string'||!input.question.trim()||input.question.length>500)return send(res,400,{error:'Escribí una consulta de hasta 500 caracteres.'});
         const topic=ai.topic(input.question);
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,details) VALUES(${admin?null:user.business_id},${user.id},'assistant.question','assistant',jsonb_build_object('topic',${topic}::text))`;
-        if(!admin)return send(res,200,{topic,label:ai.label(topic)});
         let data=null;
         if(topic==='businesses'||topic==='licenses'){
           const rows=await sql`SELECT (SELECT count(*)::int FROM businesses WHERE active) AS businesses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) AS licenses,(SELECT count(*)::int FROM app_licenses WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+30) AS expiring`;data=rows[0];

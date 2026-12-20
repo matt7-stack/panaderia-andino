@@ -26,3 +26,21 @@ test('logout and back-forward cache restore explicitly lock the shell',()=>{
  assert.match(html,/pagehide',event=>\{if\(event\.persisted\)lockPrivateShell\(\);/);
  assert.match(html,/pageshow',event=>\{if\(event\.persisted\)\{lockPrivateShell\(\);location\.reload\(\);/);
 });
+
+test('V1 login uses approved business showcase and preserves private access controls',()=>{
+ const gate=html.slice(html.indexOf("gate.innerHTML = '<aside"),html.indexOf("document.body.appendChild(gate)"));
+ assert.match(gate,/Catálogo online/);
+ assert.match(gate,/Recibí tu acceso/);
+ assert.doesNotMatch(gate,/Facturación|Google|[a-z0-9]@gmail\.com/i);
+ assert.match(html,/id="authEmail" name="email" type="email"/);
+ assert.match(html,/id="authPassword" name="password" type="password"/);
+ assert.match(html,/id="loginForgotAccess"/);
+ assert.match(html,/id="loginActivateLicense"/);
+ assert.match(html,/id="ms-v1-auth-layout"/);
+});
+test('V1 client AI route requires platform administrator, and team calls use scoped RPC',()=>{
+ const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
+ assert.match(api,/if\(path==='\/api\/matt-ai'\)\{\s*const user=await authenticated\(req,res,true\)/);
+ assert.match(api,/if\(cmd==='ai_ask'\)\{[\s\S]*?app_platform_team_member_command[\s\S]*?'read'/);
+ assert.match(html,/id="mattAiButton" hidden/);
+});
