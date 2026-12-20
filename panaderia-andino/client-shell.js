@@ -28,6 +28,10 @@
  ${scope} #topbarCurrentDate,${scope} #c8Bell,${scope} #msOwnerToolbar,${scope} #msMobileShortcuts{display:none!important}
  ${scope} .topbar.account-topbar .topbar-actions{display:flex!important;align-items:center!important;gap:7px!important;flex:none;margin-left:auto!important;min-width:0!important}
  ${scope} #accountMenuToggle .avatar{background:#ffffff20!important;color:#fff!important}
+ ${scope} #accountMenuToggle .avatar[data-v1-initials]:not(:has(img))::before{content:attr(data-v1-initials);font:750 12px/1 system-ui;color:#fff}
+ ${scope} #accountMenuToggle .avatar[data-v1-initials]:not(:has(img))>i{display:none!important}
+ /* The existing dashboard period filter owns the original month input. Guard the compact header during initialization. */
+ ${scope} .topbar.account-topbar .topbar-actions>#globalMonthPicker:not([hidden]):not(.d-none){display:none!important}
  ${scope} #accountMenuPanel{max-height:calc(var(--ms-v1-height,100dvh) - 76px)!important;overflow-y:auto!important;z-index:1010!important}
  ${scope} #msV1Bell{position:relative}
  ${scope} #msV1Bell[hidden]{display:none!important}
@@ -87,7 +91,7 @@
  ${scope} #msV1Attention span:last-child{margin-left:auto;color:var(--v1-purple)}
  ${scope} #msSatisfactionClient:not([hidden]){order:-37}
  ${scope} #readinessOnboarding:not([hidden]){order:-36}
- ${scope} #msClientDaily:not([hidden]){order:-25}
+ ${scope} #msClientDaily:not([hidden]){order:-35}
  ${scope} #msEasyToday:not([hidden]){order:-24}
  ${scope} #msClientPeriodFilter:not([hidden]){order:-23}
  ${scope} #page-dashboard.active>.summary-grid{order:-22;gap:10px!important;margin:0!important}
@@ -243,6 +247,7 @@
   }
   const safeHome=items.find(x=>x.key==='dashboard')||shortcuts[0]||items.find(x=>!['account','search'].includes(x.key));brand.disabled=!safeHome;brand.setAttribute('aria-label',safeHome?'Ir a '+safeHome.label+' del negocio activo':'MATTSYSTEM');
   const userName=String(u.name||'Mi cuenta');avatar.textContent=userName.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()||'').join('')||'M';
+  $('#accountMenuToggle .avatar')?.setAttribute('data-v1-initials',avatar.textContent);
   const businessName=$('#readinessBusinessTitle')?.textContent?.trim()||u.businessName||'Mi negocio';
   const roles={admin:'Dueño',supervisor:'Supervisor',employee:'Empleado'},industryLabel=isGastro()?'Gastronomía':String(u.businessConfig?.industry||'').replace(/_/g,' ');
   business.textContent=[businessName,roles[u.role]||u.role].filter(Boolean).join(' · ');

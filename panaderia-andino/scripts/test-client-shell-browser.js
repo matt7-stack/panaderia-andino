@@ -37,6 +37,9 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    nav.addEventListener('click',e=>{const link=e.target.closest('[data-page-link],[data-client-module]');if(!link)return;e.preventDefault();const key=link.dataset.pageLink||link.dataset.clientModule;window.fixtureNavigations.push(key);for(const n of nav.querySelectorAll('.active,[aria-current=page]')){n.classList.remove('active');n.removeAttribute('aria-current');}link.classList.add('active');link.setAttribute('aria-current','page');for(const view of document.querySelectorAll('.page-view'))view.classList.toggle('active',view.id==='page-'+(link.dataset.pageLink||'modulos'));for(const card of grid.querySelectorAll('.licensed-module-card'))card.classList.toggle('is-current',card.dataset.moduleKey===key);window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:key}}));});
    for(const view of document.querySelectorAll('.page-view'))view.classList.toggle('active',view.id==='page-dashboard');
    document.querySelector('#accountMenuPanel').hidden=true;
+   // Mirror the shipped applyClientPlan placement of the original month filter.
+   const period=document.querySelector('#msClientPeriodFilter'),picker=document.querySelector('#globalMonthPicker');
+   period.hidden=false;period.open=false;period.appendChild(picker);picker.classList.remove('d-none');
    document.querySelector('#msExperienceSetting').hidden=false;
    const exp=document.querySelector('#msExperienceLevel');exp.value='intermediate';exp.addEventListener('change',()=>{document.body.dataset.msExperience=exp.value;window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level:exp.value}}));});
    window.fixtureLogout=0;document.querySelector('#logoutTopButton').addEventListener('click',()=>window.fixtureLogout++);
@@ -45,7 +48,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.addScriptTag({content:shell});
   await page.waitForSelector('#msV1Dock',{state:'visible'});
   const keys=()=>page.locator('#msV1Dock button').evaluateAll(n=>n.map(x=>x.dataset.msV1Key));
-  assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);checks++;
+  assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);assert.equal(await page.locator('#accountMenuToggle .avatar').getAttribute('data-v1-initials'),'LT');assert.equal(await page.locator('.topbar #globalMonthPicker').count(),0);checks+=3;
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:740});await page.waitForTimeout(100);
    const positions=()=>page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right}};return {h:rect('.topbar'),d:rect('#msV1Dock'),c:rect('.page-content'),overflow:document.documentElement.scrollWidth-innerWidth};});
