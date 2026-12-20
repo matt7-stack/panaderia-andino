@@ -1026,7 +1026,7 @@ module.exports = async function handler(req, res) {
       const backupHealth=healthBackups[0]||{},eventHealth=healthEvents[0]||{},licenseHealth=healthLicenses[0]||{};
       const healthMetrics={
         checks:{
-          backups:{status:failed.length?'critical':healthReview.backupApplies(backupBusinesses.length)?(Number(backupHealth.total||0)===0?'unknown':'operational'):'not_applicable',applicable:healthReview.backupApplies(backupBusinesses.length),total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,createdToday:created.length,failedToday:failed.length,providerSnapshots:'not_verified'},
+          backups:{status:failed.length?'critical':healthReview.backupApplies(backupBusinesses.length)?(Number(backupHealth.total||0)===0?'unknown':'operational'):'not_applicable',applicable:healthReview.backupApplies(backupBusinesses.length),total:Number(backupHealth.total||0),valid:Number(backupHealth.valid||0),latestAt:backupHealth.latest_at||null,createdToday:created.length,failedToday:failed.length,loggingFailed:loggingFailed.length,providerSnapshots:'not_verified'},
           application:{errors24h:Number(eventHealth.errors_24h||0),slowApi24h:Number(eventHealth.slow_api_24h||0),criticalApi24h:Number(eventHealth.critical_api_24h||0)},
           licenses:{expiring7d:Number(licenseHealth.expiring_7d||0)},
           security:{lockedAccounts:Number(healthSecurity[0]?.locked_accounts||0)}
@@ -2404,11 +2404,15 @@ module.exports = async function handler(req, res) {
         sql`SELECT (SELECT COUNT(*)::int FROM businesses) AS businesses,
           (SELECT COUNT(*)::int FROM businesses WHERE active=TRUE) AS active_businesses,
           (SELECT COUNT(*)::int FROM app_users WHERE active=TRUE) AS active_users`,
-        sql`SELECT COUNT(*)::int AS total,
-          COUNT(*) FILTER (WHERE checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex'))::int AS valid,
+        sql`WITH copies AS MATERIALIZED (
+          SELECT business_id,created_at,restored_at,
+            checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS valid
+          FROM app_business_backups
+        ) SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE valid)::int AS valid,
           MAX(created_at) AS latest_at,MAX(restored_at) AS latest_restore_at,
-          (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '7 days' AND NOT EXISTS(SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id AND bb.created_at>=NOW()-INTERVAL '7 days' AND bb.checksum=encode(public.digest(convert_to(bb.payload::text,'UTF8'),'sha256'::text),'hex'))) AS businesses_missing_backup
-          FROM app_business_backups`,
+          (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '7 days' AND NOT EXISTS(
+            SELECT 1 FROM copies bb WHERE bb.business_id=b.id AND bb.created_at>=NOW()-INTERVAL '7 days' AND bb.valid
+          )) AS businesses_missing_backup FROM copies`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active,
           COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d,
           COUNT(*) FILTER(WHERE status<>'active' OR (expires_at IS NOT NULL AND expires_at<CURRENT_DATE))::int AS inactive,
@@ -2431,18 +2435,26 @@ module.exports = async function handler(req, res) {
         sql`SELECT COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours')::int AS events_24h,
           COUNT(*) FILTER(WHERE created_at>NOW()-INTERVAL '24 hours' AND (category IN ('js_error','promise_rejection') OR (category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red')) AND message NOT LIKE '%signal is aborted without reason%')::int AS errors_24h,
           COUNT(*) FILTER(WHERE category='api_slow' AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms>=5000)::int AS slow_api_24h,
-          COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>10000)::int AS critical_api_24h
+          COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>10000)::int AS critical_api_24h,
+          COALESCE(ROUND(AVG(duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error')))::int,0) AS avg_ms,
+          COALESCE((percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error') AND duration_ms IS NOT NULL))::int,0) AS p95_ms,
+          COUNT(duration_ms) FILTER(WHERE category IN ('api_request','api_slow','api_error'))::int AS latency_samples
           FROM app_health_events WHERE created_at>NOW()-INTERVAL '24 hours'`,
-        sql`SELECT COALESCE(ROUND(AVG(duration_ms))::int,0) AS avg_ms,
-          COALESCE((percentile_cont(0.95) WITHIN GROUP (ORDER BY duration_ms))::int,0) AS p95_ms
-          FROM app_health_events WHERE category IN ('api_request','api_slow','api_error') AND created_at>NOW()-INTERVAL '24 hours' AND duration_ms IS NOT NULL`,
         sql`SELECT id,captured_at,overall_status,metrics FROM app_health_snapshots ORDER BY captured_at DESC LIMIT 30`,
         sql`SELECT COUNT(*)::int AS events_24h, COUNT(*) FILTER(WHERE action IN ('auth.login_failed','auth.login_blocked'))::int AS failed_logins_24h FROM app_audit_logs WHERE created_at>NOW()-INTERVAL '24 hours'`,
         sql`SELECT COUNT(*) FILTER(WHERE LOWER(status) NOT IN ('resolved','closed','cancelled'))::int AS open FROM app_support_tickets`,
         sql`SELECT date_trunc('day',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '90 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 90`,
         sql`SELECT date_trunc('week',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '90 days' GROUP BY 1 ORDER BY 1 DESC LIMIT 26`,
         sql`SELECT date_trunc('month',captured_at) AS period,COUNT(*)::int AS checks,COUNT(*) FILTER(WHERE overall_status='critical')::int AS critical,COUNT(*) FILTER(WHERE overall_status='warning')::int AS warnings FROM app_health_snapshots WHERE captured_at>NOW()-INTERVAL '12 months' GROUP BY 1 ORDER BY 1 DESC LIMIT 12`,
-        sql`SELECT MAX(created_at) FILTER(WHERE status='completed') AS latest_success,MAX(created_at) AS latest_run,COUNT(*) FILTER(WHERE status<>'completed' AND created_at>NOW()-INTERVAL '7 days' AND NOT EXISTS (SELECT 1 FROM app_backup_log resolved WHERE resolved.business_id IS NULL AND resolved.details->>'source'='daily_cron' AND resolved.status='completed' AND resolved.created_at>app_backup_log.created_at))::int AS failures_7d FROM app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron'`,
+        sql`WITH runs AS (
+          SELECT created_at AS at,status='completed' AS completed FROM app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron'
+          UNION ALL SELECT captured_at,CASE WHEN metrics->'checks'->'backups'->>'failedToday' ~ '^[0-9]+$' THEN
+            (metrics->'checks'->'backups'->>'failedToday')='0' AND COALESCE(metrics->'checks'->'backups'->>'loggingFailed','0')='0' END
+          FROM app_health_snapshots WHERE metrics->>'source'='daily_backup_cron'
+            AND ((metrics->'checks'->'backups'->>'createdToday'='0' AND metrics->'checks'->'backups'->>'failedToday'='0')
+              OR COALESCE(metrics->'checks'->'backups'->>'loggingFailed','0')<>'0')
+        ), summary AS (SELECT MAX(at) FILTER(WHERE completed) AS latest_success,MAX(at) AS latest_run FROM runs)
+        SELECT latest_success,latest_run,(SELECT COUNT(*)::int FROM runs WHERE completed=FALSE AND at>NOW()-INTERVAL '7 days' AND (latest_success IS NULL OR at>latest_success)) AS failures_7d FROM summary`,
         sql`SELECT COUNT(*) FILTER(WHERE locked_until>NOW())::int AS locked_accounts,COUNT(*) FILTER(WHERE updated_at>NOW()-INTERVAL '24 hours' AND failures>0)::int AS accounts_with_failures,COALESCE(MAX(failures),0)::int AS max_failures FROM app_login_attempts`,
         sql`SELECT COUNT(*)::int AS applied_count,MAX(applied_at) AS latest_applied_at,BOOL_OR(version='053_system_health_observability') AS health_migration_applied FROM schema_migrations`,
         sql`SELECT COUNT(*) FILTER(WHERE active=TRUE)::int AS active,COUNT(*) FILTER(WHERE implemented=TRUE)::int AS implemented,COUNT(*) FILTER(WHERE active=TRUE AND implemented=FALSE)::int AS active_unimplemented FROM app_module_catalog`,
@@ -2456,19 +2468,19 @@ module.exports = async function handler(req, res) {
           (SELECT COUNT(*)::int FROM app_version_upgrade_requests WHERE applied_at IS NULL AND status NOT IN ('applied','rejected','cancelled')) AS pending_upgrade_requests`
       ];
       const [healthA,healthB,healthC,vercelDeployment,routeSummary]=await Promise.all([
-        sql.transaction(healthQueries.slice(0,6)),sql.transaction(healthQueries.slice(6,12)),
-        sql.transaction(healthQueries.slice(12)),getVercelDeploymentHealth(),healthReview.routeSummary(sql)
+        sql.transaction(healthQueries.slice(0,6)),sql.transaction(healthQueries.slice(6,11)),
+        sql.transaction(healthQueries.slice(11)),getVercelDeploymentHealth(),healthReview.routeSummary(sql)
       ]);
-      const [database,counts,backups,licenses,payments,events,latency,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus]=[...healthA,...healthB,...healthC];
+      const [database,counts,backups,licenses,payments,events,history,audit,tickets,dailyTrend,weeklyTrend,monthlyTrend,backupCron,securityStats,schemaStatus,moduleStatus,versionStatus]=[...healthA,...healthB,...healthC];
       const dbPingStarted=Date.now();
       await sql`SELECT 1 AS ok`;
       const dbPingMs=Date.now()-dbPingStarted;
-      const dbInfo=database[0]||{}, totals=counts[0]||{}, backup=backups[0]||{}, lic=licenses[0]||{}, ev=events[0]||{}, perf=latency[0]||{}, cron=backupCron[0]||{}, security=securityStats[0]||{}, schema=schemaStatus[0]||{}, modules=moduleStatus[0]||{}, versions=versionStatus[0]||{};
+      const dbInfo=database[0]||{}, totals=counts[0]||{}, backup=backups[0]||{}, lic=licenses[0]||{}, ev=events[0]||{}, perf=ev, cron=backupCron[0]||{}, security=securityStats[0]||{}, schema=schemaStatus[0]||{}, modules=moduleStatus[0]||{}, versions=versionStatus[0]||{};
       const backupAgeHours=backup.latest_at?Math.max(0,Math.round((Date.now()-new Date(backup.latest_at).getTime())/3600000)):null;
       const checks={
         database:{status:schema.health_migration_applied===true?'operational':'warning',name:dbInfo.name,sizeBytes:Number(dbInfo.bytes||0),serverVersion:String(dbInfo.server_version||'').split(' ').slice(0,2).join(' '),pingMs:dbPingMs,appliedMigrations:Number(schema.applied_count||0),latestMigrationAt:schema.latest_applied_at||null,healthMigrationApplied:schema.health_migration_applied===true},
         backups:{status:Number(totals.active_businesses||0)===0?'not_applicable':Number(backup.total||0)===0?'unknown':Number(backup.valid)<Number(backup.total)||Number(cron.failures_7d||0)>0?'critical':backupAgeHours!==null&&backupAgeHours>168||Number(backup.businesses_missing_backup||0)>0?'warning':'operational',total:Number(backup.total||0),valid:Number(backup.valid||0),latestAt:backup.latest_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronFailures7d:Number(cron.failures_7d||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
-        application:{status:Number(ev.errors_24h||0)>0||healthReview.shouldAlert(ev.slow_api_24h,ev.critical_api_24h)?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),criticalApi24h:Number(ev.critical_api_24h||0),routeSummary,avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
+        application:{status:Number(ev.errors_24h||0)>0||healthReview.shouldAlert(ev.slow_api_24h,ev.critical_api_24h)?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),criticalApi24h:Number(ev.critical_api_24h||0),routeSummary,latencySamples:Number(perf.latency_samples||0),avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
         security:{status:Number(security.locked_accounts||0)>0?'warning':'operational',lockedAccounts:Number(security.locked_accounts||0),accountsWithFailures:Number(security.accounts_with_failures||0),maxFailures:Number(security.max_failures||0)},
         deviceLimits:{status:Number(lic.device_limits_configured||0)===0?'not_applicable':Number(lic.device_limits_without_devices||0)>0?'warning':'operational',configured:Number(lic.device_limits_configured||0),withoutRegisteredDevices:Number(lic.device_limits_without_devices||0),enforcement:'verified',reason:Number(lic.device_limits_without_devices||0)>0?'Hay negocios con límite de dispositivos sin equipos registrados.':'Los negocios con límite de dispositivos tienen equipos activos registrados.'},
         modules:{status:Number(modules.active_unimplemented||0)>0?'critical':'operational',active:Number(modules.active||0),implemented:Number(modules.implemented||0),activeUnimplemented:Number(modules.active_unimplemented||0)},
@@ -2514,11 +2526,18 @@ module.exports = async function handler(req, res) {
       const user=await authenticated(req,res,false); if(!user)return;
       const sql=db();
       if(req.method!=='POST')return send(res,405,{error:'Método no permitido.'});
-      const input=body(req),category=String(input.category||'');
-      if(!['js_error','promise_rejection','api_error','api_slow','api_request'].includes(category))return send(res,400,{error:'Tipo de evento no válido.'});
-      const message=String(input.message||'').replace(/[\r\n\t]+/g,' ').slice(0,500);
-      const route=require('../lib/health-telemetry').canonicalRoute(category,input.route,message);
-      const duration=Number.isFinite(Number(input.durationMs))?Math.max(0,Math.min(120000,Math.round(Number(input.durationMs)))):null;
+      const input=body(req),telemetry=require('../lib/health-telemetry');
+      if(Object.hasOwn(input||{},'events')){
+        const events=telemetry.parseNormalBatch(input);
+        if(!events)return send(res,400,{error:'Lote de telemetría no válido.'});
+        const saved=await sql`INSERT INTO app_health_events(business_id,actor_user_id,category,message,route,duration_ms)
+          SELECT ${user.business_id||null}::uuid,${user.id}::uuid,e.category,e.message,e.route,e.duration
+          FROM jsonb_to_recordset(${JSON.stringify(events)}::jsonb) AS e(category text,message text,route text,duration integer) RETURNING id`;
+        return send(res,201,{ok:true,accepted:saved.length});
+      }
+      const event=telemetry.normalizeEvent(input);
+      if(!event)return send(res,400,{error:'Tipo de evento no válido.'});
+      const {category,message,route,duration}=event;
       const saved=await sql`INSERT INTO app_health_events(business_id,actor_user_id,category,message,route,duration_ms)
         VALUES(${user.business_id||null},${user.id},${category},${message},${route},${duration}) RETURNING id`;
       if(user.is_platform_admin===true&&['js_error','promise_rejection'].includes(category)&&!message.includes('signal is aborted without reason'))await notifyAdminEmail('admin_browser_error');

@@ -42,7 +42,7 @@ test('weekly technical report is an independent owner-only persisted preference'
 
 test('technical command catalog rejects arbitrary text, arguments, prototypes and unknown commands',()=>{
  const {CATALOG,parseCommand}=require('../lib/technical-commands');
- assert.equal(CATALOG.length,9);
+ assert.equal(CATALOG.length,11);
  for(const c of CATALOG)assert.equal(parseCommand({command:c.id}),c.id);
  for(const bad of [null,[],{},'diagnosticar',{command:'SELECT * FROM app_users'},{command:'rm -rf /'},{command:'constructor'},{command:'__proto__'},{command:'aplicar-parche'},{command:'verificar-db',sql:'SELECT 1'}])assert.equal(parseCommand(bad),null);
 });
@@ -255,4 +255,40 @@ test('V1 rendimiento: reducción manual limita datos y avisos y restablece ambas
  assert.deepEqual(calls,['data','notices']);assert.equal(h.pacer.status().noticesWaitMs,90000);
  h.pacer.reset();assert.equal(h.pacer.remaining(),0);await h.pacer.tick(h.user,'qa-business',()=>calls.push('data2'),()=>calls.push('notices2'));
  assert.deepEqual(calls,['data','notices','data2','notices2']);
+});
+
+test('error diagnostics never return original messages and classify only aggregates',async()=>{
+ const {execute}=require('../lib/technical-commands');
+ const r=await execute(async()=>[{total:5,http:2,network:1,invalid:1,js:0,promise:0,other:1,abort:2,message:'PRIVATE'}],'diagnosticar-errores');
+ assert.equal(r.outcome,'review');assert.equal(r.groups[0].rows[0].value,5);assert(!JSON.stringify(r).includes('PRIVATE'));
+});
+test('comparison handles missing observations and reports observed change, not cause',async()=>{
+ const {execute}=require('../lib/technical-commands');
+ const r=await execute(async()=>[{window_id:0,samples:20,p95_ms:300,average_ms:150,slow:0,errors:0},{window_id:1,samples:22,p95_ms:600,average_ms:300,slow:0,errors:1}],'comparar-rendimiento');
+ assert.equal(r.groups[2].rows[0].value,-50);assert.match(r.groups[2].rows[1].value,/no atribuye/);
+ const empty=await execute(async()=>[],'comparar-rendimiento');assert.equal(empty.outcome,'review');assert.equal(empty.groups[2].rows[0].value,null);
+});
+test('normal telemetry batching retains samples, avoids session leakage and sends five in one request',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
+ const source=html.slice(html.indexOf('  function createHealthSampleQueue'),html.indexOf('  function sendHealthPayload'));
+ const factory=new Function(source+';return createHealthSampleQueue')();
+ let user={},business='first',timer=null;const sent=[];
+ const q=factory({scope:()=>({user,business}),send:x=>sent.push(x),schedule:fn=>(timer=fn,1),cancel:()=>{timer=null;}});
+ for(let i=0;i<5;i++) q.push({durationMs:i});
+ assert.equal(sent.length,1);assert.deepEqual(sent[0].events.map(e=>e.durationMs),[0,1,2,3,4]);
+ q.push({durationMs:9});timer();assert.equal(sent.length,2);
+ q.push({durationMs:10});business='second';q.flush();assert.equal(sent.length,2);
+ q.push({durationMs:11});user={};q.push({durationMs:12});q.flush();assert.deepEqual(sent[2].events,[{durationMs:12}]);
+ q.push({durationMs:13});user=null;q.flush();assert.equal(sent.length,3);
+});
+test('server validates bounded sampled telemetry and strips private route parameters',()=>{
+ const {parseNormalBatch,normalizeEvent}=require('../lib/health-telemetry');
+ const event={category:'api_request',route:'/api/business/automation?private=123',message:'SECRET',durationMs:200};
+ const batch=parseNormalBatch({events:Array(5).fill(event)});
+ assert.equal(batch.length,5);assert.equal(batch[0].route,'/api/business/automation');assert(!JSON.stringify(batch).includes('SECRET'));assert(!JSON.stringify(batch).includes('private'));
+ assert.equal(parseNormalBatch({events:[{...event,route:'/private/user/123'}]})[0].route,'Sin atribuir');
+ for(const v of [null,undefined,-1,5000,'10',NaN]) assert.equal(parseNormalBatch({events:[{...event,durationMs:v}]}),null);
+ assert.equal(parseNormalBatch({events:Array(13).fill(event)}),null);
+ assert.equal(parseNormalBatch({events:[{...event,category:'api_slow'}]}),null);
+ assert.equal(normalizeEvent({category:'js_error'}).duration,null);
 });

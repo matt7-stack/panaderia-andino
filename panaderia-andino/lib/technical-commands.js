@@ -8,6 +8,8 @@ const CATALOG=Object.freeze([
  {id:'verificar-seguridad',label:'Verificar seguridad',description:'Contexto firmado, rol, cuentas bloqueadas y RLS de cuatro tablas. No sustituye una auditoría de seguridad.'},
  {id:'verificar-respaldos',label:'Verificar respaldos',description:'Cobertura, checksum y última ejecución del respaldo diario. No crea ni restaura copias.'},
  {id:'diagnosticar-rutas',label:'Rendimiento por operación',description:'Hasta 12 rutas autorizadas de las últimas 24 horas; latencia, errores y solicitudes lentas.'},
+ {id:'diagnosticar-errores',label:'Clasificar errores',description:'Clasificación agregada de errores en 24 horas, sin mensajes privados ni diagnóstico causal automático.'},
+ {id:'comparar-rendimiento',label:'Comparar rendimiento',description:'Compara dos ventanas consecutivas de 24 horas; indica si faltan muestras.'},
  {id:'inspeccionar-neon',label:'Inspección de Neon',description:'Estadísticas agregadas de almacenamiento, sesiones visibles, bloqueos e índices; sin SQL privado.'},
  {id:'detectar-riesgos',label:'Señales preventivas',description:'Telemetría y estado del último respaldo programado, sin escanear contenidos de copias.'},
  {id:'consultar-version',label:'Consultar versión',description:'Commit de esta ejecución y última versión publicada registrada en el catálogo local; no consulta GitHub.'}
@@ -55,28 +57,34 @@ async function backups(sql){
  const row=requiredRow(await sql`WITH eligible AS (
    SELECT b.id,b.created_at FROM public.businesses b WHERE b.active=TRUE AND NOT EXISTS(
      SELECT 1 FROM public.app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL)
- ), copies AS (
+ ), copies AS MATERIALIZED (
    SELECT business_id,created_at,checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS valid FROM public.app_business_backups
- ), last_cron AS (
-   SELECT created_at,status,CASE WHEN details->>'loggingFailed' ~ '^[0-9]{1,9}$' THEN (details->>'loggingFailed')::int ELSE NULL END AS logging_failed
-   FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' ORDER BY created_at DESC LIMIT 1
- )
+ ), runs AS (
+   SELECT created_at,status='completed' AS completed,CASE WHEN details->>'loggingFailed' ~ '^[0-9]{1,9}$' THEN (details->>'loggingFailed')::int END AS logging_failed
+   FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron'
+   UNION ALL
+   SELECT captured_at,(metrics->'checks'->'backups'->>'failedToday')='0' AND COALESCE(metrics->'checks'->'backups'->>'loggingFailed','0')='0',
+     CASE WHEN metrics->'checks'->'backups'->>'loggingFailed' ~ '^[0-9]{1,9}$' THEN (metrics->'checks'->'backups'->>'loggingFailed')::int
+      WHEN metrics->'checks'->'backups'->>'createdToday'='0' AND metrics->'checks'->'backups'->>'failedToday'='0' THEN 0 END
+   FROM public.app_health_snapshots WHERE metrics->>'source'='daily_backup_cron' AND metrics->'checks'->'backups'->>'failedToday' ~ '^[0-9]+$'
+     AND ((metrics->'checks'->'backups'->>'createdToday'='0' AND metrics->'checks'->'backups'->>'failedToday'='0') OR COALESCE(metrics->'checks'->'backups'->>'loggingFailed','0')<>'0')
+ ), last_cron AS (SELECT * FROM runs ORDER BY created_at DESC LIMIT 1)
  SELECT (SELECT COUNT(*)::int FROM eligible) AS eligible,
    (SELECT COUNT(*)::int FROM copies) AS total,
    (SELECT COUNT(*)::int FROM copies WHERE valid IS TRUE) AS valid,
-   (SELECT COUNT(*)::int FROM eligible e WHERE e.created_at<NOW()-INTERVAL '30 hours' AND NOT EXISTS(
-      SELECT 1 FROM copies c WHERE c.business_id=e.id AND c.valid IS TRUE AND c.created_at>NOW()-INTERVAL '30 hours')) AS missing,
+   (SELECT COUNT(*)::int FROM eligible e WHERE e.created_at<NOW()-INTERVAL '7 days' AND NOT EXISTS(
+      SELECT 1 FROM copies c WHERE c.business_id=e.id AND c.valid IS TRUE AND c.created_at>=NOW()-INTERVAL '7 days')) AS missing,
    (SELECT MAX(created_at) FROM copies WHERE valid IS TRUE) AS latest_copy,
    (SELECT created_at FROM last_cron) AS last_cron,
-   (SELECT status='completed' FROM last_cron) AS cron_completed,
+   (SELECT completed FROM last_cron) AS cron_completed,
    (SELECT logging_failed FROM last_cron) AS logging_failed,
    (SELECT COUNT(*)::int FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' AND created_at>NOW()-INTERVAL '30 hours' AND status<>'completed') AS failures_30h,
    (SELECT created_at>=NOW()-INTERVAL '30 hours' FROM last_cron) AS cron_recent`);
  const eligible=count(row.eligible),total=count(row.total),valid=count(row.valid),missing=count(row.missing);
  const review=eligible===null||total===null||valid===null||missing===null||total!==valid||missing!==0||row.cron_recent!==true||row.cron_completed!==true||count(row.logging_failed)!==0||count(row.failures_30h)!==0;
  return group('Respaldos internos y tarea programada',[
-   field('Negocios activos elegibles',eligible),field('Cobertura individual',eligible===0?'No aplica':eligible===null?null:missing===0?'Sin negocios de más de 30 h sin copia válida':missing===null?null:'Requiere revisión'),
-   field('Copias registradas',total),field('Copias con checksum válido',valid),field('Negocios de más de 30 h sin copia válida reciente',missing),
+   field('Negocios activos elegibles',eligible),field('Cobertura individual',eligible===0?'No aplica':eligible===null?null:missing===0?'Sin negocios de más de 7 días sin copia válida':missing===null?null:'Requiere revisión'),
+   field('Copias registradas',total),field('Copias con checksum válido',valid),field('Negocios de más de 7 días sin copia válida reciente',missing),
    field('Última copia válida (UTC)',when(row.latest_copy)),field('Última ejecución diaria (UTC)',when(row.last_cron)),field('Última ejecución completada',flag(row.cron_completed)),field('Ejecución dentro de 30 h',flag(row.cron_recent)),field('Fallos de ejecución (30 h)',count(row.failures_30h)),field('Fallos de registro de última ejecución',count(row.logging_failed)),field('Restauración de prueba','No verificada')
  ],review);
 }
@@ -95,13 +103,13 @@ async function routePerformance(sql){
     WHEN route IN ('/','/app.bundle.html') THEN substring(message FROM ${LEGACY_ROUTE_PATTERN}) ELSE NULL END AS safe_route,category,duration_ms,message
   FROM public.app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND category IN ('api_request','api_slow','api_error')
  ), grouped AS (
- SELECT safe_route,COUNT(duration_ms)::int AS samples,
+ SELECT safe_route,COUNT(duration_ms) FILTER(WHERE category IN ('api_request','api_slow'))::int AS samples,
  COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>=5000)::int AS slow,
  COUNT(*) FILTER(WHERE category='api_error' AND message ~ 'respondió HTTP 5[0-9]{2}|fallo de red' AND message NOT LIKE '%signal is aborted without reason%')::int AS errors,
- AVG(duration_ms) AS average_ms,percentile_cont(0.95) WITHIN GROUP(ORDER BY duration_ms) AS p95_ms
- FROM observed WHERE safe_route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) GROUP BY safe_route
+ AVG(duration_ms) FILTER(WHERE category IN ('api_request','api_slow')) AS average_ms,percentile_cont(0.95) WITHIN GROUP(ORDER BY duration_ms) FILTER(WHERE category IN ('api_request','api_slow')) AS p95_ms
+ FROM (SELECT CASE WHEN safe_route IN (SELECT jsonb_array_elements_text(${JSON.stringify(ROUTES)}::jsonb)) THEN safe_route ELSE 'Sin atribuir' END AS safe_route,category,duration_ms,message FROM observed) safe GROUP BY safe_route
  ) SELECT * FROM grouped ORDER BY slow DESC,errors DESC,p95_ms DESC NULLS LAST,safe_route LIMIT 12`;
- const safe=rows.filter(r=>ROUTES.includes(r.safe_route)).slice(0,12);
+ const safe=rows.filter(r=>ROUTES.includes(r.safe_route)||r.safe_route==='Sin atribuir').slice(0,12);
  const groups=safe.map(r=>group(r.safe_route,[field('Muestras',count(r.samples)),field('Lentas (≥5 s)',count(r.slow)),field('Errores',count(r.errors)),field('Promedio',decimal(r.average_ms),'ms'),field('p95',decimal(r.p95_ms),'ms')],count(r.errors)!==0||count(r.slow)!==0||!(count(r.samples)>0)));
  if(!groups.length)groups.push(group('Rendimiento por operación',[field('Muestras identificadas',null),field('Resultado','Sin rutas verificables; no significa ausencia de fallos')],true));
  return groups;
@@ -120,14 +128,58 @@ async function neonInspection(sql){
 }
 async function preventive(sql){
  const perf=await performance(sql);
- const r=requiredRow(await sql`SELECT
-  (SELECT status='completed' FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' ORDER BY created_at DESC LIMIT 1) AS completed,
-  (SELECT MAX(created_at) FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron') AS last_run,
-  (SELECT COUNT(*)::int FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' AND created_at>NOW()-INTERVAL '30 hours' AND status<>'completed') AS failures,
-  EXISTS(SELECT 1 FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron' AND status='completed' AND created_at>NOW()-INTERVAL '30 hours') AS recent_success`);
+ const r=requiredRow(await sql`WITH runs AS (
+   SELECT created_at,status='completed' AS completed,CASE WHEN details->>'loggingFailed' ~ '^[0-9]{1,9}$' THEN (details->>'loggingFailed')::int END AS logging_failed
+   FROM public.app_backup_log WHERE business_id IS NULL AND details->>'source'='daily_cron'
+   UNION ALL
+   SELECT captured_at,(metrics->'checks'->'backups'->>'failedToday')='0' AND COALESCE(metrics->'checks'->'backups'->>'loggingFailed','0')='0',
+     CASE WHEN metrics->'checks'->'backups'->>'loggingFailed' ~ '^[0-9]{1,9}$' THEN (metrics->'checks'->'backups'->>'loggingFailed')::int
+      WHEN metrics->'checks'->'backups'->>'createdToday'='0' AND metrics->'checks'->'backups'->>'failedToday'='0' THEN 0 END
+   FROM public.app_health_snapshots WHERE metrics->>'source'='daily_backup_cron' AND metrics->'checks'->'backups'->>'failedToday' ~ '^[0-9]+$'
+     AND ((metrics->'checks'->'backups'->>'createdToday'='0' AND metrics->'checks'->'backups'->>'failedToday'='0') OR COALESCE(metrics->'checks'->'backups'->>'loggingFailed','0')<>'0')
+ ), last_cron AS (SELECT * FROM runs ORDER BY created_at DESC LIMIT 1)
+ SELECT (SELECT completed FROM last_cron) AS completed,
+  (SELECT created_at FROM last_cron) AS last_run,
+  (SELECT COUNT(*)::int FROM runs WHERE created_at>NOW()-INTERVAL '30 hours' AND completed=FALSE) AS failures,
+  EXISTS(SELECT 1 FROM runs WHERE completed=TRUE AND created_at>NOW()-INTERVAL '30 hours') AS recent_success`);
  return [perf,group('Prevención · respaldo programado',[field('Última ejecución',when(r.last_run)),field('Última ejecución completada',flag(r.completed)),field('Éxito en últimas 30 h',flag(r.recent_success)),field('Fallos en 30 h',count(r.failures)),field('Integridad y restauración','No comprobadas en esta consulta rápida')],r.completed!==true||r.recent_success!==true||count(r.failures)!==0)];
 }
 
+async function errorBreakdown(sql){
+ const r=requiredRow(await sql`WITH classified AS (
+ SELECT CASE WHEN message LIKE '%signal is aborted without reason%' THEN 'abort'
+ WHEN category='js_error' THEN 'js'
+ WHEN category='promise_rejection' THEN 'promise'
+ WHEN message ~ 'respondió HTTP 5[0-9]{2}' THEN 'http'
+ WHEN message ~* 'fallo de red|failed to fetch|networkerror|load failed' THEN 'network'
+ WHEN message LIKE '%respuesta no válida%' THEN 'invalid'
+ ELSE 'other' END AS kind
+ FROM public.app_health_events WHERE created_at>NOW()-INTERVAL '24 hours' AND category IN ('api_error','js_error','promise_rejection'))
+ SELECT COUNT(*) FILTER(WHERE kind<>'abort')::int AS total,
+ COUNT(*) FILTER(WHERE kind='http')::int AS http,
+ COUNT(*) FILTER(WHERE kind='network')::int AS network,
+ COUNT(*) FILTER(WHERE kind='invalid')::int AS invalid,
+ COUNT(*) FILTER(WHERE kind='js')::int AS js,
+ COUNT(*) FILTER(WHERE kind='promise')::int AS promise,
+ COUNT(*) FILTER(WHERE kind='other')::int AS other,
+ COUNT(*) FILTER(WHERE kind='abort')::int AS abort FROM classified`);
+ return group('Errores registrados · 24 horas',[field('Total (sin abortos conocidos)',count(r.total)),field('HTTP 5xx',count(r.http)),field('Red o conexión',count(r.network)),field('Respuesta no válida',count(r.invalid)),field('JavaScript',count(r.js)),field('Promesas rechazadas',count(r.promise)),field('Sin clasificar',count(r.other)),field('Abortos excluidos',count(r.abort)),field('Alcance','Clasificación del síntoma registrado; no confirma la causa ni modifica datos')],count(r.total)!==0);
+}
+async function compareWindows(sql){
+ const rows=await sql`WITH observations AS (
+ SELECT CASE WHEN created_at>NOW()-INTERVAL '24 hours' THEN 0 ELSE 1 END AS window_id,category,duration_ms,message
+ FROM public.app_health_events WHERE created_at>NOW()-INTERVAL '48 hours' AND created_at<=NOW()
+ ) SELECT window_id,COUNT(duration_ms) FILTER(WHERE category IN ('api_request','api_slow'))::int AS samples,
+ AVG(duration_ms) FILTER(WHERE category IN ('api_request','api_slow')) AS average_ms,
+ percentile_cont(0.95) WITHIN GROUP(ORDER BY duration_ms) FILTER(WHERE category IN ('api_request','api_slow')) AS p95_ms,
+ COUNT(*) FILTER(WHERE category='api_slow' AND duration_ms>=5000)::int AS slow,
+ COUNT(*) FILTER(WHERE category IN ('api_error','js_error','promise_rejection') AND message NOT LIKE '%signal is aborted without reason%')::int AS errors
+ FROM observations GROUP BY window_id`;
+ const current=rows.find(r=>Number(r.window_id)===0)||{},previous=rows.find(r=>Number(r.window_id)===1)||{};
+ const complete=count(current.samples)>=10&&count(previous.samples)>=10&&decimal(previous.p95_ms)>0&&decimal(current.p95_ms)!==null;
+ const show=(title,r)=>group(title,[field('Muestras de latencia',count(r.samples)??0),field('Promedio',decimal(r.average_ms),'ms'),field('p95',decimal(r.p95_ms),'ms'),field('Solicitudes lentas',count(r.slow)??0),field('Errores registrados',count(r.errors)??0)],!(count(r.samples)>=10));
+ return [show('Últimas 24 horas',current),show('24 horas anteriores',previous),group('Comparación observacional',[field('Variación p95',complete?Math.round((decimal(current.p95_ms)/decimal(previous.p95_ms)-1)*1000)/10:null,'%'),field('Interpretación',complete?'Muestras suficientes para comparar; no atribuye el cambio a una actualización':'Muestras insuficientes para comparar (mínimo 10 por ventana y p95 anterior positivo)')],!complete)];
+}
 async function execute(sql,command,env={}){
  if(!ids.has(command))throw TypeError('Unsupported command');
  let groups;
@@ -138,6 +190,8 @@ async function execute(sql,command,env={}){
   case 'verificar-seguridad':groups=[await security(sql)];break;
   case 'verificar-respaldos':groups=[await backups(sql)];break;
   case 'diagnosticar-rutas':groups=await routePerformance(sql);break;
+  case 'diagnosticar-errores':groups=[await errorBreakdown(sql)];break;
+  case 'comparar-rendimiento':groups=await compareWindows(sql);break;
   case 'inspeccionar-neon':groups=[await neonInspection(sql)];break;
   case 'detectar-riesgos':groups=await preventive(sql);break;
   case 'consultar-version':groups=[await version(sql,env)];break;

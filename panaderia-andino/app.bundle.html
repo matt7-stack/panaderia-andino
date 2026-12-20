@@ -4493,12 +4493,41 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
     return diagnostic+' · '+attempts+' intento'+(attempts===1?'':'s');
   }
   // SESSION_PROBE_RECOVERY_END
-  function reportHealthEvent(category,message,durationMs){
+  // HEALTH_BATCH_BEGIN
+  function createHealthSampleQueue({scope,send,schedule=setTimeout,cancel=clearTimeout,limit=5,waitMs=12000}){
+    let rows=[],owner=null,timer=null;
+    const same=(a,b)=>!!a?.user&&a.user===b?.user&&a.business===b?.business;
+    function clear(){if(timer!==null)cancel(timer);timer=null;rows=[];owner=null;}
+    function flush(){
+      const saved=rows,valid=same(owner,scope());clear();
+      if(valid&&saved.length)send({events:saved});
+    }
+    function push(event){
+      const s=scope();if(!s?.user){clear();return;}
+      if(!same(s,owner)){clear();owner=s;}
+      rows.push(event);
+      if(rows.length>=limit)flush();
+      else if(timer===null)timer=schedule(flush,waitMs);
+    }
+    return {push,flush,clear};
+  }
+  function sendHealthPayload(payload){
+    fetch('/api/health/events',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}).catch(()=>{});
+  }
+  const healthSamples=createHealthSampleQueue({scope:()=>({user:window.PanaderiaAuth?.user,business:selectedBusinessId}),send:sendHealthPayload});
+  window.addEventListener('pagehide',()=>healthSamples.flush());
+  window.addEventListener('panaderia:authenticated',()=>healthSamples.clear());
+  function reportHealthEvent(category,message,durationMs,operation){
     try{
       if(String(location.pathname||'').startsWith('/health'))return;
-      fetch('/api/health/events',{method:'POST',credentials:'same-origin',keepalive:true,headers:{'Content-Type':'application/json'},body:JSON.stringify({category,message:String(message||'').slice(0,500),route:String(location.pathname||'/').slice(0,240),durationMs})}).catch(()=>{});
+      const event={category,message:String(message||'').slice(0,500),route:String(operation||location.pathname||'/').split('?')[0].slice(0,240),durationMs};
+      if(category==='api_request'){
+        const route=String(operation||'').split('?')[0].slice(0,240);
+        healthSamples.push({...event,message:route,route});
+      }else sendHealthPayload(event);
     }catch(_){}
   }
+  // HEALTH_BATCH_END
   if(!window.__mattsystemHealthListeners){
     window.__mattsystemHealthListeners=true;
     window.addEventListener('error',event=>reportHealthEvent('js_error',event.message||'Error JavaScript'));
@@ -4553,24 +4582,26 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
     if(fetchError){
       const failedDuration=Math.round(performance.now()-apiStartedAt);
       if(fetchError.name==='AbortError'){
-        if(failedDuration>=5000)reportHealthEvent('api_slow',String(path)+' fue cancelada por tiempo de espera'+(sessionProbe?' · '+attempts+' intento(s) · sin respuesta del servidor':''),failedDuration);
+        if(failedDuration>=5000)reportHealthEvent('api_slow',String(path).split('?')[0]+' fue cancelada por tiempo de espera'+(sessionProbe?' · '+attempts+' intento(s) · sin respuesta del servidor':''),failedDuration,path);
         throw new Error('El servidor tardó demasiado en responder. Reintentá en unos segundos.');
       }
-      reportHealthEvent('api_error',String(path)+': '+(fetchError?.message||'fallo de red'));
+      reportHealthEvent('api_error',String(path).split('?')[0]+': fallo de red',undefined,path);
       throw new Error('No se pudo conectar con el servidor. Revisá tu conexión e intentá nuevamente.');
     }
     const apiDuration=Math.round(performance.now()-apiStartedAt);
+    let normalHealthSample=false;
     if(path!=='/api/health/events'){
       healthRequestSample=(healthRequestSample+1)%5;
-      if(healthRequestSample===0&&apiDuration<5000)reportHealthEvent('api_request',String(path),apiDuration);
-      if(apiDuration>=5000)reportHealthEvent('api_slow',String(path)+' tardó '+apiDuration+' ms'+(sessionProbe?sessionProbeTiming(response,apiDuration,attempts):''),apiDuration);
+      normalHealthSample=healthRequestSample===0&&response.ok&&apiDuration<5000;
+      if(apiDuration>=5000)reportHealthEvent('api_slow',String(path).split('?')[0]+' tardó '+apiDuration+' ms'+(sessionProbe?sessionProbeTiming(response,apiDuration,attempts):''),apiDuration,path);
     }
     let result = {};
     try { result = await response.json(); } catch (_) {
-      if(response.ok){reportHealthEvent('api_error',String(path)+' devolvió una respuesta no válida',apiDuration);throw new Error('El servidor devolvió una respuesta no válida. Reintentá.');}
+      if(response.ok){reportHealthEvent('api_error',String(path).split('?')[0]+' devolvió una respuesta no válida',apiDuration,path);throw new Error('El servidor devolvió una respuesta no válida. Reintentá.');}
     }
     if(sessionUser&&(window.PanaderiaAuth?.user!==sessionUser||selectedBusinessId!==businessScope))throw new Error('El contexto de la sesión cambió. Volvé a consultar.');
-    if(path!=='/api/health/events'&&response.status>=500)reportHealthEvent('api_error',String(path)+' respondió HTTP '+response.status,apiDuration);
+    if(normalHealthSample)reportHealthEvent('api_request',String(path).split('?')[0],apiDuration,path);
+    if(path!=='/api/health/events'&&response.status>=500)reportHealthEvent('api_error',String(path).split('?')[0]+' respondió HTTP '+response.status,apiDuration,path);
     // Una sesión inexistente es normal durante el primer acceso; permite consultar /status y activar el administrador.
     if (!response.ok && !(path === '/api/auth/me' && response.status === 401)) {
       if (result.code === 'LICENSE_INACTIVE') {
