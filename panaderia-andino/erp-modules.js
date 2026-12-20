@@ -162,8 +162,6 @@
       if(content)content.innerHTML='<div class="alert alert-info">Tu negocio todavía no tiene módulos operativos habilitados para esta cuenta. Si necesitás ampliar el servicio, solicitá los módulos al administrador.</div>';
     }
   }
-  function operationalProducts(){return cache[currentModule]?.products||cache.products?.products||[];}
-
   // PRODUCT_SCANNER_BEGIN: use the same branch-scoped options and submit pipeline as manual sales.
   function matchScannedProduct(products,value){
     const code=typeof value==='string'?value.trim():'';
@@ -207,6 +205,8 @@
     const button=event.target.closest?.('[data-ms-scan-product]');if(button){event.preventDefault();addScannedProduct(button.closest('form[data-erp-form="sales"]'));}
   });
   // PRODUCT_SCANNER_END
+  function operationalProducts(){return cache[currentModule]?.products||cache.products?.products||[];}
+
   function productOptions(selected,products=operationalProducts()){
     return '<option value="">Seleccionar producto</option>'+products.filter(p=>p.active!==false).map(p=>'<option value="'+esc(p.id)+'" '+(String(p.id)===String(selected||'')?'selected':'')+'>'+esc(p.name)+' · Stock '+Number(p.stock||0)+'</option>').join('');
   }
