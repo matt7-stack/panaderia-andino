@@ -141,6 +141,15 @@
  ${scope} #licensedModulePanel.licensed-module-modal-open:not([hidden]){position:relative!important;inset:auto!important;z-index:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;width:100%!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}
  ${scope} #licensedModulePanel .licensed-module-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 0 12px!important;border-bottom:1px solid var(--v1-line)}
  ${scope} #licensedModulePanel #licensedModuleContent{margin-top:12px!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view)>.page-heading{background:transparent!important;color:var(--v1-ink)!important;box-shadow:none!important;border-radius:0!important;border-left:0!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view)>.page-heading h1{color:var(--v1-ink)!important;font-size:clamp(20px,3vw,26px)!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view)>.page-heading .page-subtitle{color:var(--v1-muted)!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view) :is(.btn-bakery,.ms-pos-primary){background:#5942af!important;border-color:#5942af!important;color:white!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view) .btn-outline-bakery{color:var(--v1-purple)!important;border-color:#bdb2e4!important;background:var(--v1-paper)!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading{background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:1px solid var(--v1-line)!important;border-radius:12px!important;padding:12px!important;box-shadow:none!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading #licensedModuleTitle{color:var(--v1-ink)!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading #licensedModuleDescription{color:var(--v1-muted)!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading #closeLicensedModule{background:var(--v1-bg)!important;color:var(--v1-purple)!important;border:1px solid var(--v1-line)!important}
  ${scope} #licensedModuleContent>.page-heading{padding:0 0 10px!important;margin:0 0 10px!important}
  ${scope} :is(#erpContent,#cartaPageContent,#catalogPageContent,#licensedModuleContent){min-width:0;max-width:100%}
  ${scope} .page-content .ms-kitchen-order{padding:10px!important;margin-bottom:8px!important;min-height:0!important}

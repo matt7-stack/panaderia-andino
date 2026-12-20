@@ -71,7 +71,9 @@ module.exports=async function checkOperationalScreens(browser){
   if(fs.existsSync(logoPath))await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,'data:image/svg+xml;base64,'+fs.readFileSync(logoPath).toString('base64'));
   const open=key=>page.evaluate(key=>window.qaERP.open(key),key);
   const capture=async(name,selector)=>{
-   await page.locator(selector).first().waitFor({state:'visible'});assert.equal(await page.locator("#erpContent .alert-danger:visible").count(),0,"Unexpected module error "+name);
+   await page.locator(selector).first().waitFor({state:'visible'});
+   const heading=page.locator('.page-view.active > .page-heading h1, #licensedModulePanel:not([hidden]) #licensedModuleTitle').first();
+   if(await heading.isVisible())assert.equal(await heading.evaluate(e=>getComputedStyle(e).color),'rgb(35, 34, 62)','Heading contrast in '+name);assert.equal(await page.locator("#erpContent .alert-danger:visible").count(),0,"Unexpected module error "+name);
    for(const width of [320,390,1440]){await page.setViewportSize({width,height:820});await page.waitForTimeout(60);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow '+name+' at '+width);assert(await page.locator('#msV1Dock').isVisible());}
    await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);
    if(photos){fs.mkdirSync(photos,{recursive:true});await page.screenshot({path:path.join(photos,name+'.png')});}
