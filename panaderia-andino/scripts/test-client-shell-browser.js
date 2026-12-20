@@ -17,6 +17,8 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    const src=new DOMParser().parseFromString(html,'text/html'),app=document.querySelector('.app-shell');
    app.append(src.querySelector('#sidebar').cloneNode(true),src.querySelector('.main-content').cloneNode(true));
    for(const el of document.querySelectorAll('script'))el.remove();
+   // ERP mounts its operational pages dynamically in the real app. The isolated fixture needs their route targets.
+   for(const id of ['pedidos','cocina','repartos'])if(!document.getElementById('page-'+id)){const section=document.createElement('section');section.id='page-'+id;section.className='page-view';section.dataset.page=id;section.textContent='Pantalla de prueba: '+id;document.querySelector('.page-content').append(section);}
    const nav=document.querySelector('#sidebar .nav-menu');
    const authorized=['dashboard','notificaciones','pedidos','cocina','carta','productos','modulos','configuracion','info','movimientos','notas','contacto-soporte'];
    for(const link of nav.querySelectorAll('[data-page-link]')){link.hidden=!authorized.includes(link.dataset.pageLink);link.setAttribute('aria-hidden',String(link.hidden));}
