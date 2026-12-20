@@ -3531,8 +3531,8 @@ html:not([data-mattsystem-theme="dark"]) body.platform-admin:not(.admin-support-
 @media(max-width:480px){.ms-catalog-permission{grid-template-columns:minmax(0,1fr);gap:6px;padding:10px}.ms-catalog-permission .btn{justify-self:start;min-height:38px}#businessLicenseEditForm{padding:16px!important}}
 </style>
 <style id="ms-v1-auth-layout">
-#authGate:not(.auth-gate-hidden){display:grid!important;grid-template-columns:minmax(0,47fr) minmax(0,53fr)!important;place-items:stretch!important;padding:0!important;background:#0c1230!important;color:#dbe5ff;overflow:auto!important;overflow-x:hidden!important}
-#authGate.auth-gate-hidden{display:none!important}
+html.auth-locked body #authGate:not(.auth-gate-hidden){display:grid!important;grid-template-columns:minmax(0,47fr) minmax(0,53fr)!important;place-items:stretch!important;padding:0!important;background:#0c1230!important;color:#dbe5ff;overflow:auto!important;overflow-x:hidden!important}
+html body #authGate.auth-gate-hidden{display:none!important}
 #authGate .ms-v1-intro{display:flex;flex-direction:column;min-width:0;background:#101a40;border-right:1px solid #26376a;padding:clamp(30px,4vw,58px);color:#dbe5ff}
 #authGate .ms-v1-intro header{display:flex;align-items:center;gap:13px;margin-bottom:clamp(24px,4vh,42px)}
 #authGate .ms-v1-intro header img{border-radius:12px;background:#172758;border:1px solid #2b4383;padding:5px}
@@ -3574,7 +3574,13 @@ html[data-mattsystem-theme="light"] body #authGate .auth-card :is(input,select){
 html[data-mattsystem-theme="light"] body #authGate .auth-card input::placeholder{color:#647494!important}
 html[data-mattsystem-theme="light"] body #authGate .auth-card :is(a,#loginForgotAccess,#loginActivateLicense,.auth-password-toggle,.auth-legal-links button){color:#09658d!important}
 html[data-mattsystem-theme="light"] body #authGate .auth-card #forgotAccessHelp{color:#334764!important;background:#e8effb!important}
-@media(max-width:840px){#authGate:not(.auth-gate-hidden){grid-template-columns:minmax(0,1fr)!important;align-items:start!important}#authGate .ms-v1-intro{display:none!important}html body #authGate .auth-card{min-height:100dvh;padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom))!important}html body #authGate .auth-card .auth-brand{display:flex!important;gap:12px;margin-bottom:24px!important}html body #authGate .auth-card .auth-brand strong,html body #authGate .auth-card .auth-brand small{color:inherit!important}}
+@media(max-width:840px){html.auth-locked body #authGate:not(.auth-gate-hidden){grid-template-columns:minmax(0,1fr)!important;align-items:start!important}#authGate .ms-v1-intro{display:none!important}html body #authGate .auth-card{min-height:100dvh;padding:max(24px,env(safe-area-inset-top)) 22px max(24px,env(safe-area-inset-bottom))!important}html body #authGate .auth-card .auth-brand{display:flex!important;gap:12px;margin-bottom:24px!important}html body #authGate .auth-card .auth-brand strong,html body #authGate .auth-card .auth-brand small{color:inherit!important}}
+html.auth-locked body #authGate .auth-support-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important;align-items:stretch!important}
+html.auth-locked body #authGate #loginActivateLicense{width:100%!important;display:block!important;text-align:center!important}
+html.auth-locked body #authGate .auth-support-actions>div{width:100%;text-align:right;margin-top:0!important}
+html.auth-locked body #authGate .auth-submit{justify-content:center!important}
+html.auth-locked body #authGate .auth-submit>span:last-child{margin-left:8px}
+@media(min-width:841px){html.auth-locked body #authGate:not(.auth-gate-hidden){padding:0!important;align-items:stretch!important;justify-items:stretch!important;grid-template-rows:minmax(min-content,1fr)!important;min-height:100dvh!important}#authGate .ms-v1-intro{align-self:stretch!important}}
 body:not(.platform-admin) #mattAiButton{display:none!important}
 </style>
 </head>
