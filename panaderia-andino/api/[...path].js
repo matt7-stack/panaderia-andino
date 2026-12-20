@@ -917,7 +917,8 @@ module.exports = async function handler(req, res) {
           '063_operational_business_backups','064_app_state_bigint','065_employee_license_limit_rls','066_user_access_links',
           '146_product_stock_policy','147_catalog_stock_policy','148_pizza_free_border',
           '149_kitchen_order_identity','150_gastronomic_preparation_areas','151_catalog_delivery_location',
-          '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing'
+          '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing',
+          '20261220_business_automation'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
@@ -953,6 +954,11 @@ module.exports = async function handler(req, res) {
         const reminders=await sql`SELECT public.app_admin_ops_daily() AS result`;
         billingReminderStatus=reminders[0]?.result?.ok===true?'completed':'failed';
       }catch(error){billingReminderStatus='failed';console.warn('Daily administrative reminders unavailable',{code:String(error?.code||'unavailable').slice(0,20)});}
+      let businessAutomationStatus='not_checked';
+      try{
+        const automation=await sql`SELECT public.app_business_automation_daily(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}) AS result`;
+        businessAutomationStatus=automation[0]?.result?.ok===true?'completed':'failed';
+      }catch(error){businessAutomationStatus='failed';console.warn('Daily business automation unavailable',{code:String(error?.code||'unavailable').slice(0,20)});}
       const {created,failed,loggingFailed} = await businessBackup.createDailyBackups(sql,backupBusinesses.filter(b=>b.due===true));
       const successfulBusinessIds = created.map(item=>item.businessId);
       if(created.length||failed.length)await sql`INSERT INTO app_backup_log(business_id,status,storage_reference,details)
@@ -1033,6 +1039,7 @@ module.exports = async function handler(req, res) {
         const checks=await require('../lib/legal-py').reminders(sql);
         for(const check of checks)healthAlerts.push(check);
       }catch(e){console.warn('Legal reminders unavailable',String(e.code||'unknown').slice(0,20));}
+      if(businessAutomationStatus==='failed')healthAlerts.push({title:'Automatizaciones de negocios: revisar',message:'No se completó la comprobación diaria. Los respaldos se procesaron por separado.'});
       if(billingReminderStatus==='failed')healthAlerts.push({title:'Seguimiento de cobros: revisar',message:'No se pudo completar la comprobación diaria de cobros y renovaciones. Revisá Licencias.'});
       if(invalidBackups)healthAlerts.push({title:'Integridad de respaldos: revisar',message:'El diagnóstico diario detectó respaldos con checksum inválido.'});
       if(failed.length)healthAlerts.push({title:'Respaldos semanales incompletos',message:'No se pudo crear el respaldo de '+failed.length+' negocio(s). Se completaron '+created.length+' respaldo(s) y se conservaron las copias anteriores de los negocios afectados. Revisá el registro de respaldos.'});
@@ -1054,7 +1061,7 @@ module.exports = async function handler(req, res) {
       // Mantener tendencias de salud durante 13 meses y telemetría operativa por 90 días.
       await sql`DELETE FROM app_health_snapshots WHERE captured_at<NOW()-INTERVAL '13 months'`;
       await sql`DELETE FROM app_health_events WHERE created_at<NOW()-INTERVAL '90 days'`;
-      return send(res,failed.length?500:200,{ok:failed.length===0,created:created.length,failed:failed.length,loggingFailed:loggingFailed.length,pruned:pruned.length,expiryAlertsCreated,healthSnapshot:healthStatus,healthAlerts:healthAlerts.length,billingReminderStatus,source:'daily_cron'});
+      return send(res,failed.length?500:200,{ok:failed.length===0,created:created.length,failed:failed.length,loggingFailed:loggingFailed.length,pruned:pruned.length,expiryAlertsCreated,healthSnapshot:healthStatus,healthAlerts:healthAlerts.length,billingReminderStatus,businessAutomationStatus,source:'daily_cron'});
     }
 
     if (path === '/api/maintenance/status' && req.method === 'GET') {
@@ -4083,6 +4090,25 @@ module.exports = async function handler(req, res) {
       return send(res,405,{error:'Método no permitido.'});
     }
 
+
+    if(path==='/api/business/automation'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      const automation=require('../lib/business-automation');
+      if(!automation.owner(user))return send(res,403,{error:'Solo el dueño del negocio puede configurar las automatizaciones.'});
+      if(!['GET','PUT'].includes(req.method))return send(res,405,{error:'Método no permitido.'});
+      const sql=db(),businessId=user.business_id,available=automation.available(user);
+      if(req.method==='GET'){
+        const rows=await sql`SELECT rules,days_before,expense_limit FROM app_business_automation_settings WHERE business_id=${businessId}`;
+        return send(res,200,{available,settings:automation.fromRow(rows[0],available)},{'Cache-Control':'private, no-store'});
+      }
+      const input=automation.parse(body(req),available);
+      if(!input)return send(res,400,{error:'Configuración inválida. Revisá los módulos disponibles y los límites.'});
+      const rows=await sql`INSERT INTO app_business_automation_settings(business_id,rules,days_before,expense_limit,updated_by)
+        VALUES(${businessId},${JSON.stringify(input.rules)}::jsonb,${input.daysBefore},${input.expenseLimit},${user.id})
+        ON CONFLICT(business_id) DO UPDATE SET rules=EXCLUDED.rules,days_before=EXCLUDED.days_before,expense_limit=EXCLUDED.expense_limit,updated_by=EXCLUDED.updated_by,updated_at=NOW()
+        RETURNING rules,days_before,expense_limit`;
+      return send(res,200,{available,settings:automation.fromRow(rows[0],available)},{'Cache-Control':'private, no-store'});
+    }
 
     if(path==='/api/business/thermal-print'){
       const user=await authenticated(req,res,false);if(!user)return;

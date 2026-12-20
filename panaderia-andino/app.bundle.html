@@ -4378,7 +4378,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
 
           
 
-          <section class="settings-panel" id="settings-preferences" data-settings-panel="preferences"><article class="panel settings-card narrow-settings"><div class="panel-heading"><div><h3>Preferencias generales</h3><p>Ajustá cómo se muestra la información.</p></div></div><form id="preferencesForm" class="settings-form"><div class="preference-row"><div><strong>Moneda</strong><p>Moneda utilizada para mostrar importes.</p></div><span class="preference-select preference-static">Guaraníes (Gs.)</span></div><div class="preference-row"><div><strong>Alertas de notas pendientes</strong><p>Mostrar avisos cuando existan saldos pendientes.</p></div><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="prefInvoiceAlerts"></div></div><div class="preference-row"><div><strong>Confirmar antes de eliminar</strong><p>Solicitar confirmación antes de borrar registros.</p></div><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="prefConfirmDelete"></div></div><div class="preference-row"><div><strong>Formato de fecha</strong><p>Formato utilizado en las tablas.</p></div><select class="form-select preference-select" id="prefDateFormat"><option value="es-PY">DD/MM/AAAA</option><option value="en-GB">DD/MM/AAAA (alternativo)</option><option value="en-US">MM/DD/AAAA</option></select></div><div class="form-actions"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2"></i> Guardar preferencias</button><button class="btn btn-outline-bakery" type="button" id="resetDemoData"><i class="bi bi-arrow-counterclockwise"></i> Restaurar datos de ejemplo</button></div></form></article><article class="panel settings-card mt-3" id="notificationPreferencesCard"><div class="panel-heading"><div><h3>Preferencias de notificaciones</h3><p>Elegí qué avisos querés recibir en esta cuenta.</p></div></div><form id="notificationPreferencesForm" class="settings-form"><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefSystem" checked> Avisos generales del sistema</label><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefFinancial" checked> Avisos financieros</label><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefSupport" checked> Respuestas de soporte</label><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefDesktop"> Avisos emergentes mientras MATTSYSTEM está abierto</label><div class="preference-row align-items-start"><div><strong>Notificaciones en este dispositivo</strong><p>Recibí alertas de vencimiento aunque MATTSYSTEM esté cerrado, si el navegador y el dispositivo admiten notificaciones push.</p><small id="devicePushStatus" class="text-muted">Comprobando este dispositivo…</small></div><button class="btn btn-outline-bakery btn-sm" type="button" id="devicePushToggle" disabled>Activar en este dispositivo</button></div><p class="small text-muted mb-0">En iPhone y iPad se requiere iOS/iPadOS 16.4 o posterior y agregar MATTSYSTEM a la pantalla de inicio. También debés permitir las notificaciones del sistema.</p><button class="btn btn-bakery" type="submit">Guardar preferencias</button></form></article></section>
+          <section class="settings-panel" id="settings-preferences" data-settings-panel="preferences"><article class="panel settings-card narrow-settings mb-3" id="msAutomationSettings" hidden></article><article class="panel settings-card narrow-settings"><div class="panel-heading"><div><h3>Preferencias generales</h3><p>Ajustá cómo se muestra la información.</p></div></div><form id="preferencesForm" class="settings-form"><div class="preference-row"><div><strong>Moneda</strong><p>Moneda utilizada para mostrar importes.</p></div><span class="preference-select preference-static">Guaraníes (Gs.)</span></div><div class="preference-row"><div><strong>Alertas de notas pendientes</strong><p>Mostrar avisos cuando existan saldos pendientes.</p></div><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="prefInvoiceAlerts"></div></div><div class="preference-row"><div><strong>Confirmar antes de eliminar</strong><p>Solicitar confirmación antes de borrar registros.</p></div><div class="form-check form-switch"><input class="form-check-input" type="checkbox" role="switch" id="prefConfirmDelete"></div></div><div class="preference-row"><div><strong>Formato de fecha</strong><p>Formato utilizado en las tablas.</p></div><select class="form-select preference-select" id="prefDateFormat"><option value="es-PY">DD/MM/AAAA</option><option value="en-GB">DD/MM/AAAA (alternativo)</option><option value="en-US">MM/DD/AAAA</option></select></div><div class="form-actions"><button class="btn btn-bakery" type="submit"><i class="bi bi-check2"></i> Guardar preferencias</button><button class="btn btn-outline-bakery" type="button" id="resetDemoData"><i class="bi bi-arrow-counterclockwise"></i> Restaurar datos de ejemplo</button></div></form></article><article class="panel settings-card mt-3" id="notificationPreferencesCard"><div class="panel-heading"><div><h3>Preferencias de notificaciones</h3><p>Elegí qué avisos querés recibir en esta cuenta.</p></div></div><form id="notificationPreferencesForm" class="settings-form"><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefSystem" checked> Avisos generales del sistema</label><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefFinancial" checked> Avisos financieros</label><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefSupport" checked> Respuestas de soporte</label><label class="d-flex gap-2 align-items-center"><input type="checkbox" id="prefDesktop"> Avisos emergentes mientras MATTSYSTEM está abierto</label><div class="preference-row align-items-start"><div><strong>Notificaciones en este dispositivo</strong><p>Recibí alertas de vencimiento aunque MATTSYSTEM esté cerrado, si el navegador y el dispositivo admiten notificaciones push.</p><small id="devicePushStatus" class="text-muted">Comprobando este dispositivo…</small></div><button class="btn btn-outline-bakery btn-sm" type="button" id="devicePushToggle" disabled>Activar en este dispositivo</button></div><p class="small text-muted mb-0">En iPhone y iPad se requiere iOS/iPadOS 16.4 o posterior y agregar MATTSYSTEM a la pantalla de inicio. También debés permitir las notificaciones del sistema.</p><button class="btn btn-bakery" type="submit">Guardar preferencias</button></form></article></section>
         </section>
 
         <!-- GUÍA DE USO: SOLO CLIENTES -->
@@ -13612,6 +13612,54 @@ html body #page-dashboard.active>.page-heading .ms-home-labels :is(#msClientPlan
  window.addEventListener('panaderia:authenticated',()=>sync(true));
  window.addEventListener('panaderia:pagenavigate',()=>sync());
  window.addEventListener('pagehide',clear);
+ Promise.resolve(window.PanaderiaAuthReady).then(()=>sync()).catch(()=>{});
+})();
+</script>
+<script id="msBusinessAutomationV1">
+(function(){
+ 'use strict';
+ const root=document.getElementById('msAutomationSettings');if(!root)return;
+ const labels={stock:'Aviso por stock mínimo',purchases:'Sugerencias de reposición y compras',debts:'Deudas vencidas o próximas a vencer',expenses:'Límite diario de gastos',weekly:'Resumen semanal',monthly:'Resumen mensual',cash:'Caja abierta de días anteriores',anomalies:'Diferencias en cierres de caja'};
+ const account=()=>window.PanaderiaAuth?.user;
+ const scope=()=>{const u=account();return u?.role==='admin'&&!u.isPlatformAdmin&&!u.is_platform_admin&&u.businessId&&u.license?.valid===true?JSON.stringify([u.id,u.businessId,u.license.code||'']):null};
+ const active=()=>document.getElementById('page-configuracion')?.classList.contains('active');
+ const el=(tag,text,cls)=>{const x=document.createElement(tag);if(text!==undefined)x.textContent=text;if(cls)x.className=cls;return x};
+ let revision=0,loaded=null;
+ function clear(){revision++;loaded=null;root.hidden=true;root.replaceChildren()}
+ function current(run,s){return revision===run&&scope()===s&&active()}
+ async function sync(force=false){
+  const s=scope();if(!s||!active()){clear();return}
+  if(!force&&s===loaded)return;clear();loaded=s;const run=revision;
+  root.hidden=false;root.append(el('h3','Automatizaciones'),el('p','Cargando preferencias…','text-muted'));
+  try{
+   const response=await window.PanaderiaAuth.api('/api/business/automation',{method:'GET'});if(!current(run,s))return;
+   root.replaceChildren(el('h3','Automatizaciones'),el('p','Elegí los avisos que querés recibir en Notificaciones. Se comprueban una vez al día; no se realizan compras, cobros ni cierres automáticamente.','text-muted small'));
+   const form=el('form',undefined,'d-grid gap-2'),inputs={};
+   for(const [key,label] of Object.entries(labels)){
+    const wrap=el('label',undefined,'form-check'),input=el('input',undefined,'form-check-input');input.type='checkbox';input.checked=response.settings.rules[key]===true;input.disabled=response.available[key]!==true;inputs[key]=input;
+    wrap.append(input,el('span',label+(input.disabled?' (módulo no disponible)':''),'form-check-label'));form.append(wrap);
+   }
+   const number=(label,id,value,max,min,disabled)=>{const l=el('label',label,'form-label mb-0');l.htmlFor=id;const i=el('input',undefined,'form-control');i.type='number';i.id=id;i.min=min;i.max=max;i.step='1';i.required=true;i.value=value;i.disabled=disabled;form.append(l,i);return i};
+   const days=number('Anticipación de deudas (días)','msAutomationDays',response.settings.daysBefore,30,0,!response.available.debts);
+   const limit=number('Límite diario de gastos (Gs.)','msAutomationExpenseLimit',response.settings.expenseLimit,1000000000000,0,!response.available.expenses);
+   const status=el('p','','small mb-0');status.setAttribute('role','status');
+   const save=el('button','Guardar automatizaciones','btn btn-bakery');save.type='submit';form.append(save,status);root.append(form);
+   form.addEventListener('submit',async event=>{
+    event.preventDefault();if(save.disabled||!current(run,s))return;
+    const rules=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,!input.disabled&&input.checked]));
+    if(rules.expenses&&Number(limit.value)<=0){status.textContent='Ingresá un límite de gastos mayor a cero.';return}
+    save.disabled=true;status.textContent='Guardando…';
+    try{
+     await window.PanaderiaAuth.api('/api/business/automation',{method:'PUT',body:JSON.stringify({rules,daysBefore:Number(days.value),expenseLimit:Number(limit.value)})});
+     if(current(run,s))status.textContent='Preferencias guardadas. Los avisos se comprobarán en el próximo proceso diario.';
+    }catch(e){if(current(run,s))status.textContent=e.message||'No se pudieron guardar las preferencias.'}
+    finally{save.disabled=false}
+   });
+  }catch(e){
+   if(current(run,s)){root.replaceChildren(el('h3','Automatizaciones'),el('p',e.message||'No se pudieron consultar las preferencias.','text-muted small'));const retry=el('button','Reintentar','btn btn-outline-bakery btn-sm');retry.type='button';retry.addEventListener('click',()=>sync(true));root.append(retry)}
+  }
+ }
+ window.addEventListener('panaderia:authenticated',()=>sync(true));window.addEventListener('panaderia:pagenavigate',()=>sync());window.addEventListener('pagehide',clear);
  Promise.resolve(window.PanaderiaAuthReady).then(()=>sync()).catch(()=>{});
 })();
 </script>
