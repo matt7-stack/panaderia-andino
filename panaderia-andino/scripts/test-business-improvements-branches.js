@@ -94,6 +94,7 @@ function harness({ branchId = secondaryBranch, role = 'admin', permissions = {},
       const labels={reports:{},inventory:{},sales:{}};
       const manager=()=>window.PanaderiaAuth.user.role==='admin';
       const canModule=()=>true,renderTabs=()=>{},syncNavigation=()=>{};
+      const clientV1=()=>true;
       const loadModule=module=>moduleLoads.push({module,branchId:activeBranchId});
     ` + helper + '\n' +
       between(erpSource, "  document.addEventListener('change',event=>{", '\n  async function clickAction(') + '\n' +
@@ -108,6 +109,7 @@ function harness({ branchId = secondaryBranch, role = 'admin', permissions = {},
   };
   return {
     requests, alerts, status, metrics, details, branchSelect, moduleLoads,
+    setGuard: callback=>{window.MattsystemClientNavigationGuard=callback;},
     start: () => dispatch(documentListeners, 'DOMContentLoaded'),
     refresh: async () => { await refresh.click(); await settle(); },
     change: async id => { branchSelect.value = id; await dispatch(documentListeners, 'change', { target: branchSelect }); },
@@ -217,3 +219,12 @@ test('el rechazo del consolidado fuera de Informes conserva la sucursal y su res
 });
 
 test('Caja conserva el arqueo pero no consulta Inventario ni Informes',async()=>{const ui=harness({erpModule:'cash'});await ui.start();assert.deepEqual(ui.requests.map(r=>r.module),['cash']);assert.match(ui.details.innerHTML,new RegExp('cash-'+secondaryBranch));assert.doesNotMatch(ui.metrics.innerHTML,/Productos bajo mínimo|Resultado del mes/);});
+
+
+test('un borrador bloquea el cambio de sucursal y pestaña sin consultar la sucursal nueva', async () => {
+  const ui=harness({branchId:secondaryBranch,erpModule:'inventory'});await ui.start();
+  ui.setGuard(()=>false);const before=ui.moduleLoads.length;
+  await ui.change(mainBranch);assert.equal(ui.branchSelect.value,secondaryBranch);
+  await ui.tab('sales');assert.equal(ui.moduleLoads.length,before);
+  assert(ui.requests.every(request=>request.branchId===secondaryBranch));
+});
