@@ -101,5 +101,6 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.evaluate(()=>{window.PanaderiaAuth.user.isPlatformAdmin=true;document.body.classList.add('platform-admin');window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>!document.body.hasAttribute('data-ms-v1-shell'));assert.equal(await page.locator('#msV1Dock').isVisible(),false);assert.equal(await page.locator('#msV1Home').isVisible(),false);checks+=2;
   assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,checks,fixture:'actual app markup and CSS; synthetic session and navigation' }));
+  await require('./test-client-operations-browser')(browser);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
