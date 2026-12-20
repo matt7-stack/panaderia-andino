@@ -204,34 +204,55 @@ function technicalDestinations(owner,hasHistory){
 }
 
 // Independent background reads. Never reschedule a mutation, a foreground refresh or an order.
-function createReadPacer(now){
- let until=0,active=0;
- const next=new Map();
+function createReadPacer(now,env=root){
+ let until=0;
+ const next=new Map(),pending=new Set(),streak=new Map();
+ const stats={started:0,slow:0,failed:0,skippedBusy:0,skippedCooldown:0};
  function run(key,read){
-  if(now()<(next.get(key)||0))return;
+  if(typeof read!=='function')return null;
+  if(pending.has(key)){stats.skippedBusy++;return null;}
+  if(now()<(next.get(key)||0)){stats.skippedCooldown++;return null;}
   const started=now();
-  const finish=()=>{
-   if(now()-started>=5000)next.set(key,now()+30000);
-   else if((next.get(key)||0)<=now())next.delete(key);
+  pending.add(key);stats.started++;
+  if(started<until)next.set(key,Math.max(next.get(key)||0,started+90000));
+  const finish=failed=>{
+   pending.delete(key);
+   const slow=now()-started>=5000;
+   if(slow)stats.slow++;
+   if(failed)stats.failed++;
+   if(slow||failed){
+    const count=Math.min(3,(streak.get(key)||0)+1);
+    streak.set(key,count);
+    next.set(key,Math.max(next.get(key)||0,now()+30000*2**(count-1)));
+   }else{
+    streak.delete(key);
+    if((next.get(key)||0)<=now())next.delete(key);
+   }
   };
-  const result=read();
-  if(result?.then)result.then(finish,finish);
-  if(now()<until)next.set(key,Math.max(next.get(key)||0,started+90000));
+  try{
+   const result=read();
+   if(result?.then)return Promise.resolve(result).then(()=>finish(false),()=>finish(true));
+   finish(false);
+  }catch(_){finish(true);}
+  return null;
  }
  function tick(user,business,data,notices){
-  if(active)return;
-  const current=()=>root.PanaderiaAuth?.user===user&&(root.PanaderiaAuth.selectedBusinessId||'')===business&&!document.hidden&&navigator.onLine!==false;
+  const auth=env.PanaderiaAuth;
+  const current=()=>!!user&&env.PanaderiaAuth===auth&&auth?.user===user&&(auth.selectedBusinessId||'')===business&&!env.document?.hidden&&env.navigator?.onLine!==false;
   if(!current())return;
-  if(!data)return run('notices',notices);
-  active=1;
-  const done=()=>{active=0;if(current())run('notices',notices);};
-  try{
-   let task;
-   run('data',()=>task=data());
-   if(task?.then)task.then(done,done);else done();
-  }catch(error){active=0;throw error;}
+  // Serialize background reads even if another tick fires while notices are pending.
+  if(pending.size){stats.skippedBusy++;return;}
+  const task=run('data',data);
+  if(task)return task.then(()=>{if(current())return run('notices',notices);});
+  if(current())return run('notices',notices);
  }
- return {tick,limit(){until=now()+1800000;next.set('notices',now()+90000);},reset(){until=0;next.clear();},remaining(){return Math.max(0,until-now());}};
+ return {
+  tick,
+  limit(){until=now()+1800000;for(const key of ['data','notices'])next.set(key,Math.max(next.get(key)||0,now()+90000));},
+  reset(){until=0;next.clear();streak.clear();},
+  remaining(){return Math.max(0,until-now());},
+  status(){return {...stats,pending:pending.size,dataWaitMs:Math.max(0,(next.get('data')||0)-now()),noticesWaitMs:Math.max(0,(next.get('notices')||0)-now())};}
+ };
 }
 async function repairInstalledScripts(env){
  const result={checked:0,fixed:0,failed:0};
@@ -645,7 +666,7 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
    return 'Archivos comprobados: '+r.checked+' · Reparados y verificados: '+r.fixed+' · Sin recuperar: '+r.failed+'. '+(r.fixed?'Guardá tu trabajo y volvé a abrir el sistema para cargar los archivos. ':'')+(r.failed?'Revisá la conexión o la versión publicada.':r.fixed?'Comprobá la acción que fallaba.':'Archivos íntegros. Si el error persiste, hay que revisar el código.');
   });
   fixButton('performance','Reducir consultas por 30 min',async()=>{
-   pacer().limit();return 'En este navegador, los avisos automáticos se consultarán con un intervalo mínimo de 90 segundos durante 30 minutos. Podés seguir consultándolos manualmente.';
+   pacer().limit();return 'En este navegador, las consultas automáticas de datos y avisos tendrán un intervalo mínimo de 90 segundos durante 30 minutos. Las consultas manuales y los guardados no cambian.';
   });
   fixButton('performance','Restablecer frecuencia',async()=>{pacer().reset();return 'Frecuencia normal restablecida. Se mantiene la protección ante consultas lentas.';});
   fixButton('performance','Reintentar notificaciones y medir',async()=>{
@@ -862,8 +883,11 @@ function create({owner=false,onRequest=null,publicOnly=false,actor=null,loadDeta
   go(repairMore,'Diagnosticar módulos y permisos','tests');go(repairMore,'Optimizar rendimiento · diagnosticar rutas','performance');go(repairMore,'Preparar corrección y autorización','incidents');go(repairMore,'Preparar una versión o reversión','recovery');
   shortcuts(repairMore,[['Modo de emergencia · mantenimiento','admin-maintenance'],['Revisar sesiones y seguridad','admin-security-overview']]);
   const repairLinks=el('div',undefined,'ms-tech-actions');link(repairLinks,'Abrir diagnóstico independiente','/diagnostico.html');repairMore.append(repairLinks,el('p','El modo de mantenimiento puede interrumpir el acceso de los clientes: no se activa automáticamente.','ms-tech-note'));
-  const perf=focusedCommand('performance','Diagnóstico de rendimiento por operación','Métricas de 24 horas agrupadas por rutas autorizadas, sin parámetros privados. La latencia del navegador incluye red y servidor. La medición SQL es diferente: no se restan muestras distintas para atribuir causas.',[['diagnosticar-rutas','Identificar operaciones lentas'],['diagnosticar-rendimiento','Consultar promedio y p95']]);
-  const perfActions=el('div',undefined,'ms-tech-actions');button(perfActions,'Medir conexión (3 intentos)',()=>{if(!busy&&alive()){activatePane('status');latency.click();}});perf.append(perfActions);go(perf,'Comparar antes y después por incidencia','incidents');go(perf,'Generar informe comparativo','reports');
+  const perf=focusedCommand('performance','Diagnóstico de rendimiento por operación','Métricas de 24 horas agrupadas por rutas autorizadas, sin parámetros privados. La latencia del navegador incluye red y servidor. La medición SQL es diferente: no se restan muestras distintas para atribuir causas.',[['diagnosticar-rutas','Identificar operaciones lentas'],['diagnosticar-rendimiento','Actualizar rendimiento (promedio y p95)']]);
+  const perfActions=el('div',undefined,'ms-tech-actions');button(perfActions,'Medir conexión (3 intentos)',()=>{if(!busy&&alive()){activatePane('status');latency.click();}});perf.append(perfActions);
+  const pacingStatus=el('p','', 'ms-tech-note');pacingStatus.setAttribute('role','status');
+  const showPacing=()=>{const p=pacer().status();pacingStatus.textContent='En esta sesión: '+p.started+' lecturas automáticas · '+p.skippedBusy+' consultas simultáneas evitadas · '+p.skippedCooldown+' lecturas aplazadas · '+p.slow+' demoras ≥5 s · '+p.failed+' fallos detectados por el control. Espera actual: datos '+Math.ceil(p.dataWaitMs/1000)+' s, avisos '+Math.ceil(p.noticesWaitMs/1000)+' s.';};
+  button(perfActions,'Consultar protección de consultas',showPacing);showPacing();perf.append(pacingStatus);go(perf,'Comparar antes y después por incidencia','incidents');go(perf,'Generar informe comparativo','reports');
   const database=focusedCommand('database','Control de Neon y PostgreSQL','Consultas agregadas de solo lectura, sin consultas privadas, credenciales ni identificadores de sesión. La visibilidad depende del rol de aplicación.',[['inspeccionar-neon','Inspeccionar conexiones, índices y almacenamiento'],['verificar-db','Verificar rol, contexto y migraciones']]);go(database,'Consultar recuperación','recovery');
   const infra=focusedCommand('infrastructure','Infraestructura y consumo','Identificá el commit y las operaciones costosas. Las cuotas de Fluid Active CPU, transferencia y Neon se consultan en las cuentas oficiales; no se deducen de la latencia.',[['consultar-version','Consultar versión ejecutada'],['diagnosticar-rutas','Consultar operaciones costosas']]);
   const providers=el('div',undefined,'ms-tech-actions');link(providers,'Abrir proyecto Vercel','https://vercel.com/mattaye2831-7602/mattsystem');link(providers,'Abrir consola de Neon','https://console.neon.tech/');infra.append(providers,el('p','Sin nuevos intervalos automáticos ni contratación de servicios. Las cuotas exactas del proveedor quedan sin verificar en esta pantalla.','ms-tech-note'));

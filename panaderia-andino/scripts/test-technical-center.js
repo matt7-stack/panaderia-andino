@@ -197,3 +197,62 @@ test('repair recovery accepts only the same kind and an observation after the ap
  assert.equal(await r.recovery(async()=>[{...row,evidence:{...row.evidence,kind:'sync'}}],kind,since,'owner'),null);
  assert.deepEqual(await r.failures(async()=>[{...row,evidence:{...row.evidence,after:'failed'},secret:'private'}]),[{id,kind,at:'2026-12-09T10:01:00.000Z',before:'failed',after:'failed',attempts:2}]);
 });
+
+
+// Deterministic clock: verify background pacing without requests or private data.
+function perfHarness(){
+ const user={id:'qa'},env={PanaderiaAuth:{user,selectedBusinessId:'qa-business'},document:{hidden:false},navigator:{onLine:true}};
+ let time=0;const {createReadPacer}=require('../technical-center');
+ return {user,env,pacer:createReadPacer(()=>time,env),advance:ms=>{time+=ms;}};
+}
+test('V1 rendimiento: serializa datos y avisos aunque el intervalo vuelva a ejecutarse',async()=>{
+ const h=perfHarness(),calls=[];let release;
+ const held=h.pacer.tick(h.user,'qa-business',null,()=>{calls.push('notices');return new Promise(r=>release=r);});
+ h.pacer.tick(h.user,'qa-business',()=>calls.push('data'),()=>calls.push('duplicate'));
+ assert.deepEqual(calls,['notices']);assert.equal(h.pacer.status().pending,1);assert.equal(h.pacer.status().skippedBusy,1);
+ release();await held;await h.pacer.tick(h.user,'qa-business',async()=>calls.push('data'),()=>calls.push('notices2'));
+ assert.deepEqual(calls,['notices','data','notices2']);assert.equal(h.pacer.status().pending,0);
+});
+test('V1 rendimiento: demoras consecutivas espacian los reintentos y una lectura rápida reinicia la espera',async()=>{
+ const h=perfHarness();let reads=0;
+ const slow=async()=>{reads++;h.advance(5100);};
+ await h.pacer.tick(h.user,'qa-business',null,slow);
+ assert.equal(h.pacer.status().noticesWaitMs,30000);
+ h.advance(29000);await h.pacer.tick(h.user,'qa-business',null,slow);
+ assert.equal(reads,1);assert.equal(h.pacer.status().skippedCooldown,1);
+ h.advance(1000);await h.pacer.tick(h.user,'qa-business',null,slow);
+ assert.equal(h.pacer.status().noticesWaitMs,60000);
+ h.advance(60000);await h.pacer.tick(h.user,'qa-business',null,slow);
+ assert.equal(h.pacer.status().noticesWaitMs,120000);
+ h.advance(120000);await h.pacer.tick(h.user,'qa-business',null,async()=>{reads++;});
+ assert.equal(h.pacer.status().noticesWaitMs,0);
+ await h.pacer.tick(h.user,'qa-business',null,slow);
+ assert.equal(h.pacer.status().noticesWaitMs,30000);assert.equal(h.pacer.status().slow,4);
+});
+test('V1 rendimiento: fallos asíncronos y síncronos no producen rechazos sin manejar ni bloquean la recuperación',async()=>{
+ const h=perfHarness();
+ await h.pacer.tick(h.user,'qa-business',null,async()=>{throw Error('network');});
+ assert.equal(h.pacer.status().failed,1);assert.equal(h.pacer.status().noticesWaitMs,30000);
+ h.advance(30000);await h.pacer.tick(h.user,'qa-business',null,()=>{throw Error('network');});
+ assert.equal(h.pacer.status().pending,0);assert.equal(h.pacer.status().failed,2);assert.equal(h.pacer.status().noticesWaitMs,60000);
+ h.advance(60000);await h.pacer.tick(h.user,'qa-business',null,()=>true);
+ assert.equal(h.pacer.status().noticesWaitMs,0);
+});
+test('V1 rendimiento: nunca continúa una lectura automática tras cambiar sesión, ocultar la página o perder conexión',async()=>{
+ const h=perfHarness();let release,notices=0;
+ const held=h.pacer.tick(h.user,'qa-business',()=>new Promise(r=>release=r),()=>notices++);
+ h.env.PanaderiaAuth={user:h.user,selectedBusinessId:'qa-business'};release();await held;assert.equal(notices,0);
+ h.env.document.hidden=true;h.pacer.tick(h.user,'qa-business',null,()=>notices++);assert.equal(notices,0);
+ h.env.document.hidden=false;h.env.navigator.onLine=false;h.pacer.tick(h.user,'qa-business',null,()=>notices++);assert.equal(notices,0);
+ h.env.navigator.onLine=true;h.pacer.tick(h.user,'qa-business',null,()=>notices++);assert.equal(notices,1);
+});
+test('V1 rendimiento: reducción manual limita datos y avisos y restablece ambas frecuencias',async()=>{
+ const h=perfHarness(),calls=[];
+ h.pacer.limit();assert.equal(h.pacer.remaining(),1800000);
+ h.pacer.tick(h.user,'qa-business',()=>calls.push('data'),()=>calls.push('notices'));
+ assert.deepEqual(calls,[]);assert.equal(h.pacer.status().dataWaitMs,90000);
+ h.advance(90000);await h.pacer.tick(h.user,'qa-business',()=>calls.push('data'),()=>calls.push('notices'));
+ assert.deepEqual(calls,['data','notices']);assert.equal(h.pacer.status().noticesWaitMs,90000);
+ h.pacer.reset();assert.equal(h.pacer.remaining(),0);await h.pacer.tick(h.user,'qa-business',()=>calls.push('data2'),()=>calls.push('notices2'));
+ assert.deepEqual(calls,['data','notices','data2','notices2']);
+});
