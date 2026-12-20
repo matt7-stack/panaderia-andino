@@ -542,7 +542,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const noticeScript=fs.readFileSync(path.join(__dirname,'..','storage-choice.js'),'utf8');
   assert(html.includes('/storage-choice.js'));
   assert(gate&&noticeScript,'Missing legal notice markup or script');
-  const fixture='<!doctype html><html lang="es"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body><div class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script>'+legalDialog+legalTemplates+legalScript+'</body></html>';
+  const fixture='<!doctype html><html lang="es" class="auth-locked"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="auth-locked"><div id="authGate" class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script>'+legalDialog+legalTemplates+legalScript+'</body></html>';
   const context=await browser.newContext({viewport:{width:320,height:640}});
   await context.route('https://legal.example.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:legalDocs[new URL(route.request().url()).pathname]||fixture}));
   const page=await context.newPage();
