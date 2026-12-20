@@ -208,7 +208,7 @@ function createReadPacer(now,env=root){
  let until=0;
  const next=new Map(),pending=new Set(),streak=new Map();
  const stats={started:0,slow:0,failed:0,skippedBusy:0,skippedCooldown:0};
- function run(key,read){
+ function run(key,read,after){
   if(typeof read!=='function')return null;
   if(pending.has(key)){stats.skippedBusy++;return null;}
   if(now()<(next.get(key)||0)){stats.skippedCooldown++;return null;}
@@ -231,7 +231,10 @@ function createReadPacer(now,env=root){
   };
   try{
    const result=read();
-   if(result?.then)return Promise.resolve(result).then(()=>finish(false),()=>finish(true));
+   if(result?.then)return Promise.resolve(result).then(
+    ()=>{finish(false);return after?.();},
+    ()=>{finish(true);return after?.();}
+   );
    finish(false);
   }catch(_){finish(true);}
   return null;
@@ -242,9 +245,10 @@ function createReadPacer(now,env=root){
   if(!current())return;
   // Serialize background reads even if another tick fires while notices are pending.
   if(pending.size){stats.skippedBusy++;return;}
-  const task=run('data',data);
-  if(task)return task.then(()=>{if(current())return run('notices',notices);});
-  if(current())return run('notices',notices);
+  const notify=()=>{if(current())return run('notices',notices);};
+  const task=run('data',data,notify);
+  if(task)return task;
+  return notify();
  }
  return {
   tick,
