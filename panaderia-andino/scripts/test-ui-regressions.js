@@ -685,7 +685,7 @@ test('Matt AI separates the administrator account chat from the advanced control
   assert.deepEqual(calls,['chat','admin-matt-ai','admin-matt-ai']);
   assert.equal(dialog.open,false);assert.equal(account.hidden,true);
   user.isPlatformAdmin=false;user.is_platform_admin=true;assert.equal(click('mattAiButton'),true);
-  user.is_platform_admin=false;user.role='admin';assert.equal(click('mattAiButton'),false);
+  user.is_platform_admin=false;user.role='admin';const clientBefore=calls.length;assert.equal(click('mattAiButton'),true);assert.equal(calls.length,clientBefore);
   const before=calls.length;assert.equal(click('mattAiAdminOpen'),true);assert.equal(calls.length,before);
   user.isPlatformAdmin=true;delete nodes.maiGlobal;click('adminMattAiNav');assert.equal(calls.at(-1),'/app.bundle.html?mattai=66#admin-matt-ai');
   location.search='?mattai=66';location.hash='#admin-matt-ai';click('adminMattAiNav');assert.equal(calls.at(-1),'alert');
