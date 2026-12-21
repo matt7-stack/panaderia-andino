@@ -146,6 +146,8 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   const surface=await page.locator('.page-content').boundingBox();
   await nativeSwipe(95,Math.round(surface.y+110),115,2);
   await page.waitForFunction(()=>document.querySelector('#sidebar').classList.contains('open'));
+  // The open class is set before the slide-in animation ends; wait for the actual drawer hit area.
+  await page.waitForFunction(()=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().left)<1);
   const drawerBounds=await page.locator('#msV1DrawerNav').boundingBox();
   await nativeSwipe(160,Math.round(drawerBounds.y+70),-110,2);
   await page.waitForFunction(()=>!document.querySelector('#sidebar').classList.contains('open'));
