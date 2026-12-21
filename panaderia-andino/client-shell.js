@@ -277,7 +277,7 @@
  ${scope} #msV1Dock button span{max-width:100%;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
  ${scope} #msV1Dock button[aria-current=page]{background:#5942af;color:white}
  ${scope} #msV1Dock button[aria-current=page] i{color:var(--v1-gold)}
- ${scope} #sidebar.sidebar,${scope}.c8-folded #sidebar.sidebar{display:flex!important;position:fixed!important;top:0!important;left:0!important;bottom:0!important;width:min(84vw,330px)!important;max-width:100%!important;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:none!important;box-sizing:border-box;flex-direction:column;gap:0!important;padding:0!important;background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:0!important;box-shadow:6px 0 24px #10102b30!important;transform:translateX(-110%)!important;transition:transform .2s ease!important;visibility:hidden;pointer-events:none;z-index:1042!important;overflow:hidden!important}
+ ${scope} #sidebar.sidebar,${scope}.c8-folded #sidebar.sidebar{display:flex!important;position:fixed!important;top:0!important;left:0!important;bottom:0!important;width:min(50vw,260px)!important;min-width:0!important;max-width:50vw!important;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:none!important;box-sizing:border-box;flex-direction:column;gap:0!important;padding:0!important;background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:0!important;box-shadow:6px 0 24px #10102b30!important;transform:translateX(-110%)!important;transition:transform .2s ease!important;visibility:hidden;pointer-events:none;z-index:1042!important;overflow:hidden!important}
  ${scope} #sidebar.sidebar.open,${scope}.c8-folded #sidebar.sidebar.open{transform:translateX(0)!important;visibility:visible;pointer-events:auto}
  ${scope} #sidebar.sidebar>.brand,${scope} #sidebar.sidebar>.sidebar-label,${scope} #sidebar.sidebar>.nav-menu,${scope} #sidebar.sidebar>.sidebar-bottom{display:none!important}
  ${scope} #sidebarBackdrop.show{display:block!important;position:fixed!important;inset:0!important;background:#10132b80!important;z-index:1041!important}
@@ -491,6 +491,29 @@
  ${scope} #page-dashboard.active>.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  ${scope} #page-dashboard.active .summary-card{padding:10px!important}
  ${scope} #page-dashboard.active .summary-foot{font-size:10px!important}
+ }
+ @media(max-width:520px){
+ ${scope} #msV1DrawerHeader{display:grid;grid-template-columns:26px minmax(0,1fr) 34px;gap:2px 4px;padding:calc(5px + env(safe-area-inset-top)) 5px 5px}
+ ${scope} #msV1DrawerHeader .v1-drawer-id{display:contents}
+ ${scope} #msV1DrawerHeader .v1-drawer-avatar{grid-column:1;grid-row:1;width:26px;height:26px;font-size:13px}
+ ${scope} #msV1DrawerHeader strong{grid-column:2;grid-row:1;align-self:center;font-size:13px;min-width:0}
+ ${scope} #msV1DrawerHeader small{grid-column:1/-1;grid-row:2;font-size:11px;min-width:0}
+ ${scope} #msV1DrawerHeader button{grid-column:3;grid-row:1;min-width:34px!important;min-height:34px!important;font-size:15px}
+ ${scope} #msV1DrawerNav{padding:4px 4px 7px!important;overflow-x:hidden}
+ ${scope} #msV1DrawerNav h2{font-size:10px;line-height:1.15;padding:3px 5px!important;overflow-wrap:anywhere}
+ ${scope} #msV1DrawerNav section{margin-bottom:4px!important}
+ ${scope} #msV1DrawerNav button{gap:5px!important;padding:3px 4px!important;font:600 14px/1.15 system-ui!important;min-width:0!important;white-space:normal!important}
+ ${scope} #msV1DrawerNav button .v1-icon,${scope} #msV1DrawerNav button i{width:16px;height:16px;font-size:15px}
+ ${scope} #msV1DrawerNav button .v1-nav-count{padding:2px 3px;font-size:10px}
+ ${scope} #msV1DrawerFooter{padding:4px 5px calc(4px + env(safe-area-inset-bottom));gap:3px;min-width:0}
+ ${scope} #msV1DrawerFooter .v1-interface{gap:3px;min-width:0}
+ ${scope} #msV1DrawerFooter .v1-interface-label{font-size:12px}
+ ${scope} #msV1DrawerFooter .v1-versions{gap:3px}
+ ${scope} #msV1DrawerFooter button{min-width:0!important;padding:2px!important;font:700 11px/1.1 system-ui!important;white-space:normal!important;overflow-wrap:anywhere}
+ ${scope} #msV1DrawerFooter .v1-version-hint{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
+ ${scope} #msV1DrawerFooter .v1-drawer-end{gap:4px;padding-top:3px}
+ ${scope} #msV1DrawerFooter .v1-drawer-end button{min-width:54px!important;gap:3px}
+ ${scope} #msV1DrawerFooter .v1-drawer-end small{font-size:9px;text-align:right;min-width:0;overflow-wrap:anywhere}
  }
  @media(prefers-reduced-motion:reduce){${scope} #sidebar.sidebar{transition:none!important}}
  /* V1 unified contrast 20261220-2: one color system for private workspaces.

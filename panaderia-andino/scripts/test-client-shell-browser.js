@@ -106,6 +106,9 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   assert.equal(await page.locator('#msV1DrawerNav').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(35, 38, 65)');
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=cash]').evaluate(e=>getComputedStyle(e).color),'rgb(245, 243, 255)');
   await page.evaluate(()=>delete document.documentElement.dataset.mattsystemTheme);
+  // The half-width drawer must keep every control inside its boundaries at narrow and desktop viewport sizes.
+  for(const width of [320,360,390,430,520,768,1440]){await page.setViewportSize({width,height:740});await page.waitForFunction(w=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().width-Math.min(w/2,260))<1,width);const bounds=await page.evaluate(()=>{const s=document.querySelector('#sidebar'),r=s.getBoundingClientRect();const boxes=[...s.querySelectorAll('#msV1DrawerHeader button,#msV1DrawerNav button,#msV1DrawerFooter button,#msV1DrawerNav h2')];return {width:r.width,overflow:s.scrollWidth-s.clientWidth,navOverflow:document.querySelector('#msV1DrawerNav').scrollWidth-document.querySelector('#msV1DrawerNav').clientWidth,footerOverflow:document.querySelector('#msV1DrawerFooter').scrollWidth-document.querySelector('#msV1DrawerFooter').clientWidth,offenders:boxes.filter(el=>el.getClientRects().length&&(el.getBoundingClientRect().left<r.left-1||el.getBoundingClientRect().right>r.right+1||el.scrollWidth>el.clientWidth+1)).map(el=>el.textContent.trim())};});assert(bounds.width<=width/2+1&&bounds.overflow<=1&&bounds.navOverflow<=1&&bounds.footerOverflow<=1&&!bounds.offenders.length,JSON.stringify({width,...bounds}));checks++;}
+  await page.setViewportSize({width:390,height:740});await page.waitForTimeout(150);
   // Compact drawer: readable labels, substantially more routes above the fold and reachable footer/last item.
   const compactStats=await page.evaluate(()=>{const n=document.querySelector('#msV1DrawerNav'),r=n.getBoundingClientRect(),rows=[...n.querySelectorAll('button')];return {visible:rows.filter(b=>b.getBoundingClientRect().top>=r.top&&b.getBoundingClientRect().bottom<=r.bottom+1).length,firstHeight:rows[0].getBoundingClientRect().height,font:parseFloat(getComputedStyle(rows[0]).fontSize),header:document.querySelector('#msV1DrawerHeader').getBoundingClientRect().height,footer:document.querySelector('#msV1DrawerFooter').getBoundingClientRect().height};});
   console.log('Compact drawer 390x740:',compactStats);
@@ -126,7 +129,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.setViewportSize({width:320,height:740});await page.waitForTimeout(100);
   const swipe=async(x,y,dx,dy,target='.page-content')=>page.evaluate(({x,y,dx,dy,target})=>{const e=document.querySelector(target);const touch=(x,y)=>new Touch({identifier:1,target:e,clientX:x,clientY:y});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[touch(x,y)]}));e.dispatchEvent(new TouchEvent('touchmove',{bubbles:true,touches:[touch(x+dx,y+dy)]}));e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[touch(x+dx,y+dy)]}));},{x,y,dx,dy,target});
   await swipe(30,180,105,4);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),true);
-  await swipe(170,180,-110,4,'#msV1DrawerNav [data-ms-v1-key=pedidos]');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  await swipe(140,180,-110,4,'#msV1DrawerNav [data-ms-v1-key=pedidos]');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
   assert.equal(await page.locator('.main-content').evaluate(e=>e.inert),false);
   await page.waitForTimeout(410);
   await swipe(30,180,10,120);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
@@ -149,7 +152,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   // The open class is set before the slide-in animation ends; wait for the actual drawer hit area.
   await page.waitForFunction(()=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().left)<1);
   const drawerBounds=await page.locator('#msV1DrawerNav').boundingBox();
-  await nativeSwipe(160,Math.round(drawerBounds.y+70),-110,2);
+  await nativeSwipe(Math.round(drawerBounds.x+drawerBounds.width-15),Math.round(drawerBounds.y+70),-110,2);
   await page.waitForFunction(()=>!document.querySelector('#sidebar').classList.contains('open'));
   await page.waitForTimeout(410);
   await nativeSwipe(90,Math.round(surface.y+300),4,-150);
