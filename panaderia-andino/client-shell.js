@@ -6,7 +6,7 @@
  let nativeInstallPrompt=null,installedHere=false,installBusy=false;
  const displayMode=window.matchMedia('(display-mode: standalone)');
  const installStyle=document.createElement('style');installStyle.textContent='[data-ms-install-app][hidden]{display:none!important}';document.head.append(installStyle);
- function installationRefresh(){const installed=installedHere||displayMode.matches||navigator.standalone===true;for(const b of $('[data-ms-install-app]')){b.hidden=installed;b.disabled=installBusy;}}
+ function installationRefresh(){const installed=installedHere||displayMode.matches||navigator.standalone===true;for(const b of $$('[data-ms-install-app]')){b.hidden=installed;b.disabled=installBusy;}}
  window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();nativeInstallPrompt=event;installationRefresh();});
  window.addEventListener('appinstalled',()=>{installedHere=true;nativeInstallPrompt=null;installationRefresh();});
  displayMode.addEventListener?.('change',installationRefresh);
