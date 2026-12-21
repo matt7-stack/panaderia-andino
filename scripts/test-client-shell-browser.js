@@ -5,6 +5,10 @@ const path=require('node:path');
 const {chromium}=require('playwright');
 const root=path.resolve(__dirname,'..'),html=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
 const shell=fs.readFileSync(path.join(root,'client-shell.js'),'utf8');
+const legacy=fs.readFileSync(path.join(root,'admin-nav.js'),'utf8');
+const ownerStyle=legacy.match(/style.id='ms-client-owner-eight';\s*style.textContent=`([\s\S]*?)`;/)[1];
+const previousDockStyle=legacy.match(/bar.id='msMobileShortcuts';[^\n]*\n\s*style.textContent=`([\s\S]*?)`;/)[1];
+const experienceSource=html.slice(html.indexOf('  const msExperienceLevels={'),html.indexOf('  function msRenderClientDaily(){'));assert(experienceSource.includes('function msExperienceSave'));
 const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?<\/style>/gi).join('\n');
 (async()=>{
  const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
@@ -23,29 +27,37 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    const authorized=['dashboard','notificaciones','pedidos','cocina','carta','productos','modulos','configuracion','info','movimientos','notas','contacto-soporte','repartos','catalogo','empleados','guia-uso'];
    for(const link of nav.querySelectorAll('[data-page-link]')){link.hidden=!authorized.includes(link.dataset.pageLink);link.setAttribute('aria-hidden',String(link.hidden));}
    const grid=document.querySelector('#licensedModulesGrid');
-   for(const [key,label] of [['cash','Caja'],['sales','Ventas'],['inventory','Inventario'],['sector','Mesas y reservas'],['recipes','Recetas'],['production','Producción'],['purchases','Compras'],['suppliers','Proveedores'],['customers','Clientes'],['receivables','Cuentas por cobrar'],['reports','Informes'],['branches','Sucursales']]){
+   for(const [key,label] of [['cash','Caja y cobros'],['sales','Punto de venta'],['inventory','Inventario de cocina'],['sector','Mesas y reservas'],['recipes','Recetas y componentes'],['production','Producción de cocina'],['purchases','Compras de ingredientes'],['suppliers','Proveedores'],['customers','Clientes'],['receivables','Cuentas por cobrar'],['reports','Informes'],['branches','Sucursales']]){
     const card=document.createElement('button');card.className='licensed-module-card';card.dataset.moduleKey=key;card.textContent=label;grid.append(card);
     const link=document.createElement('button');link.className='nav-link ms-eight-module';link.dataset.clientModule=key;link.innerHTML='<i class="bi bi-grid"></i><span>'+label+'</span>';nav.append(link);
    }
-   window.PanaderiaAuth={user:{id:'qa',businessId:'business-qa',name:'Lorena Test',businessName:'Comercio QA',role:'admin',license:{valid:true},businessConfig:{industry:'restaurantes'}}};
+   window.fixturePreferenceWrites=[];window.PanaderiaAuth={api:async(url,options={})=>{if(options.method==='PUT'){const level=JSON.parse(options.body).level;window.fixturePreferenceWrites.push(level);return {level};}return {level:window.fixturePreferenceWrites.at(-1)||'intermediate'};},user:{id:'qa',businessId:'business-qa',name:'Lorena Test',businessName:'Comercio QA',role:'admin',license:{valid:true},businessConfig:{industry:'restaurantes'}}};
    document.querySelector('#readinessBusinessIdentity').hidden=false;document.querySelector('#readinessBusinessTitle').textContent='Negocio de prueba';
    document.querySelector('#notificationNavCount').textContent='2';
    document.querySelector('#msClientDaily').hidden=false;
-   document.querySelector('#msClientDailyActions').innerHTML='<button class="ms-daily-action">Registrar pedido</button><button class="ms-daily-action">Consultar stock</button>';
+   document.querySelector('#msClientDailyActions').innerHTML='<button class="ms-daily-action"><i class="bi bi-bag"></i><span><strong>Registrar pedido</strong><small>Nuevo pedido para cocina</small></span></button><button class="ms-daily-action"><i class="bi bi-box"></i><span><strong>Consultar stock</strong><small>Productos y existencias</small></span></button>';
    const filler=document.createElement('div');filler.style.height='1250px';filler.style.flexShrink='0';filler.innerHTML='<label>Campo QA<input id="qaInput"></label>';document.querySelector('#page-dashboard').append(filler);
    window.fixtureNavigations=[];window.fixtureGuard=true;window.MattsystemClientNavigationGuard=()=>window.fixtureGuard;window.MattsystemClientBranchLabel=()=> 'Sucursal QA';
    nav.addEventListener('click',e=>{const link=e.target.closest('[data-page-link],[data-client-module]');if(!link)return;e.preventDefault();const key=link.dataset.pageLink||link.dataset.clientModule;window.fixtureNavigations.push(key);for(const n of nav.querySelectorAll('.active,[aria-current=page]')){n.classList.remove('active');n.removeAttribute('aria-current');}link.classList.add('active');link.setAttribute('aria-current','page');for(const view of document.querySelectorAll('.page-view'))view.classList.toggle('active',view.id==='page-'+(link.dataset.pageLink||'modulos'));for(const card of grid.querySelectorAll('.licensed-module-card'))card.classList.toggle('is-current',card.dataset.moduleKey===key);window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:key}}));});
    for(const view of document.querySelectorAll('.page-view'))view.classList.toggle('active',view.id==='page-dashboard');
    document.querySelector('#accountMenuPanel').hidden=true;
+   // Mirror the shipped applyClientPlan placement of the original month filter.
+   const period=document.querySelector('#msClientPeriodFilter'),picker=document.querySelector('#globalMonthPicker');
+   document.querySelector('#msEasyToday').hidden=false;period.hidden=false;period.open=false;period.appendChild(picker);picker.classList.remove('d-none');
    document.querySelector('#msExperienceSetting').hidden=false;
-   const exp=document.querySelector('#msExperienceLevel');exp.value='intermediate';exp.addEventListener('change',()=>{document.body.dataset.msExperience=exp.value;window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level:exp.value}}));});
+   const exp=document.querySelector('#msExperienceLevel');exp.value='intermediate';
+   const oldDock=document.createElement('nav');oldDock.id='msMobileShortcuts';oldDock.innerHTML='<button>Menú anterior</button>';document.body.append(oldDock);document.body.dataset.msShortcuts='true';
    window.fixtureLogout=0;document.querySelector('#logoutTopButton').addEventListener('click',()=>window.fixtureLogout++);
 
   },html);
+  await page.addStyleTag({content:ownerStyle+'\n'+previousDockStyle});
+  // Exercise the actual saved preference implementation, not a fake select change listener.
+  await page.addScriptTag({content:`(()=>{const $=s=>document.querySelector(s),setText=(s,v)=>{const e=$(s);if(e)e.textContent=v;},cloudReady=true;const msRenderClientDaily=()=>{};${experienceSource}window.fixtureExperienceSync=msExperienceSync;})();`});
+  await page.evaluate(()=>window.fixtureExperienceSync(true));await page.waitForFunction(()=>document.body.dataset.msExperience==='intermediate'&&!document.querySelector('#msExperienceLevel').disabled);
   await page.addScriptTag({content:shell});
   await page.waitForSelector('#msV1Dock',{state:'visible'});
   const keys=()=>page.locator('#msV1Dock button').evaluateAll(n=>n.map(x=>x.dataset.msV1Key));
-  assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);checks++;
+  assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);assert.equal(await page.locator('#msMobileShortcuts').isVisible(),false);assert.match(await page.locator('.topbar.account-topbar').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);assert.equal(await page.locator('#accountMenuToggle .avatar').getAttribute('data-v1-initials'),'LT');assert.equal(await page.locator('.topbar #globalMonthPicker').count(),0);checks+=3;
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:740});await page.waitForTimeout(100);
    const positions=()=>page.evaluate(()=>{const rect=s=>{const r=document.querySelector(s).getBoundingClientRect();return {top:r.top,bottom:r.bottom,left:r.left,right:r.right}};return {h:rect('.topbar'),d:rect('#msV1Dock'),c:rect('.page-content'),overflow:document.documentElement.scrollWidth-innerWidth};});
@@ -62,41 +74,68 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   if(photos){fs.mkdirSync(photos,{recursive:true});const iconPath=path.join(root,'icons','icon.svg');if(fs.existsSync(iconPath)){const logo='data:image/svg+xml;base64,'+fs.readFileSync(iconPath).toString('base64');await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,logo);}await page.screenshot({path:path.join(photos,'01-inicio.png')});}
   await page.locator('#menuToggle').click();await page.waitForTimeout(300);
   await page.evaluate(()=>document.querySelector('#licensedModulesGrid [data-module-key="inventory"]').hidden=true);await page.waitForTimeout(60);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="inventory"]').count(),1);await page.evaluate(()=>document.querySelector('#licensedModulesGrid [data-module-key="inventory"]').hidden=false);
+  assert.equal(await page.locator('.main-content').evaluate(e=>e.inert),true);
+  assert.equal(await page.locator('#sidebar').getAttribute('aria-modal'),'true');
+  await page.keyboard.press('Shift+Tab');assert.equal(await page.evaluate(()=>document.activeElement.textContent.trim()),'Salir');
+  await page.keyboard.press('Tab');assert.equal(await page.evaluate(()=>document.activeElement.getAttribute('aria-label')),'Cerrar menú');
+  assert.equal(await page.locator('#msClientDailyActions .ms-daily-action > svg').count(),2);
   const navState=()=>page.evaluate(()=>{const r=id=>{const x=document.getElementById(id).getBoundingClientRect();return [Math.round(x.top),Math.round(x.bottom)]};const n=document.getElementById('msV1DrawerNav');return {header:r('msV1DrawerHeader'),nav:r('msV1DrawerNav'),footer:r('msV1DrawerFooter'),scroll:n.scrollTop,max:n.scrollHeight-n.clientHeight};});
+  assert.equal(await page.locator('#msV1DrawerNav').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(255, 255, 255)');
+  assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=cash]').evaluate(e=>getComputedStyle(e).color),'rgb(35, 34, 62)');
+  await page.evaluate(()=>document.documentElement.dataset.mattsystemTheme='dark');
+  assert.equal(await page.locator('#msV1DrawerNav').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(35, 38, 65)');
+  assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=cash]').evaluate(e=>getComputedStyle(e).color),'rgb(245, 243, 255)');
+  await page.evaluate(()=>delete document.documentElement.dataset.mattsystemTheme);
   const navTop=await navState();assert(navTop.max>0);assert(navTop.header[1]<=navTop.nav[0]+1&&navTop.nav[1]<=navTop.footer[0]+1&&navTop.footer[1]<=741);
   const groupTitles=await page.locator('#msV1DrawerNav h2').allTextContents();assert(groupTitles.includes('Ventas y pedidos')&&groupTitles.includes('Productos e inventario')&&groupTitles.includes('Compras y contactos')&&groupTitles.includes('Finanzas')&&groupTitles.includes('Negocio y equipo'));
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="pedidos"]').innerText(),'Caja de pedidos');
-  assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="cash"]').innerText(),'Caja');
+  assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="cash"]').innerText(),'Caja');assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="sales"]').innerText(),'Ventas');assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="inventory"]').innerText(),'Inventario');
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="notificaciones"] .v1-nav-count').innerText(),'2');
   if(photos)await page.screenshot({path:path.join(photos,'02-menu-arriba.png')});
   await page.locator('#msV1DrawerNav').evaluate(n=>n.scrollTop=n.scrollHeight);const navBottom=await navState();
   assert.deepEqual(navBottom.header,navTop.header);assert.deepEqual(navBottom.footer,navTop.footer);assert(navBottom.scroll>0&&Math.abs(navBottom.scroll-navBottom.max)<2);
   const last=await page.locator('#msV1DrawerNav button').last().boundingBox();assert(last.y+last.height<=navBottom.footer[0]+1);
   if(photos)await page.screenshot({path:path.join(photos,'03-menu-abajo.png')});
-  for(const [id,expected] of [['simple','simple'],['intermediate','intermediate'],['complete','complete']]){await page.locator('#msV1DrawerFooter [data-version-key="'+id+'"]').click();await page.waitForFunction(v=>document.body.dataset.msExperience===v,expected);await page.waitForFunction(v=>document.querySelector('#msV1DrawerFooter [data-version-key="'+v+'"]').getAttribute('aria-pressed')==='true',id);checks++;}
+  for(const [id,expected] of [['simple','simple'],['intermediate','intermediate'],['complete','complete']]){if(await page.locator('#menuToggle').getAttribute('aria-expanded')==='false')await page.locator('#menuToggle').click();await page.locator('#msV1DrawerFooter [data-version-key="'+id+'"]').click();await page.waitForFunction(v=>document.body.dataset.msExperience===v,expected);await page.waitForFunction(v=>document.querySelector('#msV1DrawerFooter [data-version-key="'+v+'"]').getAttribute('aria-pressed')==='true',id);await page.waitForFunction(()=>!document.querySelector('#msExperienceLevel').disabled);assert.equal(await page.locator('#msV1Context .v1-context-version').textContent(),'Versión '+(['simple','intermediate','complete'].indexOf(id)+1));assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');assert.equal(await page.locator('#msClientDailyActions .ms-daily-action').nth(1).isVisible(),id!=='simple');assert.equal(await page.locator('#msClientDailyActions .ms-daily-action small').first().isVisible(),id==='complete');const state=await page.evaluate(()=>{const daily=document.querySelector('#msClientDaily'),metrics=document.querySelector('#page-dashboard .summary-grid'),wrap=metrics.parentElement,today=document.querySelector('#msEasyToday').parentElement;return {monthlyOpen:wrap.open,todayOpen:today.open,periodOpen:document.querySelector('#msClientPeriodFilter').open,monthlyTop:metrics.getBoundingClientRect().top,dailyTop:daily.getBoundingClientRect().top};});assert.equal(state.monthlyOpen,id!=='simple');assert.equal(state.todayOpen,id!=='simple');assert.equal(state.periodOpen,id==='complete');if(id==='complete')assert(state.monthlyTop<state.dailyTop,'Complete puts authorized monthly figures before the shortcuts');if(id==='intermediate')assert(state.monthlyTop>state.dailyTop,'Intermediate puts daily actions first');if(photos)await page.screenshot({path:path.join(photos,'nivel-'+id+'.png')});checks++;}
+  assert.deepEqual(await page.evaluate(()=>window.fixturePreferenceWrites),['simple','intermediate','complete']);
   await page.keyboard.press('Escape');assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');checks+=9;
   await page.setViewportSize({width:320,height:740});await page.waitForTimeout(100);
   const swipe=async(x,y,dx,dy,target='.page-content')=>page.evaluate(({x,y,dx,dy,target})=>{const e=document.querySelector(target);const touch=(x,y)=>new Touch({identifier:1,target:e,clientX:x,clientY:y});e.dispatchEvent(new TouchEvent('touchstart',{bubbles:true,touches:[touch(x,y)]}));e.dispatchEvent(new TouchEvent('touchmove',{bubbles:true,touches:[touch(x+dx,y+dy)]}));e.dispatchEvent(new TouchEvent('touchend',{bubbles:true,changedTouches:[touch(x+dx,y+dy)]}));},{x,y,dx,dy,target});
   await swipe(30,180,105,4);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),true);
-  await swipe(170,180,-110,4,'#msV1DrawerNav');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  await swipe(170,180,-110,4,'#msV1DrawerNav [data-ms-v1-key=pedidos]');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  assert.equal(await page.locator('.main-content').evaluate(e=>e.inert),false);
+  await page.waitForTimeout(410);
   await swipe(30,180,10,120);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
   await swipe(4,180,110,1);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
   await swipe(30,180,110,1,'#qaInput');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);checks+=5;
   await page.locator('#msV1Dock [data-ms-v1-key="pedidos"]').click();await page.waitForSelector('#page-pedidos',{state:'visible'});
+  await page.evaluate(()=>{const p=document.querySelector('#page-pedidos');p.style.minHeight='1300px';const field=document.createElement('input');field.id='qaDraft';p.append(field);field.value='Borrador de pedido';document.querySelector('.page-content').scrollTop=350;});
+  await page.locator('#menuToggle').click();await page.locator('#msV1DrawerFooter [data-version-key=simple]').click();
+  await page.waitForFunction(()=>document.body.dataset.msExperience==='simple'&&!document.querySelector('#msExperienceLevel').disabled);
+  assert.equal(await page.locator('#qaDraft').inputValue(),'Borrador de pedido');
+  assert.equal(await page.locator('.page-content').evaluate(e=>e.scrollTop),350);
   await page.evaluate(()=>window.fixtureGuard=false);await page.locator('#msV1Home').click();assert.equal(await page.locator('#page-pedidos').evaluate(e=>e.classList.contains('active')),true);
   await page.evaluate(()=>window.fixtureGuard=true);await page.locator('#msV1Home').click();await page.waitForSelector('#page-dashboard',{state:'visible'});assert.equal(await page.evaluate(()=>window.PanaderiaAuth.user.businessId),'business-qa');checks+=3;
   await page.evaluate(()=>{for(const v of document.querySelectorAll('.page-view'))v.classList.toggle('active',v.id==='page-modulos');const p=document.querySelector('#licensedModulePanel');p.hidden=false;p.classList.add('licensed-module-modal-open');p.setAttribute('aria-modal','true');document.body.classList.add('licensed-module-modal-active');window.dispatchEvent(new Event('panaderia:pagenavigate'));});
   await page.waitForFunction(()=>getComputedStyle(document.querySelector('#licensedModulePanel')).position==='relative'&&!document.querySelector('#licensedModulePanel').hasAttribute('aria-modal'));
   assert.equal(await page.locator('#msV1Dock').isVisible(),true);assert.equal(await page.locator('#licensedModulePanel').getAttribute('aria-modal'),null);checks+=2;
   await page.evaluate(()=>{const p=document.querySelector('#licensedModulePanel');p.hidden=true;p.classList.remove('licensed-module-modal-open');document.body.classList.remove('licensed-module-modal-active');for(const v of document.querySelectorAll('.page-view'))v.classList.toggle('active',v.id==='page-dashboard');});
+  await page.evaluate(()=>{const n=document.querySelector('#sidebar .nav-menu'),g=document.querySelector('#licensedModulesGrid');const c=document.createElement('button');c.className='licensed-module-card';c.dataset.moduleKey='products';c.textContent='Productos';g.append(c);const l=document.createElement('button');l.className='nav-link ms-eight-module';l.dataset.clientModule='products';l.textContent='Productos';n.append(l);});
+  await page.waitForTimeout(100);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=products]').count(),0);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=productos]').count(),1);
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='comercio';window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock button:nth-child(2)').dataset.msV1Key==='sales');assert.deepEqual((await keys()).slice(0,4),['dashboard','sales','cash','inventory']);checks++;
-  await page.evaluate(()=>document.body.dataset.msExperience='simple');await page.waitForTimeout(50);assert.equal(await page.locator('#msClientDailyActions .ms-daily-action').nth(1).isVisible(),false);
-  await page.evaluate(()=>document.body.dataset.msExperience='complete');assert.equal(await page.locator('#msClientDailyActions .ms-daily-action').nth(1).isVisible(),true);checks+=2;
-  await page.evaluate(()=>{window.PanaderiaAuth.user.role='employee';document.body.dataset.msOwnerWorkMode='kitchen';for(const el of document.querySelectorAll('#sidebar .nav-menu .nav-link')){el.hidden=el.dataset.pageLink!=='cocina';}});
+
+  for(const [industry,expected,label] of [['panaderias',['dashboard','production','pedidos'],null],['barberias_peluquerias',['dashboard','sales','cash'],'Agenda'],['talleres_mecanicos',['dashboard','sales','cash'],'Órdenes'],['empresas_servicios',['dashboard','sales','cash'],'Agenda']]){
+   await page.evaluate(industry=>{window.PanaderiaAuth.user.businessConfig.industry=industry;window.dispatchEvent(new Event('panaderia:authenticated'));},industry);
+   await page.waitForFunction(expected=>Array.from(document.querySelectorAll('#msV1Dock button')).slice(0,3).map(x=>x.dataset.msV1Key).join()===expected.join(),expected);
+   if(label)await page.waitForFunction(label=>document.querySelector('#msV1Dock [data-ms-v1-key="sales"]').textContent.trim()===label,label);
+   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="cocina"]').count(),0);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="repartos"]').count(),0);checks+=3;
+  }
+  await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='restaurantes';window.PanaderiaAuth.user.role='employee';document.body.dataset.msOwnerWorkMode='kitchen';for(const el of document.querySelectorAll('#sidebar .nav-menu .nav-link')){el.hidden=el.dataset.pageLink!=='cocina';}});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock').childElementCount===1);assert.deepEqual(await keys(),['cocina']);assert.equal(await page.locator('#msV1Bell').isVisible(),false);await page.locator('#menuToggle').click();assert.equal(await page.locator('#msV1DrawerFooter .v1-interface').isVisible(),false);await page.keyboard.press('Escape');checks+=3;
   await page.evaluate(()=>{window.PanaderiaAuth.user.isPlatformAdmin=true;document.body.classList.add('platform-admin');window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>!document.body.hasAttribute('data-ms-v1-shell'));assert.equal(await page.locator('#msV1Dock').isVisible(),false);assert.equal(await page.locator('#msV1Home').isVisible(),false);checks+=2;
   assert.deepEqual(errors,[]);console.log(JSON.stringify({ok:true,checks,fixture:'actual app markup and CSS; synthetic session and navigation' }));
+  await require('./test-client-operations-browser')(browser);
  }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});

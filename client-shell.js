@@ -4,7 +4,7 @@
  const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
  const body=document.body, side=$('#sidebar'), nav=side?.querySelector('.nav-menu'), toggle=$('#menuToggle'), header=$('.topbar.account-topbar'), main=$('.main-content'), content=main?.querySelector('.page-content'), home=$('#page-dashboard'), backdrop=$('#sidebarBackdrop');
  if(!nav||!toggle||!header||!main||!content||!home||!backdrop||$('#msV1Dock'))return;
- const scope='html body[data-ms-client-session][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked)';
+ const scope='html body[data-ms-client-session][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked):not(.admin-support-mode)';
  const style=document.createElement('style');style.id='ms-v1-client-shell-style';style.textContent=`
  #menuToggle>.v1-icon{display:none}
  ${scope} #menuToggle>.v1-icon{display:block}
@@ -14,7 +14,7 @@
  ${scope} #msV1Dock button[aria-current=page] .v1-icon{color:var(--v1-gold)}
  #msV1Home,#msV1Bell,#msV1DrawerHeader,#msV1DrawerNav,#msV1DrawerFooter,#msV1Dock,#msV1Context,#msV1Attention{display:none}
  ${scope}{overflow:hidden!important;--v1-navy:#191b3a;--v1-gold:#e9c16a;--v1-paper:#fff;--v1-bg:#f4f5fa;--v1-ink:#23223e;--v1-muted:#66677e;--v1-line:#e3e4ed;--v1-purple:#5942af;--v1-soft:#efebff}
- html[data-mattsystem-theme=dark] body[data-ms-v1-shell]{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
+ ${scope.replace("html","html[data-mattsystem-theme=dark]")}{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
  ${scope} .app-shell,${scope} .main-content{box-sizing:border-box;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:var(--ms-v1-height,100dvh)!important;width:100%!important;max-width:100%!important;overflow:hidden!important;margin:0!important}
  ${scope} .main-content{display:flex!important;flex-direction:column!important;background:var(--v1-bg)!important}
  ${scope} .topbar.account-topbar{position:relative!important;inset:auto!important;flex:0 0 auto;display:flex!important;align-items:center!important;gap:8px!important;min-height:56px!important;height:auto!important;width:100%!important;box-sizing:border-box;padding:calc(6px + env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) 6px max(12px,env(safe-area-inset-left))!important;background:linear-gradient(110deg,#181a39,#36266a)!important;color:white!important;border:0!important;border-bottom:2px solid var(--v1-gold)!important;z-index:1005!important}
@@ -28,6 +28,17 @@
  ${scope} #topbarCurrentDate,${scope} #c8Bell,${scope} #msOwnerToolbar,${scope} #msMobileShortcuts{display:none!important}
  ${scope} .topbar.account-topbar .topbar-actions{display:flex!important;align-items:center!important;gap:7px!important;flex:none;margin-left:auto!important;min-width:0!important}
  ${scope} #accountMenuToggle .avatar{background:#ffffff20!important;color:#fff!important}
+ ${scope} #accountMenuToggle .avatar[data-v1-initials]:not(:has(img))::before{content:attr(data-v1-initials);font:750 12px/1 system-ui;color:#fff}
+ ${scope} #accountMenuToggle .avatar[data-v1-initials]:not(:has(img))>i{display:none!important}
+ /* The old fixed shortcut bar must never overlay the V1 dock. */
+ ${scope} #msMobileShortcuts#msMobileShortcuts#msMobileShortcuts,${scope} .topbar #c8Bell#c8Bell{display:none!important}
+ ${scope} #msV1Home{flex:1 1 auto;min-width:0}
+ ${scope} #msV1Home span{color:white!important;display:block!important}
+ ${scope} #msV1Bell:not([hidden]){margin-left:auto}
+ ${scope} .topbar.account-topbar .breadcrumb-label{flex:0 1 auto!important}
+ ${scope} #msV1Dock button span{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:normal;font-size:11px;line-height:1.15}
+ /* The existing dashboard period filter owns the original month input. Guard the compact header during initialization. */
+ ${scope} .topbar.account-topbar .topbar-actions>#globalMonthPicker:not([hidden]):not(.d-none){display:none!important}
  ${scope} #accountMenuPanel{max-height:calc(var(--ms-v1-height,100dvh) - 76px)!important;overflow-y:auto!important;z-index:1010!important}
  ${scope} #msV1Bell{position:relative}
  ${scope} #msV1Bell[hidden]{display:none!important}
@@ -37,7 +48,7 @@
  ${scope}[data-ms-v1-keyboard] #msV1Dock{display:none!important}
  ${scope} #msV1Dock button{position:relative;display:grid;align-content:center;justify-items:center;gap:4px;flex:1 1 0;max-width:150px;min-width:0;min-height:53px;padding:5px 2px;background:none;border:0;border-radius:9px;color:#dedcf0;font:650 11px/1.1 system-ui;text-align:center;cursor:pointer}
  ${scope} #msV1Dock i{font-size:20px;line-height:1}
- ${scope} #msV1Dock button span{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ ${scope} #msV1Dock button span{max-width:100%;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
  ${scope} #msV1Dock button[aria-current=page]{background:#5942af;color:white}
  ${scope} #msV1Dock button[aria-current=page] i{color:var(--v1-gold)}
  ${scope} #sidebar.sidebar,${scope}.c8-folded #sidebar.sidebar{display:flex!important;position:fixed!important;top:0!important;left:0!important;bottom:0!important;width:min(84vw,355px)!important;max-width:100%!important;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:none!important;box-sizing:border-box;flex-direction:column;gap:0!important;padding:0!important;background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:0!important;box-shadow:6px 0 24px #10102b30!important;transform:translateX(-110%)!important;transition:transform .2s ease!important;visibility:hidden;pointer-events:none;z-index:1042!important;overflow:hidden!important}
@@ -49,13 +60,16 @@
  ${scope} #msV1DrawerHeader strong,${scope} #msV1DrawerHeader small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  ${scope} #msV1DrawerHeader small{color:var(--v1-muted);font-size:12px}
  ${scope} #msV1DrawerHeader button{color:var(--v1-ink);border:0;border-radius:9px;background:var(--v1-bg);min-width:44px;min-height:44px;font-size:18px}
- ${scope} #msV1DrawerNav{display:block;flex:1 1 auto;min-height:0;padding:10px 9px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1b8e4 transparent}
+ ${scope} #msV1DrawerNav{display:block;flex:1 1 auto;min-height:0;padding:10px 9px 12px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1b8e4 transparent;background:var(--v1-paper)!important;color:var(--v1-ink)!important}
  ${scope} #msV1DrawerNav section{margin:0 0 13px}
  ${scope} #msV1DrawerNav h2{font:750 11px/1.2 system-ui;letter-spacing:.035em;text-transform:uppercase;color:var(--v1-muted);background:var(--v1-bg);border-left:3px solid var(--v1-gold);border-radius:6px;padding:7px 10px;margin:0 0 4px}
- ${scope} #msV1DrawerNav button{width:100%;display:flex;align-items:center;gap:11px;text-align:left;min-height:45px;border:0;background:transparent;color:var(--v1-ink);padding:9px 10px;border-radius:8px;font:600 14px/1.3 system-ui;cursor:pointer}
+ ${scope} #msV1DrawerNav button{width:100%;display:flex;align-items:center;gap:11px;text-align:left;min-height:43px;border:0;background:var(--v1-paper)!important;color:var(--v1-ink)!important;padding:8px 10px;border-radius:8px;font:600 14px/1.3 system-ui;cursor:pointer}
  ${scope} #msV1DrawerNav button i{font-size:18px;color:var(--v1-purple);width:24px;text-align:center}
- ${scope} #msV1DrawerNav button[aria-current=page]{background:var(--v1-soft);color:var(--v1-purple);font-weight:750}
- ${scope} #msV1DrawerNav button:hover{background:var(--v1-soft)}
+ ${scope} #msV1DrawerNav button[aria-current=page]{background:var(--v1-soft)!important;color:var(--v1-purple)!important;font-weight:750}
+ ${scope} #msV1DrawerNav button:hover{background:var(--v1-soft)!important}
+ ${scope} #msV1DrawerNav button:focus-visible, ${scope} #msV1DrawerHeader button:focus-visible{outline:2px solid var(--v1-purple);outline-offset:-2px}
+ ${scope} #msV1DrawerNav button .v1-icon{flex-shrink:0}
+ ${scope} #msV1DrawerNav button span:not(.v1-nav-count){min-width:0;overflow-wrap:anywhere}
  ${scope} :is(#msV1Dock,#msV1DrawerNav,#msV1Home,#msV1Bell,#msV1DrawerHeader) button:focus-visible,${scope} #msV1Home:focus-visible{outline:2px solid var(--v1-gold);outline-offset:-2px}
  ${scope} #msV1DrawerHeader .v1-drawer-avatar{display:grid;place-items:center;width:42px;height:42px;flex:none;border-radius:12px;background:var(--v1-soft);color:var(--v1-purple);font:750 16px/1 system-ui}
  ${scope} #msV1DrawerHeader strong{font-size:16px;line-height:1.2}
@@ -87,7 +101,7 @@
  ${scope} #msV1Attention span:last-child{margin-left:auto;color:var(--v1-purple)}
  ${scope} #msSatisfactionClient:not([hidden]){order:-37}
  ${scope} #readinessOnboarding:not([hidden]){order:-36}
- ${scope} #msClientDaily:not([hidden]){order:-25}
+ ${scope} #msClientDaily:not([hidden]){order:-35}
  ${scope} #msEasyToday:not([hidden]){order:-24}
  ${scope} #msClientPeriodFilter:not([hidden]){order:-23}
  ${scope} #page-dashboard.active>.summary-grid{order:-22;gap:10px!important;margin:0!important}
@@ -99,8 +113,89 @@
  ${scope} #page-dashboard.active .summary-label{font-size:12px!important}
  ${scope} #page-dashboard.active .ms-daily-head h3{font-size:16px!important}
  ${scope} #page-dashboard.active #msExperienceDailyDescription{font-size:12px!important;margin-bottom:8px!important}
- ${scope}[data-ms-experience="simple"] #msClientDailyActions .ms-daily-action:not(:first-child){display:none!important}
+ /* Level changes affect presentation, never the menu authorization set. */
+ ${scope} #page-dashboard #msClientDailyActions.ms-daily-grid{display:grid!important;gap:7px!important;grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ ${scope} #page-dashboard #msClientDaily .ms-daily-head{gap:8px!important;margin-bottom:8px!important}
+ ${scope} #page-dashboard #msClientDaily #msExperienceDailyDescription{display:none!important}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action:not([hidden]){padding:8px 9px!important;min-height:52px!important;gap:8px!important;align-items:center!important;border-radius:9px!important;background:var(--v1-bg)!important;border:1px solid var(--v1-line)!important}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action>svg{color:var(--v1-purple);background:var(--v1-soft);border-radius:7px;padding:6px;width:30px;height:30px;box-sizing:border-box;flex:none}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action>i{width:30px!important;height:30px!important;flex:0 0 30px!important;font-size:16px!important;background:var(--v1-soft)!important;color:var(--v1-purple)!important}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action strong{font-size:13px!important;color:var(--v1-ink)!important;line-height:1.3!important}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action small{display:none!important}
+ ${scope} #page-dashboard #msClientDailyActions .ms-daily-action::after{display:none!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions .ms-daily-action:not([hidden]){min-height:58px!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions .ms-daily-action small{display:block!important;color:var(--v1-muted)!important;font-size:12px!important}
+ ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions .ms-daily-action:not(:first-child){display:none!important}
+ ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions .ms-daily-action:first-child{background:#5942af!important;color:white!important;min-height:48px!important}
+ ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions .ms-daily-action:first-child strong{color:white!important}
+ ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}
+ ${scope} #msV1Context{justify-content:space-between}
+ ${scope} #msV1Context .v1-context-version{margin-left:auto;white-space:nowrap;color:var(--v1-purple);font-weight:750}
+ ${scope} #msV1DrawerFooter .v1-version-hint{font-size:11px;line-height:1.35;color:var(--v1-muted);margin:0}
+ ${scope} #page-dashboard.active{gap:8px!important}
+ ${scope} #page-dashboard:has(#msV1Context:not([hidden])) #msDashboardExperienceLabel{display:none!important}
+ ${scope} #page-dashboard.active>.page-heading .page-subtitle{color:var(--v1-muted)!important}
+ ${scope} #page-dashboard.active>.page-heading .ms-home-labels:has(#msClientPlanLabel[hidden]){display:none!important}
+ ${scope} #page-dashboard.active>.page-heading h1{font-size:19px!important;line-height:1.25!important}
+ ${scope} #page-dashboard.active>.page-heading .btn.btn-bakery:not([hidden]){min-height:44px!important;padding:7px 12px!important;background:#5942af!important;color:#fff!important}
+ ${scope} .page-content .ms-experience-details:not(.ms-experience-expanded)>summary{padding:9px 11px!important;min-height:44px!important;border:1px solid var(--v1-line)!important;border-radius:9px!important;color:var(--v1-ink)!important;background:var(--v1-paper)!important;font-size:13px!important}
+ ${scope} .page-content .ms-experience-details.ms-experience-expanded>summary{display:none!important}
+ ${scope} #page-dashboard>.ms-experience-details{margin:0!important}
+ 
+ ${scope} #readinessBusinessIdentity:not([hidden]){margin:0!important}
+ ${scope} #page-dashboard #msClientDaily{margin:0!important}
+ ${scope} #page-dashboard #msClientDailyHelp{min-height:40px!important;padding:6px 10px!important}
+ ${scope} #page-dashboard #readinessBusinessTitle{font-size:17px!important}
+ ${scope} #page-dashboard #readinessBusinessIdentity .d-flex{gap:9px!important}
+ ${scope} #page-dashboard #readinessBusinessIdentity .ms-store-icon{width:38px!important;height:38px!important}
+ ${scope} .page-content .panel :is(.panel-heading,.section-heading){margin-bottom:8px!important}
+ ${scope} .page-content .panel :is(h2,h3){overflow-wrap:anywhere}
+ ${scope} .page-content .form-label{font-size:13px!important;line-height:1.35!important;margin-bottom:5px!important}
+ ${scope} .page-content .row.g-3{row-gap:10px!important}
+ ${scope} .page-content .btn:not(.btn-icon){white-space:normal!important}
+ ${scope} .page-content #erpRequestModuleButton{background:var(--v1-paper)!important;color:var(--v1-purple)!important;border:1px solid var(--v1-line)!important;min-height:40px!important}
+ ${scope} #licensedModuleContent>.page-heading:has(#erpRequestModuleButton){border:0!important;min-height:0!important;margin:0 0 6px!important;padding:0!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading{position:static!important;align-items:center!important;padding:10px 12px!important}
+ ${scope} #licensedModuleDescription{font-size:12px!important;line-height:1.35!important}
+ @media(max-width:370px){${scope} #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}}
+
  ${scope}[data-ms-experience="simple"] #msClientDailyActions{grid-template-columns:minmax(0,1fr)!important}
+ /* The dashboard's actual summary panels are wrapped by the saved experience
+    controller. Give those wrappers real layout boxes so their order is reliable. */
+ ${scope} #page-dashboard.active>.ms-experience-details{display:block!important;min-width:0}
+ ${scope} #page-dashboard .ms-experience-details:has(> :is([hidden],.d-none,.ms-dashboard-hidden)),
+ ${scope} #page-dashboard .ms-experience-details:has(> .summary-grid:not(:has(>.summary-card:not(.ms-dashboard-hidden):not([hidden]):not(.d-none)))){display:none!important}
+ ${scope} #page-dashboard.active>.ms-experience-details:has(>.summary-grid){order:-22}
+ ${scope} #page-dashboard.active>.ms-experience-details:has(>#msEasyToday){order:-24}
+ ${scope} #page-dashboard.active>.ms-experience-details:has(>#msSmartSummary){order:-21}
+ ${scope} #page-dashboard.active .summary-grid{gap:8px!important;margin:0!important}
+ ${scope} #page-dashboard.active #readinessOnboarding{order:-12}
+ ${scope} #page-dashboard.active>.page-heading{order:-11}
+ ${scope} #page-dashboard.active>.content-grid{order:-10;gap:10px!important}
+ ${scope} #page-dashboard.active .content-grid>.ms-experience-details.ms-experience-expanded{display:contents}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active #msClientPeriodFilter{order:-36}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.ms-experience-details:has(>.summary-grid),
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.summary-grid{order:-35}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.ms-experience-details:has(>#msEasyToday),
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>#msEasyToday{order:-34}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active #msClientDaily{order:-33}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.ms-experience-details:has(>#msSmartSummary){order:-32}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.content-grid{order:-31}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active .summary-card{border-top:2px solid var(--v1-purple)!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active .summary-card.pending-card{border-top-color:#bd913f!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active .summary-foot{display:flex!important;flex-wrap:wrap;gap:4px}
+ @media(max-width:640px){${scope} #page-dashboard.active .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+ @media(max-width:370px){${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}}
+ @media(min-width:900px){${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
+ /* Sector boards use the same controls, with compact grouped rows and accessible summaries. */
+ ${scope} .work-body>details,${scope} .work-body [data-entry]{border:1px solid var(--v1-line)!important; border-radius:9px; padding:0 10px!important;margin:7px 0!important;background:var(--v1-paper)}
+ ${scope} .work-body summary{min-height:44px;display:list-item;padding:11px 0!important;line-height:1.35;cursor:pointer;color:var(--v1-ink);font-weight:650;overflow-wrap:anywhere}
+ ${scope} .work-body details[open]>summary{border-bottom:1px solid var(--v1-line);margin-bottom:8px}
+ ${scope} .work-body details[open]{padding-bottom:10px!important}
+ ${scope} .work-body [data-entry] details{margin:8px 0}
+ ${scope} .work-body .btn-primary{background:#5942af!important;border-color:#5942af!important;color:#fff!important}
+ ${scope} .work-body>input[type=search]{margin:10px 0!important}
  /* Shared private workspaces. The existing panel/form nodes and handlers remain intact. */
  ${scope} .page-content{max-width:1200px!important}
  ${scope} .page-content .page-view.active:not(#page-dashboard)>.page-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:0 0 12px!important;margin:0 0 12px!important;min-height:0!important;background:none!important;box-shadow:none!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important}
@@ -113,6 +208,21 @@
  ${scope} .page-content :is(.panel-heading h2,.panel-heading h3,.settings-card h3){font-size:clamp(16px,2.5vw,19px)!important;line-height:1.3!important}
  ${scope} .page-content :is(.btn,.form-control,.form-select){min-height:40px!important;font-size:14px!important}
  ${scope} .page-content .btn{padding:7px 12px!important;border-radius:9px!important}
+ ${scope} .page-content :is(.btn-bakery,.ms-pos-primary){background:#5942af!important;border-color:#5942af!important;color:#fff!important}
+ ${scope} .page-content .btn-outline-bakery{color:var(--v1-purple)!important;border-color:#bdb2e4!important;background:var(--v1-paper)!important}
+ ${scope} .page-content :is(.btn-bakery,.ms-pos-primary):hover{background:#46348e!important;border-color:#46348e!important}
+ ${scope} .page-content #erpTabs[hidden],${scope} .page-content #erpTabs[data-v1-all-duplicated],${scope} .page-content #erpTabs [data-v1-duplicate]{display:none!important}
+ ${scope} #licensedModuleContent>.page-heading>div:first-child:has(>h1):not(:has(button,input,select,a)){display:none!important}
+ ${scope} #licensedModuleContent>.page-heading:has(>div:nth-child(2)>button[hidden]){display:none!important}
+ ${scope} .page-content .ms-kitchen-order>div:first-child{display:flex;gap:6px;flex-wrap:wrap;justify-content:space-between}
+ ${scope} .page-content .ms-kitchen-order small.d-block{display:block}
+ ${scope} .page-content .ms-inventory-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}
+ ${scope} .page-content .ms-inventory-summary>div{display:grid;gap:3px;padding:9px;background:var(--v1-bg);border-radius:9px}
+ ${scope} .page-content .ms-inventory-item{display:flex;align-items:center;justify-content:space-between;gap:9px;padding:10px 0;border-bottom:1px solid var(--v1-line)}
+ ${scope} .page-content .ms-inventory-item small,${scope} .page-content .ms-stock-badge{display:block}
+ ${scope} .page-content .ms-stock-value{text-align:right;flex:none}
+ ${scope} .page-content #catalogPageContent .ms-catalog-tab{min-height:48px!important;border-radius:9px!important}
+
  ${scope} .page-content :is(.table th,.table td){padding:9px 10px!important;vertical-align:middle!important}
  ${scope} .page-content .table-responsive{max-width:100%;overflow-x:auto}
  ${scope} .page-content #licensedModulesGrid .licensed-module-card:not([hidden]){min-height:0!important;padding:12px!important;align-self:stretch}
@@ -122,6 +232,15 @@
  ${scope} #licensedModulePanel.licensed-module-modal-open:not([hidden]){position:relative!important;inset:auto!important;z-index:auto!important;max-height:none!important;overflow:visible!important;padding:0!important;margin:0!important;width:100%!important;background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}
  ${scope} #licensedModulePanel .licensed-module-panel-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:0 0 12px!important;border-bottom:1px solid var(--v1-line)}
  ${scope} #licensedModulePanel #licensedModuleContent{margin-top:12px!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view)>.page-heading{background:transparent!important;color:var(--v1-ink)!important;box-shadow:none!important;border-radius:0!important;border-left:0!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view)>.page-heading h1{color:var(--v1-ink)!important;font-size:clamp(20px,3vw,26px)!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view)>.page-heading .page-subtitle{color:var(--v1-muted)!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view) :is(.btn-bakery,.ms-pos-primary){background:#5942af!important;border-color:#5942af!important;color:white!important}
+ ${scope} .page-content :is(#page-erp,#page-carta,#page-catalogo,#licensedModuleContent,.page-view) .btn-outline-bakery{color:var(--v1-purple)!important;border-color:#bdb2e4!important;background:var(--v1-paper)!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading{background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:1px solid var(--v1-line)!important;border-radius:12px!important;padding:12px!important;box-shadow:none!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading #licensedModuleTitle{color:var(--v1-ink)!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading #licensedModuleDescription{color:var(--v1-muted)!important}
+ ${scope} #licensedModulePanel .licensed-module-panel-heading #closeLicensedModule{background:var(--v1-bg)!important;color:var(--v1-purple)!important;border:1px solid var(--v1-line)!important}
  ${scope} #licensedModuleContent>.page-heading{padding:0 0 10px!important;margin:0 0 10px!important}
  ${scope} :is(#erpContent,#cartaPageContent,#catalogPageContent,#licensedModuleContent){min-width:0;max-width:100%}
  ${scope} .page-content .ms-kitchen-order{padding:10px!important;margin-bottom:8px!important;min-height:0!important}
@@ -152,7 +271,7 @@
  document.head.append(style);
  function make(tag,id,cls){const node=document.createElement(tag);if(id)node.id=id;if(cls)node.className=cls;return node;}
  const iconPaths={
-  'bi-list':'M4 6h16M4 12h16M4 18h16','bi-x-lg':'m6 6 12 12M18 6 6 18','bi-house-door-fill':'m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7','bi-bell':'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4','bi-box-arrow-right':'M13 3H4v18h9M9 12h12m-4-4 4 4-4 4','bi-person-circle':'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2','bi-people-fill':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6','bi-geo-alt':'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0ZM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','bi-search':'M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z','bi-bag-check':'M5 8h14l2 13H3L5 8Zm3 0V6a4 4 0 0 1 8 0v2m-7 6 2 2 4-4','bi-fire':'M12 2c0 5-6 6-6 12a6 6 0 0 0 12 0c0-4-3-8-6-12Zm0 19c-3-2-3-5 0-8 3 3 3 6 0 8Z','bi-bicycle':'M7 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm11 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM7 16l5-8 6 8M10 8h5','bi-shop-window':'M3 8l2-5h14l2 5M3 8v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V8H3m2 6v7h14v-7M10 21v-5h4v5','bi-journal-text':'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5','bi-box-seam':'m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10','bi-arrow-left-right':'M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4','bi-receipt-cutoff':'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm3 5h8m-8 4h8m-8 4h4','bi-book-half':'M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2V4Zm9 2v15','bi-headset':'M3 13v-2a9 9 0 0 1 18 0v5l-4 4h-5M3 12h4v5H3zM17 12h4v5h-4z','bi-gear-fill':'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2m0-12-2 2m-8 8-2 2M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z','bi-info-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1','bi-exclamation-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6m0 3v1','cash':'M3 6h18v13H3zM3 11h18M7 15h3','sales':'M4 3h16v18H4zM8 7h8M8 11h8M8 15h4','reports':'M4 3v18h17M8 16v-5m5 5V7m5 9V4','bi-grid':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'
+  'bi-plus-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m-4.5 9h9M12 7.5v9','bi-dash-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18m-4.5 9h9','bi-calendar-event':'M3 6h18v15H3zM7 3v6m10-6v6M3 11h18m-14 5h3m4 0h3','bi-list':'M4 6h16M4 12h16M4 18h16','bi-x-lg':'m6 6 12 12M18 6 6 18','bi-house-door-fill':'m3 11 9-8 9 8M5 10v11h14V10M10 21v-7h4v7','bi-bell':'M18 8a6 6 0 0 0-12 0c0 7-3 8-3 9h18c0-1-3-2-3-9M10 21h4','bi-box-arrow-right':'M13 3H4v18h9M9 12h12m-4-4 4 4-4 4','bi-person-circle':'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM4 21v-2a8 8 0 0 1 16 0v2','bi-people-fill':'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM2 21v-2a7 7 0 0 1 14 0v2M17 4a4 4 0 0 1 0 7m1 3a6 6 0 0 1 4 6','bi-geo-alt':'M20 10c0 5-8 11-8 11S4 15 4 10a8 8 0 0 1 16 0ZM12 13a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z','bi-search':'M15 15l6 6M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0Z','bi-bag-check':'M5 8h14l2 13H3L5 8Zm3 0V6a4 4 0 0 1 8 0v2m-7 6 2 2 4-4','bi-fire':'M12 2c0 5-6 6-6 12a6 6 0 0 0 12 0c0-4-3-8-6-12Zm0 19c-3-2-3-5 0-8 3 3 3 6 0 8Z','bi-bicycle':'M7 20a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm11 0a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM7 16l5-8 6 8M10 8h5','bi-shop-window':'M3 8l2-5h14l2 5M3 8v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V8H3m2 6v7h14v-7M10 21v-5h4v5','bi-journal-text':'M5 3h14v18H5zM8 7h8M8 11h8M8 15h5','bi-box-seam':'m3 7 9-4 9 4v10l-9 4-9-4V7Zm0 0 9 4 9-4M12 11v10','bi-arrow-left-right':'M3 7h18m-4-4 4 4-4 4M21 17H3m4-4-4 4 4 4','bi-receipt-cutoff':'M5 3h14v18l-3-2-4 2-4-2-3 2V3Zm3 5h8m-8 4h8m-8 4h4','bi-book-half':'M3 4c4-1 7 0 9 2 2-2 5-3 9-2v15c-4-1-7 0-9 2-2-2-5-3-9-2V4Zm9 2v15','bi-headset':'M3 13v-2a9 9 0 0 1 18 0v5l-4 4h-5M3 12h4v5H3zM17 12h4v5h-4z','bi-gear-fill':'M12 3v3m0 12v3M3 12h3m12 0h3M6 6l2 2m8 8 2 2m0-12-2 2m-8 8-2 2M18 12a6 6 0 1 1-12 0 6 6 0 0 1 12 0Z','bi-info-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 11v6m0-10v1','bi-exclamation-circle':'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM12 7v6m0 3v1','cash':'M3 6h18v13H3zM3 11h18M7 15h3','sales':'M4 3h16v18H4zM8 7h8M8 11h8M8 15h4','reports':'M4 3v18h17M8 16v-5m5 5V7m5 9V4','bi-grid':'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z'
  };
  function drawIcon(icon){const n='http://www.w3.org/2000/svg',s=document.createElementNS(n,'svg'),p=document.createElementNS(n,'path');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('width','20');s.setAttribute('height','20');s.setAttribute('aria-hidden','true');s.setAttribute('class','v1-icon');p.setAttribute('d',iconPaths[icon]||iconPaths['bi-grid']);p.setAttribute('fill','none');p.setAttribute('stroke','currentColor');p.setAttribute('stroke-width','1.7');p.setAttribute('stroke-linecap','round');p.setAttribute('stroke-linejoin','round');s.append(p);return s;}
  const button=(id,label,icon)=>{const b=make('button',id);b.type='button';b.setAttribute('aria-label',label);if(icon)b.append(drawIcon(icon));return b;};
@@ -163,15 +282,19 @@
  const drawerHeader=make('div','msV1DrawerHeader');const avatar=make('span',null,'v1-drawer-avatar');avatar.setAttribute('aria-hidden','true');const ident=make('div',null,'v1-drawer-id');const name=make('strong'),business=make('small');ident.append(name,business);const close=button(null,'Cerrar menú','bi-x-lg');drawerHeader.append(avatar,ident,close);
  const drawer=make('nav','msV1DrawerNav');drawer.setAttribute('aria-label','Módulos del negocio');const footer=make('div','msV1DrawerFooter'),versionBox=make('div',null,'v1-interface'),versionLabel=make('span',null,'v1-interface-label');versionLabel.textContent='Versión de interfaz';
  const versions=make('div',null,'v1-versions');versions.setAttribute('role','group');versions.setAttribute('aria-label','Versión de interfaz');
- const versionKeys=['simple','intermediate','complete'];const versionButtons=versionKeys.map((key,i)=>{const b=button(null,'Versión '+(i+1));b.textContent='Versión '+(i+1);b.dataset.versionKey=key;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{const setting=$('#msExperienceSetting'),select=$('#msExperienceLevel');if(!enabled()||!available(setting)||!available(select)||!['admin','supervisor'].includes(window.PanaderiaAuth.user.role)||select.value===key)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));schedule();});return b;});versions.append(...versionButtons);versionBox.append(versionLabel,versions);
+ const versionKeys=['simple','intermediate','complete'],versionHints=['Esencial · tarea principal','Intermedia · accesos y resumen','Completa · todas las herramientas'];const versionHint=make('p',null,'v1-version-hint');versionHint.setAttribute('aria-live','polite');const versionButtons=versionKeys.map((key,i)=>{const b=button(null,'Versión '+(i+1));b.textContent='Versión '+(i+1);b.dataset.versionKey=key;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{const setting=$('#msExperienceSetting'),select=$('#msExperienceLevel');if(!enabled()||!available(setting)||!available(select)||!['admin','supervisor'].includes(window.PanaderiaAuth.user.role)||select.value===key)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));if(body.dataset.msExperience===key){setOpen(false,true);if(home.classList.contains('active'))content.scrollTop=0;}else{select.value=body.dataset.msExperience||select.value;}schedule();});return b;});versions.append(...versionButtons);versionBox.append(versionLabel,versions,versionHint);
  const drawerEnd=make('div',null,'v1-drawer-end'),logout=button(null,'Salir','bi-box-arrow-right'),logoutText=make('span'),revision=make('small');logoutText.textContent='Salir';logout.append(logoutText);revision.textContent='MATTSYSTEM V1';drawerEnd.append(logout,revision);footer.append(versionBox,drawerEnd);side.prepend(drawerHeader,drawer,footer);
  const dock=make('nav','msV1Dock');dock.hidden=true;dock.setAttribute('aria-label','Accesos de uso diario');main.append(dock);
- const context=make('div','msV1Context');context.hidden=true;const branchIcon=make('i',null,'bi bi-geo-alt');branchIcon.setAttribute('aria-hidden','true');const branchText=make('span');context.append(branchIcon,branchText);home.prepend(context);
+ const context=make('div','msV1Context');context.hidden=true;const branchIcon=make('i',null,'bi bi-geo-alt');branchIcon.setAttribute('aria-hidden','true');const branchText=make('span');const contextVersion=make('span',null,'v1-context-version');context.append(branchIcon,branchText,contextVersion);home.prepend(context);
  const attention=button('msV1Attention','Ver notificaciones','bi-exclamation-circle');attention.hidden=true;const attentionText=make('span'),attentionLink=make('span');attentionLink.textContent='Ver';attention.append(attentionText,attentionLink);home.prepend(attention);
  const enabled=()=>{const u=window.PanaderiaAuth?.user;return !!(u&&['admin','supervisor','employee'].includes(u.role)&&!u.isPlatformAdmin&&!u.is_platform_admin&&u.license?.valid===true&&body.hasAttribute('data-ms-client-session')&&!body.classList.contains('auth-locked')&&!body.classList.contains('platform-admin')&&!body.classList.contains('admin-support-mode'));};
  const available=el=>!!el&&!el.hidden&&!el.disabled&&!el.classList.contains('d-none')&&!el.classList.contains('disabled')&&el.getAttribute('aria-hidden')!=='true'&&el.getAttribute('aria-disabled')!=='true'&&!el.classList.contains('admin-only-menu');
  const labelOverrides={dashboard:'Inicio',modulos:'Herramientas',cocina:'Cocina',repartos:'Repartos',catalogo:'Mi catálogo online',reports:'Informes',info:'Mi suscripción','contacto-soporte':'Contactar a soporte','guia-uso':'Guía de uso'};
  const isGastro=()=>['restaurantes','cafeterias_bares'].includes(window.PanaderiaAuth?.user?.businessConfig?.industry);
+ const agendaIndustries=new Set(['barberias_peluquerias','centros_estetica','empresas_servicios']);
+ const workshopIndustries=new Set(['talleres_mecanicos','reparacion_celulares_computadoras']);
+ function salesLabel(industry){return agendaIndustries.has(industry)?'Agenda y ventas':workshopIndustries.has(industry)?'Órdenes de trabajo y ventas':null;}
+ const nativeRoutes={dashboard:'dashboard',movements:'movimientos',invoices:'notas',products:'productos',employees:'empleados',delivery:'pedidos'};
  const groups=[['Principal',['dashboard','notificaciones']],['Ventas y pedidos',['sales','cash','pedidos','carta','cocina','repartos','catalogo','delivery','waiter','bar','sector','reservations','appointments','orders']],['Productos e inventario',['productos','products','inventory','recipes','production','waste','scanner']],['Compras y contactos',['purchases','suppliers','customers']],['Finanzas',['movimientos','notas','receivables','reports','expenses','commissions']],['Negocio y equipo',['empleados','employees','branches','users','configuracion','info','modulos']],['Cuenta y ayuda',['account','guia-uso','contacto-soporte','search']]];
 
  const extraAdmin=new Set(['erp','admin-inicio','administracion','salud-sistema','actividad','seguridad','reportes-globales','accesos-rapidos','novedades']);
@@ -183,33 +306,61 @@
    if(!available(link))continue;
    const page=link.dataset.pageLink,key=page||link.dataset.clientModule;
    if(!key||key.startsWith('admin-')||extraAdmin.has(key))continue;
+   // These are existing gastronomic-only routes. Non-gastronomic order modules keep their own keys.
+   if(!isGastro()&&['cocina','repartos','carta','bar','waiter'].includes(key))continue;
    if(mode&&(page?!modePages[mode]?.includes(page):!(mode==='cashier'&&['cash','sales'].includes(key))))continue;
    if(!page){const card=$$('.licensed-module-card[data-module-key]',document).find(x=>x.dataset.moduleKey===key);if(!card||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue; /* Search-hidden licensed cards remain available. */}
    // Active delivery service may be disabled; retain a real dispatch route if the existing system allows pending deliveries.
-   const label=(isGastro()?{pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',movimientos:'Movimientos (ingresos y gastos)'}[key]:null)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
+   const industry=window.PanaderiaAuth?.user?.businessConfig?.industry;
+   const sectorLabel=(key==='sales'&&salesLabel(industry))||(industry==='panaderias'?{pedidos:'Encargos y retiros',delivery:'Encargos y retiros',production:'Producción'}[key]:/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry||'')&&key==='cash'?'Caja y cobros':null);
+   const label=(isGastro()?{sales:'Ventas',cash:'Caja',pedidos:'Caja de pedidos',productos:'Platos y disponibilidad',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales',movimientos:'Movimientos (ingresos y gastos)'}[key]:sectorLabel)||labelOverrides[key]||link.querySelector('span')?.textContent?.trim()||link.textContent.trim();
    const icon=[...(link.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
    const current=page?link.classList.contains('active')||link.getAttribute('aria-current')==='page':!!$('.licensed-module-card.is-current[data-module-key="'+CSS.escape(key)+'"]');
    items.set(key,{key,label,icon,link,active:current});
   }
-  if([...items.values()].some(x=>x.active&&x.link.dataset.clientModule)&&items.has('modulos'))items.get('modulos').active=false;
+  for(const card of $$('.licensed-module-card[data-module-key]',document)){
+   const key=card.dataset.moduleKey;if(!key||!available(nav.querySelector('[data-page-link=modulos]'))||items.has(key)||items.has(nativeRoutes[key])||nav.querySelector('[data-client-module="'+CSS.escape(key)+'"]')||card.disabled||card.getAttribute('aria-disabled')==='true'||card.getAttribute('aria-hidden')==='true')continue;
+   if(mode&&!(mode==='cashier'&&['cash','sales'].includes(key)))continue;
+   const label=(key==='sales'&&salesLabel(window.PanaderiaAuth?.user?.businessConfig?.industry))||(isGastro()?{sales:'Ventas',cash:'Caja',inventory:'Inventario',recipes:'Recetas',production:'Producción',purchases:'Compras',suppliers:'Proveedores',customers:'Clientes',branches:'Sucursales'}[key]:null)||card.querySelector('strong')?.textContent?.trim()||card.textContent.trim();
+   const icon=[...(card.querySelector('i')?.classList||[])].find(x=>x.startsWith('bi-'))||'bi-grid';
+   items.set(key,{key,label,icon,link:card,active:card.classList.contains('is-current')});
+  }
+  for(const [alias,native] of Object.entries(nativeRoutes)){if(alias!==native&&items.has(native)&&items.has(alias))items.delete(alias);}
+  if([...items.values()].some(x=>x.active&&(x.link.dataset.clientModule||x.link.dataset.moduleKey))&&items.has('modulos'))items.get('modulos').active=false;
   const account=$('#accountMenuToggle'),search=$('#msOwnerSearch'),toolbar=$('#msOwnerToolbar');
   if(available(account))items.set('account',{key:'account',label:'Mi cuenta',icon:'bi-person-circle',link:account,active:false});
   if(available(search)&&available(toolbar))items.set('search',{key:'search',label:'Buscar apartados',icon:'bi-search',link:search,active:false});
   return [...items.values()];
  }
- const shortLabel=(x)=>({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas'}[x.key]||x.label.split(' y ')[0]);
+ const shortLabel=(x)=>{const u=window.PanaderiaAuth?.user,industry=u?.businessConfig?.industry||'';
+  // Sales already hosts the sector-work agenda and job board. These are shortcuts to Sales, not new modules.
+  if(x.key==='sales'){if(workshopIndustries.has(industry))return 'Órdenes';if(agendaIndustries.has(industry))return 'Agenda';}
+  if(industry==='panaderias'&&['pedidos','delivery'].includes(x.key))return 'Encargos';
+  if(/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry)&&x.key==='cash')return 'Cobros';
+  return ({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas',production:'Producir'}[x.key]||x.label.split(' y ')[0]);};
  function daily(items){
   const industry=window.PanaderiaAuth?.user?.businessConfig?.industry||'',match=(rx)=>items.filter(x=>rx.test(x.label)).map(x=>x.key);
   const gastro=['restaurantes','cafeterias_bares'].includes(industry),bakery=/panader/i.test(industry),services=/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry),workshop=/taller|reparacion/i.test(industry);
-  const tasks=gastro?['pedidos','cash',...match(/mesero/i),'cocina','repartos','carta','sales']:bakery?['production',...match(/encargo|retiro/i),'sales','cash','inventory','productos','pedidos']:workshop?[...match(/orden.*trabajo|taller/i),'sales','cash','customers','inventory']:services?[...match(/agenda|cita|turno/i),'receivables','cash','sales','customers','notas']:['sales','cash','inventory','productos','pedidos','movimientos','notas'];
+  const tasks=gastro?['pedidos','cash',...match(/mesero/i),'cocina','repartos','carta','sales']:bakery?['production',...match(/encargo|retiro/i),'pedidos','delivery','sales','cash','inventory','productos']:workshop?[...match(/orden.*trabajo|taller/i),'sales','cash','customers','inventory']:services?[...match(/agenda|cita|turno/i),'sales','cash','receivables','customers','notas']:['sales','cash','inventory','productos','pedidos','movimientos','notas'];
   const order=['dashboard',...tasks,...items.filter(x=>groups[1][1].includes(x.key)||groups[2][1].includes(x.key)).map(x=>x.key)];
   return [...new Set(order)].map(key=>items.find(x=>x.key===key)).filter(Boolean).slice(0,5);
  }
  const isOpen=()=>side.classList.contains('open');
  function syncToggle(){if(!enabled())return;toggle.setAttribute('aria-controls','sidebar');toggle.setAttribute('aria-expanded',String(isOpen()));toggle.setAttribute('aria-label',isOpen()?'Cerrar menú':'Abrir menú');}
+ let drawerOwnsInert=false;
+ function syncDrawerAccessibility(){
+  const open=enabled()&&isOpen();
+  if(open){
+   side.setAttribute('role','dialog');side.setAttribute('aria-modal','true');side.setAttribute('aria-label','Menú del negocio');
+   if(!main.inert){main.inert=true;drawerOwnsInert=true;}
+  }else{
+   side.removeAttribute('role');side.removeAttribute('aria-modal');side.removeAttribute('aria-label');
+   if(drawerOwnsInert){main.inert=false;drawerOwnsInert=false;}
+  }
+ }
  function setOpen(open,returnFocus=false){
   if(!enabled()&&open)return;
-  side.classList.toggle('open',open);backdrop.classList.toggle('show',open);syncToggle();
+  side.classList.toggle('open',open);backdrop.classList.toggle('show',open);syncToggle();syncDrawerAccessibility();
   if(open)close.focus({preventScroll:true});else if(returnFocus)toggle.focus({preventScroll:true});
  }
  function modalActive(){return !!$('.modal.show,dialog[open],#accountMenuPanel:not([hidden])');}
@@ -219,30 +370,58 @@
   // The original link is the single navigation path, including its existing permission and draft guards.
   if(key==='account'||key==='search'){setOpen(false);target.link.click();return;}
   if(key==='dashboard'&&home.classList.contains('active')){content.scrollTo({top:0,behavior:'auto'});setOpen(false,true);return;}
+  if(target.active){setOpen(false,true);return;}
   if(window.MattsystemClientNavigationGuard?.()===false)return;
-  setOpen(false);target.link.click();content.scrollTop=0;
+  setOpen(false);if(target.link.dataset.moduleKey){const entry=nav.querySelector('[data-page-link=modulos]');if(available(entry))entry.click();if($('#page-modulos')?.classList.contains('active')){if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(target.key);else target.link.click();}}else target.link.click();content.scrollTop=0;
  }
  function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
- let signature='',queued=false,actor='';
+ let signature='',queued=false,actor='',homeLevel='';
+ function syncHomeLevel(level){
+  const today=$('#msEasyToday'),period=$('#msClientPeriodFilter');
+  if(today){
+   let wrap=today.parentElement;
+   if(!wrap.hasAttribute('data-v1-today-details')){
+    wrap=make('details',null,'ms-experience-details');wrap.dataset.v1TodayDetails='';
+    const summary=make('summary');summary.textContent='Mi negocio hoy';wrap.append(summary);today.before(wrap);wrap.append(today);
+   }
+   if(wrap.dataset.level!==level){wrap.dataset.level=level;wrap.open=level!=='simple';wrap.classList.toggle('ms-experience-expanded',level!=='simple');}
+  }
+  if(homeLevel!==level){homeLevel=level;if(period)period.open=level==='complete';}
+ }
+ function clearHomeLevel(){
+  const wrap=$('[data-v1-today-details]');if(wrap){const today=$('#msEasyToday');if(today)wrap.before(today);wrap.remove();}homeLevel='';
+ }
+
  function sync(){
   queued=false;
   if(!enabled()){
    if(body.hasAttribute('data-ms-v1-shell')){setOpen(false);delete body.dataset.msV1Shell;delete body.dataset.msV1Keyboard;const exp=$('#msExperienceLevel'),label=$('#msExperienceSetting span');if(label?.lastChild?.nodeType===3)label.lastChild.textContent=' Nivel de experiencia';if(exp)for(const [i,opt] of Array.from(exp.options).entries())if(versionKeys.includes(opt.value))opt.textContent=['Simple · Esencial','Intermedio · Más herramientas','Completo · Todo lo habilitado'][i];body.style.removeProperty('--ms-v1-height');}
-   dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
+   clearHomeLevel();dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
   }
   const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,body.dataset.msOwnerWorkMode||'']);
-  if(actor!==key){setOpen(false);actor=key;signature='';}
+  if(actor!==key){setOpen(false);actor=key;signature='';homeLevel='';}
   body.dataset.msV1Shell='';
-  const items=actual(), shortcuts=daily(items),sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>x.key)]);
+  const items=actual(), shortcuts=daily(items);
+  for(const icon of $$('#msClientDailyActions .ms-daily-action>i')){
+   const iconName=[...icon.classList].find(x=>x.startsWith('bi-'));
+   const aliases={'bi-cart':'sales','bi-cart3':'sales','bi-cash-stack':'cash','bi-boxes':'bi-box-seam','bi-box':'bi-box-seam','bi-bag':'bi-bag-check','bi-calendar-check':'bi-calendar-event','bi-calendar3':'bi-calendar-event','bi-calendar':'bi-calendar-event','bi-cash-coin':'cash','bi-wallet2':'cash','bi-people':'bi-people-fill','bi-bar-chart':'reports','bi-book':'bi-book-half','bi-gear':'bi-gear-fill','bi-receipt':'bi-receipt-cutoff','bi-plus-circle':'bi-plus-circle','bi-dash-circle':'bi-dash-circle','bi-truck':'bi-bicycle'};
+   icon.replaceWith(drawIcon(aliases[iconName]||iconName));
+  }
+  // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
+  const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
+  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
   if(signature!==sig){
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
    const others=items.filter(x=>!known.has(x.key));if(others.length)sections.splice(sections.length-1,0,['Otros módulos',others]);
+   const focusedKey=drawer.contains(document.activeElement)?document.activeElement.dataset.msV1Key:null;
    drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   if(focusedKey&&isOpen()){const restored=$$('[data-ms-v1-key]',drawer).find(el=>el.dataset.msV1Key===focusedKey);(restored||close).focus({preventScroll:true});}
    dock.replaceChildren(...shortcuts.map(x=>navButton(x,true)));dock.hidden=!shortcuts.length;
   }
   const safeHome=items.find(x=>x.key==='dashboard')||shortcuts[0]||items.find(x=>!['account','search'].includes(x.key));brand.disabled=!safeHome;brand.setAttribute('aria-label',safeHome?'Ir a '+safeHome.label+' del negocio activo':'MATTSYSTEM');
   const userName=String(u.name||'Mi cuenta');avatar.textContent=userName.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()||'').join('')||'M';
+  $('#accountMenuToggle .avatar')?.setAttribute('data-v1-initials',avatar.textContent);
   const businessName=$('#readinessBusinessTitle')?.textContent?.trim()||u.businessName||'Mi negocio';
   const roles={admin:'Dueño',supervisor:'Supervisor',employee:'Empleado'},industryLabel=isGastro()?'Gastronomía':String(u.businessConfig?.industry||'').replace(/_/g,' ');
   business.textContent=[businessName,roles[u.role]||u.role].filter(Boolean).join(' · ');
@@ -250,7 +429,12 @@
   if(setting&&experience){const label=setting.querySelector('span');if(label&&label.lastChild?.nodeType===3)label.lastChild.textContent=' Versión de interfaz';for(const [i,opt] of Array.from(experience.options).entries())if(versionKeys.includes(opt.value)&&opt.textContent!=='Versión '+(i+1))opt.textContent='Versión '+(i+1);}
   for(const id of ['msDashboardExperienceLabel','msOpsExperienceLabel']){const label=document.getElementById(id),index=versionKeys.indexOf(experience?.value);if(label&&!label.hidden&&index>=0)label.textContent='Versión '+(index+1);}
   versionBox.hidden=!available(setting)||!['admin','supervisor'].includes(u.role)||!experience;
-  for(const b of versionButtons){b.disabled=versionBox.hidden||!available(experience);b.setAttribute('aria-pressed',String(experience?.value===b.dataset.versionKey));}
+  const appliedLevel=body.dataset.msExperience||experience?.value,index=versionKeys.indexOf(appliedLevel);
+  syncHomeLevel(appliedLevel);
+  for(const b of versionButtons){b.disabled=versionBox.hidden||!available(experience);b.setAttribute('aria-pressed',String(appliedLevel===b.dataset.versionKey));}
+  const pending=$('#msExperienceLevelHint')?.textContent||'';
+  versionHint.textContent=experience?.disabled?'Sincronizando preferencia…':/pendiente de sincronizar|guardado en este dispositivo/i.test(pending)?'Guardado en este dispositivo · pendiente de sincronizar':versionHints[index]||'Elegí tu versión de interfaz';
+  contextVersion.textContent=index>=0?'Versión '+(index+1):'';
   logout.hidden=!available($('#logoutTopButton'));
 
   const select=$('#erpBranchSelect'),option=select?.selectedOptions?.[0];
@@ -263,26 +447,49 @@
   badge.hidden=count<=0;badge.textContent=count>99?'99+':String(count);bell.setAttribute('aria-label',count?'Notificaciones sin leer: '+count:'Notificaciones');
   attention.hidden=count<=0;attentionText.textContent=count===1?'1 notificación sin leer':count+' notificaciones sin leer';
   const panel=$('#licensedModulePanel');if(panel&&!panel.hidden&&panel.classList.contains('licensed-module-modal-open')){panel.removeAttribute('aria-modal');panel.setAttribute('role','region');panel.setAttribute('aria-labelledby','licensedModuleTitle');}
-  syncToggle();viewport();
+  if(panel&&!panel.hidden&&panel.classList.contains('licensed-module-modal-open')&&items.some(i=>i.key==='sales'&&i.active)){
+   const heading=$('#licensedModuleTitle'),sector=salesLabel(u.businessConfig?.industry);
+   if(heading&&sector&&heading.textContent!==sector)heading.textContent=sector;
+  }
+  syncToggle();syncDrawerAccessibility();viewport();
  }
  function schedule(){if(!queued){queued=true;requestAnimationFrame(sync);}}
  brand.addEventListener('click',()=>{const items=actual(),target=items.find(x=>x.key==='dashboard')||daily(items)[0]||items.find(x=>!['account','search'].includes(x.key));if(target)go(target.key);});
- bell.addEventListener('click',()=>go('notificaciones'));attention.addEventListener('click',()=>go('notificaciones'));close.addEventListener('click',()=>setOpen(false,true));logout.addEventListener('click',()=>{if(enabled()&&available($('#logoutTopButton'))){setOpen(false);$('#logoutTopButton').click();}});
+ bell.addEventListener('click',()=>go('notificaciones'));attention.addEventListener('click',()=>go('notificaciones'));close.addEventListener('click',()=>setOpen(false,true));logout.addEventListener('click',()=>{if(enabled()&&available($('#logoutTopButton'))&&window.MattsystemClientNavigationGuard?.()!==false){setOpen(false);$('#logoutTopButton').click();}});
+ document.addEventListener('click',e=>{
+  if(enabled()&&e.target.closest('#closeLicensedModule')&&window.MattsystemClientNavigationGuard?.()===false){e.preventDefault();e.stopImmediatePropagation();}
+ },true);
  document.addEventListener('click',e=>{if(enabled()&&e.target.closest('#menuToggle')){e.preventDefault();e.stopImmediatePropagation();if(!modalActive())setOpen(!isOpen(),true);}},true);
  backdrop.addEventListener('click',()=>{if(enabled())setOpen(false,true);});
- document.addEventListener('keydown',e=>{if(enabled()&&isOpen()&&e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();setOpen(false,true);}},true);
+ document.addEventListener('keydown',e=>{
+  if(!enabled())return;
+  if(!isOpen()){
+   if(e.key==='Escape'&&!modalActive()&&$('#licensedModulePanel:not([hidden]).licensed-module-modal-open')&&window.MattsystemClientNavigationGuard?.()===false){e.preventDefault();e.stopImmediatePropagation();}
+   return;
+  }
+  if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();setOpen(false,true);return;}
+  if(e.key!=='Tab')return;
+  const focusable=$$('button:not(:disabled)',side).filter(el=>el.getClientRects().length&&getComputedStyle(el).visibility==='visible');
+  if(!focusable.length){e.preventDefault();return;}
+  const first=focusable[0],last=focusable.at(-1),active=document.activeElement;
+  if(e.shiftKey&&(active===first||!side.contains(active))){e.preventDefault();last.focus();}
+  else if(!e.shiftKey&&(active===last||!side.contains(active))){e.preventDefault();first.focus();}
+ },true);
+ document.addEventListener('click',e=>{if(enabled()&&performance.now()<swipedUntil&&e.target.closest('#msV1DrawerNav button')){e.preventDefault();e.stopImmediatePropagation();}},true);
  const interactive='input,textarea,select,button,a,[contenteditable],[role=slider],.carousel,[data-carousel],.table-responsive,[data-no-swipe]';
- let gesture=null;
+ let gesture=null,swipedUntil=0;
  function horizontalScroller(el){for(let p=el;p&&p!==content&&p!==side;p=p.parentElement){const x=getComputedStyle(p).overflowX;if(/auto|scroll/.test(x)&&p.scrollWidth>p.clientWidth+3)return true;}return false;}
  document.addEventListener('touchstart',e=>{
-  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||e.target.closest(interactive)||horizontalScroller(e.target))return;
+  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||horizontalScroller(e.target))return;
+  // Sidebar rows are navigation buttons, not editors: allow a closing swipe across their surface.
+  if(e.target.closest(interactive)&&!(isOpen()&&e.target.closest('#msV1DrawerNav button')))return;
   const t=e.touches[0],open=isOpen();
   if(open?!side.contains(e.target):!(t.clientX>=24&&t.clientX<=54&&content.contains(e.target)))return;
   gesture={x:t.clientX,y:t.clientY,open,time:performance.now()};
  },{passive:true});
  document.addEventListener('touchmove',e=>{if(!gesture)return;if(e.touches.length!==1){gesture=null;return;}const t=e.touches[0],dx=Math.abs(t.clientX-gesture.x),dy=Math.abs(t.clientY-gesture.y);if(dy>18&&dy>dx*.7)gesture=null;},{passive:true});
  document.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
- document.addEventListener('touchend',e=>{const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||!e.changedTouches.length||isOpen()!==g.open)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(performance.now()-g.time>800||Math.abs(dx)<75||Math.abs(dx)<1.7*Math.abs(dy))return;if(g.open?dx<0:dx>0)setOpen(!g.open,true);},{passive:true});
+ document.addEventListener('touchend',e=>{const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||!e.changedTouches.length||isOpen()!==g.open)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(performance.now()-g.time>800||Math.abs(dx)<75||Math.abs(dx)<1.7*Math.abs(dy))return;if(g.open?dx<0:dx>0){if(g.open)swipedUntil=performance.now()+400;setOpen(!g.open,true);}},{passive:true});
  let baseline=0;
  function viewport(){
   if(!enabled())return;const vv=window.visualViewport;
@@ -295,7 +502,7 @@
  }
  window.visualViewport?.addEventListener('resize',viewport);window.addEventListener('resize',viewport);document.addEventListener('focusin',()=>{if(enabled())requestAnimationFrame(viewport);});document.addEventListener('focusout',()=>requestAnimationFrame(viewport));
  new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,characterData:true,attributes:true,attributeFilter:['class','hidden','aria-hidden','aria-disabled','disabled','aria-current']});
- new MutationObserver(syncToggle).observe(side,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(()=>{syncToggle();if(enabled())syncDrawerAccessibility();}).observe(side,{attributes:true,attributeFilter:['class']});
  new MutationObserver(schedule).observe(body,{attributes:true,attributeFilter:['class','data-ms-client-session','data-ms-owner-work-mode','data-ms-experience']});
  const grid=$('#licensedModulesGrid');if(grid)new MutationObserver(schedule).observe(grid,{subtree:true,childList:true,attributes:true,attributeFilter:['class','hidden','disabled','aria-hidden']});
  for(const el of [$('#msExperienceSetting'),$('#msExperienceLevel'),$('#logoutTopButton')])if(el)new MutationObserver(schedule).observe(el,{attributes:true,attributeFilter:['hidden','disabled','aria-hidden','class']});
