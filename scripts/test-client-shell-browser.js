@@ -69,6 +69,17 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="admin-inicio"]').count(),0);
    await page.locator('#msV1DrawerHeader button').click();assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');checks+=3;
   }
+  // Legacy client pages use the same real heading palette, including dark mode.
+  const legacyPages=['dashboard','movimientos','notas','productos','empleados','modulos','configuracion','notificaciones','info','contacto-soporte','guia-uso','catalogo','carta'];
+  for(const theme of ['light','dark']){
+   await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
+   for(const id of legacyPages){
+    const result=await page.evaluate(id=>{const target=document.getElementById('page-'+id);if(!target)return null;for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p===target);const h=target.querySelector('.page-heading');if(!h)return null;const title=h.querySelector('h1'),style=getComputedStyle(h);return {image:style.backgroundImage,ink:title?getComputedStyle(title).color:null,bg:style.backgroundColor};},id);
+    if(!result)continue;
+    assert.equal(result.image,'none','Legacy gradient in '+id+' '+theme);if(result.ink)assert.equal(result.ink,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)',id+' '+theme);checks++;
+   }
+  }
+  await page.evaluate(()=>{delete document.documentElement.dataset.mattsystemTheme;for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-dashboard');});
   await page.setViewportSize({width:390,height:740});await page.waitForTimeout(100);await page.locator('.page-content').evaluate(el=>el.scrollTop=0);
   const photos=process.env.MS_QA_SCREENSHOTS_DIR;
   if(photos){fs.mkdirSync(photos,{recursive:true});const iconPath=path.join(root,'icons','icon.svg');if(fs.existsSync(iconPath)){const logo='data:image/svg+xml;base64,'+fs.readFileSync(iconPath).toString('base64');await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,logo);}await page.screenshot({path:path.join(photos,'01-inicio.png')});}
