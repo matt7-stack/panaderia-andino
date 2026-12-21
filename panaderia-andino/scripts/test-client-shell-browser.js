@@ -62,9 +62,22 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await accountLang.evaluate(e=>{e.value='pt';e.dispatchEvent(new Event('change',{bubbles:true}));});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock [data-ms-v1-key=dashboard] span').textContent==='Início');
   assert.equal(await page.locator('#accountProfileButton span').textContent(),'Meu perfil');
+  assert.equal(await page.locator('#page-dashboard .summary-label').first().textContent(),'Receitas do mês');
+  assert.match(await page.locator('#page-movimientos .page-heading h1').textContent(),/Movimentações/);
+  await page.evaluate(()=>{const pane=document.querySelector('#licensedModuleContent');const el=document.createElement('div');el.id='erpContent';el.innerHTML='<article class="panel settings-card"><h3>Registrar venta</h3><form><label>Cliente</label><select name="customerId"><option value="record-1">Caja</option></select><button type="submit">Registrar venta</button></form><table><thead><tr><th>PRODUCTO</th></tr></thead><tbody><tr><td>Caja</td></tr></tbody></table></article>';pane.append(el);});
+  await page.waitForFunction(()=>document.querySelector('#erpContent h3')?.textContent==='Registrar venda');
+  assert.equal(await page.locator('#erpContent tbody td').textContent(),'Caja');
+  assert.equal(await page.locator('#erpContent select option').textContent(),'Caja');
+  assert.equal(await page.locator('#erpContent select').inputValue(),'record-1');
+  assert.equal(await page.locator('#erpContent thead th').textContent(),'PRODUTO');
+
   assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);
   await accountLang.evaluate(e=>{e.value='es';e.dispatchEvent(new Event('change',{bubbles:true}));});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock [data-ms-v1-key=dashboard] span').textContent==='Inicio');
+  assert.equal(await page.locator('#page-dashboard .summary-label').first().textContent(),'Ingresos del mes');
+  assert.equal(await page.locator('#erpContent h3').textContent(),'Registrar venta');
+  await page.locator('#erpContent').evaluate(e=>e.remove());
+
 
   assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);assert.equal(await page.locator('#msMobileShortcuts').isVisible(),false);assert.match(await page.locator('.topbar.account-topbar').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);assert.equal(await page.locator('#accountMenuToggle .avatar').getAttribute('data-v1-initials'),'LT');assert.equal(await page.locator('.topbar #globalMonthPicker').count(),0);checks+=3;
   for(const width of [320,390,768,1440]){

@@ -127,20 +127,1314 @@
  'Menú del negocio':['Business menu','Menu do negócio','Ñemuha menú','Menu de l’entreprise'],
  'Mi negocio hoy':['My business today','Meu negócio hoje','Che ñemuha ko’ág̃a','Mon entreprise aujourd’hui']
  };
+ Object.assign(uiWords,{
+  "RESUMEN DEL NEGOCIO": [
+    "BUSINESS OVERVIEW",
+    "RESUMO DO NEGÓCIO",
+    "ÑEMUHA MOMBYKY",
+    "VUE D’ENSEMBLE"
+  ],
+  "¡Buen día!": [
+    "Good morning!",
+    "Bom dia!",
+    "Mba’éichapa!",
+    "Bonjour !"
+  ],
+  "¡Buenas tardes!": [
+    "Good afternoon!",
+    "Boa tarde!",
+    "Ka’aru porã!",
+    "Bon après-midi !"
+  ],
+  "¡Buenas noches!": [
+    "Good evening!",
+    "Boa noite!",
+    "Pyhare porã!",
+    "Bonsoir !"
+  ],
+  "Tu negocio": [
+    "Your business",
+    "Seu negócio",
+    "Ne ñemuha",
+    "Votre entreprise"
+  ],
+  "Sucursal activa:": [
+    "Active branch:",
+    "Filial ativa:",
+    "Ñemuha renda:",
+    "Succursale active :"
+  ],
+  "Nuevo movimiento": [
+    "New transaction",
+    "Nova movimentação",
+    "Viru jeku’e pyahu",
+    "Nouveau mouvement"
+  ],
+  "¿Qué necesitás hacer?": [
+    "What do you need to do?",
+    "O que você precisa fazer?",
+    "Mba’épa rejapose?",
+    "Que souhaitez-vous faire ?"
+  ],
+  "Buscar": [
+    "Search",
+    "Buscar",
+    "Eheka",
+    "Rechercher"
+  ],
+  "Configurar": [
+    "Configure",
+    "Configurar",
+    "Emboheko",
+    "Configurer"
+  ],
+  "Configurá tu negocio a tu ritmo.": [
+    "Set up your business at your own pace.",
+    "Configure seu negócio no seu ritmo.",
+    "Emboheko ne ñemuha mbeguekatúpe.",
+    "Configurez votre entreprise à votre rythme."
+  ],
+  "Accesos a las tareas de todos los días, según tu licencia y permisos.": [
+    "Daily tasks based on your license and permissions.",
+    "Acesso às tarefas diárias conforme sua licença e permissões.",
+    "Jeike tembiapo ko’ãra rehe, licencia ha permiso rupive.",
+    "Accès aux tâches quotidiennes selon votre licence et vos droits."
+  ],
+  "Operación diaria": [
+    "Daily operations",
+    "Operação diária",
+    "Tembiapo ko’ãra",
+    "Opérations quotidiennes"
+  ],
+  "Movimientos generales de hoy · hora de Paraguay": [
+    "Today's general transactions · Paraguay time",
+    "Movimentações gerais de hoje · horário do Paraguai",
+    "Viru jeku’e ko’ág̃a · Paraguái aravo",
+    "Mouvements généraux du jour · heure du Paraguay"
+  ],
+  "Ver movimientos de hoy": [
+    "View today's transactions",
+    "Ver movimentações de hoje",
+    "Ehecha viru jeku’e ko’ág̃a",
+    "Voir les mouvements du jour"
+  ],
+  "Revisar el día y los métodos de pago": [
+    "Review the day and payment methods",
+    "Revisar o dia e as formas de pagamento",
+    "Ehechajey ko ára ha jehepyme’ẽ",
+    "Consulter la journée et les modes de paiement"
+  ],
+  "Abrir Caja por sucursal": [
+    "Open branch cash register",
+    "Abrir caixa por filial",
+    "Eipe’a káha ñemuha rendápe",
+    "Ouvrir la caisse par succursale"
+  ],
+  "Imprimir resumen del día": [
+    "Print daily summary",
+    "Imprimir resumo do dia",
+    "Emonguatia ára mombyky",
+    "Imprimer le résumé du jour"
+  ],
+  "Cambiar período del resumen": [
+    "Change summary period",
+    "Alterar período do resumo",
+    "Emoambue ára mombyky",
+    "Modifier la période du résumé"
+  ],
+  "INGRESOS": [
+    "INCOME",
+    "RECEITAS",
+    "VIRU OIKÉVA",
+    "RECETTES"
+  ],
+  "Ingresos del mes": [
+    "Monthly income",
+    "Receitas do mês",
+    "Viru oike jasy rehegua",
+    "Recettes du mois"
+  ],
+  "GASTOS": [
+    "EXPENSES",
+    "DESPESAS",
+    "VIRU OSẼVA",
+    "DÉPENSES"
+  ],
+  "Gastos del mes": [
+    "Monthly expenses",
+    "Despesas do mês",
+    "Viru osẽ jasy rehegua",
+    "Dépenses du mois"
+  ],
+  "BALANCE": [
+    "BALANCE",
+    "SALDO",
+    "SALDO",
+    "SOLDE"
+  ],
+  "Balance general del mes": [
+    "Monthly overall balance",
+    "Saldo geral do mês",
+    "Saldo jasy rehegua",
+    "Solde général du mois"
+  ],
+  "PENDIENTE": [
+    "PENDING",
+    "PENDENTE",
+    "OHA’ARÕVA",
+    "EN ATTENTE"
+  ],
+  "Notas pendientes": [
+    "Pending notes",
+    "Notas pendentes",
+    "Kuatia’i oha’arõva",
+    "Notes en attente"
+  ],
+  "Registrados": [
+    "Recorded",
+    "Registrados",
+    "Ojehaíva",
+    "Enregistrés"
+  ],
+  "este mes": [
+    "this month",
+    "neste mês",
+    "ko jasýpe",
+    "ce mois-ci"
+  ],
+  "Positivo": [
+    "Positive",
+    "Positivo",
+    "Positivo",
+    "Positif"
+  ],
+  "Negativo": [
+    "Negative",
+    "Negativo",
+    "Negativo",
+    "Négatif"
+  ],
+  "Por cobrar o pagar": [
+    "To receive or pay",
+    "A receber ou pagar",
+    "Viru oñeme’ẽva’erã",
+    "À recevoir ou à payer"
+  ],
+  "Resumen inteligente": [
+    "Smart summary",
+    "Resumo inteligente",
+    "Mombyky",
+    "Résumé intelligent"
+  ],
+  "Informe semanal o mensual": [
+    "Weekly or monthly report",
+    "Relatório semanal ou mensal",
+    "Marandu arapokõindy térã jasy",
+    "Rapport hebdomadaire ou mensuel"
+  ],
+  "Período": [
+    "Period",
+    "Período",
+    "Ára",
+    "Période"
+  ],
+  "Período:": [
+    "Period:",
+    "Período:",
+    "Ára:",
+    "Période :"
+  ],
+  "Últimos 7 días": [
+    "Last 7 days",
+    "Últimos 7 dias",
+    "7 ára ohasáva",
+    "7 derniers jours"
+  ],
+  "Mes hasta hoy": [
+    "Month to date",
+    "Mês até hoje",
+    "Jasy ko ára peve",
+    "Mois à ce jour"
+  ],
+  "Imprimir / guardar PDF": [
+    "Print / save PDF",
+    "Imprimir / salvar PDF",
+    "Emonguatia / eñongatu PDF",
+    "Imprimer / enregistrer PDF"
+  ],
+  "Mi inicio": [
+    "My home",
+    "Meu início",
+    "Che ñepyrũ",
+    "Mon accueil"
+  ],
+  "Personalizar": [
+    "Customize",
+    "Personalizar",
+    "Emboheko",
+    "Personnaliser"
+  ],
+  "Guardar preferencias": [
+    "Save preferences",
+    "Salvar preferências",
+    "Eñongatu jeguerohory",
+    "Enregistrer les préférences"
+  ],
+  "Cancelar": [
+    "Cancel",
+    "Cancelar",
+    "Heja",
+    "Annuler"
+  ],
+  "Ingresos vs. gastos": [
+    "Income vs. expenses",
+    "Receitas x despesas",
+    "Viru oike ha osẽva",
+    "Recettes et dépenses"
+  ],
+  "Comparación de los últimos seis meses": [
+    "Comparison of the last six months",
+    "Comparação dos últimos seis meses",
+    "Jasy poteĩ ohasáva",
+    "Comparaison des six derniers mois"
+  ],
+  "Ingresos": [
+    "Income",
+    "Receitas",
+    "Viru oikéva",
+    "Recettes"
+  ],
+  "Gastos": [
+    "Expenses",
+    "Despesas",
+    "Viru osẽva",
+    "Dépenses"
+  ],
+  "Últimos movimientos": [
+    "Recent transactions",
+    "Últimas movimentações",
+    "Viru jeku’e ipyahúva",
+    "Derniers mouvements"
+  ],
+  "Actividad financiera reciente": [
+    "Recent financial activity",
+    "Atividade financeira recente",
+    "Viru rehegua ipyahúva",
+    "Activité financière récente"
+  ],
+  "Ver todos": [
+    "View all",
+    "Ver todos",
+    "Ehecha opavave",
+    "Tout voir"
+  ],
+  "FECHA": [
+    "DATE",
+    "DATA",
+    "ÁRA",
+    "DATE"
+  ],
+  "DESCRIPCIÓN": [
+    "DESCRIPTION",
+    "DESCRIÇÃO",
+    "ÑEMYESAKÃ",
+    "DESCRIPTION"
+  ],
+  "TIPO": [
+    "TYPE",
+    "TIPO",
+    "TIPO",
+    "TYPE"
+  ],
+  "IMPORTE": [
+    "AMOUNT",
+    "VALOR",
+    "VIRU",
+    "MONTANT"
+  ],
+  "Todavía no hay movimientos.": [
+    "No transactions yet.",
+    "Ainda não há movimentações.",
+    "Ndaipóri gueteri viru jeku’e.",
+    "Aucun mouvement pour le moment."
+  ],
+  "CONTROL FINANCIERO": [
+    "FINANCIAL CONTROL",
+    "CONTROLE FINANCEIRO",
+    "VIRU ÑANGAREKO",
+    "GESTION FINANCIÈRE"
+  ],
+  "Nuevo ingreso": [
+    "New income",
+    "Nova receita",
+    "Viru oike pyahu",
+    "Nouvelle recette"
+  ],
+  "Nuevo gasto": [
+    "New expense",
+    "Nova despesa",
+    "Viru osẽ pyahu",
+    "Nouvelle dépense"
+  ],
+  "TOTAL INGRESOS": [
+    "TOTAL INCOME",
+    "TOTAL DE RECEITAS",
+    "VIRU OIKÉVA OPAITE",
+    "TOTAL DES RECETTES"
+  ],
+  "TOTAL GASTOS": [
+    "TOTAL EXPENSES",
+    "TOTAL DE DESPESAS",
+    "VIRU OSẼVA OPAITE",
+    "TOTAL DES DÉPENSES"
+  ],
+  "DIFERENCIA": [
+    "DIFFERENCE",
+    "DIFERENÇA",
+    "JOAVY",
+    "DIFFÉRENCE"
+  ],
+  "Ingresos del período": [
+    "Period income",
+    "Receitas do período",
+    "Viru oike ára rehegua",
+    "Recettes de la période"
+  ],
+  "Gastos del período": [
+    "Period expenses",
+    "Despesas do período",
+    "Viru osẽ ára rehegua",
+    "Dépenses de la période"
+  ],
+  "Balance del período": [
+    "Period balance",
+    "Saldo do período",
+    "Saldo ára rehegua",
+    "Solde de la période"
+  ],
+  "Todos los tipos": [
+    "All types",
+    "Todos os tipos",
+    "Opaichagua",
+    "Tous les types"
+  ],
+  "Todas las categorías": [
+    "All categories",
+    "Todas as categorias",
+    "Opaite aty",
+    "Toutes les catégories"
+  ],
+  "Desde": [
+    "From",
+    "De",
+    "Guive",
+    "Du"
+  ],
+  "Hasta": [
+    "To",
+    "Até",
+    "Peve",
+    "Au"
+  ],
+  "Limpiar": [
+    "Clear",
+    "Limpar",
+    "Emopotĩ",
+    "Effacer"
+  ],
+  "Hoy": [
+    "Today",
+    "Hoje",
+    "Ko ára",
+    "Aujourd’hui"
+  ],
+  "Este mes": [
+    "This month",
+    "Este mês",
+    "Ko jasy",
+    "Ce mois"
+  ],
+  "Todo": [
+    "All",
+    "Tudo",
+    "Opaite",
+    "Tout"
+  ],
+  "Todos": [
+    "All",
+    "Todos",
+    "Opavave",
+    "Tous"
+  ],
+  "Recordar tipo y período": [
+    "Remember type and period",
+    "Lembrar tipo e período",
+    "Mandu’a tipo ha ára",
+    "Mémoriser le type et la période"
+  ],
+  "Quitar preferencia": [
+    "Remove preference",
+    "Remover preferência",
+    "Embogue jeguerohory",
+    "Supprimer la préférence"
+  ],
+  "CATEGORÍA": [
+    "CATEGORY",
+    "CATEGORIA",
+    "ATY",
+    "CATÉGORIE"
+  ],
+  "MÉTODO": [
+    "METHOD",
+    "MÉTODO",
+    "TAPE",
+    "MODE"
+  ],
+  "ACCIONES": [
+    "ACTIONS",
+    "AÇÕES",
+    "TEMBIAPO",
+    "ACTIONS"
+  ],
+  "Exportar CSV": [
+    "Export CSV",
+    "Exportar CSV",
+    "Embohasa CSV",
+    "Exporter CSV"
+  ],
+  "Buscar por descripción...": [
+    "Search by description...",
+    "Buscar por descrição...",
+    "Eheka ñemyesakã rupive...",
+    "Rechercher par description..."
+  ],
+  "DOCUMENTOS DEL NEGOCIO": [
+    "BUSINESS DOCUMENTS",
+    "DOCUMENTOS DO NEGÓCIO",
+    "ÑEMUHA KUATIA",
+    "DOCUMENTS DE L’ENTREPRISE"
+  ],
+  "Nueva nota": [
+    "New note",
+    "Nova nota",
+    "Kuatia’i pyahu",
+    "Nouvelle note"
+  ],
+  "Todos los estados": [
+    "All statuses",
+    "Todos os status",
+    "Opaite estado",
+    "Tous les statuts"
+  ],
+  "Pendientes": [
+    "Pending",
+    "Pendentes",
+    "Oha’arõva",
+    "En attente"
+  ],
+  "Pago parcial": [
+    "Partial payment",
+    "Pagamento parcial",
+    "Jehepyme’ẽ michĩ",
+    "Paiement partiel"
+  ],
+  "Pagadas": [
+    "Paid",
+    "Pagas",
+    "Ojehepyme’ẽma",
+    "Payées"
+  ],
+  "N.º NOTA": [
+    "NOTE NO.",
+    "N.º NOTA",
+    "KUATIA’I PAPAPY",
+    "N° NOTE"
+  ],
+  "CLIENTE": [
+    "CUSTOMER",
+    "CLIENTE",
+    "CLIENTE",
+    "CLIENT"
+  ],
+  "TOTAL": [
+    "TOTAL",
+    "TOTAL",
+    "OPAITE",
+    "TOTAL"
+  ],
+  "ESTADO": [
+    "STATUS",
+    "STATUS",
+    "ESTADO",
+    "STATUT"
+  ],
+  "SALDO": [
+    "BALANCE",
+    "SALDO",
+    "SALDO",
+    "SOLDE"
+  ],
+  "TOTAL EMITIDO": [
+    "TOTAL ISSUED",
+    "TOTAL EMITIDO",
+    "OPAITE OSẼVA",
+    "TOTAL ÉMIS"
+  ],
+  "TOTAL COBRADO": [
+    "TOTAL RECEIVED",
+    "TOTAL RECEBIDO",
+    "OPAITE OJEHEPYME’ẼVA",
+    "TOTAL ENCAISSÉ"
+  ],
+  "SALDO PENDIENTE": [
+    "OUTSTANDING BALANCE",
+    "SALDO PENDENTE",
+    "SALDO OHA’ARÕVA",
+    "SOLDE RESTANT"
+  ],
+  "Notas registradas": [
+    "Recorded notes",
+    "Notas registradas",
+    "Kuatia’i ojehaíva",
+    "Notes enregistrées"
+  ],
+  "Pagos recibidos": [
+    "Payments received",
+    "Pagamentos recebidos",
+    "Jehepyme’ẽ oñeme’ẽva",
+    "Paiements reçus"
+  ],
+  "Importe por cobrar": [
+    "Amount receivable",
+    "Valor a receber",
+    "Viru oñeme’ẽva’erã",
+    "Montant à recevoir"
+  ],
+  "CATÁLOGO PARA CLIENTES": [
+    "CUSTOMER CATALOG",
+    "CATÁLOGO PARA CLIENTES",
+    "CLIENTE CATÁLOGO",
+    "CATALOGUE CLIENT"
+  ],
+  "Disponibilidad": [
+    "Availability",
+    "Disponibilidade",
+    "Mba’e oĩva",
+    "Disponibilité"
+  ],
+  "Configurar catálogo": [
+    "Configure catalog",
+    "Configurar catálogo",
+    "Emboheko catálogo",
+    "Configurer le catalogue"
+  ],
+  "Copiar enlace del catálogo": [
+    "Copy catalog link",
+    "Copiar link do catálogo",
+    "Emombarete catálogo joajuha",
+    "Copier le lien du catalogue"
+  ],
+  "CATÁLOGO": [
+    "CATALOG",
+    "CATÁLOGO",
+    "CATÁLOGO",
+    "CATALOGUE"
+  ],
+  "Productos publicados": [
+    "Published products",
+    "Produtos publicados",
+    "Mba’erepy ojehechaukáva",
+    "Produits publiés"
+  ],
+  "DISPONIBLES": [
+    "AVAILABLE",
+    "DISPONÍVEIS",
+    "OĨVA",
+    "DISPONIBLES"
+  ],
+  "AGOTADOS": [
+    "OUT OF STOCK",
+    "ESGOTADOS",
+    "NDAIPÓRIVA",
+    "ÉPUISÉS"
+  ],
+  "En stock": [
+    "In stock",
+    "Em estoque",
+    "Stock oĩ",
+    "En stock"
+  ],
+  "Sin stock": [
+    "Out of stock",
+    "Sem estoque",
+    "Stock ndaipóri",
+    "Rupture de stock"
+  ],
+  "Stock bajo": [
+    "Low stock",
+    "Estoque baixo",
+    "Stock sa’i",
+    "Stock faible"
+  ],
+  "Agregar al catálogo": [
+    "Add to catalog",
+    "Adicionar ao catálogo",
+    "Emoĩ catálogo-pe",
+    "Ajouter au catalogue"
+  ],
+  "Nombre del producto *": [
+    "Product name *",
+    "Nome do produto *",
+    "Mba’erepy réra *",
+    "Nom du produit *"
+  ],
+  "Categoría (opcional)": [
+    "Category (optional)",
+    "Categoria (opcional)",
+    "Aty (opcional)",
+    "Catégorie (facultatif)"
+  ],
+  "Precio (Gs., opcional)": [
+    "Price (Gs., optional)",
+    "Preço (Gs., opcional)",
+    "Hepy (Gs., opcional)",
+    "Prix (Gs., facultatif)"
+  ],
+  "Descripción (opcional)": [
+    "Description (optional)",
+    "Descrição (opcional)",
+    "Ñemyesakã (opcional)",
+    "Description (facultatif)"
+  ],
+  "Fotografía del producto (opcional)": [
+    "Product photo (optional)",
+    "Foto do produto (opcional)",
+    "Mba’erepy ra’anga (opcional)",
+    "Photo du produit (facultatif)"
+  ],
+  "Quitar fotografía actual": [
+    "Remove current photo",
+    "Remover foto atual",
+    "Embogue ta’anga ko’ág̃agua",
+    "Supprimer la photo actuelle"
+  ],
+  "Actualizar stock": [
+    "Update stock",
+    "Atualizar estoque",
+    "Embohekopyahu stock",
+    "Mettre à jour le stock"
+  ],
+  "Guardar producto": [
+    "Save product",
+    "Salvar produto",
+    "Eñongatu mba’erepy",
+    "Enregistrer le produit"
+  ],
+  "Cancelar edición": [
+    "Cancel editing",
+    "Cancelar edição",
+    "Heja ñemoambue",
+    "Annuler la modification"
+  ],
+  "Cómo funciona": [
+    "How it works",
+    "Como funciona",
+    "Mba’éichapa omba’apo",
+    "Comment ça marche"
+  ],
+  "Productos del catálogo": [
+    "Catalog products",
+    "Produtos do catálogo",
+    "Catálogo mba’erepy",
+    "Produits du catalogue"
+  ],
+  "PRODUCTO": [
+    "PRODUCT",
+    "PRODUTO",
+    "MBA’EREPY",
+    "PRODUIT"
+  ],
+  "PRECIO": [
+    "PRICE",
+    "PREÇO",
+    "HEPY",
+    "PRIX"
+  ],
+  "DISPONIBILIDAD": [
+    "AVAILABILITY",
+    "DISPONIBILIDADE",
+    "OĨVA",
+    "DISPONIBILITÉ"
+  ],
+  "Usar datos del último ingreso": [
+    "Use last income details",
+    "Usar dados da última receita",
+    "Eiporu viru oike paha rehegua",
+    "Utiliser la dernière recette"
+  ],
+  "Ingreso": [
+    "Income",
+    "Receita",
+    "Viru oike",
+    "Recette"
+  ],
+  "Gasto": [
+    "Expense",
+    "Despesa",
+    "Viru osẽ",
+    "Dépense"
+  ],
+  "Egreso": [
+    "Expense",
+    "Saída",
+    "Viru osẽ",
+    "Sortie"
+  ],
+  "Descripción": [
+    "Description",
+    "Descrição",
+    "Ñemyesakã",
+    "Description"
+  ],
+  "Categoría": [
+    "Category",
+    "Categoria",
+    "Aty",
+    "Catégorie"
+  ],
+  "Importe (Gs.)": [
+    "Amount (Gs.)",
+    "Valor (Gs.)",
+    "Viru (Gs.)",
+    "Montant (Gs.)"
+  ],
+  "Fecha": [
+    "Date",
+    "Data",
+    "Ára",
+    "Date"
+  ],
+  "Método de pago": [
+    "Payment method",
+    "Forma de pagamento",
+    "Jehepyme’ẽ",
+    "Mode de paiement"
+  ],
+  "Observación (opcional)": [
+    "Note (optional)",
+    "Observação (opcional)",
+    "Jesarekorã (opcional)",
+    "Observation (facultatif)"
+  ],
+  "Guardar movimiento": [
+    "Save transaction",
+    "Salvar movimentação",
+    "Eñongatu viru jeku’e",
+    "Enregistrer le mouvement"
+  ],
+  "Usar último cliente": [
+    "Use last customer",
+    "Usar último cliente",
+    "Eiporu cliente paha",
+    "Utiliser le dernier client"
+  ],
+  "N.º de nota": [
+    "Note number",
+    "N.º da nota",
+    "Kuatia’i papapy",
+    "N° de note"
+  ],
+  "Cliente / Proveedor": [
+    "Customer / Supplier",
+    "Cliente / Fornecedor",
+    "Cliente / Mba’e me’ẽha",
+    "Client / Fournisseur"
+  ],
+  "Total (Gs.)": [
+    "Total (Gs.)",
+    "Total (Gs.)",
+    "Total (Gs.)",
+    "Total (Gs.)"
+  ],
+  "Concepto (opcional)": [
+    "Description (optional)",
+    "Conceito (opcional)",
+    "Ñemyesakã (opcional)",
+    "Libellé (facultatif)"
+  ],
+  "Guardar nota": [
+    "Save note",
+    "Salvar nota",
+    "Eñongatu kuatia’i",
+    "Enregistrer la note"
+  ],
+  "Registrar venta": [
+    "Register sale",
+    "Registrar venda",
+    "Ehai ñemu",
+    "Enregistrer une vente"
+  ],
+  "Agregar otro producto": [
+    "Add another product",
+    "Adicionar outro produto",
+    "Emoĩ ambue mba’erepy",
+    "Ajouter un autre produit"
+  ],
+  "Cliente": [
+    "Customer",
+    "Cliente",
+    "Cliente",
+    "Client"
+  ],
+  "Descuento total (Gs.)": [
+    "Total discount (Gs.)",
+    "Desconto total (Gs.)",
+    "Descuento (Gs.)",
+    "Remise totale (Gs.)"
+  ],
+  "Venta": [
+    "Sale",
+    "Venda",
+    "Ñemu",
+    "Vente"
+  ],
+  "Producto": [
+    "Product",
+    "Produto",
+    "Mba’erepy",
+    "Produit"
+  ],
+  "Cantidad": [
+    "Quantity",
+    "Quantidade",
+    "Mboýpa",
+    "Quantité"
+  ],
+  "Precio unitario": [
+    "Unit price",
+    "Preço unitário",
+    "Hepy peteĩteĩ",
+    "Prix unitaire"
+  ],
+  "Precio": [
+    "Price",
+    "Preço",
+    "Hepy",
+    "Prix"
+  ],
+  "Descuento": [
+    "Discount",
+    "Desconto",
+    "Descuento",
+    "Remise"
+  ],
+  "Total": [
+    "Total",
+    "Total",
+    "Opaite",
+    "Total"
+  ],
+  "Efectivo": [
+    "Cash",
+    "Dinheiro",
+    "Viru efectivo",
+    "Espèces"
+  ],
+  "Transferencia": [
+    "Bank transfer",
+    "Transferência",
+    "Transferencia",
+    "Virement"
+  ],
+  "Tarjeta": [
+    "Card",
+    "Cartão",
+    "Tarjeta",
+    "Carte"
+  ],
+  "Confirmar venta": [
+    "Confirm sale",
+    "Confirmar venda",
+    "Emoneĩ ñemu",
+    "Confirmer la vente"
+  ],
+  "Historial de ventas": [
+    "Sales history",
+    "Histórico de vendas",
+    "Ñemu rembiasakue",
+    "Historique des ventes"
+  ],
+  "Anular": [
+    "Void",
+    "Anular",
+    "Embogue",
+    "Annuler"
+  ],
+  "Imprimir": [
+    "Print",
+    "Imprimir",
+    "Emonguatia",
+    "Imprimer"
+  ],
+  "Convertir en venta": [
+    "Convert to sale",
+    "Converter em venda",
+    "Emoambue ñemúpe",
+    "Convertir en vente"
+  ],
+  "Comisiones por vendedor": [
+    "Commissions by salesperson",
+    "Comissões por vendedor",
+    "Comisión ñemuhára rehegua",
+    "Commissions par vendeur"
+  ],
+  "Mes": [
+    "Month",
+    "Mês",
+    "Jasy",
+    "Mois"
+  ],
+  "Consultar": [
+    "View",
+    "Consultar",
+    "Ehecha",
+    "Consulter"
+  ],
+  "Existencias por sucursal": [
+    "Stock by branch",
+    "Estoque por filial",
+    "Stock ñemuha rendápe",
+    "Stock par succursale"
+  ],
+  "Actualizar": [
+    "Refresh",
+    "Atualizar",
+    "Embohekopyahu",
+    "Actualiser"
+  ],
+  "Buscar producto": [
+    "Search product",
+    "Buscar produto",
+    "Eheka mba’erepy",
+    "Rechercher un produit"
+  ],
+  "Registrar movimiento de stock": [
+    "Register stock movement",
+    "Registrar movimentação de estoque",
+    "Ehai stock jeku’e",
+    "Enregistrer un mouvement de stock"
+  ],
+  "Tipo": [
+    "Type",
+    "Tipo",
+    "Tipo",
+    "Type"
+  ],
+  "Entrada": [
+    "Stock in",
+    "Entrada",
+    "Jeike",
+    "Entrée"
+  ],
+  "Salida": [
+    "Stock out",
+    "Saída",
+    "Ñesẽ",
+    "Sortie"
+  ],
+  "Pérdida de inventario": [
+    "Inventory loss",
+    "Perda de estoque",
+    "Stock okañýva",
+    "Perte de stock"
+  ],
+  "Ajuste (nuevo stock)": [
+    "Adjustment (new stock)",
+    "Ajuste (novo estoque)",
+    "Stock ñemoambue",
+    "Ajustement (nouveau stock)"
+  ],
+  "Costo unitario": [
+    "Unit cost",
+    "Custo unitário",
+    "Hepy peteĩteĩ",
+    "Coût unitaire"
+  ],
+  "Referencia": [
+    "Reference",
+    "Referência",
+    "Referencia",
+    "Référence"
+  ],
+  "Registrar movimiento": [
+    "Register transaction",
+    "Registrar movimentação",
+    "Ehai viru jeku’e",
+    "Enregistrer le mouvement"
+  ],
+  "Historial de inventario": [
+    "Inventory history",
+    "Histórico de estoque",
+    "Stock rembiasakue",
+    "Historique du stock"
+  ],
+  "CANTIDAD": [
+    "QUANTITY",
+    "QUANTIDADE",
+    "MBOÝPA",
+    "QUANTITÉ"
+  ],
+  "COSTO": [
+    "COST",
+    "CUSTO",
+    "HEPY",
+    "COÛT"
+  ],
+  "REFERENCIA": [
+    "REFERENCE",
+    "REFERÊNCIA",
+    "REFERENCIA",
+    "RÉFÉRENCE"
+  ],
+  "Abrir caja": [
+    "Open cash register",
+    "Abrir caixa",
+    "Eipe’a káha",
+    "Ouvrir la caisse"
+  ],
+  "Cerrar caja": [
+    "Close cash register",
+    "Fechar caixa",
+    "Emboty káha",
+    "Fermer la caisse"
+  ],
+  "Apertura de caja para pedidos": [
+    "Cash opening for orders",
+    "Abertura de caixa para pedidos",
+    "Káha jepe’a jerurerã",
+    "Ouverture de caisse pour les commandes"
+  ],
+  "Modo de apertura": [
+    "Opening mode",
+    "Modo de abertura",
+    "Jepe’a reko",
+    "Mode d’ouverture"
+  ],
+  "Automática al primer movimiento de efectivo": [
+    "Automatic on the first cash transaction",
+    "Automática no primeiro movimento em dinheiro",
+    "Automático viru jeku’e tenondeguápe",
+    "Automatique au premier mouvement d’espèces"
+  ],
+  "Manual obligatoria": [
+    "Manual opening required",
+    "Abertura manual obrigatória",
+    "Jepe’a manual tekotevẽva",
+    "Ouverture manuelle obligatoire"
+  ],
+  "Guardar configuración": [
+    "Save settings",
+    "Salvar configurações",
+    "Eñongatu ñemboheko",
+    "Enregistrer les paramètres"
+  ],
+  "Caja abierta automáticamente": [
+    "Cash register opened automatically",
+    "Caixa aberta automaticamente",
+    "Káha ojepe’áva automático",
+    "Caisse ouverte automatiquement"
+  ],
+  "Fondo inicial real": [
+    "Actual opening float",
+    "Fundo inicial real",
+    "Viru ñepyrũgua",
+    "Fonds de caisse réel"
+  ],
+  "Corregir fondo inicial": [
+    "Correct opening float",
+    "Corrigir fundo inicial",
+    "Emyatyrõ viru ñepyrũgua",
+    "Corriger le fonds initial"
+  ],
+  "Registrar movimiento de caja": [
+    "Register cash transaction",
+    "Registrar movimentação de caixa",
+    "Ehai káha jeku’e",
+    "Enregistrer un mouvement de caisse"
+  ],
+  "Importe": [
+    "Amount",
+    "Valor",
+    "Viru",
+    "Montant"
+  ],
+  "Gastos de esta sucursal": [
+    "Branch expenses",
+    "Despesas desta filial",
+    "Viru osẽ ko ñemuha rendápe",
+    "Dépenses de cette succursale"
+  ],
+  "FECHA CONTABLE": [
+    "ACCOUNTING DATE",
+    "DATA CONTÁBIL",
+    "ÁRA CONTABLE",
+    "DATE COMPTABLE"
+  ],
+  "CONCEPTO": [
+    "DESCRIPTION",
+    "CONCEITO",
+    "ÑEMYESAKÃ",
+    "LIBELLÉ"
+  ],
+  "PAGO": [
+    "PAYMENT",
+    "PAGAMENTO",
+    "JEHEPYME’Ẽ",
+    "PAIEMENT"
+  ],
+  "EFECTIVO": [
+    "CASH",
+    "DINHEIRO",
+    "VIRU EFECTIVO",
+    "ESPÈCES"
+  ],
+  "Historial de caja": [
+    "Cash history",
+    "Histórico de caixa",
+    "Káha rembiasakue",
+    "Historique de caisse"
+  ],
+  "Movimientos de caja": [
+    "Cash transactions",
+    "Movimentações de caixa",
+    "Káha jeku’e",
+    "Mouvements de caisse"
+  ],
+  "Cerrar": [
+    "Close",
+    "Fechar",
+    "Emboty",
+    "Fermer"
+  ],
+  "Guardar": [
+    "Save",
+    "Salvar",
+    "Eñongatu",
+    "Enregistrer"
+  ],
+  "Aceptar": [
+    "OK",
+    "Aceitar",
+    "Emoneĩ",
+    "Accepter"
+  ],
+  "Reintentar": [
+    "Retry",
+    "Tentar novamente",
+    "Eha’ã jey",
+    "Réessayer"
+  ],
+  "Editar": [
+    "Edit",
+    "Editar",
+    "Emoambue",
+    "Modifier"
+  ],
+  "Eliminar": [
+    "Delete",
+    "Excluir",
+    "Embogue",
+    "Supprimer"
+  ],
+  "Activo": [
+    "Active",
+    "Ativo",
+    "Oĩva",
+    "Actif"
+  ],
+  "Inactivo": [
+    "Inactive",
+    "Inativo",
+    "Ndoikóiva",
+    "Inactif"
+  ]
+});
+ Object.assign(uiWords,{
+  "Consultá tus movimientos generales. Los gastos y ventas por sucursal se consultan desde Gestión operativa.": [
+    "View general transactions. Branch expenses and sales are available in Operations.",
+    "Consulte suas movimentações gerais. Despesas e vendas por filial estão em Gestão operacional.",
+    "Ehecha viru jeku’e. Ñemuha renda ñemu ha gasto oĩ Gestión operativa-pe.",
+    "Consultez les mouvements généraux. Les dépenses et ventes par succursale sont dans Gestion opérationnelle."
+  ],
+  "Consultá los movimientos generales. Para registrar gastos por sucursal, usá Nuevo gasto.": [
+    "View general transactions. Use New expense to register branch expenses.",
+    "Consulte movimentações gerais. Use Nova despesa para registrar despesas por filial.",
+    "Ehecha viru jeku’e. Eiporu Nuevo gasto ehai hag̃ua gasto ñemuha rendápe.",
+    "Consultez les mouvements généraux. Utilisez Nouvelle dépense pour enregistrer les dépenses par succursale."
+  ],
+  "Registrá y consultá las notas emitidas a tus clientes.": [
+    "Record and view notes issued to customers.",
+    "Registre e consulte notas emitidas aos clientes.",
+    "Ehai ha ehecha kuatia’i cliente-pe oñeme’ẽva.",
+    "Enregistrez et consultez les notes émises à vos clients."
+  ],
+  "Indicá qué productos ofrecés en tu catálogo. Las cantidades reales se gestionan en Inventario.": [
+    "Choose which products your catalog offers. Actual quantities are managed in Inventory.",
+    "Indique os produtos oferecidos no catálogo. Quantidades reais são gerenciadas em Estoque.",
+    "Ehechauka mba’erepy catálogo-pe. Stock-pe oñangareko mboýpa oĩ.",
+    "Indiquez les produits proposés. Les quantités réelles sont gérées dans Stock."
+  ],
+  "Cantidades reales según los movimientos registrados. Disponibilidad comercial no equivale a existencias.": [
+    "Actual quantities based on recorded transactions. Commercial availability is not the same as inventory.",
+    "Quantidades reais conforme movimentações registradas. Disponibilidade comercial não equivale a estoque.",
+    "Stock añetegua ojehaíva rupive. Disponibilidad comercial ha stock ndaha’éi peteĩcha.",
+    "Quantités réelles selon les mouvements enregistrés. La disponibilité commerciale n’est pas le stock."
+  ],
+  "Los pedidos y las transferencias no abren caja de efectivo. Una caja pendiente de un día anterior debe cerrarse antes de nuevos cobros.": [
+    "Orders and bank transfers do not open a cash register. A register left open from a previous day must be closed before new payments.",
+    "Pedidos e transferências não abrem caixa de dinheiro. Um caixa pendente de dia anterior deve ser fechado antes de novos recebimentos.",
+    "Jerure ha transferencia ndoipe’ái káha efectivo. Káha ára ohasávagui oñembotyva’erã cobro pyahu mboyve.",
+    "Les commandes et virements n’ouvrent pas la caisse d’espèces. Une caisse d’un jour précédent doit être fermée avant tout nouvel encaissement."
+  ],
+  "Resumen de movimientos generales; no certifica efectivo disponible ni cierra una caja. Para conciliar efectivo real, usá Caja por sucursal si está habilitada.": [
+    "Summary of general transactions; it does not certify cash on hand or close the register. Use branch cash register to reconcile actual cash if enabled.",
+    "Resumo de movimentações gerais; não certifica dinheiro disponível nem fecha caixa. Para conciliar dinheiro real, use Caixa por filial, se habilitado.",
+    "Viru jeku’e mombyky; nomoneĩri viru añetegua ha nombotýi káha. Eiporu káha ñemuha rendápe.",
+    "Résumé des mouvements généraux ; ne certifie pas les espèces disponibles et ne ferme pas la caisse. Utilisez la caisse par succursale si elle est activée."
+  ],
+  "El ajuste queda auditado y no se cuenta como ingreso.": [
+    "The adjustment is audited and is not counted as income.",
+    "O ajuste é auditado e não conta como receita.",
+    "Ñemoambue ojehechajey ha ndojekuaái viru oike ramo.",
+    "L’ajustement est audité et n’est pas compté comme recette."
+  ],
+  "Cantidad disponible · Sucursal principal": [
+    "Available quantity · Main branch",
+    "Quantidade disponível · Filial principal",
+    "Mboýpa oĩ · Ñemuha tenondegua",
+    "Quantité disponible · Succursale principale"
+  ],
+  "Buscar por número de nota o cliente...": [
+    "Search by note number or customer...",
+    "Buscar por número da nota ou cliente...",
+    "Eheka kuatia’i papapy térã cliente...",
+    "Rechercher par numéro de note ou client..."
+  ]
+});
  const langIndex={en:0,pt:1,gn:2,fr:3};
  const tr=(s)=>uiWords[s]?.[langIndex[uiLang]]||s;
  const originalText=new WeakMap(),originalAttrs=new WeakMap();
- function translateSurface(root){
+ function translateSurface(root,accept=()=>true){
   if(!root)return;
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
   while(node=walker.nextNode()){
-   if(node.parentElement?.closest('script,style,textarea,[data-ms-language],#authError,#topUserName,#msBuildStatus,#msExperienceLevelHint,#msWorkModeHint'))continue;
+   if(!accept(node)||node.parentElement?.closest('script,style,textarea,[data-ms-language],#authError,#topUserName,#msBuildStatus,#msExperienceLevelHint,#msWorkModeHint'))continue;
    const current=node.nodeValue,old=originalText.get(node),key=old&&current===old.last?old.key:current.trim();
    if(!Object.hasOwn(uiWords,key))continue;
    const next=current.replace(current.trim(),tr(key));originalText.set(node,{key,last:next});if(current!==next)node.nodeValue=next;
   }
   for(const el of [root,...root.querySelectorAll('[placeholder],[aria-label],[title]')]){
-   if(el.closest('[data-ms-language]'))continue;
+   if(!accept(el)||el.closest('[data-ms-language]'))continue;
    for(const attr of ['placeholder','aria-label','title']){
     const current=el.getAttribute(attr);if(!current)continue;
     const saved=originalAttrs.get(el)||{},old=saved[attr],key=old&&current===old.last?old.key:current;
@@ -149,10 +1443,46 @@
    }
   }
  }
+
+ // Operational labels only; values and record cells are deliberately excluded.
+ const operationAreas=['#page-dashboard','#page-movimientos','#page-notas','#page-productos','#movementModal','#invoiceModal','#erpContent'];
+ const operationLabels='h1,h2,h3,h4,h5,label,summary,thead th,.eyebrow,.page-subtitle,.summary-tag,.summary-label,.summary-foot,.panel-heading p,.chart-legend,.empty-state,.invoice-summary-card small,.invoice-summary-card span,.modal-kicker,.ms-inventory-summary small,.ms-stock-badge,.ms-daily-head h3,#dashboardGreeting,#msOnboardingHint,#msExperienceDailyDescription,.ms-daily-action strong,.panel.settings-card > p.text-muted,.panel.settings-card form p.small.text-muted,#msCommercialClose > p.small,button:not([data-id]):not([data-product-id]):not([data-module-key]),[aria-label],[placeholder]';
+ const dataCells='tbody, [data-stock-product] strong,[data-stock-product] small,[data-product-id], [data-client-id], [data-customer-id], #readinessBusinessTitle, #topUserName, [contenteditable], textarea, script,style';
+ const fixedOptions='#movementTypeFilter option,#movementCategoryFilter option[value="all"],#msInvoiceStatusFilter option,#msCommercialPeriod option,select[name="movementType"] option[value],select[name="automatic"] option[value],select[name="paymentMethod"] option[value]';
+ function operationNode(node,root){
+  const el=node.nodeType===3?node.parentElement:node;if(!el||!root.contains(el))return false;
+  if(el.closest(dataCells))return false;
+  if(el.closest('option'))return el.matches(fixedOptions)&&el.hasAttribute('value');
+  if(el.closest('select, input'))return node.nodeType!==3&&el.matches('[placeholder],[aria-label]');
+  // The inventory rows contain real product names, only their explicit status badge is translatable.
+  if(el.closest('[data-stock-product]')&&!el.closest('.ms-stock-badge'))return false;
+  // No dynamic record names or payment text from history rows.
+  if(root.id==='erpContent'){
+   if(el.closest('[data-pos-product],[data-pos-category],[data-product-option],.ms-pos-product,.erp-sale-item'))return false;
+   const b=el.closest('button');if(b&&!b.matches('[type="submit"],[data-erp-add-row],[data-erp-refresh-inventory],[data-shift-action],[data-erp-tab],[data-erp-cancel-sale],[data-ms-print-sale],#erpExportCsv,#erpPrintReport'))return false;
+   const h=el.closest('h1,h2,h3,h4,h5');if(h&&!h.closest('.panel.settings-card,.ms-inventory-summary,.panel-heading'))return false;
+  }
+  return !!el.closest(operationLabels);
+ }
+ function localizeOperations(){
+  if(uiLang==='es'&&!operationsLocalized)return;
+  operationsLocalized=uiLang!=='es';
+  for(const selector of operationAreas){const root=$(selector);if(!root)continue;translateSurface(root,node=>operationNode(node,root));}
+ }
+ let operationsLocalized=false,operationsQueued=false;
+ function queueOperations(){if(operationsQueued||uiLang==='es'&&!operationsLocalized)return;operationsQueued=true;requestAnimationFrame(()=>{operationsQueued=false;localizeOperations();});}
+ function installOperationLanguage(){
+  const roots=operationAreas.map(selector=>$(selector)).filter(Boolean);
+  // Modules are mounted dynamically under the licensed content; watch that container instead of observing the whole application.
+  const erpMount=$('#licensedModuleContent');if(erpMount)roots.push(erpMount);
+  for(const root of new Set(roots))new MutationObserver(queueOperations).observe(root,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['placeholder','aria-label']});
+  for(const event of ['panaderia:authenticated','panaderia:pagenavigate','mattsystem:erp-module-changed','mattsystem:language-changed'])window.addEventListener(event,queueOperations);
+  localizeOperations();
+ }
  function applyLanguage(){
   document.documentElement.lang=uiLang==='es'?'es-PY':uiLang;
   for(const s of $$('[data-ms-language]')){s.value=uiLang;s.setAttribute('aria-label',tr('Idioma'));}
-  translateSurface($('#authGate'));translateSurface($('#accountMenuPanel'));translateSurface($('#accountMenuToggle'));
+  translateSurface($('#authGate'));translateSurface($('#accountMenuPanel'));translateSurface($('#accountMenuToggle'));localizeOperations();
  }
  function languageSelect(kind){
   const select=document.createElement('select');select.dataset.msLanguage=kind;select.setAttribute('aria-label',tr('Idioma'));
@@ -406,7 +1736,7 @@
   }
   layoutForm();applyLanguage();new MutationObserver(()=>{layoutForm();translateSurface(gate)}).observe(access,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label']});
  }
- polishAccess();installAccountLanguage();
+ polishAccess();installAccountLanguage();installOperationLanguage();
  const body=document.body, side=$('#sidebar'), nav=side?.querySelector('.nav-menu'), toggle=$('#menuToggle'), header=$('.topbar.account-topbar'), main=$('.main-content'), content=main?.querySelector('.page-content'), home=$('#page-dashboard'), backdrop=$('#sidebarBackdrop');
  if(!nav||!toggle||!header||!main||!content||!home||!backdrop||$('#msV1Dock'))return;
  const scope='html body[data-ms-client-session][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked):not(.admin-support-mode)';
