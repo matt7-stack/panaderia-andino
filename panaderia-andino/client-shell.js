@@ -81,6 +81,78 @@
   #authGate#authGate[data-ms-login-layout] .auth-legal-links :is(a,button){padding:6px 0!important;margin:0!important;min-height:0!important}
   #authGate#authGate[data-ms-login-layout] #loginForm :is(input,button){scroll-margin-top:75px}
  }
+
+ /* MATTSYSTEM premium access palette — decorative layers only, no new assets or requests. */
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout]:not(.auth-gate-hidden){
+  --login-glass:#121b3cdb;--login-glass-border:#7980bd54;--login-gold:#e1b966;--login-field:#19254b;--login-glow:rgba(96,71,204,.33);--login-blue-glow:rgba(13,126,181,.23);--login-grid:rgba(131,154,224,.045);--login-shadow:rgba(3,7,27,.45)
+ }
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout][data-ms-login-palette=light]:not(.auth-gate-hidden){
+  --login-glass:#ffffffd9;--login-glass-border:#b8c5e7;--login-gold:#875811;--login-field:#f7f9ff;--login-glow:rgba(112,83,218,.15);--login-blue-glow:rgba(62,148,208,.14);--login-grid:rgba(79,88,167,.055);--login-shadow:rgba(48,64,119,.13)
+ }
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card.auth-card{
+  background-color:var(--login-bg)!important;
+  background-image:radial-gradient(ellipse at 100% 0%,var(--login-glow) 0%,transparent 49%),radial-gradient(ellipse at 0% 87%,var(--login-blue-glow) 0%,transparent 56%),linear-gradient(130deg,transparent 0%,rgba(110,103,220,.05) 56%,transparent 100%),repeating-linear-gradient(135deg,transparent 0px,transparent 39px,var(--login-grid) 40px,var(--login-grid) 41px,transparent 42px,transparent 81px)!important;
+  background-attachment:scroll!important
+ }
+ #authGate#authGate[data-ms-login-layout] .ms-v1-intro{
+  position:relative;isolation:isolate;overflow:hidden;
+  background-color:#101a40!important;
+  background-image:radial-gradient(ellipse at 0% 0%,rgba(82,64,182,.32),transparent 55%),radial-gradient(ellipse at 95% 95%,rgba(17,119,158,.21),transparent 57%),repeating-linear-gradient(135deg,transparent 0px,transparent 47px,rgba(149,164,237,.04) 48px,transparent 49px,transparent 96px)!important;
+  border-right:1px solid #56639570!important
+ }
+ #authGate#authGate[data-ms-login-layout] .ms-v1-intro::before{
+  content:'';position:absolute;width:480px;height:480px;bottom:-310px;right:-220px;border:1px solid #c3ad7060;border-radius:50%;
+  box-shadow:0 0 0 38px #8f96d210,0 0 0 82px #8f96d20c,0 0 0 130px #8f96d208;z-index:-1;pointer-events:none
+ }
+ #authGate#authGate[data-ms-login-layout] .ms-v1-intro header img{box-shadow:0 6px 24px rgba(4,10,37,.4),0 0 18px rgba(70,137,227,.16);border-color:#7583ce80!important}
+ #authGate#authGate[data-ms-login-layout] .ms-v1-features span{background:linear-gradient(135deg,#25315ba1,#131e40bd)!important;border-color:#6271a449!important;box-shadow:0 2px 5px #070c201e}
+ #authGate#authGate[data-ms-login-layout] .ms-v1-steps{background:linear-gradient(150deg,#26356085,#172341d6)!important;border-color:#7b83b55c!important;box-shadow:0 14px 32px rgba(5,13,43,.23)}
+ #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main{
+  position:relative;isolation:isolate;box-sizing:border-box;max-width:448px!important;
+  border:1px solid var(--login-glass-border)!important;border-radius:22px!important;
+  background:linear-gradient(145deg,var(--login-glass),var(--login-glass))!important;
+  box-shadow:0 20px 48px var(--login-shadow),inset 0 1px rgba(196,198,255,.08)!important;padding:26px 24px 21px!important
+ }
+ #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main::before{
+  content:'';position:absolute;top:0;left:24px;right:24px;height:2px;border-radius:0 0 8px 8px;background:linear-gradient(90deg,transparent,var(--login-gold) 50%,transparent);pointer-events:none
+ }
+ #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main::after{
+  content:'';position:absolute;width:90px;height:90px;right:12px;top:11px;background:radial-gradient(circle,rgba(148,125,255,.13),transparent 70%);z-index:-1;pointer-events:none
+ }
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card .auth-heading>span{color:var(--login-gold)!important;letter-spacing:1.7px}
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card .auth-form input{
+  background-color:var(--login-field)!important;border-color:var(--login-glass-border)!important;box-shadow:inset 0 2px 4px rgba(3,10,34,.09)!important;
+ }
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card .auth-form input:focus{
+  border-color:var(--login-accent)!important;box-shadow:0 0 0 3px rgba(104,121,219,.17)!important
+ }
+ #authGate#authGate[data-ms-login-layout] .auth-submit:not(:disabled){
+  background:linear-gradient(105deg,#5142c3 0%,#3157d5 48%,#0873a4 100%)!important;
+  border:1px solid rgba(168,180,255,.27)!important;box-shadow:0 8px 19px rgba(29,77,183,.35)!important
+ }
+ #authGate#authGate[data-ms-login-layout] .auth-submit:not(:disabled):hover{filter:brightness(1.08)}
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] #loginActivateLicense{
+  background:linear-gradient(100deg,rgba(128,108,222,.10),transparent)!important;
+  border-color:var(--login-glass-border)!important;text-decoration:none!important
+ }
+ #authGate#authGate[data-ms-login-layout] .auth-legal-links{color:var(--login-muted)!important}
+ #authGate#authGate[data-ms-login-layout] .auth-brand-icon{box-shadow:0 6px 18px rgba(4,9,30,.24),inset 0 1px rgba(225,185,102,.15)}
+ @media(max-width:840px){
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card.auth-card{gap:14px!important;padding-inline:max(12px,env(safe-area-inset-left)) max(12px,env(safe-area-inset-right))!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .ms-login-header.ms-login-header{
+   background:linear-gradient(100deg,var(--login-bg),var(--login-field))!important;box-sizing:border-box;border:1px solid var(--login-glass-border);border-radius:14px;padding:8px 10px!important;box-shadow:0 4px 16px var(--login-shadow)
+  }
+  #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main{padding:20px 16px 17px!important;border-radius:18px!important}
+  #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main::before{left:20px;right:20px}
+  #authGate#authGate[data-ms-login-layout] .ms-login-main .auth-commercial-link{margin-top:13px!important}
+  #authGate#authGate[data-ms-login-layout] .auth-legal-links{padding-inline:7px!important}
+ }
+ @media(max-width:350px){
+  #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main{padding-inline:13px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand strong{font-size:14px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand small{font-size:8px!important}
+  #authGate#authGate[data-ms-login-layout] .mattsystem-appearance select{width:92px!important}
+ }
  `;
   document.head.append(loginStyle);
   const appearance=card.querySelector('[data-mattsystem-appearance]'),appearanceRow=appearance?.closest('.mattsystem-appearance');
