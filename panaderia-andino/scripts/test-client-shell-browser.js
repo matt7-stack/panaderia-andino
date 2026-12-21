@@ -128,6 +128,10 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   assert.equal(await page.locator('#msV1DrawerNav').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(35, 38, 65)');
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=cash]').evaluate(e=>getComputedStyle(e).color),'rgb(245, 243, 255)');
   await page.evaluate(()=>delete document.documentElement.dataset.mattsystemTheme);
+  // Compact drawer: readable labels, substantially more routes above the fold and reachable footer/last item.
+  const compactStats=await page.evaluate(()=>{const n=document.querySelector('#msV1DrawerNav'),r=n.getBoundingClientRect(),rows=[...n.querySelectorAll('button')];return {visible:rows.filter(b=>b.getBoundingClientRect().top>=r.top&&b.getBoundingClientRect().bottom<=r.bottom+1).length,firstHeight:rows[0].getBoundingClientRect().height,font:parseFloat(getComputedStyle(rows[0]).fontSize),header:document.querySelector('#msV1DrawerHeader').getBoundingClientRect().height,footer:document.querySelector('#msV1DrawerFooter').getBoundingClientRect().height};});
+  console.log('Compact drawer 390x740:',compactStats);
+  assert(compactStats.visible>=12 && compactStats.firstHeight>=34 && compactStats.firstHeight<=38 && compactStats.font>=14 && compactStats.header<=65 && compactStats.footer<=130,JSON.stringify(compactStats));checks++;
   const navTop=await navState();assert(navTop.max>0);assert(navTop.header[1]<=navTop.nav[0]+1&&navTop.nav[1]<=navTop.footer[0]+1&&navTop.footer[1]<=741);
   const groupTitles=await page.locator('#msV1DrawerNav h2').allTextContents();assert(groupTitles.includes('Ventas y pedidos')&&groupTitles.includes('Productos e inventario')&&groupTitles.includes('Compras y contactos')&&groupTitles.includes('Finanzas')&&groupTitles.includes('Negocio y equipo'));
   assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key="pedidos"]').innerText(),'Caja de pedidos');
