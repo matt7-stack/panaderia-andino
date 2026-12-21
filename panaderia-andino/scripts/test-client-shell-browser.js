@@ -127,7 +127,28 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.waitForTimeout(410);
   await swipe(30,180,10,120);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
   await swipe(4,180,110,1);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
-  await swipe(30,180,110,1,'#qaInput');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);checks+=5;
+  await swipe(30,180,110,1,'#qaInput');assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  await swipe(100,180,105,4);assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),true);
+  await page.keyboard.press('Escape');
+  // Use Chromium's native touch input pipeline and real hit-testing, rather than only synthetic DOM events.
+  const cdp=await page.context().newCDPSession(page);
+  const nativeSwipe=async(x,y,dx,dy)=>{
+   const send=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+   await send('touchStart',[{x,y,id:1}]);
+   for(let i=1;i<=8;i++){await send('touchMove',[{x:x+dx*i/8,y:y+dy*i/8,id:1}]);await page.waitForTimeout(24);}
+   await send('touchEnd',[]);
+  };
+  await page.locator('.page-content').evaluate(e=>e.scrollTop=0);
+  const surface=await page.locator('.page-content').boundingBox();
+  await nativeSwipe(95,Math.round(surface.y+110),115,2);
+  await page.waitForFunction(()=>document.querySelector('#sidebar').classList.contains('open'));
+  const drawerBounds=await page.locator('#msV1DrawerNav').boundingBox();
+  await nativeSwipe(160,Math.round(drawerBounds.y+70),-110,2);
+  await page.waitForFunction(()=>!document.querySelector('#sidebar').classList.contains('open'));
+  await page.waitForTimeout(410);
+  await nativeSwipe(90,Math.round(surface.y+300),4,-150);
+  assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
+  await cdp.detach();checks+=9;
   await page.locator('#msV1Dock [data-ms-v1-key="pedidos"]').click();await page.waitForSelector('#page-pedidos',{state:'visible'});
   await page.evaluate(()=>{const p=document.querySelector('#page-pedidos');p.style.minHeight='1300px';const field=document.createElement('input');field.id='qaDraft';p.append(field);field.value='Borrador de pedido';document.querySelector('.page-content').scrollTop=350;});
   await page.locator('#menuToggle').click();await page.locator('#msV1DrawerFooter [data-version-key=simple]').click();
