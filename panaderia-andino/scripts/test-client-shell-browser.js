@@ -154,7 +154,10 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.waitForTimeout(410);
   await nativeSwipe(90,Math.round(surface.y+300),4,-150);
   assert.equal(await page.locator('#sidebar').evaluate(e=>e.classList.contains('open')),false);
-  await cdp.detach();checks+=9;
+  // A real touch fling can keep scrolling after touchEnd. Verify vertical scrolling and let it settle before the next route/scroll preservation test.
+  await page.waitForFunction(()=>document.querySelector('.page-content').scrollTop>0);
+  await page.evaluate(async()=>{const el=document.querySelector('.page-content');let last=el.scrollTop,stableSince=performance.now(),started=stableSince;while(performance.now()-stableSince<200){await new Promise(requestAnimationFrame);const now=performance.now();if(el.scrollTop!==last){last=el.scrollTop;stableSince=now;}if(now-started>5000)throw new Error('Native vertical scroll did not settle');}});
+  await cdp.detach();checks+=10;
   await page.locator('#msV1Dock [data-ms-v1-key="pedidos"]').click();await page.waitForSelector('#page-pedidos',{state:'visible'});
   await page.evaluate(()=>{const p=document.querySelector('#page-pedidos');p.style.minHeight='1300px';const field=document.createElement('input');field.id='qaDraft';p.append(field);field.value='Borrador de pedido';document.querySelector('.page-content').scrollTop=350;});
   await page.locator('#menuToggle').click();await page.locator('#msV1DrawerFooter [data-version-key=simple]').click();
