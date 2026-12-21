@@ -2191,6 +2191,16 @@
     if(!content)return;
     const u=user(),level=u?.isPlatformAdmin||u?.is_platform_admin?'complete':document.body.dataset.msExperience||'complete';
     const secondary=new Map([['Historial de pagos','simple'],['Mayores saldos pendientes','intermediate'],['Auditoría de cuentas por cobrar','intermediate'],['Historial de movimientos de entrega','simple'],['Sesiones de caja','simple'],['Registrar sucursal','simple']]);
+    // Private client panels only: preserve their actual forms, permissions and data.
+    const clientView=u&&!u.isPlatformAdmin&&!u.is_platform_admin&&document.body.hasAttribute('data-ms-client-session')&&!document.body.classList.contains('admin-support-mode');
+    if(clientView){
+      for(const name of ['Historial de ventas','Historial de compras','Historial de inventario','Historial de deudas','Movimientos recientes'])secondary.set(name,'simple');
+      for(const name of ['Presupuestos pendientes','Gastos de esta sucursal'])secondary.set(name,'intermediate');
+      for(const detail of content.querySelectorAll('details.panel')){
+        if(detail.querySelector(':scope > summary')?.textContent.trim()!=='Comisiones por vendedor')continue;
+        if(detail.dataset.experienceLevel!==level){detail.dataset.experienceLevel=level;detail.open=level==='complete';}
+      }
+    }
     const targets=Array.from(content.querySelectorAll('article > h3')).map(heading=>({target:heading.parentElement,label:heading.textContent.trim(),threshold:secondary.get(heading.textContent.trim())})).filter(entry=>entry.threshold);
     const exports=content.querySelector('#erpExportCsv')?.parentElement;if(exports)targets.push({target:exports,label:'Exportar informe',threshold:'intermediate'});
     for(const {target,label,threshold} of targets){

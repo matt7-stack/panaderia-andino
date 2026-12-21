@@ -88,15 +88,52 @@ module.exports=async function checkOperationalScreens(browser){
   const logoPath=path.join(root,'icons','icon.svg');
   await page.addStyleTag({content:ownerStyle});await page.addScriptTag({content:shell});await page.waitForSelector('#msV1Dock',{state:'visible'});
   if(fs.existsSync(logoPath))await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,'data:image/svg+xml;base64,'+fs.readFileSync(logoPath).toString('base64'));
+  // Contrast checks must pair the foreground with its real painted background.
+  // A dark title alone previously passed even when the header had a dark gradient.
+  const checkContrast=async(name)=>assert.deepEqual(await page.evaluate(()=>{
+   const visible=e=>e.getClientRects().length>0&&getComputedStyle(e).visibility!=='hidden';
+   const rgb=c=>c.match(/[\d.]+/g)?.map(Number)||[];
+   const luminance=c=>rgb(c).slice(0,3).map(v=>v/255).map(v=>v<=.04045?v/12.92:((v+.055)/1.055)**2.4).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+   const problems=[];
+   for(const head of document.querySelectorAll('.page-view.active .page-heading,#licensedModulePanel:not([hidden]) .licensed-module-panel-heading')){
+    if(!visible(head))continue;
+    if(getComputedStyle(head).backgroundImage!=='none')problems.push('Legacy heading gradient: '+head.innerText.slice(0,60));
+    for(const text of head.querySelectorAll('h1,h2,.page-subtitle,#licensedModuleTitle,#licensedModuleDescription')){
+     if(!visible(text)||!text.textContent.trim())continue;
+     let background='rgb(255,255,255)';
+     for(let node=text;node;node=node.parentElement){const style=getComputedStyle(node),parts=rgb(style.backgroundColor);if(style.backgroundImage!=='none'){problems.push('Gradient behind '+text.textContent.slice(0,40));break;}if(parts.length===3||parts[3]===1){background=style.backgroundColor;break;}}
+     const a=luminance(getComputedStyle(text).color),b=luminance(background),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+     if(ratio<4.5)problems.push(text.textContent.slice(0,50)+' contrast '+ratio.toFixed(2));
+    }
+   }
+   const kitchen=document.querySelector('[data-kitchen-board]');
+   if(kitchen&&visible(kitchen))for(const e of kitchen.querySelectorAll('.badge')){
+    const a=luminance(getComputedStyle(e).color),b=luminance(getComputedStyle(e).backgroundColor);
+    if((Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5)problems.push('Kitchen status badge contrast');
+   }
+   return problems;
+  }),[],name);
   const capture=async(name,selector)=>{
    await page.locator(selector).first().waitFor({state:'visible'});
    const heading=page.locator('.page-view.active > .page-heading h1, #licensedModulePanel:not([hidden]) #licensedModuleTitle').first();
    if(await heading.isVisible())assert.equal(await heading.evaluate(e=>getComputedStyle(e).color),'rgb(35, 34, 62)','Heading contrast in '+name);assert.equal(await page.locator("#erpContent .alert-danger:visible").count(),0,"Unexpected module error "+name);
-   for(const width of [320,390,1440]){await page.setViewportSize({width,height:820});await page.waitForTimeout(60);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow '+name+' at '+width);assert(await page.locator('#msV1Dock').isVisible());}
+   for(const theme of ['light','dark']){
+    await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
+    for(const width of [320,390,1440]){await page.setViewportSize({width,height:820});await page.waitForTimeout(60);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow '+name+' at '+width+' '+theme);assert(await page.locator('#msV1Dock').isVisible());await checkContrast(name+' '+theme+' '+width);}
+    if(photos&&theme==='dark'&&['07-cocina','04-ventas','18-barberia-agenda'].includes(name)){await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);await page.screenshot({path:path.join(photos,name+'-dark.png')});}
+   }
+   await page.evaluate(()=>delete document.documentElement.dataset.mattsystemTheme);
    await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);
    if(photos){fs.mkdirSync(photos,{recursive:true});await page.screenshot({path:path.join(photos,name+'.png')});}
   };
-  await open('sales');assert.deepEqual(await controls('form[data-erp-form="sales"]'),originalSale,'Sales controls unchanged');await capture('04-ventas','form[data-erp-form="sales"]');
+  await open('sales');assert.deepEqual(await controls('form[data-erp-form="sales"]'),originalSale,'Sales controls unchanged');const saleForm=page.locator('form[data-erp-form="sales"]').first();
+  const history=page.locator('#erpContent details.ms-experience-details').filter({has:page.locator('h3',{hasText:'Historial de ventas'})});
+  for(const level of ['simple','intermediate','complete']){
+   await page.evaluate(level=>{document.body.dataset.msExperience=level;window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level}}));},level);
+   assert.equal(await history.evaluate(el=>el.open),level!=='simple');assert(await saleForm.isVisible());assert(await saleForm.locator('[name=paymentMethod]').isVisible());assert.deepEqual(await controls('form[data-erp-form="sales"]'),originalSale);
+  }
+  await page.evaluate(()=>{document.body.dataset.msExperience='intermediate';window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level:'intermediate'}}));});
+  await capture('04-ventas','form[data-erp-form="sales"]');
   await open('cash');await capture('05-caja','form[data-erp-form="cash"]');
   const cash=page.locator('form[data-erp-form=cash]');
   await cash.locator('[name=description]').fill('Borrador de movimiento');
@@ -151,6 +188,6 @@ module.exports=async function checkOperationalScreens(browser){
   await setSector('barberias_peluquerias','employee');await open('sales');await page.locator('.work-body [data-entry]').first().waitFor({state:'visible'});assert.equal(await page.locator('.work-body form[data-task=new]').count(),0);assert.equal(await page.locator('form[data-erp-form=sales]').count(),0);assert.equal(await page.locator('#msV1Dock [data-ms-v1-key=cash]').count(),0);await capture('21-barberia-empleado-limitado','.work-body [data-entry]');assert.equal(await page.locator('#msV1Dock [data-ms-v1-key=sales]').textContent(),'Agenda');
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST'],['sales','POST']]);
   await page.evaluate(()=>window.qaERP.stop());
-  assert.deepEqual(errors,[]);console.log('PASS private ERP screens: 18 QA captures, 3 widths; original and redesigned form controls match; actual order and sales forms, synthetic transport; sector boards and limited employee; kitchen receives order without sale, commerce records one transfer sale.');
+  assert.deepEqual(errors,[]);console.log('PASS private ERP screens: 18 QA screens, 3 widths, light/dark heading and kitchen status contrast; original and redesigned form controls match; actual order and sales forms, synthetic transport; sector boards and limited employee; kitchen receives order without sale, commerce records one transfer sale.');
  }finally{await page.close();}
 };

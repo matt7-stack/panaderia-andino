@@ -123,7 +123,7 @@
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action strong{font-size:13px!important;color:var(--v1-ink)!important;line-height:1.3!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action small{display:none!important}
  ${scope} #page-dashboard #msClientDailyActions .ms-daily-action::after{display:none!important}
- ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions .ms-daily-action:not([hidden]){min-height:58px!important}
  ${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions .ms-daily-action small{display:block!important;color:var(--v1-muted)!important;font-size:12px!important}
  ${scope}[data-ms-experience="simple"] #page-dashboard #msClientDailyActions .ms-daily-action:not(:first-child){display:none!important}
@@ -161,6 +161,33 @@
  @media(max-width:370px){${scope} #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}}
 
  ${scope}[data-ms-experience="simple"] #msClientDailyActions{grid-template-columns:minmax(0,1fr)!important}
+ /* The dashboard's actual summary panels are wrapped by the saved experience
+    controller. Give those wrappers real layout boxes so their order is reliable. */
+ ${scope} #page-dashboard.active>.ms-experience-details{display:block!important;min-width:0}
+ ${scope} #page-dashboard .ms-experience-details:has(> :is([hidden],.d-none,.ms-dashboard-hidden)),
+ ${scope} #page-dashboard .ms-experience-details:has(> .summary-grid:not(:has(>.summary-card:not(.ms-dashboard-hidden):not([hidden]):not(.d-none)))){display:none!important}
+ ${scope} #page-dashboard.active>.ms-experience-details:has(>.summary-grid){order:-22}
+ ${scope} #page-dashboard.active>.ms-experience-details:has(>#msEasyToday){order:-24}
+ ${scope} #page-dashboard.active>.ms-experience-details:has(>#msSmartSummary){order:-21}
+ ${scope} #page-dashboard.active .summary-grid{gap:8px!important;margin:0!important}
+ ${scope} #page-dashboard.active #readinessOnboarding{order:-12}
+ ${scope} #page-dashboard.active>.page-heading{order:-11}
+ ${scope} #page-dashboard.active>.content-grid{order:-10;gap:10px!important}
+ ${scope} #page-dashboard.active .content-grid>.ms-experience-details.ms-experience-expanded{display:contents}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active #msClientPeriodFilter{order:-36}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.ms-experience-details:has(>.summary-grid),
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.summary-grid{order:-35}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.ms-experience-details:has(>#msEasyToday),
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>#msEasyToday{order:-34}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active #msClientDaily{order:-33}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.ms-experience-details:has(>#msSmartSummary){order:-32}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active>.content-grid{order:-31}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active .summary-card{border-top:2px solid var(--v1-purple)!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active .summary-card.pending-card{border-top-color:#bd913f!important}
+ ${scope}[data-ms-experience="complete"] #page-dashboard.active .summary-foot{display:flex!important;flex-wrap:wrap;gap:4px}
+ @media(max-width:640px){${scope} #page-dashboard.active .summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+ @media(max-width:370px){${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:minmax(0,1fr)!important}}
+ @media(min-width:900px){${scope}[data-ms-experience="complete"] #page-dashboard #msClientDailyActions.ms-daily-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}}
  /* Sector boards use the same controls, with compact grouped rows and accessible summaries. */
  ${scope} .work-body>details,${scope} .work-body [data-entry]{border:1px solid var(--v1-line)!important; border-radius:9px; padding:0 10px!important;margin:7px 0!important;background:var(--v1-paper)}
  ${scope} .work-body summary{min-height:44px;display:list-item;padding:11px 0!important;line-height:1.35;cursor:pointer;color:var(--v1-ink);font-weight:650;overflow-wrap:anywhere}
@@ -240,6 +267,50 @@
  ${scope} #page-dashboard.active .summary-foot{font-size:10px!important}
  }
  @media(prefers-reduced-motion:reduce){${scope} #sidebar.sidebar{transition:none!important}}
+ /* V1 unified contrast 20261220-2: one color system for private workspaces.
+    Pair backgrounds and foregrounds, including dynamically moved ERP headers. */
+ ${scope} .page-content{
+  --ms-ui-bg:var(--v1-bg);--ms-ui-surface:var(--v1-paper);--ms-ui-ink:var(--v1-ink);--ms-ui-muted:var(--v1-muted);--ms-ui-border:var(--v1-line);
+  --ms-ui-accent:var(--v1-purple);--ms-ui-accent-ink:var(--v1-purple);--ms-ui-accent-soft:var(--v1-soft);
+  --ms-canvas:var(--v1-bg);--ms-surface:var(--v1-paper);--ms-text:var(--v1-ink);--ms-muted:var(--v1-muted);--ms-border:var(--v1-line);
+  --ms-accent:var(--v1-purple);--ms-accent-text:var(--v1-purple);--ms-accent-soft:var(--v1-soft);--ms-control:var(--v1-paper);--ms-accent-strong:#5942af;
+  --bs-body-color:var(--v1-ink);--bs-body-bg:var(--v1-paper);--bs-secondary-color:var(--v1-muted);--bs-border-color:var(--v1-line);
+  color:var(--v1-ink)!important;background-color:var(--v1-bg)!important;
+ }
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading{
+  background-color:var(--v1-paper)!important;background-image:none!important;color:var(--v1-ink)!important;
+  border:1px solid var(--v1-line)!important;border-inline-start:3px solid var(--v1-purple)!important;border-radius:10px!important;
+  box-shadow:none!important;padding:11px 13px!important;margin:0 0 12px!important;min-height:0!important;height:auto!important;isolation:isolate;
+ }
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading::before,${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading::after{display:none!important;content:none!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading :is(h1,h2,.heading-page-icon){color:var(--v1-ink)!important;-webkit-text-fill-color:currentColor}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading .page-subtitle{color:var(--v1-muted)!important;-webkit-text-fill-color:currentColor}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading>div:first-child{background:none!important;color:inherit!important;min-width:0;flex:1 1 200px!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-dashboard.active>.page-heading{background:transparent!important;border:0!important;padding:4px 0!important;margin:0!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent>.page-heading{background:transparent!important;border:0!important;padding:0 0 8px!important;margin:0 0 8px!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.panel,.settings-card,.summary-card,.table-panel,.invoices-panel,.invoice-summary-card,.licensed-module-card):not(.alert):not(.badge){background-color:var(--v1-paper)!important;background-image:none!important;color:var(--v1-ink)!important;border-color:var(--v1-line)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.panel-heading,.table-heading,.section-heading,.invoice-toolbar,.filter-bar){background-color:transparent!important;background-image:none!important;color:var(--v1-ink)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.panel,.settings-card,.table-panel,.summary-card) :is(.panel-heading,.section-heading,.table-heading)>:is(h2,h3,h4),
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.panel,.settings-card,.table-panel,.summary-card)>:is(h2,h3,h4){color:var(--v1-ink)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.panel,.settings-card,.summary-card,.table-panel) .text-muted:not(.badge):not(.btn):not(.ms-pos-primary *){color:var(--v1-muted)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.form-control,.form-select,.filter-select){background-color:var(--v1-paper)!important;color:var(--v1-ink)!important;border-color:var(--v1-line)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.form-control,.form-select)::placeholder{color:var(--v1-muted)!important;opacity:1}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.form-label,.form-check-label){color:var(--v1-ink)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.table,.data-table,.invoice-table){--bs-table-color:var(--v1-ink);--bs-table-bg:var(--v1-paper);--bs-table-striped-color:var(--v1-ink);--bs-table-striped-bg:var(--v1-bg);--bs-table-hover-color:var(--v1-ink);--bs-table-hover-bg:var(--v1-soft);--bs-table-border-color:var(--v1-line);color:var(--v1-ink)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.table,.data-table,.invoice-table) thead th{background:var(--v1-soft)!important;color:var(--v1-ink)!important;border-color:var(--v1-line)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.btn-bakery,.btn-primary,.ms-pos-primary):not(:disabled):not(.disabled){background:#5942af!important;border-color:#5942af!important;color:white!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.btn-outline-bakery,.btn-outline-primary,.btn-outline-secondary):not(:disabled):not(.disabled):not(.active){background:var(--v1-paper)!important;border-color:var(--v1-purple)!important;color:var(--v1-purple)!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.btn-bakery,.btn-primary,.ms-pos-primary):not(:disabled):not(.disabled):hover{background:#46348e!important;border-color:#46348e!important;color:white!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.btn-outline-bakery,.btn-outline-primary,.btn-outline-secondary):not(:disabled):not(.disabled):hover{background:var(--v1-soft)!important;color:var(--v1-purple)!important}
+ ${scope} .page-content [data-kitchen-board]>.row>section>.border{border-color:var(--v1-line)!important;border-radius:10px!important;background:var(--v1-bg)!important;padding:12px!important}
+ ${scope} .page-content [data-kitchen-board]>.row>section h4{color:var(--v1-ink)!important;font-weight:650}
+ ${scope} .page-content [data-kitchen-board]>.row>section>.border .badge.bg-primary{background:#5942af!important;color:white!important}
+ ${scope} .page-content [data-kitchen-board]>.row>section>.border .badge.bg-warning{background:#f2cd75!important;color:#35260b!important}
+ ${scope} .page-content [data-kitchen-board]>.row>section>.border .badge.bg-success{background:#176d4d!important;color:white!important}
+ ${scope} .page-content [data-kitchen-board]>div:first-child .btn{min-height:44px!important}
+ ${scope} .page-content .page-footer{color:var(--v1-muted)!important;border-color:var(--v1-line)!important;font-size:12px!important;padding-top:14px!important}
+ ${scope} .page-content .page-footer :is(a,button){color:var(--v1-purple)!important;font-size:12px!important}
+ @media(max-width:600px){${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading{padding:10px 11px!important;gap:8px!important}${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-dashboard.active>.page-heading,${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent>.page-heading{padding:4px 0!important}}
  `;
  document.head.append(style);
  function make(tag,id,cls){const node=document.createElement(tag);if(id)node.id=id;if(cls)node.className=cls;return node;}
@@ -348,15 +419,31 @@
   setOpen(false);if(target.link.dataset.moduleKey){const entry=nav.querySelector('[data-page-link=modulos]');if(available(entry))entry.click();if($('#page-modulos')?.classList.contains('active')){if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(target.key);else target.link.click();}}else target.link.click();content.scrollTop=0;
  }
  function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
- let signature='',queued=false,actor='';
+ let signature='',queued=false,actor='',homeLevel='';
+ function syncHomeLevel(level){
+  const today=$('#msEasyToday'),period=$('#msClientPeriodFilter');
+  if(today){
+   let wrap=today.parentElement;
+   if(!wrap.hasAttribute('data-v1-today-details')){
+    wrap=make('details',null,'ms-experience-details');wrap.dataset.v1TodayDetails='';
+    const summary=make('summary');summary.textContent='Mi negocio hoy';wrap.append(summary);today.before(wrap);wrap.append(today);
+   }
+   if(wrap.dataset.level!==level){wrap.dataset.level=level;wrap.open=level!=='simple';wrap.classList.toggle('ms-experience-expanded',level!=='simple');}
+  }
+  if(homeLevel!==level){homeLevel=level;if(period)period.open=level==='complete';}
+ }
+ function clearHomeLevel(){
+  const wrap=$('[data-v1-today-details]');if(wrap){const today=$('#msEasyToday');if(today)wrap.before(today);wrap.remove();}homeLevel='';
+ }
+
  function sync(){
   queued=false;
   if(!enabled()){
    if(body.hasAttribute('data-ms-v1-shell')){setOpen(false);delete body.dataset.msV1Shell;delete body.dataset.msV1Keyboard;const exp=$('#msExperienceLevel'),label=$('#msExperienceSetting span');if(label?.lastChild?.nodeType===3)label.lastChild.textContent=' Nivel de experiencia';if(exp)for(const [i,opt] of Array.from(exp.options).entries())if(versionKeys.includes(opt.value))opt.textContent=['Simple · Esencial','Intermedio · Más herramientas','Completo · Todo lo habilitado'][i];body.style.removeProperty('--ms-v1-height');}
-   dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
+   clearHomeLevel();dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
   }
   const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,body.dataset.msOwnerWorkMode||'']);
-  if(actor!==key){setOpen(false);actor=key;signature='';}
+  if(actor!==key){setOpen(false);actor=key;signature='';homeLevel='';}
   body.dataset.msV1Shell='';
   const items=actual(), shortcuts=daily(items);
   for(const icon of $$('#msClientDailyActions .ms-daily-action>i')){
@@ -387,6 +474,7 @@
   for(const id of ['msDashboardExperienceLabel','msOpsExperienceLabel']){const label=document.getElementById(id),index=versionKeys.indexOf(experience?.value);if(label&&!label.hidden&&index>=0)label.textContent='Versión '+(index+1);}
   versionBox.hidden=!available(setting)||!['admin','supervisor'].includes(u.role)||!experience;
   const appliedLevel=body.dataset.msExperience||experience?.value,index=versionKeys.indexOf(appliedLevel);
+  syncHomeLevel(appliedLevel);
   for(const b of versionButtons){b.disabled=versionBox.hidden||!available(experience);b.setAttribute('aria-pressed',String(appliedLevel===b.dataset.versionKey));}
   const pending=$('#msExperienceLevelHint')?.textContent||'';
   versionHint.textContent=experience?.disabled?'Sincronizando preferencia…':/pendiente de sincronizar|guardado en este dispositivo/i.test(pending)?'Guardado en este dispositivo · pendiente de sincronizar':versionHints[index]||'Elegí tu versión de interfaz';
