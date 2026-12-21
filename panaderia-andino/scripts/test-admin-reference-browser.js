@@ -183,6 +183,45 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.deepEqual(shellErrors,[]);await shell.close();console.log('PASS V1 administrator shell: responsive half-width drawer, authorized dock, original navigation and business support isolation');
 
 
+
+  // Compare actual core workspaces using the shared V1 visual layer, in both themes.
+  const uniform=await browser.newPage({viewport:{width:390,height:820}});
+  const uniformErrors=[];uniform.on('pageerror',e=>uniformErrors.push(e.message));await uniform.route('**/*',r=>r.abort());
+  await uniform.setContent('<!doctype html><html data-ms-authenticated="true"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="platform-admin" data-ms-admin-v1="true"><main class="page-content"></main></body></html>');
+  const areas=['admin-inicio','administracion','admin-centro','admin-panaderias','admin-licencias','admin-usuarios','admin-notificaciones','admin-control','admin-tecnico','admin-backups','admin-maintenance','salud-sistema','admin-security-overview'];
+  await uniform.evaluate(({html,areas})=>{
+    const src=new DOMParser().parseFromString(html,'text/html');for(const style of src.querySelectorAll('style'))document.head.append(style.cloneNode(true));
+    const style=document.createElement('style');style.textContent='body{margin:0;--av1-paper:#fff;--av1-ink:#23223e;--av1-muted:#66677e;--av1-line:#e3e4ed;--av1-purple:#5942af;--av1-soft:#efebff;--av1-bg:#f4f5fa;--av1-gold:#e9c16a}html[data-mattsystem-theme=dark] body{--av1-paper:#232641;--av1-ink:#f5f3ff;--av1-muted:#c3c2d9;--av1-line:#3b3d59;--av1-purple:#d0c3ff;--av1-soft:#383052;--av1-bg:#14162b}.page-content{box-sizing:border-box;width:100%;padding:10px;margin:0}.page-view.active{display:block!important}';document.head.append(style);
+    for(const id of areas){const s=src.getElementById('page-'+id);s.querySelectorAll('script').forEach(n=>n.remove());document.querySelector('main').append(s);}
+    window.originalAdminControls=[...document.querySelectorAll('main :is(input,select,textarea,button)[id]')].map(n=>({n,disabled:n.disabled,hidden:n.hidden}));
+  },{html,areas});
+  const visualMarker='/* MATTSYSTEM V1 — uniform administrator workspaces.';
+  assert(nav.includes(visualMarker));await uniform.addScriptTag({content:nav.slice(nav.indexOf(visualMarker))});
+  for(const theme of ['light','dark']){
+    await uniform.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+    for(const width of [320,390,768,1440]){
+     await uniform.setViewportSize({width,height:820});
+     for(const area of areas){
+      const result=await uniform.evaluate(area=>{
+       for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-'+area);
+       const p=document.getElementById('page-'+area),head=p.querySelector(':scope > .page-heading,:scope > .ms-home-hero,:scope > .admin-welcome,.cc-shell > .cc-heading');
+       const visible=head&&head.getClientRects().length;
+       const r=visible?head.getBoundingClientRect():null;
+       return {palette:getComputedStyle(p).getPropertyValue('--m8-primary').trim(),heading:visible?getComputedStyle(head).backgroundImage:null,r:r?{left:r.left,right:r.right,height:r.height}:null,controlCount:p.querySelectorAll('button,input,select,textarea').length};
+      },area);
+      assert.equal(result.palette,'#5942af','Shared color missing '+area);
+      if(result.r){assert.match(result.heading,/linear-gradient/);assert(result.r.left>=-1&&result.r.right<=width+2&&result.r.height>0,'Header geometry '+area+' '+theme+' '+width+' '+JSON.stringify(result));}
+     }
+    }
+  }
+  await uniform.evaluate(()=>{for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-admin-licencias');});
+  const field=uniform.locator('#licenseBusiness');assert.equal(await field.evaluate(n=>getComputedStyle(n).borderRadius),'8px');
+  assert.equal(await field.evaluate(n=>getComputedStyle(n).backgroundColor),'rgb(35, 38, 65)');
+  assert(await uniform.evaluate(()=>window.originalAdminControls.every(({n,disabled,hidden})=>n.isConnected&&document.getElementById(n.id)===n&&n.disabled===disabled&&n.hidden===hidden)),'Visual changes must preserve controls and original state');
+  await uniform.evaluate(()=>document.body.classList.add('admin-support-mode'));
+  assert.notEqual(await uniform.locator('#page-admin-licencias').evaluate(n=>getComputedStyle(n).getPropertyValue('--m8-primary').trim()),'#5942af');
+  assert.deepEqual(uniformErrors,[]);await uniform.close();console.log('PASS V1 workspace style: 13 core pages, 4 viewport sizes, 2 themes, original controls and support isolation');
+
   // Test the actual technical workspace, real download event and authorization boundaries.
   const tech=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});
   const techErrors=[];tech.on('pageerror',e=>techErrors.push(e.message));
@@ -249,6 +288,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
       window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:id}}));
       window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:id}}));
    },id);
+   await page.evaluate(()=>{document.body.dataset.msAdminV1='true';const colors={'--av1-paper':'#fff','--av1-ink':'#23223e','--av1-muted':'#66677e','--av1-line':'#e3e4ed','--av1-purple':'#5942af','--av1-soft':'#efebff','--av1-bg':'#f4f5fa','--av1-gold':'#e9c16a'};for(const [key,value] of Object.entries(colors))document.body.style.setProperty(key,value);});
+   assert.equal(await page.locator('.nine-hero').evaluate(n=>getComputedStyle(n).getPropertyValue('--m8-primary').trim()),'#5942af');
    assert.equal(await page.locator('.nine-hero').count(),1,'Repeated navigation '+id);
    assert.equal(await page.locator('.nine-workspace').count(),1);
    assert.equal(await page.locator('.page-view.active > .page-heading:visible').count(),0,'Duplicate original header '+id);
