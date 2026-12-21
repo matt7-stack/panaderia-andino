@@ -311,6 +311,72 @@
  ${scope} .page-content .page-footer{color:var(--v1-muted)!important;border-color:var(--v1-line)!important;font-size:12px!important;padding-top:14px!important}
  ${scope} .page-content .page-footer :is(a,button){color:var(--v1-purple)!important;font-size:12px!important}
  @media(max-width:600px){${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading{padding:10px 11px!important;gap:8px!important}${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-dashboard.active>.page-heading,${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent>.page-heading{padding:4px 0!important}}
+ /* V1 client workspace polish 20261220-3. Shared private UI only; no public storefront or platform-admin selectors. */
+ ${scope} .page-content{--v1-control-radius:9px;--v1-panel-gap:12px;font-size:14px;line-height:1.5}
+ ${scope} .page-content :is(.panel,.settings-card,.table-panel,.invoice-summary-card,.licensed-module-card){min-width:0}
+ ${scope} .page-content :is(.panel,.settings-card,.table-panel)+:is(.panel,.settings-card,.table-panel){margin-top:var(--v1-panel-gap)!important}
+ ${scope} .page-content :is(.panel,.settings-card,.table-panel) :is(h2,h3,h4){overflow-wrap:anywhere}
+ ${scope} .page-content :is(.panel-heading,.section-heading,.table-heading){display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:10px!important}
+ ${scope} .page-content :is(.panel-heading,.section-heading,.table-heading)>div{min-width:0;flex:1 1 160px}
+ ${scope} .page-content :is(.panel-heading,.section-heading,.table-heading) p{margin:3px 0 0!important;color:var(--v1-muted)!important;line-height:1.4}
+ ${scope} .page-content :is(.summary-grid,.invoice-summary-grid,.settings-grid,.content-grid){gap:var(--v1-panel-gap)!important}
+ ${scope} .page-content :is(.summary-card,.invoice-summary-card){padding:12px!important}
+ ${scope} .page-content :is(.summary-label,.invoice-summary-card small){color:var(--v1-muted)!important}
+ ${scope} .page-content :is(.settings-tabs,.heading-actions,.filter-bar,.invoice-toolbar,.table-bottom-actions){display:flex;flex-wrap:wrap;align-items:center;gap:8px!important}
+ ${scope} .page-content :is(.settings-tab,.ms-catalog-tab){display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px!important;min-height:44px!important;color:var(--v1-ink)!important;background:var(--v1-paper)!important;border:1px solid var(--v1-line)!important;border-radius:9px!important;white-space:normal}
+ ${scope} .page-content :is(.settings-tab.active,.ms-catalog-tab[aria-pressed=true]){background:var(--v1-soft)!important;color:var(--v1-purple)!important;border-color:var(--v1-purple)!important;font-weight:700}
+ ${scope} .page-content :is(.search-field,.date-field,.filter-select,.preference-select){min-width:0;max-width:100%;border-radius:9px!important}
+ ${scope} .page-content :is(.search-field,.date-field,.filter-select,.preference-select){background:var(--v1-paper)!important;color:var(--v1-ink)!important;border-color:var(--v1-line)!important}
+ ${scope} .page-content :is(.search-field,.date-field) input{background:transparent!important;color:var(--v1-ink)!important;min-width:0}
+ ${scope} .page-content :is(.form-control,.form-select,.filter-select,.preference-select){border-radius:var(--v1-control-radius)!important;min-height:44px!important;font-size:14px!important;line-height:1.4!important;box-shadow:none!important}
+ ${scope} .page-content :is(.form-control,.form-select,.filter-select,.preference-select):focus-visible{outline:2px solid var(--v1-purple)!important;outline-offset:2px}
+ ${scope} .page-content :is(.form-label,.settings-form>label){font-size:13px!important;line-height:1.35!important;font-weight:650;margin-bottom:5px!important}
+ ${scope} .page-content :is(.settings-form,.row[data-erp-form]){row-gap:10px!important}
+ ${scope} .page-content .btn{min-height:44px!important;line-height:1.35!important;white-space:normal!important;max-width:100%;font-size:13px!important;box-shadow:none!important}
+ ${scope} .page-content .btn:focus-visible,${scope} .page-content :is(.settings-tab,.ms-catalog-tab):focus-visible{outline:2px solid var(--v1-purple)!important;outline-offset:2px}
+ ${scope} .page-content .btn-outline-danger:not(:disabled){color:#b42338!important;background:var(--v1-paper)!important;border:1px solid #b42338!important}
+ ${scope.replace("html","html[data-mattsystem-theme=dark]")} .page-content .btn-outline-danger:not(:disabled){color:#ffb4bf!important;border-color:#ffb4bf!important}
+ ${scope} .page-content :is(.preference-row,.category-list,.info-note,.empty-state){border-color:var(--v1-line)!important;color:var(--v1-ink)!important}
+ ${scope} .page-content :is(.info-note,.empty-state){background:var(--v1-bg)!important;border-radius:10px!important;padding:12px!important}
+ ${scope} .page-content .table-responsive{border:1px solid var(--v1-line)!important;border-radius:10px;overscroll-behavior-x:contain}
+ ${scope} .page-content :is(.table,.data-table,.invoice-table){margin-bottom:0!important}
+ ${scope} .page-content :is(.table,.data-table,.invoice-table) tbody td{border-color:var(--v1-line)!important}
+ ${scope} .page-content .table-bottom{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+ ${scope} .page-content [data-kitchen-board]>div:first-child,${scope} .page-content [data-kitchen-board]>div:first-child>div:last-child,${scope} .page-content [data-kitchen-board]>.row>section>.border>div:first-child{display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px!important}
+ ${scope} .page-content [data-kitchen-board]>div:first-child>div:last-child{justify-content:flex-start}
+ ${scope} .page-content [data-kitchen-board]>.row>section>.border>div:first-child h4{margin:0!important}
+ ${scope} .page-content [data-kitchen-board] .badge{display:inline-flex!important;align-items:center;justify-content:center;min-width:27px;min-height:25px;border-radius:7px;padding:4px 8px;font-size:12px!important;font-weight:750}
+ ${scope} .page-content [data-kitchen-board] .ms-kitchen-order ul{padding-left:0;list-style:none}
+ ${scope} .page-content [data-kitchen-board] .ms-kitchen-order li{padding:8px 0;border-bottom:1px solid var(--v1-line)}
+ ${scope} .page-content [data-kitchen-board] .ms-kitchen-order button[data-kitchen-order]{width:100%}
+ ${scope} .page-content .ms-inventory-item{padding:10px!important;gap:12px!important}
+ ${scope} .page-content .ms-inventory-item>div:first-child{min-width:0;overflow-wrap:anywhere}
+ ${scope} .page-content .ms-stock-badge{display:inline-block!important;padding:3px 6px;border-radius:6px;font:650 11px/1.35 system-ui;background:#e4f3eb!important;color:#176247!important}
+ ${scope} .page-content [data-stock-state=low] .ms-stock-badge{background:#fff0cc!important;color:#75500c!important}
+ ${scope} .page-content [data-stock-state=out] .ms-stock-badge{background:#ececf1!important;color:#4e5060!important}
+ ${scope} .page-content #erpBranchSelect{width:100%;max-width:360px}
+ ${scope} .page-content .erp-line-item{border:1px solid var(--v1-line);padding:10px!important;border-radius:10px;background:var(--v1-bg);margin:0 0 10px!important}
+ ${scope} .page-content .erp-line-item [data-erp-remove-row]{min-width:44px}
+ ${scope} #accountMenuPanel{background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:1px solid var(--v1-line)!important;border-radius:13px!important;box-shadow:0 7px 25px #14162b35!important;padding:10px!important;overscroll-behavior:contain}
+ ${scope} #accountMenuPanel :is(.account-menu-heading,.account-group-label){color:var(--v1-muted)!important}
+ ${scope} #accountMenuPanel :is(.account-action,.ms-experience-setting){color:var(--v1-ink)!important;background:var(--v1-paper)!important;border-radius:8px!important;min-height:44px}
+ ${scope} #accountMenuPanel .account-action:hover{background:var(--v1-soft)!important;color:var(--v1-purple)!important}
+ ${scope} #accountMenuPanel .account-action i{color:var(--v1-purple)!important}
+ ${scope} #accountMenuPanel .account-menu-identity{color:var(--v1-ink)!important;background:var(--v1-bg)!important;border-radius:9px!important;padding:9px!important}
+ ${scope} #accountMenuPanel .account-menu-identity small{color:var(--v1-muted)!important}
+ ${scope} #accountMenuPanel select{background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:1px solid var(--v1-line)!important;border-radius:8px;min-height:44px}
+ @media(max-width:600px){
+  ${scope} .page-content :is(.form-control,.form-select,.filter-select,.preference-select){font-size:16px!important}
+  ${scope} .page-content :is(.settings-tabs,.heading-actions,.filter-bar,.invoice-toolbar){gap:7px!important}
+  ${scope} .page-content .settings-tabs>.settings-tab{flex:1 1 135px}
+  ${scope} .page-content .erp-purchase-item{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px!important}
+  ${scope} .page-content .erp-purchase-item>div{width:auto!important;min-width:0;max-width:100%;padding:0!important}
+  ${scope} .page-content .erp-purchase-item>div:first-child{grid-column:1/-1}
+  ${scope} .page-content #licensedModulePanel .licensed-module-panel-heading{gap:8px!important}
+  ${scope} .page-content #licensedModulePanel .licensed-module-panel-heading>div:first-child{flex:1 1 170px;min-width:0}
+ }
+ @media(max-width:360px){${scope} .page-content .erp-purchase-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}${scope} .page-content .erp-purchase-item>div:last-child{grid-column:1/-1;justify-self:end}}
+
  `;
  document.head.append(style);
  function make(tag,id,cls){const node=document.createElement(tag);if(id)node.id=id;if(cls)node.className=cls;return node;}

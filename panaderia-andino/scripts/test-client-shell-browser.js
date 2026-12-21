@@ -77,6 +77,14 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
     const result=await page.evaluate(id=>{const target=document.getElementById('page-'+id);if(!target)return null;for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p===target);const h=target.querySelector('.page-heading');if(!h)return null;const title=h.querySelector('h1'),style=getComputedStyle(h);return {image:style.backgroundImage,ink:title?getComputedStyle(title).color:null,bg:style.backgroundColor};},id);
     if(!result)continue;
     assert.equal(result.image,'none','Legacy gradient in '+id+' '+theme);if(result.ink)assert.equal(result.ink,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)',id+' '+theme);checks++;
+    for(const width of [320,390,1440]){
+     await page.setViewportSize({width,height:820});
+     const layout=await page.evaluate(id=>{const p=document.querySelector('#page-'+id),content=document.querySelector('.page-content');const h=p.querySelector('.page-heading');return {overflow:document.documentElement.scrollWidth-innerWidth,heading:h.getBoundingClientRect().width,content:content.clientWidth,dock:document.querySelector('#msV1Dock').getBoundingClientRect().top,contentBottom:content.getBoundingClientRect().bottom};},id);
+     assert(layout.overflow<=1&&layout.heading<=layout.content+1&&layout.contentBottom<=layout.dock+1,'Legacy layout '+id+' '+theme+' '+width);checks++;
+    }
+    if(process.env.MS_QA_SCREENSHOTS_DIR&&['movimientos','notas','productos','empleados','configuracion','notificaciones','info','contacto-soporte','guia-uso'].includes(id)){
+     const out=process.env.MS_QA_SCREENSHOTS_DIR;fs.mkdirSync(out,{recursive:true});await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);await page.screenshot({path:path.join(out,'cliente-'+id+'-'+theme+'.png')});
+    }
    }
   }
   await page.evaluate(()=>{delete document.documentElement.dataset.mattsystemTheme;for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-dashboard');});

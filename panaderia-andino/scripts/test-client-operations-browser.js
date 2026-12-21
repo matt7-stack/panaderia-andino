@@ -110,6 +110,11 @@ module.exports=async function checkOperationalScreens(browser){
    if(kitchen&&visible(kitchen))for(const e of kitchen.querySelectorAll('.badge')){
     const a=luminance(getComputedStyle(e).color),b=luminance(getComputedStyle(e).backgroundColor);
     if((Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5)problems.push('Kitchen status badge contrast');
+    if(e.getBoundingClientRect().height<24)problems.push('Kitchen status badge too small');
+   }
+   for(const e of document.querySelectorAll('.ms-inventory-item .ms-stock-badge')){
+    if(!visible(e))continue;const a=luminance(getComputedStyle(e).color),b=luminance(getComputedStyle(e).backgroundColor);
+    if((Math.max(a,b)+.05)/(Math.min(a,b)+.05)<4.5)problems.push('Inventory stock badge contrast');
    }
    return problems;
   }),[],name);
