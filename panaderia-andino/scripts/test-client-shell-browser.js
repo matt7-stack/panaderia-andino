@@ -70,6 +70,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    await page.locator('#msV1DrawerHeader button').click();assert.equal(await page.locator('#menuToggle').getAttribute('aria-expanded'),'false');checks+=3;
   }
   // Legacy client pages use the same real heading palette, including dark mode.
+  const logoFile=path.join(root,'icons','icon.svg');if(fs.existsSync(logoFile))await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,'data:image/svg+xml;base64,'+fs.readFileSync(logoFile).toString('base64'));
   const legacyPages=['dashboard','movimientos','notas','productos','empleados','modulos','configuracion','notificaciones','info','contacto-soporte','guia-uso','catalogo','carta'];
   for(const theme of ['light','dark']){
    await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
@@ -79,11 +80,11 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
     assert.equal(result.image,'none','Legacy gradient in '+id+' '+theme);if(result.ink)assert.equal(result.ink,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)',id+' '+theme);checks++;
     for(const width of [320,390,1440]){
      await page.setViewportSize({width,height:820});
-     const layout=await page.evaluate(id=>{const p=document.querySelector('#page-'+id),content=document.querySelector('.page-content');const h=p.querySelector('.page-heading');return {overflow:document.documentElement.scrollWidth-innerWidth,heading:h.getBoundingClientRect().width,content:content.clientWidth,dock:document.querySelector('#msV1Dock').getBoundingClientRect().top,contentBottom:content.getBoundingClientRect().bottom};},id);
-     assert(layout.overflow<=1&&layout.heading<=layout.content+1&&layout.contentBottom<=layout.dock+1,'Legacy layout '+id+' '+theme+' '+width);checks++;
+     const layout=await page.evaluate(id=>{const p=document.querySelector('#page-'+id),content=document.querySelector('.page-content');const h=p.querySelector('.page-heading');return {overflow:document.documentElement.scrollWidth-innerWidth,heading:h.getBoundingClientRect().width,height:h.getBoundingClientRect().height,content:content.clientWidth,dock:document.querySelector('#msV1Dock').getBoundingClientRect().top,contentBottom:content.getBoundingClientRect().bottom};},id);
+     assert(layout.overflow<=1&&layout.heading<=layout.content+1&&layout.contentBottom<=layout.dock+1,'Legacy layout '+id+' '+theme+' '+width);if(['movimientos','notas','configuracion'].includes(id))assert(layout.height<240,'Oversized header '+id+' '+theme+' '+width+' '+layout.height);checks++;
     }
     if(process.env.MS_QA_SCREENSHOTS_DIR&&['movimientos','notas','productos','empleados','configuracion','notificaciones','info','contacto-soporte','guia-uso'].includes(id)){
-     const out=process.env.MS_QA_SCREENSHOTS_DIR;fs.mkdirSync(out,{recursive:true});await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);await page.screenshot({path:path.join(out,'cliente-'+id+'-'+theme+'.png')});
+     const out=process.env.MS_QA_SCREENSHOTS_DIR;fs.mkdirSync(out,{recursive:true});await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);await page.waitForTimeout(300);await page.screenshot({path:path.join(out,'cliente-'+id+'-'+theme+'.png')});
     }
    }
   }

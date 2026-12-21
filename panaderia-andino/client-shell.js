@@ -285,7 +285,7 @@
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading::before,${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading::after{display:none!important;content:none!important}
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading :is(h1,h2,.heading-page-icon){color:var(--v1-ink)!important;-webkit-text-fill-color:currentColor}
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading .page-subtitle{color:var(--v1-muted)!important;-webkit-text-fill-color:currentColor}
- ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading>div:first-child{background:none!important;color:inherit!important;min-width:0;flex:1 1 200px!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading>div:first-child{background:none!important;color:inherit!important;min-width:0;flex:1 1 auto!important}
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-dashboard.active>.page-heading{background:transparent!important;border:0!important;padding:4px 0!important;margin:0!important}
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent>.page-heading{background:transparent!important;border:0!important;padding:0 0 8px!important;margin:0 0 8px!important}
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.panel,.settings-card,.summary-card,.table-panel,.invoices-panel,.invoice-summary-card,.licensed-module-card):not(.alert):not(.badge){background-color:var(--v1-paper)!important;background-image:none!important;color:var(--v1-ink)!important;border-color:var(--v1-line)!important}
@@ -311,6 +311,11 @@
  ${scope} .page-content .page-footer{color:var(--v1-muted)!important;border-color:var(--v1-line)!important;font-size:12px!important;padding-top:14px!important}
  ${scope} .page-content .page-footer :is(a,button){color:var(--v1-purple)!important;font-size:12px!important}
  @media(max-width:600px){${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content :is(.page-view[id],#licensedModuleContent,#page-erp) .page-heading{padding:10px 11px!important;gap:8px!important}${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-dashboard.active>.page-heading,${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent>.page-heading{padding:4px 0!important}}
+ /* Compact legacy page headings even when the previous mobile layout used a vertical flex axis. */
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content .page-view.active:not(#page-dashboard)>.page-heading{display:flex!important;flex-flow:row wrap!important;align-items:center!important;align-content:flex-start!important;justify-content:space-between!important;gap:9px!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content .page-view.active:not(#page-dashboard)>.page-heading>div:first-child{flex:1 1 220px!important;min-height:0!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content .page-view.active:not(#page-dashboard)>.page-heading>.heading-actions{flex:0 1 auto!important;min-height:0!important;margin:0!important}
+ @media(max-width:600px){${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content .page-view.active:not(#page-dashboard)>.page-heading>div:first-child{flex:1 1 100%!important}${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content .page-view.active:not(#page-dashboard)>.page-heading>.heading-actions{width:100%;flex:1 1 100%!important}}
  /* V1 client workspace polish 20261220-3. Shared private UI only; no public storefront or platform-admin selectors. */
  ${scope} .page-content{--v1-control-radius:9px;--v1-panel-gap:12px;font-size:14px;line-height:1.5}
  ${scope} .page-content :is(.panel,.settings-card,.table-panel,.invoice-summary-card,.licensed-module-card){min-width:0}
@@ -351,7 +356,7 @@
  ${scope} .page-content [data-kitchen-board] .ms-kitchen-order button[data-kitchen-order]{width:100%}
  ${scope} .page-content .ms-inventory-item{padding:10px!important;gap:12px!important}
  ${scope} .page-content .ms-inventory-item>div:first-child{min-width:0;overflow-wrap:anywhere}
- ${scope} .page-content .ms-stock-badge{display:inline-block!important;padding:3px 6px;border-radius:6px;font:650 11px/1.35 system-ui;background:#e4f3eb!important;color:#176247!important}
+ ${scope} .page-content .ms-stock-badge{display:block!important;width:max-content;margin-left:auto;margin-top:3px;padding:3px 6px;border-radius:6px;font:650 11px/1.35 system-ui;background:#e4f3eb!important;color:#176247!important}
  ${scope} .page-content [data-stock-state=low] .ms-stock-badge{background:#fff0cc!important;color:#75500c!important}
  ${scope} .page-content [data-stock-state=out] .ms-stock-badge{background:#ececf1!important;color:#4e5060!important}
  ${scope} .page-content #erpBranchSelect{width:100%;max-width:360px}
