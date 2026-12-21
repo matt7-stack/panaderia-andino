@@ -57,6 +57,15 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.addScriptTag({content:shell});
   await page.waitForSelector('#msV1Dock',{state:'visible'});
   const keys=()=>page.locator('#msV1Dock button').evaluateAll(n=>n.map(x=>x.dataset.msV1Key));
+  const accountLang=page.locator('#accountMenuPanel [data-ms-language=account]');
+  assert.deepEqual(await accountLang.locator('option').evaluateAll(es=>es.map(e=>e.textContent)),['Español','English','Português','Guaraní','Français']);
+  await accountLang.evaluate(e=>{e.value='pt';e.dispatchEvent(new Event('change',{bubbles:true}));});
+  await page.waitForFunction(()=>document.querySelector('#msV1Dock [data-ms-v1-key=dashboard] span').textContent==='Início');
+  assert.equal(await page.locator('#accountProfileButton span').textContent(),'Meu perfil');
+  assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);
+  await accountLang.evaluate(e=>{e.value='es';e.dispatchEvent(new Event('change',{bubbles:true}));});
+  await page.waitForFunction(()=>document.querySelector('#msV1Dock [data-ms-v1-key=dashboard] span').textContent==='Inicio');
+
   assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);assert.equal(await page.locator('#msMobileShortcuts').isVisible(),false);assert.match(await page.locator('.topbar.account-topbar').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);assert.equal(await page.locator('#accountMenuToggle .avatar').getAttribute('data-v1-initials'),'LT');assert.equal(await page.locator('.topbar #globalMonthPicker').count(),0);checks+=3;
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:740});await page.waitForTimeout(100);
@@ -182,6 +191,17 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
     if(photos&&[390,1276].includes(width)){await login.screenshot({path:path.join(photos,'login-'+width+'-'+height+'.png')});}
    }
    assert.equal(await login.locator('.mattsystem-appearance select').count(),0);
+   const language=login.locator('[data-ms-language=login]');assert.equal(await language.locator('option').count(),5);
+   await login.setViewportSize({width:390,height:720});
+   await login.locator('#authEmail').fill('prueba@example.invalid');
+   await login.locator('#authPassword').fill('Ficticia123');
+   for(const [code,label] of [['en','Sign in'],['pt','Entrar'],['gn','Eike'],['fr','Connexion'],['es','Iniciar sesión']]){
+    await language.selectOption(code);assert.equal(await login.locator('#authTitle').textContent(),label);
+    assert.equal(await login.locator('#authEmail').inputValue(),'prueba@example.invalid');assert.equal(await login.locator('#authPassword').inputValue(),'Ficticia123');
+    assert(await login.locator('#authGate').evaluate(e=>e.scrollWidth<=e.clientWidth+1));
+   }
+   assert.equal(await login.locator('html').getAttribute('lang'),'es-PY');
+
    assert.equal(await login.locator('[data-ms-login-appearance]').getAttribute('aria-label'),'Cambiar a modo claro');
    await login.locator('#authEmail').fill('prueba@example.invalid');
    await login.locator('#authPassword').fill('Ficticia123');

@@ -2,6 +2,170 @@
 (()=> {
  'use strict';
  const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+ // UI language preference: local to the browser, shared by access and account.
+ // Explicit translations only; never translate business names, values, passwords or server data.
+ const languages={es:'Español',en:'English',pt:'Português',gn:'Guaraní',fr:'Français'};
+ const langKey='mattsystem_ui_language_v1';
+ let uiLang='es';try{const saved=localStorage.getItem(langKey);if(Object.hasOwn(languages,saved))uiLang=saved;}catch(_){}
+ const uiWords={
+ 'Idioma':['Language','Idioma','Ñe’ẽ','Langue'],
+ 'GESTIÓN EMPRESARIAL':['BUSINESS MANAGEMENT','GESTÃO EMPRESARIAL','ÑEMUMBA’APO ÑANGAREKO','GESTION D’ENTREPRISE'],
+ 'BIENVENIDO':['WELCOME','BEM-VINDO','EG̃UAHẼ PORÃITE','BIENVENUE'],
+ 'Iniciar sesión':['Sign in','Entrar','Eike','Connexion'],
+ 'Ingresá con tu cuenta para acceder al panel.':['Sign in with your account to access the dashboard.','Entre com sua conta para acessar o painel.','Eike nde kuenta rupive.','Connectez-vous pour accéder au tableau de bord.'],
+ 'Correo electrónico':['Email address','E-mail','Ñanduti veve','Adresse e-mail'],
+ 'tu@correo.com':['you@email.com','voce@email.com','nde@email.com','vous@email.com'],
+ 'Contraseña':['Password','Senha','Ñe’ẽñemi','Mot de passe'],
+ 'Ingresá tu contraseña':['Enter your password','Digite sua senha','Emoinge ne ñe’ẽñemi','Saisissez votre mot de passe'],
+ 'Olvidé mi contraseña':['Forgot my password','Esqueci minha senha','Cheresarái che ñe’ẽñemígui','Mot de passe oublié'],
+ 'Ingresar al sistema':['Sign in','Entrar no sistema','Eike sistemápe','Se connecter'],
+ 'Activar licencia':['Activate license','Ativar licença','Emyandy licencia','Activer la licence'],
+ 'Conocer planes y licencias':['View plans and licenses','Conhecer planos e licenças','Ehecha plan ha licencia','Voir les offres et licences'],
+ 'Acceso privado · Uso autorizado':['Private access · Authorized use','Acesso privado · Uso autorizado','Jeike ñemigua · Jeiporu oñemoneĩva','Accès privé · Usage autorisé'],
+ 'Términos y condiciones':['Terms and conditions','Termos e condições','Término ha condición','Conditions générales'],
+ 'Política de privacidad':['Privacy policy','Política de privacidade','Ñemigua rehegua','Politique de confidentialité'],
+ 'Preferencias de cookies':['Cookie preferences','Preferências de cookies','Cookies jeguerohory','Préférences de cookies'],
+ 'Cambiar a modo claro':['Switch to light mode','Mudar para modo claro','Emoambue tesakãme','Passer au mode clair'],
+ 'Cambiar a modo oscuro':['Switch to dark mode','Mudar para modo escuro','Emoambue pytũme','Passer au mode sombre'],
+ 'Mostrar contraseña':['Show password','Mostrar senha','Ehechauka ñe’ẽñemi','Afficher le mot de passe'],
+ 'Ocultar contraseña':['Hide password','Ocultar senha','Emokañy ñe’ẽñemi','Masquer le mot de passe'],
+ '⚠ Bloq Mayús activado':['⚠ Caps Lock is on','⚠ Caps Lock ativado','⚠ Tai guasu oñemyandýma','⚠ Verr. Maj. activé'],
+ 'Todo tu negocio,':['Your entire business,','Todo o seu negócio,','Ne ñemuha pukukue,','Toute votre entreprise,'],
+ 'en un solo panel.':['in one dashboard.','em um só painel.','peteĩ panel-pe.','dans un seul tableau de bord.'],
+ 'Gestioná ventas, stock, clientes y tu catálogo online desde cualquier equipo, con la información siempre al día.':['Manage sales, stock, customers and your online catalog from any device, with up-to-date information.','Gerencie vendas, estoque, clientes e catálogo online de qualquer dispositivo, com informações atualizadas.','Eñangareko ñemu, stock, cliente ha catálogo rehe opa tembiporu guive.','Gérez ventes, stocks, clients et catalogue en ligne depuis tout appareil, avec des informations à jour.'],
+ 'Primeros pasos':['Getting started','Primeiros passos','Ñepyrũrã','Premiers pas'],
+ 'Recibí tu acceso':['Receive your access','Receba seu acesso','Eguerovia ne jeike','Recevez votre accès'],
+ 'El administrador te proporciona un enlace privado.':['Your administrator provides a private link.','O administrador fornece um link privado.','Administrador ome’ẽ ndéve peteĩ joajuha ñemigua.','Votre administrateur vous fournit un lien privé.'],
+ 'Creá tu contraseña':['Create your password','Crie sua senha','Ejapo ne ñe’ẽñemi','Créez votre mot de passe'],
+ 'Elegí una contraseña segura desde el enlace.':['Choose a secure password using the link.','Escolha uma senha segura pelo link.','Eiporavo ñe’ẽñemi hekorosãva joajuha rupive.','Choisissez un mot de passe sécurisé via le lien.'],
+ 'Ingresá al sistema':['Sign in to the system','Entre no sistema','Eike sistemápe','Connectez-vous au système'],
+ 'Iniciá sesión con tu correo y tu contraseña.':['Sign in with your email and password.','Entre com seu e-mail e senha.','Eike ne ñanduti veve ha ñe’ẽñemi rupive.','Connectez-vous avec votre e-mail et mot de passe.'],
+ 'Acceso protegido':['Protected access','Acesso protegido','Jeike oñeñangarekóva','Accès protégé'],
+ 'Copias de seguridad':['Backups','Cópias de segurança','Ñongatu jey','Sauvegardes'],
+ 'Soporte técnico':['Technical support','Suporte técnico','Pytyvõ técnico','Assistance technique'],
+ 'Si sos empleado o supervisor, pedí al Dueño un enlace de recuperación. Si sos Dueño,':['If you are an employee or supervisor, ask the owner for a recovery link. If you are the owner,','Se você é funcionário ou supervisor, peça ao proprietário um link de recuperação. Se você é o proprietário,','Nde mba’apohára térã supervisor ramo, ejerure járape joajuha jeike jeyrã. Nde jára ramo,','Si vous êtes employé ou superviseur, demandez un lien de récupération au propriétaire. Si vous êtes propriétaire,'],
+ 'contactá a soporte':['contact support','entre em contato com o suporte','eñe’ẽ pytyvõhápe','contactez l’assistance'],
+ 'para verificar tu cuenta y solicitar el enlace. No se envía un correo automático.':['to verify your account and request the link. No automatic email is sent.','para verificar sua conta e solicitar o link. Nenhum e-mail automático é enviado.','ohechajey hag̃ua nde kuenta ha ejerure joajuha. Noñemondói correo automático.','pour vérifier votre compte et demander le lien. Aucun e-mail automatique n’est envoyé.'],
+ 'Inicio':['Home','Início','Ñepyrũ','Accueil'],
+ 'Principal':['Main','Principal','Tenondegua','Principal'],
+ 'Notificaciones':['Notifications','Notificações','Marandu','Notifications'],
+ 'Ventas y pedidos':['Sales and orders','Vendas e pedidos','Ñemu ha jerure','Ventes et commandes'],
+ 'Ventas':['Sales','Vendas','Ñemu','Ventes'],
+ 'Caja':['Cash register','Caixa','Káha','Caisse'],
+ 'Caja de pedidos':['Order register','Caixa de pedidos','Jerure káha','Caisse commandes'],
+ 'Pedidos':['Orders','Pedidos','Jerure','Commandes'],
+ 'Carta':['Menu','Cardápio','Tembi’u rysýi','Carte'],
+ 'Cocina':['Kitchen','Cozinha','Kosina','Cuisine'],
+ 'Repartos':['Deliveries','Entregas','Ñemboguahẽ','Livraisons'],
+ 'Mi catálogo online':['My online catalog','Meu catálogo online','Che catálogo online','Mon catalogue en ligne'],
+ 'Catálogo online':['Online catalog','Catálogo online','Catálogo online','Catalogue en ligne'],
+ 'Catálogo':['Catalog','Catálogo','Catálogo','Catalogue'],
+ 'Productos e inventario':['Products and inventory','Produtos e estoque','Mba’erepy ha stock','Produits et stock'],
+ 'Productos':['Products','Produtos','Mba’erepy','Produits'],
+ 'Platos y disponibilidad':['Dishes and availability','Pratos e disponibilidade','Tembi’u oĩva','Plats et disponibilité'],
+ 'Inventario':['Inventory','Estoque','Stock','Stock'],
+ 'Stock':['Stock','Estoque','Stock','Stock'],
+ 'Recetas':['Recipes','Receitas','Tembi’u aporã','Recettes'],
+ 'Producción':['Production','Produção','Mba’eapo','Production'],
+ 'Compras y contactos':['Purchasing and contacts','Compras e contatos','Jogua ha contacto','Achats et contacts'],
+ 'Compras':['Purchases','Compras','Jogua','Achats'],
+ 'Proveedores':['Suppliers','Fornecedores','Mba’e me’ẽha','Fournisseurs'],
+ 'Clientes':['Customers','Clientes','Cliente','Clients'],
+ 'Finanzas':['Finance','Finanças','Viru rehegua','Finances'],
+ 'Movimientos (ingresos y gastos)':['Transactions (income and expenses)','Movimentações (receitas e despesas)','Viru oike ha osẽva','Mouvements (recettes et dépenses)'],
+ 'Movimientos':['Transactions','Movimentações','Viru jeku’e','Mouvements'],
+ 'Movim.':['Trans.','Movim.','Viru','Mouv.'],
+ 'Notas':['Notes','Notas','Kuatia’i','Notes'],
+ 'Cuentas por cobrar':['Receivables','Contas a receber','Viru oñeme’ẽva’erã','Créances'],
+ 'Informes':['Reports','Relatórios','Marandu','Rapports'],
+ 'Reportes':['Reports','Relatórios','Marandu','Rapports'],
+ 'Negocio y equipo':['Business and team','Negócio e equipe','Ñemuha ha aty','Entreprise et équipe'],
+ 'Empleados':['Employees','Funcionários','Mba’apohára','Employés'],
+ 'Sucursales':['Branches','Filiais','Ñemuha renda','Succursales'],
+ 'Configuración':['Settings','Configurações','Ñemboheko','Paramètres'],
+ 'Mi suscripción':['My subscription','Minha assinatura','Che suscripción','Mon abonnement'],
+ 'Herramientas':['Tools','Ferramentas','Tembiporu','Outils'],
+ 'Cuenta y ayuda':['Account and help','Conta e ajuda','Kuenta ha pytyvõ','Compte et aide'],
+ 'Mi cuenta':['My account','Minha conta','Che kuenta','Mon compte'],
+ 'MI CUENTA':['MY ACCOUNT','MINHA CONTA','CHE KUENTA','MON COMPTE'],
+ 'Guía de uso':['User guide','Guia de uso','Jeiporu rape','Guide d’utilisation'],
+ 'Contactar a soporte':['Contact support','Contatar suporte','Eñe’ẽ pytyvõhápe','Contacter l’assistance'],
+ 'Buscar apartados':['Find sections','Buscar seções','Eheka vore','Rechercher des sections'],
+ 'Otros módulos':['Other modules','Outros módulos','Ambue módulo','Autres modules'],
+ 'Versión de interfaz':['Interface version','Versão da interface','Interfaz versión','Version de l’interface'],
+ 'Versión 1':['Version 1','Versão 1','Versión 1','Version 1'],
+ 'Versión 2':['Version 2','Versão 2','Versión 2','Version 2'],
+ 'Versión 3':['Version 3','Versão 3','Versión 3','Version 3'],
+ 'Salir':['Sign out','Sair','Esẽ','Quitter'],
+ 'Agenda':['Schedule','Agenda','Agenda','Agenda'],
+ 'Agenda y ventas':['Schedule and sales','Agenda e vendas','Agenda ha ñemu','Agenda et ventes'],
+ 'Caja y cobros':['Cash and payments','Caixa e recebimentos','Káha ha cobro','Caisse et paiements'],
+ 'Encargos y retiros':['Orders and pickups','Encomendas e retiradas','Jerure ha jegueraha','Commandes et retraits'],
+ 'Órdenes':['Jobs','Ordens','Mba’aporã','Ordres'],
+ 'Órdenes de trabajo y ventas':['Work orders and sales','Ordens de serviço e vendas','Mba’aporã ha ñemu','Ordres de travail et ventes'],
+ 'Punto de venta':['Point of sale','Ponto de venda','Ñemu renda','Point de vente'],
+ 'Mi perfil':['My profile','Meu perfil','Che perfil','Mon profil'],
+ 'Cambiar contraseña':['Change password','Alterar senha','Emoambue ñe’ẽñemi','Changer le mot de passe'],
+ 'Mis dispositivos':['My devices','Meus dispositivos','Che tembiporu','Mes appareils'],
+ 'Cuenta y seguridad':['Account and security','Conta e segurança','Kuenta ha ñangareko','Compte et sécurité'],
+ 'Cuenta principal':['Main account','Conta principal','Kuenta tenondegua','Compte principal'],
+ 'Preferencias y herramientas':['Preferences and tools','Preferências e ferramentas','Jeguerohory ha tembiporu','Préférences et outils'],
+ 'Apariencia':['Appearance','Aparência','Jehecha','Apparence'],
+ 'Claro':['Light','Claro','Tesakã','Clair'],
+ 'Oscuro':['Dark','Escuro','Pytũ','Sombre'],
+ 'Automático':['Automatic','Automático','Automático','Automatique'],
+ 'Modo de trabajo':['Work mode','Modo de trabalho','Mba’apo reko','Mode de travail'],
+ 'Comprobar actualización':['Check for updates','Verificar atualização','Ehecha ñembopyahu','Rechercher les mises à jour'],
+ 'Buscar apartados y guía':['Find sections and guide','Buscar seções e guia','Eheka vore ha jeiporu rape','Rechercher des sections et le guide'],
+ 'Información legal':['Legal information','Informações legais','Marandu legal','Informations légales'],
+ 'Solicitudes y reembolsos':['Requests and refunds','Solicitações e reembolsos','Jerure ha viru jevy','Demandes et remboursements'],
+ 'Cerrar sesión':['Sign out','Sair','Esẽ','Déconnexion'],
+ 'Abrir menú':['Open menu','Abrir menu','Eipe’a menú','Ouvrir le menu'],
+ 'Cerrar menú':['Close menu','Fechar menu','Emboty menú','Fermer le menu'],
+ 'Módulos del negocio':['Business modules','Módulos do negócio','Ñemuha módulo','Modules de l’entreprise'],
+ 'Accesos de uso diario':['Daily shortcuts','Atalhos diários','Jeike ko’ãra','Raccourcis quotidiens'],
+ 'Menú del negocio':['Business menu','Menu do negócio','Ñemuha menú','Menu de l’entreprise'],
+ 'Mi negocio hoy':['My business today','Meu negócio hoje','Che ñemuha ko’ág̃a','Mon entreprise aujourd’hui']
+ };
+ const langIndex={en:0,pt:1,gn:2,fr:3};
+ const tr=(s)=>uiWords[s]?.[langIndex[uiLang]]||s;
+ const originalText=new WeakMap(),originalAttrs=new WeakMap();
+ function translateSurface(root){
+  if(!root)return;
+  const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let node;
+  while(node=walker.nextNode()){
+   if(node.parentElement?.closest('script,style,textarea,[data-ms-language],#authError,#topUserName,#msBuildStatus,#msExperienceLevelHint,#msWorkModeHint'))continue;
+   const current=node.nodeValue,old=originalText.get(node),key=old&&current===old.last?old.key:current.trim();
+   if(!Object.hasOwn(uiWords,key))continue;
+   const next=current.replace(current.trim(),tr(key));originalText.set(node,{key,last:next});if(current!==next)node.nodeValue=next;
+  }
+  for(const el of [root,...root.querySelectorAll('[placeholder],[aria-label],[title]')]){
+   if(el.closest('[data-ms-language]'))continue;
+   for(const attr of ['placeholder','aria-label','title']){
+    const current=el.getAttribute(attr);if(!current)continue;
+    const saved=originalAttrs.get(el)||{},old=saved[attr],key=old&&current===old.last?old.key:current;
+    if(!Object.hasOwn(uiWords,key))continue;
+    const next=tr(key);saved[attr]={key,last:next};originalAttrs.set(el,saved);if(current!==next)el.setAttribute(attr,next);
+   }
+  }
+ }
+ function applyLanguage(){
+  document.documentElement.lang=uiLang==='es'?'es-PY':uiLang;
+  for(const s of $$('[data-ms-language]')){s.value=uiLang;s.setAttribute('aria-label',tr('Idioma'));}
+  translateSurface($('#authGate'));translateSurface($('#accountMenuPanel'));translateSurface($('#accountMenuToggle'));
+ }
+ function languageSelect(kind){
+  const select=document.createElement('select');select.dataset.msLanguage=kind;select.setAttribute('aria-label',tr('Idioma'));
+  for(const [key,label] of Object.entries(languages)){const opt=document.createElement('option');opt.value=key;opt.textContent=label;opt.lang=key;select.append(opt);}
+  select.value=uiLang;select.addEventListener('change',()=>{if(!Object.hasOwn(languages,select.value))return;uiLang=select.value;try{localStorage.setItem(langKey,uiLang)}catch(_){}applyLanguage();window.dispatchEvent(new Event('mattsystem:language-changed'));});
+  return select;
+ }
+ function installAccountLanguage(){
+  const panel=$('#accountMenuPanel');if(!panel||panel.querySelector('[data-ms-language]'))return;
+  const row=document.createElement('label');row.className='mattsystem-appearance ms-account-language';const label=document.createElement('span');label.textContent='Idioma';row.append(label,languageSelect('account'));
+  const appearance=panel.querySelector('.mattsystem-appearance');if(appearance)appearance.before(row);else panel.append(row);applyLanguage();
+ }
+
  /* Branded access screen only. The portal theme, authentication, and session handlers stay unchanged. */
  function polishAccess(){
   const gate=$('#authGate'),card=gate?.querySelector('.auth-card'),access=gate?.querySelector('#authContent');
@@ -155,6 +319,21 @@
  }
 
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card .mattsystem-appearance{margin:0!important}
+ /* Compact language name next to the appearance icon. */
+ #authGate#authGate[data-ms-login-layout] .ms-login-header select[data-ms-language]{width:auto!important;max-width:105px;min-width:0;flex:0 0 auto;min-height:44px!important;padding:4px 6px!important;border:1px solid var(--login-glass-border)!important;border-radius:10px;background:var(--login-field)!important;color:var(--login-ink)!important;font-size:13px!important}
+ @media(max-width:840px){
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .ms-login-header.ms-login-header{gap:5px!important}
+  #authGate#authGate[data-ms-login-layout] .ms-login-header select[data-ms-language]{max-width:96px;font-size:12px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand strong{font-size:14px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand small{font-size:8px!important;letter-spacing:.2px!important}
+ }
+ @media(max-width:350px){
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card.auth-card .auth-brand.auth-brand{gap:4px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand .auth-brand-icon{width:30px!important;height:30px!important;flex-basis:30px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand img{width:28px!important;height:28px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand small{display:none!important}
+  #authGate#authGate[data-ms-login-layout] .ms-login-header select[data-ms-language]{max-width:89px}
+ }
  /* Compact, single-viewport sign-in. Overflow remains available for keyboards, zoom and expanded help. */
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout]:not(.auth-gate-hidden){position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;overscroll-behavior-y:contain}
  #authGate#authGate[data-ms-login-layout] .ms-login-theme-toggle{display:grid!important;place-items:center;flex:none;width:44px;height:44px;min-height:44px;padding:0!important;margin:0!important;border-radius:12px;border:1px solid var(--login-glass-border)!important;background:var(--login-field)!important;color:var(--login-gold)!important;cursor:pointer;box-shadow:0 2px 8px var(--login-shadow)}
@@ -208,13 +387,13 @@
    const moon='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.9 13.4A9 9 0 0 1 10.6 3.1 9 9 0 1 0 20.9 13.4Z"/></svg>';
    const sun='<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4m0-14.2-1.4 1.4M6.3 17.7l-1.4 1.4"/></svg>';
    const row=document.createElement('div');row.className='mattsystem-appearance';row.append(theme);appearanceRow.replaceWith(row);appearanceRow=row;
-   const apply=()=>{const palette=preference==='auto'?(media.matches?'dark':'light'):preference;gate.dataset.msLoginPalette=palette;const dark=palette==='dark';theme.innerHTML=dark?sun:moon;const label=dark?'Cambiar a modo claro':'Cambiar a modo oscuro';theme.setAttribute('aria-label',label);theme.title=label;};
+   const apply=()=>{const palette=preference==='auto'?(media.matches?'dark':'light'):preference;gate.dataset.msLoginPalette=palette;const dark=palette==='dark';theme.innerHTML=dark?sun:moon;const label=dark?'Cambiar a modo claro':'Cambiar a modo oscuro';theme.setAttribute('aria-label',label);theme.title=label;translateSurface(theme);};
    theme.addEventListener('click',()=>{preference=gate.dataset.msLoginPalette==='dark'?'light':'dark';try{localStorage.setItem(key,preference)}catch(_){}apply()});
    media.addEventListener?.('change',()=>{if(preference==='auto')apply()});apply();
   }
   const wrapper=document.createElement('div');wrapper.className='ms-login-main';access.before(wrapper);
   const header=document.createElement('div');header.className='ms-login-header';wrapper.before(header);
-  const brand=card.querySelector('.auth-brand');if(brand)header.append(brand);if(appearanceRow)header.append(appearanceRow);
+  const brand=card.querySelector('.auth-brand');if(brand)header.append(brand);header.append(languageSelect('login'));if(appearanceRow)header.append(appearanceRow);
   wrapper.append(access);const commercial=card.querySelector('.auth-commercial-link'),footnote=card.querySelector('.auth-footnote');
   if(commercial)wrapper.append(commercial);if(footnote)wrapper.append(footnote);
   const legal=card.querySelector('.auth-legal-links');if(legal){const copy=document.createElement('span');copy.className='ms-login-copyright';copy.textContent='© 2026 MATTSYSTEM · V1';legal.prepend(copy)}
@@ -225,9 +404,9 @@
    const caps=document.createElement('p');caps.className='ms-login-caps';caps.hidden=true;caps.setAttribute('role','status');caps.textContent='⚠ Bloq Mayús activado';password.closest('.auth-password-field').after(caps);
    const check=event=>{caps.hidden=!event.getModifierState?.('CapsLock')};password.addEventListener('keydown',check);password.addEventListener('keyup',check);password.addEventListener('blur',()=>{caps.hidden=true});
   }
-  layoutForm();new MutationObserver(layoutForm).observe(access,{childList:true,subtree:true});
+  layoutForm();applyLanguage();new MutationObserver(()=>{layoutForm();translateSurface(gate)}).observe(access,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:['aria-label']});
  }
- polishAccess();
+ polishAccess();installAccountLanguage();
  const body=document.body, side=$('#sidebar'), nav=side?.querySelector('.nav-menu'), toggle=$('#menuToggle'), header=$('.topbar.account-topbar'), main=$('.main-content'), content=main?.querySelector('.page-content'), home=$('#page-dashboard'), backdrop=$('#sidebarBackdrop');
  if(!nav||!toggle||!header||!main||!content||!home||!backdrop||$('#msV1Dock'))return;
  const scope='html body[data-ms-client-session][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked):not(.admin-support-mode)';
@@ -687,12 +866,12 @@
   return [...new Set(order)].map(key=>items.find(x=>x.key===key)).filter(Boolean).slice(0,5);
  }
  const isOpen=()=>side.classList.contains('open');
- function syncToggle(){if(!enabled())return;toggle.setAttribute('aria-controls','sidebar');toggle.setAttribute('aria-expanded',String(isOpen()));toggle.setAttribute('aria-label',isOpen()?'Cerrar menú':'Abrir menú');}
+ function syncToggle(){if(!enabled())return;toggle.setAttribute('aria-controls','sidebar');toggle.setAttribute('aria-expanded',String(isOpen()));toggle.setAttribute('aria-label',tr(isOpen()?'Cerrar menú':'Abrir menú'));}
  let drawerOwnsInert=false;
  function syncDrawerAccessibility(){
   const open=enabled()&&isOpen();
   if(open){
-   side.setAttribute('role','dialog');side.setAttribute('aria-modal','true');side.setAttribute('aria-label','Menú del negocio');
+   side.setAttribute('role','dialog');side.setAttribute('aria-modal','true');side.setAttribute('aria-label',tr('Menú del negocio'));
    if(!main.inert){main.inert=true;drawerOwnsInert=true;}
   }else{
    side.removeAttribute('role');side.removeAttribute('aria-modal');side.removeAttribute('aria-label');
@@ -715,7 +894,7 @@
   if(window.MattsystemClientNavigationGuard?.()===false)return;
   setOpen(false);if(target.link.dataset.moduleKey){const entry=nav.querySelector('[data-page-link=modulos]');if(available(entry))entry.click();if($('#page-modulos')?.classList.contains('active')){if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(target.key);else target.link.click();}}else target.link.click();content.scrollTop=0;
  }
- function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
+ function navButton(item,short=false){const b=button(null,tr(short?shortLabel(item):item.label),({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=tr(short?shortLabel(item):item.label);b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
  let signature='',queued=false,actor='',homeLevel='';
  function syncHomeLevel(level){
   const today=$('#msEasyToday'),period=$('#msClientPeriodFilter');
@@ -750,13 +929,13 @@
   }
   // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
   const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
-  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
+  const sig=JSON.stringify([uiLang,items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
   if(signature!==sig){
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
    const others=items.filter(x=>!known.has(x.key));if(others.length)sections.splice(sections.length-1,0,['Otros módulos',others]);
    const focusedKey=drawer.contains(document.activeElement)?document.activeElement.dataset.msV1Key:null;
-   drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=tr(label);section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
    if(focusedKey&&isOpen()){const restored=$$('[data-ms-v1-key]',drawer).find(el=>el.dataset.msV1Key===focusedKey);(restored||close).focus({preventScroll:true});}
    dock.replaceChildren(...shortcuts.map(x=>navButton(x,true)));dock.hidden=!shortcuts.length;
   }
@@ -792,7 +971,7 @@
    const heading=$('#licensedModuleTitle'),sector=salesLabel(u.businessConfig?.industry);
    if(heading&&sector&&heading.textContent!==sector)heading.textContent=sector;
   }
-  syncToggle();syncDrawerAccessibility();viewport();
+  translateSurface(close);translateSurface(footer);dock.setAttribute('aria-label',tr('Accesos de uso diario'));drawer.setAttribute('aria-label',tr('Módulos del negocio'));translateSurface($('#accountMenuPanel'));translateSurface($('#accountMenuToggle'));syncToggle();syncDrawerAccessibility();viewport();
  }
  function schedule(){if(!queued){queued=true;requestAnimationFrame(sync);}}
  brand.addEventListener('click',()=>{const items=actual(),target=items.find(x=>x.key==='dashboard')||daily(items)[0]||items.find(x=>!['account','search'].includes(x.key));if(target)go(target.key);});
@@ -850,6 +1029,6 @@
  const modulePanel=$('#licensedModulePanel');if(modulePanel)new MutationObserver(schedule).observe(modulePanel,{attributes:true,attributeFilter:['class','hidden']});
  const identity=$('#readinessBusinessTitle');if(identity)new MutationObserver(schedule).observe(identity,{childList:true,characterData:true,subtree:true});
  document.addEventListener('change',e=>{if(e.target.id==='erpBranchSelect')schedule();});
- for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:business-addons-ready','panaderia:branch-changed','mattsystem:erp-module-changed','mattsystem:client-branch-ready','mattsystem:experience-changed'])window.addEventListener(event,schedule);
+ for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:business-addons-ready','panaderia:branch-changed','mattsystem:erp-module-changed','mattsystem:client-branch-ready','mattsystem:experience-changed','mattsystem:language-changed'])window.addEventListener(event,schedule);
  Promise.resolve(window.PanaderiaAuthReady).then(schedule,schedule);schedule();
 })();
