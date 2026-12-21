@@ -2,6 +2,22 @@
 (()=> {
  'use strict';
  const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>Array.from(r.querySelectorAll(s));
+ /* Installation action: works wherever the browser exposes an install prompt, with manual instructions otherwise. */
+ let nativeInstallPrompt=null,installedHere=false,installBusy=false;
+ const displayMode=window.matchMedia('(display-mode: standalone)');
+ const installStyle=document.createElement('style');installStyle.textContent='[data-ms-install-app][hidden]{display:none!important}';document.head.append(installStyle);
+ function installationRefresh(){const installed=installedHere||displayMode.matches||navigator.standalone===true;for(const b of $('[data-ms-install-app]')){b.hidden=installed;b.disabled=installBusy;}}
+ window.addEventListener('beforeinstallprompt',event=>{event.preventDefault();nativeInstallPrompt=event;installationRefresh();});
+ window.addEventListener('appinstalled',()=>{installedHere=true;nativeInstallPrompt=null;installationRefresh();});
+ displayMode.addEventListener?.('change',installationRefresh);
+ function installHelp(){const ios=/iPad|iPhone|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);window.alert(ios?'En Safari, tocá Compartir y Agregar a inicio. Activá Abrir como app web si aparece.':'Abrí MATTSYSTEM en Chrome o Edge. En el menú del navegador elegí Instalar aplicación o Agregar a la pantalla de inicio, si está disponible.');}
+ async function requestInstall(){
+  if(installBusy||installedHere||displayMode.matches||navigator.standalone===true)return;
+  if(!nativeInstallPrompt){installHelp();return;}
+  const p=nativeInstallPrompt;nativeInstallPrompt=null;installBusy=true;installationRefresh();
+  try{await p.prompt();const choice=await p.userChoice;if(choice?.outcome==='accepted')installedHere=true;}catch(_){installHelp();}finally{installBusy=false;installationRefresh();}
+ }
+ function installControl(id,login=false){const el=document.createElement('button');el.type='button';el.id=id;el.dataset.msInstallApp='';el.className=login?'ms-login-install':'account-action';el.setAttribute('aria-label','Instalar MATTSYSTEM');el.title='Instalar MATTSYSTEM';if(!login){const i=document.createElement('i');i.className='bi bi-download';i.setAttribute('aria-hidden','true');el.append(i);}const label=document.createElement('span');label.textContent=login?'Instalar':'Instalar aplicación';el.append(label);el.addEventListener('click',requestInstall);return el;}
  /* Branded access screen only. The portal theme, authentication, and session handlers stay unchanged. */
  function polishAccess(){
   const gate=$('#authGate'),card=gate?.querySelector('.auth-card'),access=gate?.querySelector('#authContent');
@@ -158,6 +174,9 @@
  /* Compact, single-viewport sign-in. Overflow remains available for keyboards, zoom and expanded help. */
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout]:not(.auth-gate-hidden){position:fixed!important;inset:0!important;width:100%!important;height:100dvh!important;overscroll-behavior-y:contain}
  #authGate#authGate[data-ms-login-layout] .ms-login-theme-toggle{display:grid!important;place-items:center;flex:none;width:44px;height:44px;min-height:44px;padding:0!important;margin:0!important;border-radius:12px;border:1px solid var(--login-glass-border)!important;background:var(--login-field)!important;color:var(--login-gold)!important;cursor:pointer;box-shadow:0 2px 8px var(--login-shadow)}
+ #authGate#authGate[data-ms-login-layout] .ms-login-install{flex:none;min-height:44px;min-width:48px;max-width:78px;padding:0 6px!important;border:1px solid var(--login-glass-border);border-radius:10px;background:var(--login-field);color:var(--login-ink);font:650 12px/1.2 system-ui;cursor:pointer}
+ #authGate#authGate[data-ms-login-layout] .ms-login-install[hidden],#accountMenuPanel [data-ms-install-app][hidden]{display:none!important}
+ @media(max-width:840px){html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .ms-login-header.ms-login-header{gap:4px!important}.ms-login-install{font-size:10px!important}}
  #authGate#authGate[data-ms-login-layout] .ms-login-theme-toggle svg{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
  @media(max-width:840px){
   html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout]:has(#loginForm) .auth-card.auth-card{gap:8px!important;padding:max(8px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left))!important;justify-content:safe center!important}
@@ -214,7 +233,7 @@
   }
   const wrapper=document.createElement('div');wrapper.className='ms-login-main';access.before(wrapper);
   const header=document.createElement('div');header.className='ms-login-header';wrapper.before(header);
-  const brand=card.querySelector('.auth-brand');if(brand)header.append(brand);if(appearanceRow)header.append(appearanceRow);
+  const brand=card.querySelector('.auth-brand');if(brand)header.append(brand);header.append(installControl('msLoginInstall',true));if(appearanceRow)header.append(appearanceRow);installationRefresh();
   wrapper.append(access);const commercial=card.querySelector('.auth-commercial-link'),footnote=card.querySelector('.auth-footnote');
   if(commercial)wrapper.append(commercial);if(footnote)wrapper.append(footnote);
   const legal=card.querySelector('.auth-legal-links');if(legal){const copy=document.createElement('span');copy.className='ms-login-copyright';copy.textContent='© 2026 MATTSYSTEM · V1';legal.prepend(copy)}
@@ -228,6 +247,7 @@
   layoutForm();new MutationObserver(layoutForm).observe(access,{childList:true,subtree:true});
  }
  polishAccess();
+ const accountInstallPanel=$('#accountMenuPanel');if(accountInstallPanel&&!$('#msAccountInstall')){const control=installControl('msAccountInstall');const update=$('#msCheckUpdate',accountInstallPanel);if(update)update.before(control);else accountInstallPanel.append(control);installationRefresh();}
  const body=document.body, side=$('#sidebar'), nav=side?.querySelector('.nav-menu'), toggle=$('#menuToggle'), header=$('.topbar.account-topbar'), main=$('.main-content'), content=main?.querySelector('.page-content'), home=$('#page-dashboard'), backdrop=$('#sidebarBackdrop');
  if(!nav||!toggle||!header||!main||!content||!home||!backdrop||$('#msV1Dock'))return;
  const scope='html body[data-ms-client-session][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked):not(.admin-support-mode)';
@@ -293,6 +313,14 @@
  ${scope} #msV1DrawerNav button i{font-size:16px;color:var(--v1-purple);width:18px;text-align:center}
  ${scope} #msV1DrawerNav button[aria-current=page]{background:var(--v1-soft)!important;color:var(--v1-purple)!important;font-weight:750!important}
  ${scope} #msV1DrawerNav button:hover{background:var(--v1-soft)!important}
+ ${scope} #msV1DrawerNav .v1-gastro-section{margin:0 0 2px!important}
+ ${scope} #msV1DrawerNav .v1-gastro-primary{min-height:34px!important;font-weight:700!important}
+ ${scope} #msV1DrawerNav .v1-gastro-primary.v1-gastro-current{background:var(--v1-soft)!important;color:var(--v1-purple)!important}
+ ${scope} #msV1DrawerNav .v1-gastro-arrow{margin-left:auto;flex:none;font-size:19px;line-height:1;color:var(--v1-muted);transition:transform .15s}
+ ${scope} #msV1DrawerNav button[aria-expanded=true] .v1-gastro-arrow{transform:rotate(90deg)}
+ ${scope} #msV1DrawerNav .v1-gastro-children{padding-left:4px;border-left:2px solid var(--v1-line);margin-left:7px}
+ ${scope} #msV1DrawerNav .v1-gastro-children[hidden]{display:none!important}
+ ${scope} #msV1DrawerNav .v1-gastro-children button{font-size:13px!important;font-weight:550!important}
  ${scope} #msV1DrawerNav button:focus-visible, ${scope} #msV1DrawerHeader button:focus-visible{outline:2px solid var(--v1-purple);outline-offset:-2px}
  ${scope} #msV1DrawerNav button .v1-icon{flex-shrink:0}
  ${scope} #msV1DrawerNav button span:not(.v1-nav-count){min-width:0;overflow-wrap:anywhere}
@@ -739,6 +767,35 @@
   setOpen(false);if(target.link.dataset.moduleKey){const entry=nav.querySelector('[data-page-link=modulos]');if(available(entry))entry.click();if($('#page-modulos')?.classList.contains('active')){if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(target.key);else target.link.click();}}else target.link.click();content.scrollTop=0;
  }
  function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
+ const gastroGroups=[
+ ['inicio','Inicio','bi-house-door-fill',['dashboard']],
+ ['pedidos','Pedidos','bi-bag-check',['pedidos','orders','delivery','waiter']],
+ ['caja','Caja y ventas','cash',['cash','sales']],
+ ['cocina','Cocina','bi-fire',['cocina','bar']],
+ ['carta','Carta y productos','bi-journal-text',['carta','productos','products']],
+ ['repartos','Repartos','bi-bicycle',['repartos']],
+ ['mesas','Mesas y reservas','bi-calendar-event',['sector','reservations','appointments']],
+ ['inventario','Inventario','bi-box-seam',['inventory','purchases','suppliers','recipes','production','waste','scanner']],
+ ['catalogo','Catálogo online','bi-shop-window',['catalogo']],
+ ['finanzas','Finanzas','reports',['movimientos','expenses','notas','receivables','reports','commissions']],
+ ['administrar','Administrar negocio','bi-gear-fill',['empleados','employees','customers','branches','users','configuracion','info','modulos','guia-uso','contacto-soporte','search']]
+ ];
+ const expandedGastro=new Set();
+ function buildGastroDrawer(items){
+  const assigned=new Set(gastroGroups.flatMap(g=>g[3]));
+  const extra=items.filter(x=>!assigned.has(x.key)&&!['account','notificaciones'].includes(x.key));
+  for(const [id,label,icon,keys] of gastroGroups){
+   const entries=keys.map(k=>items.find(x=>x.key===k)).filter(Boolean);if(id==='administrar')entries.push(...extra);if(!entries.length)continue;
+   const section=make('section',null,'v1-gastro-section');
+   if(entries.length===1){const single=navButton(entries[0]);single.classList.add('v1-gastro-primary');const singleLabel=({inicio:'dashboard',pedidos:'pedidos',caja:'cash',cocina:'cocina',carta:'carta',repartos:'repartos',mesas:'sector',inventario:'inventory',catalogo:'catalogo'}[id]===entries[0].key)?label:entries[0].label;single.querySelector('span').textContent=singleLabel;single.setAttribute('aria-label',singleLabel);section.append(single);}
+   else{const trigger=button(null,label,icon);trigger.dataset.msV1Group=id;trigger.classList.add('v1-gastro-primary');const text=make('span');text.textContent=label;const arrow=make('span',null,'v1-gastro-arrow');arrow.setAttribute('aria-hidden','true');arrow.textContent='›';trigger.append(text,arrow);if(entries.some(x=>x.active))trigger.classList.add('v1-gastro-current');
+    const inner=make('div','msV1Gastro-'+id,'v1-gastro-children');inner.append(...entries.map(x=>navButton(x)));trigger.setAttribute('aria-controls',inner.id);
+    const set=on=>{trigger.setAttribute('aria-expanded',String(on));inner.hidden=!on;if(on)expandedGastro.add(id);else expandedGastro.delete(id);};
+    set(expandedGastro.has(id));trigger.addEventListener('click',()=>set(inner.hidden));section.append(trigger,inner);
+   }
+   drawer.append(section);
+  }
+ }
  let signature='',queued=false,actor='',homeLevel='';
  function syncHomeLevel(level){
   const today=$('#msEasyToday'),period=$('#msClientPeriodFilter');
@@ -762,8 +819,8 @@
    if(body.hasAttribute('data-ms-v1-shell')){setOpen(false);delete body.dataset.msV1Shell;delete body.dataset.msV1Keyboard;const exp=$('#msExperienceLevel'),label=$('#msExperienceSetting span');if(label?.lastChild?.nodeType===3)label.lastChild.textContent=' Nivel de experiencia';if(exp)for(const [i,opt] of Array.from(exp.options).entries())if(versionKeys.includes(opt.value))opt.textContent=['Simple · Esencial','Intermedio · Más herramientas','Completo · Todo lo habilitado'][i];body.style.removeProperty('--ms-v1-height');}
    clearHomeLevel();dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
   }
-  const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,body.dataset.msOwnerWorkMode||'']);
-  if(actor!==key){setOpen(false);actor=key;signature='';homeLevel='';}
+  const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,u.businessConfig?.industry,body.dataset.msOwnerWorkMode||'']);
+  if(actor!==key){setOpen(false);actor=key;signature='';homeLevel='';expandedGastro.clear();}
   body.dataset.msV1Shell='';
   const items=actual(), shortcuts=daily(items);
   for(const icon of $$('#msClientDailyActions .ms-daily-action>i')){
@@ -773,13 +830,14 @@
   }
   // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
   const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
-  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
+  const compactGastro=isGastro()&&!body.dataset.msOwnerWorkMode&&['admin','supervisor'].includes(u.role);
+  const sig=JSON.stringify([compactGastro,items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
   if(signature!==sig){
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
    const others=items.filter(x=>!known.has(x.key));if(others.length)sections.splice(sections.length-1,0,['Otros módulos',others]);
    const focusedKey=drawer.contains(document.activeElement)?document.activeElement.dataset.msV1Key:null;
-   drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   drawer.replaceChildren();if(compactGastro)buildGastroDrawer(items);else for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
    if(focusedKey&&isOpen()){const restored=$$('[data-ms-v1-key]',drawer).find(el=>el.dataset.msV1Key===focusedKey);(restored||close).focus({preventScroll:true});}
    dock.replaceChildren(...shortcuts.map(x=>navButton(x,true)));dock.hidden=!shortcuts.length;
   }
