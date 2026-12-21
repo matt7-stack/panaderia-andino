@@ -2325,21 +2325,44 @@
   if(e.shiftKey&&(active===first||!side.contains(active))){e.preventDefault();last.focus();}
   else if(!e.shiftKey&&(active===last||!side.contains(active))){e.preventDefault();first.focus();}
  },true);
- document.addEventListener('click',e=>{if(enabled()&&performance.now()<swipedUntil&&e.target.closest('#msV1DrawerNav button')){e.preventDefault();e.stopImmediatePropagation();}},true);
- const interactive='input,textarea,select,button,a,[contenteditable],[role=slider],.carousel,[data-carousel],.table-responsive,[data-no-swipe]';
- let gesture=null,swipedUntil=0;
+ // Touch navigation: leave the OS edge alone, accept a deliberate horizontal drag from the left half.
+ const gestureBlocked='input,textarea,select,[contenteditable],[role=slider],[role=spinbutton],[role=combobox],.carousel,[data-carousel],.table-responsive,[data-no-swipe],dialog,.modal';
+ let gesture=null,swipedUntil=0,swipedTarget=null;
  function horizontalScroller(el){for(let p=el;p&&p!==content&&p!==side;p=p.parentElement){const x=getComputedStyle(p).overflowX;if(/auto|scroll/.test(x)&&p.scrollWidth>p.clientWidth+3)return true;}return false;}
+ document.addEventListener('click',e=>{
+  if(!enabled()||performance.now()>=swipedUntil||!(e.target instanceof Element))return;
+  const action=e.target.closest('button,a,[role=button]');if(action&&swipedTarget===action){e.preventDefault();e.stopImmediatePropagation();}
+ },true);
  document.addEventListener('touchstart',e=>{
-  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||horizontalScroller(e.target))return;
-  // Sidebar rows are navigation buttons, not editors: allow a closing swipe across their surface.
-  if(e.target.closest(interactive)&&!(isOpen()&&e.target.closest('#msV1DrawerNav button')))return;
-  const t=e.touches[0],open=isOpen();
-  if(open?!side.contains(e.target):!(t.clientX>=24&&t.clientX<=54&&content.contains(e.target)))return;
-  gesture={x:t.clientX,y:t.clientY,open,time:performance.now()};
- },{passive:true});
- document.addEventListener('touchmove',e=>{if(!gesture)return;if(e.touches.length!==1){gesture=null;return;}const t=e.touches[0],dx=Math.abs(t.clientX-gesture.x),dy=Math.abs(t.clientY-gesture.y);if(dy>18&&dy>dx*.7)gesture=null;},{passive:true});
- document.addEventListener('touchcancel',()=>{gesture=null;},{passive:true});
- document.addEventListener('touchend',e=>{const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||!e.changedTouches.length||isOpen()!==g.open)return;const t=e.changedTouches[0],dx=t.clientX-g.x,dy=t.clientY-g.y;if(performance.now()-g.time>800||Math.abs(dx)<75||Math.abs(dx)<1.7*Math.abs(dy))return;if(g.open?dx<0:dx>0){if(g.open)swipedUntil=performance.now()+400;setOpen(!g.open,true);}},{passive:true});
+  gesture=null;if(!enabled()||modalActive()||e.touches.length!==1||!(e.target instanceof Element)||horizontalScroller(e.target)||e.target.closest(gestureBlocked))return;
+  // Pinch zoom and a focused editor must never trigger navigation.
+  if(window.visualViewport&&window.visualViewport.scale!==1)return;
+  if(document.activeElement?.matches('input:not([type=button]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]'))return;
+  const t=e.touches[0],open=isOpen(),edge=Math.min(240,innerWidth*.55);
+  if(open?!side.contains(e.target):!(t.clientX>=18&&t.clientX<=edge&&content.contains(e.target)))return;
+  gesture={id:t.identifier,x:t.clientX,y:t.clientY,open,time:performance.now(),locked:false,target:e.target.closest('button,a,[role=button]')};
+ },{capture:true,passive:true});
+ document.addEventListener('touchmove',e=>{
+  const g=gesture;if(!g)return;
+  if(e.touches.length!==1||!enabled()||modalActive()||isOpen()!==g.open){gesture=null;return;}
+  const t=e.touches[0];if(t.identifier!==g.id){gesture=null;return;}
+  const dx=t.clientX-g.x,dy=t.clientY-g.y,directed=g.open?-dx:dx;
+  if(!g.locked){
+   if(Math.abs(dy)>15&&Math.abs(dy)>=Math.abs(dx)*.8||directed < -14){gesture=null;return;}
+   if(directed>=18&&directed>=Math.abs(dy)*1.55)g.locked=true;
+  }
+  // Only a confirmed horizontal drawer gesture cancels the default touch behavior.
+  if(g.locked&&e.cancelable)e.preventDefault();
+ },{capture:true,passive:false});
+ document.addEventListener('touchcancel',()=>{gesture=null;},{capture:true,passive:true});
+ document.addEventListener('touchend',e=>{
+  const g=gesture;gesture=null;if(!g||!enabled()||modalActive()||isOpen()!==g.open)return;
+  const t=Array.from(e.changedTouches).find(t=>t.identifier===g.id);if(!t)return;
+  const dx=t.clientX-g.x,dy=t.clientY-g.y,directed=g.open?-dx:dx;
+  if(!g.locked||performance.now()-g.time>1600||directed<56||directed<1.4*Math.abs(dy))return;
+  if(e.cancelable)e.preventDefault();
+  swipedUntil=performance.now()+400;swipedTarget=g.target;setOpen(!g.open,true);
+ },{capture:true,passive:false});
  let baseline=0;
  function viewport(){
   if(!enabled())return;const vv=window.visualViewport;
