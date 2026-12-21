@@ -173,21 +173,30 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.equal(await login.locator('html').getAttribute('data-mattsystem-theme'),'light');
    assert.equal(await login.locator('#authEmail').getAttribute('type'),'email');assert.equal(await login.locator('#authPassword').getAttribute('autocomplete'),'current-password');
    assert(await login.locator('#loginForm #loginForgotAccess').count()===1);assert(await login.locator('#loginActivateLicense').isVisible());
-   for(const width of [320,390,768,1276,1440]){
-    await login.setViewportSize({width,height:820});
-    const bounds=await login.evaluate(()=>{const gate=document.querySelector('#authGate'),r=gate.getBoundingClientRect(),button=document.querySelector('#authLoginButton').getBoundingClientRect(),forgot=document.querySelector('#loginForgotAccess').getBoundingClientRect();return {overflow:gate.scrollWidth-gate.clientWidth,width:r.width,button:button.width,ordered:forgot.bottom<=button.top+1};});
+   for(const [width,height] of [[320,568],[360,640],[390,720],[390,820],[768,820],[1276,820],[1440,900]]){
+    await login.setViewportSize({width,height});
+    const bounds=await login.evaluate(()=>{const gate=document.querySelector('#authGate'),r=gate.getBoundingClientRect(),button=document.querySelector('#authLoginButton').getBoundingClientRect(),forgot=document.querySelector('#loginForgotAccess').getBoundingClientRect(),footer=document.querySelector('.auth-legal-links').getBoundingClientRect();return {overflow:gate.scrollWidth-gate.clientWidth,vertical:gate.scrollHeight-gate.clientHeight,width:r.width,button:button.width,ordered:forgot.bottom<=button.top+1,footer:footer.bottom};});
     assert(bounds.overflow<=1&&bounds.width<=width+1&&bounds.button>200&&bounds.ordered,'Login layout at '+width+': '+JSON.stringify(bounds));assert.equal(await login.locator('.ms-v1-intro').isVisible(),width>840);
     assert.equal(await login.locator('.auth-brand').isVisible(),width<=840,'Brand visibility at '+width);
-    if(width<=840){
-     await login.locator('#authGate').evaluate(e=>e.scrollTop=e.scrollHeight);
-     const brand=await login.locator('.auth-brand').boundingBox();assert(brand&&brand.y>=-1&&brand.y<90,'Mobile branding remains visible while scrolling '+width);
-     await login.locator('#authGate').evaluate(e=>e.scrollTop=0);
-    }
-    if(photos&&[390,1276].includes(width)){await login.locator('#authGate').evaluate(e=>e.scrollTop=0);await login.screenshot({path:path.join(photos,'login-'+width+'.png')});}
+    if(width<=390)assert(bounds.vertical<=1&&bounds.footer<=height+1,'Single screen '+width+'×'+height+': '+JSON.stringify(bounds));
+    if(photos&&[390,1276].includes(width)){await login.screenshot({path:path.join(photos,'login-'+width+'-'+height+'.png')});}
    }
-   await login.locator('[data-ms-login-appearance]').selectOption('light');assert.equal(await login.locator('.auth-card').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(245, 247, 253)');
+   assert.equal(await login.locator('.mattsystem-appearance select').count(),0);
+   assert.equal(await login.locator('[data-ms-login-appearance]').getAttribute('aria-label'),'Cambiar a modo claro');
+   await login.locator('#authEmail').fill('prueba@example.invalid');
+   await login.locator('#authPassword').fill('Ficticia123');
+   await login.setViewportSize({width:320,height:360});
+   await login.locator('#authLoginButton').scrollIntoViewIfNeeded();assert(await login.locator('#authLoginButton').evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}));
+   await login.locator('#forgotAccessHelp').evaluate(e=>e.hidden=false);await login.locator('#loginAccessSupport').scrollIntoViewIfNeeded();assert(await login.locator('#loginAccessSupport').isVisible());
+   await login.locator('#forgotAccessHelp').evaluate(e=>e.hidden=true);
+   await login.setViewportSize({width:390,height:720});
+   await login.locator('[data-ms-login-appearance]').click();assert.equal(await login.locator('.auth-card').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(245, 247, 253)');
    assert.match(await login.locator('.auth-card').evaluate(e=>getComputedStyle(e).backgroundImage),/radial-gradient/);if(photos){await login.setViewportSize({width:390,height:820});await login.locator('#authGate').evaluate(e=>e.scrollTop=0);await login.screenshot({path:path.join(photos,'login-390-light.png')});}
    assert.equal(await login.locator('html').getAttribute('data-mattsystem-theme'),'light');
+   assert.equal(await login.locator('[data-ms-login-appearance]').getAttribute('aria-label'),'Cambiar a modo oscuro');
+   assert.equal(await login.locator('#authEmail').inputValue(),'prueba@example.invalid');
+   assert.equal(await login.locator('#authPassword').inputValue(),'Ficticia123');
+   await login.locator('[data-ms-login-appearance]').click();assert.equal(await login.locator('#authGate').getAttribute('data-ms-login-palette'),'dark');
   }finally{await login.close();}
   await require('./test-client-operations-browser')(browser);
  }finally{await browser.close();}
