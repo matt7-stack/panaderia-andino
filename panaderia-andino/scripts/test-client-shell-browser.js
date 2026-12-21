@@ -164,7 +164,8 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    const loginMarkup=html.match(/content\.innerHTML = `(<div class="auth-heading"><span>BIENVENIDO[^\n]+)`;/)[1];
    const helpMarkup=html.match(/insertAdjacentHTML\('beforeend','(<div class="mt-2"><button type="button" id="loginForgotAccess"[^\n]+)'\);/)[1];
    await login.setContent('<!doctype html><html class="auth-locked" data-mattsystem-theme="light"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="auth-locked"><div id="authGate" class="auth-gate">'+gateMarkup+'</div></body></html>');
-   await login.evaluate(({loginMarkup,helpMarkup})=>{const access=document.querySelector('#authContent');access.innerHTML=loginMarkup;access.querySelector('.auth-support-actions').insertAdjacentHTML('beforeend',helpMarkup);}, {loginMarkup,helpMarkup});
+   await login.evaluate(({loginMarkup,helpMarkup,html})=>{const src=new DOMParser().parseFromString(html,'text/html');for(const style of src.body.querySelectorAll('style'))document.head.append(style.cloneNode(true));const access=document.querySelector('#authContent');access.innerHTML=loginMarkup;access.querySelector('.auth-support-actions').insertAdjacentHTML('beforeend',helpMarkup);}, {loginMarkup,helpMarkup,html});
+   const loginLogo=path.join(root,'icons','icon.svg');if(fs.existsSync(loginLogo))await login.locator('#authGate img').evaluateAll((imgs,logo)=>imgs.forEach(i=>i.src=logo),'data:image/svg+xml;base64,'+fs.readFileSync(loginLogo).toString('base64'));
    await login.addScriptTag({content:shell});
    assert.equal(await login.locator('#authGate').getAttribute('data-ms-login-palette'),'dark');
    assert.equal(await login.locator('.auth-card').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(12, 18, 48)');
@@ -175,6 +176,12 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
     await login.setViewportSize({width,height:820});
     const bounds=await login.evaluate(()=>{const gate=document.querySelector('#authGate'),r=gate.getBoundingClientRect(),button=document.querySelector('#authLoginButton').getBoundingClientRect(),forgot=document.querySelector('#loginForgotAccess').getBoundingClientRect();return {overflow:gate.scrollWidth-gate.clientWidth,width:r.width,button:button.width,ordered:forgot.bottom<=button.top+1};});
     assert(bounds.overflow<=1&&bounds.width<=width+1&&bounds.button>200&&bounds.ordered,'Login layout at '+width+': '+JSON.stringify(bounds));assert.equal(await login.locator('.ms-v1-intro').isVisible(),width>840);
+    assert.equal(await login.locator('.auth-brand').isVisible(),width<=840,'Brand visibility at '+width);
+    if(width<=840){
+     await login.locator('#authGate').evaluate(e=>e.scrollTop=e.scrollHeight);
+     const brand=await login.locator('.auth-brand').boundingBox();assert(brand&&brand.y>=-1&&brand.y<90,'Mobile branding remains visible while scrolling '+width);
+     await login.locator('#authGate').evaluate(e=>e.scrollTop=0);
+    }
     if(photos&&[390,1276].includes(width)){await login.locator('#authGate').evaluate(e=>e.scrollTop=0);await login.screenshot({path:path.join(photos,'login-'+width+'.png')});}
    }
    await login.locator('[data-ms-login-appearance]').selectOption('light');assert.equal(await login.locator('.auth-card').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(245, 247, 253)');

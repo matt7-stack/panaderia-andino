@@ -23,6 +23,7 @@
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card.auth-card{--access-bg:var(--login-bg);--access-text:var(--login-ink);--access-muted:var(--login-muted);--access-accent:var(--login-accent);--access-field:var(--login-surface);--access-soft:var(--login-surface);--access-border:var(--login-edge);--access-focus:var(--login-focus);display:grid!important;grid-template-columns:minmax(0,1fr);grid-template-rows:auto 1fr auto;align-items:start!important;align-content:stretch!important;justify-items:stretch!important;gap:20px!important;min-height:100%!important;max-width:none!important;width:100%!important;padding:28px clamp(28px,3.8vw,52px) 22px!important;background:var(--login-bg)!important;color:var(--login-ink)!important;box-shadow:none!important;border:0!important;border-radius:0!important;margin:0!important}
  #authGate#authGate[data-ms-login-layout] .auth-card>*{max-width:none!important;width:100%;margin:0!important}
  #authGate#authGate[data-ms-login-layout] .auth-card .ms-login-main{align-self:center;justify-self:center;max-width:400px!important;width:100%;min-width:0;padding-block:15px}
+ #authGate#authGate[data-ms-login-layout] .ms-login-header{display:flex;align-items:center;justify-content:flex-end;gap:12px;min-width:0}
  #authGate#authGate[data-ms-login-layout] .auth-card .auth-brand{display:none!important}
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card .mattsystem-appearance{justify-self:end;display:flex!important;align-items:center;gap:9px;background:transparent!important;border:0!important;padding:0!important;max-width:100%!important;width:max-content!important;color:var(--login-muted)!important}
  #authGate#authGate[data-ms-login-layout] .mattsystem-appearance select{background:var(--login-surface)!important;border:1px solid var(--login-edge)!important;color:var(--login-ink)!important;width:116px!important;max-width:100%!important;min-height:44px!important;font-size:14px!important;border-radius:10px!important;color-scheme:dark}
@@ -42,7 +43,7 @@
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card :is(a,#loginForgotAccess,.auth-password-toggle,.auth-legal-links button){color:var(--login-accent)!important}
  #authGate#authGate[data-ms-login-layout] .auth-password-toggle{width:44px!important;height:44px!important;min-height:44px;background:transparent!important;border:0!important}
  #authGate#authGate[data-ms-login-layout] .ms-login-forgot{justify-self:stretch;text-align:right;margin:0!important}
- #authGate#authGate[data-ms-login-layout] #loginForgotAccess{padding:7px 0!important;min-height:44px;font-size:14px!important;white-space:normal}
+ #authGate#authGate[data-ms-login-layout] #loginForgotAccess{padding:7px 0!important;min-height:44px;font-size:14px!important;white-space:normal;background:transparent!important;border:0!important;box-shadow:none!important}
  #authGate#authGate[data-ms-login-layout] #forgotAccessHelp:not([hidden]){text-align:left;padding:12px!important;border:1px solid var(--login-edge)!important;border-radius:10px;background:var(--login-surface)!important;color:var(--login-ink)!important;font-size:13px!important;line-height:1.55}
  #authGate#authGate[data-ms-login-layout] :is(.ms-login-caps,#forgotAccessHelp)[hidden]{display:none!important}
  #authGate#authGate[data-ms-login-layout] .ms-login-caps:not([hidden]){font-size:13px;line-height:1.3;color:#f4c86b;margin:0}
@@ -62,11 +63,23 @@
   html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout]:not(.auth-gate-hidden){grid-template-columns:minmax(0,1fr)!important;grid-template-rows:minmax(min-content,1fr)!important}
   #authGate#authGate[data-ms-login-layout] .ms-v1-intro{display:none!important}
   html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card.auth-card{display:flex!important;flex-direction:column;align-items:center!important;justify-content:flex-start!important;gap:12px!important;padding:max(20px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left))!important}
-  #authGate#authGate[data-ms-login-layout] .auth-card .auth-brand{display:flex!important;max-width:400px!important;padding:0!important;border:0!important;align-items:center}
-  #authGate#authGate[data-ms-login-layout] .auth-brand :is(strong,small){color:var(--login-ink)!important}
-  #authGate#authGate[data-ms-login-layout] .auth-card .mattsystem-appearance{align-self:flex-end}
-  #authGate#authGate[data-ms-login-layout] .ms-login-main{margin:0 auto!important;padding:10px 0!important}
-  #authGate#authGate[data-ms-login-layout] .auth-legal-links{margin-top:auto!important;justify-content:center!important;max-width:400px!important}
+  /* Mobile-specific brand remains available even if the browser scrolls to the email field. */
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .ms-login-header.ms-login-header{position:sticky;top:0;z-index:3;display:flex!important;justify-content:space-between;align-items:center;gap:10px;max-width:400px!important;width:100%;padding:8px 0;background:var(--login-bg)}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card.auth-card .auth-brand.auth-brand{display:flex!important;flex:1 1 auto;min-width:0;max-width:none!important;width:auto!important;padding:0!important;margin:0!important;border:0!important;align-items:center;gap:9px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand .auth-brand-icon{display:grid!important;place-items:center;width:38px!important;height:38px!important;flex:0 0 38px!important;background:var(--login-surface)!important;border:1px solid var(--login-edge)!important;border-radius:10px!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand img{display:block!important;max-width:100%;width:34px!important;height:34px!important;object-fit:contain}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand strong{color:var(--login-ink)!important;font-size:15px!important;letter-spacing:.2px!important;line-height:1.15!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-brand small{color:var(--login-muted)!important;font-size:9px!important;letter-spacing:.8px!important;line-height:1.2!important}
+  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout] .auth-card .mattsystem-appearance{flex:0 0 auto;align-self:center;gap:5px!important}
+  #authGate#authGate[data-ms-login-layout] .mattsystem-appearance span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
+  #authGate#authGate[data-ms-login-layout] .mattsystem-appearance select{width:106px!important;min-height:44px!important;font-size:13px!important}
+  #authGate#authGate[data-ms-login-layout] .ms-login-main{margin:0 auto!important;padding:4px 0!important}
+  #authGate#authGate[data-ms-login-layout] .auth-heading p{margin-bottom:16px!important}
+  #authGate#authGate[data-ms-login-layout] .auth-support-actions{margin-top:18px!important;padding-top:18px!important}
+  #authGate#authGate[data-ms-login-layout] .auth-legal-links{margin-top:auto!important;justify-content:center!important;max-width:400px!important;gap:6px 12px!important}
+  #authGate#authGate[data-ms-login-layout] .auth-legal-links .ms-login-copyright{flex:1 1 100%;text-align:center;margin:0!important}
+  #authGate#authGate[data-ms-login-layout] .auth-legal-links :is(a,button){padding:6px 0!important;margin:0!important;min-height:0!important}
+  #authGate#authGate[data-ms-login-layout] #loginForm :is(input,button){scroll-margin-top:75px}
  }
  `;
   document.head.append(loginStyle);
@@ -81,7 +94,8 @@
    media.addEventListener?.('change',()=>{if(preference==='auto')apply()});apply();
   }
   const wrapper=document.createElement('div');wrapper.className='ms-login-main';access.before(wrapper);
-  if(appearanceRow)wrapper.before(appearanceRow);
+  const header=document.createElement('div');header.className='ms-login-header';wrapper.before(header);
+  const brand=card.querySelector('.auth-brand');if(brand)header.append(brand);if(appearanceRow)header.append(appearanceRow);
   wrapper.append(access);const commercial=card.querySelector('.auth-commercial-link'),footnote=card.querySelector('.auth-footnote');
   if(commercial)wrapper.append(commercial);if(footnote)wrapper.append(footnote);
   const legal=card.querySelector('.auth-legal-links');if(legal){const copy=document.createElement('span');copy.className='ms-login-copyright';copy.textContent='© 2026 MATTSYSTEM · V1';legal.prepend(copy)}
