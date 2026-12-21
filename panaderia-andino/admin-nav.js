@@ -2629,3 +2629,98 @@ filters.after(list,caption);root.append(sheet);
  });
  sync();
 })();
+
+/* MATTSYSTEM V1 — administrator shell. Presentation only; original links and account actions remain authoritative. */
+(()=>{
+ 'use strict';
+ const q=(s,r=document)=>r.querySelector(s);
+ const body=document.body,side=q('#sidebar'),nav=side?.querySelector('.nav-menu'),main=q('.main-content'),header=main?.querySelector('.topbar.account-topbar'),content=main?.querySelector('.page-content'),toggle=q('#menuToggle'),backdrop=q('#sidebarBackdrop');
+ if(!side||!nav||!main||!header||!content||!toggle||!backdrop||q('#msAdminV1Dock'))return;
+ const authorized=()=>window.PanaderiaAuth?.user?.isPlatformAdmin===true&&body.classList.contains('platform-admin')&&!body.classList.contains('admin-support-mode')&&!body.classList.contains('auth-locked');
+ const mobile=window.matchMedia('(max-width:767.98px)');
+ const scope='html body.platform-admin[data-ms-admin-v1][data-ms-admin-v1]:not(.admin-support-mode):not(.auth-locked)';
+ const css=document.createElement('style');css.id='ms-admin-v1-shell';
+ css.textContent=[
+ scope+'{--av1-paper:#fff;--av1-ink:#23223e;--av1-muted:#66677e;--av1-line:#e3e4ed;--av1-purple:#5942af;--av1-soft:#efebff;--av1-bg:#f4f5fa;--av1-gold:#e9c16a}',
+ scope.replace('html','html[data-mattsystem-theme="dark"]')+'{--av1-paper:#232641;--av1-ink:#f5f3ff;--av1-muted:#c3c2d9;--av1-line:#3b3d59;--av1-purple:#d0c3ff;--av1-soft:#383052;--av1-bg:#14162b}',
+ '#msAdminV1Dock,#msAdminV1Close,#msAdminV1SidebarLabel{display:none}',
+ scope+' .app-shell .main-content{background:var(--av1-bg)!important;color:var(--av1-ink)}',
+ scope+' .topbar.account-topbar{position:sticky!important;top:0!important;z-index:1010!important;background:linear-gradient(110deg,#191b3a,#393478 65%,#5942af)!important;border-bottom:2px solid var(--av1-gold)!important;color:#fff!important;box-shadow:0 3px 10px #181a3830!important}',
+ scope+' .topbar.account-topbar :is(#breadcrumbCurrent,#topbarCurrentDate){color:#fff!important}',
+ scope+' .topbar.account-topbar #topbarCurrentDate{background:transparent!important;border-color:#ffffff30!important}',
+ scope+' .topbar.account-topbar :is(#menuToggle,#msOwnerSearch,#msOwnerSidebar,#msOwnerBell,#accountMenuToggle){color:white!important;background:#ffffff13!important;border:1px solid #ffffff40!important;border-radius:9px!important}',
+ scope+' .topbar.account-topbar #accountMenuToggle .avatar{background:#5b49a9!important;border:1px solid var(--av1-gold)!important;color:white!important}',
+ scope+' #accountMenuPanel{background:var(--av1-paper)!important;color:var(--av1-ink)!important;border:1px solid var(--av1-line)!important;border-radius:12px!important;max-height:calc(100dvh - 76px)!important;overflow-y:auto!important}',
+ scope+' #accountMenuPanel :is(.account-action,.account-menu-identity){color:var(--av1-ink)!important;background:var(--av1-paper)!important;border-radius:8px!important;min-height:42px}',
+ scope+' #accountMenuPanel :is(.account-menu-heading,.account-group-label,.account-identity-copy small){color:var(--av1-muted)!important}',
+ scope+' #accountMenuPanel .account-action:hover{background:var(--av1-soft)!important}',
+ scope+' .app-shell #sidebar.sidebar{background:var(--av1-paper)!important;color:var(--av1-ink)!important;border-right:1px solid var(--av1-line)!important;box-shadow:4px 0 18px #191b3a12!important;padding:10px 8px max(8px,env(safe-area-inset-bottom))!important;overflow:hidden!important}',
+ scope+' #sidebar .brand{margin:0 0 6px!important;padding:4px!important;justify-content:flex-start!important;gap:8px!important;min-height:47px!important}',
+ scope+' #sidebar .brand-mark{width:36px!important;height:36px!important;min-width:36px!important}',
+ scope+' #sidebar .brand-mark img{width:36px!important;height:36px!important;border-radius:9px!important}',
+ scope+' #sidebar #msAdminV1SidebarLabel{display:block;font-size:12px;font-weight:750;color:var(--av1-ink);min-width:0;overflow-wrap:anywhere}',
+ scope+' #sidebar .sidebar-label{font-size:10px!important;letter-spacing:.05em!important;color:var(--av1-muted)!important;padding:3px 6px!important;margin:0 0 4px!important}',
+ scope+' #sidebar .nav-menu{display:grid!important;max-height:none!important;min-height:0!important;gap:2px!important;padding:0!important;overflow:auto!important;align-content:start!important;scrollbar-width:thin!important}',
+ scope+' #sidebar .admin-nav-group{gap:2px!important;min-width:0!important}',
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){align-items:center!important;min-height:36px!important;height:auto!important;gap:6px!important;padding:6px!important;line-height:1.22!important;font-size:13px!important;font-weight:620!important;letter-spacing:0!important;text-transform:none!important;color:var(--av1-ink)!important;background:transparent!important;border:0!important;border-radius:7px!important;white-space:normal!important;text-align:left!important;min-width:0!important;box-shadow:none!important}',
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle) i{color:var(--av1-purple)!important;width:17px!important;flex:0 0 17px!important;font-size:16px!important;text-align:center}',
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle) span:not(.nav-count){min-width:0!important;overflow-wrap:anywhere}',
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):is(.active,[aria-current="page"],:hover,:focus-visible){background:var(--av1-soft)!important;color:var(--av1-purple)!important;box-shadow:none!important}',
+ scope+' #sidebar .admin-nav-group__items{gap:1px!important;margin-left:5px;padding-left:4px;border-left:2px solid var(--av1-line)}',
+ scope+' #sidebar .admin-nav-group__items[hidden],'+scope+' #sidebar .nav-menu [hidden],'+scope+' #sidebar .nav-menu a[data-page-link^="admin-equipo-"],'+scope+' #sidebar .nav-menu [data-admin-nav-group="Preferencias y ayuda"]{display:none!important}',
+ scope+' #sidebar .sidebar-help{display:none!important}',
+ scope+' #sidebar .sidebar-bottom{border-top:1px solid var(--av1-line);padding:6px 2px 0!important;min-height:0!important}',
+ scope+' .page-content{padding-top:14px!important}',
+ scope+' .page-content .page-view>.page-heading{border-radius:12px!important;box-shadow:0 2px 9px #191b3a0a!important;margin-bottom:12px!important}',
+ scope+' .page-content .page-view>.page-heading h1{font-size:clamp(20px,2.3vw,28px)!important;line-height:1.2!important}',
+ scope+' .page-content .page-view :is(.panel,.summary-card,.content-panel,.stat-card){border-radius:12px!important}',
+ scope+' :is(#msAdminV1Dock,#msAdminV1Close,#sidebar) button:focus-visible{outline:2px solid var(--av1-gold)!important;outline-offset:-2px!important}',
+ '@media(max-width:767.98px){'+
+ scope+' .app-shell #sidebar.sidebar{width:min(50vw,260px)!important;height:100dvh!important;max-width:50vw!important;transform:translateX(-105%)!important;z-index:1040!important}'+
+ scope+' .app-shell #sidebar.sidebar.open{transform:translateX(0)!important}'+
+ scope+' #sidebar .brand{padding-right:35px!important}'+
+ scope+' #msAdminV1Close{display:grid;place-items:center;position:absolute;top:10px;right:6px;border:1px solid var(--av1-line);background:var(--av1-soft);color:var(--av1-ink);width:32px;height:36px;border-radius:8px;font-size:20px}'+
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){font-size:12px!important;min-height:36px!important;padding:5px 4px!important;gap:5px!important}'+
+ scope+' #sidebar .nav-menu .admin-nav-group__chevron{width:11px!important;flex-basis:11px!important;font-size:11px!important}'+
+ scope+' .page-content{padding:12px 10px calc(76px + env(safe-area-inset-bottom))!important}'+
+ scope+' #msAdminV1Dock:not([hidden]){display:flex;position:fixed;inset:auto 0 0;z-index:1005;align-items:stretch;justify-content:space-around;gap:2px;background:#191b3a;border-top:2px solid var(--av1-gold);padding:4px 5px calc(4px + env(safe-area-inset-bottom));min-height:58px;box-shadow:0 -3px 15px #191b3a25}'+
+ scope+' #msAdminV1Dock button{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:46px;border:0;border-radius:8px;background:transparent;color:#f0edff;font:650 10px/1.2 system-ui;text-align:center;padding:3px 1px}'+
+ scope+' #msAdminV1Dock button i{font-size:19px;line-height:1.1}'+
+ scope+' #msAdminV1Dock button[aria-current="page"]{background:#4b3c88;color:#f4d287}'+
+ scope+' #msAdminV1Dock button span{max-width:100%;overflow-wrap:anywhere}'+
+ '}'
+ ].join('\n');
+ document.head.append(css);
+ const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
+ const brand=q('.brand',side);
+ if(brand){const label=make('span',null,'MATTSYSTEM');label.id='msAdminV1SidebarLabel';brand.append(label);}
+ const close=make('button',null,'×');close.id='msAdminV1Close';close.type='button';close.setAttribute('aria-label','Cerrar menú');side.prepend(close);
+ const dock=make('nav');dock.id='msAdminV1Dock';dock.hidden=true;dock.setAttribute('aria-label','Accesos de administración');main.append(dock);
+ const shortcuts=[['admin-inicio','Inicio','bi-house-door'],['admin-panaderias','Negocios','bi-shop-window'],['admin-licencias','Licencias','bi-file-earmark-lock'],['admin-usuarios','Usuarios','bi-people'],['admin-tecnico','Técnico','bi-tools']];
+ function linkFor(key){const link=q('[data-page-link="'+key+'"]',nav);return link&&!link.hidden&&!link.classList.contains('d-none')&&link.getAttribute('aria-hidden')!=='true'&&!link.closest('.admin-nav-group[hidden]')?link:null;}
+ function go(key){if(!authorized())return;linkFor(key)?.click();}
+ function changeDrawer(open){if(!authorized()||!mobile.matches)return;if(side.classList.contains('open')!==open)toggle.click();}
+ close.addEventListener('click',()=>{changeDrawer(false);toggle.focus({preventScroll:true});});
+ brand?.addEventListener('click',e=>{if(!authorized())return;e.preventDefault();e.stopImmediatePropagation();go('admin-inicio');},true);
+ let signature='',scheduled=false;
+ function sync(){
+  scheduled=false;const active=authorized();
+  if(active)body.dataset.msAdminV1='true';else delete body.dataset.msAdminV1;
+  if(!active){dock.hidden=true;signature='';dock.replaceChildren();return;}
+  const links=shortcuts.map(([key,label,icon])=>[key,label,icon,linkFor(key)]).filter(x=>x[3]);
+  const next=JSON.stringify(links.map(([key,label,icon,link])=>[key,link.classList.contains('active')||link.getAttribute('aria-current')==='page']));
+  if(next!==signature){signature=next;dock.replaceChildren(...links.map(([key,label,icon,link])=>{const b=make('button');b.type='button';b.dataset.msAdminV1Key=key;const i=make('i','bi '+icon);i.setAttribute('aria-hidden','true');b.append(i,make('span',null,label));if(link.classList.contains('active')||link.getAttribute('aria-current')==='page')b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(key));return b;}));}
+  dock.hidden=!links.length;
+ }
+ function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(sync);}}
+ new MutationObserver(schedule).observe(body,{attributes:true,attributeFilter:['class']});
+ new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','aria-hidden','aria-current']});
+ for(const event of ['panaderia:authenticated','panaderia:pagenavigate','hashchange','pageshow'])window.addEventListener(event,schedule);
+ Promise.resolve(window.PanaderiaAuthReady).then(schedule).catch(()=>{});
+ let start=null;
+ document.addEventListener('touchstart',e=>{start=null;if(!authorized()||!mobile.matches||e.touches.length!==1||q('.modal.show,dialog[open],#accountMenuPanel:not([hidden])'))return;const t=e.touches[0],open=side.classList.contains('open');if(open?!side.contains(e.target):(!content.contains(e.target)||t.clientX<12||t.clientX>innerWidth/2||e.target.closest('button,a,input,textarea,select,[contenteditable],.table-responsive')))return;start={x:t.clientX,y:t.clientY,open};},{passive:true});
+ document.addEventListener('touchend',e=>{const s=start;start=null;if(!s||!e.changedTouches.length)return;const t=e.changedTouches[0],dx=t.clientX-s.x,dy=t.clientY-s.y;if(Math.abs(dx)<65||Math.abs(dx)<Math.abs(dy)*1.7)return;if(s.open&&dx<0)changeDrawer(false);else if(!s.open&&dx>0)changeDrawer(true);},{passive:true});
+ document.addEventListener('touchcancel',()=>{start=null;},{passive:true});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&authorized()&&mobile.matches&&side.classList.contains('open'))changeDrawer(false);});
+ sync();
+})();

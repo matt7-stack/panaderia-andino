@@ -141,6 +141,48 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await menu.close();
   console.log('PASS owner navigation and unique Negocios heading');
 
+  // New shared V1 administrator shell: actual sidebar and header, synthetic session.
+  const shell=await browser.newPage({viewport:{width:390,height:740},hasTouch:true});
+  const shellErrors=[];shell.on('pageerror',e=>shellErrors.push(e.message));
+  await shell.route('**/*',r=>r.abort());
+  await shell.setContent('<!doctype html><html data-ms-authenticated="true"><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body class="platform-admin"><div class="app-shell"></div><div id="sidebarBackdrop" class="sidebar-backdrop"></div></body></html>');
+  await shell.evaluate(html=>{
+   const source=new DOMParser().parseFromString(html,'text/html');
+   for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
+   const sidebar=source.querySelector('#sidebar'),main=document.createElement('main');main.className='main-content';main.append(source.querySelector('.topbar.account-topbar'));
+   const content=document.createElement('div');content.className='page-content';content.innerHTML='<section class="page-view active" id="page-admin-inicio"><h1>Inicio de pruebas</h1><div style="height:1200px">Contenido de prueba</div></section>';main.append(content);document.querySelector('.app-shell').append(sidebar,main);
+   const allowed=['admin-inicio','admin-panaderias','admin-licencias','admin-usuarios','admin-tecnico','admin-control','admin-centro','administracion','admin-precios'];
+   for(const link of sidebar.querySelectorAll('.nav-menu [data-page-link]')){link.hidden=!allowed.includes(link.dataset.pageLink);link.classList.toggle('active',link.dataset.pageLink==='admin-inicio');link.setAttribute('aria-hidden',String(link.hidden));link.removeAttribute('aria-current');}
+   document.querySelector('#msOwnerToolbar').hidden=false;document.querySelector('#accountMenuPanel').hidden=true;
+   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
+   window.qaRoute='admin-inicio';sidebar.querySelector('.nav-menu').addEventListener('click',e=>{const a=e.target.closest('[data-page-link]');if(!a)return;e.preventDefault();window.qaRoute=a.dataset.pageLink;for(const l of sidebar.querySelectorAll('.nav-menu [data-page-link]'))l.classList.toggle('active',l===a);sidebar.classList.remove('open');document.querySelector('#sidebarBackdrop').classList.remove('show');document.querySelector('#menuToggle').setAttribute('aria-expanded','false');window.dispatchEvent(new Event('panaderia:pagenavigate'));});
+   document.querySelector('#menuToggle').addEventListener('click',()=>{const open=sidebar.classList.toggle('open');document.querySelector('#sidebarBackdrop').classList.toggle('show',open);document.querySelector('#menuToggle').setAttribute('aria-expanded',String(open));});
+  },html);
+  const shellMarker='/* MATTSYSTEM V1 — administrator shell.';
+  assert(nav.includes(shellMarker));await shell.addScriptTag({content:nav.slice(nav.indexOf(shellMarker))});
+  await shell.waitForFunction(()=>document.body.dataset.msAdminV1==='true');
+  assert.deepEqual(await shell.locator('#msAdminV1Dock button').evaluateAll(xs=>xs.map(x=>x.dataset.msAdminV1Key)),['admin-inicio','admin-panaderias','admin-licencias','admin-usuarios','admin-tecnico']);
+  assert.match(await shell.locator('.topbar').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);
+  for(const width of [320,390,520,768,1440]){
+   await shell.setViewportSize({width,height:740});
+   if(width<768){
+    assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),true);
+    await shell.locator('#menuToggle').click();
+    await shell.waitForFunction(w=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().width-Math.min(w/2,260))<2,width);
+    assert.equal(await shell.locator('#msAdminV1Close').isVisible(),true);
+    await shell.locator('#msAdminV1Close').click();
+    assert.equal(await shell.locator('#menuToggle').getAttribute('aria-expanded'),'false');
+    const bottom=await shell.locator('#msAdminV1Dock').boundingBox();assert(bottom.y+bottom.height<=741&&bottom.x>=0&&bottom.x+bottom.width<=width+1);
+   }else assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
+  }
+  await shell.setViewportSize({width:390,height:740});await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').click();assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-licencias');
+  await shell.waitForFunction(()=>document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').getAttribute('aria-current')==='page');
+  await shell.evaluate(()=>document.querySelector('.nav-menu [data-page-link="admin-usuarios"]').hidden=true);await shell.waitForFunction(()=>!document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-usuarios"]'));
+  await shell.evaluate(()=>document.body.classList.add('admin-support-mode'));await shell.waitForFunction(()=>!document.body.hasAttribute('data-ms-admin-v1'));assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
+  await shell.evaluate(()=>{document.body.classList.remove('admin-support-mode','platform-admin');window.PanaderiaAuth.user.isPlatformAdmin=false;window.dispatchEvent(new Event('panaderia:authenticated'));});assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
+  assert.deepEqual(shellErrors,[]);await shell.close();console.log('PASS V1 administrator shell: responsive half-width drawer, authorized dock, original navigation and business support isolation');
+
+
   // Test the actual technical workspace, real download event and authorization boundaries.
   const tech=await browser.newPage({viewport:{width:390,height:900},acceptDownloads:true});
   const techErrors=[];tech.on('pageerror',e=>techErrors.push(e.message));
