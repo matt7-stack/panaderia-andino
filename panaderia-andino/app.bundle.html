@@ -3860,7 +3860,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
                     <div class="ms-availability-photo-card"><div class="ms-availability-photo-preview"><img id="msAvailabilityPhotoPreview" alt="Vista previa de la fotografía" hidden><span id="msAvailabilityPhotoPlaceholder"><i class="bi bi-image" aria-hidden="true"></i> Sin fotografía</span></div>
                     <div class="ms-availability-photo-fields"><label class="form-label" for="msAvailabilityPhoto">Fotografía del producto (opcional)</label><input class="form-control" type="file" id="msAvailabilityPhoto" accept="image/jpeg,image/png,image/webp"><small class="text-muted d-block mt-1">JPG, PNG o WebP · hasta 15 MB · compresión automática.</small><label class="form-check-label mt-2" id="msAvailabilityRemoveLabel" hidden><input class="form-check-input me-1" id="msAvailabilityRemovePhoto" type="checkbox"> Quitar fotografía actual</label><p id="msAvailabilityPhotoStatus" class="small text-muted mt-2 mb-0" role="status">La fotografía se guarda junto con el producto.</p></div></div>
                   </div>
-                  <div class="col-12"><label class="form-label" for="productStock">Cantidad disponible · Sucursal principal</label><input class="form-control" type="number" inputmode="decimal" id="productStock" min="0" max="99999999.999" step="0.001" value="0" required disabled><div class="d-flex flex-wrap align-items-center gap-2 mt-2"><small class="text-muted flex-grow-1" id="msAvailabilityStockStatus" role="status">Consultando existencias…</small><button class="btn btn-sm btn-outline-bakery" id="refreshAvailabilityStock" type="button">Actualizar stock</button></div><small class="text-muted d-block">0 = Sin stock. El inventario se actualiza al registrar las ventas. No es un interruptor manual.</small></div>
+                  <div class="col-12"><label class="form-label" for="productStock">Cantidad disponible · Sucursal principal</label><input class="form-control" type="number" inputmode="decimal" id="productStock" min="0" max="99999999.999" step="0.001" value="0" required disabled><div class="d-flex flex-wrap align-items-center gap-2 mt-2"><small class="text-muted flex-grow-1" id="msAvailabilityStockStatus" role="status">Consultando existencias…</small><button class="btn btn-sm btn-outline-bakery" id="refreshAvailabilityStock" type="button">Actualizar stock</button></div><small class="text-muted d-block">0 = Sin stock. El inventario se actualiza al registrar las ventas. El interruptor de la lista no modifica cantidades.</small></div>
                   <div class="col-12 d-flex gap-2 flex-wrap"><button class="btn btn-bakery" type="submit" id="saveProductButton"><i class="bi bi-check2"></i> Guardar producto</button><button class="btn btn-outline-bakery" type="button" id="cancelProductEdit" hidden>Cancelar edición</button></div>
                 </form>
               </article>
@@ -3871,14 +3871,14 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
                 <div class="availability-help-list">
                   <div><span class="availability-dot is-available"></span><div><strong>En stock</strong><p>El producto se muestra normalmente en el catálogo del cliente.</p></div></div>
                   <div><span class="availability-dot is-unavailable"></span><div><strong>Sin stock</strong><p>El producto permanece visible, en gris y con la etiqueta pequeña «Sin stock».</p></div></div>
-                  <div><i class="bi bi-arrow-repeat"></i><div><strong>Actualización automática</strong><p>Cuando cambies el estado, el catálogo público reflejará el cambio automáticamente en unos segundos.</p></div></div>
+                  <div><i class="bi bi-arrow-repeat"></i><div><strong>Pausado manualmente</strong><p>El dueño puede deshabilitar las ventas online sin cambiar las existencias. Habilitar un producto no agrega stock.</p></div></div>
                 </div>
               </article>
             </div>
           </div>
           <article class="panel table-panel mt-3">
             <div class="panel-heading"><div><h3>Productos del catálogo</h3><p>El interruptor controla la disponibilidad comercial, no modifica las cantidades de Inventario.</p></div></div>
-            <div class="filter-bar"><div class="search-field"><i class="bi bi-search"></i><input id="productSearch" type="search" placeholder="Buscar por nombre..." aria-label="Buscar productos"></div><select class="form-select filter-select" id="productStatusFilter" aria-label="Filtrar disponibilidad"><option value="all">Todos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option></select></div>
+            <div class="filter-bar"><div class="search-field"><i class="bi bi-search"></i><input id="productSearch" type="search" placeholder="Buscar por nombre..." aria-label="Buscar productos"></div><select class="form-select filter-select" id="productStatusFilter" aria-label="Filtrar disponibilidad"><option value="all">Todos</option><option value="available">En stock</option><option value="unavailable">Sin stock</option><option value="paused">Pausados</option></select></div>
             <div class="table-responsive"><table class="table data-table align-middle mb-0"><thead><tr><th>PRODUCTO</th><th>CATEGORÍA</th><th>PRECIO</th><th>DISPONIBILIDAD</th><th>ACCIONES</th></tr></thead><tbody id="productsTableBody"></tbody></table></div>
             <div class="table-bottom"><span id="productResultCount">0 productos</span><span class="text-muted">Los cambios se guardan en el negocio seleccionado.</span></div>
             <div id="productsEmpty" class="empty-state d-none"><i class="bi bi-shop"></i><strong id="msProductEmptyTitle">El catálogo está vacío</strong><span id="msProductEmptyHint">Agregá los productos que querés mostrar a tus clientes.</span></div>
@@ -6717,7 +6717,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
     else msAvailabilityPhotoLoad($('#productId').value);
   });
   window.addEventListener('panaderia:authenticated',()=>{msAvailabilityPhotoReset();msAvailabilityPhotoSync();});
-  let msAvailabilityStockState={user:null,key:'',items:new Map(),canManage:false,status:'idle',loadedAt:0},msAvailabilityStockBaseline=null;
+  let msAvailabilityStockState={user:null,key:'',items:new Map(),policies:new Map(),canManage:false,canManageAvailability:false,manualBusy:false,status:'idle',loadedAt:0},msAvailabilityStockBaseline=null;
   function msAvailabilityStockContext(){
     const auth=window.PanaderiaAuth,u=auth?.user,bid=u?.businessId||u?.business_id;
     if(!cloudReady||!u||!bid||u.isPlatformAdmin===true||u.is_platform_admin===true||!clientModuleAvailable(u,'products'))return null;
@@ -6727,7 +6727,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
   function msAvailabilityStockView(){return $('#page-productos')?.classList.contains('active')||!!$('#productForm')?.closest('#licensedModuleContent');}
   function msAvailabilityStockSession(ctx){
     if(msAvailabilityStockState.user!==ctx?.user||msAvailabilityStockState.key!==(ctx?.key||'')){
-      msAvailabilityStockState={user:ctx?.user||null,key:ctx?.key||'',items:new Map(),canManage:false,status:'idle',loadedAt:0};
+      msAvailabilityStockState={user:ctx?.user||null,key:ctx?.key||'',items:new Map(),policies:new Map(),canManage:false,canManageAvailability:false,manualBusy:false,status:'idle',loadedAt:0};
       msAvailabilityStockBaseline=null;
     }
     return msAvailabilityStockState;
@@ -6747,15 +6747,15 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
   }
   async function msAvailabilityStockRefresh(force=false){
     const ctx=msAvailabilityStockContext(),s=msAvailabilityStockSession(ctx);
-    if(!ctx||s.status==='loading'||(!force&&Date.now()-s.loadedAt<15000))return;
+    if(!ctx||s.manualBusy||s.status==='loading'||(!force&&Date.now()-s.loadedAt<15000))return;
     s.status='loading';msAvailabilityStockControls();
     try{
       const data=await ctx.auth.api('/api/business/availability-stock');
       if(!msAvailabilityStockCurrent(ctx)||msAvailabilityStockState!==s)return;
       if(!Array.isArray(data.products))throw Error('Respuesta de inventario no válida.');
       s.items=new Map(data.products.filter(p=>Number.isFinite(Number(p.stock))&&Number(p.stock)>=0).map(p=>[String(p.id),Number(p.stock)]));
-      s.canManage=data.canManage===true;s.branchName=String(data.branchName||'Sucursal principal');s.status='ready';
-    }catch(error){if(msAvailabilityStockState!==s||!msAvailabilityStockCurrent(ctx))return;s.items.clear();s.status='error';s.canManage=false;}
+      s.policies=new Map(data.products.filter(p=>typeof p.catalogAvailable==='boolean').map(p=>[String(p.id),{enabled:p.catalogAvailable,unlimited:p.stockMode==='unlimited'}]));s.canManageAvailability=data.canManageAvailability===true;s.canManage=data.canManage===true;s.branchName=String(data.branchName||'Sucursal principal');s.status='ready';
+    }catch(error){if(msAvailabilityStockState!==s||!msAvailabilityStockCurrent(ctx))return;s.items.clear();s.policies.clear();s.status='error';s.canManage=false;s.canManageAvailability=false;}
     s.loadedAt=Date.now();msAvailabilityStockControls();if(msAvailabilityStockView())renderProducts();
   }
   $('#refreshAvailabilityStock')?.addEventListener('click',()=>msAvailabilityStockRefresh(true));
@@ -6769,18 +6769,21 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
     const filter=$('#productStatusFilter')?.value||'all';
     const active=state.products.filter(product=>product.active!==false);
     const stockFor=product=>msAvailabilityStockValue(product.id);
+    const policyFor=product=>msAvailabilityStockState.status==='ready'?msAvailabilityStockState.policies.get(String(product.id)):null;
+    const hasStock=product=>policyFor(product)?.unlimited===true||stockFor(product)>0;
+    const isPaused=product=>policyFor(product)?.enabled===false;
     const visible=active.filter(product=>{
       const matchesText=msDailyMatches(search,product.name,product.category,product.description);
-      const qty=stockFor(product);const matchesAvailability=filter==='all'||(filter==='available'&&qty!==null&&qty>0)||(filter==='unavailable'&&qty===0);
+      const qty=stockFor(product);const matchesAvailability=filter==='all'||(filter==='available'&&hasStock(product))||(filter==='unavailable'&&qty===0&&!hasStock(product))||(filter==='paused'&&isPaused(product));
       return matchesText&&matchesAvailability;
     }).sort((a,b)=>String(a.name).localeCompare(String(b.name),'es'));
-    const available=active.filter(product=>stockFor(product)>0).length,unavailable=active.filter(product=>stockFor(product)===0).length;
+    const available=active.filter(hasStock).length,unavailable=active.filter(product=>stockFor(product)===0&&!hasStock(product)).length;
     setText('#productCount',active.length);setText('#availableProductCount',msAvailabilityStockState.status==='ready'?available:'—');setText('#unavailableProductCount',msAvailabilityStockState.status==='ready'?unavailable:'—');
     setText('#productResultCount',`Mostrando ${visible.length} de ${active.length} productos`);
     const table=$('#productsTableBody');
     if(table)table.innerHTML=visible.map(product=>{
-      const qty=stockFor(product),isAvailable=qty!==null&&qty>0;
-      return `<tr><td><span class="table-main-text">${escapeHTML(product.name)}</span><span class="product-meta">${escapeHTML(product.description||'')}</span></td><td>${escapeHTML(product.category||'—')}</td><td>${Number(product.price||0)>0?money(product.price):'A consultar'}</td><td><span class="availability-label ${isAvailable?'is-available':'is-unavailable'}">${qty===null?'No verificado':isAvailable?'En stock':'Sin stock'}</span><small class="d-block text-muted">${qty===null?'—':escapeHTML(String(qty)) + ' disponibles'}</small></td><td><div class="table-actions"><button class="icon-action" type="button" title="Editar" aria-label="Editar producto" data-edit-product="${escapeHTML(product.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar producto" data-delete-product="${escapeHTML(product.id)}"><i class="bi bi-trash3"></i></button></div></td></tr>`;
+      const qty=stockFor(product),policy=policyFor(product),isAvailable=hasStock(product),paused=isPaused(product);
+      return `<tr><td><span class="table-main-text">${escapeHTML(product.name)}</span><span class="product-meta">${escapeHTML(product.description||'')}</span></td><td>${escapeHTML(product.category||'—')}</td><td>${Number(product.price||0)>0?money(product.price):'A consultar'}</td><td><span class="availability-label ${isAvailable?'is-available':'is-unavailable'}">${qty===null&&!policy?.unlimited?'No verificado':policy?.unlimited?'Sin límite':isAvailable?'En stock':'Sin stock'}</span><small class="d-block text-muted">${policy?.unlimited?'':qty===null?'—':escapeHTML(String(qty)) + ' disponibles'}</small>${policy?`<label class="availability-toggle"><input class="form-check-input" type="checkbox" role="switch" data-manual-availability="${escapeHTML(product.id)}" aria-label="Disponibilidad comercial" ${policy.enabled?'checked':''} ${!msAvailabilityStockState.canManageAvailability||msAvailabilityStockState.manualBusy||msAvailabilityPhotoBusy?'disabled':''}><span class="availability-manual-label">${paused?'Pausado':'Habilitado'}</span></label>`:'<small class="d-block text-muted">Disponibilidad no verificada</small>'}</td><td><div class="table-actions"><button class="icon-action" type="button" title="Editar" aria-label="Editar producto" data-edit-product="${escapeHTML(product.id)}"><i class="bi bi-pencil"></i></button><button class="icon-action danger" type="button" title="Eliminar" aria-label="Eliminar producto" data-delete-product="${escapeHTML(product.id)}"><i class="bi bi-trash3"></i></button></div></td></tr>`;
     }).join('');
     $('#productsEmpty')?.classList.toggle('d-none',visible.length>0);
     setText('#msProductEmptyTitle',active.length?'No se encontraron productos':'El catálogo está vacío');
@@ -6857,6 +6860,19 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
       if(!confirmDelete('¿Eliminar '+product.name+' del catálogo?'))return;
       state.products=state.products.filter(item=>item.id!==product.id);saveState();renderProducts();notify('Producto eliminado del catálogo.');
     }
+  });
+  $('#productsTableBody')?.addEventListener('change',async event=>{
+    const toggle=event.target.closest('[data-manual-availability]');if(!toggle)return;
+    const ctx=msAvailabilityStockContext(),s=msAvailabilityStockSession(ctx),id=toggle.dataset.manualAvailability,policy=s.policies.get(id),desired=toggle.checked;
+    if(!ctx||s.status!=='ready'||!s.canManageAvailability||!policy||s.manualBusy||msAvailabilityPhotoBusy||navigator.onLine===false){toggle.checked=policy?.enabled===true;return;}
+    s.manualBusy=true;toggle.checked=policy.enabled;renderProducts();
+    try{
+      const response=await ctx.auth.api('/api/business/availability-stock',{method:'PATCH',body:JSON.stringify({productId:id,catalogAvailable:desired,expectedAvailable:policy.enabled})});
+      if(!msAvailabilityStockCurrent(ctx)||msAvailabilityStockState!==s)return;
+      if(response?.catalogAvailable!==desired)throw Error('No se confirmó la disponibilidad.');
+      s.policies.set(id,{...policy,enabled:desired});notify(desired?'Producto habilitado.':'Producto pausado. El stock no cambió.');
+    }catch(error){if(msAvailabilityStockCurrent(ctx))notify(error.message||'No se pudo actualizar la disponibilidad.');}
+    finally{if(msAvailabilityStockCurrent(ctx)&&msAvailabilityStockState===s){s.manualBusy=false;await msAvailabilityStockRefresh(true);renderProducts();}}
   });
   $('#productSearch')?.addEventListener('input',renderProducts);
   $('#productStatusFilter')?.addEventListener('change',renderProducts);
