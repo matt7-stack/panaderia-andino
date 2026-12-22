@@ -4,9 +4,34 @@ const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function config(env=process.env){
   try{
     const url=new URL(env.MS_SIGNUP_PUBLIC_URL||'');
-    if(env.MS_SELF_SIGNUP_ENABLED!=='true'||!env.MS_SIGNUP_RESEND_API_KEY||!env.MS_SIGNUP_FROM||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')return null;
-    return {url:url.origin,from:env.MS_SIGNUP_FROM,key:env.MS_SIGNUP_RESEND_API_KEY};
+    if(env.MS_SELF_SIGNUP_ENABLED!=='true'||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')return null;
+    const provider=env.MS_SIGNUP_PROVIDER||'resend';
+    if(provider==='resend'&&env.MS_SIGNUP_RESEND_API_KEY&&env.MS_SIGNUP_FROM)return {provider,url:url.origin,from:env.MS_SIGNUP_FROM,key:env.MS_SIGNUP_RESEND_API_KEY};
+    if(provider==='google-relay'){
+      const relay=new URL(env.MS_SIGNUP_RELAY_URL||''),key=env.MS_SIGNUP_RELAY_SECRET||'';
+      if(relay.origin!=='https://script.google.com'||!/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(relay.pathname)||relay.username||relay.password||relay.search||relay.hash||! /^[a-f0-9]{64}$/.test(key))return null;
+      return {provider,url:url.origin,relay:relay.href,key};
+    }
+    return null;
   }catch{return null;}
+}
+
+// The relay receives only a signed fixed-purpose request, never a generic message or sender.
+function relayPayload(cfg,email,token,now=Date.now()){
+  const timestamp=String(Math.floor(now/1000)),message=['mattsystem-signup-v1',timestamp,email,token,cfg.url].join('\n');
+  return {timestamp,email,token,origin:cfg.url,signature:crypto.createHmac('sha256',cfg.key).update(message).digest('hex')};
+}
+async function sendVerification(cfg,email,token,fetcher=fetch){
+  if(cfg.provider==='google-relay'){
+    const response=await fetcher(cfg.relay,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(relayPayload(cfg,email,token)),signal:AbortSignal.timeout(15000)});
+    if(!response.ok)throw new Error('mail unavailable');
+    const result=await response.json();
+    if(result?.ok!==true)throw new Error('mail unavailable');
+    return;
+  }
+  const link=cfg.url+'/registro.html#verify='+token;
+  const response=await fetcher('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+cfg.key,'Content-Type':'application/json'},body:JSON.stringify({from:cfg.from,to:[email],subject:'Confirmá tu cuenta MATTSYSTEM',text:'Confirmá tu correo y creá tu contraseña: '+link+'\nEl enlace caduca en 30 minutos. Si no solicitaste este registro, ignorá este mensaje.'}),signal:AbortSignal.timeout(9000)});
+  if(!response.ok)throw new Error('mail unavailable');
 }
 async function route(path,req,res,d){
   const {send,sameOrigin,db,setRequestContext,body,validEmail,validPassword,hashPassword,requestIp,notifyAdminEmail}=d;
@@ -31,10 +56,7 @@ async function route(path,req,res,d){
     if(result==='disabled')return send(res,409,{error:'Actualmente no hay pruebas gratuitas disponibles.'});
     if(result==='limited')return send(res,429,{error:'Esperá unos minutos antes de solicitar otro enlace.'});
     if(result==='send'){
-      const link=cfg.url+'/registro.html#verify='+token;
-      try{
-        const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+cfg.key,'Content-Type':'application/json'},body:JSON.stringify({from:cfg.from,to:[email],subject:'Confirmá tu cuenta MATTSYSTEM',text:'Confirmá tu correo y creá tu contraseña: '+link+'\nEl enlace caduca en 30 minutos. Si no solicitaste este registro, ignorá este mensaje.'}),signal:AbortSignal.timeout(9000)});
-        if(!response.ok)throw new Error('mail unavailable');
+      try{await sendVerification(cfg,email,token);
       }catch{return send(res,503,{error:'No pudimos enviar el correo. Intentá nuevamente más tarde o contactá al administrador.'});}
     }
     return send(res,202,{message:'Si el correo está disponible para registrarse, recibirás un enlace para continuar. Revisá también correo no deseado.'});
@@ -51,4 +73,4 @@ async function route(path,req,res,d){
   }
   return send(res,405,{error:'Método no permitido.'});
 }
-module.exports={config,route};
+module.exports={config,route,relayPayload,sendVerification};
