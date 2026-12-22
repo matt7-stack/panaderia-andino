@@ -137,7 +137,10 @@ module.exports=async function checkOperationalScreens(browser){
   const checkRecords=async(kind,expected)=>{
    const table=page.locator('table[data-ms-records="'+kind+'"]');
    await table.locator('tbody td[data-ms-label]').first().waitFor({state:'attached'});
-   assert.match(await table.innerText(),expected);
+   // History is intentionally collapsible, so open its existing disclosure before measuring.
+   await table.evaluate(el=>{for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;});
+   await table.waitFor({state:'visible'});
+   assert.match(await table.locator('tbody').textContent(),expected);
    const check=()=>table.evaluate(el=>({display:getComputedStyle(el).display,rows:Array.from(el.tBodies[0].rows,r=>Array.from(r.cells,c=>({text:c.textContent.trim(),label:c.dataset.msLabel,overflow:c.scrollWidth-c.clientWidth}))),headers:Array.from(el.tHead.rows[0].cells,c=>c.textContent.trim()),overflow:el.scrollWidth-el.clientWidth}));
    for(const width of [320,390,1440]){
     await page.setViewportSize({width,height:820});await page.waitForTimeout(80);
