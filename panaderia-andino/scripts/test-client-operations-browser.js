@@ -160,6 +160,17 @@ module.exports=async function checkOperationalScreens(browser){
   assert.equal(await page.evaluate(()=>window.qaOps.sales.length),0);
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST']]);
   await open('cocina');await capture('07-cocina','.ms-kitchen-order');const kitchen=await page.locator('#erpContent').innerText();assert.match(kitchen,/Sándwich de pollo/);assert(!/Gs\.|Registrar cobro/.test(kitchen));
+  // Real operational screen: stage divider, readable items, and a full-size preparation control.
+  for(const width of [320,390,1440]){
+   await page.setViewportSize({width,height:820});
+   const geometry=await page.locator('[data-kitchen-board]').evaluate(board=>{
+    const stage=board.querySelector('.row>section>.border'),title=stage.querySelector('div:first-child'),item=board.querySelector('.ms-kitchen-order ul li'),button=board.querySelector('[data-kitchen-order]');
+    return {stageBorder:getComputedStyle(stage).borderTopWidth,stageDivider:getComputedStyle(title).borderInlineStartWidth,font:parseFloat(getComputedStyle(item).fontSize),button:button.getBoundingClientRect().height,overflow:board.scrollWidth-board.clientWidth};
+   });
+   assert.equal(geometry.stageBorder,'0px');assert.equal(geometry.stageDivider,'3px');assert(geometry.font>=15&&geometry.button>=44&&geometry.overflow<=1,'Kitchen layout '+width+': '+JSON.stringify(geometry));
+  }
+  await page.setViewportSize({width:390,height:820});
+
   await open('carta');await capture('08-carta','[data-carta-open]');
   await open('repartos');await capture('09-repartos','#erpContent');
   await open('inventory');await capture('10-inventario','#msInventoryProducts');
