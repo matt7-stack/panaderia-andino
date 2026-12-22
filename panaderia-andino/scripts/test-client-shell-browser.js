@@ -215,7 +215,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.match(await login.locator('.auth-card').evaluate(e=>getComputedStyle(e).backgroundImage),/radial-gradient/);assert.equal(await login.locator('.ms-login-main').evaluate(e=>getComputedStyle(e).borderTopWidth),'1px');
    assert.equal(await login.locator('html').getAttribute('data-mattsystem-theme'),'light');
    assert.equal(await login.locator('#authEmail').getAttribute('type'),'email');assert.equal(await login.locator('#authPassword').getAttribute('autocomplete'),'current-password');
-   assert(await login.locator('#loginForm #loginForgotAccess').count()===1);assert(await login.locator('#loginActivateLicense').isVisible());
+   assert(await login.locator('#loginForm #loginForgotAccess').count()===1);assert(!(await login.locator('#loginActivateLicense').isVisible()));assert(await login.locator('#msCreateBusiness').isVisible());assert(await login.locator('#msLoginSubscription').isVisible());
    for(const [width,height] of [[320,568],[360,640],[390,720],[390,820],[768,820],[1276,820],[1440,900]]){
     await login.setViewportSize({width,height});
     const bounds=await login.evaluate(()=>{const gate=document.querySelector('#authGate'),r=gate.getBoundingClientRect(),button=document.querySelector('#authLoginButton').getBoundingClientRect(),forgot=document.querySelector('#loginForgotAccess').getBoundingClientRect(),footer=document.querySelector('.auth-legal-links').getBoundingClientRect();return {overflow:gate.scrollWidth-gate.clientWidth,vertical:gate.scrollHeight-gate.clientHeight,width:r.width,button:button.width,ordered:forgot.bottom<=button.top+1,footer:footer.bottom};});
@@ -239,6 +239,12 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.equal(await login.locator('[data-ms-login-appearance]').getAttribute('aria-label'),'Cambiar a modo oscuro');
    assert.equal(await login.locator('#authEmail').inputValue(),'prueba@example.invalid');
    assert.equal(await login.locator('#authPassword').inputValue(),'Ficticia123');
+   assert.equal(await login.locator('#authPassword').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(247, 249, 255)');
+   assert.equal(await login.locator('#authPassword').evaluate(e=>getComputedStyle(e).color),'rgb(32, 40, 67)');
+   await login.locator('#msLoginLanguage').selectOption('en');assert.equal(await login.locator('#authTitle').innerText(),'Sign in');assert.equal(await login.locator('#msCreateBusiness').innerText(),'Create my business');
+   await login.locator('#msLoginLanguage').selectOption('pt');assert.equal(await login.locator('#authTitle').innerText(),'Entrar');
+   await login.locator('#msLoginLanguage').selectOption('es');assert.equal(await login.locator('#authTitle').innerText(),'Iniciar sesión');assert.equal(await login.locator('#authPassword').inputValue(),'Ficticia123');
+
    await login.locator('[data-ms-login-appearance]').click();assert.equal(await login.locator('#authGate').getAttribute('data-ms-login-palette'),'dark');
    const offer=outcome=>login.evaluate(outcome=>{window.installRequests=window.installRequests||0;const e=new Event('beforeinstallprompt',{cancelable:true});e.prompt=async()=>{window.installRequests++;};e.userChoice=Promise.resolve({outcome});window.dispatchEvent(e);},outcome);
    await offer('dismissed');await login.locator('#msLoginInstall').click();await login.waitForFunction(()=>window.installRequests===1&&!document.querySelector('#msLoginInstall').disabled);assert.equal(await login.locator('#msLoginInstall').isVisible(),true);
