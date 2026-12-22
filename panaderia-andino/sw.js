@@ -16,7 +16,7 @@ async function assetMatches(response,asset){
 async function installShell(){
   const cache=await caches.open(CACHE_NAME);
   try{
-    await cache.addAll(APP_SHELL);
+    await cache.addAll(APP_SHELL.map(asset=>new Request(new URL(asset,self.location.origin).href,{cache:'reload',credentials:'same-origin'})));
     if(VERSIONED_SHELL.size){
       // Reject partial or mixed deployments; the previous worker remains active.
       const shell=await cache.match('/app.bundle.html');
@@ -69,12 +69,24 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    event.respondWith(
-      fetch(request,{cache:'no-store'})
-        // Keep the installed HTML together with the assets verified at install.
-        // A live navigation always checks the server for the newest release.
-        .catch(async () => (await caches.match('/app.bundle.html',{cacheName:CACHE_NAME})) || Response.error())
-    );
+    // Only private application entry points can use the offline shell.
+    // Registration, subscription, public links and unknown URLs must never
+    // silently become a private dashboard when the network is unavailable.
+    if(!['/','/index.html','/app.bundle.html'].includes(url.pathname))return;
+    event.respondWith((async()=>{
+      try{
+        // A new app navigation must fetch fresh HTML even if an intermediary
+        // still has the previous stable URL. Existing tabs are not reloaded.
+        if(url.pathname==='/app.bundle.html'){
+          const fresh=new URL(url.href);
+          fresh.searchParams.set('msnav',MATTSYSTEM_BUILD+'-'+Date.now());
+          return await fetch(fresh.href,{credentials:'same-origin',cache:'no-store',redirect:'follow'});
+        }
+        return await fetch(request,{cache:'no-store'});
+      }catch(_){
+        return (await caches.match('/app.bundle.html',{cacheName:CACHE_NAME}))||Response.error();
+      }
+    })());
     return;
   }
 
