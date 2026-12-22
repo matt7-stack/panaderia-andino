@@ -5493,18 +5493,32 @@ module.exports = async function handler(req, res) {
       return res.end(requestMethod==='HEAD'?undefined:image.bytes);
     }
     if(path==='/api/business/availability-stock'){
-      if(!['GET','POST'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
+      if(!['GET','POST','PATCH'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
       const user=await authenticated(req,res,false);if(!user)return;
       if(user.is_platform_admin===true||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo una cuenta del negocio puede consultar estas existencias.'});
-      const input=requestMethod==='POST'?body(req):null;
+      const input=requestMethod==='GET'?null:body(req);
+      const manual=requestMethod==='PATCH';
+      if(manual&&(user.role!=='admin'||!input||!catalogOrders.UUID.test(String(input.productId||''))||typeof input.catalogAvailable!=='boolean'||typeof input.expectedAvailable!=='boolean'))return send(res,user.role!=='admin'?403:400,{error:user.role!=='admin'?'Solo el dueño puede cambiar la disponibilidad comercial.':'Estado de disponibilidad inválido.'});
       const validQty=(value,max)=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=max&&Math.abs(value*1000-Math.round(value*1000))<0.001;
       if(requestMethod==='POST'&&(!input||!catalogOrders.UUID.test(String(input.productId||''))||!validQty(input.quantity,99999999.999)||!validQty(input.expectedStock,99999999999.999)))return send(res,400,{error:'Ingresá una cantidad válida con hasta tres decimales.'});
       const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
-      let rows;try{rows=await db()`SELECT public.app_availability_stock(${user.business_id}::uuid,${system},${input?.productId||null}::uuid,${input?.quantity??null}::numeric,${input?.expectedStock??null}::numeric) AS result`;}
+      let rows;try{rows=await db()`SELECT public.app_availability_stock(${user.business_id}::uuid,${system},${manual?null:input?.productId||null}::uuid,${manual?null:input?.quantity??null}::numeric,${manual?null:input?.expectedStock??null}::numeric) AS result`;}
       catch(error){if(error.code==='42883')return send(res,503,{error:'El control de existencias todavía no está habilitado.',code:'AVAILABILITY_STOCK_MIGRATION'});throw error;}
       const result=rows[0]?.result;
       if(!result)return send(res,503,{error:'No se pudo verificar el inventario.'});
       if(result.error){const errors={forbidden:[403,'No tenés permiso para gestionar estas existencias.'],unavailable:[409,'La licencia o el negocio no habilitan Disponibilidad.'],invalid:[400,'Cantidad no válida.'],not_found:[404,'El producto aún no está sincronizado con el inventario.'],conflict:[409,'Las existencias cambiaron mientras editabas. Actualizá la cantidad y volvé a intentarlo.']};const [status,message]=errors[result.error]||[503,'No se pudo actualizar el inventario.'];return send(res,status,{error:message,code:'AVAILABILITY_STOCK_'+String(result.error).toUpperCase()});}
+      if(manual){
+        if(result.canManage!==true||!Array.isArray(result.products)||!result.products.some(p=>String(p.id)===String(input.productId)))return send(res,403,{error:'El producto no está disponible para esta cuenta.'});
+        const saved=await db()`UPDATE app_products SET catalog_available=${input.catalogAvailable},updated_at=NOW() WHERE business_id=${user.business_id}::uuid AND id=${input.productId}::uuid AND active=TRUE AND catalog_available=${input.expectedAvailable} RETURNING catalog_available`;
+        if(!saved.length)return send(res,409,{error:'La disponibilidad cambió. Actualizá la lista antes de volver a intentar.'});
+        return send(res,200,{catalogAvailable:saved[0].catalog_available},{'Cache-Control':'no-store, max-age=0'});
+      }
+      if(requestMethod==='GET'&&Array.isArray(result.products)){
+        const policies=await db()`SELECT id,catalog_available,stock_mode FROM app_products WHERE business_id=${user.business_id}::uuid AND active=TRUE`;
+        const byId=new Map(policies.map(p=>[String(p.id),p]));
+        result.products=result.products.map(p=>({...p,catalogAvailable:byId.get(String(p.id))?.catalog_available??null,stockMode:byId.get(String(p.id))?.stock_mode??null}));
+        result.canManageAvailability=result.canManage===true&&user.role==='admin';
+      }
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
     }
     if(path==='/api/business/availability-photo'){
