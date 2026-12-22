@@ -279,6 +279,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.equal(await login.locator('[data-ms-login-appearance]').getAttribute('aria-label'),'Cambiar a modo oscuro');
    assert.equal(await login.locator('#authEmail').inputValue(),'prueba@example.invalid');
    assert.equal(await login.locator('#authPassword').inputValue(),'Ficticia123');
+   await login.waitForFunction(()=>getComputedStyle(document.querySelector('#authPassword')).backgroundColor==='rgb(247, 249, 255)'&&getComputedStyle(document.querySelector('#authPassword')).color==='rgb(32, 40, 67)');
    assert.equal(await login.locator('#authPassword').evaluate(e=>getComputedStyle(e).backgroundColor),'rgb(247, 249, 255)');
    assert.equal(await login.locator('#authPassword').evaluate(e=>getComputedStyle(e).color),'rgb(32, 40, 67)');
    await login.locator('#msLoginLanguage').selectOption('en');assert.equal(await login.locator('#authTitle').innerText(),'Sign in');assert.equal(await login.locator('#msCreateBusiness').innerText(),'Create my business');
