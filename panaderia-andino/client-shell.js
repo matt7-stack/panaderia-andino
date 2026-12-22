@@ -241,6 +241,7 @@
    const form=access.querySelector('#loginForm'),forgot=access.querySelector('#loginForgotAccess'),button=form?.querySelector('#authLoginButton'),password=form?.querySelector('#authPassword');
    if(!form||!forgot||!button||!password||form.dataset.msLoginPolished)return;
    form.dataset.msLoginPolished='true';const row=forgot.parentElement;row.classList.add('ms-login-forgot');button.before(row);
+   const activation=form.querySelector('#loginActivateLicense')||access.querySelector('#loginActivateLicense');if(activation&&!access.querySelector('#msCreateBusiness')){const register=document.createElement('a');register.id='msCreateBusiness';register.href='/registro.html';register.textContent='Crear mi negocio';register.style.cssText='display:inline-flex;align-items:center;min-height:44px;color:var(--access-accent);font-size:12px;font-weight:700;text-decoration:none';activation.after(register);activation.textContent='Activar suscripción';}
    const caps=document.createElement('p');caps.className='ms-login-caps';caps.hidden=true;caps.setAttribute('role','status');caps.textContent='⚠ Bloq Mayús activado';password.closest('.auth-password-field').after(caps);
    const check=event=>{caps.hidden=!event.getModifierState?.('CapsLock')};password.addEventListener('keydown',check);password.addEventListener('keyup',check);password.addEventListener('blur',()=>{caps.hidden=true});
   }

@@ -2118,6 +2118,7 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    if (path.startsWith('/api/auth/signup/')) return await require('../lib/self-signup').route(path,req,res,{send,sameOrigin,db,setRequestContext,body,validEmail,validPassword,hashPassword,requestIp,notifyAdminEmail});
     if (path === '/api/auth/status' && req.method === 'GET') {
       setRequestContext({ bootstrapMode: true });
       const sql = await ensureSchema();

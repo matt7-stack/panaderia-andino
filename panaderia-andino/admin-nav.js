@@ -1732,7 +1732,7 @@
  };
  const quick=document.createElement('div');quick.id='msEightQuick';quick.setAttribute('role','group');quick.setAttribute('aria-label','Accesos rápidos');
  home.querySelector('.ms-home-panels')?.before(quick);
- const shortcuts=[['adminMattAiNav','MATT AI','bi-stars'],['adminBusinessesNav','Negocios','bi-shop-window'],['adminLicensesNav','Licencias','bi-credit-card'],['msPlatformTeamNav','Equipo','bi-people'],['adminQuoteNav','Cotizador','bi-calculator'],['adminSupportSettingsNav','Soporte','bi-headset']];
+ const shortcuts=[['adminMattAiNav','MATT AI','bi-stars'],['adminBusinessesNav','Negocios','bi-shop-window'],['adminLicensesNav','Suscripciones','bi-credit-card'],['msPlatformTeamNav','Equipo','bi-people'],['adminQuoteNav','Cotizador','bi-calculator'],['adminSupportSettingsNav','Soporte','bi-headset']];
  const available=a=>a&&!a.hidden&&a.getAttribute('aria-disabled')!=='true'&&a.getAttribute('aria-hidden')!=='true';
  const custom=button('Personalizar interfaz','bi-sliders','account-action ms-eight-owner',()=>{
    if(!owner())return;
@@ -2217,7 +2217,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   form.append(name,due,priority,save);details.append(agEl('summary','＋ Nuevo recordatorio'),form,agEl('small','Se guarda como tarea sin asignar en Equipo.'),notice);
   details.addEventListener('toggle',()=>{if(details.open&&chosen&&!name.value)due.value=chosen;});
   controls.append(filter,period);
-  tools.append(agButton('Licencias',()=>go('admin-licencias'),'primary'));
+  tools.append(agButton('Suscripciones',()=>go('admin-licencias'),'primary'));
   if(agLink('admin-commercial'))tools.append(agButton('Seguimiento',()=>go('admin-commercial')));
   content.append(summary,calendar,tools);
   if(agLink('admin-equipo'))content.append(details);
@@ -2342,7 +2342,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  const node=(tag,cls,value)=>{const el=document.createElement(tag);el.className=cls;if(value!=null)el.textContent=value;return el;};
  const button=(title,run)=>{const b=node('button','lm-btn',title);b.type='button';b.addEventListener('click',run);return b;};
  const tabs=node('div','lm-tabs'),list=node('div','lm-list'),sheet=node('dialog','lm-sheet'),style=node('style','');
- const heading=node('h3','lm-title','Licencias y pruebas');
+ const heading=node('h3','lm-title','Suscripciones y pruebas');
  const caption=node('small','lm-count');caption.setAttribute('aria-live','polite');
  const title=node('h3','','');title.id='lmSheetTitle';sheet.setAttribute('aria-labelledby',title.id);
  let mode=0;
@@ -2696,7 +2696,7 @@ filters.after(list,caption);root.append(sheet);
  if(brand){const label=make('span',null,'MATTSYSTEM');label.id='msAdminV1SidebarLabel';brand.append(label);}
  const close=make('button',null,'×');close.id='msAdminV1Close';close.type='button';close.setAttribute('aria-label','Cerrar menú');side.prepend(close);
  const dock=make('nav');dock.id='msAdminV1Dock';dock.hidden=true;dock.setAttribute('aria-label','Accesos de administración');main.append(dock);
- const shortcuts=[['admin-inicio','Inicio','bi-house-door'],['admin-panaderias','Negocios','bi-shop-window'],['admin-licencias','Licencias','bi-file-earmark-lock'],['admin-usuarios','Usuarios','bi-people'],['admin-tecnico','Técnico','bi-tools']];
+ const shortcuts=[['admin-inicio','Inicio','bi-house-door'],['admin-panaderias','Negocios','bi-shop-window'],['admin-licencias','Suscripciones','bi-file-earmark-lock'],['admin-usuarios','Usuarios','bi-people'],['admin-tecnico','Técnico','bi-tools']];
  function linkFor(key){const link=q('[data-page-link="'+key+'"]',nav);return link&&!link.hidden&&!link.classList.contains('d-none')&&link.getAttribute('aria-hidden')!=='true'&&!link.closest('.admin-nav-group[hidden]')?link:null;}
  function go(key){if(!authorized())return;linkFor(key)?.click();}
  function changeDrawer(open){if(!authorized()||!mobile.matches)return;if(side.classList.contains('open')!==open)toggle.click();}
