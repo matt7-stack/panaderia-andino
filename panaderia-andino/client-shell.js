@@ -1134,6 +1134,34 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${p} [data-shift-bar]>section{border-radius:0!important;border:0!important;border-block:1px solid var(--v1-line)!important;box-shadow:none!important;background:transparent!important;padding:9px 0!important}
  ${p} [data-gastro-cashier]>.row.g-2>.col-6>.border{background:transparent!important;border:0!important;border-inline-end:1px solid var(--v1-line)!important;border-radius:0!important;padding:9px 0!important;box-shadow:none!important}
 
+
+ /* Stock, contacts and finance: a table on desktop, compact labeled rows on phones. */
+ ${p} table[data-ms-records] td{font-variant-numeric:tabular-nums}
+ ${p} table[data-ms-records="reports"] td:last-child,${p} table[data-ms-records="purchases"] td:nth-child(4),${p} table[data-ms-records="movements"] td:nth-child(6),${p} table[data-ms-records="expenses"] td:last-child,${p} table[data-ms-records="cash-movements"] td:last-child{font-weight:750!important;color:var(--v1-ink)!important}
+ ${p} #msInventoryProducts .ms-inventory-summary>div{padding:8px 7px!important;border-bottom:0!important}
+ ${p} #msInventoryProducts .ms-inventory-summary>div:last-child{border-inline-end:0!important}
+ ${p} #msInventoryProducts .ms-inventory-item>div:first-child{min-width:0;overflow-wrap:anywhere}
+ ${p} #msInventoryProducts .ms-stock-value{font-size:17px!important;font-variant-numeric:tabular-nums;min-width:76px;text-align:end}
+ ${p} #msInventoryProducts .ms-stock-badge{font-size:11px!important;white-space:normal;line-height:1.3}
+ ${p} :is(form[data-erp-form="inventory"],form[data-erp-form="purchases"],form[data-erp-form="customers"],form[data-erp-form="suppliers"],form[data-erp-form="cash"],#movementForm) :is(.form-control,.form-select){min-height:44px!important;font-size:16px!important}
+ ${p} :is(form[data-erp-form="inventory"],form[data-erp-form="purchases"],form[data-erp-form="customers"],form[data-erp-form="suppliers"],form[data-erp-form="cash"],#movementForm) .form-label{font-size:13px!important;font-weight:650!important;margin-bottom:4px!important;color:var(--v1-ink)!important}
+ ${p} :is(form[data-erp-form="inventory"],form[data-erp-form="purchases"],form[data-erp-form="customers"],form[data-erp-form="suppliers"],form[data-erp-form="cash"],#movementForm) button[type="submit"]{min-height:44px!important;white-space:normal!important}
+ @media(max-width:600px){
+  ${p} .table-responsive:has(table[data-ms-records]){overflow-x:visible!important;min-width:0!important}
+  ${p} table[data-ms-records]{display:block!important;width:100%!important;min-width:0!important;max-width:100%!important}
+  ${p} table[data-ms-records] thead{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important}
+  ${p} table[data-ms-records] tbody{display:block!important}
+  ${p} table[data-ms-records] tbody tr{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 12px;border-bottom:1px solid var(--v1-line)!important;padding:10px 0!important;max-width:100%!important;background:transparent!important}
+  ${p} table[data-ms-records] tbody td{display:block!important;min-width:0!important;padding:0!important;border:0!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:13px!important;line-height:1.35!important;text-align:start!important;background:transparent!important;box-shadow:none!important;color:var(--v1-ink)!important}
+  ${p} table[data-ms-records] td[data-ms-label]:not([data-ms-label=""])::before{content:attr(data-ms-label);display:block;font-size:10px!important;font-weight:600!important;color:var(--v1-muted)!important;line-height:1.3;margin-bottom:2px;white-space:normal}
+  ${p} table[data-ms-records] td:first-child,${p} table[data-ms-records] td[colspan],${p} table[data-ms-records="contacts"] td:nth-child(4),${p} table[data-ms-records="movements"] td:nth-child(2),${p} table[data-ms-records] td:has(.table-actions){grid-column:1/-1}
+  ${p} table[data-ms-records="contacts"] td:first-child,${p} table[data-ms-records="purchases"] td:first-child,${p} table[data-ms-records="reports"] td:first-child{font-size:15px!important;font-weight:750!important}
+  ${p} table[data-ms-records] td .btn,${p} table[data-ms-records] td .icon-action{min-height:40px!important;max-width:100%;white-space:normal!important}
+  ${p} .erp-purchase-item{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:8px!important;margin-inline:0!important;padding-block:8px;border-bottom:1px solid var(--v1-line)}
+  ${p} .erp-purchase-item>div{width:auto!important;max-width:100%;min-width:0;padding:0!important;margin:0!important}
+  ${p} .erp-purchase-item>div:first-child{grid-column:1/-1}
+  ${p} .erp-purchase-item>div:last-child .btn{min-height:44px!important;min-width:40px!important}
+ }
  /* Operational views use clear rows, stage separators and readable primary controls. */
  ${p} :is([data-kitchen-board],[data-gastro-cashier])>div:first-child{padding:5px 0 12px!important;border-bottom:1px solid var(--v1-line)!important;margin-bottom:10px!important}
  ${p} :is([data-kitchen-board],[data-gastro-cashier])>div:first-child>div:first-child>small:first-child{display:none!important}
@@ -1213,8 +1241,22 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   if(wrap.firstElementChild.textContent!==label)wrap.firstElementChild.textContent=label;
   return wrap;
  }
+ function syncCompactRecords(){
+  const movementTable=document.getElementById('movementsTableBody')?.closest('table');
+  if(movementTable&&movementTable.dataset.msRecords!=='movements')movementTable.dataset.msRecords='movements';
+  for(const table of document.querySelectorAll('.page-content table[data-ms-records]')){
+   const headers=Array.from(table.tHead?.rows[0]?.cells||[],cell=>cell.textContent.trim());
+   for(const row of Array.from(table.tBodies).flatMap(body=>Array.from(body.rows))){
+    Array.from(row.cells).forEach((cell,index)=>{
+     const label=cell.colSpan===1?(headers[index]||''):'';
+     if(cell.dataset.msLabel!==label)cell.dataset.msLabel=label;
+    });
+   }
+  }
+ }
  function sync(){
   if(!enabled()){unwrap();return;}
+  syncCompactRecords();
   const form=document.getElementById('productForm');const panel=form?.closest('.panel');
   if(!panel||!panel.closest('#page-productos,#licensedModuleContent'))return;
   for(const [el,wrap] of wrappers){if(!el.isConnected||!wrap.isConnected){wrappers.delete(el);wrap.remove();}}
