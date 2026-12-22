@@ -299,7 +299,7 @@
   }
   function salePaymentFields(){
     const split=user()?.businessConfig?.modules?.includes('cash')&&user()?.license?.modules?.includes('cash');
-    return '<div class="col-12 col-md-5"><label class="form-label d-block">Método de pago<select class="form-select" name="paymentMethod"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option>'+(split?'<option value="Mixto">Efectivo + transferencia</option>':'')+'<option>Otro</option></select></label></div>'+
+    return '<div class="col-12 col-md-5"><label class="form-label d-block">Método de pago<select class="form-select" name="paymentMethod"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option>'+(split?'<option value="Mixto">Efectivo + transferencia</option>':'')+'<option value="Otro">Otro</option></select></label></div>'+
       '<div class="col-12 col-md-5" hidden data-other-method><label class="form-label d-block">Otro medio<input class="form-control" maxlength="40" name="customPayment"></label></div>'+
       '<div class="col-12" hidden data-split><div class="row g-2"><label class="col-sm-6">Efectivo (Gs.)<input class="form-control" inputmode="numeric" name="cashPart" placeholder="40.000"></label><label class="col-sm-6">Transferencia (Gs.)<input class="form-control" name="bankPart" readonly></label></div></div>'+
       '<strong class="col-12" data-sale-total role="status"></strong>';
@@ -331,7 +331,7 @@
   function quoteCards(sales){
     const quotes=sales.filter(s=>s.status==='draft'&&s.sale_number.startsWith('PRE-'));
     if(!quotes.length)return '';
-    return '<article class="panel settings-card mt-3"><h3>Presupuestos pendientes</h3><p>Sin cobro ni reserva de stock. Confirmá la aprobación del cliente antes de vender.</p>'+quotes.map(q=>
+    return '<article class="panel settings-card mt-3"><h3>Presupuestos pendientes</h3><p data-ms-erp-label>Sin cobro ni reserva de stock. Confirmá la aprobación del cliente antes de vender.</p>'+quotes.map(q=>
       '<details class="border rounded p-3 mt-2"><summary style="overflow-wrap:anywhere;cursor:pointer">'+esc(q.sale_number)+' · '+esc(q.customer_name||'Consumidor final')+' · '+money(q.total)+'</summary>'+
       '<ul class="mt-2">'+(q.items||[]).map(i=>'<li>'+esc(i.description)+' × '+esc(i.quantity)+' · '+money(i.line_total)+'</li>').join('')+'</ul>'+
       (Number(q.discount)>0?'<p>Descuento · '+money(q.discount)+'</p>':'')+
@@ -340,12 +340,12 @@
   function commissionPanel(){
     if(user()?.role!=='admin'||user()?.isPlatformAdmin)return '';
     const month=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit'}).format(new Date());
-    return '<details class="panel settings-card mt-3"><summary style="cursor:pointer">Comisiones por vendedor</summary><p class="small mt-2">Ventas de esta sucursal después de descuentos. El porcentaje se configura en Productos. Este informe no registra pagos.</p><form class="d-flex flex-wrap align-items-end gap-2" data-erp-form="commission-report"><label>Mes<input type="month" required class="form-control" name="period" value="'+month+'"></label><button type="submit" class="btn btn-bakery">Consultar</button></form><div class="mt-2" data-commission-result role="status"></div></details>';
+    return '<details class="panel settings-card mt-3"><summary style="cursor:pointer">Comisiones por vendedor</summary><p class="small mt-2" data-ms-erp-label>Ventas de esta sucursal después de descuentos. El porcentaje se configura en Productos. Este informe no registra pagos.</p><form class="d-flex flex-wrap align-items-end gap-2" data-erp-form="commission-report"><label>Mes<input type="month" required class="form-control" name="period" value="'+month+'"></label><button type="submit" class="btn btn-bakery">Consultar</button></form><div class="mt-2" data-commission-result role="status"></div></details>';
   }
   function renderSales(data){
     const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+(s.cash_amount!=null?'Efectivo '+money(s.cash_amount)+'<br>Transferencia '+money(Number(s.total)-Number(s.cash_amount)):esc(s.payment_method||'—'))+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.status==='completed'&&data.thermalPrinting?.enabled===true?'<button type="button" class="btn btn-sm btn-outline-bakery ms-1" data-ms-print-sale="'+esc(s.id)+'"><i class="bi bi-printer"></i> Imprimir</button>':'')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
     const canSell=allowed('sales.create');
-    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="row g-3">'+scannerPanel(data)+'<div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted">El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted">Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card"><h3>Registrar venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="row g-3">'+scannerPanel(data)+'<div class="col-12"><div id="erpSaleItems">'+saleItemRow()+'</div><button class="btn btn-sm btn-outline-bakery" type="button" data-erp-add-row="sale"><i class="bi bi-plus-circle"></i> Agregar otro producto</button></div><div class="col-md-4"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+salePaymentFields()+'<div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-bakery" type="submit">Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-outline-bakery" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form><small class="text-muted" data-ms-erp-label>El costo unitario se guarda al momento de vender para calcular el margen histórico.</small></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
   }
   function renderInventory(data){
     const canManage=allowed('inventory.manage');
@@ -2197,13 +2197,16 @@
       for(const name of ['Historial de ventas','Historial de compras','Historial de inventario','Historial de deudas','Movimientos recientes'])secondary.set(name,'simple');
       for(const name of ['Presupuestos pendientes','Gastos de esta sucursal'])secondary.set(name,'intermediate');
       for(const detail of content.querySelectorAll('details.panel')){
-        if(detail.querySelector(':scope > summary')?.textContent.trim()!=='Comisiones por vendedor')continue;
+        const summary=detail.querySelector(':scope > summary');if(!summary)continue;
+        const label=summary.dataset.msCanonicalHeading||summary.textContent.trim();summary.dataset.msCanonicalHeading=label;
+        if(label!=='Comisiones por vendedor')continue;
         if(detail.dataset.experienceLevel!==level){detail.dataset.experienceLevel=level;detail.open=level==='complete';}
       }
     }
-    const targets=Array.from(content.querySelectorAll('article > h3')).map(heading=>({target:heading.parentElement,label:heading.textContent.trim(),threshold:secondary.get(heading.textContent.trim())})).filter(entry=>entry.threshold);
+    const targets=Array.from(content.querySelectorAll('article > h3')).map(heading=>({target:heading.parentElement,label:heading.dataset.msCanonicalHeading||heading.textContent.trim(),threshold:secondary.get(heading.dataset.msCanonicalHeading||heading.textContent.trim())})).filter(entry=>entry.threshold);
     const exports=content.querySelector('#erpExportCsv')?.parentElement;if(exports)targets.push({target:exports,label:'Exportar informe',threshold:'intermediate'});
     for(const {target,label,threshold} of targets){
+      const heading=target.querySelector(':scope > h3');if(heading)heading.dataset.msCanonicalHeading=label;
       let wrap=target.parentElement;
       if(!wrap.classList.contains('ms-experience-details')){
         wrap=document.createElement('details');wrap.className='ms-experience-details';
