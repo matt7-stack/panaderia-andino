@@ -6842,7 +6842,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
         renderProducts();
       }
     }finally{
-      msAvailabilityPhotoBusy=false;button.disabled=false;$('#msAvailabilityPhoto').disabled=false;$('#msAvailabilityRemovePhoto').disabled=false;$('#cancelProductEdit').disabled=false;msAvailabilityStockControls();
+      msAvailabilityPhotoBusy=false;button.disabled=false;$('#msAvailabilityPhoto').disabled=false;$('#msAvailabilityRemovePhoto').disabled=false;$('#cancelProductEdit').disabled=false;msAvailabilityStockControls();if(msAvailabilityStockCurrent(stockCtx)&&msAvailabilityStockView())renderProducts();
     }
   });
   $('#cancelProductEdit')?.addEventListener('click',resetProductForm);
