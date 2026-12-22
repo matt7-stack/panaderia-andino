@@ -839,7 +839,7 @@
     wrap=make('details',null,'ms-experience-details');wrap.dataset.v1TodayDetails='';
     const summary=make('summary');summary.textContent='Mi negocio hoy';wrap.append(summary);today.before(wrap);wrap.append(today);
    }
-   if(wrap.dataset.level!==level){wrap.dataset.level=level;wrap.open=level!=='simple';wrap.classList.toggle('ms-experience-expanded',level!=='simple');}
+   if(wrap.dataset.level!==level){wrap.dataset.level=level;wrap.open=true;wrap.classList.add('ms-experience-expanded');}
   }
   if(homeLevel!==level){homeLevel=level;if(period)period.open=level==='complete';}
  }
@@ -1077,6 +1077,7 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${home}>.page-heading :is(.ms-client-plan-label,.ms-experience-mode-label,.page-subtitle){color:var(--v1-muted)!important;-webkit-text-fill-color:currentColor!important;font-size:11px!important}
  ${home}>.page-heading .btn-bakery{background:#5942af!important;color:white!important;border-color:#5942af!important}
  ${home} #msV1Context{background:transparent!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:6px 0!important;box-shadow:none!important}
+ ${home}>.ms-experience-details:has(>#msEasyToday){order:-54!important}
  ${home} #msClientDaily{padding:8px 0!important;background:transparent!important}
  ${home} #msClientDailyActions{gap:0!important}
  ${home} #msClientDailyActions .ms-daily-action:not([hidden]){background:transparent!important;color:var(--v1-ink)!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;box-shadow:none!important;padding:7px 0!important;min-height:43px!important}
@@ -1161,7 +1162,8 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   if(!enabled()){unwrap();return;}
   const form=document.getElementById('productForm');const panel=form?.closest('.panel');
   if(!panel||!panel.closest('#page-productos,#licensedModuleContent'))return;
-  const other=panel.closest('.row')?.querySelector('.availability-help-list')?.closest('.panel');
+  for(const [el,wrap] of wrappers){if(!el.isConnected||!wrap.isConnected){wrappers.delete(el);wrap.remove();}}
+ const other=panel.closest('.row')?.querySelector('.availability-help-list')?.closest('.panel');
   fold(panel,0);fold(other,1);
  }
  let queued=false;
