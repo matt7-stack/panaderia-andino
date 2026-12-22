@@ -1072,10 +1072,10 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${home} #readinessBusinessIdentity{border:0!important;padding:0!important;margin:0!important;background:transparent!important;box-shadow:none!important}
  ${home} #readinessBusinessIdentity :is(.ms-store-icon,small){display:none!important}
  ${home} #readinessBusinessTitle{font-size:clamp(22px,5.8vw,31px)!important;line-height:1.16!important;letter-spacing:-.03em!important;color:var(--v1-ink)!important}
- ${home}>.page-heading{border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:0 0 10px!important;background:transparent!important;box-shadow:none!important;color:var(--v1-ink)!important;gap:7px!important}
- ${home}>.page-heading :is(h1,#dashboardGreeting){color:var(--v1-purple)!important;-webkit-text-fill-color:currentColor!important;font-size:clamp(19px,4.9vw,25px)!important;line-height:1.2!important}
- ${home}>.page-heading :is(.ms-client-plan-label,.ms-experience-mode-label,.page-subtitle){color:var(--v1-muted)!important;-webkit-text-fill-color:currentColor!important;font-size:11px!important}
- ${home}>.page-heading .btn-bakery{background:#5942af!important;color:white!important;border-color:#5942af!important}
+ ${home}>.page-heading:has(#dashboardGreeting){border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:0 0 10px!important;background:transparent!important;box-shadow:none!important;color:var(--v1-ink)!important;gap:7px!important}
+ ${home}>.page-heading:has(#dashboardGreeting) :is(h1,#dashboardGreeting){color:var(--v1-purple)!important;-webkit-text-fill-color:currentColor!important;font-size:clamp(19px,4.9vw,25px)!important;line-height:1.2!important}
+ ${home}>.page-heading:has(#dashboardGreeting) :is(.ms-client-plan-label,.ms-experience-mode-label,.page-subtitle){color:var(--v1-muted)!important;-webkit-text-fill-color:currentColor!important;font-size:11px!important}
+ ${home}>.page-heading:has(#dashboardGreeting) .btn-bakery{background:#5942af!important;color:white!important;border-color:#5942af!important}
  ${home} #msV1Context{background:transparent!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:6px 0!important;box-shadow:none!important}
  ${home}>.ms-experience-details:has(>#msEasyToday){order:-54!important}
  ${home} #msClientDaily{padding:8px 0!important;background:transparent!important}
@@ -1126,7 +1126,7 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   ${p} .invoice-summary-card span:not(.invoice-summary-icon){font-size:10px!important;line-height:1.2!important}
   ${p} :is(.summary-card,.invoice-summary-card){padding:7px 5px!important}
   ${p} :is(.summary-card h2,.invoice-summary-card strong){font-size:clamp(12px,3.6vw,16px)!important}
-  ${home}>.page-heading>.btn.btn-bakery:not([hidden]){min-height:39px!important;padding:7px 10px!important}
+  ${home}>.page-heading:has(#dashboardGreeting)>.btn.btn-bakery:not([hidden]){min-height:39px!important;padding:7px 10px!important}
   ${p} :is(.filter-bar,.invoice-toolbar){gap:6px!important}
   ${p} .table-actions{gap:5px!important}
   ${p} .table-actions .icon-action{min-width:36px!important;min-height:36px!important}
