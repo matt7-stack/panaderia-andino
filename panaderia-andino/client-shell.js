@@ -1031,3 +1031,145 @@ function schedule(){if(!pending){pending=true;requestAnimationFrame(()=>{pending
 new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['aria-label','title']});
 for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','pageshow'])window.addEventListener(ev,schedule);schedule();
 })();
+
+// Experimental client-only flat design. Existing routes, data, permissions and event handlers stay authoritative.
+// The account menu, authentication, public catalog and platform administration are intentionally excluded.
+(function () {
+ 'use strict';
+ const scope='html body[data-ms-client-session][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked):not(.admin-support-mode)';
+ const content=scope+' .page-content';
+ const p=content+' :is(.page-view:not([data-admin-reference]),#licensedModuleContent,#erpContent)';
+ const home=content+' #page-dashboard.active';
+ const css=document.createElement('style');css.id='ms-client-flat-preview';
+ css.textContent=`
+ ${content}{background:var(--v1-paper)!important}
+ ${p}{color:var(--v1-ink);min-width:0}
+ ${content} .page-view:not([data-admin-reference]).active{gap:11px!important}
+ ${p} :is(.panel,.settings-card,.table-panel,.invoices-panel,.licensed-module-panel,.chart-panel,.recent-panel){border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important;background-image:none!important;padding:10px 0!important;margin-block:0!important;min-width:0}
+ ${p} :is(.panel-heading,.table-heading,.section-heading,.invoice-toolbar,.filter-bar){padding:5px 0!important;margin:0 0 7px!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;box-shadow:none!important;background:transparent!important}
+ ${p} .page-heading{padding:2px 0 8px!important;margin:0!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;min-height:0!important}
+ ${p} .page-heading h1{font-size:clamp(21px,5vw,27px)!important;line-height:1.17!important;letter-spacing:-.025em!important;margin:0 0 4px!important;color:var(--v1-ink)!important}
+ ${p} .page-heading .eyebrow{display:none!important}
+ ${p} .page-heading .page-subtitle{font-size:12px!important;line-height:1.35!important;margin:4px 0 0!important;color:var(--v1-muted)!important}
+ ${p} :is(.heading-actions,.form-actions){gap:7px!important}
+ ${p} :is(.btn,.icon-action){border-radius:6px!important;box-shadow:none!important}
+ ${p} :is(.btn,.icon-action):focus-visible,${p} summary:focus-visible{outline:2px solid var(--v1-purple)!important;outline-offset:2px}
+ ${p} :is(.form-control,.form-select,.filter-select,.search-field){border-radius:5px!important;box-shadow:none!important;min-width:0;max-width:100%}
+ ${p} :is(.summary-grid,.invoice-summary-grid,.ms-easy-grid,.ms-enhanced-grid,.ms-inventory-summary,.ms-catalog-metrics){gap:0!important;background:transparent!important;border:0!important;border-block:1px solid var(--v1-line)!important;box-shadow:none!important;margin:6px 0!important;border-radius:0!important}
+ ${p} :is(.summary-card,.invoice-summary-card,.ms-easy-grid>*,.ms-enhanced-grid>*,.ms-inventory-summary>div,.ms-catalog-metric){border:0!important;border-inline-end:1px solid var(--v1-line)!important;border-bottom:1px solid var(--v1-line)!important;background:transparent!important;background-image:none!important;border-radius:0!important;box-shadow:none!important;padding:10px 9px!important;min-height:0!important;min-width:0!important}
+ ${p} :is(.summary-card,.invoice-summary-card):last-child{border-inline-end:0!important}
+ ${p} :is(.summary-card,.invoice-summary-card):before,${p} :is(.summary-card,.invoice-summary-card):after{display:none!important;content:none!important}
+ ${p} :is(.summary-card-top,.invoice-summary-icon){display:none!important}
+ ${p} :is(.summary-label,.invoice-summary-card small){font-size:11px!important;line-height:1.25!important;margin:0 0 5px!important;color:var(--v1-muted)!important}
+ ${p} :is(.summary-card h2,.invoice-summary-card strong,.ms-inventory-summary strong){font-size:clamp(13px,3.6vw,22px)!important;line-height:1.25!important;overflow-wrap:anywhere!important;white-space:normal!important;margin:0!important;color:var(--v1-ink)!important;font-variant-numeric:tabular-nums}
+ ${p} .summary-foot{font-size:10px!important;line-height:1.25!important;margin-top:5px!important}
+ ${p} :is(.table-responsive,.table-panel .table-responsive){margin:0!important;max-width:100%!important;border-radius:0!important;border:0!important;overflow-x:auto!important;box-shadow:none!important}
+ ${p} :is(.table,.data-table,.invoice-table,.recent-table){--bs-table-bg:transparent!important;--bs-table-striped-bg:transparent!important;border-collapse:collapse!important;border-spacing:0!important}
+ ${p} :is(.table,.data-table,.invoice-table,.recent-table) thead th{font-size:10px!important;line-height:1.2!important;padding:8px 6px!important;background:var(--v1-bg)!important;color:var(--v1-muted)!important;white-space:normal!important;box-shadow:none!important}
+ ${p} :is(.table,.data-table,.invoice-table,.recent-table) tbody td{font-size:12px!important;padding:8px 6px!important;border-bottom:1px solid var(--v1-line)!important;vertical-align:middle!important;background:transparent!important;box-shadow:none!important}
+ ${p} .table-bottom{padding:8px 0!important;border:0!important;background:transparent!important;box-shadow:none!important;font-size:11px!important}
+ ${p} .ms-experience-details:not(.ms-experience-expanded)>summary,${home} #msClientPeriodFilter>summary{border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;background:transparent!important;padding:10px 0!important;min-height:41px!important;color:var(--v1-ink)!important}
+ ${home} #readinessBusinessIdentity{border:0!important;padding:0!important;margin:0!important;background:transparent!important;box-shadow:none!important}
+ ${home} #readinessBusinessIdentity :is(.ms-store-icon,small){display:none!important}
+ ${home} #readinessBusinessTitle{font-size:clamp(22px,5.8vw,31px)!important;line-height:1.16!important;letter-spacing:-.03em!important;color:var(--v1-ink)!important}
+ ${home}>.page-heading{border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:0 0 10px!important;background:transparent!important;box-shadow:none!important;color:var(--v1-ink)!important;gap:7px!important}
+ ${home}>.page-heading :is(h1,#dashboardGreeting){color:var(--v1-purple)!important;-webkit-text-fill-color:currentColor!important;font-size:clamp(19px,4.9vw,25px)!important;line-height:1.2!important}
+ ${home}>.page-heading :is(.ms-client-plan-label,.ms-experience-mode-label,.page-subtitle){color:var(--v1-muted)!important;-webkit-text-fill-color:currentColor!important;font-size:11px!important}
+ ${home}>.page-heading .btn-bakery{background:#5942af!important;color:white!important;border-color:#5942af!important}
+ ${home} #msV1Context{background:transparent!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:6px 0!important;box-shadow:none!important}
+ ${home} #msClientDaily{padding:8px 0!important;background:transparent!important}
+ ${home} #msClientDailyActions{gap:0!important}
+ ${home} #msClientDailyActions .ms-daily-action:not([hidden]){background:transparent!important;color:var(--v1-ink)!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;box-shadow:none!important;padding:7px 0!important;min-height:43px!important}
+ ${home} #msClientDailyActions .ms-daily-action :is(strong,small){color:var(--v1-ink)!important}
+ ${home} #msClientDailyActions .ms-daily-action>svg{color:var(--v1-purple)!important}
+ ${home} #msClientDailyActions .ms-daily-action:first-child:not([hidden]){border-inline-start:3px solid var(--v1-purple)!important;padding-inline-start:8px!important}
+ ${home} #msOnboardingDetails>summary{padding:8px 0!important}
+ ${home} :is(#msSmartSummary,#msEasyToday,.chart-panel,.recent-panel){background:transparent!important}
+ /* Availability: summary and search stay in view. The native editor and help are foldable, not removed. */
+ ${p} .ms-flat-disclosure{display:block;margin:0!important;padding:0!important;border:0!important;min-width:0}
+ ${p} .ms-flat-disclosure>summary{cursor:pointer;list-style:none;min-height:43px;display:flex;align-items:center;justify-content:space-between;color:var(--v1-purple);border-bottom:1px solid var(--v1-line);padding:9px 2px;font-weight:700;font-size:13px}
+ ${p} .ms-flat-disclosure>summary::-webkit-details-marker{display:none}
+ ${p} .ms-flat-disclosure>summary:after{content:'+';font-size:20px;line-height:1}
+ ${p} .ms-flat-disclosure[open]>summary:after{content:'−'}
+ ${p} .ms-flat-disclosure>article{padding:10px 0!important;height:auto!important}
+ ${p} .ms-availability-photo-card{border-radius:0!important;background:transparent!important;box-shadow:none!important}
+ ${p} #productForm>.col-12{min-width:0}
+ ${p} #productsTableBody .availability-label{font-size:11px!important;font-weight:700!important;white-space:normal!important}
+ ${p} #productsTableBody .product-meta{font-size:10px!important;line-height:1.2}
+ /* Directory, stock and menu are rows; order/kitchen are tickets with clear dividers. */
+ ${p} :is(.licensed-module-card,.ms-inventory-item,.ms-cashier-card,.ms-kitchen-order,.ms-order-history-row,.ms-history-panel,[data-dispatch-order],.ms-carta-card,.ms-catalog-summary,.ms-catalog-checklist,.ms-catalog-tip,.ms-pos-panel){box-shadow:none!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;background:transparent!important;background-image:none!important;color:var(--v1-ink)!important;margin-block:0!important}
+ ${p} :is(.ms-cashier-card,.ms-kitchen-order,[data-dispatch-order]){padding:12px 0!important;min-height:0!important;height:auto!important}
+ ${p} :is(.ms-inventory-item,.ms-order-history-row){padding:9px 0!important;gap:10px!important}
+ ${p} .ms-inventory-list{display:block!important;gap:0!important}
+ ${p} .ms-carta-grid{display:block!important;gap:0!important}
+ ${p} .ms-carta-card{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px!important;padding:12px 0!important}
+ ${p} .ms-carta-card>img:not([hidden]){grid-column:1/-1;width:100%!important;max-width:150px!important;max-height:90px;object-fit:cover;border-radius:3px!important}
+ ${p} .ms-carta-card>h3{font-size:15px!important;margin:0!important;grid-column:1}
+ ${p} .ms-carta-card>.ms-carta-price{grid-column:2;grid-row:auto;color:var(--v1-purple)!important;text-align:end;font-size:14px!important}
+ ${p} .ms-carta-card>:is(.ms-carta-category,.ms-carta-description,.ms-carta-sizes,.ms-carta-availability){grid-column:1/-1;margin:0!important}
+ ${p} .ms-carta-group-title{border-bottom:2px solid var(--v1-line)!important;background:transparent!important;box-shadow:none!important;border-radius:0!important;padding:9px 0!important}
+ ${p} .ms-catalog-overview{background:transparent!important;border:0!important;box-shadow:none!important;border-radius:0!important}
+ ${p} [data-catalog-pane]>.border.rounded{border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;box-shadow:none!important;padding:8px 0!important}
+ ${p} [data-shift-bar]>section{border-radius:0!important;border:0!important;border-block:1px solid var(--v1-line)!important;box-shadow:none!important;background:transparent!important;padding:9px 0!important}
+ ${p} [data-gastro-cashier]>.row.g-2>.col-6>.border{background:transparent!important;border:0!important;border-inline-end:1px solid var(--v1-line)!important;border-radius:0!important;padding:9px 0!important;box-shadow:none!important}
+ ${p} :is(.ms-pos-step,.ms-pos-product,.ms-pos-line){border-radius:3px!important;box-shadow:none!important}
+ ${p} .ms-pos-primary{border-radius:5px!important;box-shadow:none!important}
+ ${p} :is(.settings-grid,.content-grid){gap:10px!important}
+ ${p} :is(.settings-side-card,.business-preview-card){border-radius:0!important;box-shadow:none!important}
+ @media(max-width:600px){
+  ${content}{padding-inline:12px!important}
+  ${p} .page-heading{gap:5px!important}
+  ${p} .summary-grid.three-cards,${p} .invoice-summary-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  ${p} .summary-grid:not(.three-cards){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  ${p} .invoice-summary-card{display:block!important;padding:7px 5px!important}
+  ${p} .invoice-summary-card span:not(.invoice-summary-icon){font-size:10px!important;line-height:1.2!important}
+  ${p} :is(.summary-card,.invoice-summary-card){padding:7px 5px!important}
+  ${p} :is(.summary-card h2,.invoice-summary-card strong){font-size:clamp(12px,3.6vw,16px)!important}
+  ${home}>.page-heading>.btn.btn-bakery:not([hidden]){min-height:39px!important;padding:7px 10px!important}
+  ${p} :is(.filter-bar,.invoice-toolbar){gap:6px!important}
+  ${p} .table-actions{gap:5px!important}
+  ${p} .table-actions .icon-action{min-width:36px!important;min-height:36px!important}
+  ${p} table:has(#productsTableBody){min-width:0!important;width:100%!important;display:block!important}
+  ${p} table:has(#productsTableBody) thead{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%)!important}
+  ${p} #productsTableBody{display:block!important}
+  ${p} #productsTableBody tr{display:grid!important;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:3px 6px;border-bottom:1px solid var(--v1-line);padding:8px 0!important}
+  ${p} #productsTableBody td{min-width:0!important;padding:3px 0!important;border:0!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:11px!important}
+  ${p} #productsTableBody td:first-child{grid-column:1/3;font-size:14px!important;font-weight:700!important}
+  ${p} #productsTableBody td:nth-child(2){grid-column:1;grid-row:2}
+  ${p} #productsTableBody td:nth-child(3){grid-column:2;grid-row:2;color:var(--v1-purple)!important;font-weight:700!important}
+  ${p} #productsTableBody td:nth-child(4){grid-column:1/3;grid-row:3}
+  ${p} #productsTableBody td:nth-child(5){grid-column:3;grid-row:1/4;align-self:center}
+  ${p} #productsTableBody td:nth-child(5) .table-actions{display:flex!important;flex-direction:column!important}
+  ${p} :is([data-kitchen-board],[data-gastro-cashier])>.row.g-2{margin-inline:0!important;gap:0!important}
+  ${p} :is([data-kitchen-board],[data-gastro-cashier])>.row.g-2>[class*="col-"]{padding-inline:0!important}
+ }
+ `;
+ document.head.append(css);
+ const wrappers=new Map();
+ const translations={es:['Agregar producto','Cómo funciona'],en:['Add product','How it works'],pt:['Adicionar produto','Como funciona'],gn:['Embojoapy producto','Mba’éichapa omba’apo']};
+ function enabled(){const u=window.PanaderiaAuth?.user;return !!(u&&!u.isPlatformAdmin&&!u.is_platform_admin&&document.body.matches('[data-ms-client-session][data-ms-v1-shell]:not(.platform-admin):not(.auth-locked):not(.admin-support-mode)'));}
+ function unwrap(){for(const [el,wrap] of wrappers){if(el.parentNode===wrap)wrap.replaceWith(el);else wrap.remove();}wrappers.clear();}
+ function fold(el,kind){
+  if(!el)return;
+  let wrap=wrappers.get(el);
+  if(!wrap||el.parentNode!==wrap){wrap?.remove();wrap=document.createElement('details');wrap.className='ms-flat-disclosure';wrap.dataset.msFlatDisclosure=String(kind);const summary=document.createElement('summary');wrap.append(summary);el.before(wrap);wrap.append(el);wrappers.set(el,wrap);}
+  const lang=(document.documentElement.lang||'es').split('-')[0],label=(translations[lang]||translations.es)[kind];
+  if(wrap.firstElementChild.textContent!==label)wrap.firstElementChild.textContent=label;
+  return wrap;
+ }
+ function sync(){
+  if(!enabled()){unwrap();return;}
+  const form=document.getElementById('productForm');const panel=form?.closest('.panel');
+  if(!panel||!panel.closest('#page-productos,#licensedModuleContent'))return;
+  const other=panel.closest('.row')?.querySelector('.availability-help-list')?.closest('.panel');
+  fold(panel,0);fold(other,1);
+ }
+ let queued=false;
+ function schedule(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;sync();});}}
+ // Open the original form before its existing edit listener scrolls to it.
+ document.addEventListener('click',event=>{if(!enabled()||!event.target.closest('[data-edit-product]'))return;const panel=document.getElementById('productForm')?.closest('.panel');const detail=fold(panel,0);if(detail)detail.open=true;},true);
+ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','pageshow'])window.addEventListener(ev,schedule);
+ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-ms-v1-shell','data-ms-client-session','class']});
+ new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ schedule();
+})();
