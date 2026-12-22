@@ -20,10 +20,10 @@ module.exports=async function checkOperationalScreens(browser){
    const src=new DOMParser().parseFromString(html,'text/html'),app=document.querySelector('.app-shell');app.append(src.querySelector('#sidebar').cloneNode(true),src.querySelector('.main-content').cloneNode(true));
    for(const el of document.querySelectorAll('script'))el.remove();
    for(const style of src.body.querySelectorAll('style'))document.head.append(style.cloneNode(true));
-   const nav=document.querySelector('#sidebar .nav-menu'),grid=document.querySelector('#licensedModulesGrid'),modules=['products','sales','cash','inventory','purchases','delivery','customers','suppliers','branches','production','recipes'];
+   const nav=document.querySelector('#sidebar .nav-menu'),grid=document.querySelector('#licensedModulesGrid'),modules=['products','sales','cash','inventory','purchases','delivery','customers','suppliers','branches','production','recipes','reports'];
    const allowed=['dashboard','notificaciones','pedidos','cocina','carta','productos','modulos','repartos','catalogo','guia-uso'];
    for(const link of nav.querySelectorAll('[data-page-link]')){link.hidden=!allowed.includes(link.dataset.pageLink);link.setAttribute('aria-hidden',String(link.hidden));}
-   for(const [key,label] of [['sales','Ventas'],['cash','Caja'],['inventory','Inventario'],['purchases','Compras'],['customers','Clientes'],['suppliers','Proveedores'],['branches','Sucursales'],['production','Producción'],['recipes','Recetas']]){
+   for(const [key,label] of [['sales','Ventas'],['cash','Caja'],['inventory','Inventario'],['purchases','Compras'],['customers','Clientes'],['suppliers','Proveedores'],['branches','Sucursales'],['production','Producción'],['recipes','Recetas'],['reports','Informes']]){
     const card=document.createElement('button');card.className='licensed-module-card';card.dataset.moduleKey=key;card.textContent=label;grid.append(card);
     const link=document.createElement('button');link.className='nav-link ms-eight-module';link.dataset.clientModule=key;link.innerHTML='<i class="bi bi-grid"></i><span>'+label+'</span>';nav.append(link);
    }
@@ -34,7 +34,7 @@ module.exports=async function checkOperationalScreens(browser){
    const state=window.qaOps={writes:[],orders:[],sales:[],alerts:[],confirms:[],allowDiscard:true,closed:0};
    const products=[{id:'qa-product',name:'Sándwich de pollo',category:'Comidas',sale_price:18000,price:18000,cost_price:9000,stock:20,min_stock:3,unit:'unidad',active:true,available:true},{id:'qa-drink',name:'Agua mineral',category:'Bebidas',sale_price:5000,price:5000,stock:2,min_stock:4,active:true,available:true}];
    const details=products.map(p=>({id:p.id,menuSpec:null}));
-   const base={products,customers:[],suppliers:[],branches:[{id:'qa-branch',name:'Sucursal QA'}]};
+   const base={products,customers:[{id:'qa-customer',name:'Cliente',last_name:'Ficticio',document:'QA-001',phone:'0000000',email:'cliente@example.invalid',active:true}],suppliers:[{id:'qa-supplier',name:'Proveedor ficticio',ruc:'QA-002',email:'proveedor@example.invalid',active:true}],branches:[{id:'qa-branch',name:'Sucursal QA'}]};
    window.alert=m=>state.alerts.push(String(m));window.confirm=m=>{state.confirms.push(String(m));return state.allowDiscard;};
    window.PanaderiaAuthReady=new Promise(()=>{});
    window.PanaderiaAuth={user:{id:'qa-owner',name:'Dueño QA',role:'admin',businessId:'qa-business',businessName:'Negocio QA',license:{valid:true,modules},businessConfig:{industry:'restaurantes',modules,catalogEnabled:true}},api:async(endpoint,options={})=>{
@@ -72,14 +72,17 @@ module.exports=async function checkOperationalScreens(browser){
     }
     if(module==='production')return {...base,recipes:[{id:'qa-recipe',name:'Pan casero'}],batches:[{id:'qa-lot',recipe_name:'Pan casero',planned_quantity:24,status:'planned',notes:'[Turno 2026-12-21 Mañana]',created_at:'2026-12-20T12:00:00Z'}]};
     if(module==='sales')return {...base,sales:state.sales};
-    if(module==='cash')return {branchId:'qa-branch',branchName:'Sucursal QA',canOperate:true,serverNow:Date.parse('2026-12-20T13:00:00Z'),accountingDate:'2026-12-20',sessions:[{id:'qa-cash',status:'open',opened_at:'2026-12-20T12:00:00Z',opening_amount:50000}],movements:[],expenses:[]};
+    if(module==='cash')return {branchId:'qa-branch',branchName:'Sucursal QA',canOperate:true,serverNow:Date.parse('2026-12-20T13:00:00Z'),accountingDate:'2026-12-20',sessions:[{id:'qa-cash',status:'open',opened_at:'2026-12-20T12:00:00Z',opening_amount:50000}],movements:[{created_at:'2026-12-20T12:00:00Z',movement_type:'entry',description:'Movimiento ficticio',category:'QA',amount:25000}],expenses:[{paid_at:'2026-12-20',description:'Gasto ficticio',category:'QA',payment_method:'Transferencia',cash_mode:'none',amount:7000}]};
+    if(module==='inventory')return {...base,movements:[{created_at:'2026-12-20T12:00:00Z',product_name:'Sándwich de pollo',movement_type:'entry',quantity:4,unit_cost:9000,reference:'QA-INV'}]};
+    if(module==='purchases')return {...base,purchases:[{id:'qa-purchase',document_number:'QA-COMPRA',created_at:'2026-12-20T12:00:00Z',supplier_name:'Proveedor ficticio',total:36000,status:'received'}]};
+    if(module==='reports')return {...base,months:[{month:'2026-12',sales:50000,other_income:10000,cost_of_goods:15000,expenses:7000,net_profit:38000}]};
     return {...base,purchases:[],movements:[],entries:[]};
    }};
    document.querySelectorAll('.page-view').forEach(v=>v.classList.toggle('active',v.id==='page-dashboard'));
   },html);
   // Export internal functions only inside this isolated test; production ERP stays unchanged.
   assert(erp.endsWith('})();\n\n')||/\}\)\(\);\s*$/.test(erp));
-  await page.addScriptTag({content:erp.replace(/\}\)\(\);\s*$/, 'window.qaERP={init(){ensureUi();activeBranchId="qa-branch";branchChoices=[{id:"qa-branch",name:"Sucursal QA"}];document.querySelector("#erpBranchSelect").innerHTML="<option value=qa-branch>Sucursal QA</option>";},async open(key){stopGastroPulse();const source=document.querySelector("#page-erp"),panel=document.querySelector("#licensedModulePanel"),holder=document.querySelector("#licensedModuleContent");while(holder.firstChild)source.appendChild(holder.firstChild);source.hidden=false;panel.hidden=true;panel.classList.remove("licensed-module-modal-open");document.body.classList.remove("licensed-module-modal-active");const licensed=["sales","cash","inventory","purchases","production","recipes"].includes(key);if(licensed){while(source.firstChild)holder.appendChild(source.firstChild);source.hidden=true;panel.hidden=false;panel.classList.add("licensed-module-modal-open");panel.setAttribute("aria-modal","true");document.body.classList.add("licensed-module-modal-active");document.querySelector("#licensedModuleTitle").textContent=labels[key].title;document.querySelector("#licensedModuleDescription").textContent="Consultá y registrá las operaciones autorizadas de este módulo.";}document.querySelectorAll(".page-view").forEach(v=>v.classList.toggle("active",v.id==="page-"+(licensed?"modulos":["carta","catalogo"].includes(key)?key:"erp")));directKitchenPage=key==="cocina";directDispatchPage=key==="repartos";directOrdersPage=["pedidos","cocina","repartos","mesas"].includes(key);deliveryKitchenView=directKitchenPage;const module=directOrdersPage?"delivery":key;const nav=document.querySelector("#sidebar .nav-menu");for(const n of nav.querySelectorAll(".active,[aria-current=page]")){n.classList.remove("active");n.removeAttribute("aria-current");}const navKey=key==="mesas"?"pedidos":key;const link=Array.from(nav.querySelectorAll("[data-page-link],[data-client-module]")).find(n=>n.dataset.pageLink===navKey||n.dataset.clientModule===navKey);if(link){link.classList.add("active");link.setAttribute("aria-current","page");}for(const c of document.querySelectorAll(".licensed-module-card"))c.classList.toggle("is-current",c.dataset.moduleKey===key);if(key==="carta"){await loadCartaPage();return;}if(key==="catalogo"){await loadCatalogPage();return;}selectModule(module);renderTabs();await loadModule(module);if(key==="mesas"){const content=document.querySelector("#erpContent");content.innerHTML=renderRoom(cache.delivery.room);}},stop:stopGastroPulse};})();')});
+  await page.addScriptTag({content:erp.replace(/\}\)\(\);\s*$/, 'window.qaERP={init(){ensureUi();activeBranchId="qa-branch";branchChoices=[{id:"qa-branch",name:"Sucursal QA"}];document.querySelector("#erpBranchSelect").innerHTML="<option value=qa-branch>Sucursal QA</option>";},async open(key){stopGastroPulse();const source=document.querySelector("#page-erp"),panel=document.querySelector("#licensedModulePanel"),holder=document.querySelector("#licensedModuleContent");while(holder.firstChild)source.appendChild(holder.firstChild);source.hidden=false;panel.hidden=true;panel.classList.remove("licensed-module-modal-open");document.body.classList.remove("licensed-module-modal-active");const licensed=["sales","cash","inventory","purchases","production","recipes","reports"].includes(key);if(licensed){while(source.firstChild)holder.appendChild(source.firstChild);source.hidden=true;panel.hidden=false;panel.classList.add("licensed-module-modal-open");panel.setAttribute("aria-modal","true");document.body.classList.add("licensed-module-modal-active");document.querySelector("#licensedModuleTitle").textContent=labels[key].title;document.querySelector("#licensedModuleDescription").textContent="Consultá y registrá las operaciones autorizadas de este módulo.";}document.querySelectorAll(".page-view").forEach(v=>v.classList.toggle("active",v.id==="page-"+(licensed?"modulos":["carta","catalogo"].includes(key)?key:"erp")));directKitchenPage=key==="cocina";directDispatchPage=key==="repartos";directOrdersPage=["pedidos","cocina","repartos","mesas"].includes(key);deliveryKitchenView=directKitchenPage;const module=directOrdersPage?"delivery":key;const nav=document.querySelector("#sidebar .nav-menu");for(const n of nav.querySelectorAll(".active,[aria-current=page]")){n.classList.remove("active");n.removeAttribute("aria-current");}const navKey=key==="mesas"?"pedidos":key;const link=Array.from(nav.querySelectorAll("[data-page-link],[data-client-module]")).find(n=>n.dataset.pageLink===navKey||n.dataset.clientModule===navKey);if(link){link.classList.add("active");link.setAttribute("aria-current","page");}for(const c of document.querySelectorAll(".licensed-module-card"))c.classList.toggle("is-current",c.dataset.moduleKey===key);if(key==="carta"){await loadCartaPage();return;}if(key==="catalogo"){await loadCatalogPage();return;}selectModule(module);renderTabs();await loadModule(module);if(key==="mesas"){const content=document.querySelector("#erpContent");content.innerHTML=renderRoom(cache.delivery.room);}},stop:stopGastroPulse};})();')});
   await page.evaluate(()=>window.qaERP.init());
   const open=key=>page.evaluate(key=>window.qaERP.open(key),key);
   const controls=selector=>page.locator(selector).first().evaluate(form=>Array.from(form.querySelectorAll('input:not([type=hidden]), select, textarea, button[type=submit], [data-pos-submit], [data-pos-product]')).map(e=>[e.tagName,e.name||'',e.type||'',e.getAttribute('data-pos-product')||'',e.required, e.textContent.trim().replace(/\s+/g,' ').slice(0,150)]));
@@ -131,6 +134,19 @@ module.exports=async function checkOperationalScreens(browser){
    await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);
    if(photos){fs.mkdirSync(photos,{recursive:true});await page.screenshot({path:path.join(photos,name+'.png')});}
   };
+  const checkRecords=async(kind,expected)=>{
+   const table=page.locator('table[data-ms-records="'+kind+'"]');
+   await table.locator('tbody td[data-ms-label]').first().waitFor({state:'attached'});
+   assert.match(await table.innerText(),expected);
+   const check=()=>table.evaluate(el=>({display:getComputedStyle(el).display,rows:Array.from(el.tBodies[0].rows,r=>Array.from(r.cells,c=>({text:c.textContent.trim(),label:c.dataset.msLabel,overflow:c.scrollWidth-c.clientWidth}))),headers:Array.from(el.tHead.rows[0].cells,c=>c.textContent.trim()),overflow:el.scrollWidth-el.clientWidth}));
+   for(const width of [320,390,1440]){
+    await page.setViewportSize({width,height:820});await page.waitForTimeout(80);
+    const result=await check();assert.equal(result.display,width<=600?'block':'table',kind+' '+width);
+    assert(result.rows.every(r=>r.every((c,i)=>c.label===result.headers[i])),kind+' preserves labels');
+    if(width<=600&&await table.isVisible())assert(result.overflow<=2&&result.rows.every(r=>r.every(c=>c.overflow<=2)),kind+' row overflow '+width+': '+JSON.stringify(result));
+   }
+   await page.setViewportSize({width:390,height:820});
+  };
   await open('sales');assert.deepEqual(await controls('form[data-erp-form="sales"]'),originalSale,'Sales controls unchanged');const saleForm=page.locator('form[data-erp-form="sales"]').first();
   const history=page.locator('#erpContent details.ms-experience-details').filter({has:page.locator('h3',{hasText:'Historial de ventas'})});
   for(const level of ['simple','intermediate','complete']){
@@ -139,7 +155,7 @@ module.exports=async function checkOperationalScreens(browser){
   }
   await page.evaluate(()=>{document.body.dataset.msExperience='intermediate';window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level:'intermediate'}}));});
   await capture('04-ventas','form[data-erp-form="sales"]');
-  await open('cash');await capture('05-caja','form[data-erp-form="cash"]');
+  await open('cash');await capture('05-caja','form[data-erp-form="cash"]');await checkRecords('expenses',/Gasto ficticio/);await checkRecords('cash-movements',/Movimiento ficticio/);
   const cash=page.locator('form[data-erp-form=cash]');
   await cash.locator('[name=description]').fill('Borrador de movimiento');
   await page.evaluate(()=>{const state=window.qaOps;state.allowDiscard=false;document.querySelector('#erpBranchSelect').add(new Option('Otra sucursal ficticia','qa-other'));document.querySelector('#closeLicensedModule').addEventListener('click',()=>state.closed++);document.addEventListener('keydown',e=>{if(e.key==='Escape')state.closed++;});});
@@ -173,8 +189,12 @@ module.exports=async function checkOperationalScreens(browser){
 
   await open('carta');await capture('08-carta','[data-carta-open]');
   await open('repartos');await capture('09-repartos','#erpContent');
-  await open('inventory');await capture('10-inventario','#msInventoryProducts');
-  await open('purchases');await capture('11-compras','form[data-erp-form="purchases"]');
+  await open('inventory');await capture('10-inventario','#msInventoryProducts');await checkRecords('inventory',/QA-INV/);
+  await open('purchases');await capture('11-compras','form[data-erp-form="purchases"]');await checkRecords('purchases',/QA-COMPRA/);
+  assert(await page.locator('[data-erp-cancel-purchase="qa-purchase"]').count());
+  await open('customers');await capture('22-clientes','form[data-erp-form="customers"]');await checkRecords('contacts',/Cliente Ficticio/);
+  await open('suppliers');await capture('23-proveedores','form[data-erp-form="suppliers"]');await checkRecords('contacts',/Proveedor ficticio/);
+  await open('reports');await capture('24-informes','table[data-ms-records=reports]');await checkRecords('reports',/38[.\s]?000/);
   await open('mesas');await capture('12-mesas-y-reservas','#erpContent');
   await open('catalogo');await capture('13-mi-catalogo-online','[data-catalog-step="overview"]');
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='comercios_generales';for(const link of document.querySelectorAll('#sidebar [data-page-link]'))if(['cocina','pedidos','repartos','carta'].includes(link.dataset.pageLink)){link.hidden=true;link.setAttribute('aria-hidden','true');}});
@@ -204,6 +224,6 @@ module.exports=async function checkOperationalScreens(browser){
   await setSector('barberias_peluquerias','employee');await open('sales');await page.locator('.work-body [data-entry]').first().waitFor({state:'visible'});assert.equal(await page.locator('.work-body form[data-task=new]').count(),0);assert.equal(await page.locator('form[data-erp-form=sales]').count(),0);assert.equal(await page.locator('#msV1Dock [data-ms-v1-key=cash]').count(),0);await capture('21-barberia-empleado-limitado','.work-body [data-entry]');assert.equal(await page.locator('#msV1Dock [data-ms-v1-key=sales]').textContent(),'Agenda');
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST'],['sales','POST']]);
   await page.evaluate(()=>window.qaERP.stop());
-  assert.deepEqual(errors,[]);console.log('PASS private ERP screens: 18 QA screens, 3 widths, light/dark heading and kitchen status contrast; original and redesigned form controls match; actual order and sales forms, synthetic transport; sector boards and limited employee; kitchen receives order without sale, commerce records one transfer sale.');
+  assert.deepEqual(errors,[]);console.log('PASS private ERP screens: 21 QA screens, 3 widths, light/dark heading and kitchen status contrast; original and redesigned form controls match; actual order and sales forms, synthetic transport; sector boards and limited employee; kitchen receives order without sale, commerce records one transfer sale.');
  }finally{await page.close();}
 };
