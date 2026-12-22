@@ -150,3 +150,24 @@ test('gastronomy localization preserves canonical payment values and leaves user
  assert.ok(shell.includes('[data-pos-form] select[name="paymentMethod"] option[value]'));
  assert.ok(shell.includes('[data-catalog-payment] option[value]'));
 });
+
+test('ERP localizations keep payment and inventory values, protect names, and retain experience headings',()=>{
+ const fs=require('node:fs'),path=require('node:path');
+ const root=path.resolve(__dirname,'..'),shell=fs.readFileSync(path.join(root,'client-shell.js'),'utf8'),erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
+ const from=shell.lastIndexOf('rows=')+5,to=shell.indexOf('],dict=',from)+1;
+ const rows=JSON.parse(shell.slice(from,to)),dict=new Map(rows.map(r=>[r[0].toLocaleLowerCase('es'),r]));
+ const langs=['es','en','gn','pt'],source=shell.slice(shell.lastIndexOf('const translate=text=>'),shell.lastIndexOf('function updateText(root)'));
+ const translate=new Function('langs','dict','language','text',source+'return translate(text);');
+ for(const [label,en,pt] of [['Registrar venta','Record sale','Registrar venda'],['Historial de compras','Purchase history','Histórico de compras'],['Sin stock','Out of stock','Sem estoque'],['Solicitudes de suscripción','Subscription requests','Solicitações de assinatura']]){
+  assert.equal(translate(langs,dict,'en',label),en);assert.equal(translate(langs,dict,'pt',label),pt);assert.equal(translate(langs,dict,'es',label),label);assert.notEqual(translate(langs,dict,'gn',label),'');
+ }
+ for(const [value,label] of [['entry','Entrada'],['exit','Salida'],['waste','Pérdida de inventario'],['adjustment','Ajuste (nuevo stock)'],['Mixto','Efectivo + transferencia'],['Otro','Otro']])assert.ok(erp.includes('<option value="'+value+'">'+label+'</option>'),value);
+ const guard=shell.slice(shell.lastIndexOf('function updateText(root)'),shell.lastIndexOf('function attr(el,key)'));
+ assert.ok(guard.includes('[data-erp-form="sales"] select[name="paymentMethod"] option[value]'));
+ assert.ok(guard.includes('[data-erp-form="inventory"] select[name="movementType"] option[value]'));
+ for(const module of ['sales','inventory','purchases']){assert.ok(guard.includes('[data-erp-form="'+module+'"] select[name="productId"] option[value=""]'));assert.ok(!guard.includes('[data-erp-form="'+module+'"] select[name="productId"] option[value]'));}
+ assert.ok(erp.includes('heading.dataset.msCanonicalHeading||heading.textContent.trim()'));
+ assert.ok(erp.includes('heading.dataset.msCanonicalHeading=label'));
+ assert.ok(!shell.includes('"#msInventoryProducts .ms-inventory-item"'));
+ assert.ok(!shell.includes('"#msSubscriptionRequests"'));
+});
