@@ -321,30 +321,22 @@
  ${scope} #msV1Dock button span{max-width:100%;overflow:visible;text-overflow:clip;white-space:normal;overflow-wrap:anywhere}
  ${scope} #msV1Dock button[aria-current=page]{background:#5942af;color:white}
  ${scope} #msV1Dock button[aria-current=page] i{color:var(--v1-gold)}
- ${scope} #sidebar.sidebar,${scope}.c8-folded #sidebar.sidebar{display:flex!important;position:fixed!important;top:0!important;left:0!important;bottom:0!important;width:min(50vw,260px)!important;min-width:0!important;max-width:50vw!important;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:none!important;box-sizing:border-box;flex-direction:column;gap:0!important;padding:0!important;background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:0!important;box-shadow:6px 0 24px #10102b30!important;transform:translateX(-110%)!important;transition:transform .2s ease!important;visibility:hidden;pointer-events:none;z-index:1042!important;overflow:hidden!important}
+ ${scope} #sidebar.sidebar,${scope}.c8-folded #sidebar.sidebar{display:flex!important;position:fixed!important;top:0!important;left:0!important;bottom:0!important;width:min(58vw,300px)!important;min-width:0!important;max-width:58vw!important;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:none!important;box-sizing:border-box;flex-direction:column;gap:0!important;padding:0!important;background:var(--v1-paper)!important;color:var(--v1-ink)!important;border:0!important;box-shadow:6px 0 24px #10102b30!important;transform:translateX(-110%)!important;transition:transform .2s ease!important;visibility:hidden;pointer-events:none;z-index:1042!important;overflow:hidden!important}
  ${scope} #sidebar.sidebar.open,${scope}.c8-folded #sidebar.sidebar.open{transform:translateX(0)!important;visibility:visible;pointer-events:auto}
  ${scope} #sidebar.sidebar>.brand,${scope} #sidebar.sidebar>.sidebar-label,${scope} #sidebar.sidebar>.nav-menu,${scope} #sidebar.sidebar>.sidebar-bottom{display:none!important}
  ${scope} #sidebarBackdrop.show{display:block!important;position:fixed!important;inset:0!important;background:#10132b80!important;z-index:1041!important}
- ${scope} #msV1DrawerHeader{display:flex;align-items:center;flex:none;gap:8px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px;border-bottom:1px solid var(--v1-line);background:var(--v1-paper);color:var(--v1-ink)}
+ ${scope} #msV1DrawerHeader{display:flex;align-items:center;flex:none;gap:8px;padding:calc(9px + env(safe-area-inset-top)) 12px 9px;border-bottom:1px solid var(--v1-line);background:var(--v1-paper);color:var(--v1-ink)}
  ${scope} #msV1DrawerHeader .v1-drawer-id{flex:1;min-width:0;display:grid;gap:3px}
  ${scope} #msV1DrawerHeader strong,${scope} #msV1DrawerHeader small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  ${scope} #msV1DrawerHeader small{color:var(--v1-muted);font-size:12px}
  ${scope} #msV1DrawerHeader button{color:var(--v1-ink);border:0;border-radius:9px;background:var(--v1-bg);min-width:40px!important;min-height:40px!important;padding:4px!important;margin:0!important;font-size:17px}
- ${scope} #msV1DrawerNav{display:block;flex:1 1 auto;min-height:0;padding:5px 7px 7px!important;overflow-y:auto;touch-action:pan-y pinch-zoom;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1b8e4 transparent;background:var(--v1-paper)!important;color:var(--v1-ink)!important}
- ${scope} #msV1DrawerNav section{margin:0 0 5px!important;padding:0!important}
- ${scope} #msV1DrawerNav h2{font:750 11px/1.2 system-ui;letter-spacing:.035em;text-transform:uppercase;color:var(--v1-muted);background:var(--v1-bg);border-left:3px solid var(--v1-gold);border-radius:6px;padding:4px 8px!important;margin:0 0 2px!important}
- ${scope} #msV1DrawerNav button{width:100%;display:flex;align-items:center;gap:8px!important;text-align:left;min-height:34px!important;min-block-size:34px!important;height:auto!important;border:0;background:var(--v1-paper)!important;color:var(--v1-ink)!important;padding:5px 8px!important;margin:0!important;border-radius:6px;font:600 14px/1.25 system-ui!important;cursor:pointer}
+ ${scope} #msV1DrawerNav{display:block;flex:1 1 auto;min-height:0;padding:7px 8px 9px!important;overflow-y:auto;touch-action:pan-y pinch-zoom;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#c1b8e4 transparent;background:var(--v1-paper)!important;color:var(--v1-ink)!important}
+ ${scope} #msV1DrawerNav section{margin:0 0 8px!important;padding:0!important}
+ ${scope} #msV1DrawerNav h2{font:750 11px/1.25 system-ui;letter-spacing:.025em;text-transform:uppercase;color:var(--v1-muted);background:var(--v1-bg);border-left:3px solid var(--v1-gold);border-radius:6px;padding:5px 8px!important;margin:0 0 3px!important}
+ ${scope} #msV1DrawerNav button{width:100%;display:flex;align-items:center;gap:9px!important;text-align:left;min-height:38px!important;min-block-size:38px!important;height:auto!important;border:0;background:var(--v1-paper)!important;color:var(--v1-ink)!important;padding:5px 8px!important;margin:0!important;border-radius:8px;font:600 15px/1.25 system-ui!important;cursor:pointer}
  ${scope} #msV1DrawerNav button i{font-size:16px;color:var(--v1-purple);width:18px;text-align:center}
  ${scope} #msV1DrawerNav button[aria-current=page]{background:var(--v1-soft)!important;color:var(--v1-purple)!important;font-weight:750!important}
  ${scope} #msV1DrawerNav button:hover{background:var(--v1-soft)!important}
- ${scope} #msV1DrawerNav .v1-gastro-section{margin:0 0 2px!important}
- ${scope} #msV1DrawerNav .v1-gastro-primary{min-height:34px!important;font-weight:700!important}
- ${scope} #msV1DrawerNav .v1-gastro-primary.v1-gastro-current{background:var(--v1-soft)!important;color:var(--v1-purple)!important}
- ${scope} #msV1DrawerNav .v1-gastro-arrow{margin-left:auto;flex:none;font-size:19px;line-height:1;color:var(--v1-muted);transition:transform .15s}
- ${scope} #msV1DrawerNav button[aria-expanded=true] .v1-gastro-arrow{transform:rotate(90deg)}
- ${scope} #msV1DrawerNav .v1-gastro-children{padding-left:4px;border-left:2px solid var(--v1-line);margin-left:7px}
- ${scope} #msV1DrawerNav .v1-gastro-children[hidden]{display:none!important}
- ${scope} #msV1DrawerNav .v1-gastro-children button{font-size:13px!important;font-weight:550!important}
  ${scope} #msV1DrawerNav button:focus-visible, ${scope} #msV1DrawerHeader button:focus-visible{outline:2px solid var(--v1-purple);outline-offset:-2px}
  ${scope} #msV1DrawerNav button .v1-icon{flex-shrink:0}
  ${scope} #msV1DrawerNav button span:not(.v1-nav-count){min-width:0;overflow-wrap:anywhere}
@@ -545,23 +537,23 @@
  ${scope} #page-dashboard.active .summary-foot{font-size:10px!important}
  }
  @media(max-width:520px){
- ${scope} #msV1DrawerHeader{display:grid;grid-template-columns:26px minmax(0,1fr) 34px;gap:2px 4px;padding:calc(5px + env(safe-area-inset-top)) 5px 5px}
+ ${scope} #msV1DrawerHeader{display:grid;grid-template-columns:30px minmax(0,1fr) 36px;gap:4px 6px;padding:calc(8px + env(safe-area-inset-top)) 8px 8px}
  ${scope} #msV1DrawerHeader .v1-drawer-id{display:contents}
- ${scope} #msV1DrawerHeader .v1-drawer-avatar{grid-column:1;grid-row:1;width:26px;height:26px;font-size:13px}
- ${scope} #msV1DrawerHeader strong{grid-column:2;grid-row:1;align-self:center;font-size:13px;min-width:0}
- ${scope} #msV1DrawerHeader small{grid-column:1/-1;grid-row:2;font-size:11px;min-width:0}
- ${scope} #msV1DrawerHeader button{grid-column:3;grid-row:1;min-width:34px!important;min-height:34px!important;font-size:15px}
- ${scope} #msV1DrawerNav{padding:4px 4px 7px!important;overflow-x:hidden}
- ${scope} #msV1DrawerNav h2{font-size:10px;line-height:1.15;padding:3px 5px!important;overflow-wrap:anywhere}
- ${scope} #msV1DrawerNav section{margin-bottom:4px!important}
- ${scope} #msV1DrawerNav button{gap:5px!important;padding:3px 4px!important;font:600 14px/1.15 system-ui!important;min-width:0!important;white-space:normal!important}
- ${scope} #msV1DrawerNav button .v1-icon,${scope} #msV1DrawerNav button i{width:16px;height:16px;font-size:15px}
+ ${scope} #msV1DrawerHeader .v1-drawer-avatar{grid-column:1;grid-row:1;width:30px;height:30px;font-size:14px}
+ ${scope} #msV1DrawerHeader strong{grid-column:2;grid-row:1;align-self:center;font-size:14px;min-width:0}
+ ${scope} #msV1DrawerHeader small{grid-column:1/-1;grid-row:2;font-size:11.5px;min-width:0;white-space:normal;line-height:1.25;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+ ${scope} #msV1DrawerHeader button{grid-column:3;grid-row:1;min-width:36px!important;min-height:36px!important;font-size:17px}
+ ${scope} #msV1DrawerNav{padding:6px 7px 9px!important;overflow-x:hidden}
+ ${scope} #msV1DrawerNav h2{font-size:10.5px;line-height:1.2;padding:4px 6px!important;overflow-wrap:anywhere}
+ ${scope} #msV1DrawerNav section{margin-bottom:7px!important}
+ ${scope} #msV1DrawerNav button{gap:8px!important;padding:5px 6px!important;font:600 14.5px/1.2 system-ui!important;min-width:0!important;white-space:normal!important}
+ ${scope} #msV1DrawerNav button .v1-icon,${scope} #msV1DrawerNav button i{width:18px;height:18px;font-size:17px}
  ${scope} #msV1DrawerNav button .v1-nav-count{padding:2px 3px;font-size:10px}
- ${scope} #msV1DrawerFooter{padding:4px 5px calc(4px + env(safe-area-inset-bottom));gap:3px;min-width:0}
+ ${scope} #msV1DrawerFooter{padding:6px 7px calc(6px + env(safe-area-inset-bottom));gap:5px;min-width:0}
  ${scope} #msV1DrawerFooter .v1-interface{gap:3px;min-width:0}
  ${scope} #msV1DrawerFooter .v1-interface-label{font-size:12px}
  ${scope} #msV1DrawerFooter .v1-versions{gap:3px}
- ${scope} #msV1DrawerFooter button{min-width:0!important;padding:2px!important;font:700 11px/1.1 system-ui!important;white-space:normal!important;overflow-wrap:anywhere}
+ ${scope} #msV1DrawerFooter button{min-width:0!important;padding:2px!important;font:700 11.5px/1.2 system-ui!important;white-space:normal!important;overflow-wrap:anywhere}
  ${scope} #msV1DrawerFooter .v1-version-hint{font-size:10px;line-height:1.2;overflow-wrap:anywhere}
  ${scope} #msV1DrawerFooter .v1-drawer-end{gap:4px;padding-top:3px}
  ${scope} #msV1DrawerFooter .v1-drawer-end button{min-width:54px!important;gap:3px}
@@ -791,35 +783,6 @@
   setOpen(false);if(target.link.dataset.moduleKey){const entry=nav.querySelector('[data-page-link=modulos]');if(available(entry))entry.click();if($('#page-modulos')?.classList.contains('active')){if(typeof window.MattsystemOpenLicensedModule==='function')window.MattsystemOpenLicensedModule(target.key);else target.link.click();}}else target.link.click();content.scrollTop=0;
  }
  function navButton(item,short=false){const b=button(null,short?shortLabel(item):item.label,({cash:'cash',sales:'sales',reports:'reports',inventory:'bi-box-seam',production:'bi-box-seam',recipes:'bi-journal-text',purchases:'bi-bag-check',suppliers:'bi-person-circle',customers:'bi-person-circle',branches:'bi-shop-window',receivables:'cash'}[item.key]||item.icon));b.dataset.msV1Key=item.key;const text=make('span');text.textContent=short?shortLabel(item):item.label;b.append(text);if(!short&&item.key==='notificaciones'){const c=make('span',null,'v1-nav-count');c.hidden=true;b.append(c);}if(item.active)b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(item.key));return b;}
- const gastroGroups=[
- ['inicio','Inicio','bi-house-door-fill',['dashboard']],
- ['pedidos','Pedidos','bi-bag-check',['pedidos','orders','delivery','waiter']],
- ['caja','Caja y ventas','cash',['cash','sales']],
- ['cocina','Cocina','bi-fire',['cocina','bar']],
- ['carta','Carta y productos','bi-journal-text',['carta','productos','products']],
- ['repartos','Repartos','bi-bicycle',['repartos']],
- ['mesas','Mesas y reservas','bi-calendar-event',['sector','reservations','appointments']],
- ['inventario','Inventario','bi-box-seam',['inventory','purchases','suppliers','recipes','production','waste','scanner']],
- ['catalogo','Catálogo online','bi-shop-window',['catalogo']],
- ['finanzas','Finanzas','reports',['movimientos','expenses','notas','receivables','reports','commissions']],
- ['administrar','Administrar negocio','bi-gear-fill',['empleados','employees','customers','branches','users','configuracion','info','modulos','guia-uso','contacto-soporte','search']]
- ];
- const expandedGastro=new Set();
- function buildGastroDrawer(items){
-  const assigned=new Set(gastroGroups.flatMap(g=>g[3]));
-  const extra=items.filter(x=>!assigned.has(x.key)&&!['account','notificaciones'].includes(x.key));
-  for(const [id,label,icon,keys] of gastroGroups){
-   const entries=keys.map(k=>items.find(x=>x.key===k)).filter(Boolean);if(id==='administrar')entries.push(...extra);if(!entries.length)continue;
-   const section=make('section',null,'v1-gastro-section');
-   if(entries.length===1){const single=navButton(entries[0]);single.classList.add('v1-gastro-primary');const singleLabel=({inicio:'dashboard',pedidos:'pedidos',caja:'cash',cocina:'cocina',carta:'carta',repartos:'repartos',mesas:'sector',inventario:'inventory',catalogo:'catalogo'}[id]===entries[0].key)?label:entries[0].label;single.querySelector('span').textContent=singleLabel;single.setAttribute('aria-label',singleLabel);section.append(single);}
-   else{const trigger=button(null,label,icon);trigger.dataset.msV1Group=id;trigger.classList.add('v1-gastro-primary');const text=make('span');text.textContent=label;const arrow=make('span',null,'v1-gastro-arrow');arrow.setAttribute('aria-hidden','true');arrow.textContent='›';trigger.append(text,arrow);if(entries.some(x=>x.active))trigger.classList.add('v1-gastro-current');
-    const inner=make('div','msV1Gastro-'+id,'v1-gastro-children');inner.append(...entries.map(x=>navButton(x)));trigger.setAttribute('aria-controls',inner.id);
-    const set=on=>{trigger.setAttribute('aria-expanded',String(on));inner.hidden=!on;if(on)expandedGastro.add(id);else expandedGastro.delete(id);};
-    set(expandedGastro.has(id));trigger.addEventListener('click',()=>set(inner.hidden));section.append(trigger,inner);
-   }
-   drawer.append(section);
-  }
- }
  let signature='',queued=false,actor='',homeLevel='';
  function syncHomeLevel(level){
   const today=$('#msEasyToday'),period=$('#msClientPeriodFilter');
@@ -844,7 +807,7 @@
    clearHomeLevel();dock.hidden=true;context.hidden=true;attention.hidden=true;bell.hidden=true;drawer.replaceChildren();dock.replaceChildren();signature='';actor='';return;
   }
   const u=window.PanaderiaAuth.user,key=JSON.stringify([u.id,u.businessId,u.role,u.businessConfig?.industry,body.dataset.msOwnerWorkMode||'']);
-  if(actor!==key){setOpen(false);actor=key;signature='';homeLevel='';expandedGastro.clear();}
+  if(actor!==key){setOpen(false);actor=key;signature='';homeLevel='';}
   body.dataset.msV1Shell='';
   const items=actual(), shortcuts=daily(items);
   for(const icon of $$('#msClientDailyActions .ms-daily-action>i')){
@@ -854,14 +817,15 @@
   }
   // Only remove duplicate shortcuts when the same authorized destination exists in the drawer.
   const tabs=$('#erpTabs');if(tabs){const list=$$('[data-erp-tab]',tabs);for(const tab of list){const key=tab.dataset.erpTab;tab.toggleAttribute('data-v1-duplicate',items.some(i=>i.key===key||(key==='products'&&i.key==='productos')||(key==='delivery'&&i.key==='pedidos')));}tabs.toggleAttribute('data-v1-all-duplicated',list.length>0&&list.every(t=>t.hasAttribute('data-v1-duplicate')));}
-  const compactGastro=isGastro()&&!body.dataset.msOwnerWorkMode&&['admin','supervisor'].includes(u.role);
-  const sig=JSON.stringify([compactGastro,items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
+  const sig=JSON.stringify([items.map(({key,label,icon,active})=>[key,label,icon,active]),shortcuts.map(x=>[x.key,shortLabel(x)])]);
   if(signature!==sig){
    signature=sig;const known=new Set(groups.flatMap(g=>g[1]));
    const sections=groups.map(([label,keys])=>[label,keys.map(k=>items.find(x=>x.key===k)).filter(Boolean)]);
    const others=items.filter(x=>!known.has(x.key));if(others.length)sections.splice(sections.length-1,0,['Otros módulos',others]);
    const focusedKey=drawer.contains(document.activeElement)?document.activeElement.dataset.msV1Key:null;
-   drawer.replaceChildren();if(compactGastro)buildGastroDrawer(items);else for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   const previousScroll=drawer.scrollTop;
+   drawer.replaceChildren();for(const [label,entries] of sections){if(!entries.length)continue;const section=make('section'),heading=make('h2');heading.textContent=label;section.append(heading,...entries.map(x=>navButton(x)));drawer.append(section);}
+   if(isOpen())drawer.scrollTop=previousScroll;
    if(focusedKey&&isOpen()){const restored=$$('[data-ms-v1-key]',drawer).find(el=>el.dataset.msV1Key===focusedKey);(restored||close).focus({preventScroll:true});}
    dock.replaceChildren(...shortcuts.map(x=>navButton(x,true)));dock.hidden=!shortcuts.length;
   }
