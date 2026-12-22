@@ -89,3 +89,41 @@ test('general data access combines tenant and module checks but still denies una
  active=false;assert.equal(await run(),404);assert.equal(batches,2);
  active=true;user.is_platform_admin=true;assert.equal(await run(),null);assert.equal(batches,2);
 });
+
+test('PWA navigation fetches fresh private HTML and never substitutes the private shell for public pages',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const source=fs.readFileSync(path.resolve(__dirname,'../sw.js'),'utf8');
+ const origin='https://example.invalid',listeners=new Map(),requests=[];let online=true,cacheReads=0;
+ const context=vm.createContext({URL,Response,Date,self:{location:{origin},addEventListener:(type,fn)=>listeners.set(type,fn)},caches:{match:async(path)=>{cacheReads++;assert.equal(path,'/app.bundle.html');return new Response('OFFLINE PRIVATE SHELL');}},fetch:async(input,options)=>{requests.push({url:typeof input==='string'?input:input.url,options});if(!online)throw Error('offline');return new Response('LIVE HTML');}});
+ vm.runInContext(source,context);
+ function nav(target){let response;listeners.get('fetch')({request:{url:new URL(target,origin).href,method:'GET',mode:'navigate'},respondWith:p=>{response=p;}});return response;}
+ for(const p of ['/registro.html','/suscripcion.html','/terminos','/privacidad','/reembolsos','/catalogo/menu','/desconocido','/api/auth/me']){
+  assert.equal(nav(p),undefined,p);
+ }
+ assert.equal(cacheReads,0);
+ assert.equal(await (await nav('/app.bundle.html?msbuild=abc')).text(),'LIVE HTML');
+ const remote=new URL(requests.at(-1).url);
+ assert.equal(remote.pathname,'/app.bundle.html');
+ assert.equal(remote.searchParams.get('msbuild'),'abc');
+ assert.ok(remote.searchParams.get('msnav'));
+ assert.equal(requests.at(-1).options.cache,'no-store');
+ assert.equal(requests.at(-1).options.credentials,'same-origin');
+ assert.equal(await (await nav('/')).text(),'LIVE HTML');
+ online=false;
+ assert.equal(nav('/registro.html'),undefined);
+ assert.equal(nav('/suscripcion.html'),undefined);
+ assert.equal(cacheReads,0);
+ assert.equal(await (await nav('/app.bundle.html')).text(),'OFFLINE PRIVATE SHELL');
+ assert.equal(await (await nav('/')).text(),'OFFLINE PRIVATE SHELL');
+ assert.equal(cacheReads,2);
+});
+
+test('PWA installation requests uncached shell resources before activating',async()=>{
+ const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+ const source=fs.readFileSync(path.resolve(__dirname,'../sw.js'),'utf8'),listeners=new Map();let precached=[],activated=false;
+ const context=vm.createContext({URL,Request,self:{location:{origin:'https://example.invalid'},addEventListener:(t,fn)=>listeners.set(t,fn),skipWaiting:()=>{activated=true;}},caches:{open:async()=>({addAll:async requests=>{precached=requests;}})}});
+ vm.runInContext(source,context);
+ let installed;listeners.get('install')({waitUntil:p=>{installed=p;}});await installed;
+ assert.ok(precached.length>10);assert.ok(precached.every(r=>r.cache==='reload'&&r.credentials==='same-origin'));
+ assert.ok(precached.some(r=>new URL(r.url).pathname==='/app.bundle.html'));assert.ok(activated);
+});
