@@ -250,6 +250,25 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    await login.locator('#authEmail').fill('prueba@example.invalid');
    await login.locator('#authPassword').fill('Ficticia123');
    await login.setViewportSize({width:320,height:360});
+   // Keyboard-sized viewports must preserve the full form width in every language and theme.
+   for(const mode of ['dark','light']){
+    if(await login.locator('#authGate').getAttribute('data-ms-login-palette')!==mode)await login.locator('[data-ms-login-appearance]').click();
+    for(const lang of ['es','en','gn','pt']){
+     await login.locator('#msLoginLanguage').selectOption(lang);
+     for(const width of [320,390,430]){
+      for(const height of [740,360]){
+       await login.setViewportSize({width,height});
+       await login.locator('#authPassword').focus();
+       const sizes=await login.evaluate(()=>{const r=s=>document.querySelector(s).getBoundingClientRect().width;return {content:r('#authContent'),form:r('#loginForm'),email:r('#authEmail'),password:r('#authPassword'),submit:r('#authLoginButton'),overflow:document.querySelector('#authGate').scrollWidth-document.querySelector('#authGate').clientWidth};});
+       for(const key of ['form','email','password','submit'])assert(Math.abs(sizes[key]-sizes.content)<=2,'Keyboard width '+mode+' '+lang+' '+width+'×'+height+' '+key+': '+JSON.stringify(sizes));
+       assert(sizes.overflow<=1,'Keyboard horizontal overflow: '+JSON.stringify(sizes));
+      }
+     }
+    }
+   }
+   await login.locator('#msLoginLanguage').selectOption('es');
+   await login.locator('[data-ms-login-appearance]').click();
+   await login.setViewportSize({width:320,height:360});
    await login.locator('#authLoginButton').scrollIntoViewIfNeeded();assert(await login.locator('#authLoginButton').evaluate(e=>{const r=e.getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight}));
    await login.locator('#forgotAccessHelp').evaluate(e=>e.hidden=false);await login.locator('#loginAccessSupport').scrollIntoViewIfNeeded();assert(await login.locator('#loginAccessSupport').isVisible());
    await login.locator('#forgotAccessHelp').evaluate(e=>e.hidden=true);
