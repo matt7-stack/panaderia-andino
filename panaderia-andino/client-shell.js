@@ -241,7 +241,7 @@
    const form=access.querySelector('#loginForm'),forgot=access.querySelector('#loginForgotAccess'),button=form?.querySelector('#authLoginButton'),password=form?.querySelector('#authPassword');
    if(!form||!forgot||!button||!password||form.dataset.msLoginPolished)return;
    form.dataset.msLoginPolished='true';const row=forgot.parentElement;row.classList.add('ms-login-forgot');button.before(row);
-   const activation=form.querySelector('#loginActivateLicense')||access.querySelector('#loginActivateLicense');if(activation&&!access.querySelector('#msCreateBusiness')){const register=document.createElement('a');register.id='msCreateBusiness';register.href='/registro.html';register.textContent='Crear mi negocio';register.style.cssText='display:inline-flex;align-items:center;min-height:44px;color:var(--access-accent);font-size:12px;font-weight:700;text-decoration:none';activation.after(register);activation.textContent='Activar suscripción';}
+   const activation=form.querySelector('#loginActivateLicense')||access.querySelector('#loginActivateLicense');if(activation&&!access.querySelector('#msCreateBusiness')){const register=document.createElement('a');register.id='msCreateBusiness';register.href='/registro.html';register.textContent='Crear mi negocio';register.style.cssText='display:inline-flex;align-items:center;min-height:44px;color:var(--access-accent);font-size:12px;font-weight:700;text-decoration:none';activation.after(register);const manage=document.createElement('a');manage.id='msLoginSubscription';manage.href='/suscripcion.html';manage.textContent='Mi suscripción';manage.style.cssText=register.style.cssText;activation.before(manage);activation.hidden=true;activation.style.setProperty('display','none','important');}
    const caps=document.createElement('p');caps.className='ms-login-caps';caps.hidden=true;caps.setAttribute('role','status');caps.textContent='⚠ Bloq Mayús activado';password.closest('.auth-password-field').after(caps);
    const check=event=>{caps.hidden=!event.getModifierState?.('CapsLock')};password.addEventListener('keydown',check);password.addEventListener('keyup',check);password.addEventListener('blur',()=>{caps.hidden=true});
   }
@@ -957,4 +957,17 @@
  document.addEventListener('change',e=>{if(e.target.id==='erpBranchSelect')schedule();});
  for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:business-addons-ready','panaderia:branch-changed','mattsystem:erp-module-changed','mattsystem:client-branch-ready','mattsystem:experience-changed'])window.addEventListener(event,schedule);
  Promise.resolve(window.PanaderiaAuthReady).then(schedule,schedule);schedule();
+})();
+
+/* MATTSYSTEM: signed subscription payment portal. Keeps the legacy manual buttons available. */
+(()=>{
+ 'use strict';
+ const page=document.getElementById('page-info');
+ if(!page||document.getElementById('msSubscriptionPortalLink'))return;
+ const a=document.createElement('a');a.id='msSubscriptionPortalLink';a.href='/suscripcion.html';a.className='btn btn-bakery btn-sm';a.textContent='Gestionar suscripción';
+ const panel=document.createElement('article');panel.id='msSubscriptionPortalCard';panel.className='panel settings-card mb-3';panel.hidden=true;
+ const h=document.createElement('h3');h.textContent='Pagos y solicitudes';h.className='mb-1';const p=document.createElement('p');p.className='text-muted small mb-2';p.textContent='Enviá comprobantes, solicitá cambios o consultá el estado de tu suscripción.';
+ panel.append(h,p,a);const old=document.getElementById('msCommercialSubscription');if(old)old.before(panel);else page.prepend(panel);
+ const sync=()=>{const u=window.PanaderiaAuth?.user;panel.hidden=!u||u.role!=='admin'||u.isPlatformAdmin===true||u.is_platform_admin===true||!(u.businessId||u.business_id);};
+ for(const e of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate'])window.addEventListener(e,sync);Promise.resolve(window.PanaderiaAuthReady).then(sync);sync();
 })();

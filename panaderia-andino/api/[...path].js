@@ -1225,6 +1225,7 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    if(path==='/api/subscription'||['/api/admin/subscription-requests','/api/admin/subscription-instructions','/api/admin/subscription-proof'].includes(path))return await require('../lib/subscriptions').route(path,req,res,{send,authenticated,db,body,notifyPlatformAdmins,notifyAdminEmail,url:new URL(req.url,'https://localhost')});
     if(path==='/api/license/info'){
       const user=await authenticated(req,res,false,true);if(!user)return;
       if(user.is_platform_admin===true||user.role!=='admin'||!user.business_id)return send(res,403,{error:'Esta información está disponible desde una cuenta vinculada a un negocio.'});

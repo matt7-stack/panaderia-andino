@@ -2782,3 +2782,55 @@ filters.after(list,caption);root.append(sheet);
  css.textContent=serialize(rules)+'\n@media(max-width:767.98px){'+serialize(mobile)+'}';
  document.head.append(css);
 })();
+
+/* MATTSYSTEM subscription requests and bank instructions — restricted to primary administration. */
+(()=>{
+ 'use strict';
+ const page=document.getElementById('page-admin-licencias');if(!page||document.getElementById('msSubscriptionRequests'))return;
+ const n=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(cls)el.className=cls;return el;};
+ const btn=(text,cls,fn)=>{const b=n('button',text,'btn btn-sm '+cls);b.type='button';b.addEventListener('click',fn);return b;};
+ const labels={activation:'Activación',renewal:'Renovación',plan_change:'Cambio de plan',addons_change:'Cambio de complementos',cancel:'No renovar al vencimiento',help:'Consulta',basic:'Básico',professional:'Profesional',enterprise:'Empresa',pending:'Pendiente',approved:'Aprobada',rejected:'Rechazada',resolved:'Atendida',withdrawn:'Retirada'};
+ const money=v=>'Gs. '+Number(v||0).toLocaleString('es-PY',{maximumFractionDigits:0});
+ const allowed=()=>{const u=window.PanaderiaAuth?.user;return !!u&&(u.isPlatformAdmin===true||u.is_platform_admin===true)&&!document.body.classList.contains('admin-support-mode')&&!document.body.classList.contains('auth-locked');};
+ const actor=()=>allowed()?window.PanaderiaAuth?.user?.id:null;
+ const panel=n('article',undefined,'panel settings-card mb-3');panel.id='msSubscriptionRequests';panel.hidden=true;
+ const heading=n('div',undefined,'d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2'),title=n('h3','Solicitudes de suscripción','mb-0'),count=n('span','—','badge bg-secondary');
+ const status=n('p','','small mb-2');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const details=n('details');const summary=n('summary','Datos de transferencia');summary.style.cursor='pointer';details.append(summary);
+ const form=n('form',undefined,'mt-2');const lab=n('label','Datos bancarios que verán los dueños','form-label');lab.htmlFor='msSubscriptionInstructions';
+ const field=n('textarea',undefined,'form-control');field.id='msSubscriptionInstructions';field.maxLength=1500;field.rows=3;field.placeholder='Banco, titular, cuenta o alias, instrucciones…';const hint=n('p','Si dejás vacío este campo, no se podrán enviar nuevos comprobantes. Nunca ingreses contraseñas ni códigos bancarios.','small text-muted mb-1');
+ const save=n('button','Guardar datos de transferencia','btn btn-bakery btn-sm');save.type='submit';form.append(lab,field,hint,save);details.append(form);
+ const list=n('div',undefined,'mt-3');list.style.display='grid';list.style.gap='8px';
+ const refreshButton=btn('Actualizar','btn-outline-bakery',()=>load(true));heading.append(title,n('div',undefined,'d-flex align-items-center gap-2'));heading.lastChild.append(count,refreshButton);panel.append(heading,status,details,list);
+ const pageHeading=page.querySelector('.page-heading');if(pageHeading)pageHeading.after(panel);else page.prepend(panel);
+ let seq=0,lastActor=null,loaded=false,dirty=false,loading=false,viewAll=false;
+ async function api(path,method='GET',data){const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const result=await res.json().catch(()=>({}));if(!res.ok)throw Error(result.error||'No se pudo completar la solicitud.');return result;}
+ function clear(){seq++;lastActor=null;loaded=false;dirty=false;loading=false;viewAll=false;panel.hidden=true;field.value='';list.replaceChildren();status.textContent='';count.textContent='—';details.open=false;}
+ const current=(who,token)=>allowed()&&actor()===who&&seq===token;
+ field.addEventListener('input',()=>{dirty=true;});
+ function draw(data){const all=Array.isArray(data.requests)?data.requests:[],pending=all.filter(r=>r.status==='pending');count.textContent=pending.length+' pendiente'+(pending.length===1?'':'s');count.className='badge '+(pending.length?'bg-warning text-dark':'bg-secondary');list.replaceChildren();
+ if(!pending.length)list.append(n('p','No hay solicitudes pendientes.','small text-muted mb-0'));
+ for(const r of (viewAll?all:pending)){
+   const item=n('div',undefined,'border rounded-3 p-2');const row=n('div',undefined,'d-flex flex-wrap justify-content-between gap-1 align-items-start');const left=n('div');left.append(n('strong',r.business_name||'Negocio'),n('p',(labels[r.kind]||r.kind)+(r.plan?' · '+(labels[r.plan]||r.plan):''),'small text-muted mb-1'));const badge=n('span',labels[r.status]||r.status,'badge '+(r.status==='approved'?'bg-success':r.status==='pending'?'bg-warning text-dark':r.status==='rejected'?'bg-danger':'bg-secondary'));row.append(left,badge);item.append(row,n('p',new Date(r.created_at).toLocaleString('es-PY'),'small text-muted mb-1'));
+   if(r.amount!=null){item.append(n('strong',money(r.amount)),n('p','Referencia: '+r.reference,'small mb-1'));if(r.kind==='activation')item.append(n('p','Alta: '+money(r.setup)+' · Primer mes: '+money(r.monthly),'small text-muted mb-1'));if(r.previous_expiry)item.append(n('p','Vencimiento al solicitar: '+r.previous_expiry,'small text-muted mb-1'));}
+   if(r.message){const p=n('p',r.message,'small mb-1');p.style.whiteSpace='pre-wrap';p.style.overflowWrap='anywhere';item.append(p);}
+   if(r.review_note){const p=n('p','Respuesta: '+r.review_note,'small mb-1');p.style.overflowWrap='anywhere';item.append(p);}
+   const controls=n('div',undefined,'d-flex gap-2 flex-wrap mt-2');let downloaded=false;
+   if(r.proof_mime){controls.append(btn('Descargar comprobante','btn-outline-bakery',async()=>{const who=actor(),token=seq;try{const p=await api('/api/admin/subscription-proof?id='+encodeURIComponent(r.id));if(!current(who,token))return;const types={'image/png':'png','image/jpeg':'jpg','application/pdf':'pdf'},ext=types[p.mime];if(!ext)throw Error('Formato no permitido.');const bytes=Uint8Array.from(atob(String(p.base64).replace(/\s/g,'')),c=>c.charCodeAt(0)),url=URL.createObjectURL(new Blob([bytes],{type:p.mime}));const a=document.createElement('a');a.href=url;a.download='comprobante-'+r.id+'.'+ext;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);downloaded=true;status.textContent='Comprobante descargado. Verificá la operación en tu cuenta bancaria antes de aprobar.';}catch(e){if(current(who,token))status.textContent=e.message;}}));}
+   if(r.status==='pending'){
+     const review=async action=>{if(!allowed())return;const who=actor(),token=seq;let note='';
+       if(action==='approve'){if(!downloaded){status.textContent='Primero descargá el comprobante y verificá la transferencia.';return;}if(!window.confirm('¿Confirmás que verificaste en tu cuenta bancaria el importe '+money(r.amount)+' y que no registraste este pago manualmente? Esto activará o renovará la suscripción y registrará el ingreso.'))return;}
+       else{note=window.prompt(action==='reject'?'Motivo de rechazo (visible para el cliente)':'Respuesta para el cliente. Confirmá solo después de gestionar el cambio correspondiente.','');if(!note||note.trim().length<3)return;if(note.length>1500){status.textContent='Máximo 1500 caracteres.';return;}}
+       for(const b of controls.querySelectorAll('button'))b.disabled=true;try{const result=await api('/api/admin/subscription-requests','PATCH',{id:r.id,action,note:note.trim(),confirmed:action==='approve'});if(!current(who,token))return;status.textContent=result.replayed?'La solicitud ya se había gestionado.':result.status==='approved'?'Pago aprobado. Se registró el ingreso y la suscripción.':'Respuesta guardada.';await load(false);if(result.status==='approved')document.getElementById('refreshLicenses')?.click();}catch(e){if(current(who,token))status.textContent=e.message;}finally{for(const b of controls.querySelectorAll('button'))b.disabled=false;}};
+     if(r.proof_mime)controls.append(btn('Aprobar pago','btn-bakery',()=>review('approve')));else controls.append(btn('Marcar atendida','btn-bakery',()=>review('resolve')));
+     controls.append(btn('Rechazar','btn-outline-danger',()=>review('reject')));
+   }
+   if(controls.childElementCount)item.append(controls);list.append(item);
+ }
+ if(all.some(r=>r.status!=='pending'))list.append(btn(viewAll?'Solo pendientes':'Ver historial','btn-outline-bakery',()=>{viewAll=!viewAll;draw(data);}));
+ }
+ async function load(showLoading){const who=actor();if(!who||loading)return;const token=++seq;loading=true;panel.hidden=false;refreshButton.disabled=true;if(showLoading)status.textContent='Consultando solicitudes…';try{const data=await api('/api/admin/subscription-requests');if(!current(who,token))return;if(!dirty)field.value=data.instructions||'';draw(data);loaded=true;if(showLoading)status.textContent='';}catch(e){if(current(who,token))status.textContent=e.message;}finally{if(seq===token){loading=false;refreshButton.disabled=false;}}}
+ form.addEventListener('submit',async e=>{e.preventDefault();const who=actor(),token=seq;if(!who)return;save.disabled=true;try{await api('/api/admin/subscription-instructions','PUT',{instructions:field.value});if(!current(who,token))return;dirty=false;status.textContent='Datos de transferencia guardados.';}catch(e){if(current(who,token))status.textContent=e.message;}finally{save.disabled=false;}});
+ function sync(){const who=actor();if(!who){if(lastActor||!panel.hidden)clear();return;}if(lastActor!==who){clear();lastActor=who;}panel.hidden=false;if(page.classList.contains('active')&&!loaded&&!loading)load(true);}
+ for(const ev of ['panaderia:authenticated','panaderia:logout'])window.addEventListener(ev,()=>{clear();sync();});window.addEventListener('panaderia:pagenavigate',()=>{sync();if(page.classList.contains('active')&&loaded&&!loading)load(false);});new MutationObserver(sync).observe(page,{attributes:true,attributeFilter:['class']});new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});Promise.resolve(window.PanaderiaAuthReady).then(sync);sync();
+})();
