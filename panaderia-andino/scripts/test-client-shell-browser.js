@@ -72,13 +72,26 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   }
   // Legacy client pages use the same real heading palette, including dark mode.
   const logoFile=path.join(root,'icons','icon.svg');if(fs.existsSync(logoFile))await page.locator('#msV1Home img').evaluate((el,logo)=>el.src=logo,'data:image/svg+xml;base64,'+fs.readFileSync(logoFile).toString('base64'));
+  // Flat preview preserves the real product editor and account styling.
+  await page.waitForFunction(()=>document.querySelector('#productForm')?.closest('details.ms-flat-disclosure'));
+  await page.evaluate(()=>{for(const v of document.querySelectorAll('.page-view'))v.classList.toggle('active',v.id==='page-productos');const body=document.querySelector('#productsTableBody');body.innerHTML='<tr><td>Producto QA</td><td>Prueba</td><td>Gs. 25.000</td><td>En stock</td><td><button type="button" data-edit-product="qa-product">Editar</button></td></tr>';});
+  await page.setViewportSize({width:390,height:820});
+  assert.equal(await page.locator('#productForm').isVisible(),false);
+  await page.locator('#productsTableBody [data-edit-product]').click();
+  assert.equal(await page.locator('#productForm').isVisible(),true);
+  assert.equal(await page.locator('#productsTableBody tr').evaluate(e=>getComputedStyle(e).display),'grid');
+  const isolation=await page.evaluate(()=>{const css=document.querySelector('#ms-client-flat-preview'),account=document.querySelector('#accountMenuPanel'),before=getComputedStyle(account).padding;css.sheet.disabled=true;const without=getComputedStyle(account).padding;css.sheet.disabled=false;return before===without;});
+  assert(isolation,'Account panel must be untouched by flat preview');checks+=4;
+  await page.locator('details[data-ms-flat-disclosure="0"]>summary').click();
+  assert.equal(await page.locator('#productForm').isVisible(),false);checks++;
+  await page.evaluate(()=>{for(const v of document.querySelectorAll('.page-view'))v.classList.toggle('active',v.id==='page-dashboard');});
   const legacyPages=['dashboard','movimientos','notas','productos','empleados','modulos','configuracion','notificaciones','info','contacto-soporte','guia-uso','catalogo','carta'];
   for(const theme of ['light','dark']){
    await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
    for(const id of legacyPages){
     const result=await page.evaluate(id=>{const target=document.getElementById('page-'+id);if(!target)return null;for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p===target);const h=target.querySelector('.page-heading');if(!h)return null;const title=h.querySelector('h1'),style=getComputedStyle(h);return {image:style.backgroundImage,ink:title?getComputedStyle(title).color:null,bg:style.backgroundColor};},id);
     if(!result)continue;
-    if(id==='dashboard'){assert.match(result.image,/linear-gradient/);assert.equal(result.ink,'rgb(255, 255, 255)');}else{assert.equal(result.image,'none','Legacy gradient in '+id+' '+theme);if(result.ink)assert.equal(result.ink,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)',id+' '+theme);}checks++;
+    if(id==='dashboard'){assert.equal(result.image,'none','Flat home must not use a greeting card');assert.equal(result.ink,theme==='dark'?'rgb(208, 195, 255)':'rgb(89, 66, 175)');}else{assert.equal(result.image,'none','Legacy gradient in '+id+' '+theme);if(result.ink)assert.equal(result.ink,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)',id+' '+theme);}checks++;
     for(const width of [320,390,1440]){
      await page.setViewportSize({width,height:820});
      const layout=await page.evaluate(id=>{const p=document.querySelector('#page-'+id),content=document.querySelector('.page-content');const h=p.querySelector('.page-heading');return {overflow:document.documentElement.scrollWidth-innerWidth,heading:h.getBoundingClientRect().width,height:h.getBoundingClientRect().height,content:content.clientWidth,dock:document.querySelector('#msV1Dock').getBoundingClientRect().top,contentBottom:content.getBoundingClientRect().bottom};},id);
