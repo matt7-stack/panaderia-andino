@@ -219,6 +219,28 @@ module.exports=async function checkOperationalScreens(browser){
   await legacyPage('notas');await capture('27-notas','#invoicesTableBody');await checkRecords('invoices',/00001/);assert.equal(await page.locator('#invoicesTableBody tr[hidden]').isVisible(),false);
   await legacyPage('configuracion');await capture('28-configuracion','#businessForm');
   assert.equal(await page.locator('#businessName').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+
+  // All four languages translate controls, never IDs, typed content or customer names.
+  const label=page.locator('label[for="businessName"]'),field=page.locator('#businessName');
+  const previous=await field.inputValue();
+  await field.evaluate(e=>e.value='Nombre propio QA');
+  await page.setViewportSize({width:320,height:820});
+  for(const [lang,expected,tab,status,noteHeader] of [
+   ['en','Business name','Business details','All statuses','Note no.'],
+   ['gn','Negocio réra','Negocio dato','Estado opavave','Nota número'],
+   ['pt','Nome do negócio','Dados do negócio','Todos os status','N.º nota'],
+   ['es','Nombre del negocio','Datos del negocio','Todos los estados','N.º NOTA']
+  ]){
+   await page.evaluate(lang=>{const choice=document.getElementById('msAccountLanguage');choice.value=lang;choice.dispatchEvent(new Event('change',{bubbles:true}));},lang);
+   await page.waitForFunction(({expected,tab,status,noteHeader})=>document.querySelector('label[for="businessName"]').textContent.trim()===expected&&document.querySelector('[data-settings-tab=business]').textContent.trim()===tab&&document.querySelector('#msInvoiceStatusFilter option[value=all]').textContent.trim()===status&&document.querySelector('#invoicesTableBody td').dataset.msLabel===noteHeader,{expected,tab,status,noteHeader});
+   assert.equal(await label.textContent().then(x=>x.trim()),expected);
+   assert.equal(await field.inputValue(),'Nombre propio QA');
+   assert.equal(await page.locator('#msInvoiceStatusFilter option[value=all]').getAttribute('value'),'all');
+   assert.equal(await page.locator('#invoicesTableBody tr').first().locator('td').nth(1).textContent(),'Cliente ficticio');
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Settings language overflow '+lang);
+  }
+  await field.evaluate((e,old)=>e.value=old,previous);
+  await page.setViewportSize({width:390,height:820});
   await legacyPage('notificaciones');await capture('29-notificaciones','#notificationsList article');
   await open('mesas');await capture('12-mesas-y-reservas','#erpContent');
   assert.equal(await page.locator('[data-erp-form=room_booking][data-id=qa-booking] button').count(),2);
