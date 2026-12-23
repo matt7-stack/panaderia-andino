@@ -68,9 +68,16 @@
   const addStyles = () => { if (document.getElementById('businessToolsStyles')) return; const s=document.createElement('style');s.id='businessToolsStyles';s.textContent=styles+directoryStyles;document.head.appendChild(s); };
   const idb = {
     open() { return new Promise((resolve,reject)=>{const r=indexedDB.open('mattsystem-offline-tools',1);r.onupgradeneeded=()=>r.result.createObjectStore('queue',{keyPath:'operationId'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);}); },
-    async all(scope){const db=await this.open();return new Promise((resolve,reject)=>{const r=db.transaction('queue','readonly').objectStore('queue').getAll();r.onsuccess=()=>resolve((r.result||[]).filter(item=>item.scopeKey===scope));r.onerror=()=>reject(r.error);});},
-    async put(item){const db=await this.open();return new Promise((resolve,reject)=>{const r=db.transaction('queue','readwrite').objectStore('queue').put(item);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});},
-    async remove(id){const db=await this.open();return new Promise((resolve,reject)=>{const r=db.transaction('queue','readwrite').objectStore('queue').delete(id);r.onsuccess=()=>resolve();r.onerror=()=>reject(r.error);});}
+    async transaction(mode,run){const db=await this.open();return new Promise((resolve,reject)=>{
+      let result;
+      const tx=db.transaction('queue',mode);
+      tx.oncomplete=()=>{db.close();resolve(result);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(tx.error||new Error('No se pudo confirmar el guardado local.'));};
+      try{const request=run(tx.objectStore('queue'));request.onsuccess=()=>{result=request.result;};}catch(error){try{tx.abort();}catch(_){}db.close();reject(error);}
+    });},
+    async all(scope){return ((await this.transaction('readonly',store=>store.getAll()))||[]).filter(item=>item.scopeKey===scope);},
+    async put(item){await this.transaction('readwrite',store=>store.put(item));},
+    async remove(id){await this.transaction('readwrite',store=>store.delete(id));}
   };
   const emptyCache=()=>({tasks:[],attachments:[],team:[],movements:[],importLogs:[]});
   let root, currentTab='home', cache=emptyCache(), currentUser=null, syncing=false, importRows=[], activeScope='';
@@ -89,43 +96,62 @@
   const api = (path,options={}) => window.PanaderiaAuth.api(path,options);
   const isManager = () => ['admin','supervisor'].includes(String(currentUser?.role||'').toLowerCase());
   const notify = message => { const toast=document.getElementById('toastMessage'); if(toast)toast.textContent=message; const el=document.getElementById('appToast'); if(el&&window.bootstrap)bootstrap.Toast.getOrCreateInstance(el,{delay:3500}).show(); else alert(message); };
+  // Re-check the exact authenticated session after each asynchronous boundary.
+  const sessionFor=scope=>{const auth=window.PanaderiaAuth,user=auth?.user,business=auth?.selectedBusinessId||'';return {auth,user,business,scope};};
+  const sessionCurrent=session=>!!session.user&&window.PanaderiaAuth===session.auth&&session.auth.user===session.user&&(session.auth.selectedBusinessId||'')===session.business&&scopeForUser()===session.scope;
   const setStatus = async () => {
-    const scope=applyScope(),count=scope?(await idb.all(scope).catch(()=>[])).length:0, node=document.getElementById('btOfflineStatus');
-    if(node)node.innerHTML=navigator.onLine?`<span class="bt-status completed">Con conexión</span> · ${count} operación(es) pendientes`:`<span class="bt-status pending">Sin conexión</span> · ${count} operación(es) guardadas localmente`;
+    const scope=applyScope(),session=sessionFor(scope),count=scope?(await idb.all(scope).catch(()=>[])).length:0, node=document.getElementById('btOfflineStatus');
+    if(node&&sessionCurrent(session))node.innerHTML=navigator.onLine?`<span class="bt-status completed">Con conexión</span> · ${count} operación(es) pendientes`:`<span class="bt-status pending">Sin conexión</span> · ${count} operación(es) guardadas localmente`;
   };
   const queueOrSend = async payload => {
-    const scope=applyScope();if(!scope)throw new Error('Iniciá sesión en un negocio para guardar esta operación.');
+    const scope=applyScope(),session=sessionFor(scope);if(!scope||!sessionCurrent(session))throw new Error('Iniciá sesión en un negocio para guardar esta operación.');
     if(!payload.operationId)payload.operationId=uid();
+    let result;
     try {
       if(!navigator.onLine)throw new Error('offline');
-      const result=await api('/api/business/tools',{method:'POST',body:JSON.stringify(payload)});
-      await refresh(); return {queued:false,result};
+      result=await api('/api/business/tools',{method:'POST',body:JSON.stringify(payload)});
     } catch(error) {
+      if(!sessionCurrent(session))throw new Error('La sesión cambió. Volvé a abrir la herramienta.');
       if(!navigator.onLine||/no se pudo conectar|conectar|conexión|network|failed to fetch|load failed|tardó demasiado|timed out|timeout/i.test(String(error.message||''))){
-        await idb.put({operationId:payload.operationId,scopeKey:scope,payload,queuedAt:new Date().toISOString()});await setStatus();return {queued:true};
+        await idb.put({operationId:payload.operationId,scopeKey:scope,payload,queuedAt:new Date().toISOString()});
+        if(sessionCurrent(session))await setStatus();
+        return {queued:true};
       }
       throw error;
     }
+    // A confirmed server write must not enter the offline queue merely because a follow-up read fails.
+    if(sessionCurrent(session))await refresh().catch(()=>{});
+    return {queued:false,result};
   };
   const syncQueue = async () => {
-    const scope=applyScope();if(syncing||!navigator.onLine||!scope||!window.PanaderiaAuth?.user)return;
+    const scope=applyScope(),session=sessionFor(scope);if(syncing||!navigator.onLine||!scope||!sessionCurrent(session))return;
     syncing=true;
     try{
       const items=(await idb.all(scope)).sort((a,b)=>String(a.queuedAt).localeCompare(String(b.queuedAt)));
-      for(const item of items){try{await api('/api/business/tools',{method:'POST',body:JSON.stringify(item.payload)});await idb.remove(item.operationId);}catch(error){console.warn('Sincronización pendiente:',error);break;}}
-      await setStatus();await refresh().catch(()=>{});
+      for(const item of items){
+        if(!navigator.onLine||!sessionCurrent(session))break;
+        try{
+          await api('/api/business/tools',{method:'POST',body:JSON.stringify(item.payload)});
+          // Server acknowledged this operation in the captured session. Never send the next
+          // operation under a different business, and leave unconfirmed items for retry.
+          await idb.remove(item.operationId);
+        }catch(error){console.warn('Sincronización pendiente:',error);break;}
+      }
+      if(sessionCurrent(session)){await setStatus();await refresh().catch(()=>{});}
     }finally{syncing=false;}
   };
   const close = () => {root?.classList.remove('open');root?.setAttribute('aria-hidden','true');};
   const refresh = async () => {
-    const scope=applyScope();if(!scope||!window.PanaderiaAuth?.user)return;
+    const scope=applyScope(),session=sessionFor(scope);if(!scope||!sessionCurrent(session))return;
     const key=cacheStorageKey(scope);
     try{
       const fresh=await api('/api/business/tools');
+      if(!sessionCurrent(session))return;
       if(!fresh||typeof fresh!=='object'||!Array.isArray(fresh.tasks)||!Array.isArray(fresh.attachments))throw new Error('El servidor devolvió datos incompletos.');
       cache={...emptyCache(),...fresh};
       try{localStorage.setItem(key,JSON.stringify(cache));}catch(_){}
     }catch(error){
+      if(!sessionCurrent(session))return;
       const networkFailure=!navigator.onLine||/no se pudo conectar|revisá tu conexión|network|failed to fetch|load failed|tardó demasiado|timed out|timeout/i.test(String(error?.message||''));
       if(!networkFailure){cache=emptyCache();throw error;}
       try{
@@ -134,7 +160,7 @@
         cache={...emptyCache(),...parsed};
       }catch(_){cache=emptyCache();throw error;}
     }
-    await setStatus();return cache;
+    if(sessionCurrent(session)){await setStatus();return cache;}
   };
   const enabledModules=()=>Array.isArray(currentUser?.businessConfig?.modules)?currentUser.businessConfig.modules:[];
   const canViewAttachments=()=>cache.canViewAttachments===true||(enabledModules().includes('movements')&&(isManager()||currentUser?.permissions?.['cash.view']===true||currentUser?.permissions?.['cash.manage']===true));
@@ -290,7 +316,7 @@
     document.body.appendChild(root);
     nav.addEventListener('click',e=>{e.preventDefault();currentTab='home';root.classList.add('open');root.setAttribute('aria-hidden','false');root.querySelector('.bt-tabs').innerHTML='<p class="bt-muted" role="status">Cargando herramientas…</p>';root.querySelector('.bt-home').classList.remove('bt-hidden');root.querySelector('.bt-view-nav').classList.add('bt-hidden');root.querySelectorAll('[data-bt-panel]').forEach(p=>p.classList.add('bt-hidden'));root.querySelector('[data-bt-close]')?.focus();refresh().then(()=>{if(root.classList.contains('open'))render();}).catch(error=>{if(!root.classList.contains('open'))return;render();notify(navigator.onLine?(error.message||'No se pudieron cargar las herramientas.'):'Sin conexión: se muestran los últimos datos guardados en este dispositivo.');});});
     root.addEventListener('click',e=>{if(e.target===root)close();});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&root.classList.contains('open'))close();});
-    bindEvents();window.addEventListener('online',syncQueue);window.addEventListener('offline',setStatus);window.addEventListener('focus',syncQueue);loadXLSX().catch(()=>{});await syncQueue();
+    bindEvents();window.addEventListener('online',syncQueue);window.addEventListener('offline',setStatus);window.addEventListener('focus',syncQueue);await syncQueue();
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
   window.addEventListener('panaderia:authenticated',event=>{currentUser=event.detail||window.PanaderiaAuth?.user||null;applyScope();init();});
