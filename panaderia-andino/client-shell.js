@@ -295,7 +295,7 @@
  ${scope} .v1-icon{flex:none;display:block}
  ${scope} #msV1DrawerNav .v1-icon{color:var(--v1-purple);width:18px;height:18px}
  ${scope} #msV1Dock button[aria-current=page] .v1-icon{color:var(--v1-gold)}
- #msHomeHero,#msHomeOverview,#msHomeChart,#msHomeActivity,#msHomeLaunch,#msHomeBack,#msV1Home,#msV1Bell,#msV1DrawerHeader,#msV1DrawerNav,#msV1DrawerFooter,#msV1Dock,#msV1Context,#msV1Attention{display:none}
+ #msHomeHero,#msHomeOverview,#msHomeChart,#msClientHomeActivity,#msHomeLaunch,#msHomeBack,#msV1Home,#msV1Bell,#msV1DrawerHeader,#msV1DrawerNav,#msV1DrawerFooter,#msV1Dock,#msV1Context,#msV1Attention{display:none}
  ${scope}{overflow:hidden!important;--v1-navy:#191b3a;--v1-gold:#e9c16a;--v1-paper:#fff;--v1-bg:#f4f5fa;--v1-ink:#23223e;--v1-muted:#66677e;--v1-line:#e3e4ed;--v1-purple:#5942af;--v1-soft:#efebff}
  ${scope.replace("html","html[data-mattsystem-theme=dark]")}{--v1-paper:#232641;--v1-bg:#14162b;--v1-ink:#f5f3ff;--v1-muted:#c3c2d9;--v1-line:#3b3d59;--v1-purple:#d0c3ff;--v1-soft:#383052}
  ${scope} .app-shell,${scope} .main-content{box-sizing:border-box;height:var(--ms-v1-height,100dvh)!important;min-height:0!important;max-height:var(--ms-v1-height,100dvh)!important;width:100%!important;max-width:100%!important;overflow:hidden!important;margin:0!important}
@@ -768,7 +768,7 @@
  period.setAttribute('aria-label','Período');for(const [v,label] of [['today','Hoy'],['week','Últimos 7 días'],['month','Este mes']])period.add(new Option(label,v));overviewHead.append(overviewTitle,period);overview.append(overviewHead,metrics);home.append(overview);
  const chart=make('section','msHomeChart'),chartHead=make('div',null,'ms-home-section-head'),chartTitle=make('h2'),chartPeriod=make('span',null,'ms-home-period-label'),chartBody=make('div',null,'ms-home-chart-body'),chartLegend=make('div',null,'ms-home-chart-legend');
  chartPeriod.textContent='Últimos 7 días';chartHead.append(chartTitle,chartPeriod);chart.append(chartHead,chartBody,chartLegend);home.append(chart);
- const activity=make('section','msHomeActivity'),activityHead=make('div',null,'ms-home-section-head'),activityTitle=make('h2'),activityButton=button(null,'Ver todo'),activityList=make('div',null,'ms-home-activity-list');activityTitle.textContent='Actividad reciente';activityButton.textContent='Ver todo';activityHead.append(activityTitle,activityButton);activity.append(activityHead,activityList);home.append(activity);
+ const activity=make('section','msClientHomeActivity'),activityHead=make('div',null,'ms-home-section-head'),activityTitle=make('h2'),activityButton=button(null,'Ver todo'),activityList=make('div',null,'ms-home-activity-list');activityTitle.textContent='Actividad reciente';activityButton.textContent='Ver todo';activityHead.append(activityTitle,activityButton);activity.append(activityHead,activityList);home.append(activity);
  const homeMoney=n=>'Gs. '+Number(n).toLocaleString('es-PY',{maximumFractionDigits:0});
  const localDay=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>p.find(x=>x.type===k).value).join('-');};
  const dayShift=(day,offset)=>{const d=new Date(day+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+offset);return d.toISOString().slice(0,10);};
@@ -1242,11 +1242,11 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #msHomeHero .ms-home-cash:not([hidden]){border-radius:20px;background:#4a435f;padding:3px 8px;color:white;white-space:normal}
  ${scope} #msHomeHero .ms-home-cash.is-open{background:#127e65}
  ${scope} #msHomeHero .ms-home-cash.is-closed{background:#8b3b4a}
- ${scope} #page-dashboard[data-ms-home-view=launch]>:is(#msHomeOverview,#msHomeChart,#msHomeActivity):not([hidden]){display:block!important;background:transparent!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;padding:12px 2px!important;min-width:0;margin:0!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch]>:is(#msHomeOverview,#msHomeChart,#msClientHomeActivity):not([hidden]){display:block!important;background:transparent!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;padding:12px 2px!important;min-width:0;margin:0!important}
  ${scope} #page-dashboard[data-ms-home-view=launch]>#msHomeOverview{order:-55!important}
  ${scope} #page-dashboard[data-ms-home-view=launch]>#msHomeChart{order:-54!important}
  ${scope} #page-dashboard[data-ms-home-view=launch]>#msHomeLaunch{order:-53!important;padding:12px 0!important;border-bottom:1px solid var(--v1-line)!important}
- ${scope} #page-dashboard[data-ms-home-view=launch]>#msHomeActivity{order:-52!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch]>#msClientHomeActivity{order:-52!important}
  ${scope} #page-dashboard[data-ms-home-view=launch] .ms-home-section-head{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 10px;min-width:0}
  ${scope} #page-dashboard[data-ms-home-view=launch] :is(.ms-home-section-head h2,#msHomeLaunch h2){font:800 clamp(16px,4.1vw,21px)/1.2 system-ui!important;color:var(--v1-ink)!important;letter-spacing:-.025em;margin:0!important}
  ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch h2{margin-bottom:9px!important}
@@ -1273,19 +1273,19 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch button{flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;gap:5px!important;min-height:64px!important;padding:7px 3px!important;border:0!important;background:var(--v1-soft)!important;color:var(--v1-ink)!important;font:700 11px/1.22 system-ui!important}
  ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch button .v1-icon{color:var(--v1-purple)!important;width:23px;height:23px}
  ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch button[data-ms-home-summary]{min-height:37px!important;flex-direction:row!important;background:transparent!important;color:var(--v1-purple)!important}
- ${scope} #msHomeActivity .ms-home-section-head button{min-height:34px;border:0;background:transparent;color:var(--v1-purple);font:750 12px/1.2 system-ui;white-space:nowrap}
- ${scope} #msHomeActivity .ms-home-activity-row{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,auto) max-content;align-items:center;gap:6px;min-width:0;padding:8px 0;border-bottom:1px solid var(--v1-line)}
- ${scope} #msHomeActivity .ms-home-activity-icon{width:32px;height:32px;border-radius:8px;background:var(--v1-soft);display:grid;place-items:center;color:var(--v1-purple)}
- ${scope} #msHomeActivity .ms-home-activity-label{min-width:0;display:flex;flex-direction:column;gap:3px}
- ${scope} #msHomeActivity .ms-home-activity-label strong{font:700 11px/1.2 system-ui;overflow-wrap:anywhere;color:var(--v1-ink)}
- ${scope} #msHomeActivity .ms-home-activity-label small{font:500 9px/1.2 system-ui;color:var(--v1-muted)}
- ${scope} #msHomeActivity .ms-home-status{max-width:90px;text-align:center;font:650 9px/1.2 system-ui;color:var(--v1-ink);background:var(--v1-soft);border-radius:14px;padding:4px 6px}
- ${scope} #msHomeActivity .ms-home-status.good{background:#d6efdf;color:#165c37}
- ${scope} #msHomeActivity .ms-home-status.wait{background:#fae6ad;color:#654700}
- ${scope} #msHomeActivity .ms-home-activity-amount{font:750 11px/1.2 system-ui;color:var(--v1-ink);text-align:right;white-space:nowrap}
+ ${scope} #msClientHomeActivity .ms-home-section-head button{min-height:34px;border:0;background:transparent;color:var(--v1-purple);font:750 12px/1.2 system-ui;white-space:nowrap}
+ ${scope} #msClientHomeActivity .ms-home-activity-row{display:grid;grid-template-columns:32px minmax(0,1fr) minmax(0,auto) max-content;align-items:center;gap:6px;min-width:0;padding:8px 0;border-bottom:1px solid var(--v1-line)}
+ ${scope} #msClientHomeActivity .ms-home-activity-icon{width:32px;height:32px;border-radius:8px;background:var(--v1-soft);display:grid;place-items:center;color:var(--v1-purple)}
+ ${scope} #msClientHomeActivity .ms-home-activity-label{min-width:0;display:flex;flex-direction:column;gap:3px}
+ ${scope} #msClientHomeActivity .ms-home-activity-label strong{font:700 11px/1.2 system-ui;overflow-wrap:anywhere;color:var(--v1-ink)}
+ ${scope} #msClientHomeActivity .ms-home-activity-label small{font:500 9px/1.2 system-ui;color:var(--v1-muted)}
+ ${scope} #msClientHomeActivity .ms-home-status{max-width:90px;text-align:center;font:650 9px/1.2 system-ui;color:var(--v1-ink);background:var(--v1-soft);border-radius:14px;padding:4px 6px}
+ ${scope} #msClientHomeActivity .ms-home-status.good{background:#d6efdf;color:#165c37}
+ ${scope} #msClientHomeActivity .ms-home-status.wait{background:#fae6ad;color:#654700}
+ ${scope} #msClientHomeActivity .ms-home-activity-amount{font:750 11px/1.2 system-ui;color:var(--v1-ink);text-align:right;white-space:nowrap}
  ${scope} .ms-home-empty{grid-column:1/-1;font:500 11px/1.3 system-ui;color:var(--v1-muted);margin:7px 0 0!important}
  @media(min-width:800px){${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch .ms-home-launch-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}${scope} #msHomeChart .ms-home-chart-body{height:180px}${scope} #msHomeChart .ms-home-axis{height:160px}${scope} #msHomeChart .ms-home-bar-group{grid-template-rows:160px 18px}}
- @media(max-width:350px){${scope} #msHomeHero .ms-home-hero-icon{width:38px;padding-inline-end:7px}${scope} #msHomeActivity .ms-home-status{grid-column:2;grid-row:2;justify-self:start}${scope} #msHomeActivity .ms-home-activity-amount{grid-column:3;grid-row:1}}
+ @media(max-width:350px){${scope} #msHomeHero .ms-home-hero-icon{width:38px;padding-inline-end:7px}${scope} #msClientHomeActivity .ms-home-status{grid-column:2;grid-row:2;justify-self:start}${scope} #msClientHomeActivity .ms-home-activity-amount{grid-column:3;grid-row:1}}
  /* Availability: summary and search stay in view. The native editor and help are foldable, not removed. */
  ${p} .ms-flat-disclosure{display:block;margin:0!important;padding:0!important;border:0!important;min-width:0}
  ${p} .ms-flat-disclosure>summary{cursor:pointer;list-style:none;min-height:43px;display:flex;align-items:center;justify-content:space-between;color:var(--v1-purple);border-bottom:1px solid var(--v1-line);padding:9px 2px;font-weight:700;font-size:13px}
