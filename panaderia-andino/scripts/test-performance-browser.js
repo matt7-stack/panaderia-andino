@@ -9,18 +9,20 @@ const root=path.resolve(__dirname,'..');
 const generated=versionPwaAssets(root,fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),fs.readFileSync(path.join(root,'sw.js'),'utf8'));
 const assets=[...generated.html.matchAll(/<script\b[^>]*\bsrc="(\/[^"]+)"[^>]*>/gi)].map(m=>m[1]);
 assert.equal(assets.length,generated.assetCount);
+const raster=require('../icons/pwa-raster.json');
 const counts=new Map();
 let apiReads=0;
-const types={'.js':'application/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json'};
+const types={'.js':'application/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
  const key=url.pathname+url.search;
  counts.set(key,(counts.get(key)||0)+1);
  res.setHeader('Cache-Control','no-store, max-age=0');
- if(url.pathname==='/perf-shell.html'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><title>Local PWA performance fixture</title>');}
+ if(url.pathname==='/perf-shell.html'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><title>MATTSYSTEM PWA QA</title>');}
  if(url.pathname==='/api/perf-probe'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({counter:++apiReads}));}
  if(url.pathname==='/app.bundle.html'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(generated.html);}
  if(url.pathname==='/sw.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(generated.worker);}
+ const png=url.pathname.match(/^\/icons\/pwa-(180|192|512)\.png$/);if(png){res.setHeader('Content-Type','image/png');return res.end(Buffer.from(raster[png[1]],'base64'));}
  if(!/^\/(?:icons\/)?[a-z0-9._-]+$/i.test(url.pathname)){res.statusCode=404;return res.end();}
  const file=path.join(root,url.pathname.slice(1));
  if(!fs.existsSync(file)||!fs.statSync(file).isFile()){res.statusCode=404;return res.end();}
@@ -40,6 +42,10 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await page.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js',{scope:'/'});});
   await page.waitForFunction(()=>navigator.serviceWorker.controller!==null,{}, {timeout:30000});
   assert.ok(networkFor(assets)>=assets.length,'All fingerprinted assets must be precached');
+  const manifest=await page.evaluate(async()=>await (await fetch('/manifest.webmanifest')).json());
+  assert.equal(manifest.start_url,'/app.bundle.html');assert.equal(manifest.display,'standalone');assert.equal(manifest.scope,'/');
+  for(const size of [192,512]){const icon=manifest.icons.find(i=>i.sizes===size+'x'+size&&i.type==='image/png');assert(icon);const image=await page.evaluate(async src=>{const img=new Image();img.src=src;await img.decode();return [img.naturalWidth,img.naturalHeight];},icon.src);assert.deepEqual(image,[size,size]);}
+  const cdp=await context.newCDPSession(page);const appManifest=await cdp.send('Page.getAppManifest');assert.deepEqual(appManifest.errors||[],[],'Chromium manifest validation');const installability=await cdp.send('Page.getInstallabilityErrors');assert.deepEqual(installability.installabilityErrors,[],'Chromium PWA installability');await cdp.detach();
   const legacy=assets.map(asset=>{const url=new URL(asset,origin);url.searchParams.delete('msasset');return url.pathname+url.search;});
   const read=urls=>page.evaluate(async urls=>{
    const start=performance.now();
@@ -61,6 +67,39 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   const offline=await read(assets);
   assert.equal(offline.bytes,warm.bytes);
   assert.equal(networkFor(assets)-before,0);
+  // The service worker opens an actual safe offline document, not private HTML or a browser error.
+  let response=await page.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
+  assert.equal(response.status(),200);await page.locator('#msOfflineEntry').waitFor({state:'visible'});
+  assert.equal(await page.locator('.app-shell').count(),0);
+  assert.equal(await page.locator('#msOfflineEntry a').getAttribute('href'),'/app.bundle.html');
+  await page.waitForFunction(()=>{const e=document.querySelector('#msOfflineEntry img');return e?.complete&&e.naturalWidth===192;});
+  assert.equal(await page.evaluate(async()=>{try{await fetch('/api/perf-probe');return false;}catch{return true;}}),true);
+  assert.equal(apiReads,2);
+  await assert.rejects(page.goto(origin+'/catalogo/qa-ficticio'));
+  await context.setOffline(false);await page.goto(origin+'/perf-shell.html');
+  // Exercise the real operations-tool queue using browser IndexedDB and a synthetic API.
+  const toolSource=fs.readFileSync(path.join(root,'operations-tools.js'),'utf8');
+  const queueSource=toolSource.slice(toolSource.indexOf('  const idb = {'),toolSource.indexOf('  const enabledModules='));
+  assert(!toolSource.includes('loadXLSX().catch(()=>{});await syncQueue()'),'Excel must be loaded on demand');
+  await page.addScriptTag({content:'(()=>{const uid=()=>crypto.randomUUID();'+queueSource+';window.qaOffline={idb,queueOrSend,syncQueue,refresh};})()'});
+  await page.evaluate(()=>{
+   window.qaUserA={id:'qa-user',businessId:'qa-a'};window.qaUserB={id:'qa-user',businessId:'qa-b'};
+   window.qaSent=[];window.PanaderiaAuth={user:window.qaUserA,api:async(_path,options={})=>{
+    if(options.method==='POST'){const payload=JSON.parse(options.body);window.qaSent.push([window.PanaderiaAuth.user.businessId,payload.operationId]);if(window.qaSwitch){window.qaSwitch=false;window.PanaderiaAuth.user=window.qaUserB;}return {ok:true};}
+    return {tasks:[],attachments:[]};
+   }};
+  });
+  await context.setOffline(true);
+  const queued=await page.evaluate(async()=>{const a=await qaOffline.queueOrSend({action:'task_create',operationId:'qa-1',title:'Tarea ficticia'});const b=await qaOffline.queueOrSend({action:'task_create',operationId:'qa-2',title:'Otra tarea ficticia'});return [a.queued,b.queued,(await qaOffline.idb.all('qa-a:qa-user')).length];});
+  assert.deepEqual(queued,[true,true,2]);assert.deepEqual(await page.evaluate(()=>qaSent),[]);
+  await context.setOffline(false);
+  await page.evaluate(async()=>{window.qaSwitch=true;await qaOffline.syncQueue();});
+  assert.deepEqual(await page.evaluate(()=>qaSent),[['qa-a','qa-1']]);
+  assert.deepEqual(await page.evaluate(async()=> (await qaOffline.idb.all('qa-a:qa-user')).map(x=>x.operationId)),['qa-2']);
+  await page.evaluate(async()=>{await qaOffline.syncQueue();window.PanaderiaAuth.user=window.qaUserA;await qaOffline.syncQueue();await qaOffline.syncQueue();});
+  assert.deepEqual(await page.evaluate(()=>qaSent),[['qa-a','qa-1'],['qa-a','qa-2']]);
+  assert.equal(await page.evaluate(async()=> (await qaOffline.idb.all('qa-a:qa-user')).length),0);
+  console.log('PASS PWA manifest, PNG icons, cold offline entry, network-only API and public routes, durable offline queue, session isolation, reconnect without duplicate sends.');
   console.log('PWA PERFORMANCE '+JSON.stringify({scripts:assets.length,baselineRequests,warmRequests,uncompressedScriptBytes:warm.bytes,baselineLocalMs:baseline.elapsedMs,warmLocalMs:warm.elapsedMs,offline:true,apiNetworkReads:apiReads,environment:'isolated local Chromium'}));
  }finally{
   if(context)await context.close();
