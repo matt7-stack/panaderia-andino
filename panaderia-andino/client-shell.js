@@ -765,7 +765,7 @@
  function homeView(view){
   if(home.dataset.msHomeView!==view)home.dataset.msHomeView=view;
   if(view==='summary'){
-   for(const d of $('details',home))if(!d.hidden&&!d.open)d.open=true;
+   for(const d of home.querySelectorAll('details'))if(!d.hidden&&!d.open)d.open=true;
    requestAnimationFrame(()=>window.dispatchEvent(new Event('resize')));
   }
   content.scrollTop=0;
@@ -786,7 +786,7 @@
    launchSignature=next;launchGrid.replaceChildren(...entries.map(i=>navButton(i)));
    if(canReview){const b=button(null,'Resumen del negocio','reports'),label=make('span');label.textContent='Resumen del negocio';b.append(label);b.dataset.msHomeSummary='';b.addEventListener('click',()=>{if(!enabled()||!actual().some(i=>i.key==='dashboard'))return;homeView('summary');backHome.focus({preventScroll:true});});launchGrid.append(b);}
   }
-  if(home.dataset.msHomeView==='summary')for(const d of $('details',home))if(!d.hidden&&!d.open)d.open=true;
+  if(home.dataset.msHomeView==='summary')for(const d of home.querySelectorAll('details'))if(!d.hidden&&!d.open)d.open=true;
  }
  const enabled=()=>{const u=window.PanaderiaAuth?.user;return !!(u&&['admin','supervisor','employee'].includes(u.role)&&!u.isPlatformAdmin&&!u.is_platform_admin&&u.license?.valid===true&&body.hasAttribute('data-ms-client-session')&&!body.classList.contains('auth-locked')&&!body.classList.contains('platform-admin')&&!body.classList.contains('admin-support-mode'));};
  const available=el=>!!el&&!el.hidden&&!el.disabled&&!el.classList.contains('d-none')&&!el.classList.contains('disabled')&&el.getAttribute('aria-hidden')!=='true'&&el.getAttribute('aria-disabled')!=='true'&&!el.classList.contains('admin-only-menu');
