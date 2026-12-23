@@ -76,7 +76,14 @@ function scriptCsp(source,filename){
 }
 const {versionPwaAssets}=require('../lib/pwa-assets');
 const {applyWorkspaceTheme}=require('../lib/workspace-theme');
-const versioned=versionPwaAssets(root,applyWorkspaceTheme(html).replace(markerPattern,build),sw);
+// The original logo is rasterized at design time. Materialize the exact PNGs for PWA installation.
+const raster=require('../icons/pwa-raster.json');
+for(const size of [180,192,512]){
+ const image=Buffer.from(raster[String(size)],'base64');
+ if(image.readUInt32BE(16)!==size||image.readUInt32BE(20)!==size)throw Error('Invalid PWA icon dimensions');
+ fs.writeFileSync(path.join(root,'icons','pwa-'+size+'.png'),image);
+}
+const versioned=versionPwaAssets(root,applyWorkspaceTheme(html).replace(markerPattern,build).replace('rel="apple-touch-icon" href="/icons/icon.svg?v=4"','rel="apple-touch-icon" href="/icons/pwa-180.png?v=1"'),sw);
 const hardenedHtml=scriptCsp(versioned.html,sources[0]);
 const indexPath=path.join(root,'index.html');
 const hardenedIndex=scriptCsp(fs.readFileSync(indexPath,'utf8'),'index.html');
