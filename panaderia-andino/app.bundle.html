@@ -6217,6 +6217,16 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
   });
   $('#msEasyClearBusinessFilters')?.addEventListener('click',()=>{if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)return;$('#businessSearch').value='';$('#businessStatusFilter').value='all';renderCloudBusinesses();});
   window.addEventListener('panaderia:authenticated',()=>{msEasyRenderToday();});
+  // A defensive, read-only view of the already hydrated general ledger; no branch
+  // totals are mixed with this independent source.
+  window.MattsystemHomeGeneralData=()=>{
+    if(!msCommercialCurrent()?.finance)return null;
+    const today=msEasyParaguayDate(),days=Array.from({length:31},(_,i)=>msCommercialShift(today,i-30));
+    const totals=days.map(day=>({day,...msEasyTodaySummary(state.movements,day)}));
+    const recent=[...state.movements].filter(m=>m&&['income','expense'].includes(m.type)&&msCommercialDate(m.date)&&msCommercialMoney(m.amount)!==null)
+      .sort((a,b)=>b.date.localeCompare(a.date)).slice(0,3).map(m=>({number:m.description||m.category,amount:m.amount,created_at:m.date,status:m.type}));
+    return {days:totals,recent};
+  };
   function renderDashboard() {
     readinessRenderBusiness();
     try{msRenderClientDaily();}catch(error){console.warn('No se pudieron preparar los accesos cotidianos:',error);}

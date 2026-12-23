@@ -1224,6 +1224,17 @@
   },true);
   document.addEventListener('reset',event=>clientDrafts.delete(event.target),true);
   // Read-only client shell adapters: reuse the POS/catalog draft markers, never change branch or data.
+  window.MattsystemHomeData=async()=>{
+    const scope=erpScope(),branch=activeBranchId,u=user();
+    if(!scope||!branch||branch==='all'||u?.isPlatformAdmin||u?.is_platform_admin||u?.license?.valid!==true)return null;
+    const modules=['sales','cash','delivery'].filter(key=>canModule(key)&&canRead(key));
+    const data=Object.fromEntries(await Promise.all(modules.map(async key=>{
+      try{const result=await api(key,'GET',undefined,'dashboard=1');return [key,String(result?.branchId)===String(branch)&&Array.isArray(result.days)&&Array.isArray(result.recent)?result:null];}catch{return [key,null];}
+    })));
+    if(scope!==erpScope()||branch!==activeBranchId)return null;
+    return {branch,modules,data};
+  };
+  window.MattsystemHomeBranchKey=()=>String(activeBranchId||'');
   window.MattsystemClientBranchLabel=()=>activeBranchId==='all'?'Todas las sucursales':String(branchChoices.find(b=>String(b.id)===String(activeBranchId))?.name||'');
   window.MattsystemClientNavigationGuard=()=>{
     const view=$('.page-view.active');if(!view)return true;

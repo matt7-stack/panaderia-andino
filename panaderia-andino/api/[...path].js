@@ -4245,6 +4245,34 @@ module.exports = async function handler(req, res) {
       if(branchId&&user.is_platform_admin!==true&&(module==='cash'||(req.method!=='GET'&&['sales','delivery','purchases'].includes(module)))){
         await sql`SELECT public.app_cash_expire(${businessId}::uuid,${branchId}::uuid)`;
       }
+      // Compact dashboard reads use the same license, tenant and branch authorization as the native modules.
+      if(req.method==='GET'&&url.searchParams.get('dashboard')==='1'){
+        if(user.is_platform_admin===true||!['sales','cash','delivery'].includes(module)||!canAny(readPermissions[module])||(module==='delivery'&&can('delivery.waiter')&&!can('delivery.manage')))return send(res,403,{error:'Indicador no disponible.'});
+        const dateExpr='America/Asuncion';
+        let days=[],recent=[],cashOpen=null;
+        if(module==='sales'){
+          days=await sql`SELECT to_char((s.created_at AT TIME ZONE ${dateExpr})::date,'YYYY-MM-DD') AS day,COALESCE(SUM(s.total),0) AS amount,count(*)::int AS count
+            FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed'
+            AND s.created_at >= ((CURRENT_TIMESTAMP AT TIME ZONE ${dateExpr})::date-30)::timestamp AT TIME ZONE ${dateExpr}
+            GROUP BY 1 ORDER BY 1`;
+          recent=await sql`SELECT sale_number AS number,total AS amount,created_at,status FROM app_sales WHERE business_id=${businessId} AND branch_id=${branchId} AND status='completed' ORDER BY created_at DESC LIMIT 3`;
+        }else if(module==='cash'){
+          days=await sql`SELECT to_char((COALESCE(e.paid_at,e.created_at) AT TIME ZONE ${dateExpr})::date,'YYYY-MM-DD') AS day,COALESCE(SUM(e.amount),0) AS amount,count(*)::int AS count
+            FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense'
+            AND COALESCE(e.paid_at,e.created_at) >= ((CURRENT_TIMESTAMP AT TIME ZONE ${dateExpr})::date-30)::timestamp AT TIME ZONE ${dateExpr}
+            GROUP BY 1 ORDER BY 1`;
+          const sessions=await sql`SELECT id FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open' LIMIT 1`;
+          cashOpen=sessions.length>0;
+          recent=await sql`SELECT description AS number,amount,COALESCE(paid_at,created_at) AS created_at,'expense' AS status FROM app_financial_entries WHERE business_id=${businessId} AND branch_id=${branchId} AND entry_type='expense' ORDER BY COALESCE(paid_at,created_at) DESC LIMIT 3`;
+        }else{
+          days=await sql`SELECT to_char((o.created_at AT TIME ZONE ${dateExpr})::date,'YYYY-MM-DD') AS day,count(*) FILTER(WHERE status<>'cancelled')::int AS count,count(*) FILTER(WHERE status='preparing')::int AS preparing,count(*) FILTER(WHERE status IN ('pending','confirmed'))::int AS pending
+            FROM app_delivery_orders o WHERE o.business_id=${businessId} AND o.branch_id=${branchId}
+            AND o.created_at >= ((CURRENT_TIMESTAMP AT TIME ZONE ${dateExpr})::date-30)::timestamp AT TIME ZONE ${dateExpr}
+            GROUP BY 1 ORDER BY 1`;
+          recent=await sql`SELECT COALESCE(daily_order_number,order_number) AS number,total AS amount,created_at,status FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY created_at DESC LIMIT 3`;
+        }
+        return send(res,200,{days,recent,cashOpen,branchId,branchName:activeBranch.name},{'Cache-Control':'private, no-store'});
+      }
       if(module==='cash'&&req.method==='GET'&&url.searchParams.get('clock')==='1'){
         if(!canAny(readPermissions.cash)||user.is_platform_admin)return send(res,403,{error:'Caja no disponible.'});
         const sessions=await sql`SELECT s.id,s.status,s.opened_at,t.due_at,t.mode,t.executed_at
