@@ -1162,6 +1162,47 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   ${p} .erp-purchase-item>div:first-child{grid-column:1/-1}
   ${p} .erp-purchase-item>div:last-child .btn{min-height:44px!important;min-width:40px!important}
  }
+
+ /* Personnel, documents, branch management and settings use the same private workspace. */
+ ${p} :is(table[data-ms-records="employees"] td:nth-child(3),table[data-ms-records="employee-payments"] td:nth-child(5),table[data-ms-records="invoices"] td:nth-child(4),table[data-ms-records="invoices"] td:nth-child(6)){font-weight:750!important;font-variant-numeric:tabular-nums;color:var(--v1-ink)!important}
+ ${p} table[data-ms-records] :is(tr,td)[hidden],${p} table[data-ms-records] :is(tr,td).d-none{display:none!important}
+ ${p} [data-ms-branch-summary]{gap:0!important;display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));margin-inline:0!important;border-block:1px solid var(--v1-line)}
+ ${p} [data-ms-branch-summary]>div{width:auto!important;min-width:0;max-width:none!important;padding:0 8px!important;margin:0!important;border-inline-end:1px solid var(--v1-line)}
+ ${p} [data-ms-branch-summary]>div:last-child{border-inline-end:0}
+ ${p} [data-ms-branch-summary] article{border:0!important;padding:8px 0!important}
+ ${p} [data-ms-branch-summary] h3{font-size:clamp(14px,3.8vw,20px)!important;overflow-wrap:anywhere}
+ ${p} [data-ms-room] form[data-erp-form="room_booking"]{border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;background:transparent!important;padding:9px 0!important;margin:0!important}
+ ${p} [data-ms-room] form[data-erp-form="room_booking"]>div{min-width:0;overflow-wrap:anywhere}
+ ${p} [data-ms-room] form[data-erp-form="room_booking"] button{min-height:44px!important}
+ ${p} [data-ms-room-tables]>div{background:transparent!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;padding:9px 4px!important}
+ ${p} [data-ms-room-tables]>div>strong{color:var(--v1-purple)!important}
+ ${p} :is(#businessForm,#preferencesForm,#notificationPreferencesForm,#businessEmployeeCreateForm,form[data-erp-form="branches"],form[data-erp-form="room_settings"],form[data-erp-form="room_collect"]) :is(.form-control,.form-select){min-height:44px!important;font-size:16px!important;max-width:100%!important}
+ ${p} :is(#businessForm,#businessEmployeeCreateForm,form[data-erp-form="branches"],form[data-erp-form="room_settings"]) .form-label{color:var(--v1-ink)!important;font-size:13px!important;font-weight:650!important}
+ ${p} :is(#businessForm,#preferencesForm,#notificationPreferencesForm,#businessEmployeeCreateForm,form[data-erp-form="branches"],form[data-erp-form="room_settings"],form[data-erp-form="room_collect"]) button[type="submit"]{min-height:44px!important;white-space:normal!important}
+ ${scope} :is(#invoiceForm,#invoicePaymentForm,#movementForm,#simpleForm) :is(.form-control,.form-select){font-size:16px!important;min-height:44px!important;max-width:100%!important}
+ ${scope} :is(#invoiceForm,#invoicePaymentForm,#movementForm,#simpleForm) .modal-footer .btn{min-height:44px!important;white-space:normal!important}
+ ${p} #page-configuracion .settings-tabs{border:0!important;background:transparent!important;box-shadow:none!important;border-bottom:1px solid var(--v1-line)!important;padding:0 0 5px!important;border-radius:0!important}
+ ${p} #page-configuracion .settings-tab{min-height:44px!important;white-space:normal!important;line-height:1.25!important;border-radius:5px!important;box-shadow:none!important}
+ ${p} #page-configuracion .preference-row{border:0!important;border-bottom:1px solid var(--v1-line)!important;border-radius:0!important;background:transparent!important;padding:9px 0!important;margin:0!important;gap:10px!important}
+ ${p} #page-configuracion .preference-row>div:first-child{min-width:0;overflow-wrap:anywhere}
+ ${p} #notificationPreferencesForm>label{min-height:40px;border-bottom:1px solid var(--v1-line);padding:6px 0}
+ ${p} #notificationsList>article{border-radius:0!important;border:0!important;border-bottom:1px solid var(--v1-line)!important;background:transparent!important;box-shadow:none!important;margin:0!important;padding:10px 0!important;min-width:0;overflow-wrap:anywhere}
+ ${p} #notificationsList{gap:0!important}
+ @media(max-width:600px){
+  ${p} table:is([data-ms-records="branches"],[data-ms-records="employees"],[data-ms-records="employee-payments"],[data-ms-records="invoices"]) tbody td:last-child{grid-column:1/-1}
+  ${p} table:is([data-ms-records="branches"],[data-ms-records="employees"],[data-ms-records="employee-payments"],[data-ms-records="invoices"]) tbody td:last-child>div{flex-wrap:wrap!important;max-width:100%!important}
+  ${p} table:is([data-ms-records="branches"],[data-ms-records="employees"],[data-ms-records="invoices"]) tbody td:first-child{font-size:15px!important;font-weight:750!important}
+  ${p} table[data-ms-records="invoices"] tbody td:nth-child(2),${p} table[data-ms-records="branches"] tbody td:nth-child(2){grid-column:1/-1}
+  ${p} #page-configuracion .settings-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px!important}
+  ${p} #page-configuracion .settings-tab{min-width:0!important;max-width:100%!important;font-size:12px!important;padding:7px 5px!important}
+  ${p} #page-configuracion .settings-grid{grid-template-columns:minmax(0,1fr)!important}
+  ${p} #page-configuracion .preference-row{flex-wrap:wrap!important}
+  ${p} #page-configuracion .preference-row>select{width:100%!important;max-width:100%!important}
+  ${p} [data-ms-room-tables]{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important}
+  ${p} [data-ms-room] form[data-erp-form="room_booking"]>div{flex-basis:100%}
+  ${p} [data-ms-room] form[data-erp-form="room_booking"] button{flex:1 1 auto;white-space:normal!important}
+  ${p} #businessEmployeeCreatePermissions>[class*="col-"]{min-width:0;overflow-wrap:anywhere}
+ }
  /* Operational views use clear rows, stage separators and readable primary controls. */
  ${p} :is([data-kitchen-board],[data-gastro-cashier])>div:first-child{padding:5px 0 12px!important;border-bottom:1px solid var(--v1-line)!important;margin-bottom:10px!important}
  ${p} :is([data-kitchen-board],[data-gastro-cashier])>div:first-child>div:first-child>small:first-child{display:none!important}
@@ -1242,8 +1283,10 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   return wrap;
  }
  function syncCompactRecords(){
-  const movementTable=document.getElementById('movementsTableBody')?.closest('table');
-  if(movementTable&&movementTable.dataset.msRecords!=='movements')movementTable.dataset.msRecords='movements';
+  for(const [id,kind] of [['movementsTableBody','movements'],['employeesTableBody','employees'],['employeePaymentsTableBody','employee-payments'],['invoicesTableBody','invoices']]){
+   const table=document.getElementById(id)?.closest('table');
+   if(table&&table.dataset.msRecords!==kind)table.dataset.msRecords=kind;
+  }
   for(const table of document.querySelectorAll('.page-content table[data-ms-records]')){
    const headers=Array.from(table.tHead?.rows[0]?.cells||[],cell=>cell.textContent.trim());
    for(const row of Array.from(table.tBodies).flatMap(body=>Array.from(body.rows))){
