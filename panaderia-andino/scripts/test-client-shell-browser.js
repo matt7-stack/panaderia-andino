@@ -215,6 +215,8 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   }
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='restaurantes';window.PanaderiaAuth.user.role='employee';document.body.dataset.msOwnerWorkMode='kitchen';for(const el of document.querySelectorAll('#sidebar .nav-menu .nav-link')){el.hidden=el.dataset.pageLink!=='cocina';}});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock').childElementCount===1);assert.deepEqual(await keys(),['cocina']);assert.equal(await page.locator('#msV1Bell').isVisible(),false);await page.locator('#menuToggle').click();assert.equal(await page.locator('#msV1DrawerFooter .v1-interface').isVisible(),false);await page.keyboard.press('Escape');checks+=3;
+  await page.context().setOffline(true);await page.locator('#msClientOfflineNotice').waitFor({state:'visible'});assert.match(await page.locator('#msClientOfflineNotice').textContent(),/Sin conexión/);assert.equal(await page.locator('#msV1Dock').isVisible(),true);
+  await page.context().setOffline(false);await page.locator('#msClientOfflineNotice').waitFor({state:'hidden'});checks+=3;
   await page.evaluate(()=>{window.PanaderiaAuth.user.isPlatformAdmin=true;document.body.classList.add('platform-admin');window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>!document.body.hasAttribute('data-ms-v1-shell'));assert.equal(await page.locator('#msV1Dock').isVisible(),false);assert.equal(await page.locator('#msV1Home').isVisible(),false);checks+=2;
   assert.equal(await page.locator('#msAccountInstall').count(),1);
