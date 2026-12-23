@@ -94,9 +94,9 @@ test('PWA navigation fetches fresh private HTML and never substitutes the privat
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
  const source=fs.readFileSync(path.resolve(__dirname,'../sw.js'),'utf8');
  const origin='https://example.invalid',listeners=new Map(),requests=[];let online=true,cacheReads=0;
- const context=vm.createContext({URL,Response,Date,self:{location:{origin},addEventListener:(type,fn)=>listeners.set(type,fn)},caches:{match:async(path)=>{cacheReads++;assert.equal(path,'/app.bundle.html');return new Response('OFFLINE PRIVATE SHELL');}},fetch:async(input,options)=>{requests.push({url:typeof input==='string'?input:input.url,options});if(!online)throw Error('offline');return new Response('LIVE HTML');}});
+ const context=vm.createContext({URL,Response,Headers,Date,self:{location:{origin},addEventListener:(type,fn)=>listeners.set(type,fn)},caches:{match:async(path)=>{cacheReads++;assert.equal(path,'/app.bundle.html');return new Response('OFFLINE PRIVATE SHELL');}},fetch:async(input,options)=>{requests.push({url:typeof input==='string'?input:input.url,options});if(!online)throw Error('offline');return new Response('LIVE HTML');}});
  vm.runInContext(source,context);
- function nav(target){let response;listeners.get('fetch')({request:{url:new URL(target,origin).href,method:'GET',mode:'navigate'},respondWith:p=>{response=p;}});return response;}
+ function nav(target,language='es'){let response;listeners.get('fetch')({request:{url:new URL(target,origin).href,method:'GET',mode:'navigate',headers:new Headers({'Accept-Language':language})},respondWith:p=>{response=p;}});return response;}
  for(const p of ['/registro.html','/suscripcion.html','/terminos','/privacidad','/reembolsos','/catalogo/menu','/desconocido','/api/auth/me']){
   assert.equal(nav(p),undefined,p);
  }
@@ -113,9 +113,10 @@ test('PWA navigation fetches fresh private HTML and never substitutes the privat
  assert.equal(nav('/registro.html'),undefined);
  assert.equal(nav('/suscripcion.html'),undefined);
  assert.equal(cacheReads,0);
- assert.equal(await (await nav('/app.bundle.html')).text(),'OFFLINE PRIVATE SHELL');
- assert.equal(await (await nav('/')).text(),'OFFLINE PRIVATE SHELL');
- assert.equal(cacheReads,2);
+ const offline=await nav('/app.bundle.html');assert.equal(offline.status,200);assert.equal(offline.headers.get('cache-control'),'no-store');
+ const content=await offline.text();assert.match(content,/id="msOfflineEntry"/);assert.match(content,/Sin conexión con MATTSYSTEM/);assert.doesNotMatch(content,/OFFLINE PRIVATE SHELL|app-shell|<script/);
+ assert.match(await (await nav('/','en-US')).text(),/MATTSYSTEM is not connected/);
+ assert.equal(cacheReads,0);
 });
 
 test('PWA installation requests uncached shell resources before activating',async()=>{
