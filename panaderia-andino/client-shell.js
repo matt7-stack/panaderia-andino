@@ -1286,6 +1286,20 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} .ms-home-empty{grid-column:1/-1;font:500 11px/1.3 system-ui;color:var(--v1-muted);margin:7px 0 0!important}
  @media(min-width:800px){${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch .ms-home-launch-grid{grid-template-columns:repeat(6,minmax(0,1fr))!important}${scope} #msHomeChart .ms-home-chart-body{height:180px}${scope} #msHomeChart .ms-home-axis{height:160px}${scope} #msHomeChart .ms-home-bar-group{grid-template-rows:160px 18px}}
  @media(max-width:350px){${scope} #msHomeHero .ms-home-hero-icon{width:38px;padding-inline-end:7px}${scope} #msClientHomeActivity .ms-home-status{grid-column:2;grid-row:2;justify-self:start}${scope} #msClientHomeActivity .ms-home-activity-amount{grid-column:3;grid-row:1}}
+
+ /* Final mobile proportions from the approved mockup. The bell already carries unread counts. */
+ ${scope} .page-content:has(#page-dashboard[data-ms-home-view=launch].active){padding-inline:10px!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch]>#msV1Attention{display:none!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch]>#msHomeHero{padding:12px 10px!important;margin-bottom:5px!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch]>:is(#msHomeOverview,#msHomeChart,#msClientHomeActivity):not([hidden]){padding:9px 2px!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch] .ms-home-section-head{margin-bottom:6px!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch] #msHomePeriod{width:110px!important;min-height:32px!important;padding:4px 6px!important;flex:none}
+ ${scope} #msHomeOverview .ms-home-metric{align-items:flex-start!important;text-align:left!important;padding:5px 8px 7px!important;min-height:50px!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch]>#msHomeLaunch{padding:9px 0!important;position:relative}
+ ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch h2{padding-inline-end:100px!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch button[data-ms-home-summary]{position:absolute!important;inset-inline-end:0;top:5px;width:auto!important;min-height:29px!important;font:700 10px/1.2 system-ui!important;padding:4px 0!important}
+ ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch button[data-ms-home-summary] .v1-icon{width:15px;height:15px}
+ @media(max-width:799px){${scope} #msHomeChart .ms-home-chart-body{height:108px}${scope} #msHomeChart .ms-home-axis{height:88px}${scope} #msHomeChart .ms-home-bar-group{grid-template-rows:88px 18px}}
  /* Availability: summary and search stay in view. The native editor and help are foldable, not removed. */
  ${p} .ms-flat-disclosure{display:block;margin:0!important;padding:0!important;border:0!important;min-width:0}
  ${p} .ms-flat-disclosure>summary{cursor:pointer;list-style:none;min-height:43px;display:flex;align-items:center;justify-content:space-between;color:var(--v1-purple);border-bottom:1px solid var(--v1-line);padding:9px 2px;font-weight:700;font-size:13px}
