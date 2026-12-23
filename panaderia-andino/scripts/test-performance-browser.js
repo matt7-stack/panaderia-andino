@@ -3,6 +3,7 @@ const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const path=require('node:path');
 const http=require('node:http');
+const os=require('node:os');
 const {chromium}=require('playwright');
 const {versionPwaAssets}=require('../lib/pwa-assets');
 const root=path.resolve(__dirname,'..');
@@ -31,12 +32,12 @@ const server=http.createServer((req,res)=>{
 });
 const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
 (async()=>{
- let browser,context;
+ let context,profile;
  try{
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   const origin='http://127.0.0.1:'+server.address().port;
-  browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
-  context=await browser.newContext({serviceWorkers:'allow'});
+  profile=fs.mkdtempSync(path.join(os.tmpdir(),'ms-pwa-qa-'));
+  context=await chromium.launchPersistentContext(profile,{headless:true,args:['--no-sandbox'],serviceWorkers:'allow',...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
   const page=await context.newPage();
   await page.goto(origin+'/perf-shell.html');
   await page.evaluate(async()=>{await navigator.serviceWorker.register('/sw.js',{scope:'/'});});
@@ -103,7 +104,7 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   console.log('PWA PERFORMANCE '+JSON.stringify({scripts:assets.length,baselineRequests,warmRequests,uncompressedScriptBytes:warm.bytes,baselineLocalMs:baseline.elapsedMs,warmLocalMs:warm.elapsedMs,offline:true,apiNetworkReads:apiReads,environment:'isolated local Chromium'}));
  }finally{
   if(context)await context.close();
-  if(browser)await browser.close();
+  if(profile)fs.rmSync(profile,{recursive:true,force:true});
   await new Promise(resolve=>server.close(resolve));
  }
 })().catch(error=>{console.error(error);process.exitCode=1;});
