@@ -407,7 +407,7 @@ test('quick local ordering uses explicit products, quantities and the existing v
  const render=vm.runInNewContext(helpers+'\n'+ui.slice(start,end)+'\nrenderQuickOrder',{activeBranchId:'branch',newIdempotencyKey:()=> 'request-key',allowed:()=>true,esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),money:v=>'Gs. '+v});
  const data={deliveryEnabled:true,posMenuReady:true,posMenuDetails:[{id:'a',menuSpec:null},{id:'b',menuSpec:null}],products:[{id:'a',name:'Pizza',category:'Pizzas',sale_price:50000,stock_mode:'unlimited'},{id:'b',name:'Sin stock',sale_price:5000,stock_mode:'tracked',stock:0}]};
  const html=render(data);
- for(const label of ['Nuevo pedido manual','En el local','Retiro','Delivery','Pizza','Gs. 50000','data-pos-cart','data-pos-total','data-pos-submit disabled','name="fulfillment" value="local"'])assert.ok(html.includes(label),label);
+ for(const label of ['<strong>Nuevo pedido</strong>','En el local','Retiro','Delivery','Pizza','Gs. 50000','data-pos-cart','data-pos-total','data-pos-submit disabled','name="fulfillment" value="local"'])assert.ok(html.includes(label),label);
  assert.match(html,/data-pos-product="b"[^>]*disabled/);
  assert.doesNotMatch(render({...data,deliveryEnabled:false}),/data-pos-mode="delivery"/);
  assert.doesNotMatch(render({...data,posMenuReady:false}),/data-pos-submit/,'Unverified menus must not allow order registration.');
