@@ -16,6 +16,7 @@ const { singleFlightTtl } = require('../lib/single-flight-ttl');
 const userAccessLinks = require('../lib/user-access-links');
 const businessExpenses = require('../lib/business-expenses');
 const orderIncome = require('../lib/order-income');
+const employeeInterface = require('../lib/employee-interface');
 const { notifyAdminEmail, adminEmailStatus, teamOwnerEvent, teamMemberEvent } = require('../lib/admin-email-alerts');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
@@ -2022,6 +2023,10 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
+    if(path==='/api/user/employee-interface'||path==='/api/business/employees/interface'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      return employeeInterface.route(path,req,res,user,{db,send,body});
+    }
     if(path==='/api/user/experience'){
       const user=await authenticated(req,res,false);if(!user)return;
       if(user.is_platform_admin===true||!user.business_id||!['admin','supervisor'].includes(user.role))return send(res,403,{error:'Esta preferencia es exclusiva del dueño y supervisor.'});
@@ -3707,7 +3712,9 @@ module.exports = async function handler(req, res) {
           AND status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE) ORDER BY created_at DESC LIMIT 1`;
         const plan=lic[0]?.plan||'basic',limit=lic.length ? (lic[0].user_limit===null?null:Number(lic[0].user_limit)) : (plan==='basic'?1:(plan==='professional'?4:null));
         const count=await sql`SELECT COUNT(*)::int AS total FROM app_users WHERE business_id=${user.business_id} AND role IN ('employee','supervisor') AND active=TRUE`;
-        return send(res,200,{employees:rows,events,limits:{plan,employeeLimit:limit,activeEmployees:Number(count[0]?.total||0),remaining:limit===null?null:Math.max(0,limit-Number(count[0]?.total||0))},canOffboard:isOwner});
+        const interfacePolicies=await employeeInterface.policies(sql,user);
+        const employees=rows.map(employee=>employee.role==='employee'?{...employee,employeeInterface:interfacePolicies.get(String(employee.id))||employeeInterface.view(null,null,String(user.business_id))}:employee);
+        return send(res,200,{employees,events,limits:{plan,employeeLimit:limit,activeEmployees:Number(count[0]?.total||0),remaining:limit===null?null:Math.max(0,limit-Number(count[0]?.total||0))},canOffboard:isOwner});
       }
       if (req.method === 'POST') {
         if (user.role !== 'admin') return send(res,403,{error:'Solo el Dueño puede crear empleados o supervisores.'});
@@ -4347,6 +4354,11 @@ module.exports = async function handler(req, res) {
         }
         return send(res,200,{products,published,brand:privateCarta.brand,details:privateCarta.products},{'Cache-Control':'no-store, max-age=0'});
       }
+      if(module==='delivery'&&req.method==='GET'&&url.searchParams.get('employeeHome')==='1'&&url.searchParams.get('dispatch')!=='1'){
+        if(user.role!=='employee'||user.is_platform_admin===true||!can('delivery.waiter')||!canAny(readPermissions.delivery)||!['restaurantes','cafeterias_bares','panaderias'].includes(sector))return send(res,403,{error:'No tenés permiso para consultar este inicio.'});
+        const result=await require('../lib/employee-home').waiter(sql,businessId,branchId,user.id);
+        return send(res,200,result,{'Cache-Control':'private, no-store'});
+      }
       if(module==='delivery'&&url.searchParams.get('dispatch')==='1'){
         if(user.is_platform_admin===true||!canAny([...readPermissions.delivery,'delivery.dispatch']))return send(res,403,{error:'No tenés permiso para consultar los repartos.'});
         if(!['GET','PATCH'].includes(requestMethod))return send(res,405,{error:'Método no permitido.'});
@@ -4364,6 +4376,10 @@ module.exports = async function handler(req, res) {
         if(requestMethod==='GET'&&result.error==='unavailable')return send(res,200,{enabled:false,canView:false,canManage:false,orders:[]},{'Cache-Control':'no-store, max-age=0'});
         const errors={forbidden:[403,'No tenés acceso a los repartos de esta sucursal.'],unavailable:[409,'El catálogo gastronómico no está habilitado.'],not_found:[404,'No se encontró el pedido de delivery.'],invalid:[400,'Acción de reparto inválida.'],conflict:[409,'El pedido cambió de estado. Actualizá la lista.']};
         if(result.error){const [http,error]=errors[result.error]||[503,'No se pudo consultar el tablero de repartos.'];return send(res,http,{error,code:'DELIVERY_DISPATCH_'+String(result.error).toUpperCase()});}
+        if(req.method==='GET'&&url.searchParams.get('employeeHome')==='1'){
+          if(user.role!=='employee'||!can('delivery.dispatch'))return send(res,403,{error:'No tenés permiso para consultar este inicio.'});
+          result=await require('../lib/employee-home').dispatch(sql,businessId,branchId,user.id,result);
+        }
         return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});
       }
       if(module==='delivery'&&url.searchParams.get('kitchen')==='1'){

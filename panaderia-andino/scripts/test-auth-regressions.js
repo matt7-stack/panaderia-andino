@@ -136,6 +136,7 @@ function load(options = {}) {
       return [];
     }
     if (text.includes('SELECT id FROM businesses')) return [{id:BUSINESS_ID}];
+    if (text.includes('FROM app_employee_interface_settings')) return [];
     if (text.includes('FROM app_employee_offboarding_events')) return [];
     if (text.includes('INSERT INTO app_users(id,name,email,password_hash')) return [{...employee,active:true}];
     if (text.includes('WITH changed AS') && text.includes('SET active=TRUE,session_version')) return [{...employee,active:true,event_id:'event',event_type:'reactivated'}];

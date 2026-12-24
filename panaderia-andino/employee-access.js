@@ -106,6 +106,23 @@
     const current=matchingProfile(employee.permissions);
     return '<label class="form-label mt-3 mb-1">Perfil de trabajo<select class="form-select form-select-sm" data-edit-work-profile><option value="custom" '+(current==='custom'?'selected':'')+'>Personalizado · elegir permisos</option>'+Object.entries(workProfiles).map(([key,profile])=>'<option value="'+key+'" '+(key===current?'selected':'')+'>'+escapeHtml(profile.label)+'</option>').join('')+'</select></label><p class="small text-muted mb-1" data-edit-profile-hint>'+escapeHtml(workProfiles[current]?.description||'Elegí los permisos de esta cuenta.')+'</p>';
   }
+  const interfaceVersions = [['complete','Versión 1 · Completa'],['intermediate','Versión 2 · Operativa'],['simple','Versión 3 · Esencial']];
+  const interfaceProfiles = [['auto','Según sus permisos'],['waiter','Mozo'],['cashier','Cajero'],['kitchen','Cocinero'],['dispatch','Repartidor'],['sales','Vendedor'],['inventory','Encargado de inventario'],['services','Barbería o salón']];
+  function employeeInterface(value) {
+    const data=value&&typeof value==='object'?value:{};
+    return {assignedVersion:interfaceVersions.some(([key])=>key===data.assignedVersion)?data.assignedVersion:'simple',allowChange:data.allowChange===true,profile:interfaceProfiles.some(([key])=>key===data.profile)?data.profile:'auto'};
+  }
+  function interfaceMarkup(employee,canEdit) {
+    if(!canEdit||employee.role!=='employee')return '';
+    const settings=employeeInterface(employee.employeeInterface);
+    const options=(values,current)=>values.map(([value,label])=>'<option value="'+value+'"'+(current===value?' selected':'')+'>'+label+'</option>').join('');
+    return '<fieldset class="border rounded-3 p-3 mt-3" data-employee-interface-settings><legend class="float-none w-auto px-2 fs-6 fw-semibold mb-0">Interfaz del empleado</legend>'+
+      '<div class="row g-2"><label class="col-12 col-md-6 form-label mb-0"><span class="d-block mb-1">Versión predeterminada</span><select class="form-select form-select-sm" data-employee-interface-version>'+options(interfaceVersions,settings.assignedVersion)+'</select></label>'+
+      '<label class="col-12 col-md-6 form-label mb-0"><span class="d-block mb-1">Pantalla de inicio</span><select class="form-select form-select-sm" data-employee-interface-profile>'+options(interfaceProfiles,settings.profile)+'</select></label></div>'+
+      '<label class="form-check d-flex gap-2 mt-3 mb-2"><input type="checkbox" class="form-check-input" data-employee-interface-change'+(settings.allowChange?' checked':'')+'><span class="form-check-label">Permitir que cambie su versión</span></label>'+
+      '<p class="small text-muted mb-2" data-employee-interface-help>La pantalla muestra únicamente las funciones que ya tiene autorizadas.</p>'+
+      '<div class="d-flex justify-content-between align-items-center gap-2 flex-wrap"><p class="small mb-0" data-employee-interface-status role="status" aria-live="polite"></p><button type="button" class="btn btn-sm btn-outline-primary" data-save-employee-interface>Guardar interfaz</button></div></fieldset>';
+  }
   function resetCreateProfileHint() {
     const hint=$('#businessEmployeeWorkProfileHint');
     if(hint)hint.textContent='Elegí un perfil para limitar el acceso a las tareas de esa persona. Usá Personalizado para elegir otros permisos.';
@@ -224,7 +241,7 @@
         '<div class="d-flex justify-content-between align-items-start flex-wrap gap-2"><div><strong>' + escapeHtml(employee.name) +
         '</strong><div class="small text-muted">' + escapeHtml(employee.email) + ' · ' + roleLabel + '</div></div><div class="d-flex align-items-center gap-2 flex-wrap">' +
         '<span class="badge ' + (active ? (setupPending ? 'bg-warning text-dark' : 'bg-success') : 'bg-secondary') + '">' + (active ? (setupPending ? 'Invitación pendiente · cupo reservado' : 'Activa') : 'Baja registrada') + '</span>' +
-        accessActions + (canOffboard ? action : '') + '</div></div>' + linkStatus + editProfileMarkup(employee,canEdit) + '<div class="row g-2 mt-2" data-employee-permission-fields>' +
+        accessActions + (canOffboard ? action : '') + '</div></div>' + linkStatus + interfaceMarkup(employee,canEdit) + editProfileMarkup(employee,canEdit) + '<div class="row g-2 mt-2" data-employee-permission-fields>' +
         permissionMarkup(employee.permissions || {}, 'employee-' + employee.id, !canEdit) +
         '</div>' + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
     }).join('');
@@ -327,16 +344,31 @@
   async function handleAccountAction(event) {
     const card = event.target.closest('[data-business-employee]');
     if (!card || !canManage()) return;
-    if (event.target.closest('[data-save-business-employee-permissions]') && !isOwner()) return;
+    if (event.target.closest('[data-save-business-employee-permissions],[data-save-employee-interface]') && !isOwner()) return;
     const epoch=sessionEpoch,user=authUser();
     const id = card.dataset.businessEmployee;
     const offboard = event.target.closest('[data-employee-offboarding]');
     const save = event.target.closest('[data-save-business-employee-permissions]');
     const access = event.target.closest('[data-employee-access]');
+    const interfaceSave = event.target.closest('[data-save-employee-interface]');
+    const interfaceStatus = card.querySelector('[data-employee-interface-status]');
+    const interfaceFields = card.querySelector('[data-employee-interface-settings]');
     if(card.dataset.pendingOperation==='1')return;
     card.dataset.pendingOperation='1';
     try {
-      if (access) {
+      if (interfaceSave) {
+        if(!isOwner())return;
+        interfaceFields.disabled=true;
+        interfaceStatus.classList.remove('text-danger');interfaceStatus.textContent='Guardando interfaz…';
+        const input={employeeId:id,version:card.querySelector('[data-employee-interface-version]').value,allowChange:card.querySelector('[data-employee-interface-change]').checked,profile:card.querySelector('[data-employee-interface-profile]').value};
+        const response=await api('/api/business/employees/interface',{method:'PUT',body:JSON.stringify(input)});
+        if(!sessionCurrent(epoch,user))return;
+        const saved=employeeInterface(response.employeeInterface||response);
+        card.querySelector('[data-employee-interface-version]').value=saved.assignedVersion;
+        card.querySelector('[data-employee-interface-change]').checked=saved.allowChange;
+        card.querySelector('[data-employee-interface-profile]').value=saved.profile;
+        interfaceStatus.textContent='Interfaz guardada.';
+      } else if (access) {
         if (!isOwner()) return;
         const action = access.dataset.employeeAccess;
         if (!window.confirm(action === 'revoke_access_links'
@@ -380,12 +412,16 @@
         if(sessionCurrent(epoch,user))window.alert('Permisos actualizados. Las sesiones anteriores del empleado fueron revocadas.');
       }
     } catch (error) {
-      if(sessionCurrent(epoch,user))window.alert(error.message || 'No se pudo actualizar la cuenta.');
+      if(sessionCurrent(epoch,user)){
+        if(interfaceSave&&interfaceStatus){interfaceStatus.classList.add('text-danger');interfaceStatus.textContent=error.message||'No se pudo guardar la interfaz.';}
+        else window.alert(error.message || 'No se pudo actualizar la cuenta.');
+      }
     } finally {
       delete card.dataset.pendingOperation;
       if (offboard) offboard.disabled = false;
       if (save) save.disabled = false;
       if (access) access.disabled = false;
+      if (interfaceFields) interfaceFields.disabled = false;
     }
   }
   function activate(user) {
@@ -430,7 +466,7 @@
   });
   document.addEventListener('click', event => {
     if (event.target.closest('#refreshBusinessEmployees')) loadEmployees();
-    if (event.target.closest('[data-employee-offboarding],[data-save-business-employee-permissions],[data-employee-access]')) handleAccountAction(event);
+    if (event.target.closest('[data-employee-offboarding],[data-save-business-employee-permissions],[data-employee-access],[data-save-employee-interface]')) handleAccountAction(event);
   });
   function resetEmployeeSession(){
     sessionEpoch++;loading=false;
