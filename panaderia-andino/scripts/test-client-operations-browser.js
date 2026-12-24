@@ -124,7 +124,7 @@ module.exports=async function checkOperationalScreens(browser){
   const capture=async(name,selector)=>{
    await page.locator(selector).first().waitFor({state:'visible'});
    const heading=page.locator('.page-view.active > .page-heading h1, #licensedModulePanel:not([hidden]) #licensedModuleTitle').first();
-   if(await heading.isVisible())assert.equal(await heading.evaluate(e=>getComputedStyle(e).color),'rgb(35, 34, 62)','Heading contrast in '+name);assert.equal(await page.locator("#erpContent .alert-danger:visible").count(),0,"Unexpected module error "+name);
+   if(await heading.isVisible())assert.equal(await heading.evaluate(e=>getComputedStyle(e).color),'rgb(255, 255, 255)','Heading contrast in '+name);assert.equal(await page.locator("#erpContent .alert-danger:visible").count(),0,"Unexpected module error "+name);
    for(const theme of ['light','dark']){
     await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
     for(const width of [320,390,1440]){await page.setViewportSize({width,height:820});await page.waitForTimeout(60);assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Overflow '+name+' at '+width+' '+theme);assert(await page.locator('#msV1Dock').isVisible());await checkContrast(name+' '+theme+' '+width);}

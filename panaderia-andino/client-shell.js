@@ -750,7 +750,7 @@
  const drawerHeader=make('div','msV1DrawerHeader');const avatar=make('span',null,'v1-drawer-avatar');avatar.setAttribute('aria-hidden','true');const ident=make('div',null,'v1-drawer-id');const name=make('strong'),business=make('small');ident.append(name,business);const close=button(null,'Cerrar menú','bi-x-lg');drawerHeader.append(avatar,ident,close);
  const drawer=make('nav','msV1DrawerNav');drawer.setAttribute('aria-label','Módulos del negocio');const footer=make('div','msV1DrawerFooter'),versionBox=make('div',null,'v1-interface'),versionLabel=make('span',null,'v1-interface-label');versionLabel.textContent='Versión de interfaz';
  const versions=make('div',null,'v1-versions');versions.setAttribute('role','group');versions.setAttribute('aria-label','Versión de interfaz');
- const versionKeys=['simple','intermediate','complete'],versionHints=['Esencial · tarea principal','Intermedia · accesos y resumen','Completa · todas las herramientas'];const versionHint=make('p',null,'v1-version-hint');versionHint.setAttribute('aria-live','polite');const versionButtons=versionKeys.map((key,i)=>{const b=button(null,'Versión '+(i+1));b.textContent='Versión '+(i+1);b.dataset.versionKey=key;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{const setting=$('#msExperienceSetting'),select=$('#msExperienceLevel');if(!enabled()||!available(setting)||!available(select)||!['admin','supervisor'].includes(window.PanaderiaAuth.user.role)||select.value===key)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));if(body.dataset.msExperience===key){setOpen(false,true);if(home.classList.contains('active'))content.scrollTop=0;}else{select.value=body.dataset.msExperience||select.value;}schedule();});return b;});versions.append(...versionButtons);versionBox.append(versionLabel,versions,versionHint);
+ const versionKeys=['complete','intermediate','simple'],versionHints=['Completa · todas las herramientas','Intermedia · accesos y resumen','Esencial · tarea principal'];const versionHint=make('p',null,'v1-version-hint');versionHint.setAttribute('aria-live','polite');const versionButtons=versionKeys.map((key,i)=>{const b=button(null,'Versión '+(i+1));b.textContent='Versión '+(i+1);b.dataset.versionKey=key;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{const setting=$('#msExperienceSetting'),select=$('#msExperienceLevel');if(!enabled()||!available(setting)||!available(select)||!['admin','supervisor'].includes(window.PanaderiaAuth.user.role)||select.value===key)return;select.value=key;select.dispatchEvent(new Event('change',{bubbles:true}));if(body.dataset.msExperience===key){setOpen(false,true);if(home.classList.contains('active'))content.scrollTop=0;}else{select.value=body.dataset.msExperience||select.value;}schedule();});return b;});versions.append(...versionButtons);versionBox.append(versionLabel,versions,versionHint);
  const drawerEnd=make('div',null,'v1-drawer-end'),logout=button(null,'Salir','bi-box-arrow-right'),logoutText=make('span'),revision=make('small');logoutText.textContent='Salir';logout.append(logoutText);revision.textContent='MATTSYSTEM V1';drawerEnd.append(logout,revision);footer.append(versionBox,drawerEnd);side.prepend(drawerHeader,drawer,footer);
  const dock=make('nav','msV1Dock');dock.hidden=true;dock.setAttribute('aria-label','Accesos de uso diario');main.append(dock);
  const context=make('div','msV1Context');context.hidden=true;const branchIcon=make('i',null,'bi bi-geo-alt');branchIcon.setAttribute('aria-hidden','true');const branchText=make('span');const contextVersion=make('span',null,'v1-context-version');context.append(branchIcon,branchText,contextVersion);const homeHeading=home.querySelector(':scope > .page-heading'),businessIdentity=$('#readinessBusinessIdentity',home);if(homeHeading&&businessIdentity)homeHeading.before(businessIdentity);const greetingHeading=homeHeading?.querySelector('h1'),planLabels=homeHeading?.querySelector('.ms-home-labels');if(greetingHeading&&planLabels)planLabels.before(greetingHeading);if(homeHeading)homeHeading.after(context);else home.prepend(context);
@@ -767,7 +767,7 @@
  const overview=make('section','msHomeOverview'),overviewHead=make('div',null,'ms-home-section-head'),overviewTitle=make('h2'),period=make('select','msHomePeriod'),metrics=make('div',null,'ms-home-metrics');
  period.setAttribute('aria-label','Período');for(const [v,label] of [['today','Hoy'],['week','Últimos 7 días'],['month','Este mes']])period.add(new Option(label,v));overviewHead.append(overviewTitle,period);overview.append(overviewHead,metrics);home.append(overview);
  const chart=make('section','msHomeChart'),chartHead=make('div',null,'ms-home-section-head'),chartTitle=make('h2'),chartPeriod=make('span',null,'ms-home-period-label'),chartBody=make('div',null,'ms-home-chart-body'),chartLegend=make('div',null,'ms-home-chart-legend');
- chartPeriod.textContent='Últimos 7 días';chartHead.append(chartTitle,chartPeriod);chart.append(chartHead,chartBody,chartLegend);home.append(chart);
+ const chartSource=make('select','msHomeChartSource');chartSource.setAttribute('aria-label','Origen del gráfico');chartSource.add(new Option('Ventas y gastos','operational'));chartSource.add(new Option('Movimientos generales','general'));chartSource.hidden=true;chartHead.append(chartTitle,chartPeriod);chart.append(chartHead,chartSource,chartBody,chartLegend);home.append(chart);
  const activity=make('section','msClientHomeActivity'),activityHead=make('div',null,'ms-home-section-head'),activityTitle=make('h2'),activityButton=button(null,'Ver todo'),activityList=make('div',null,'ms-home-activity-list');activityTitle.textContent='Actividad reciente';activityButton.textContent='Ver todo';activityHead.append(activityTitle,activityButton);activity.append(activityHead,activityList);home.append(activity);
  const homeMoney=n=>'Gs. '+Number(n).toLocaleString('es-PY',{maximumFractionDigits:0});
  const localDay=()=>{const p=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>p.find(x=>x.type===k).value).join('-');};
@@ -776,7 +776,7 @@
  const put=(el,value)=>{value=String(value??'');if(el.textContent!==value)el.textContent=value;};
  const sum=(rows,key,from,to)=>rows.filter(r=>r.day>=from&&r.day<=to).reduce((a,r)=>a+Math.max(0,Number(r[key])||0),0);
  let boardKey='',boardData=null,boardAt=0,boardBusy=false,boardEpoch=0,boardSignature='',activityRoute='',boardSource='';
- function clearBoard(){boardEpoch++;boardKey='';boardData=null;boardAt=0;boardBusy=false;boardSignature='';boardSource='';period.value='today';metrics.replaceChildren();chartBody.replaceChildren();chartLegend.replaceChildren();activityList.replaceChildren();heroCash.hidden=true;}
+ function clearBoard(){boardEpoch++;boardKey='';boardData=null;boardAt=0;boardBusy=false;boardSignature='';boardSource='';period.value='today';chartSource.value='operational';chartSource.hidden=true;metrics.replaceChildren();chartBody.replaceChildren();chartLegend.replaceChildren();activityList.replaceChildren();heroCash.hidden=true;}
  function buildBoard(items){
   if(!enabled()||!home.classList.contains('active'))return;
   const u=window.PanaderiaAuth.user,branch=window.MattsystemClientBranchLabel?.()||'',day=localDay(),branchKey=window.MattsystemHomeBranchKey?.()||'';
@@ -788,7 +788,9 @@
   const availableData=boardData?.data||{},general=window.MattsystemHomeGeneralData?.()||null,has=key=>items.some(i=>i.key===key);
   const wantsSales=has('sales'),wantsCash=has('cash'),wantsOrders=has('pedidos')||has('delivery');
   const sales=wantsSales?availableData.sales:null,cash=wantsCash?availableData.cash:null,orders=wantsOrders?availableData.delivery:null;
-  const useGeneral=!wantsSales&&!wantsCash&&!!general;
+  const useGeneral=!wantsSales&&!wantsCash&&!!general,showGeneral=!!general&&has('movimientos');
+  chartSource.hidden=!(showGeneral&&(wantsSales||wantsCash));
+  if(!showGeneral)chartSource.value='operational';
   const financeRows=useGeneral?general.days:null,canShowSales=!!sales,canShowCash=!!cash,canShowOrders=!!orders;
   heroCash.hidden=!canShowCash;heroCash.className='ms-home-cash'+(cash?.cashOpen?' is-open':' is-closed');if(canShowCash)put(heroCash,cash.cashOpen?'Caja abierta':'Caja cerrada');
   const from=period.value==='month'?day.slice(0,7)+'-01':period.value==='week'?dayShift(day,-6):day;
@@ -801,22 +803,31 @@
   if(wantsOrders){fields.push([orderLabel,canShowOrders?String(sum(orders.days,'count',from,day)):'—','pedidos'],[isGastro()?'En preparación':'Pendientes',canShowOrders?String(sum(orders.days,isGastro()?'preparing':'pending',from,day)):'—',isGastro()?'cocina':'pedidos']);}
   else if(wantsSales)fields.push(['Ventas registradas',canShowSales?String(sum(sales.days,'count',from,day)):'—','sales']);
   else if(useGeneral)fields.push(['Movimientos',String(sum(financeRows,'count',from,day)),'movimientos']);
-  const series=[];if(sales)series.push(['Ventas',sales.days,'amount']);if(cash)series.push(['Gastos',cash.days,'amount']);if(useGeneral)series.push(['Ingresos',financeRows,'income'],['Gastos',financeRows,'expense']);
-  const dates=Array.from({length:7},(_,i)=>dayShift(day,i-6));const values=dates.map(d=>series.map(v=>sum(v[1],v[2],d,d)));
+  const series=[],generalChart=useGeneral||(showGeneral&&chartSource.value==='general');
+  if(generalChart)series.push(['Ingresos',general.days,'income'],['Gastos',general.days,'expense']);else{if(sales)series.push(['Ventas',sales.days,'amount']);if(cash)series.push(['Gastos',cash.days,'amount']);}
+  const bins=[];
+  if(period.value==='month'){for(let i=0;i<31;i+=7){const start=dayShift(from,i);if(start>day)break;const end=dayShift(start,6)>day?day:dayShift(start,6);bins.push({start,end,label:start===end?String(Number(start.slice(-2))):Number(start.slice(-2))+'–'+Number(end.slice(-2))});}}
+  else for(let d=from;d<=day;d=dayShift(d,1))bins.push({start:d,end:d,label:period.value==='today'?'Hoy':new Intl.DateTimeFormat(locale(),{weekday:'short',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z')).replace('.','')});
+  const values=bins.map(b=>series.map(v=>sum(v[1],v[2],b.start,b.end)));
   const src=orders?'pedidos':sales?'sales':cash?'cash':useGeneral?'movimientos':'';
-  const recent=(orders?.recent||sales?.recent||cash?.recent||(useGeneral?general?.recent:null)||[]).slice(0,3);
-  const key=JSON.stringify([access,title,fields,series.map(v=>v[0]),dates,values,recent,src,!!boardData,boardBusy,navigator.onLine,locale()]);
+  const level=body.dataset.msExperience||'complete';
+  if(level==='complete'&&canShowSales&&wantsOrders)fields.push(['Ventas registradas',String(sum(sales.days,'count',from,day)),'sales']);
+  if(level==='complete'&&canShowSales&&canShowCash)fields.push(['Ventas menos gastos',homeMoney(sum(sales.days,'amount',from,day)-sum(cash.days,'amount',from,day)),'reports']);
+  if(level==='complete'&&useGeneral)fields.push(['Saldo',homeMoney(sum(financeRows,'income',from,day)-sum(financeRows,'expense',from,day)),'movimientos']);
+  const recent=(orders?.recent||sales?.recent||cash?.recent||(useGeneral?general?.recent:null)||[]).slice(0,level==='simple'?1:3);
+  const key=JSON.stringify([access,title,fields,series.map(v=>v[0]),bins,values,recent,src,level,generalChart,!!boardData,boardBusy,navigator.onLine,locale()]);
   if(key===boardSignature)return;boardSignature=key;
   put(overviewTitle,title);overview.hidden=!fields.length;metrics.replaceChildren();
   for(const [label,value,route] of fields){const target=items.find(i=>i.key===route)||(route==='pedidos'?items.find(i=>i.key==='delivery'):null);const el=target?button(null,label):make('div');el.className='ms-home-metric';const a=make('span'),b=make('strong');a.textContent=label;b.textContent=value;el.append(a,b);if(target)el.addEventListener('click',()=>go(target.key));metrics.append(el);}
-  chart.hidden=!series.length;chartBody.replaceChildren();chartLegend.replaceChildren();
+  chart.hidden=!series.length&&!showGeneral;chartBody.replaceChildren();chartLegend.replaceChildren();put(chartPeriod,title);
   if(series.length){
-   put(chartTitle,series.map(v=>v[0]).join(' y '));const max=Math.max(1,...values.flat());const step=Math.max(1,10**Math.floor(Math.log10(max/4||1)));const ceiling=Math.max(4,Math.ceil(max/(step*4))*step*4);
-   const axis=make('div',null,'ms-home-axis'),plot=make('div',null,'ms-home-plot');
+   put(chartTitle,generalChart?'Movimientos generales':series.map(v=>v[0]).join(' y '));const max=Math.max(0,...values.flat());const step=Math.max(1,10**Math.floor(Math.log10(max/4||1)));const ceiling=Math.max(4,Math.ceil(max/(step*4))*step*4);
+   if(!max){const empty=make('p',null,'ms-home-chart-empty');empty.textContent='Sin movimientos en este período';chartBody.append(empty);}else{
+   const axis=make('div',null,'ms-home-axis'),plot=make('div',null,'ms-home-plot');plot.style.setProperty('--ms-chart-columns',String(bins.length));axis.setAttribute('aria-label','Importes en guaraníes');
    for(let i=4;i>=0;i--){const label=make('span');label.textContent=new Intl.NumberFormat(locale(),{notation:'compact',maximumFractionDigits:1}).format(ceiling*i/4);axis.append(label);}
-   for(let i=0;i<dates.length;i++){const group=make('div',null,'ms-home-bar-group'),bars=make('div',null,'ms-home-bars'),label=make('span',null,'ms-home-day');label.textContent=new Intl.DateTimeFormat(locale(),{weekday:'short',timeZone:'UTC'}).format(new Date(dates[i]+'T12:00:00Z')).replace('.','');for(let j=0;j<series.length;j++){const bar=make('div',null,'ms-home-bar '+(series[j][0]==='Gastos'?'expense':'income'));bar.style.height=(values[i][j]/ceiling*100)+'%';bar.title=series[j][0]+' · '+dates[i]+': '+homeMoney(values[i][j]);bar.setAttribute('aria-label',bar.title);bars.append(bar);}group.append(bars,label);plot.append(group);}
-   chartBody.append(axis,plot);for(const [name] of series){const li=make('span'),dot=make('i',null,name==='Gastos'?'expense':'income');li.append(dot,document.createTextNode(name));chartLegend.append(li);}
-  }
+   for(let i=0;i<bins.length;i++){const group=make('div',null,'ms-home-bar-group'),bars=make('div',null,'ms-home-bars'),label=make('span',null,'ms-home-day');label.textContent=bins[i].label;for(let j=0;j<series.length;j++){const bar=make('div',null,'ms-home-bar '+(series[j][0]==='Gastos'?'expense':'income'));bar.style.height=(values[i][j]/ceiling*100)+'%';bar.title=series[j][0]+' · '+bins[i].start+(bins[i].end!==bins[i].start?' – '+bins[i].end:'')+': '+homeMoney(values[i][j]);bar.setAttribute('aria-label',bar.title);bars.append(bar);}group.append(bars,label);plot.append(group);}
+   chartBody.append(axis,plot);}for(const [name] of series){const li=make('span'),dot=make('i',null,name==='Gastos'?'expense':'income');li.append(dot,document.createTextNode(name));chartLegend.append(li);}
+  }else if(showGeneral){put(chartTitle,'Ventas y gastos');const empty=make('p',null,'ms-home-chart-empty');empty.textContent=boardBusy?'Cargando indicadores…':'Indicadores no disponibles';chartBody.append(empty);}
   activity.hidden=!src&&!wantsSales&&!wantsCash&&!wantsOrders;activityList.replaceChildren();activityRoute=src==='pedidos'?(has('pedidos')?'pedidos':'delivery'):src;activityButton.hidden=!activityRoute||!has(activityRoute);
   const states={pending:'Pendiente',confirmed:'Confirmado',preparing:'En preparación',ready:'Listo',out_for_delivery:'En camino',delivered:'Entregado',cancelled:'Cancelado',completed:'Completado',income:'Ingreso',expense:'Gasto'};
   for(const r of recent){const row=make('div',null,'ms-home-activity-row'),icon=make('div',null,'ms-home-activity-icon'),label=make('div',null,'ms-home-activity-label'),name=make('strong'),time=make('small'),status=make('span',null,'ms-home-status'),amount=make('strong',null,'ms-home-activity-amount');icon.append(drawIcon(src==='pedidos'?'bi-bag-check':src==='sales'?'sales':'cash'));name.textContent=String(r.number||'—');const dt=new Date(r.created_at);time.textContent=Number.isFinite(dt.getTime())?new Intl.DateTimeFormat(locale(),String(r.created_at).length===10?{dateStyle:'short',timeZone:'UTC'}:{dateStyle:'short',timeStyle:'short',timeZone:'America/Asuncion'}).format(dt):'';label.append(name,time);status.textContent=states[r.status]||'—';status.classList.toggle('good',['ready','delivered','completed','income'].includes(r.status));status.classList.toggle('wait',['pending','confirmed','preparing'].includes(r.status));amount.textContent=homeMoney(r.amount);row.append(icon,label,status,amount);activityList.append(row);}
@@ -830,7 +841,7 @@
   const epoch=boardEpoch,key=boardKey;boardBusy=true;boardAt=Date.now();buildBoard(items);
   Promise.resolve(window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{if(epoch!==boardEpoch||key!==boardKey)return;boardBusy=false;buildBoard(actual());});
  }
- period.addEventListener('change',()=>buildBoard(actual()));activityButton.addEventListener('click',()=>{if(activityRoute)go(activityRoute);});
+ period.addEventListener('change',()=>buildBoard(actual()));chartSource.addEventListener('change',()=>buildBoard(actual()));activityButton.addEventListener('click',()=>{if(activityRoute)go(activityRoute);});
  window.addEventListener('online',()=>refreshBoard(true));window.addEventListener('offline',()=>{boardSignature='';buildBoard(actual());});
  for(const ev of ['panaderia:pagenavigate','panaderia:branch-changed','mattsystem:client-branch-ready','panaderia:authenticated'])window.addEventListener(ev,()=>{boardAt=0;requestAnimationFrame(()=>refreshBoard());});
  setInterval(()=>refreshBoard(),45000);
@@ -851,7 +862,7 @@
   const keys=[...new Set(priority)].filter(k=>k!=='dashboard');
   const preferred=keys.map(k=>items.find(i=>i.key===k)).filter(Boolean);
   const more=items.filter(i=>!['dashboard','account','notificaciones','search','info','contacto-soporte','guia-uso'].includes(i.key)&&!preferred.some(p=>p.key===i.key));
-  const limit=level==='simple'?6:level==='complete'?10:8;
+  const limit=level==='simple'?4:level==='complete'?10:6;
   const entries=[...preferred,...more].slice(0,limit);
   const canReview=items.some(i=>i.key==='dashboard');
   const next=JSON.stringify([entries.map(i=>[i.key,i.label,i.icon]),canReview]);
@@ -1002,7 +1013,7 @@
   const roles={admin:'Dueño',supervisor:'Supervisor',employee:'Empleado'},industryLabel=isGastro()?'Gastronomía':String(u.businessConfig?.industry||'').replace(/_/g,' ');
   business.textContent=[businessName,roles[u.role]||u.role].filter(Boolean).join(' · ');
   const setting=$('#msExperienceSetting'),experience=$('#msExperienceLevel');
-  if(setting&&experience){const label=setting.querySelector('span');if(label&&label.lastChild?.nodeType===3)label.lastChild.textContent=' Versión de interfaz';for(const [i,opt] of Array.from(experience.options).entries())if(versionKeys.includes(opt.value)&&opt.textContent!=='Versión '+(i+1))opt.textContent='Versión '+(i+1);}
+  if(setting&&experience){const label=setting.querySelector('span');if(label&&label.lastChild?.nodeType===3)label.lastChild.textContent=' Versión de interfaz';for(const [i,opt] of Array.from(experience.options).entries())if(versionKeys.includes(opt.value)&&opt.textContent!=='Versión '+(versionKeys.indexOf(opt.value)+1))opt.textContent='Versión '+(versionKeys.indexOf(opt.value)+1);}
   for(const id of ['msDashboardExperienceLabel','msOpsExperienceLabel']){const label=document.getElementById(id),index=versionKeys.indexOf(experience?.value);if(label&&!label.hidden&&index>=0)label.textContent='Versión '+(index+1);}
   versionBox.hidden=!available(setting)||!['admin','supervisor'].includes(u.role)||!experience;
   const appliedLevel=body.dataset.msExperience||experience?.value,index=versionKeys.indexOf(appliedLevel);
@@ -1258,16 +1269,16 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #msHomeOverview .ms-home-metric strong{font:800 clamp(15px,4.6vw,23px)/1.15 system-ui!important;color:var(--v1-ink)!important;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
  ${scope} #msHomeChart .ms-home-period-label{background:#f5d980;color:#30264a;font:650 11px/1.25 system-ui;border-radius:16px;padding:4px 8px;text-align:center}
  ${scope} #msHomeChart .ms-home-chart-body{height:124px;display:flex;gap:6px;padding:2px 0 0;min-width:0}
- ${scope} #msHomeChart .ms-home-axis{flex:none;width:29px;height:104px;display:flex;flex-direction:column;justify-content:space-between;text-align:right;color:var(--v1-muted);font:500 9px/1 system-ui}
- ${scope} #msHomeChart .ms-home-plot{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));flex:1;gap:3px;min-width:0}
+ ${scope} #msHomeChart .ms-home-axis{flex:none;width:38px;height:104px;display:flex;flex-direction:column;justify-content:space-between;text-align:right;color:var(--v1-muted);font:500 9px/1 system-ui}
+ ${scope} #msHomeChart .ms-home-plot{display:grid;grid-template-columns:repeat(var(--ms-chart-columns,7),minmax(0,1fr));flex:1;gap:0;min-width:0}
  ${scope} #msHomeChart .ms-home-bar-group{min-width:0;display:grid;grid-template-rows:104px 18px;text-align:center}
  ${scope} #msHomeChart .ms-home-bars{display:flex;justify-content:center;align-items:flex-end;gap:3px;border-bottom:1px solid var(--v1-muted);background:repeating-linear-gradient(to top,transparent 0,transparent calc(25% - 1px),var(--v1-line) calc(25% - 1px),var(--v1-line) 25%)}
- ${scope} #msHomeChart .ms-home-bar{width:34%;max-width:24px;min-width:2px;background:#6740b5;border-radius:3px 3px 0 0}
+ ${scope} #msHomeChart .ms-home-bar{width:34%;max-width:38px;min-width:2px;background:#8d6ae4;border-radius:3px 3px 0 0}
  ${scope} #msHomeChart .ms-home-bar.expense{background:#17a995}
  ${scope} #msHomeChart .ms-home-day{font:500 9px/18px system-ui;color:var(--v1-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
  ${scope} #msHomeChart .ms-home-chart-legend{display:flex;justify-content:center;gap:17px;font:500 11px/1.2 system-ui;color:var(--v1-ink);padding-top:7px}
  ${scope} #msHomeChart .ms-home-chart-legend span{display:flex;gap:5px;align-items:center}
- ${scope} #msHomeChart .ms-home-chart-legend i{width:10px;height:10px;border-radius:2px;background:#6740b5}
+ ${scope} #msHomeChart .ms-home-chart-legend i{width:10px;height:10px;border-radius:2px;background:#8d6ae4}
  ${scope} #msHomeChart .ms-home-chart-legend i.expense{background:#17a995}
  ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch .ms-home-launch-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:7px}
  ${scope} #page-dashboard[data-ms-home-view=launch] #msHomeLaunch button{flex-direction:column!important;align-items:center!important;justify-content:center!important;text-align:center!important;gap:5px!important;min-height:64px!important;padding:7px 3px!important;border:0!important;background:var(--v1-soft)!important;color:var(--v1-ink)!important;font:700 11px/1.22 system-ui!important}
@@ -1463,7 +1474,29 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   ${p} .ms-history-detail{grid-template-columns:minmax(0,1fr)!important;padding:9px 6px!important}
  }
  ${p} :is(.ms-pos-step,.ms-pos-product,.ms-pos-line){border-radius:3px!important;box-shadow:none!important}
- ${p} .ms-pos-primary{border-radius:5px!important;box-shadow:none!important}
+ ${p} .ms-pos-primary{border-radius:9px!important;box-shadow:none!important}
+ ${scope} .page-content :is(.page-view:not(#page-dashboard):not(#page-account),#licensedModuleContent,#erpContent) .page-heading,${scope} #licensedModulePanel .licensed-module-panel-heading{background:#35295c!important;background-image:none!important;color:#fff!important;border:0!important;border-radius:9px!important;padding:12px 14px!important;box-shadow:none!important}
+ ${scope} .page-content :is(.page-view:not(#page-dashboard):not(#page-account),#licensedModuleContent,#erpContent) .page-heading :is(h1,h2,h3,.heading-page-icon),${scope} #licensedModulePanel .licensed-module-panel-heading :is(h1,h2,h3,#licensedModuleTitle){color:#fff!important;-webkit-text-fill-color:#fff!important;background:none!important}
+ ${scope} .page-content :is(.page-view:not(#page-dashboard):not(#page-account),#licensedModuleContent,#erpContent) .page-heading :is(.page-subtitle,.eyebrow),${scope} #licensedModulePanel #licensedModuleDescription{color:#e8e0fc!important;-webkit-text-fill-color:#e8e0fc!important}
+ ${scope} .page-content .page-view:not(#page-dashboard):not(#page-account) .page-heading .page-subtitle{display:none!important}
+ ${scope} .page-content .page-view:not(#page-guia-uso) .ms-easy-help,${scope} .page-content .ms-flat-disclosure[data-ms-flat-disclosure='1']{display:none!important}
+ ${scope} .page-content [data-gastro-cashier]>div:first-child>div:first-child:not(:has(button,a,input,select)){display:none!important}
+ ${scope} .page-content .ms-pos-panel details[data-pos-panel]>summary.ms-pos-primary{display:flex!important;align-items:center!important;gap:10px!important;list-style:none!important;min-height:50px!important;padding:9px 12px!important;background:#5942af!important;border:0!important;border-radius:9px!important;color:#fff!important;box-shadow:none!important;margin:0!important}
+ ${scope} .page-content .ms-pos-panel details[data-pos-panel]>summary.ms-pos-primary:after,${scope} .page-content .ms-pos-panel details[data-pos-panel]>summary.ms-pos-primary::-webkit-details-marker{display:none!important;content:none!important}
+ ${scope} .page-content .ms-pos-panel details[data-pos-panel]>summary.ms-pos-primary strong{font-size:16px!important;line-height:1.2!important;color:#fff!important;-webkit-text-fill-color:#fff!important}
+ ${scope} .page-content .ms-pos-primary small{display:none!important}
+ ${scope} .page-content .ms-pos-primary .ms-pos-primary-icon{width:30px!important;height:30px!important;min-width:30px!important;color:#fff!important;background:#ffffff20!important;border-radius:7px!important}
+ ${scope} .page-content .ms-pos-primary .ms-pos-chevron{margin-left:auto!important;color:#fff!important}
+ ${scope} #msHomeChart #msHomeChartSource:not([hidden]){display:block;width:100%;max-width:230px;margin:4px 0 10px;min-height:38px;border:1px solid var(--v1-line);border-radius:7px;background:var(--v1-paper);color:var(--v1-ink);padding:5px 7px;font-size:12px}
+ ${scope} #msHomeChart .ms-home-chart-body:has(.ms-home-chart-empty){height:auto!important;min-height:64px;align-items:center;justify-content:center}
+ ${scope} #msHomeChart .ms-home-chart-empty{margin:0;text-align:center;color:var(--v1-muted);font-size:12px;padding:10px}
+ ${scope}[data-ms-experience=simple] #msHomeLaunch .ms-home-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
+ ${scope}[data-ms-experience=simple] #msHomeLaunch button:not([data-ms-home-summary]){min-height:48px!important;flex-direction:row!important;gap:9px!important;justify-content:flex-start!important;padding:8px 10px!important;text-align:start!important}
+ ${scope}[data-ms-experience=complete] #msHomeLaunch button:not([data-ms-home-summary]){min-height:72px!important}
+ ${scope}[data-ms-experience=simple] .page-content .page-view:not(#page-guia-uso) .panel-heading>div>p:not([role]):not([id]){display:none!important}
+ ${scope} .page-content [data-catalog-draft-banner]:not(:has(button,a,input,select)) p{display:none!important}
+ ${scope} .page-content :is(.ms-catalog-head,.ms-catalog-workspace) .ms-catalog-industry{font-size:11px!important;line-height:1.25!important}
+
  ${p} :is(.settings-grid,.content-grid){gap:10px!important}
  ${p} :is(.settings-side-card,.business-preview-card){border-radius:0!important;box-shadow:none!important}
  @media(max-width:600px){
@@ -1537,6 +1570,13 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   syncOfflineNotice();
   if(!enabled()){unwrap();return;}
   syncCompactRecords();
+  for(const tip of document.querySelectorAll('.page-content .page-view:not(#page-guia-uso)>.ms-easy-help'))tip.remove();
+  const guide=document.getElementById('page-guia-uso');
+  if(guide&&!guide.querySelector('#msGuideDashboardPeriods')){
+   const help=document.createElement('article');help.id='msGuideDashboardPeriods';help.className='panel settings-card mb-3';
+   const heading=document.createElement('h3');heading.textContent='Inicio y versiones de interfaz';
+   const list=document.createElement('ul');for(const copy of ['Elegí Hoy, Últimos 7 días o Este mes. El gráfico usa el mismo período que los indicadores.','Ventas y gastos corresponde a la operación por sucursal. Movimientos generales muestra los ingresos y gastos registrados en el libro general, sin sumarlos dos veces.','Versión 1: completa. Versión 2: intermedia. Versión 3: esencial. Todas conservan las herramientas autorizadas en el menú.','En Pedidos, tocá Nuevo pedido para elegir productos, tipo de entrega y confirmar. En Disponibilidad, usá el interruptor para controlar la oferta manualmente.']){const li=document.createElement('li');li.textContent=copy;list.append(li);}help.append(heading,list);guide.append(help);
+  }
   const form=document.getElementById('productForm');const panel=form?.closest('.panel');
   if(!panel||!panel.closest('#page-productos,#licensedModuleContent'))return;
   for(const [el,wrap] of wrappers){if(!el.isConnected||!wrap.isConnected){wrappers.delete(el);wrap.remove();}}
