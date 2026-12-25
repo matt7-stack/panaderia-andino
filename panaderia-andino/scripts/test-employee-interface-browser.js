@@ -131,13 +131,14 @@ async function fixture(browser) {
           const module = url.searchParams.get('module');
           if (url.searchParams.has('branchContext') || module === 'branches') return { branches: [{ id: 'branch-a', name: 'Casa central', is_main: true }, { id: 'branch-b', name: 'Sucursal de prueba' }], activeBranchId: window.fixtureBranch };
           if (module === 'delivery') {
-            if (url.searchParams.get('employeeHome') === '1') return { branchId: branch, orders: [order], tables: [{ table_no: 4, orders: [order], count: 1 }], scope: 'own', truncated: false };
+            if (url.searchParams.get('dispatch') === '1') return { enabled: true, canView: true, canOperate: true, orders: [{ ...order, status: 'out_for_delivery', courier_user_id: user.id, mapsUrl: 'https://www.google.com/maps/search/?api=1&query=-25.51,-54.61' }], truncated: false };
             if (url.searchParams.get('kitchen') === '1') return { enabled: true, canView: true, canOperate: true, orders: [{ id: order.id, orderNumber: order.order_number, status: 'preparing', createdAt: now, items: order.items }], truncated: false };
-            if (url.searchParams.get('dispatch') === '1') return { enabled: true, canView: true, canOperate: true, orders: [{ ...order, status: 'ready', courier_user_id: user.id, delivery_latitude: -25.51, delivery_longitude: -54.61 }], truncated: false };
+            if (url.searchParams.get('employeeHome') === '1') return { branchId: branch, orders: [order], tables: [{ table_no: 4, orders: [order], count: 1 }], scope: 'own', truncated: false };
             if (user.permissions['delivery.waiter'] && !user.permissions['delivery.manage']) throw new Error('Restricted waiter must use own-order feed');
             return { orders: [order, web], orderCounts: { today: 2, total: 2 }, kitchen: { enabled: true, canView: true }, room: { tickets: [{ table_no: 4 }] } };
           }
           if (module === 'cash') return { sessions: [{ id: 'session-a', status: 'open', opening_amount: 50000 }], movements: [], expenses: [], policy: {} };
+          if (module === 'sales' && url.searchParams.get('sector') === '1') return { appointments: [], orders: [], records: [], profile: 'services' };
           if (module === 'sales') return { sales: [{ id: 'sale-a', sale_number: 'VTA-0001', status: 'completed', total: 30000, created_at: now, actor_user_id: user.id }] };
           if (module === 'products') return { products: [{ id: 'product-a', name: 'Producto de prueba', sale_price: 10000, stock: 3, min_stock: 1, active: true }] };
           if (module === 'inventory') return { products: [{ id: 'product-a', name: 'Producto de prueba', stock: 3, min_stock: 1 }], movements: [{ id: 'movement-a', product_name: 'Producto de prueba', quantity: 3, created_at: now }] };
@@ -187,7 +188,11 @@ async function login(page, user, policy) {
   }, { user, policy });
   if (user.role === 'employee') {
     await page.waitForSelector('#msEmployeeWorkspace', { state: 'visible' });
-    await page.waitForFunction(() => !document.querySelector('#msEmployeeWorkspace [data-employee-loading]'));
+    await page.waitForFunction(user => {
+      const state = window.MattsystemEmployeeWorkspace?.getState();
+      return state && !state.loading && !state.saving && !!state.scope && JSON.parse(state.scope)[0] === user.id
+        && window.fixtureCalls.some(call => call.userId === user.id && call.businessId === user.businessId && call.path === '/api/user/employee-interface');
+    }, user);
   }
 }
 

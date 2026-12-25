@@ -1017,7 +1017,7 @@
   const setting=$('#msExperienceSetting'),experience=$('#msExperienceLevel');
   if(setting&&experience){const label=setting.querySelector('span');if(label&&label.lastChild?.nodeType===3)label.lastChild.textContent=' Versión de interfaz';for(const [i,opt] of Array.from(experience.options).entries())if(versionKeys.includes(opt.value)&&opt.textContent!=='Versión '+(versionKeys.indexOf(opt.value)+1))opt.textContent='Versión '+(versionKeys.indexOf(opt.value)+1);}
   for(const id of ['msDashboardExperienceLabel','msOpsExperienceLabel']){const label=document.getElementById(id),index=versionKeys.indexOf(experience?.value);if(label&&!label.hidden&&index>=0)label.textContent='Versión '+(index+1);}
-  versionBox.hidden=!available(setting)||!['admin','supervisor','employee'].includes(u.role)||!experience;
+  versionBox.hidden=!available(setting)||!['admin','supervisor','employee'].includes(u.role)||!experience||(u.role==='employee'&&!window.MattsystemEmployeeWorkspace);
   const appliedLevel=body.dataset.msExperience||experience?.value,index=versionKeys.indexOf(appliedLevel);
   if(u.role!=='employee')syncHomeLevel(appliedLevel);syncLauncher(items,appliedLevel);refreshBoard();
   for(const b of versionButtons){b.disabled=versionBox.hidden||!available(experience);b.setAttribute('aria-pressed',String(appliedLevel===b.dataset.versionKey));}

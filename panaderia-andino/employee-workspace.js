@@ -143,7 +143,7 @@
   }
 
   let policy = defaults(), currentScope = '', currentBranch = '', revision = 0, preferenceAt = 0, dataAt = 0;
-  let preferenceBusy = false, saving = false, preferenceError = '', sources = {}, sourceBusy = false;
+  let preferenceBusy = false, saving = false, preferenceError = '', sources = {}, sourceBusy = false, sourceRequest = 0;
   let root = null, queued = false, renderSignature = '', stateSignature = '', lastProfile = '', pendingNavigation = null;
   function effectiveProfile() {
     const c = capabilities();
@@ -291,9 +291,9 @@
     const home = $('#page-dashboard');
     if (!isEmployee() || !home?.classList.contains('active') || document.hidden || !currentBranch || currentBranch === 'all' || !window.PanaderiaAuth?.api) return;
     const profileKey = JSON.stringify([effectiveProfile(), policy.version, plan()]);
-    if (profileKey !== lastProfile) { sources = {}; dataAt = 0; lastProfile = profileKey; }
+    if (profileKey !== lastProfile) { sources = {}; sourceBusy = false; sourceRequest++; dataAt = 0; lastProfile = profileKey; }
     if (sourceBusy || !navigator.onLine || (!force && Date.now() - dataAt < 30000)) return;
-    const token = revision, key = currentScope, selectedBranch = currentBranch, requests = plan();
+    const token = revision, key = currentScope, selectedBranch = currentBranch, requests = plan(), request = ++sourceRequest;
     sourceBusy = true; dataAt = Date.now();
     for (const item of requests) sources[item.key] = { ...sources[item.key], loading: true, error: false };
     render();
@@ -303,7 +303,7 @@
       if (!data || typeof data !== 'object' || data.error || (data.branchId && String(data.branchId) !== selectedBranch)) throw new Error('Invalid workspace response');
       return data;
     }));
-    if (!current(token, key, selectedBranch) || lastProfile !== profileKey) return;
+    if (!current(token, key, selectedBranch) || lastProfile !== profileKey || sourceRequest !== request) return;
     results.forEach((result, index) => {
       sources[requests[index].key] = result.status === 'fulfilled' ? { data: result.value, loading: false, error: false } : { loading: false, error: true };
     });
