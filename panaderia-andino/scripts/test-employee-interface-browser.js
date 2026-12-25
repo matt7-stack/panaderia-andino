@@ -318,7 +318,7 @@ async function sectionVisibility(page, name) {
             return { left: bounds.left, right: bounds.right, overflow: document.documentElement.scrollWidth - innerWidth, mainBottom: main.bottom, dockTop: dock?.top, buttons: [...element.querySelectorAll('button')].filter(button => button.getBoundingClientRect().width > 0).map(button => button.getBoundingClientRect().height) };
           });
           assert(layout.left >= -1 && layout.right <= width + 1 && layout.overflow <= 1, 'Employee Home fits viewport ' + JSON.stringify({ width, theme, level, layout }));
-          assert(layout.buttons.every(height => height >= 40), 'Employee controls remain usable by touch');
+          assert(layout.buttons.every(height => height >= 40), 'Employee controls remain usable by touch ' + JSON.stringify({ width, theme, level, buttons: layout.buttons }));
           if (layout.dockTop != null) assert(layout.mainBottom <= layout.dockTop + 1, 'Fixed footer does not cover workspace content');
           checks += 3;
         }

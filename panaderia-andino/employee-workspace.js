@@ -225,10 +225,10 @@
         #msEmployeeWorkspace h2{font:800 clamp(18px,4.5vw,24px)/1.2 system-ui!important;color:var(--ew-ink)!important}
         #msEmployeeWorkspace .ew-person{color:var(--ew-muted);font-size:12px;margin-top:3px!important}
         #msEmployeeWorkspace .ew-version{display:inline-block;font-size:11px;color:var(--ew-purple);font-weight:750;margin-top:5px}
-        #msEmployeeWorkspace button,#msEmployeeWorkspace a.ew-button{font:700 12px/1.25 system-ui;min-height:40px;border:1px solid var(--ew-line);border-radius:9px;background:var(--ew-paper);color:var(--ew-ink);padding:8px 11px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:normal;text-align:center}
+        #msEmployeeWorkspace button,#msEmployeeWorkspace a.ew-button{font:700 12px/1.25 system-ui;min-height:44px!important;min-width:44px;border:1px solid var(--ew-line);border-radius:9px;background:var(--ew-paper);color:var(--ew-ink);padding:8px 11px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:normal;text-align:center}
         #msEmployeeWorkspace button:disabled{opacity:.6;cursor:wait}
         #msEmployeeWorkspace button:focus-visible,#msEmployeeWorkspace a:focus-visible{outline:3px solid var(--ew-purple);outline-offset:3px}
-        #msEmployeeWorkspace .ew-primary{background:var(--ew-purple);border-color:var(--ew-purple);color:white;font-size:15px;min-height:49px;justify-content:flex-start;padding:11px 14px}
+        #msEmployeeWorkspace .ew-primary{background:var(--ew-purple);border-color:var(--ew-purple);color:white;font-size:15px;min-height:49px!important;justify-content:flex-start;padding:11px 14px}
         #msEmployeeWorkspace .ew-primary i{font-size:20px}
         #msEmployeeWorkspace .ew-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
         #msEmployeeWorkspace .ew-actions>.ew-primary{flex:1 1 210px}
@@ -237,7 +237,7 @@
         #msEmployeeWorkspace .ew-section.ew-wide{grid-column:1/-1}
         #msEmployeeWorkspace .ew-section-head{display:flex;gap:7px;align-items:center;justify-content:space-between;margin-bottom:10px}
         #msEmployeeWorkspace h3{font:750 15px/1.25 system-ui!important;color:var(--ew-ink)!important}
-        #msEmployeeWorkspace .ew-section-head button{font-size:11px;min-height:32px;padding:5px 8px;flex-shrink:0}
+        #msEmployeeWorkspace .ew-section-head button{font-size:11px;padding:5px 8px;flex-shrink:0}
         #msEmployeeWorkspace .ew-row{display:flex;align-items:flex-start;gap:8px;padding:9px 0;border-top:1px solid var(--ew-line)}
         #msEmployeeWorkspace .ew-row:first-child{border-top:0;padding-top:0}
         #msEmployeeWorkspace .ew-row:last-child{padding-bottom:0}
