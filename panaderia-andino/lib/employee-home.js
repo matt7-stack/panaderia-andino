@@ -31,10 +31,11 @@ async function waiter(sql, businessId, branchId, userId) {
     (SELECT jsonb_build_object('total',count(*),'today',count(*) FILTER(WHERE created_at >=
       (date_trunc('day',now() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion')),
       'pending',count(*) FILTER(WHERE status IN ('pending','confirmed')),
-      'preparing',count(*) FILTER(WHERE status='preparing'),'ready',count(*) FILTER(WHERE status='ready')) FROM own_orders) AS activity`;
+      'preparing',count(*) FILTER(WHERE status='preparing'),'ready',count(*) FILTER(WHERE status='ready'),
+      'completed',count(*) FILTER(WHERE status='delivered')) FROM own_orders) AS activity`;
   const result = rows[0] || {}, orders = Array.isArray(result.orders) ? result.orders : [];
   return {branchId, scope: 'own', orders: orders.slice(0, 40), tables: Array.isArray(result.tables) ? result.tables : [],
-    activity: result.activity || {total: 0, today: 0, pending: 0, preparing: 0, ready: 0}, truncated: orders.length > 40};
+    activity: result.activity || {total: 0, today: 0, pending: 0, preparing: 0, ready: 0, completed: 0}, truncated: orders.length > 40};
 }
 
 async function dispatch(sql, businessId, branchId, userId, board) {

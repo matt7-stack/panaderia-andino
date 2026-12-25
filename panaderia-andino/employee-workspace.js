@@ -123,15 +123,17 @@
   function capabilities() {
     const gastro = ['restaurantes', 'cafeterias_bares'].includes(user()?.businessConfig?.industry);
     const delivery = keys => hasModule('delivery', keys);
+    const orders = delivery(['delivery.view', 'delivery.manage']);
+    const waiter = gastro && orders && delivery(['delivery.waiter']);
     return {
-      waiter: gastro && delivery(['delivery.waiter']),
-      orders: delivery(['delivery.view', 'delivery.manage']),
-      office: delivery(['delivery.view', 'delivery.manage']) && !(permission('delivery.waiter') && !permission('delivery.manage')),
-      createOrder: delivery(['delivery.manage', 'delivery.waiter']),
+      waiter,
+      orders,
+      office: orders && !(permission('delivery.waiter') && !permission('delivery.manage')),
+      createOrder: delivery(['delivery.manage']) || waiter,
       web: gastro && delivery(['delivery.manage']),
       menu: gastro && delivery(['delivery.view', 'delivery.manage']),
       kitchen: gastro && delivery(['delivery.kitchen']),
-      dispatch: gastro && delivery(['delivery.dispatch', 'delivery.manage']),
+      dispatch: gastro && delivery(['delivery.dispatch']),
       cash: hasModule('cash', ['cash.view', 'cash.manage', 'cash.open', 'cash.close']),
       sales: hasModule('sales', ['sales.view']),
       createSale: hasModule('sales', ['sales.create']),
@@ -401,11 +403,13 @@
   function counts(entries) {
     return '<div class="ew-counts">' + entries.map(([label, value]) => '<div class="ew-count"><strong>' + esc(value) + '</strong><span>' + esc(t(label)) + '</span></div>').join('') + '</div>';
   }
-  function summary(rows) {
-    return counts([['recorded', rows.length], ['today', rows.filter(r => dateDay(r.createdAt || r.created_at || r.starts_at) === dateDay(new Date())).length], ['completed', rows.filter(r => ['delivered', 'completed', 'done'].includes(r.status)).length]]);
+  // Own-order feeds are capped for performance; their server aggregates cover every order.
+  const aggregate = (activity, key, fallback) => typeof activity?.[key] === 'number' && Number.isFinite(activity[key]) && activity[key] >= 0 ? activity[key] : fallback;
+  function summary(rows, activity) {
+    return counts([['recorded', aggregate(activity, 'total', rows.length)], ['today', aggregate(activity, 'today', rows.filter(r => dateDay(r.createdAt || r.created_at || r.starts_at) === dateDay(new Date())).length)], ['completed', aggregate(activity, 'completed', rows.filter(r => ['delivered', 'completed', 'done'].includes(r.status)).length)]]);
   }
-  function preparation(rows) {
-    return counts([['toPrepare', rows.filter(r => ['pending', 'confirmed'].includes(r.status)).length], ['preparing', rows.filter(r => r.status === 'preparing').length], ['ready', rows.filter(r => r.status === 'ready').length]]);
+  function preparation(rows, activity) {
+    return counts([['toPrepare', aggregate(activity, 'pending', rows.filter(r => ['pending', 'confirmed'].includes(r.status)).length)], ['preparing', aggregate(activity, 'preparing', rows.filter(r => r.status === 'preparing').length)], ['ready', aggregate(activity, 'ready', rows.filter(r => r.status === 'ready').length)]]);
   }
   function productsMarkup(products) {
     const rows = products.filter(p => p.active !== false).slice(0, policy.version === 'complete' ? 8 : 4);
@@ -444,14 +448,14 @@
       if (c.web) add('web', 'web', sourceContent('office', data => rowsMarkup(array(data.orders).filter(o => o.catalog_order === true && o.status === 'pending').slice(0, max), 'noWeb')), 'web', 'review', true);
       if (p === 'waiter' && c.waiter || p === 'cashier' && c.office) {
         add('recent', 'recent', sourceContent(orderSource, data => rowsMarkup(newest(array(data.orders)).slice(0, max))), 'orders', 'seeAll', true);
-        add('preparation', 'preparation', sourceContent(orderSource, data => preparation(array(data.orders))));
+        add('preparation', 'preparation', sourceContent(orderSource, data => preparation(array(data.orders), p === 'waiter' ? data.activity : null)));
         if (p === 'cashier' && c.web && permission('sales.create')) add('collections', 'collections', sourceContent('office', data => rowsMarkup(array(data.orders).filter(o => ['confirmed', 'preparing', 'ready'].includes(o.status) && o.catalog_paid !== true && o.cashier_collectable === true).slice(0, max), 'empty')), 'orders', 'charge');
         if (!simple && p === 'waiter') add('tables', 'tables', sourceContent('own', data => {
           const tables = array(data.tables);
           return tables.length ? '<div class="ew-table-list">' + tables.map(table => '<span>' + esc(t('table') + ' ' + table.table_no) + '</span>').join('') + '</div>' : empty('noTables');
         }), 'tables');
         if (full) {
-          add('activity', 'activity', sourceContent(orderSource, data => summary(array(data.orders))));
+          add('activity', 'activity', sourceContent(orderSource, data => summary(array(data.orders), p === 'waiter' ? data.activity : null)));
           add('history', 'history', sourceContent(orderSource, data => rowsMarkup(newest(array(data.orders)).slice(0, 10))), 'history', 'viewHistory', true);
         }
       }

@@ -133,7 +133,7 @@ async function fixture(browser) {
           if (module === 'delivery') {
             if (url.searchParams.get('dispatch') === '1') return { enabled: true, canView: true, canOperate: true, orders: [{ ...order, status: 'out_for_delivery', courier_user_id: user.id, mapsUrl: 'https://www.google.com/maps/search/?api=1&query=-25.51,-54.61' }], truncated: false };
             if (url.searchParams.get('kitchen') === '1') return { enabled: true, canView: true, canOperate: true, orders: [{ id: order.id, orderNumber: order.order_number, status: 'preparing', createdAt: now, items: order.items }], truncated: false };
-            if (url.searchParams.get('employeeHome') === '1') return { branchId: branch, orders: [order], tables: [{ table_no: 4, orders: [order], count: 1 }], scope: 'own', truncated: false };
+            if (url.searchParams.get('employeeHome') === '1') return { branchId: branch, orders: [order], tables: [{ table_no: 4, orders: [order], count: 1 }], activity: { total: 62, today: 13, pending: 5, preparing: 4, ready: 7, completed: 39 }, scope: 'own', truncated: true };
             if (user.permissions['delivery.waiter'] && !user.permissions['delivery.manage']) throw new Error('Restricted waiter must use own-order feed');
             return { orders: [order, web], orderCounts: { today: 2, total: 2 }, kitchen: { enabled: true, canView: true }, room: { tickets: [{ table_no: 4 }] } };
           }
@@ -304,7 +304,24 @@ async function sectionVisibility(page, name) {
       checks += 3;
     }
 
+    // Owner-assigned presentation never grants a missing operational permission.
+    const manageOnly = employee({ id: 'manage-only', permissions: { 'delivery.manage': true } });
+    await login(page, manageOnly, { profile: 'dispatch' });
+    await page.waitForFunction(() => document.querySelector('#msEmployeeWorkspace')?.dataset.profile === 'cashier');
+    assert.equal(await sectionVisibility(page, 'deliveries'), false, 'Delivery management does not grant the employee dispatch feed');
+    assert.equal(await page.evaluate(() => window.fixtureCalls.some(call => call.userId === 'manage-only' && call.query.dispatch === '1')), false);
+    const waiterOnly = employee({ id: 'waiter-only', permissions: { 'delivery.waiter': true } });
+    await login(page, waiterOnly, { profile: 'waiter' });
+    await page.waitForFunction(() => document.querySelector('#msEmployeeWorkspace')?.dataset.profile === 'auto');
+    assert.equal(await page.locator('#msEmployeeWorkspace [data-employee-action="new-order"]').count(), 0, 'Waiter without order-read grant cannot open an inaccessible order action');
+    assert.equal(await page.evaluate(() => window.fixtureCalls.some(call => call.userId === 'waiter-only' && call.query.employeeHome === '1')), false);
+    checks += 4;
+
     await login(page, reviewer, { profile: 'waiter', assignedVersion: 'complete', allowChange: true });
+    await page.waitForFunction(() => document.querySelector('#msEmployeeWorkspace [data-employee-section="activity"]')?.textContent.includes('62'));
+    assert.deepEqual(await page.locator('#msEmployeeWorkspace [data-employee-section="activity"] .ew-count strong').allTextContents(), ['62', '13', '39'], 'Activity uses complete server aggregation rather than a capped page');
+    assert.deepEqual(await page.locator('#msEmployeeWorkspace [data-employee-section="preparation"] .ew-count strong').allTextContents(), ['5', '4', '7'], 'Preparation counts include all own orders');
+    checks += 2;
     for (const theme of ['light', 'dark']) {
       await page.evaluate(theme => { document.documentElement.dataset.mattsystemTheme = theme; }, theme);
       for (const width of [320, 390, 1440]) {
