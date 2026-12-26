@@ -6,6 +6,29 @@ const scanner=erp.slice(erp.indexOf('// PRODUCT_SCANNER_BEGIN'),erp.indexOf('// 
 const thermal=erp.slice(erp.indexOf('// THERMAL_PRINT_BEGIN'),erp.indexOf('// THERMAL_PRINT_END'));
 const draw=erp.slice(erp.indexOf('  function drawOrderTicket('),erp.indexOf('  function openOrderTicket('));
 const secureContent=async(page,html)=>{await page.route('http://127.0.0.1:8383/',route=>route.fulfill({contentType:'text/html',body:html}));await page.goto('http://127.0.0.1:8383/')};
+// Real browser video element and actual decoder, with a synthetic camera stream.
+async function installCameraMock(page){
+ const bits='00000000000000'+require('./scanner-test-fixtures').ean13('5901234123457')+'00000000000000';
+ await page.route('http://127.0.0.1:8383/zxing-0.21.3.min.js',route=>route.fulfill({path:path.join(root,'zxing-0.21.3.min.js'),contentType:'application/javascript'}));
+ await page.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
+ await page.evaluate(bits=>{
+  window.qaCamera={mode:'code',requests:[],tracks:[],resolve:null};
+  function stream(blank){
+   const canvas=document.createElement('canvas');canvas.width=bits.length*4;canvas.height=240;
+   const ctx=canvas.getContext('2d');
+   const draw=()=>{ctx.fillStyle='white';ctx.fillRect(0,0,canvas.width,canvas.height);if(!blank){ctx.fillStyle='black';for(let i=0;i<bits.length;i++)if(bits[i]==='1')ctx.fillRect(i*4,25,4,190);}};
+   const media=canvas.captureStream(12),track=media.getVideoTracks()[0];window.qaCamera.tracks.push(track);
+   draw();const interval=setInterval(()=>{if(track.readyState==='ended')clearInterval(interval);else draw();},65);return media;
+  }
+  Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:constraints=>{
+   window.qaCamera.requests.push(constraints);
+   if(window.qaCamera.mode==='denied')return Promise.reject(new DOMException('denied','NotAllowedError'));
+   if(window.qaCamera.mode==='pending')return new Promise(resolve=>{window.qaCamera.resolve=()=>resolve(stream(false));});
+   return Promise.resolve(stream(window.qaCamera.mode==='blank'));
+  }}});
+ },bits);
+ await page.addScriptTag({path:path.join(root,'barcode-camera.js')});
+}
 const markup='<main><section id="page-dashboard" class="active"><section id="msSatisfactionClient" hidden></section></section><section id="page-admin-notificaciones"><article id="msSatisfactionAdmin" hidden></article></section></main>';
 (async()=>{
  const browser=await chromium.launch({headless:true,...((process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH)?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||process.env.CHROMIUM_PATH}:{}),args:['--no-sandbox']});
@@ -45,6 +68,32 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert.equal(await page.locator('[name=productId]').inputValue(),'p1');assert.equal(await page.locator('[name=quantity]').inputValue(),'1');await page.locator('#msScanProductCode').fill('00123');await page.locator('#msScanProductCode').press('Enter');
   assert.equal(await page.locator('[name=quantity]').inputValue(),'2');assert.equal(await page.evaluate(()=>window.addonCounters().submissions),0);
   await page.close();console.log('Escáner: Enter agrega y acumula cantidad sin enviar venta');
+  const camera=await browser.newPage({viewport:{width:360,height:740}});
+  await secureContent(camera,'<form data-erp-form="sales"><div id="scan"></div><div id="erpSaleItems"><div class="erp-sale-item"><select name="productId"><option value="">Elegí</option><option value="p1">Producto cámara</option></select><input name="quantity" type="number" value="1"></div></div><button type="submit">Registrar venta</button></form>');
+  await installCameraMock(camera);
+  await camera.addScriptTag({content:`const cache={sales:{scannerEnabled:true,products:[{id:'p1',sku:'5901234123457',name:'Producto cámara',active:true}]}};const currentModule='sales',canModule=()=>true,allowed=()=>window.qaSell!==false,user=()=>({role:'employee'}),erpScope=()=>window.qaScope||'shop1';let activeBranchId='main',calculations=0,submissions=0;const saleBreakdown=()=>calculations++;function saleItemRow(){return ''};document.addEventListener('submit',e=>{e.preventDefault();submissions++});`+scanner+`
+document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.cameraCounters=()=>({calculations,submissions});`});
+  assert.equal(await camera.evaluate(()=>window.ZXing===undefined),true,'Library is loaded only on demand');
+  const cameraButton=camera.locator('[data-ms-scan-camera]');
+  await cameraButton.click();await camera.getByText('Producto cámara agregado a la venta.',{exact:false}).waitFor();
+  assert.equal(await camera.locator('[name=productId]').inputValue(),'p1');assert.equal(await camera.locator('[name=quantity]').inputValue(),'1');
+  assert.equal(await camera.evaluate(()=>window.qaCamera.tracks[0].readyState),'ended');
+  assert.deepEqual(await camera.evaluate(()=>window.qaCamera.requests[0]),{audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});
+  assert.equal(await camera.evaluate(()=>typeof window.ZXing.MultiFormatReader),'function');
+  assert.equal(await camera.locator('.ms-barcode-camera').count(),0);
+  await camera.evaluate(()=>window.qaCamera.mode='blank');await cameraButton.click();await camera.getByText('Centrá el código de barras dentro de la guía.').waitFor();
+  assert.ok(await camera.locator('.ms-barcode-camera').evaluate(d=>d.getBoundingClientRect().width<=innerWidth));
+  await camera.getByRole('button',{name:'Cerrar cámara'}).click();assert.equal(await camera.evaluate(()=>window.qaCamera.tracks[1].readyState),'ended');
+  await camera.evaluate(()=>window.qaCamera.mode='pending');await cameraButton.click();await camera.locator('.ms-barcode-camera').waitFor();
+  await camera.evaluate(()=>{window.qaScope='shop2';window.dispatchEvent(new CustomEvent('panaderia:branch-changed'));window.qaCamera.resolve();});
+  await camera.waitForFunction(()=>window.qaCamera.tracks[2]?.readyState==='ended');assert.equal(await camera.locator('.ms-barcode-camera').count(),0);
+  await camera.evaluate(()=>window.qaCamera.mode='denied');await cameraButton.click();await camera.getByText('Permiso de cámara denegado.',{exact:false}).waitFor();
+  await camera.locator('#msScanProductCode').fill('5901234123457');await camera.locator('#msScanProductCode').press('Enter');
+  assert.equal(await camera.locator('[name=quantity]').inputValue(),'2');
+  await camera.evaluate(()=>window.qaSell=false);await cameraButton.click();assert.equal(await camera.evaluate(()=>window.qaCamera.requests.length),4);
+  assert.deepEqual(await camera.evaluate(()=>window.cameraCounters()),{calculations:2,submissions:0});
+  await camera.close();console.log('Cámara: decodificación real desde vídeo sintético, permiso denegado, cierre, cambio de negocio, habilitación y venta sin enviar');
+
   const print=await browser.newPage({viewport:{width:360,height:800}});
   await print.setContent('<html><head></head><body></body></html>');
   await print.addScriptTag({content:thermal+draw+`\ndrawOrderTicket(document,{businessName:'Negocio de prueba',number:'PED-0001',client:'Cliente privado',fulfillment:'Local',state:'Confirmado',items:[{quantity:2,description:'Pizza',total:'Gs. 10000'}],total:'Gs. 10000',paid:true,method:'Efectivo'},{widthMm:58,marginMm:3,template:'kitchen',destination:'Cocina'});`});
@@ -59,7 +108,7 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
     window.PanaderiaAuth={user:{id:'owner',role:'admin',businessId:'qa',businessName:'Negocio QA',license:{valid:true,code:'QA',modules:['sales','delivery']}},api:async(url,opt)=>{
      window.calls.push({url,method:opt.method,body:opt.body});
      if(url==='/api/business/pos-devices')return window.activeAddons;
-     if(url.includes('productOptions'))return {scannerEnabled:true,products:[{id:'1',sku:'0001',name:'Producto QA'},{id:'2',sku:'999',name:'A'},{id:'3',sku:'999',name:'B'}]};
+     if(url.includes('productOptions'))return {scannerEnabled:true,products:[{id:'1',sku:'0001',name:'Producto QA'},{id:'camera',sku:'5901234123457',name:'Producto cámara QA'},{id:'2',sku:'999',name:'A'},{id:'3',sku:'999',name:'B'}]};
      if(opt.method==='PUT')return {enabled:true,canManage:true,settings:JSON.parse(opt.body)};
      return {enabled:true,canManage:true,settings:{widthMm:80,marginMm:3,template:'standard',destination:url.includes('order')?'Cocina':'Caja'}};
     }};
@@ -74,6 +123,13 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
    const field=devices.locator('#msDeviceScanCode');await field.fill('0001');await field.press('Enter');await devices.getByText('Lectura correcta: Producto QA').waitFor();
    await field.fill('999');await devices.getByRole('button',{name:'Probar lectura'}).click();await devices.getByText('Código duplicado.',{exact:false}).waitFor();
    await field.fill('0002');await field.press('Enter');await devices.getByText('Código no encontrado.',{exact:false}).waitFor();
+   if(width===360){
+    await installCameraMock(devices);await devices.locator('[data-device-camera]').click();await devices.getByText('Lectura correcta: Producto cámara QA').waitFor();
+    assert.equal(await field.inputValue(),'5901234123457');assert.equal(await devices.evaluate(()=>window.qaCamera.tracks[0].readyState),'ended');
+    assert.equal(await devices.evaluate(()=>window.calls.some(c=>c.method==='POST'||c.method==='PUT')),false);
+    console.log('Dispositivos: prueba con cámara no registra venta ni modifica datos');
+   }
+
    const saleForm=devices.locator('[data-device-print-kind=sale]'),orderForm=devices.locator('[data-device-print-kind=order]');
    await saleForm.locator('[name=widthMm]').fill('58');await saleForm.locator('[name=template]').selectOption('compact');
    await saleForm.getByRole('button',{name:'Guardar formato'}).click();await saleForm.getByText('Formato guardado.').waitFor();

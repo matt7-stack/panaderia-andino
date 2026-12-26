@@ -211,15 +211,23 @@
     if(matches.length!==1)return {error:'Código duplicado. Corregí los SKU antes de escanear.'};
     return {product:matches[0]};
   }
+  // Optical UPC-A and zero-prefixed EAN-13 are the same symbol. Never guess between two stored products.
+  function matchCameraProduct(products,code,format){
+    const alternate=format==='UPC_A'&&/^\d{12}$/.test(code)?'0'+code:format==='EAN_13'&&/^0\d{12}$/.test(code)?code.slice(1):null;
+    if(alternate===null)return matchScannedProduct(products,code);
+    const matches=(Array.isArray(products)?products:[]).filter(p=>p&&p.active!==false&&typeof p.sku==='string'&&[code,alternate].includes(p.sku.trim()));
+    if(matches.length>1)return {error:'Código duplicado o equivalente. Revisá los SKU antes de escanear.'};
+    return matches.length===1?{product:matches[0]}:matchScannedProduct(products,code);
+  }
   function scannerPanel(data){
     if(data?.scannerEnabled!==true||!allowed('sales.create')||user()?.isPlatformAdmin===true)return '';
-    return '<div class="col-12"><div class="border rounded p-3"><label class="form-label" for="msScanProductCode"><i class="bi bi-upc-scan"></i> Escáner de productos</label><div class="d-flex flex-wrap gap-2"><input id="msScanProductCode" class="form-control flex-grow-1" style="min-width:0;flex-basis:180px" type="text" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escaneá o ingresá el SKU"><button class="btn btn-outline-bakery" type="button" data-ms-scan-product>Agregar</button></div><small class="text-muted">Conectá un lector USB/Bluetooth en modo teclado y escaneá con este campo seleccionado.</small><p class="small mb-0 mt-2" data-ms-scan-status role="status" aria-live="polite"></p></div></div>';
+    return '<div class="col-12"><div class="border rounded p-3"><label class="form-label" for="msScanProductCode"><i class="bi bi-upc-scan"></i> Escáner de productos</label><div class="d-flex flex-wrap gap-2"><input id="msScanProductCode" class="form-control flex-grow-1" style="min-width:0;flex-basis:180px" type="text" maxlength="120" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escaneá o ingresá el SKU"><button class="btn btn-outline-bakery" type="button" data-ms-scan-product>Agregar</button><button class="btn btn-outline-bakery" type="button" data-ms-scan-camera><i class="bi bi-camera" aria-hidden="true"></i> Cámara</button></div><small class="text-muted">Cámara, lector USB/Bluetooth o ingreso manual.</small><p class="small mb-0 mt-2" data-ms-scan-status role="status" aria-live="polite"></p></div></div>';
   }
-  function addScannedProduct(form){
+  function addScannedProduct(form,{focus=true}={}){
     const input=form?.querySelector('#msScanProductCode'),status=form?.querySelector('[data-ms-scan-status]'),container=form?.querySelector('#erpSaleItems');
     if(!input||!status||!container||!form.isConnected||form.dataset.submitting==='true'||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create')||cache.sales?.scannerEnabled!==true||user()?.isPlatformAdmin===true)return;
     const result=matchScannedProduct(cache.sales.products,input.value);
-    if(result.error){status.textContent=result.error;status.className='small mb-0 mt-2 text-danger';input.select();return;}
+    if(result.error){status.textContent=result.error;status.className='small mb-0 mt-2 text-danger';if(focus)input.select();return;}
     const product=result.product,rows=Array.from(container.querySelectorAll('.erp-sale-item'));
     let row=rows.find(r=>r.querySelector('[name="productId"]')?.value===String(product.id));
     if(row){
@@ -235,13 +243,24 @@
       select.dispatchEvent(new Event('change',{bubbles:true}));
     }
     saleBreakdown(form);status.textContent=product.name+' agregado a la venta. Confirmá el cobro cuando esté lista.';
-    status.className='small mb-0 mt-2 text-success';input.value='';input.focus();
+    status.className='small mb-0 mt-2 text-success';input.value='';if(focus)input.focus();
   }
   document.addEventListener('keydown',event=>{
     const input=event.target.closest?.('#msScanProductCode');if(!input||event.key!=='Enter')return;
     event.preventDefault();event.stopPropagation();if(!event.repeat&&!event.isComposing)addScannedProduct(input.closest('form[data-erp-form="sales"]'));
   });
   document.addEventListener('click',event=>{
+    const camera=event.target.closest?.('[data-ms-scan-camera]');
+    if(camera){
+      event.preventDefault();
+      const form=camera.closest('form[data-erp-form="sales"]'),scope=erpScope(),branch=activeBranchId;
+      const valid=()=>!!form?.isConnected&&camera.getClientRects().length>0&&scope===erpScope()&&branch===activeBranchId&&form.dataset.submitting!=='true'&&currentModule==='sales'&&canModule('sales')&&allowed('sales.create')&&cache.sales?.scannerEnabled===true&&user()?.isPlatformAdmin!==true;
+      if(!valid())return;
+      const input=form.querySelector('#msScanProductCode'),status=form.querySelector('[data-ms-scan-status]');
+      const onError=message=>{if(valid()&&status){status.textContent=message;status.className='small mb-0 mt-2 text-danger';}};
+      if(!input||!window.MattsystemBarcodeCamera){onError('Cámara no disponible. Ingresá el código manualmente.');return;}
+      window.MattsystemBarcodeCamera.open({isCurrent:valid,onError,onCode:(code,format)=>{if(valid()){input.value=code;const result=matchCameraProduct(cache.sales.products,code,format);if(result.error){onError(result.error);return;}input.value=result.product.sku.trim();addScannedProduct(form,{focus:false});}}});return;
+    }
     const button=event.target.closest?.('[data-ms-scan-product]');if(button){event.preventDefault();addScannedProduct(button.closest('form[data-erp-form="sales"]'));}
   });
   // PRODUCT_SCANNER_END
@@ -291,7 +310,7 @@
     const scanEnabled=scanner?.scannerEnabled===true,hasPrint=[sale,order].some(c=>c?.enabled===true&&c.canManage===true);
     const branchName=branchChoices.find(b=>String(b.id)===branch)?.name;
     root.innerHTML='<div class="ms-device-grid"><article class="panel settings-card ms-device-card"><header><i class="bi bi-upc-scan"></i><h2>Escáner de productos</h2><span class="ms-device-badge '+(scanEnabled?'is-active':'')+'">'+(scanEnabled?'Habilitado':entitlements.scanner?'No disponible':'No habilitado')+'</span></header>'+
-      (scanEnabled?'<p class="small text-muted">Conectá el lector USB/Bluetooth en modo teclado. Escaneá en el campo siguiente.</p>'+(branchName?'<p class="small text-muted">Sucursal: '+esc(branchName)+'</p>':'')+'<form data-device-scan><label for="msDeviceScanCode">Código de barras / SKU</label><div class="ms-device-scan"><input id="msDeviceScanCode" class="form-control" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="Escaneá o ingresá el SKU" required><button class="btn btn-bakery" type="submit">Probar lectura</button></div><p class="small mb-0" role="status" data-device-status></p></form><small class="text-muted">No agrega productos ni registra ventas.</small>':'<p class="small text-muted">'+(entitlements.scanner?'No pudimos cargar el escáner. Volvé a intentar.':'Complemento no habilitado para este negocio.')+'</p>')+
+      (scanEnabled?'<p class="small text-muted">Usá la cámara, un lector USB/Bluetooth o ingresá el código.</p>'+(branchName?'<p class="small text-muted">Sucursal: '+esc(branchName)+'</p>':'')+'<form data-device-scan><label for="msDeviceScanCode">Código de barras / SKU</label><div class="ms-device-scan"><input id="msDeviceScanCode" class="form-control" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="Escaneá o ingresá el SKU" required><button class="btn btn-bakery" type="submit">Probar lectura</button><button class="btn btn-outline-bakery" type="button" data-device-camera><i class="bi bi-camera" aria-hidden="true"></i> Cámara</button></div><p class="small mb-0" role="status" data-device-status></p></form><small class="text-muted">No agrega productos ni registra ventas.</small>':'<p class="small text-muted">'+(entitlements.scanner?'No pudimos cargar el escáner. Volvé a intentar.':'Complemento no habilitado para este negocio.')+'</p>')+
       '</article><article class="panel settings-card ms-device-card"><header><i class="bi bi-printer"></i><h2>Impresión térmica</h2><span class="ms-device-badge '+(hasPrint?'is-active':'')+'">'+(hasPrint?'Habilitado':entitlements.sale||entitlements.order?'No disponible':'No habilitado')+'</span></header>'+
       (entitlements.sale||entitlements.order?'<p class="small text-muted">Seleccioná la impresora física y el papel al imprimir. El destino es una etiqueta.</p>'+(entitlements.sale?devicesForm('sale',sale):'')+(entitlements.order?devicesForm('order',order):''):'<p class="small text-muted">Complemento no habilitado para este negocio.</p>')+
       '</article></div><button type="button" class="btn btn-sm btn-outline-bakery" data-device-reload><i class="bi bi-arrow-clockwise"></i> Actualizar dispositivos</button>';
@@ -322,6 +341,18 @@
     finally{if(form.isConnected)button.disabled=false;}
   });
   document.addEventListener('click',event=>{
+    const camera=event.target.closest?.('[data-device-camera]');
+    if(camera){
+      event.preventDefault();const form=camera.closest('[data-device-scan]'),view=devicesView;
+      const valid=()=>devicesFresh(form)&&view===devicesView&&view?.scanner?.scannerEnabled===true&&camera.getClientRects().length>0;
+      if(!valid())return;
+      const input=form.querySelector('#msDeviceScanCode'),status=form.querySelector('[data-device-status]');
+      const onError=message=>{if(valid())devicesStatus(status,message,false);};
+      if(!input||!window.MattsystemBarcodeCamera){onError('Cámara no disponible. Ingresá el código manualmente.');return;}
+      window.MattsystemBarcodeCamera.open({isCurrent:valid,onError,onCode:(code,format)=>{if(valid()){
+        input.value=code;const result=matchCameraProduct(view.scanner.products,code,format);devicesStatus(status,result.error||('Lectura correcta: '+result.product?.name),!result.error);
+      }}});return;
+    }
     const reload=event.target.closest?.('[data-device-reload]');if(reload&&devicesFresh(reload)){void devicesRefresh();return;}
     const test=event.target.closest?.('[data-device-print-test]');if(!test)return;
     const form=test.closest('[data-device-print-kind]');if(!devicesFresh(form))return;
@@ -2716,7 +2747,7 @@
   async function loadModule(module){
     const activePos=$('#erpContent [data-pos-form]');
     if(module==='delivery'&&activePos?.isConnected&&activePos.dataset.posDirty==='true'&&activePos.dataset.submitting!=='true'&&String(activePos.elements?.branchId?.value||'')===String(activeBranchId))return;
-    closePosOptions();stopGastroPulse();stopWaiterWorkspace();
+    window.MattsystemBarcodeCamera?.close();closePosOptions();stopGastroPulse();stopWaiterWorkspace();
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
     markActiveModule(module);

@@ -11,7 +11,7 @@ function harness(options={}){
  let status={},input=makeInput('00123'),container={querySelectorAll(){return rows},insertAdjacentHTML(){rows.push(makeRow())},get lastElementChild(){return rows.at(-1)}};
  let form={isConnected:true,dataset:{},querySelector(s){return s==='#msScanProductCode'?input:s==='#erpSaleItems'?container:status}};
  const ctx=vm.createContext({document:{addEventListener(name,fn){listeners[name]=fn}},Event:class{constructor(type){this.type=type}},allowed:()=>options.allowed!==false,user:()=>({isPlatformAdmin:options.admin===true}),canModule:()=>options.module!==false,currentModule:'sales',cache:{sales:{scannerEnabled:options.enabled!==false,products:[p]}},saleItemRow:()=>'',saleBreakdown(){breakdowns++}});
- vm.runInContext(slice+';this.match=matchScannedProduct;this.add=addScannedProduct;this.panel=scannerPanel;',ctx);
+ vm.runInContext(slice+';this.match=matchScannedProduct;this.cameraMatch=matchCameraProduct;this.add=addScannedProduct;this.panel=scannerPanel;',ctx);
  return {ctx,form,input,status,rows,events,makeRow,listeners,p,get breakdowns(){return breakdowns},get submitted(){return submitted}};
 }
 test('exact code retains leading zero and refuses ambiguous inactive and invalid SKU',()=>{
@@ -45,4 +45,35 @@ test('server requires active addon, sale permission and tenant-scoped branch opt
  assert.ok(start>0);const s=api.slice(start,start+2200);
  for(const term of ["can('sales.create')","a.business_id=\${businessId}","a.contracted=TRUE","a.enabled=TRUE","a.status='active'","m.active=TRUE","m.implemented=TRUE","m.commercial_mode='addon'","THEN p.sku ELSE NULL","i.branch_id=\${branchId}","p.business_id=\${businessId}"])assert.ok(s.includes(term),term);
  assert.match(erp,/event\.preventDefault\(\);event\.stopPropagation\(\);if\(!event\.repeat/);
+});
+
+
+test('actual ZXing decoder reads checksummed EAN13, EAN8, UPC-A and Code128, preserves code strings',()=>{
+ const camera=require('../barcode-camera'),zxing=require('@zxing/library'),f=require('./scanner-test-fixtures'),read=camera.decoder(zxing);
+ const cases=[[f.ean13('5901234123457'),'5901234123457','EAN_13'],[f.ean8('96385074'),'96385074','EAN_8'],[f.ean13('0036000291452'),'036000291452','UPC_A'],[f.code128('00123',zxing),'00123','CODE_128']];
+ for(const [bits,code,format] of cases){const {data,width,height}=f.image(bits);assert.deepEqual(read(data,width,height),{code,format});}
+ let {data,width,height}=f.image('0'.repeat(95));assert.equal(read(data,width,height),null);
+ ({data,width,height}=f.image(f.ean13('5901234123458')));assert.equal(read(data,width,height),null);
+ assert.throws(()=>read(new Uint8ClampedArray(8),500,500),/Imagen no válida/);
+});
+test('UPC-A versus EAN-13 optical equivalence never guesses between two active SKUs',()=>{
+ const h=harness(),entry={id:'retail',sku:'0036000291452',active:true};
+ assert.equal(h.ctx.cameraMatch([entry],'036000291452','UPC_A').product.id,'retail');
+ assert.match(h.ctx.cameraMatch([entry,{id:'other',sku:'036000291452',active:true}],'036000291452','UPC_A').error,/duplicado/);
+ assert.equal(h.ctx.cameraMatch([entry],'036000291452','CODE_128').product,undefined);
+ assert.equal(h.ctx.match([entry],'036000291452').product,undefined);
+});
+test('camera package is pinned, unmodified, SRI checked and same-origin; other routes retain restriction',()=>{
+ const crypto=require('node:crypto'),source=fs.readFileSync(path.join(root,'barcode-camera.js'),'utf8'),vendor=fs.readFileSync(path.join(root,'zxing-0.21.3.min.js'));
+ const {dependencies}=require('../package.json');assert.equal(dependencies['@zxing/library'],'0.21.3');
+ assert.deepEqual(vendor,fs.readFileSync(require.resolve('@zxing/library/package.json').replace(/package\.json$/,'umd/index.min.js')));
+ assert.ok(source.includes('sha384-'+crypto.createHash('sha384').update(vendor).digest('base64')));
+ assert.ok(fs.existsSync(path.join(root,'licenses/zxing-0.21.3-LICENSE.txt')));
+ const config=require('../vercel.json'),policy=route=>config.headers.find(h=>h.source===route).headers.find(h=>h.key==='Permissions-Policy').value;
+ assert.equal(policy('/(.*)'),'camera=(), microphone=(), geolocation=(self)');
+ assert.equal(policy('/app.bundle.html'),'camera=(self), microphone=(), geolocation=(self)');
+ assert.match(source,/getUserMedia\(\{audio:false,video:/);assert.doesNotMatch(source,/fetch\(|XMLHttpRequest|sendBeacon/);
+ assert.match(source,/panaderia:logout/);assert.match(source,/stopTracks\(stream\)/);assert.match(erp,/addScannedProduct\(form,\{focus:false\}\)/);
+ assert.match(fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),/src="\/barcode-camera.js"/);
+ assert.match(fs.readFileSync(path.join(root,'sw.js'),'utf8'),/zxing-0.21.3.min.js/);
 });
