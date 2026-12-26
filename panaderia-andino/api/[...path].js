@@ -4147,6 +4147,18 @@ module.exports = async function handler(req, res) {
       return send(res,200,{available,settings:automation.fromRow(rows[0],available)},{'Cache-Control':'private, no-store'});
     }
 
+    // Lightweight owner-only navigation entitlement; actual reads/writes still enforce their own permissions.
+    if(path==='/api/business/pos-devices'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});
+      if(user.is_platform_admin===true||user.role!=='admin'||!user.business_id)return send(res,403,{error:'Disponible solo para el dueño del negocio.'});
+      const businessId=user.business_id,hasModule=key=>Array.isArray(user.license_modules)&&user.license_modules.includes(key)&&Array.isArray(user.business_modules)&&user.business_modules.includes(key);
+      const sql=db(),rows=await sql`SELECT a.module_key FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key
+        WHERE a.business_id=${businessId} AND a.module_key IN ('product_scanner','thermal_printing') AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon'`;
+      const active=new Set(rows.map(row=>row.module_key));
+      return send(res,200,{scanner:hasModule('sales')&&active.has('product_scanner'),sale:hasModule('sales')&&active.has('thermal_printing'),order:hasModule('delivery')&&active.has('thermal_printing')},{'Cache-Control':'private, no-store'});
+    }
+
     if(path==='/api/business/thermal-print'){
       const user=await authenticated(req,res,false);if(!user)return;
       const sql=db(),thermal=require('../lib/thermal-print'),businessId=user.business_id;

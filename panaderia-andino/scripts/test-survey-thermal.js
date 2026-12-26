@@ -26,3 +26,31 @@ test('existing order ticket still displays total and no fiscal claim',()=>{const
 test('kitchen template hides financial values and customer name, preserves item and destination',()=>{const h=ticketHarness();h.ctx.draw(h.doc,ticket,{...thermal.defaults('order'),widthMm:58,marginMm:3,template:'kitchen',destination:'Cocina'});assert.match(h.body(),/2 × Hamburguesa/);assert.match(h.body(),/Destino: Cocina/);assert.doesNotMatch(h.body(),/Gs\. 100|Efectivo|Cliente privado/);assert.match(h.style(),/max-width:52mm/);assert.match(h.style(),/@page\{margin:3mm\}/);});
 test('sale ticket displays correct label, total, and internal-only footer',()=>{const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,kind:'sale',number:'VTA-1'},thermal.defaults('sale'));assert.match(h.body(),/Total de venta/);assert.match(h.body(),/Nota interna de venta · No es comprobante fiscal/);assert.equal(h.doc.title,'Venta VTA-1');});
 test('print configuration fails closed for invalid widths and kitchen sale',()=>{const h=ticketHarness();assert.equal(h.ctx.layout({...thermal.defaults('sale'),widthMm:5000},'sale'),null);assert.equal(h.ctx.layout({...thermal.defaults('sale'),template:'kitchen'},'sale'),null);});
+
+test('devices navigation entitlement is owner-only, tenant-scoped, and requires active addon plus licensed module',async()=>{
+ const block=api.slice(api.indexOf("    if(path==='/api/business/pos-devices')"),api.indexOf("    if(path==='/api/business/thermal-print')"));
+ const eligible={role:'admin',business_id:id,license_modules:['sales','delivery'],business_modules:['sales','delivery']};
+ async function run(user,method='GET',addons=['product_scanner','thermal_printing']){
+  let query=0;const ctx=vm.createContext({authenticated:async()=>user,path:'/api/business/pos-devices',req:{method},res:{},send:(_,status,body)=>({status,body}),db:()=>async(parts,...args)=>{query++;assert.ok(parts.join(' ').includes("a.contracted AND a.enabled AND a.status='active'"));assert.ok(parts.join(' ').includes("m.active AND m.implemented AND m.commercial_mode='addon'"));assert.deepEqual(args,[id]);return addons.map(module_key=>({module_key}));}});
+  const result=await vm.runInContext('(async()=>{'+block+'})()',ctx);return {status:result.status,body:JSON.parse(JSON.stringify(result.body)),query};
+ }
+ assert.deepEqual(await run(eligible),{status:200,body:{scanner:true,sale:true,order:true},query:1});
+ assert.deepEqual(await run({...eligible,license_modules:['sales']}),{status:200,body:{scanner:true,sale:true,order:false},query:1});
+ assert.deepEqual(await run({...eligible,business_modules:['delivery']}),{status:200,body:{scanner:false,sale:false,order:true},query:1});
+ assert.deepEqual(await run(eligible,'GET',[]),{status:200,body:{scanner:false,sale:false,order:false},query:1});
+ for(const user of [{...eligible,role:'employee'},{...eligible,role:'supervisor'},{...eligible,is_platform_admin:true},{...eligible,business_id:null}]){const r=await run(user);assert.equal(r.status,403);assert.equal(r.query,0);}
+ const write=await run(eligible,'PUT');assert.equal(write.status,405);assert.equal(write.query,0);
+});
+test('devices route uses owner entitlement and is positioned directly after home',()=>{
+ const shell=fs.readFileSync(path.join(root,'client-shell.js'),'utf8');
+ assert.match(shell,/\['Principal',\['dashboard','dispositivos','notificaciones'\]\]/);
+ assert.match(html,/data-page-link="dashboard"[^\n]+\n\s*<a[^\n]+data-page-link="dispositivos" hidden aria-hidden="true"/);
+ assert.match(html,/page==='dispositivos'\)return window\.MattsystemDevices\?\.canAccess\(user\)===true/);
+ assert.match(html,/id="page-dispositivos" data-page="dispositivos"/);
+ assert.match(erp,/devicesEntitlementScope===erpScope\(\)/);
+ assert.match(erp,/v\.scope===erpScope\(\)&&v\.branch===devicesBranch\(\)/);
+});
+test('sample thermal print explicitly has no operation, payment or fiscal representation',()=>{
+ const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,kind:'sale',number:'PRUEBA — SIN VALOR COMERCIAL',state:'Prueba de impresión · No registra una operación',test:true},thermal.defaults('sale'));
+ assert.match(h.body(),/PRUEBA — SIN VALOR COMERCIAL/);assert.match(h.body(),/No registra una operación/);assert.doesNotMatch(h.body(),/Cobro registrado|Sin cobro registrado/);assert.match(h.body(),/No es comprobante fiscal/);
+});

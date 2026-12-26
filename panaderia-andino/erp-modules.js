@@ -245,6 +245,100 @@
     const button=event.target.closest?.('[data-ms-scan-product]');if(button){event.preventDefault();addScannedProduct(button.closest('form[data-erp-form="sales"]'));}
   });
   // PRODUCT_SCANNER_END
+  // DEVICES_WORKSPACE_BEGIN
+  let devicesEntitlements=null,devicesEntitlementScope=null,devicesEntitlementRun=0,devicesViewRun=0,devicesView=null;
+  function devicesOwner(u=user()){return !!u&&u.role==='admin'&&u.isPlatformAdmin!==true&&u.is_platform_admin!==true&&u.license?.valid===true&&!!u.businessId;}
+  function devicesAccess(u=user()){return devicesOwner(u)&&devicesEntitlementScope===erpScope()&&!!devicesEntitlements&&['scanner','sale','order'].some(key=>devicesEntitlements[key]===true);}
+  function devicesActive(){return devicesAccess()&&$('#page-dispositivos')?.classList.contains('active')&&!document.body.dataset.msOwnerWorkMode;}
+  function devicesClear(){devicesViewRun++;devicesView=null;$('#msDevicesContent')?.replaceChildren();}
+  function devicesNavigation(){
+    const link=$('[data-page-link="dispositivos"]');if(link){link.hidden=!devicesAccess();link.setAttribute('aria-hidden',String(link.hidden));}
+    window.MattsystemRefreshLicensedModules?.();
+    if(!devicesAccess()&&$('#page-dispositivos')?.classList.contains('active')){devicesClear();$('[data-page-link="dashboard"]')?.click();}
+  }
+  async function devicesRefresh(){
+    const scope=erpScope(),run=++devicesEntitlementRun;
+    if(!devicesOwner()||scope!==devicesEntitlementScope){devicesEntitlements=null;devicesEntitlementScope=scope;devicesClear();devicesNavigation();}
+    if(!devicesOwner())return;
+    try{
+      const result=await window.PanaderiaAuth.api('/api/business/pos-devices',{method:'GET'});
+      if(run!==devicesEntitlementRun||scope!==erpScope()||!devicesOwner())return;
+      devicesEntitlementScope=scope;devicesEntitlements={scanner:result?.scanner===true,sale:result?.sale===true,order:result?.order===true};
+    }catch(_){if(run!==devicesEntitlementRun||scope!==erpScope())return;devicesEntitlements=null;}
+    devicesNavigation();
+    if(devicesActive())void devicesLoad();
+  }
+  function devicesForm(kind,config){
+    const s=thermalLayout(config?.settings,kind);if(config?.enabled!==true||config?.canManage!==true||!s)return '<p class="text-muted small">Formato no disponible.</p>';
+    const title=kind==='sale'?'Ticket de venta':'Comanda de pedidos';
+    return '<form class="ms-device-format" data-device-print-kind="'+kind+'"><h3>'+title+'</h3><div class="ms-device-fields"><label>Ancho del papel (mm)<input class="form-control" name="widthMm" type="number" min="48" max="120" step="1" required value="'+s.width+'"></label><label>Margen (mm)<input class="form-control" name="marginMm" type="number" min="0" max="10" step="1" required value="'+s.margin+'"></label><label>Plantilla<select class="form-select" name="template">'+[['standard','Detallada'],['compact','Compacta'],...(kind==='order'?[['kitchen','Comanda de cocina (sin importes)']]:[])].map(([key,label])=>'<option value="'+key+'" '+(s.template===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Destino de impresión<input class="form-control" name="destination" maxlength="60" value="'+esc(s.destination)+'" placeholder="Caja / Cocina"></label></div><div class="ms-device-actions"><button type="submit" class="btn btn-bakery btn-sm"><i class="bi bi-check2"></i> Guardar formato</button><button type="button" class="btn btn-outline-bakery btn-sm" data-device-print-test><i class="bi bi-printer"></i> Imprimir prueba</button></div><p class="small mb-0" role="status" data-device-status></p></form>';
+  }
+  function devicesStatus(el,message,ok){if(el){el.textContent=message;el.className='small mb-0 '+(ok?'text-success':'text-danger');}}
+  function devicesBranch(){return activeBranchId==='all'?String(branchChoices[0]?.id||''):activeBranchId;}
+  async function devicesLoad(){
+    const root=$('#msDevicesContent');if(!root||!devicesActive())return;
+    const scope=erpScope(),branch=devicesBranch(),run=++devicesViewRun,entitlements=devicesEntitlements;
+    devicesView=null;root.innerHTML='<p class="text-muted" role="status">Cargando dispositivos…</p>';
+    const fresh=()=>run===devicesViewRun&&scope===erpScope()&&branch===devicesBranch()&&devicesActive()&&entitlements===devicesEntitlements;
+    const request=(url)=>window.PanaderiaAuth.api(url,{method:'GET'}).catch(()=>null);
+    const [scanner,sale,order]=await Promise.all([
+      entitlements.scanner?request('/api/business/erp?module=sales&productOptions=1'+(branch?'&branchId='+encodeURIComponent(branch):'')):null,
+      entitlements.sale?request('/api/business/thermal-print?kind=sale'):null,
+      entitlements.order?request('/api/business/thermal-print?kind=order'):null
+    ]);
+    if(!fresh())return;
+    devicesView={scope,branch,run,scanner,sale,order};
+    const scanEnabled=scanner?.scannerEnabled===true,hasPrint=[sale,order].some(c=>c?.enabled===true&&c.canManage===true);
+    const branchName=branchChoices.find(b=>String(b.id)===branch)?.name;
+    root.innerHTML='<div class="ms-device-grid"><article class="panel settings-card ms-device-card"><header><i class="bi bi-upc-scan"></i><h2>Escáner de productos</h2><span class="ms-device-badge '+(scanEnabled?'is-active':'')+'">'+(scanEnabled?'Habilitado':entitlements.scanner?'No disponible':'No habilitado')+'</span></header>'+
+      (scanEnabled?'<p class="small text-muted">Conectá el lector USB/Bluetooth en modo teclado. Escaneá en el campo siguiente.</p>'+(branchName?'<p class="small text-muted">Sucursal: '+esc(branchName)+'</p>':'')+'<form data-device-scan><label for="msDeviceScanCode">Código de barras / SKU</label><div class="ms-device-scan"><input id="msDeviceScanCode" class="form-control" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="Escaneá o ingresá el SKU" required><button class="btn btn-bakery" type="submit">Probar lectura</button></div><p class="small mb-0" role="status" data-device-status></p></form><small class="text-muted">No agrega productos ni registra ventas.</small>':'<p class="small text-muted">'+(entitlements.scanner?'No pudimos cargar el escáner. Volvé a intentar.':'Complemento no habilitado para este negocio.')+'</p>')+
+      '</article><article class="panel settings-card ms-device-card"><header><i class="bi bi-printer"></i><h2>Impresión térmica</h2><span class="ms-device-badge '+(hasPrint?'is-active':'')+'">'+(hasPrint?'Habilitado':entitlements.sale||entitlements.order?'No disponible':'No habilitado')+'</span></header>'+
+      (entitlements.sale||entitlements.order?'<p class="small text-muted">Seleccioná la impresora física y el papel al imprimir. El destino es una etiqueta.</p>'+(entitlements.sale?devicesForm('sale',sale):'')+(entitlements.order?devicesForm('order',order):''):'<p class="small text-muted">Complemento no habilitado para este negocio.</p>')+
+      '</article></div><button type="button" class="btn btn-sm btn-outline-bakery" data-device-reload><i class="bi bi-arrow-clockwise"></i> Actualizar dispositivos</button>';
+  }
+  function devicesFresh(form){const v=devicesView;return !!v&&form?.isConnected&&devicesActive()&&v.scope===erpScope()&&v.branch===devicesBranch()&&v.run===devicesViewRun&&!!form.closest('#msDevicesContent');}
+  function devicesReadFormat(form){const kind=form.dataset.devicePrintKind,body={documentKind:kind,widthMm:Number(form.elements.widthMm.value),marginMm:Number(form.elements.marginMm.value),template:form.elements.template.value,destination:form.elements.destination.value};return form.checkValidity()&&thermalLayout(body,kind)?body:null;}
+  document.addEventListener('submit',async event=>{
+    const form=event.target.closest?.('[data-device-scan],[data-device-print-kind]');if(!form)return;
+    event.preventDefault();event.stopPropagation();
+    if(!devicesFresh(form))return;
+    const status=form.querySelector('[data-device-status]');
+    if(form.hasAttribute('data-device-scan')){
+      if(devicesView.scanner?.scannerEnabled!==true)return;
+      const input=form.querySelector('#msDeviceScanCode'),result=matchScannedProduct(devicesView.scanner.products,input.value);
+      devicesStatus(status,result.error||('Lectura correcta: '+result.product?.name),!result.error);input.select();return;
+    }
+    const kind=form.dataset.devicePrintKind,config=devicesView[kind],button=form.querySelector('button[type=submit]');
+    if(config?.enabled!==true||config.canManage!==true||button.disabled||!['sale','order'].includes(kind))return;
+    const body=devicesReadFormat(form);if(!body){devicesStatus(status,'Revisá las medidas y la plantilla.',false);return;}
+    button.disabled=true;
+    try{
+      const result=await window.PanaderiaAuth.api('/api/business/thermal-print',{method:'PUT',body:JSON.stringify(body)});
+      if(!devicesFresh(form))return;
+      if(result?.enabled!==true||result.canManage!==true||!thermalLayout(result.settings,kind))throw Error('No se pudo confirmar el formato guardado.');
+      devicesView[kind]=result;const module=kind==='sale'?'sales':'delivery';if(cache[module]?.thermalPrinting?.enabled===true)cache[module].thermalPrinting=result;
+      devicesStatus(status,'Formato guardado.',true);
+    }catch(error){if(devicesFresh(form))devicesStatus(status,error.message||'No se pudo guardar.',false);}
+    finally{if(form.isConnected)button.disabled=false;}
+  });
+  document.addEventListener('click',event=>{
+    const reload=event.target.closest?.('[data-device-reload]');if(reload&&devicesFresh(reload)){void devicesRefresh();return;}
+    const test=event.target.closest?.('[data-device-print-test]');if(!test)return;
+    const form=test.closest('[data-device-print-kind]');if(!devicesFresh(form))return;
+    const kind=form.dataset.devicePrintKind,config=devicesView[kind],status=form.querySelector('[data-device-status]');
+    if(!['sale','order'].includes(kind)||config?.enabled!==true||config.canManage!==true)return;
+    const settings=devicesReadFormat(form);if(!settings){devicesStatus(status,'Revisá las medidas y la plantilla.',false);form.reportValidity();return;}
+    const popup=window.open('','_blank','width=480,height=700');if(!popup){devicesStatus(status,'Permití las ventanas emergentes para imprimir.',false);return;}
+    popup.opener=null;drawOrderTicket(popup.document,{kind,businessName:String(user()?.businessName||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings);popup.focus();
+    devicesStatus(status,'Vista de prueba abierta. Usá Imprimir para seleccionar la impresora.',true);
+  });
+  window.MattsystemDevices={canAccess:devicesAccess};
+  window.addEventListener('panaderia:authenticated',()=>void devicesRefresh());
+  window.addEventListener('panaderia:logout',()=>{devicesEntitlementRun++;devicesEntitlements=null;devicesEntitlementScope=null;devicesClear();devicesNavigation();});
+  window.addEventListener('panaderia:pagenavigate',event=>{devicesClear();if(event.detail?.page==='dispositivos'&&devicesAccess())void devicesRefresh();});
+  for(const event of ['panaderia:branch-changed','mattsystem:client-branch-ready'])window.addEventListener(event,()=>{if(devicesActive())void devicesLoad();});
+  Promise.resolve(window.PanaderiaAuthReady).then(()=>devicesRefresh()).catch(()=>{});
+  // DEVICES_WORKSPACE_END
   function operationalProducts(){return cache[currentModule]?.products||cache.products?.products||[];}
 
   function productOptions(selected,products=operationalProducts()){
@@ -2232,7 +2326,7 @@
     const items=create('ul',undefined,main);
     for(const item of ticket.items){const line=create('li',undefined,items);create('span',item.quantity+' × '+item.description,line);if(!kitchen)create('strong',item.total,line);}
     if(!kitchen){const total=create('p',undefined,main);total.className='total';create('span',kind==='sale'?'Total de venta':'Total del pedido',total);create('strong',ticket.total,total);
-    create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
+    if(!ticket.test)create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
     const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
   }
   function openOrderTicket(id){

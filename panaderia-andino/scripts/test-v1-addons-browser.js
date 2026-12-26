@@ -50,6 +50,46 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   await print.addScriptTag({content:thermal+draw+`\ndrawOrderTicket(document,{businessName:'Negocio de prueba',number:'PED-0001',client:'Cliente privado',fulfillment:'Local',state:'Confirmado',items:[{quantity:2,description:'Pizza',total:'Gs. 10000'}],total:'Gs. 10000',paid:true,method:'Efectivo'},{widthMm:58,marginMm:3,template:'kitchen',destination:'Cocina'});`});
   assert.ok(await print.getByText('Destino: Cocina').isVisible());assert.ok(await print.getByText('2 × Pizza').isVisible());assert.equal(await print.getByText('Gs. 10000').count(),0);assert.equal(await print.getByText('Cliente privado').count(),0);assert.ok(await print.getByText('Comanda de cocina · No es comprobante fiscal').isVisible());await print.close();
   console.log('Impresión: comanda 58 mm con destino, sin información financiera');
+  for(const width of [360,768,1280]){
+   const devices=await browser.newPage({viewport:{width,height:840}});
+   await secureContent(devices,'<nav><a data-page-link="dashboard">Inicio</a><a data-page-link="dispositivos" hidden>Dispositivos e impresión</a></nav><section id="page-dispositivos"><div id="msDevicesContent"></div></section>');
+   await devices.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
+   await devices.evaluate(()=>{
+    window.calls=[];window.activeAddons={scanner:true,sale:true,order:true};window.branch='main';
+    window.PanaderiaAuth={user:{id:'owner',role:'admin',businessId:'qa',businessName:'Negocio QA',license:{valid:true,code:'QA',modules:['sales','delivery']}},api:async(url,opt)=>{
+     window.calls.push({url,method:opt.method,body:opt.body});
+     if(url==='/api/business/pos-devices')return window.activeAddons;
+     if(url.includes('productOptions'))return {scannerEnabled:true,products:[{id:'1',sku:'0001',name:'Producto QA'},{id:'2',sku:'999',name:'A'},{id:'3',sku:'999',name:'B'}]};
+     if(opt.method==='PUT')return {enabled:true,canManage:true,settings:JSON.parse(opt.body)};
+     return {enabled:true,canManage:true,settings:{widthMm:80,marginMm:3,template:'standard',destination:url.includes('order')?'Cocina':'Caja'}};
+    }};
+    window.PanaderiaAuthReady=Promise.resolve();
+    document.querySelector('[data-page-link=dispositivos]').onclick=()=>{document.querySelector('#page-dispositivos').classList.add('active');window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:'dispositivos'}}));};
+    document.querySelector('[data-page-link=dashboard]').onclick=()=>{document.querySelector('#page-dispositivos').classList.remove('active');window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:'dashboard'}}));};
+   });
+   const workspace=erp.slice(erp.indexOf('// DEVICES_WORKSPACE_BEGIN'),erp.indexOf('// DEVICES_WORKSPACE_END'));
+   const helper=erp.slice(erp.indexOf('  function thermalLayout('),erp.indexOf('  function thermalPanel('))+erp.slice(erp.indexOf('  function matchScannedProduct('),erp.indexOf('  function scannerPanel('));
+   await devices.addScriptTag({content:`const $=(s)=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),user=()=>window.PanaderiaAuth.user,erpScope=()=>JSON.stringify(user()),cache={};let activeBranchId='main',branchChoices=[{id:'main',name:'Principal'}];`+helper+draw+workspace});
+   await devices.locator('[data-page-link=dispositivos]').waitFor({state:'visible'});await devices.locator('[data-page-link=dispositivos]').click();
+   const field=devices.locator('#msDeviceScanCode');await field.fill('0001');await field.press('Enter');await devices.getByText('Lectura correcta: Producto QA').waitFor();
+   await field.fill('999');await devices.getByRole('button',{name:'Probar lectura'}).click();await devices.getByText('Código duplicado.',{exact:false}).waitFor();
+   await field.fill('0002');await field.press('Enter');await devices.getByText('Código no encontrado.',{exact:false}).waitFor();
+   const saleForm=devices.locator('[data-device-print-kind=sale]'),orderForm=devices.locator('[data-device-print-kind=order]');
+   await saleForm.locator('[name=widthMm]').fill('58');await saleForm.locator('[name=template]').selectOption('compact');
+   await saleForm.getByRole('button',{name:'Guardar formato'}).click();await saleForm.getByText('Formato guardado.').waitFor();
+   assert.equal(await orderForm.locator('[name=widthMm]').inputValue(),'80');
+   await orderForm.locator('[name=template]').selectOption('kitchen');
+   const popupPromise=devices.waitForEvent('popup');await orderForm.getByRole('button',{name:'Imprimir prueba'}).click();const popup=await popupPromise;
+   await popup.getByText('PRUEBA — SIN VALOR COMERCIAL',{exact:true}).waitFor();
+   assert.equal(await popup.getByText('Gs. 1.000',{exact:true}).count(),0);assert.equal(await popup.getByText('1 × Artículo de prueba',{exact:true}).count(),1);await popup.close();
+   const calls=await devices.evaluate(()=>window.calls);assert.equal(calls.filter(c=>c.method==='POST').length,0);assert.deepEqual(calls.filter(c=>c.method==='PUT').map(c=>JSON.parse(c.body)),[{documentKind:'sale',widthMm:58,marginMm:3,template:'compact',destination:'Caja'}]);
+   assert.ok(await devices.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'devices horizontal overflow at '+width);
+   await devices.evaluate(()=>{window.PanaderiaAuth.user.role='employee';window.dispatchEvent(new CustomEvent('panaderia:authenticated'))});
+   assert.equal(await devices.locator('[data-page-link=dispositivos]').isVisible(),false);assert.equal(await devices.locator('#msDeviceScanCode').count(),0);
+   await devices.evaluate(()=>{window.PanaderiaAuth.user.role='admin';window.activeAddons={scanner:false,sale:false,order:false};window.dispatchEvent(new CustomEvent('panaderia:authenticated'))});
+   await devices.waitForFunction(()=>window.calls.filter(c=>c.url==='/api/business/pos-devices').length>=3);assert.equal(await devices.locator('[data-page-link=dispositivos]').isVisible(),false);
+   await devices.close();console.log('Dispositivos '+width+'px: propietario, lectura real por teclado, formato independiente, impresión de prueba y aislamiento');
+  }
   for(const width of [360,1280]){
    const automation=await browser.newPage({viewport:{width,height:800}});
    await secureContent(automation,'<section id="page-configuracion" class="active"><article id="msAutomationSettings" hidden></article></section>');
