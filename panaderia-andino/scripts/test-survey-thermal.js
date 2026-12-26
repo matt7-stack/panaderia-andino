@@ -71,4 +71,5 @@ test('platform device availability changes only explicit offer state, rejects st
  assert.match(api,/m\.active AS catalog_active,COALESCE\(a\.contracted/);
  assert.match(html,/a\.catalog_active===false\?'disabled'/);
  assert.match(html,/select\.dataset\.catalogActive==='false'/);
+ assert.match(fs.readFileSync(path.join(root,'admin-nav.js'),'utf8'),/move\(L\.main,status,\$\('msDeviceAddonAvailability'\),cards,form\)/);
 });

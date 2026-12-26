@@ -1041,7 +1041,7 @@
    };
    const labelRows=()=>{for(const body of [plans,modules,other].filter(Boolean)){const headers=[...body.closest('table').querySelectorAll('thead th')].map(th=>th.textContent.trim());for(const row of body.rows){if(row.cells.length!==headers.length)continue;[...row.cells].forEach((cell,i)=>{cell.dataset.priceLabel=headers[i];});}}};
    watch([plans,modules,other],labelRows);watch([plans],render);plans?.addEventListener('input',render);
-   move(L.main,status,cards,form);move(L.right,history);
+   move(L.main,status,$('msDeviceAddonAvailability'),cards,form);move(L.right,history);
    move(L.left,sectionSummary('Condiciones comerciales',[['Moneda','Guaraníes'],['Configuración','Opcional'],['Anualidad','Según descuento configurado']]));
  }
  const layouts={'admin-matt-ai':ai,'reportes-globales':stats,'admin-equipo':team,'admin-commercial':sales,'admin-cotizador':quote,'admin-support':support,'admin-version-published':cloud,'admin-contracts':contracts,'admin-precios':prices};
