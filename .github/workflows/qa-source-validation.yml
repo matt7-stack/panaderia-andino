@@ -108,3 +108,10 @@ jobs:
         if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
         working-directory: panaderia-andino
         run: node scripts/test-v1-addons-browser.js
+
+      - name: Verify stamped CSP, account separation and private backup recovery
+        if: ${{ !cancelled() && steps.chromium_setup.outcome == 'success' }}
+        working-directory: panaderia-andino
+        run: |
+          node scripts/stamp-build.js
+          node scripts/test-security-browser.js

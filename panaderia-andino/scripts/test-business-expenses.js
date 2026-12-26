@@ -102,6 +102,7 @@ function routeHarness({role='admin',permissions={},requestedBranch=BRANCH,canOpe
     if(query.startsWith('SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source FROM app_cash_sessions')||query.startsWith('SELECT m.*,s.status')||query.startsWith('SELECT e.*,m.cash_session_id'))return[];
     throw new Error('Unexpected SQL: '+query);
   };
+  sql.transaction=queries=>Promise.all(queries);
   const context=vm.createContext({URL,console,process:{env:{}},path:'/api/business/erp',body:req=>req.body,db:()=>sql,authenticated:async()=>({id:USER,business_id:BUSINESS,role,permissions}),
     businessExpenses:{...expenses,saveBatch:async(_sql,actor,batch)=>{writes.push({actor,batch});return{saved:batch.items.length,replayed:false};}},
     send:(res,status,data)=>Object.assign(res,{status,data})});

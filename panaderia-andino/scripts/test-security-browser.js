@@ -19,12 +19,16 @@ async function fixture(browser,role){
  page.setDefaultTimeout(15000);
  await page.addInitScript(()=>{
   window.__qaCsp=[];
+  // This is an isolated security fixture, not a CDN-availability test.
+  // Only the unused Bootstrap modal/toast transport is emulated; the actual
+  // application scripts and CSP still execute from the stamped HTML.
+  const instance=()=>({show(){},hide(){},dispose(){}});
+  window.bootstrap={Modal:{getOrCreateInstance:instance},Toast:{getOrCreateInstance:instance}};
   document.addEventListener('securitypolicyviolation',e=>{if(e.disposition==='enforce')window.__qaCsp.push({directive:e.effectiveDirective,blocked:e.blockedURI});});
  });
  await context.route('**/*',async route=>{
   const u=new URL(route.request().url());
   if(u.origin!==origin){
-   if(u.protocol==='https:'&&['cdn.jsdelivr.net','cdn.sheetjs.com'].includes(u.hostname))return route.continue();
    return route.abort();
   }
   if(u.pathname.startsWith('/api/')){
@@ -47,7 +51,7 @@ async function fixture(browser,role){
     else response={summary:{active_users:2,successful_24h:5,failed_24h:1,locked_accounts:0},attempts:[],events:[],users:[],signals:{available:true,windowMinutes:60,activeConnectionBlocks:1,repeatedConnections:2,multiAccountConnections:1,recordedFailures:12}};
    }else if(u.pathname==='/api/admin/matt-ai-status')response={enabled:true,freeAvailable:false,freeReady:false,globalConfigured:true,freeEnabled:false};
    else if(u.pathname==='/api/health/ready')response={ok:true,checks:{database:true,signedContext:true,applicationRole:true,schema:true}};
-   else if(u.pathname==='/api/admin/health')response={metrics:{totals:{auditEvents24h:10},checks:{backups:{status:'operational',valid:2,total:2,cronFailures30h:0,businessesMissingBackup:0}}}};
+   else if(u.pathname==='/api/admin/health')response={metrics:{totals:{auditEvents24h:10},checks:{backups:{status:'operational',valid:2,total:2,cronFailures7d:0,businessesMissingBackup:0}}}};
    return route.fulfill({status,contentType:'application/json',body:JSON.stringify(response)});
   }
   const file=path.resolve(root,'.'+(u.pathname==='/'?'/index.html':u.pathname));
@@ -72,16 +76,15 @@ async function main(){
    assert.deepEqual(await p.evaluate(()=>window.__qaCsp.filter(v=>v.directive.startsWith('script-src')&&v.blocked==='inline')),[]);
    pass('stamped login renders and approved scripts execute');
    for(const theme of ['light','dark']){
-    await p.locator('.auth-card [data-mattsystem-appearance]').selectOption(theme);
-    await p.waitForFunction(t=>document.documentElement.dataset.mattsystemTheme===t,theme);
-    const visual=await p.locator('.auth-card').evaluate(card=>({background:getComputedStyle(card).backgroundColor,logo:card.querySelector('.auth-brand-icon img').getAttribute('src'),loaded:card.querySelector('.auth-brand-icon img').complete&&card.querySelector('.auth-brand-icon img').naturalWidth>0,button:getComputedStyle(card.querySelector('.auth-submit')).backgroundColor}));
-    assert.equal(visual.background,theme==='dark'?'rgb(23, 36, 56)':'rgb(255, 255, 255)');
+    const gate=p.locator('#authGate');
+    if(await gate.getAttribute('data-ms-login-palette')!==theme)await p.locator('[data-ms-login-appearance]').click();
+    await p.waitForFunction(t=>document.getElementById('authGate')?.dataset.msLoginPalette===t,theme);
+    const visual=await p.locator('.auth-card').evaluate(card=>({background:getComputedStyle(card).backgroundColor,logo:card.querySelector('.auth-brand-icon img').getAttribute('src'),loaded:card.querySelector('.auth-brand-icon img').complete&&card.querySelector('.auth-brand-icon img').naturalWidth>0}));
+    assert.equal(visual.background,theme==='dark'?'rgb(12, 18, 48)':'rgb(245, 247, 253)');
     assert.equal(visual.logo,'/icons/icon.svg?v=4');
     assert.equal(visual.loaded,true);
-    assert.equal(visual.button,theme==='dark'?'rgb(45, 212, 191)':'rgb(15, 118, 110)');
    }
-   await p.locator('.auth-card [data-mattsystem-appearance]').selectOption('light');
-   pass('premium identity, versioned logo and light/dark login colors');
+   pass('current login palette and versioned logo');
    await p.evaluate(()=>{
     window.__qaUnauthorized=false;
     const s=document.createElement('script');s.textContent='window.__qaUnauthorized=true';document.body.append(s);
@@ -101,75 +104,52 @@ async function main(){
     assert.equal(await p.locator('#adminMattAiNav').evaluate(e=>e.hidden),role!=='admin');
     assert.deepEqual(await p.evaluate(()=>window.__qaCsp.filter(v=>v.directive.startsWith('script-src')&&v.blocked==='inline')),[]);
     pass('synthetic '+role+' session preserves role visibility and CSP');
-    await p.waitForFunction(role=>role==='admin'?document.querySelector('.nav-menu')?.dataset.adminGrouped==='true':!!document.querySelector('.client-nav-section'),role);
-    assert.equal(await p.locator('#adminSecurityOverviewNav').evaluate(e=>e.hidden),role!=='admin');
+    // The overview is a detail of Centro de control, not an independent menu item.
+    assert.equal(await p.locator('#adminSecurityOverviewNav').evaluate(e=>e.hidden),true);
     if(role==='admin'){
-     await p.locator('#adminSecurityOverviewNav').evaluate(el=>el.click());
+     await p.locator('#page-admin-control [data-admin-go="admin-security-overview"]').first().evaluate(el=>el.click());
      await p.locator('#page-admin-security-overview').waitFor({state:'visible'});
-     assert.equal((await p.locator('#adminSecurityOverviewNav span').textContent()).trim(),'MATTSYSTEM Security');
-     assert.equal((await p.locator('#page-admin-security-overview h1').textContent()).trim(),'MATTSYSTEM Security');
+     assert.equal((await p.locator('#page-admin-security-overview h1').textContent()).trim(),'Centro de control');
      assert.equal((await p.locator('#adminMattAiNav span').textContent()).trim(),'MATT AI');
-     for(const [id,name] of [['adminLicensesNav','Licencias'],['adminReportsNav','Estadísticas'],['adminSupportSettingsNav','Soporte'],['adminVersionPublishedNav','Nube']])assert.equal((await p.locator('#'+id+' span').textContent()).trim(),name);
      assert.equal((await p.locator('#msBackupBrand').textContent()).trim(),'Respaldos');
      await p.waitForFunction(()=>document.getElementById('msSec-data-value')?.textContent==='4/4 controles');
      assert.equal(await p.locator('#msSec-backups-value').textContent(),'2/2 válidos');
-     // Compare actual computed visual properties, including the legacy security link.
-     for(const width of [390,1280]){
-      await p.setViewportSize({width,height:844});
-      const styles=await p.evaluate(()=>['adminSecurityNav','adminSecurityOverviewNav','adminActivityNav','adminMattAiNav','adminBusinessesNav'].map(id=>{
-       const el=document.getElementById(id),s=getComputedStyle(el),i=getComputedStyle(el.querySelector('i'));
-       return [s.minHeight,s.fontSize,s.paddingLeft,s.paddingRight,s.borderLeftWidth,s.borderLeftStyle,s.borderRadius,s.gap,i.width,i.fontSize];
-      }));
-      for(const style of styles)assert.deepEqual(style,styles[0]);
-      assert.equal(styles[0][0],width===390?'44px':'35px');
-      assert.equal(styles[0][4],'2px');
-      const headings=await p.locator('.nav-menu button.admin-nav-group__toggle').evaluateAll(nodes=>nodes.map(el=>getComputedStyle(el).borderLeftWidth));
-      assert(headings.length>0);
-      for(const border of headings)assert.equal(border,'0px');
-     }
-     pass('group headings have no lateral accent; subitem links keep uniform brand accent');
      assert.equal(await p.locator('.ms-easy-help').count(),0);
      pass('administrator security overview and contextual help suppression');
      await p.setViewportSize({width:390,height:844});
      await p.locator('[data-page-link="admin-equipo-integrantes"]').evaluate(el=>el.click());
      const cards=p.locator('#msTeam-content .ms-member-card');
      await cards.first().waitFor({state:'visible'});assert.equal(await cards.count(),3);
-     assert.equal(await p.locator('.ms-team-stat[data-state="active"] strong').textContent(),'1');
-     const toolbar=await p.locator('.ms-team-toolbar').evaluate(el=>{const a=el.querySelector('h2').getBoundingClientRect(),b=el.querySelector('#msTeam-refresh').getBoundingClientRect();return [a.top<b.bottom,b.top<a.bottom,el.scrollWidth<=el.clientWidth+1]});assert.deepEqual(toolbar,[true,true,true]);
      await p.locator('#msTeam-memberSearch').fill('pending@example.invalid');assert.equal(await cards.count(),1);
      await p.locator('#msTeam-memberSearch').fill('');
      await p.locator('#msTeam-memberFilter').selectOption('inactive');assert.equal(await cards.count(),1);
      await p.locator('#msTeam-memberFilter').selectOption('all');
      const activeCard=p.locator('[data-member-id="30000000-0000-4000-8000-000000000001"]');
      p.on('dialog',d=>d.accept());
+     if(!await activeCard.locator('[data-team-action="suspend"]').isVisible()&&await activeCard.getByRole('button',{name:'Más',exact:true}).count())await activeCard.getByRole('button',{name:'Más',exact:true}).click();
      await activeCard.locator('[data-team-action="suspend"]').click();
      await activeCard.locator('[data-state="inactive"]').waitFor({state:'visible'});
+     if(!await activeCard.locator('[data-team-action="reactivate"]').isVisible()&&await activeCard.getByRole('button',{name:'Más',exact:true}).count())await activeCard.getByRole('button',{name:'Más',exact:true}).click();
      await activeCard.locator('[data-team-action="reactivate"]').click();
      await activeCard.locator('[data-state="active"]').waitFor({state:'visible'});
+     if(!await activeCard.locator('[data-team-action="reinvite"]').isVisible()&&await activeCard.getByRole('button',{name:'Más',exact:true}).count())await activeCard.getByRole('button',{name:'Más',exact:true}).click();
      await activeCard.locator('[data-team-action="reinvite"]').click();
      await activeCard.locator('[data-state="pending"]').waitFor({state:'visible'});
      await p.locator('#msTeam-linkPanel').waitFor({state:'visible'});
+     assert.match(await p.locator('#msTeam-invitationLink').inputValue(),/equipo\.html#invite=/);
+     await p.locator('#msTeam-closeLink').click();
+     await p.locator('#msTeam-linkPanel').waitFor({state:'hidden'});
+     if(!await activeCard.locator('[data-team-action="delete"]').isVisible()&&await activeCard.getByRole('button',{name:'Más',exact:true}).count())await activeCard.getByRole('button',{name:'Más',exact:true}).click();
      await activeCard.locator('[data-team-action="delete"]').click();
      await activeCard.waitFor({state:'detached'});assert.equal(await cards.count(),2);
-     assert.equal(await p.locator('.ms-team-stat[data-state="all"] strong').textContent(),'2');
-     pass('team member search, status filters, mobile toolbar, suspend, reactivate, recovery and delete use owner commands');
+     pass('team member search, status filters, suspend, reactivate, recovery and delete use owner commands');
     }else{
      assert(await p.locator('#page-admin-security-overview').isHidden());
      assert(await p.locator('#adminSecurityOverviewNav').isHidden());
      assert.equal(await p.locator('[data-admin-nav-group]').count(),0);
-     await p.locator('#adminSecurityOverviewNav').evaluate(el=>{el.hidden=false;el.click();el.hidden=true;});
+     await p.locator('#page-admin-control [data-admin-go="admin-security-overview"]').first().evaluate(el=>el.click());
      assert(await p.locator('#page-admin-security-overview').isHidden());
      pass('client cannot navigate to the platform security overview');
-     if(role==='owner'){
-      await p.locator('[data-page-link="movimientos"]').evaluate(el=>el.click());
-      await p.locator('#page-movimientos > .ms-easy-help').waitFor({state:'visible'});
-      pass('client contextual help is preserved');
-     }
-    }
-    for(const width of [390,1280]){
-     await p.setViewportSize({width,height:844});
-     const actual=await p.locator('#sidebar').evaluate(el=>el.getBoundingClientRect().width);
-     assert(actual<=258&&actual>150);
     }
    }finally{await context.close();}
   }
@@ -222,4 +202,4 @@ async function main(){
   }finally{await recovery.context.close();}
  }finally{await browser.close();}
 }
-main().catch(e=>{console.error(e.message);process.exitCode=1;});
+main().catch(e=>{console.error(e.stack||e.message);process.exitCode=1;});

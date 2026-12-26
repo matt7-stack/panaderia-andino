@@ -25,9 +25,9 @@ function load(options = {}) {
   const queries = [], transactions = [], addonWrites=[];
   let addonState = options.existingAddon ? {...options.existingAddon} : null;
   const user = {
-    id:USER_ID,name:'Synthetic administrator',email:'qa@example.invalid',role:'admin',
+    id:USER_ID,name:'Synthetic administrator',email:'qa@example.invalid',role:options.role||'admin',
     active:true,business_id:BUSINESS_ID,is_platform_admin:options.platformAdmin !== false,
-    session_version:0,permissions:{},password_hash:passwordHash,device_limit:null,
+    session_version:0,permissions:options.permissions||{},password_hash:passwordHash,device_limit:null,
     license_is_valid:true,license_status:'active',license_modules:['dashboard','products'],
     business_modules:['dashboard'],business_industry:'comercios_generales'
   };
@@ -64,14 +64,14 @@ function load(options = {}) {
     }
     if (text.includes('SELECT status,modules,industry_key,config_mode FROM app_quotations')) return [];
     if (text.includes('SELECT id,is_trial FROM app_licenses')) return [];
-    if (text.includes('SELECT id FROM businesses WHERE')) return [{id:BUSINESS_ID}];
+    if (text.includes('SELECT id FROM businesses WHERE')) return options.businessMissing||options.businessActive===false?[]:[{id:BUSINESS_ID}];
     if (text.includes('SELECT bc.modules AS configured_modules')) {
       const modules=options.modules||['dashboard','products'];
-      return [{configured_modules:modules,licensed_modules:modules}];
+      return options.hasConfiguration===false?[]:[{configured_modules:modules,licensed_modules:options.erpLicensedModules||modules}];
     }
     if (text.includes("SELECT commercial_mode FROM app_module_catalog WHERE module_key='delivery'")) return options.deliveryMode==='inactive'?[]:[{commercial_mode:options.deliveryMode||'addon'}];
     if (text.includes('SELECT 1 FROM app_business_addons')) return options.addonActive === false ? [] : [{enabled:1}];
-    if (text.includes('FROM app_branches')) return [{id:'00000000-0000-4000-8000-000000000104',code:'MAIN',name:'Synthetic main',is_main:true,active:true,can_operate:true}];
+    if (text.includes('FROM app_branches')) return options.branchAccess===false?[]:[{id:'00000000-0000-4000-8000-000000000104',code:'MAIN',name:'Synthetic main',is_main:true,active:true,can_operate:true}];
     if (/FROM app_delivery_orders|FROM app_delivery_events|FROM app_customers|FROM app_products/.test(text)) return [];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
     if (/^\s*SELECT id,business_id(?:,billing_cycle,billing_term_years)? FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID,billing_cycle:options.billingCycle??null,billing_term_years:options.billingTermYears??1}];
@@ -159,7 +159,7 @@ function load(options = {}) {
   async function request(route, method, input) {
     const response = {headers:{},setHeader(key,value){this.headers[key]=value;},end(text){this.body=JSON.parse(text);}};
     const handler=route==='/api/admin/business-addons'?addonModule.exports:module.exports;
-    await handler({method,url:route,query:{},body:input,headers:{host:'qa.example',origin:'https://qa.example',cookie:session}},response);
+    await handler({method,url:route,query:{},body:input,headers:{host:'qa.example',origin:'https://qa.example',cookie:session,...(route.startsWith('/api/business/erp')&&user.is_platform_admin?{'x-business-id':BUSINESS_ID}:{})}},response);
     return response;
   }
   return {request,queries,transactions,addonWrites,get addonState(){return addonState;}};
@@ -278,6 +278,45 @@ test('active business owners and platform administrators can still log in', asyn
     assert.equal(response.statusCode,200);
     assert.ok(response.headers['Set-Cookie']);
   }
+});
+
+test('ERP context GET groups active tenant, license and authorized branches in one signed transaction',async()=>{
+  const url='/api/business/erp?module=products&branchContext=1';
+  for(const [opts,status,code] of [
+    [{},200], [{businessMissing:true},404], [{modules:['cash']},403,'MODULE_NOT_INCLUDED'],
+    [{erpLicensedModules:['cash']},403,'MODULE_NOT_LICENSED'], [{branchAccess:false},403],
+    [{role:'employee',permissions:{}},403],
+    [{role:'employee',permissions:{'products.view':true}},200],
+  ]){
+    const app=load({platformAdmin:false,...opts});
+    const response=await app.request(url,'GET',{});
+    assert.equal(response.statusCode,status,JSON.stringify(response.body));
+    if(code)assert.equal(response.body.code,code);
+    const batches=app.transactions.filter(items=>items.some(q=>q.includes('SELECT id FROM businesses WHERE')));
+    assert.equal(batches.length,1);
+    assert.equal(batches[0].length,4,'signed context + three reads');
+    assert.match(batches[0][0],/set_config\('app.user_id'/);
+    assert.match(batches[0][2],/app_business_config/);
+    assert.match(batches[0][3],/FROM app_branches/);
+    if(opts.role==='employee')assert.match(batches[0][3],/app_user_branch_access[\s\S]*a.can_view=TRUE/);
+    if(status===403||status===404)assert.equal(response.body.branches,undefined);
+  }
+  const staff=load({platformAdmin:false,role:'employee',permissions:{'products.view':true}});
+  assert.equal((await staff.request(url+'&branchId=unauthorized','GET',{})).statusCode,403);
+  assert.equal((await staff.request(url+'&branchId=all','GET',{})).statusCode,403);
+  const platform=load();
+  assert.equal((await platform.request(url,'GET',{})).statusCode,200);
+  assert.equal(platform.transactions.find(t=>t.some(q=>q.includes('SELECT id FROM businesses WHERE'))).length,3);
+});
+
+test('ERP write checks remain sequential and suspended addon reads do not resolve branches',async()=>{
+  const app=load({platformAdmin:false,modules:['products'],erpLicensedModules:['cash']});
+  const denied=await app.request('/api/business/erp','POST',{module:'products'});
+  assert.equal(denied.statusCode,403);
+  assert.equal(denied.body.code,'MODULE_NOT_LICENSED');
+  assert.equal(app.queries.some(q=>q.text.includes('FROM app_branches')),false);
+  const batch=app.transactions.find(t=>t.some(q=>q.includes('SELECT id FROM businesses WHERE')));
+  assert.equal(batch.length,2);
 });
 
 test('suspended branch and delivery addons deny ERP even while their modules remain licensed', async () => {

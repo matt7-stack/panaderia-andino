@@ -4229,8 +4229,7 @@ module.exports = async function handler(req, res) {
       const sql = db();
       const businessId = user.is_platform_admin === true ? String(req.headers['x-business-id'] || '') : String(user.business_id || '');
       if (!/^[0-9a-f-]{36}$/i.test(businessId)) return send(res,400,{error:'Seleccioná un negocio válido.'});
-      const businesses = await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
-      if (!businesses.length) return send(res,404,{error:'El negocio no existe o está desactivado.'});
+      const businessQuery = sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;
       const permissions = user.permissions && typeof user.permissions === 'object' && !Array.isArray(user.permissions) ? user.permissions : {};
       const owner = user.is_platform_admin === true || user.role === 'admin';
       // El supervisor recibe acceso operativo estándar, nunca privilegios exclusivos del dueño.
@@ -4241,13 +4240,26 @@ module.exports = async function handler(req, res) {
       const url = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
       const input = req.method === 'GET' ? {} : body(req);
       const module = String(req.method === 'GET' ? url.searchParams.get('module') || '' : input.module || url.searchParams.get('module') || '').toLowerCase();
-      let sector;
-      let cashLicensed=user.is_platform_admin===true;
-      if(user.is_platform_admin!==true){
-        const moduleConfig=await sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules,bc.industry_key
+      const moduleConfigQuery=user.is_platform_admin===true?null:sql`SELECT bc.modules AS configured_modules,lic.modules AS licensed_modules,bc.industry_key
           FROM app_business_config bc
           LEFT JOIN LATERAL (SELECT l.modules FROM app_licenses l WHERE l.business_id=bc.business_id AND LOWER(BTRIM(l.system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=CURRENT_DATE)) DESC,l.created_at DESC LIMIT 1) lic ON TRUE
           WHERE bc.business_id=${businessId} LIMIT 1`;
+      const branchQuery=manager
+        ? sql`SELECT id,code,name,is_main,TRUE AS can_operate FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`
+        : sql`SELECT b.id,b.code,b.name,b.is_main,a.can_operate FROM app_branches b
+            JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE
+            WHERE b.business_id=${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name`;
+      // Read-only authorization context in one signed database round trip.
+      // No entitlement cache; write requests retain ordered authorization checks.
+      // Keep branch reads behind the extra commercial entitlement checks for addons.
+      const batchBranches=user.is_platform_admin===true||!['branches','delivery'].includes(module);
+      const readContext=req.method==='GET'?await sql.transaction([businessQuery,...(moduleConfigQuery?[moduleConfigQuery]:[]),...(batchBranches?[branchQuery]:[])]):null;
+      const businesses=readContext?readContext[0]:await businessQuery;
+      if (!businesses.length) return send(res,404,{error:'El negocio no existe o está desactivado.'});
+      let sector;
+      let cashLicensed=user.is_platform_admin===true;
+      if(user.is_platform_admin!==true){
+        const moduleConfig=readContext?readContext[1]:await moduleConfigQuery;
         const config=moduleConfig[0];
         sector=config?.industry_key;
         cashLicensed=Array.isArray(config?.configured_modules)&&config.configured_modules.includes('cash')&&Array.isArray(config?.licensed_modules)&&config.licensed_modules.includes('cash');
@@ -4275,11 +4287,7 @@ module.exports = async function handler(req, res) {
 
       // Resolve and authorize an operational branch on the server.
       const requestedBranchId=String(req.method==='GET'?url.searchParams.get('branchId')||'':input.branchId||'');
-      const branchRows=manager
-        ? await sql`SELECT id,code,name,is_main,TRUE AS can_operate FROM app_branches WHERE business_id=${businessId} AND active=TRUE ORDER BY is_main DESC,name`
-        : await sql`SELECT b.id,b.code,b.name,b.is_main,a.can_operate FROM app_branches b
-            JOIN app_user_branch_access a ON a.business_id=b.business_id AND a.branch_id=b.id AND a.user_id=${user.id} AND a.can_view=TRUE
-            WHERE b.business_id=${businessId} AND b.active=TRUE ORDER BY b.is_main DESC,b.name`;
+      const branchRows=readContext&&batchBranches?readContext[readContext.length-1]:await branchQuery;
       const allBranches=requestedBranchId==='all'&&manager&&module==='reports'&&req.method==='GET';
       if(requestedBranchId==='all'&&!allBranches)return send(res,403,{error:'El consolidado de todas las sucursales está disponible solo para el dueño en Informes.'});
       const activeBranch=allBranches?branchRows[0]:(requestedBranchId?branchRows.find(row=>String(row.id)===requestedBranchId):branchRows[0]);
