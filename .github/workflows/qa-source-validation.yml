@@ -30,6 +30,8 @@ jobs:
 
   browser-regressions:
     needs: source-validation
+    env:
+      MS_QA_ISOLATED: "1"
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

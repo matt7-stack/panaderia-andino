@@ -946,9 +946,14 @@ module.exports = async function handler(req, res) {
       const sql = db();
       try{await sql`SELECT public.app_cash_expire(NULL::uuid,NULL::uuid)`;}catch(e){console.warn('Cash timer sweep failed',e.code);}
       // Check daily so failed copies retry tomorrow. The seventh local date is due even if the cron ran later last week.
-      const backupBusinesses = await sql`SELECT b.id, NOT EXISTS (
-          SELECT 1 FROM app_business_backups bb WHERE bb.business_id=b.id
+      const backupBusinesses = await sql`WITH current_backup_schema AS MATERIALIZED (
+          SELECT public.app_operational_backup_fingerprint() AS fingerprint
+        ) SELECT b.id, NOT EXISTS (
+          SELECT 1 FROM app_business_backups bb CROSS JOIN current_backup_schema s WHERE bb.business_id=b.id
           AND bb.created_at >= (((NOW() AT TIME ZONE 'America/Asuncion')::date - 6)::timestamp AT TIME ZONE 'America/Asuncion')
+          AND bb.payload->>'format'='mattsystem-business-operational' AND bb.payload->'version'='2'::jsonb
+          AND bb.payload->>'scope'='operational' AND bb.payload->>'businessId'=b.id::text
+          AND bb.payload->>'schemaFingerprint'=s.fingerprint
           AND bb.checksum=encode(public.digest(convert_to(bb.payload::text,'UTF8'),'sha256'::text),'hex')
         ) AS due FROM businesses b WHERE b.active=TRUE
         AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business'
@@ -2414,14 +2419,25 @@ module.exports = async function handler(req, res) {
         sql`SELECT (SELECT COUNT(*)::int FROM businesses) AS businesses,
           (SELECT COUNT(*)::int FROM businesses WHERE active=TRUE) AS active_businesses,
           (SELECT COUNT(*)::int FROM app_users WHERE active=TRUE) AS active_users`,
-        sql`WITH copies AS MATERIALIZED (
+        sql`WITH current_backup_schema AS MATERIALIZED (
+          SELECT public.app_operational_backup_fingerprint() AS fingerprint
+        ), copies AS MATERIALIZED (
           SELECT business_id,created_at,restored_at,
-            checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS valid
-          FROM app_business_backups
+            checksum=encode(public.digest(convert_to(payload::text,'UTF8'),'sha256'::text),'hex') AS valid,
+            COALESCE(payload->>'format'='mattsystem-business-operational' AND payload->'version'='2'::jsonb
+              AND payload->>'scope'='operational' AND payload->>'businessId'=business_id::text
+              AND payload->>'schemaFingerprint'=s.fingerprint,FALSE) AS schema_compatible
+          FROM app_business_backups CROSS JOIN current_backup_schema s
+        ), active_tenants AS MATERIALIZED (
+          SELECT b.id FROM businesses b WHERE b.active=TRUE AND NOT EXISTS(
+            SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL
+          )
         ) SELECT COUNT(*)::int AS total,COUNT(*) FILTER(WHERE valid)::int AS valid,
+          COUNT(*) FILTER(WHERE valid AND schema_compatible)::int AS compatible,
           MAX(created_at) AS latest_at,MAX(restored_at) AS latest_restore_at,
-          (SELECT COUNT(*)::int FROM businesses b WHERE b.active=TRUE AND b.created_at<NOW()-INTERVAL '7 days' AND NOT EXISTS(
-            SELECT 1 FROM copies bb WHERE bb.business_id=b.id AND bb.created_at>=NOW()-INTERVAL '7 days' AND bb.valid
+          MAX(created_at) FILTER(WHERE valid AND schema_compatible) AS latest_compatible_at,
+          (SELECT COUNT(*)::int FROM active_tenants b WHERE NOT EXISTS(
+            SELECT 1 FROM copies bb WHERE bb.business_id=b.id AND bb.created_at>=NOW()-INTERVAL '7 days' AND bb.valid AND bb.schema_compatible
           )) AS businesses_missing_backup FROM copies`,
         sql`SELECT COUNT(*) FILTER(WHERE status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE))::int AS active,
           COUNT(*) FILTER(WHERE status='active' AND expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+7)::int AS expiring_7d,
@@ -2486,10 +2502,12 @@ module.exports = async function handler(req, res) {
       await sql`SELECT 1 AS ok`;
       const dbPingMs=Date.now()-dbPingStarted;
       const dbInfo=database[0]||{}, totals=counts[0]||{}, backup=backups[0]||{}, lic=licenses[0]||{}, ev=events[0]||{}, perf=ev, cron=backupCron[0]||{}, security=securityStats[0]||{}, schema=schemaStatus[0]||{}, modules=moduleStatus[0]||{}, versions=versionStatus[0]||{};
-      const backupAgeHours=backup.latest_at?Math.max(0,Math.round((Date.now()-new Date(backup.latest_at).getTime())/3600000)):null;
+      const backupAgeHours=backup.latest_compatible_at?Math.max(0,Math.round((Date.now()-new Date(backup.latest_compatible_at).getTime())/3600000)):null;
+      const backupCronAgeHours=cron.latest_run?Math.max(0,Math.round((Date.now()-new Date(cron.latest_run).getTime())/3600000)):null;
+      const backupCronOverdue=Number(totals.active_businesses||0)>0&&(backupCronAgeHours===null||backupCronAgeHours>36);
       const checks={
         database:{status:schema.health_migration_applied===true?'operational':'warning',name:dbInfo.name,sizeBytes:Number(dbInfo.bytes||0),serverVersion:String(dbInfo.server_version||'').split(' ').slice(0,2).join(' '),pingMs:dbPingMs,appliedMigrations:Number(schema.applied_count||0),latestMigrationAt:schema.latest_applied_at||null,healthMigrationApplied:schema.health_migration_applied===true},
-        backups:{status:Number(totals.active_businesses||0)===0?'not_applicable':Number(backup.total||0)===0?'unknown':Number(backup.valid)<Number(backup.total)||Number(cron.failures_7d||0)>0?'critical':backupAgeHours!==null&&backupAgeHours>168||Number(backup.businesses_missing_backup||0)>0?'warning':'operational',total:Number(backup.total||0),valid:Number(backup.valid||0),latestAt:backup.latest_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronFailures7d:Number(cron.failures_7d||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
+        backups:{status:healthReview.backupCoverageStatus({active:totals.active_businesses,total:backup.total,valid:backup.valid,compatible:backup.compatible,missing:backup.businesses_missing_backup,failures:cron.failures_7d,cronOverdue:backupCronOverdue}),total:Number(backup.total||0),valid:Number(backup.valid||0),compatible:Number(backup.compatible||0),latestAt:backup.latest_at||null,latestCompatibleAt:backup.latest_compatible_at||null,latestRestoreAt:backup.latest_restore_at||null,ageHours:backupAgeHours,businessesMissingBackup:Number(backup.businesses_missing_backup||0),latestCronSuccess:cron.latest_success||null,latestCronRun:cron.latest_run||null,cronAgeHours:backupCronAgeHours,cronOverdue:backupCronOverdue,cronFailures7d:Number(cron.failures_7d||0),providerSnapshots:'not_verified',restoreDrill:'not_verified'},
         application:{status:Number(ev.errors_24h||0)>0||healthReview.shouldAlert(ev.slow_api_24h,ev.critical_api_24h)?'warning':'operational',events24h:Number(ev.events_24h||0),errors24h:Number(ev.errors_24h||0),slowApi24h:Number(ev.slow_api_24h||0),criticalApi24h:Number(ev.critical_api_24h||0),routeSummary,latencySamples:Number(perf.latency_samples||0),avgApiMs:Number(perf.avg_ms||0),p95ApiMs:Number(perf.p95_ms||0)},
         security:{status:Number(security.locked_accounts||0)>0?'warning':'operational',lockedAccounts:Number(security.locked_accounts||0),accountsWithFailures:Number(security.accounts_with_failures||0),maxFailures:Number(security.max_failures||0)},
         deviceLimits:{status:Number(lic.device_limits_configured||0)===0?'not_applicable':Number(lic.device_limits_without_devices||0)>0?'warning':'operational',configured:Number(lic.device_limits_configured||0),withoutRegisteredDevices:Number(lic.device_limits_without_devices||0),enforcement:'verified',reason:Number(lic.device_limits_without_devices||0)>0?'Hay negocios con límite de dispositivos sin equipos registrados.':'Los negocios con límite de dispositivos tienen equipos activos registrados.'},
@@ -2501,10 +2519,11 @@ module.exports = async function handler(req, res) {
       const alerts=[];
       if(checks.backups.status==='unknown')alerts.push({level:'warning',title:'No hay respaldos internos registrados',detail:'Todavía no existe un respaldo de negocio que se pueda verificar.'});
       else if(Number(backup.valid)<Number(backup.total))alerts.push({level:'critical',title:'Hay respaldos con checksum inválido',detail:'Revisá la integridad de los respaldos antes de restaurar.'});
-      if(backupAgeHours!==null&&backupAgeHours>168)alerts.push({level:'warning',title:'Respaldo interno desactualizado',detail:'El último respaldo interno tiene '+backupAgeHours+' horas.'});
+      if(backupAgeHours!==null&&backupAgeHours>168)alerts.push({level:'warning',title:'Respaldo compatible desactualizado',detail:'El último respaldo compatible tiene '+backupAgeHours+' horas.'});
       if(Number(ev.errors_24h||0)>0)alerts.push({level:'warning',title:'Errores de aplicación detectados',detail:Number(ev.errors_24h)+' errores registrados en las últimas 24 horas.'});
       if(Number(ev.slow_api_24h||0)>0)alerts.push({level:healthReview.shouldAlert(ev.slow_api_24h,ev.critical_api_24h)?'warning':'info',title:'Solicitudes lentas detectadas',detail:Number(ev.slow_api_24h)===1?'Una solicitud superó los 5 segundos en las últimas 24 horas.':Number(ev.slow_api_24h)+' solicitudes superaron los 5 segundos en las últimas 24 horas.'});
-      if(Number(backup.businesses_missing_backup||0)>0)alerts.push({level:'warning',title:'Negocios sin respaldo reciente',detail:Number(backup.businesses_missing_backup)+' negocio(s) activos no tienen un respaldo en los últimos 7 días.'});
+      if(Number(backup.businesses_missing_backup||0)>0)alerts.push({level:'warning',title:'Negocios sin respaldo compatible reciente',detail:Number(backup.businesses_missing_backup)+' negocio(s) activos no tienen una copia con checksum y estructura vigentes en los últimos 7 días.'});
+      if(backupCronOverdue)alerts.push({level:'warning',title:'Revisión automática de respaldos pendiente',detail:backupCronAgeHours===null?'No hay ejecución diaria registrada.':'La última revisión diaria fue hace '+backupCronAgeHours+' horas.'});
       if(Number(cron.failures_7d||0)>0)alerts.push({level:'critical',title:'Falló una tarea de respaldo',detail:Number(cron.failures_7d)+' ejecución(es) fallidas registradas en los últimos 7 días.'});
       if(Number(security.locked_accounts||0)>0)alerts.push({level:'warning',title:'Cuentas bloqueadas por seguridad',detail:Number(security.locked_accounts)+' cuenta(s) tienen un bloqueo activo por intentos fallidos.'});
       if(Number(modules.active_unimplemented||0)>0)alerts.push({level:'critical',title:'Módulos activos sin implementación',detail:Number(modules.active_unimplemented)+' módulo(s) figuran activos en el catálogo, pero todavía no están implementados.'});

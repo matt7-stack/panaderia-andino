@@ -98,7 +98,7 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
   const sql = async (parts, ...values) => {
     const statement = parts.join('?').replace(/\s+/g, ' ').trim();
     calls.push({statement, values});
-    if (statement.startsWith('SELECT b.id,') && statement.includes('AS due FROM businesses')) return empty ? [] : [{id: BUSINESS,due}, {id: OTHER_BUSINESS,due}];
+    if (statement.includes('SELECT b.id, NOT EXISTS') && statement.includes('AS due FROM businesses')) return empty ? [] : [{id: BUSINESS,due}, {id: OTHER_BUSINESS,due}];
     if (statement.includes('FROM app_platform_notification_settings')) return [{enabled: false, alert_days: [15]}];
     if (statement.includes("SELECT 'service'::text")) return [];
     if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: empty ? 0 : 2, valid: empty ? 0 : 2}];
@@ -343,7 +343,7 @@ test('weekly backup skips recent copies while daily checks and reminders continu
  const r=await h.request();
  assert.equal(r.status,200);
  assert.equal(r.payload.created,0);
- assert.ok(h.calls.some(c=>c.statement.includes('AS due FROM businesses')&&c.statement.includes("America/Asuncion")&&c.statement.includes('date - 6')&&c.statement.includes('bb.checksum=')));
+ assert.ok(h.calls.some(c=>c.statement.includes('AS due FROM businesses')&&c.statement.includes("America/Asuncion")&&c.statement.includes('date - 6')&&c.statement.includes('bb.checksum=')&&c.statement.includes("bb.payload->>'schemaFingerprint'=s.fingerprint")&&c.statement.includes("bb.payload->>'businessId'=b.id::text")));
  assert.ok(h.calls.some(c=>c.statement.includes('app_admin_ops_daily')));
  assert.ok(h.calls.some(c=>c.statement.includes('INSERT INTO app_health_snapshots')));
  assert.ok(!h.calls.some(c=>c.statement.startsWith('INSERT INTO app_backup_log')));
@@ -354,4 +354,11 @@ test('restore receipt describes new business settings only if present in the res
  const modern=await backup.restoreBackup(database([{result:{...receipt,rowsRestored:{businessPreferences:1}}}]),BUSINESS,SELECTED);
  const old=await backup.restoreBackup(database([{result:receipt}]),BUSINESS,SELECTED);
  assert.match(modern.message,/automatizaciones e impresión térmica/);assert.doesNotMatch(old.message,/automatizaciones e impresión térmica/);
+});
+
+
+test('restore-specific daily order guard runs before the elevated allocator',()=>{
+ const migration=require('node:fs').readFileSync(require('node:path').join(__dirname,'../migrations/20261226_preserve_daily_order_numbers_on_restore.sql'),'utf8');
+ assert.match(migration,/CREATE OR REPLACE TRIGGER app_assign_daily_order_number[\s\S]*WHEN \(NOT public\.app_is_operational_restore\(NEW\.business_id\)\)[\s\S]*EXECUTE FUNCTION public\.app_assign_daily_order_number\(\)/);
+ assert.doesNotMatch(migration,/DISABLE TRIGGER|GRANT .*app_daily_order_counters|UPDATE public\.app_delivery_orders/i);
 });

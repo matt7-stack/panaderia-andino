@@ -172,3 +172,21 @@ test('ERP localizations keep payment and inventory values, protect names, and re
  assert.ok(!shell.includes('"#msInventoryProducts .ms-inventory-item"'));
  assert.ok(!shell.includes('"#msSubscriptionRequests"'));
 });
+
+
+test('backup health separates valid checksums, compatible coverage, and missed daily checks',()=>{
+ const {backupCoverageStatus}=require('../lib/health-review');
+ const healthy={active:2,total:15,valid:15,compatible:9,missing:0,failures:0,cronOverdue:false};
+ assert.equal(backupCoverageStatus(healthy),'operational'); // history remains preserved
+ assert.equal(backupCoverageStatus({...healthy,compatible:0,missing:2}),'warning');
+ assert.equal(backupCoverageStatus({...healthy,missing:1}),'warning');
+ assert.equal(backupCoverageStatus({...healthy,cronOverdue:true}),'warning');
+ assert.equal(backupCoverageStatus({...healthy,valid:14}),'critical');
+ assert.equal(backupCoverageStatus({...healthy,failures:1}),'critical');
+ assert.equal(backupCoverageStatus({...healthy,total:0,valid:0,compatible:0}),'unknown');
+ assert.equal(backupCoverageStatus({...healthy,active:0}),'not_applicable');
+ const api=require('node:fs').readFileSync(require('node:path').join(__dirname,'../api/[...path].js'),'utf8');
+ assert.match(api,/COUNT\(\*\) FILTER\(WHERE valid AND schema_compatible\)::int AS compatible/);
+ assert.match(api,/bb\.valid AND bb\.schema_compatible/);
+ assert.match(api,/backupCronAgeHours>36/);
+});

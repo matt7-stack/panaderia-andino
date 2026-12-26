@@ -14,3 +14,8 @@ HMAC-SHA256, vigencia 5 minutos, IDs, recibos 48 horas, bloqueo de concurrencia.
 
 ## Alerta de reparación técnica sin resolver
 El evento técnico `technical_repair_failed` se emite una sola vez al archivar una observación fallida nueva. Se agrupa por tipo en ventanas de 15 minutos, usa la misma cuota técnica y no transmite datos de clientes ni textos libres. Un reenvío del mismo informe no reenvía el correo. La alerta interna es independiente del correo. Si el relay anterior rechaza expresamente el código nuevo antes de intentar enviar, se utiliza el aviso existente `admin_browser_error` (error observado en el navegador del administrador), con el mismo límite de 6,5 segundos, sin reenviar ante resultados ambiguos. Puede agruparse con otros errores del navegador. Los detalles quedan en el expediente y la notificación interna. Para disponer del asunto específico, actualizar Code.gs con la versión de este repositorio y editar la implementación existente de Apps Script a una versión nueva, conservando su URL /exec y las propiedades actuales. No crear otra implementación ni regenerar la clave. Verificar la recepción después de publicar la versión aprobada. `accepted` indica aceptación por MailApp, no entrega confirmada. Un resultado ambiguo no se reintenta automáticamente.
+
+
+## Aislamiento de QA
+
+`npm test` y `npm run test:browser` lanzan sus hijos con `MS_QA_ISOLATED=1` y sin variables de credenciales del relay ni registro. Esto también aplica a la ejecución de tests durante un build con `VERCEL_ENV=production`. Los transportes reales de alertas administrativas y confirmación de registro se bloquean en QA; los mocks inyectados siguen funcionando. No configurar esta bandera en el entorno de ejecución de producción.

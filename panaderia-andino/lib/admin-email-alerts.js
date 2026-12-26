@@ -4,7 +4,7 @@ const EVENTS=Object.freeze({"business_created":"Nuevo negocio registrado","busin
 const CRITICAL=new Set(["admin_browser_error","database_error","backup_error","server_error","technical_repair_failed"]);
 const RECIPIENT='mattsystemgestion@gmail.com';
 function configured(env=process.env){
- if(env.VERCEL_ENV!=='production')return null;
+ if(env.MS_QA_ISOLATED==='1'||env.VERCEL_ENV!=='production')return null;
  const url=String(env.MS_ALERT_RELAY_URL||'');
  const secret=String(env.MS_ALERT_HMAC_KEY||'');
  if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url)||!/^[a-f0-9]{64}$/i.test(secret))return null;
@@ -27,6 +27,7 @@ function createNotifier({env=process.env,fetcher=globalThis.fetch,now=Date.now,l
  const recent=new Map();
  return async function notify(code,resource,sharedDeadline){
   if(!Object.hasOwn(EVENTS,code))return 'ignored';
+  if(process.env.MS_QA_ISOLATED==='1'&&fetcher===globalThis.fetch)return 'disabled';
   const config=configured(env);if(!config)return 'disabled';
   try{
    const ts=now(),critical=CRITICAL.has(code),test=code==='connection_test';

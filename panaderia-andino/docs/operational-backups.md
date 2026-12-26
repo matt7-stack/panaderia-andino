@@ -30,7 +30,7 @@ El sobre contiene formato, versión, negocio, fecha, alcance, huella de esquema 
 
 El límite de cada respaldo almacenado es **25 MiB**. Al crear una copia se conservan las 14 más recientes del negocio; el cron también aplica su política existente de antigüedad. La copia previa creada por una restauración no se depura dentro de esa misma operación.
 
-El proceso diario trata cada negocio por separado: si una captura falla, registra un código de error y continúa con los demás negocios. Solo depura por antigüedad las copias de los negocios que recibieron un respaldo nuevo en esa ejecución; conserva las copias anteriores de los negocios que fallaron. El resumen y el diagnóstico diario indican el número de capturas correctas y fallidas. Si hubo algún fallo, la respuesta del cron es HTTP 500 con los recuentos; no declara una ejecución completa como exitosa.
+El proceso se revisa diariamente y crea una copia semanal por negocio (en horario de Paraguay). Una copia reciente solo evita otra captura si tiene checksum válido, formato operativo v2, mismo negocio y huella de esquema vigente. Si no, el negocio vuelve a estar pendiente aunque exista una copia antigua. El proceso trata cada negocio por separado: si una captura falla, registra un código de error y continúa con los demás negocios. Solo depura por antigüedad las copias de los negocios que recibieron un respaldo nuevo en esa ejecución; conserva las copias anteriores de los negocios que fallaron. El resumen y el diagnóstico diario indican el número de capturas correctas y fallidas. Si hubo algún fallo, la respuesta del cron es HTTP 500 con los recuentos; no declara una ejecución completa como exitosa.
 
 ## Restauración
 
@@ -47,7 +47,7 @@ El proceso diario trata cada negocio por separado: si una captura falla, registr
 
 Un error en cualquier paso revierte las sustituciones, la copia previa y los metadatos de restauración. Las secuencias de PostgreSQL pueden dejar huecos después de una transacción fallida; no se reinician ni se reducen.
 
-Los cuatro triggers de cuentas por cobrar que validan nuevas operaciones o generan asientos se omiten exclusivamente dentro de la restauración autorizada. El guard es `SECURITY INVOKER`: comprueba el negocio y que `current_user` sea el propietario de la función de restauración. El rol normal no puede habilitarlo falsificando una variable de sesión. No se deshabilitan triggers de FK, controles de sucursal ni restricciones.
+Los cuatro triggers de cuentas por cobrar que validan nuevas operaciones o generan asientos se omiten exclusivamente dentro de la restauración autorizada. El guard es `SECURITY INVOKER`: comprueba el negocio y que `current_user` sea el propietario de la función de restauración. El rol normal no puede habilitarlo falsificando una variable de sesión. El trigger de numeración diaria de pedidos respeta el mismo guard en su condición WHEN: al recuperar una fila conserva su número original, sin incrementar ni retroceder el contador; un pedido nuevo sigue recibiendo un número asignado por el servidor. No se deshabilitan triggers de FK, controles de sucursal ni restricciones.
 
 Si un usuario histórico fue eliminado después de la captura, sus referencias anulables se restauran como `NULL`, siguiendo el comportamiento de `ON DELETE SET NULL`; se devuelve el recuento `missingHistoricalAuthors`. No se recrean cuentas. Si la referencia corresponde actualmente a otro negocio y no a un administrador de plataforma, la copia se rechaza.
 
@@ -55,7 +55,7 @@ Si un usuario histórico fue eliminado después de la captura, sus referencias a
 
 Las copias antiguas son un objeto `app_state.data` sin sobre versionado. Se siguen verificando y pueden restaurarse, pero solo recuperan ese estado sincronizado. No contienen ni reemplazan las tablas relacionales de ventas, compras, caja, inventario, entregas o cuentas por cobrar. Su alcance se expone como `legacy` y el mensaje de restauración lo indica.
 
-No se ofrece importación arbitraria de archivos ni restauración entre negocios. Una copia operativa con huella de esquema diferente requiere una conversión revisada; no se intenta adivinar cómo adaptar sus datos.
+El panel de salud distingue checksums válidos de copias compatibles con el esquema actual; la cobertura semanal requiere una copia válida y compatible por negocio activo. Una revisión diaria ausente o con más de 36 horas también genera una advertencia. Compatibilidad de esquema no equivale a restauración comprobada. No se ofrece importación arbitraria de archivos ni restauración entre negocios. Una copia operativa con huella de esquema diferente requiere una conversión revisada; no se intenta adivinar cómo adaptar sus datos.
 
 ## API
 

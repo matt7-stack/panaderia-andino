@@ -2,6 +2,7 @@
 const crypto=require('node:crypto');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
 function config(env=process.env){
+  if(env.MS_QA_ISOLATED==='1')return null;
   try{
     const url=new URL(env.MS_SIGNUP_PUBLIC_URL||'');
     if(env.MS_SELF_SIGNUP_ENABLED!=='true'||url.protocol!=='https:'||url.username||url.password||url.search||url.hash||url.pathname!=='/')return null;
@@ -22,6 +23,7 @@ function relayPayload(cfg,email,token,now=Date.now()){
   return {timestamp,email,token,origin:cfg.url,signature:crypto.createHmac('sha256',cfg.key).update(message).digest('hex')};
 }
 async function sendVerification(cfg,email,token,fetcher=fetch){
+  if(process.env.MS_QA_ISOLATED==='1'&&fetcher===globalThis.fetch)throw new Error('mail disabled in QA');
   if(cfg.provider==='google-relay'){
     const response=await fetcher(cfg.relay,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(relayPayload(cfg,email,token)),signal:AbortSignal.timeout(15000)});
     if(!response.ok)throw new Error('mail unavailable');

@@ -41,6 +41,7 @@ DECLARE
   snapshot jsonb; before_tables jsonb; after_tables jsonb; expected jsonb; result jsonb; altered jsonb;
   accounts jsonb; memberships jsonb; license_data jsonb; foreign_data jsonb; config_data jsonb;
   table_name text; backup_count integer; check_count integer; guard_value boolean;
+  next_order_id uuid:=gen_random_uuid(); original_sequence bigint; counter_before_restore bigint; new_sequence bigint;
   precise timestamptz:='2026-12-03 18:01:02.123456+00'::timestamptz;
 BEGIN
   INSERT INTO public.businesses(id,name,slug) VALUES
@@ -61,6 +62,10 @@ BEGIN
     VALUES(bid,employee_id,branch_b,TRUE,TRUE);
   INSERT INTO public.app_business_addons(business_id,module_key,contracted,enabled,status)
     VALUES(bid,'receivables',TRUE,TRUE,'active');
+  INSERT INTO public.app_business_automation_settings(business_id,rules,days_before,appointment_days,expense_limit,updated_by)
+    VALUES(bid,'{"stock":true,"appointments":true}',5,2,0,owner_id);
+  INSERT INTO public.app_thermal_print_settings(business_id,document_kind,width_mm,margin_mm,template,destination,updated_by)
+    VALUES(bid,'sale',58,2,'compact','QA Caja',owner_id),(bid,'order',80,3,'kitchen','QA Cocina',owner_id);
   INSERT INTO public.app_state(business_id,data,updated_by,updated_at) VALUES
     (bid,'{"paymentMethods":["Efectivo"],"note":"snapshot","users":[{"password":"never-export"}]}'::jsonb,owner_id,precise),
     (foreign_bid,'{"note":"foreign sentinel"}'::jsonb,foreign_owner,precise);
@@ -164,6 +169,8 @@ BEGIN
   SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) INTO memberships FROM public.app_user_branch_access a WHERE business_id=bid;
   SELECT to_jsonb(l) INTO license_data FROM public.app_licenses l WHERE id=license_id;
   SELECT to_jsonb(a) INTO config_data FROM public.app_business_addons a WHERE business_id=bid AND module_key='receivables';
+  UPDATE public.app_business_automation_settings SET days_before=1,rules='{}' WHERE business_id=bid;
+  UPDATE public.app_thermal_print_settings SET destination='QA cambiado',width_mm=80 WHERE business_id=bid;
   UPDATE public.app_products SET name='QA edited after backup',sale_price=99 WHERE id=product_id;
   UPDATE public.app_branch_inventory SET stock=2 WHERE business_id=bid;
   UPDATE public.app_state SET data='{"note":"after snapshot"}',updated_at=clock_timestamp() WHERE business_id=bid;
@@ -171,6 +178,9 @@ BEGIN
   UPDATE public.app_branches SET code='QA-B' WHERE id=main_branch;
   UPDATE public.app_branches SET code='CENTRAL',is_main=TRUE WHERE id=branch_b;
 
+  SELECT d.daily_order_seq INTO original_sequence FROM public.app_delivery_orders d WHERE d.id=order_id;
+  SELECT c.last_number INTO counter_before_restore FROM public.app_daily_order_counters c
+    JOIN public.app_delivery_orders d ON d.business_id=c.business_id AND d.order_day=c.order_day WHERE d.id=order_id;
   EXECUTE 'SET LOCAL ROLE mattsystem_app';
   result:=public.app_restore_operational_backup(bid,backup_id);
   EXECUTE 'RESET ROLE';
@@ -182,6 +192,10 @@ BEGIN
       PERFORM pg_temp.backup_assert(after_tables->table_name=snapshot->'tables'->table_name,'Exact operational round trip: '||table_name);
     END IF;
   END LOOP;
+  PERFORM pg_temp.backup_assert(app_private.business_preferences_backup_extension(bid)=snapshot->'businessPreferences','Thermal templates and automation settings are restored exactly');
+  PERFORM pg_temp.backup_assert((result->'rowsRestored'->>'businessPreferences')::int=1,'Restore reports restored business preferences');
+  PERFORM pg_temp.backup_assert((SELECT d.daily_order_seq=original_sequence FROM public.app_delivery_orders d WHERE d.id=order_id),'Restored order retains its original daily number');
+  PERFORM pg_temp.backup_assert((SELECT c.last_number=counter_before_restore FROM public.app_daily_order_counters c JOIN public.app_delivery_orders d ON d.business_id=c.business_id AND d.order_day=c.order_day WHERE d.id=order_id),'Restore does not advance or rewind the daily counter');
   PERFORM pg_temp.backup_assert((SELECT jsonb_agg(to_jsonb(u) ORDER BY u.id)=accounts FROM public.app_users u WHERE business_id=bid),'Current users, credential hashes and permissions are preserved');
   PERFORM pg_temp.backup_assert((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id)=memberships FROM public.app_user_branch_access a WHERE business_id=bid),'Live branch memberships are preserved');
   PERFORM pg_temp.backup_assert((SELECT to_jsonb(l)=license_data FROM public.app_licenses l WHERE id=license_id),'Current license and plan are preserved');
@@ -278,6 +292,12 @@ BEGIN
   END;
   PERFORM pg_temp.backup_assert((SELECT count(*)=backup_count FROM public.app_business_backups WHERE business_id=bid),'An oversized capture does not create a partial backup');
   PERFORM pg_temp.backup_assert(app_private.operational_backup_payload(foreign_bid)->'tables'=foreign_data,'Foreign sentinel still matches after all failed and legacy restores');
+  PERFORM pg_temp.backup_context(bid,owner_id);
+  INSERT INTO public.app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,address,idempotency_key,total,order_day,daily_order_seq,daily_order_number)
+    VALUES(next_order_id,bid,branch_b,customer_id,'QA-new-after-restore','QA new','QA','qa-next-'||bid::text,10,CURRENT_DATE,999999,'PED-999999')
+    RETURNING daily_order_seq INTO new_sequence;
+  PERFORM pg_temp.backup_assert(new_sequence>counter_before_restore AND new_sequence<999999,'New orders still receive the next server-allocated number');
+
 END $test$;
 SELECT count(*)::integer AS passed_checks,jsonb_agg(label ORDER BY label) AS checks FROM qa_backup_checks;
 ROLLBACK;
