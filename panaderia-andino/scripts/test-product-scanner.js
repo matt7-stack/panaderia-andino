@@ -93,3 +93,29 @@ test('portrait camera guide maps to high-resolution central barcode pixels',()=>
  const landscape=camera.scanRegion(1920,1080,340,255);
  assert.ok(landscape.x>0&&landscape.width<1920&&landscape.height<1080);
 });
+
+test('availability barcode updates are authorized, exact, idempotent, tenant-scoped and collision safe',async()=>{
+ const start=api.indexOf("if(path==='/api/business/availability-stock')"),end=api.indexOf("\n    }",start);
+ assert.ok(start>=0);
+ // Test the actual handler body, ending just before the next endpoint.
+ const block=api.slice(start,end+6);
+ assert.match(block,/sku IS NOT DISTINCT FROM/);
+ const productId='22222222-2222-4222-8222-222222222222',business_id='11111111-1111-4111-8111-111111111111';
+ async function run({sku='00123',expectedSku=null,enabled=true,canManage=true,exists=true,collision=false,conflict=false,role='admin',method='PATCH'}={}){
+  let writes=0;
+  const ctx=vm.createContext({path:'/api/business/availability-stock',requestMethod:method,req:{method},res:{},authenticated:async()=>({business_id,role}),body:()=>({productId,sku,expectedSku}),process:{env:{}},catalogOrders:{UUID:/^[0-9a-f-]{36}$/},send:(_,status,body)=>({status,body}),db:()=>async(parts,...values)=>{
+   const sql=parts.join('?');
+   if(sql.includes('app_availability_stock('))return [{result:{canManage,products:exists?[{id:productId,stock:7}]:[]}}];
+   if(sql.includes('UPDATE app_products')){writes++;assert.ok(values.includes(business_id)&&values.includes(productId)&&values.includes(sku));assert.match(sql,/business_id=\?::uuid AND id=\?::uuid AND active=TRUE/);if(collision)throw Object.assign(Error('duplicate'),{code:'23505'});return conflict?[]:[{sku}];}
+   if(sql.includes('app_business_addons'))return enabled?[{}]:[];
+   if(sql.includes('SELECT id,name,'))return [{id:productId,name:'QA',sku,catalog_available:true,stock_mode:'tracked'}];
+   throw Error('Unexpected query '+sql);
+  }});
+  const result=await vm.runInContext('(async()=>{'+block+'})()',ctx);return {status:result.status,writes,body:JSON.parse(JSON.stringify(result.body))};
+ }
+ assert.deepEqual(await run(),{status:200,writes:1,body:{sku:'00123'}});
+ assert.deepEqual(await run({sku:null,expectedSku:'00123'}),{status:200,writes:1,body:{sku:null}});
+ for(const config of [{enabled:false},{canManage:false},{exists:false}]){const r=await run(config);assert.equal(r.status,403);assert.equal(r.writes,0);}
+ for(const config of [{sku:' 00123'},{sku:'x'.repeat(61)},{sku:123}]){const r=await run(config);assert.equal(r.status,400);assert.equal(r.writes,0);}
+ for(const config of [{collision:true},{conflict:true}]){const r=await run(config);assert.equal(r.status,409);assert.equal(r.writes,1);}
+});

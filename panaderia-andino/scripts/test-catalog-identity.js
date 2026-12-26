@@ -404,11 +404,12 @@ test('quick local ordering uses explicit products, quantities and the existing v
  const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),api=fs.readFileSync(path.join(root,'api/[...path].js'),'utf8');
  const start=ui.indexOf('  function renderQuickOrder(data)'),end=ui.indexOf('  function filterQuickOrder(',start);
  const helpers=ui.slice(ui.indexOf('  function posHasOptions('),ui.indexOf('  function posSelectionQuote('));
- const render=vm.runInNewContext(helpers+'\n'+ui.slice(start,end)+'\nrenderQuickOrder',{activeBranchId:'branch',newIdempotencyKey:()=> 'request-key',allowed:()=>true,esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),money:v=>'Gs. '+v});
+ const render=vm.runInNewContext(helpers+'\n'+ui.slice(ui.indexOf('  function orderScannerAllowed('),ui.indexOf('  function orderScannerCurrent('))+'\n'+ui.slice(start,end)+'\nrenderQuickOrder',{activeBranchId:'branch',user:()=>({role:'admin'}),newIdempotencyKey:()=> 'request-key',allowed:()=>true,esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),money:v=>'Gs. '+v});
  const data={deliveryEnabled:true,posMenuReady:true,posMenuDetails:[{id:'a',menuSpec:null},{id:'b',menuSpec:null}],products:[{id:'a',name:'Pizza',category:'Pizzas',sale_price:50000,stock_mode:'unlimited'},{id:'b',name:'Sin stock',sale_price:5000,stock_mode:'tracked',stock:0}]};
  const html=render(data);
  for(const label of ['<strong>Nuevo pedido</strong>','En el local','Retiro','Delivery','Pizza','Gs. 50000','data-pos-cart','data-pos-total','data-pos-submit disabled','name="fulfillment" value="local"'])assert.ok(html.includes(label),label);
  assert.match(html,/data-pos-product="b"[^>]*disabled/);
+ assert.doesNotMatch(html,/msOrderScanCode/);assert.match(render({...data,scannerEnabled:true}),/id="msOrderScanCode"/);
  assert.doesNotMatch(render({...data,deliveryEnabled:false}),/data-pos-mode="delivery"/);
  assert.doesNotMatch(render({...data,posMenuReady:false}),/data-pos-submit/,'Unverified menus must not allow order registration.');
  const variants=render({...data,posMenuDetails:[{id:'a',menuSpec:{sizes:[{id:'grande',price:60000,available:true}]}}]});

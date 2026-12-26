@@ -447,7 +447,7 @@ async function checkCartaScrollStability(browser){
 async function checkWaiterWorkspace(browser){
  const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const block=(a,b)=>{const from=src.indexOf(a),to=src.indexOf(b,from+1);assert(from>=0&&to>from);return src.slice(from,to);};
- const source=block('  function safeCartaImage(','  function closeCartaPresentation(')+block('  function posHasOptions(','  function orderTicketButton(')+block('  function waiterWorkspaceAllowed(','  function renderDelivery(')+block('  async function submitForm(',"  document.addEventListener('change',event=>{");
+ const source=block('  // PRODUCT_SCANNER_BEGIN','  // DEVICES_WORKSPACE_BEGIN')+block('  function safeCartaImage(','  function closeCartaPresentation(')+block('  function posHasOptions(','  function orderTicketButton(')+block('  function waiterWorkspaceAllowed(','  function renderDelivery(')+block('  async function submitForm(',"  document.addEventListener('change',event=>{");
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{max-width:100%;width:100%}.ms-pos-grid{display:grid}.btn{font:inherit;cursor:pointer;max-width:100%;white-space:normal}.ms-pos-product{display:flex;flex-direction:column;min-width:0}.ms-pos-line{display:flex;flex-wrap:wrap;gap:5px}.ms-pos-line input[name=quantity]{max-width:52px}.border{border:1px solid #ddd}[hidden]{display:none!important}dialog{max-width:95vw}input,select,textarea{max-width:100%}</style></head><body><main id="qa"></main></body></html>');
@@ -459,7 +459,7 @@ async function checkWaiterWorkspace(browser){
      const activeBranchId='branch-qa',currentModule='delivery',actor={role:'employee'},user=()=>actor,canModule=()=>true,canDeliveryOffice=()=>true,gastroBusiness=()=>true,erpScope=()=> 'qa-owner',gastroVisible=()=>true;
      const allowed=k=>k==='delivery.view'||k==='delivery.waiter'&&!state.cashier||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
      const menuSpec={sizes:[],groups:[{id:'extras',label:'Extras',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true}]}],allowNotes:true};
-     const products=[{id:pid,name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Comidas',sale_price:10000,stock_mode:'tracked',stock:0}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
+     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Comidas',sale_price:10000,stock_mode:'tracked',stock:0}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
      const own={branchId:activeBranchId,scope:'own',orders:[{id:'my-order',order_number:'PED-MIO',room_table:'2',status:'ready',items:[{quantity:1,description:'Hamburguesa QA'}]}],tables:[{table_no:2,count:1}],activity:{ready:1,pending:0,preparing:0}};
      const web={id:'web-qa',catalog_order:true,status:'pending',order_number:'WEB-QA',recipient_name:'Cliente web',total:25000,items:[{quantity:1,description:'Hamburguesa QA'}]};
      const office=()=>({orders:[state.webPending?web:{...web,status:'confirmed'}],kitchen:{enabled:true}});
@@ -467,7 +467,7 @@ async function checkWaiterWorkspace(browser){
      let data,cache;
      const clientV1=()=>false,loadModule=async()=>{};window.alert=message=>state.alerts.push(message);window.PanaderiaAuth={api:async q=>{state.quotes.push(q);return {quote:{state:'quoted',fee:5000}};}};
      `+source+`
-     document.addEventListener('submit',submitForm);return (cashier=false)=>{state.cashier=cashier;stopWaiterWorkspace();data={room:{waiter:!state.review,tables_count:6},products,posMenuDetails:details,posMenuReady:true,deliveryEnabled:cashier,...office()};cache={delivery:data};document.querySelector('#qa').innerHTML=cashier?renderQuickOrder(data):waiterTabs(data);if(cashier){installQuickOrderStyles();document.querySelector('[data-pos-panel]').open=true;}else startWaiterWorkspace(document.querySelector('[data-waiter-workspace]'),data);};
+     document.addEventListener('submit',submitForm);return (cashier=false)=>{state.cashier=cashier;stopWaiterWorkspace();data={room:{waiter:!state.review,tables_count:6},products,scannerEnabled:true,posMenuDetails:details,posMenuReady:true,deliveryEnabled:cashier,...office()};cache={delivery:data};document.querySelector('#qa').innerHTML=cashier?renderQuickOrder(data):waiterTabs(data);if(cashier){installQuickOrderStyles();document.querySelector('[data-pos-panel]').open=true;}else startWaiterWorkspace(document.querySelector('[data-waiter-workspace]'),data);};
    `);
    window.qaRenderWaiter=inner(state,esc,$,pid);window.qaRenderWaiter();
   },{source,pid});
@@ -479,7 +479,7 @@ async function checkWaiterWorkspace(browser){
   await root.locator('[data-waiter-table="2"]').click();
   assert.equal(await root.locator('[name=roomTable]').inputValue(),'2');
   assert.equal(await root.locator('[data-pos-review-open]').isEnabled(),false);assert.equal(await root.locator('[data-pos-product="sold"]').isEnabled(),false);
-  await root.locator('[data-pos-product="'+pid+'"]').click();
+  await root.locator('#msOrderScanCode').fill('00123');await root.locator('#msOrderScanCode').press('Enter');
   const dialog=page.locator('#msPosOptionsDialog');await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.locator('[data-pos-option-add]').isEnabled(),true,'Waiter may configure optional extras without cashier permission');
   await dialog.locator('[data-pos-option="queso"]').check();
@@ -489,7 +489,7 @@ async function checkWaiterWorkspace(browser){
   await dialog.locator('[data-pos-option-add]').click();await dialog.waitFor({state:'hidden'});
   assert.match(await root.locator('[data-waiter-cart-total]').textContent(),/30000/);
   await root.locator('[data-pos-category-chip="Bebidas"]').click();assert.equal(await root.locator('[data-pos-product="'+pid+'"]').isVisible(),false);
-  await root.locator('[data-pos-product="drink"]').click();await root.locator('[data-pos-review-open]').click();
+  await root.locator('#msOrderScanCode').fill('00456');await root.locator('[data-ms-order-scan]').click();await root.locator('[data-pos-review-open]').click();
   assert.equal(await root.locator('[data-pos-menu]').isVisible(),false);assert.equal(await root.locator('[data-pos-review]').isVisible(),true);
   assert.match(await root.locator('[data-pos-total]').textContent(),/38000/);
   assert.equal(await root.locator('[data-pos-submit]').isEnabled(),true);
@@ -1239,8 +1239,8 @@ async function checkPrivateShell(browser){
   const harness=[
    "const $=s=>document.querySelector(s);let state={products:[]},cloudReady=true,cloudSaving=false,cloudConflict=false,cloudSaveTimer=null,pending=false;",
    "const setText=(s,v)=>{const n=$(s);if(n)n.textContent=v;};const notify=m=>window.qa.lastNotice=m;const updateCounters=()=>{};const msDailyMatches=()=>true;const escapeHTML=v=>String(v??'').replace(/[&<>\"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','\"':'&quot;',\"'\":'&#39;'}[c]));const money=String,parseGsAmount=Number,makeId=()=> '22222222-2222-4222-8222-222222222222';const confirmDelete=()=>true;",
-   "window.qa={calls:[],stored:{},stocks:{},policies:{},records:[],failManual:false,failPhoto:false,lastNotice:''};const saveState=()=>{pending=true;return true;};const cloudHasPendingWrite=()=>pending;async function flushCloudWrite(){window.qa.records=JSON.parse(JSON.stringify(state.products));window.qa.calls.push('sync');pending=false;}",
-   "window.PanaderiaAuth={user:null,api:async(url,options)=>{const q=window.qa;if(url==='/api/business/availability-stock'){if(options?.method==='PATCH'){const p=JSON.parse(options.body);if(window.PanaderiaAuth.user?.role!=='admin')throw Error('Forbidden');if(!q.records.some(r=>r.id===p.productId)||((q.policies[p.productId]??true)!==p.expectedAvailable))throw Error('Availability changed');if(q.failManual){q.failManual=false;throw Error('Availability changed');}q.calls.push({manualChange:p});q.policies[p.productId]=p.catalogAvailable;return {catalogAvailable:p.catalogAvailable};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.productId))throw Error('Stock product not synchronized');if((q.stocks[p.productId]??0)!==p.expectedStock)throw Error('Stock changed');q.calls.push({stockChange:p});q.stocks[p.productId]=p.quantity;return {stock:p.quantity};}return {canManage:window.PanaderiaAuth.user?.role==='admin',canManageAvailability:window.PanaderiaAuth.user?.role==='admin',branchName:'Sucursal QA',products:q.records.map(r=>({id:r.id,stock:q.stocks[r.id]??0,catalogAvailable:q.policies[r.id]??true,stockMode:'limited'}))};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.key))throw Error('Product not synchronized');q.calls.push(p);if(q.failPhoto){q.failPhoto=false;throw Error('Límite alcanzado');}if(p.imageAction==='remove')delete q.stored[p.key];else q.stored[p.key]=p.image;return {hasImage:!!q.stored[p.key]};}const k=new URL(url,'https://qa.test').searchParams.get('key');return {hasImage:!!q.stored[k],image:q.stored[k],imageCount:Object.keys(q.stored).length,imageLimit:100};}};"
+   "window.qa={calls:[],stored:{},stocks:{},policies:{},codes:{},scannerEnabled:false,records:[],failManual:false,failPhoto:false,lastNotice:''};const saveState=()=>{pending=true;return true;};const cloudHasPendingWrite=()=>pending;async function flushCloudWrite(){window.qa.records=JSON.parse(JSON.stringify(state.products));window.qa.calls.push('sync');pending=false;}",
+   "window.PanaderiaAuth={user:null,api:async(url,options)=>{const q=window.qa;if(url==='/api/business/availability-stock'){if(options?.method==='PATCH'){const p=JSON.parse(options.body);if(window.PanaderiaAuth.user?.role!=='admin')throw Error('Forbidden');if(Object.hasOwn(p,'sku')){if(!q.scannerEnabled||!q.records.some(r=>r.id===p.productId))throw Error('Forbidden');if(Object.entries(q.codes).some(([id,sku])=>id!==p.productId&&sku!==null&&sku===p.sku))throw Error('Código duplicado');if((q.codes[p.productId]??null)!==p.expectedSku&&(q.codes[p.productId]??null)!==p.sku)throw Error('Código cambiado');q.calls.push({codeChange:p});q.codes[p.productId]=p.sku;return {sku:p.sku};}if(!q.records.some(r=>r.id===p.productId)||((q.policies[p.productId]??true)!==p.expectedAvailable))throw Error('Availability changed');if(q.failManual){q.failManual=false;throw Error('Availability changed');}q.calls.push({manualChange:p});q.policies[p.productId]=p.catalogAvailable;return {catalogAvailable:p.catalogAvailable};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.productId))throw Error('Stock product not synchronized');if((q.stocks[p.productId]??0)!==p.expectedStock)throw Error('Stock changed');q.calls.push({stockChange:p});q.stocks[p.productId]=p.quantity;return {stock:p.quantity};}return {canManage:window.PanaderiaAuth.user?.role==='admin',canManageAvailability:window.PanaderiaAuth.user?.role==='admin',branchName:'Sucursal QA',scannerEnabled:q.scannerEnabled&&window.PanaderiaAuth.user?.role==='admin',products:q.records.map(r=>({id:r.id,stock:q.stocks[r.id]??0,catalogAvailable:q.policies[r.id]??true,stockMode:'limited',sku:q.codes[r.id]??null}))};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.key))throw Error('Product not synchronized');q.calls.push(p);if(q.failPhoto){q.failPhoto=false;throw Error('Límite alcanzado');}if(p.imageAction==='remove')delete q.stored[p.key];else q.stored[p.key]=p.image;return {hasImage:!!q.stored[p.key]};}const k=new URL(url,'https://qa.test').searchParams.get('key');return {hasImage:!!q.stored[k],image:q.stored[k],imageCount:Object.keys(q.stored).length,imageLimit:100};}};"
   ].join('\n');
   await photo.addScriptTag({content:harness+'\n'+app.slice(gateStart,gateEnd)+'\n'+erp.slice(compressionStart,compressionEnd)+'\n'+app.slice(formStart,formEnd)+'\nwindow.qaUser=(u)=>{window.PanaderiaAuth.user=u;window.dispatchEvent(new Event("panaderia:authenticated"));renderProducts();};window.qaState=()=>state.products;'});
   const owner={id:'owner-qa',businessId:bid,role:'admin',license:{valid:true,isTrial:true,plan:'basic',modules:['dashboard','products']},businessConfig:{modules:['dashboard','products']}};
@@ -1255,6 +1255,14 @@ async function checkPrivateShell(browser){
   }
   await photo.evaluate(u=>window.qaUser(u),owner);
   await photo.waitForFunction(()=>!document.querySelector('#productStock').disabled&&document.querySelector('#msAvailabilityStockStatus').textContent.includes('Stock actualizado'));
+  assert(!(await photo.locator('#msAvailabilityCodePanel').isVisible()));
+  await photo.evaluate(u=>{window.qa.scannerEnabled=true;window.qaUser({...u});},owner);
+  await photo.waitForFunction(()=>!document.querySelector('#productBarcode').disabled);
+  await photo.locator('#productBarcode').fill('00123');
+  await photo.evaluate(()=>{window.MattsystemBarcodeCamera={open({isCurrent,onCode}){if(isCurrent())onCode('5901234123457','EAN_13');}};});
+  await photo.locator('#msAvailabilityCodeCamera').click();
+  assert.equal(await photo.locator('#productBarcode').inputValue(),'5901234123457');
+  await photo.locator('#productBarcode').fill('00123');
   const file=Buffer.from(await photo.evaluate(()=>{const c=document.createElement('canvas');c.width=160;c.height=100;const ctx=c.getContext('2d');ctx.fillStyle='#176b65';ctx.fillRect(0,0,160,100);return c.toDataURL('image/png').split(',')[1];}),'base64');
   const attachment={name:'qa.png',mimeType:'image/png',buffer:file};
   await photo.locator('#productName').fill('Producto con foto');
@@ -1266,9 +1274,9 @@ async function checkPrivateShell(browser){
   await photo.waitForFunction(()=>window.qa.lastNotice==='Producto y fotografía guardados.');
   const created=await photo.evaluate(()=>({records:window.qa.records,calls:window.qa.calls}));
   assert.equal(created.records.length,1);assert.equal(created.records[0].id,pid);assert(!('image' in created.records[0]));
-  assert.equal(created.calls[0],'sync');assert.deepEqual(created.calls[1].stockChange,{productId:pid,quantity:5,expectedStock:0});assert.equal(created.calls[2].imageAction,'replace');
-  assert.match(created.calls[2].image,/^data:image\/(jpeg|webp);base64,/);
-  assert(Buffer.from(created.calls[2].image.split(',')[1],'base64').length<=96*1024);
+  assert.equal(created.calls[0],'sync');assert.deepEqual(created.calls[1].codeChange,{productId:pid,sku:'00123',expectedSku:null});assert.deepEqual(created.calls[2].stockChange,{productId:pid,quantity:5,expectedStock:0});assert.equal(created.calls[3].imageAction,'replace');
+  assert.match(created.calls[3].image,/^data:image\/(jpeg|webp);base64,/);
+  assert(Buffer.from(created.calls[3].image.split(',')[1],'base64').length<=96*1024);
   assert.match(await photo.locator('#productsTableBody').textContent(),/En stock.*5 disponibles/);
   assert.equal(await photo.evaluate(()=>window.qa.stocks[window.qa.records[0].id]),5);
   const manual=photo.locator('[data-manual-availability]');
@@ -1288,6 +1296,8 @@ async function checkPrivateShell(browser){
   await photo.locator('[data-edit-product]').click();
   await photo.waitForFunction(()=>document.querySelector('#msAvailabilityPhotoStatus').textContent.includes('Fotografía guardada.'));
   assert(await photo.locator('#msAvailabilityPhotoPreview').isVisible());
+  assert.equal(await photo.locator('#productBarcode').inputValue(),'00123');
+  await photo.locator('#productBarcode').fill('00456');
   await photo.locator('#msAvailabilityPhoto').setInputFiles(attachment);
   await photo.evaluate(()=>{window.qa.failPhoto=true;window.qa.lastNotice='';});
   await photo.locator('#saveProductButton').click();
@@ -1297,6 +1307,7 @@ async function checkPrivateShell(browser){
   await photo.locator('#saveProductButton').click();
   await photo.waitForFunction(()=>window.qa.lastNotice==='Producto y fotografía guardados.');
   assert.equal((await photo.evaluate(()=>window.qaState())).length,1);
+  assert.equal(await photo.evaluate(()=>window.qa.codes[window.qa.records[0].id]),'00456');
   await photo.locator('[data-edit-product]').click();
   await photo.waitForFunction(()=>!document.querySelector('#msAvailabilityRemoveLabel').hidden);
   assert.equal(await photo.locator('#productStock').inputValue(),'5');

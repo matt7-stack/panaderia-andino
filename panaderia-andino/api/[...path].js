@@ -4214,7 +4214,7 @@ module.exports = async function handler(req, res) {
       const sql=db(),rows=await sql`SELECT a.module_key FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key
         WHERE a.business_id=${businessId} AND a.module_key IN ('product_scanner','thermal_printing') AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon'`;
       const active=new Set(rows.map(row=>row.module_key));
-      return send(res,200,{scanner:hasModule('sales')&&active.has('product_scanner'),sale:hasModule('sales')&&active.has('thermal_printing'),order:hasModule('delivery')&&active.has('thermal_printing')},{'Cache-Control':'private, no-store'});
+      return send(res,200,{scanner:(hasModule('sales')||hasModule('delivery')||hasModule('products'))&&active.has('product_scanner'),sale:hasModule('sales')&&active.has('thermal_printing'),order:hasModule('delivery')&&active.has('thermal_printing')},{'Cache-Control':'private, no-store'});
     }
 
     if(path==='/api/business/thermal-print'){
@@ -4548,6 +4548,12 @@ module.exports = async function handler(req, res) {
           if(!canAny([...readPermissions[module],...writePermissions[module]])&&!(module==='delivery'&&canAny(['delivery.kitchen','delivery.dispatch'])&&user.is_platform_admin!==true))return send(res,403,{error:'No tenés permiso para consultar este módulo.'});
           return send(res,200,{branches:branchRows,activeBranchId:branchId});
         }
+        if(url.searchParams.get('productOptions')==='1'&&module==='delivery'){
+          if(user.is_platform_admin===true||!canAny(['delivery.manage','delivery.waiter']))return send(res,403,{error:'No tenés permiso para consultar el escáner de pedidos.'});
+          const scannerEnabled=(await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon' LIMIT 1`).length>0;
+          const products=scannerEnabled?await sql`SELECT p.id,p.name,p.sku,p.stock_mode,COALESCE(i.stock,0) AS stock FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`:[];
+          return send(res,200,{products,scannerEnabled},{'Cache-Control':'no-store, max-age=0'});
+        }
         if(url.searchParams.get('productOptions')==='1'&&['sales','purchases','production'].includes(module)){
           if(!canAny([...readPermissions[module],...writePermissions[module]]))return send(res,403,{error:'No tenés permiso para consultar los productos de este módulo.'});
           const scannerEnabled=module==='sales'&&user.is_platform_admin!==true&&can('sales.create')&&(await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon' LIMIT 1`).length>0;
@@ -4563,6 +4569,7 @@ module.exports = async function handler(req, res) {
           return send(res,200,{branches:rows});
         }
         if (module === 'delivery') {
+          const scannerEnabled=user.is_platform_admin!==true&&canAny(['delivery.manage','delivery.waiter'])&&(await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon' LIMIT 1`).length>0;
           const [orders,customers,products,branches,events,kitchen,deliverySettings]=await Promise.all([
             sql`SELECT o.*,b.name AS branch_name,(SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
@@ -4575,7 +4582,7 @@ module.exports = async function handler(req, res) {
               LEFT JOIN app_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
               WHERE o.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY o.created_at DESC LIMIT 500`,
             sql`SELECT id,name,last_name,phone,address FROM app_customers WHERE business_id=${businessId} AND active=TRUE ORDER BY name,last_name LIMIT 1000`,
-            sql`SELECT p.id,p.name,p.sku,p.category,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
+            sql`SELECT p.id,p.name,CASE WHEN ${scannerEnabled}::boolean THEN p.sku ELSE NULL END AS sku,p.category,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
             sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE AND (${manager}::boolean OR id IN (SELECT branch_id FROM app_user_branch_access WHERE business_id=${businessId} AND user_id=${user.id} AND can_view=TRUE)) ORDER BY is_main DESC,name`,
             sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,coalesce(o.daily_order_number,o.order_number) AS order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
@@ -4602,8 +4609,8 @@ module.exports = async function handler(req, res) {
               if(!waiter)room.bookings=await sql`SELECT id,guest,phone,party,table_no,starts_at,ends_at,status FROM app_room_bookings WHERE business_id=${businessId} AND branch_id=${branchId} AND ends_at>now() AND status IN ('confirmed','seated') ORDER BY starts_at`;
             }
           }
-          if(waiter)return send(res,200,{room,products,orders:[],customers:[],branches:[],events:[],deliveryEnabled:false});
-          return send(res,200,{room,orders,customers,products,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
+          if(waiter)return send(res,200,{room,products,scannerEnabled,orders:[],customers:[],branches:[],events:[],deliveryEnabled:false});
+          return send(res,200,{room,orders,customers,products,scannerEnabled,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
         if(module==='sales'&&url.searchParams.get('commissions')==='1'){
           if(user.role!=='admin'||user.is_platform_admin||!branchId)return send(res,403,{error:'Solo el dueño puede consultar las comisiones de una sucursal.'});
@@ -5629,16 +5636,31 @@ module.exports = async function handler(req, res) {
       const user=await authenticated(req,res,false);if(!user)return;
       if(user.is_platform_admin===true||!catalogOrders.UUID.test(String(user.business_id||'')))return send(res,403,{error:'Solo una cuenta del negocio puede consultar estas existencias.'});
       const input=requestMethod==='GET'?null:body(req);
-      const manual=requestMethod==='PATCH';
+      const codeEdit=requestMethod==='PATCH'&&input&&Object.hasOwn(input,'sku');
+      const manual=requestMethod==='PATCH'&&!codeEdit;
+      const validSku=value=>value===null||(typeof value==='string'&&value.length<=60&&value===value.trim()&&!/[\x00-\x1f\x7f]/.test(value)&&value.length>0);
+      if(codeEdit&&(!catalogOrders.UUID.test(String(input.productId||''))||!validSku(input.sku)||!validSku(input.expectedSku)))return send(res,400,{error:'Ingresá un código válido, de hasta 60 caracteres.'});
       if(manual&&(user.role!=='admin'||!input||!catalogOrders.UUID.test(String(input.productId||''))||typeof input.catalogAvailable!=='boolean'||typeof input.expectedAvailable!=='boolean'))return send(res,user.role!=='admin'?403:400,{error:user.role!=='admin'?'Solo el dueño puede cambiar la disponibilidad comercial.':'Estado de disponibilidad inválido.'});
       const validQty=(value,max)=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=max&&Math.abs(value*1000-Math.round(value*1000))<0.001;
       if(requestMethod==='POST'&&(!input||!catalogOrders.UUID.test(String(input.productId||''))||!validQty(input.quantity,99999999.999)||!validQty(input.expectedStock,99999999999.999)))return send(res,400,{error:'Ingresá una cantidad válida con hasta tres decimales.'});
       const system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');
-      let rows;try{rows=await db()`SELECT public.app_availability_stock(${user.business_id}::uuid,${system},${manual?null:input?.productId||null}::uuid,${manual?null:input?.quantity??null}::numeric,${manual?null:input?.expectedStock??null}::numeric) AS result`;}
+      let rows;try{rows=await db()`SELECT public.app_availability_stock(${user.business_id}::uuid,${system},${(manual||codeEdit)?null:input?.productId||null}::uuid,${(manual||codeEdit)?null:input?.quantity??null}::numeric,${(manual||codeEdit)?null:input?.expectedStock??null}::numeric) AS result`;}
       catch(error){if(error.code==='42883')return send(res,503,{error:'El control de existencias todavía no está habilitado.',code:'AVAILABILITY_STOCK_MIGRATION'});throw error;}
       const result=rows[0]?.result;
       if(!result)return send(res,503,{error:'No se pudo verificar el inventario.'});
       if(result.error){const errors={forbidden:[403,'No tenés permiso para gestionar estas existencias.'],unavailable:[409,'La licencia o el negocio no habilitan Disponibilidad.'],invalid:[400,'Cantidad no válida.'],not_found:[404,'El producto aún no está sincronizado con el inventario.'],conflict:[409,'Las existencias cambiaron mientras editabas. Actualizá la cantidad y volvé a intentarlo.']};const [status,message]=errors[result.error]||[503,'No se pudo actualizar el inventario.'];return send(res,status,{error:message,code:'AVAILABILITY_STOCK_'+String(result.error).toUpperCase()});}
+      const scannerEnabled=(codeEdit||requestMethod==='GET')&&result.canManage===true&&(await db()`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${user.business_id}::uuid AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon' LIMIT 1`).length>0;
+      if(codeEdit){
+        if(!scannerEnabled||!Array.isArray(result.products)||!result.products.some(p=>String(p.id)===String(input.productId)))return send(res,403,{error:'No tenés permiso para asignar códigos de barras a este producto.'});
+        try{
+          const saved=await db()`UPDATE app_products SET sku=${input.sku}::text,updated_at=NOW()
+            WHERE business_id=${user.business_id}::uuid AND id=${input.productId}::uuid AND active=TRUE AND (sku IS NOT DISTINCT FROM ${input.expectedSku}::text OR sku IS NOT DISTINCT FROM ${input.sku}::text)
+            AND EXISTS(SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=app_products.business_id AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon')
+            RETURNING sku`;
+          if(!saved.length)return send(res,409,{error:'El código o los permisos cambiaron. Actualizá antes de reintentar.'});
+          return send(res,200,{sku:saved[0].sku},{'Cache-Control':'no-store, max-age=0'});
+        }catch(error){if(error.code==='23505')return send(res,409,{error:'Este código ya pertenece a otro producto del negocio.'});throw error;}
+      }
       if(manual){
         if(result.canManage!==true||!Array.isArray(result.products)||!result.products.some(p=>String(p.id)===String(input.productId)))return send(res,403,{error:'El producto no está disponible para esta cuenta.'});
         const saved=await db()`UPDATE app_products SET catalog_available=${input.catalogAvailable},updated_at=NOW() WHERE business_id=${user.business_id}::uuid AND id=${input.productId}::uuid AND active=TRUE AND catalog_available=${input.expectedAvailable} RETURNING catalog_available`;
@@ -5646,9 +5668,10 @@ module.exports = async function handler(req, res) {
         return send(res,200,{catalogAvailable:saved[0].catalog_available},{'Cache-Control':'no-store, max-age=0'});
       }
       if(requestMethod==='GET'&&Array.isArray(result.products)){
-        const policies=await db()`SELECT id,catalog_available,stock_mode FROM app_products WHERE business_id=${user.business_id}::uuid AND active=TRUE`;
+        const policies=await db()`SELECT id,name,catalog_available,stock_mode,CASE WHEN ${scannerEnabled}::boolean THEN sku ELSE NULL END AS sku FROM app_products WHERE business_id=${user.business_id}::uuid AND active=TRUE`;
         const byId=new Map(policies.map(p=>[String(p.id),p]));
-        result.products=result.products.map(p=>({...p,catalogAvailable:byId.get(String(p.id))?.catalog_available??null,stockMode:byId.get(String(p.id))?.stock_mode??null}));
+        result.products=result.products.map(p=>({...p,catalogAvailable:byId.get(String(p.id))?.catalog_available??null,stockMode:byId.get(String(p.id))?.stock_mode??null,...(scannerEnabled?{sku:byId.get(String(p.id))?.sku??null,name:byId.get(String(p.id))?.name||''}:{})}));
+        result.scannerEnabled=scannerEnabled;
         result.canManageAvailability=result.canManage===true&&user.role==='admin';
       }
       return send(res,200,result,{'Cache-Control':'no-store, max-age=0'});

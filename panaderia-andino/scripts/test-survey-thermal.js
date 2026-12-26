@@ -36,7 +36,8 @@ test('devices navigation entitlement is owner-only, tenant-scoped, and requires 
  }
  assert.deepEqual(await run(eligible),{status:200,body:{scanner:true,sale:true,order:true},query:1});
  assert.deepEqual(await run({...eligible,license_modules:['sales']}),{status:200,body:{scanner:true,sale:true,order:false},query:1});
- assert.deepEqual(await run({...eligible,business_modules:['delivery']}),{status:200,body:{scanner:false,sale:false,order:true},query:1});
+ assert.deepEqual(await run({...eligible,business_modules:['delivery']}),{status:200,body:{scanner:true,sale:false,order:true},query:1});
+ assert.deepEqual(await run({...eligible,license_modules:['products'],business_modules:['products']}),{status:200,body:{scanner:true,sale:false,order:false},query:1});
  assert.deepEqual(await run(eligible,'GET',[]),{status:200,body:{scanner:false,sale:false,order:false},query:1});
  for(const user of [{...eligible,role:'employee'},{...eligible,role:'supervisor'},{...eligible,is_platform_admin:true},{...eligible,business_id:null}]){const r=await run(user);assert.equal(r.status,403);assert.equal(r.query,0);}
  const write=await run(eligible,'PUT');assert.equal(write.status,405);assert.equal(write.query,0);
