@@ -173,7 +173,7 @@ module.exports=async function checkOperationalScreens(browser){
   await cash.evaluate(f=>f.reset());assert.equal(await page.evaluate(()=>window.MattsystemClientNavigationGuard()),true);
   await page.evaluate(()=>window.qaOps.allowDiscard=true);
   await open('pedidos');assert.deepEqual(await controls('[data-pos-form]'),originalOrder,'Order controls unchanged');await capture('06-caja-de-pedidos','[data-pos-panel]');
-  await page.locator('.ms-pos-primary').click();const order=page.locator('[data-pos-form]');await order.locator('[name=recipientName]').fill('Cliente QA');await order.locator('[data-pos-product="qa-product"]').click();
+  await page.locator('.ms-pos-primary').click();const order=page.locator('[data-pos-form]');await order.locator('[data-pos-product="qa-product"]').click();await order.locator('[data-pos-review-open]').click();await order.locator('[name=recipientName]').fill('Cliente QA');
   assert.match(await order.locator('[data-pos-total]').textContent(),/18[.\s]?000/);await order.locator('[data-pos-submit]').click();
   await page.waitForFunction(()=>window.qaOps.orders.length===1&&window.qaOps.alerts.some(s=>s.includes('Cocina')));
   assert.equal(await page.evaluate(()=>window.qaOps.sales.length),0);

@@ -447,27 +447,27 @@ async function checkCartaScrollStability(browser){
 async function checkWaiterWorkspace(browser){
  const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const block=(a,b)=>{const from=src.indexOf(a),to=src.indexOf(b,from+1);assert(from>=0&&to>from);return src.slice(from,to);};
- const source=block('  function safeCartaImage(','  function closeCartaPresentation(')+block('  function posHasOptions(','  async function refreshPosDeliveryQuote(')+block('  function quickOrderInput(','  function orderTicketButton(')+block('  function waiterWorkspaceAllowed(','  function renderDelivery(');
+ const source=block('  function safeCartaImage(','  function closeCartaPresentation(')+block('  function posHasOptions(','  function orderTicketButton(')+block('  function waiterWorkspaceAllowed(','  function renderDelivery(')+block('  async function submitForm(',"  document.addEventListener('change',event=>{");
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{max-width:100%;width:100%}.ms-pos-grid{display:grid}.btn{font:inherit;cursor:pointer;max-width:100%;white-space:normal}.ms-pos-product{display:flex;flex-direction:column;min-width:0}.ms-pos-line{display:flex;flex-wrap:wrap;gap:5px}.ms-pos-line input[name=quantity]{max-width:52px}.border{border:1px solid #ddd}[hidden]{display:none!important}dialog{max-width:95vw}input,select,textarea{max-width:100%}</style></head><body><main id="qa"></main></body></html>');
   await page.evaluate(({source,pid})=>{
-   const state={review:false,calls:[],webPending:true};
+   const state={review:false,cashier:false,calls:[],webPending:true,writes:[],quotes:[],alerts:[]};
    window.qaWaiter=state;
    const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),$=(selector,root=document)=>root.querySelector(selector);
    const inner=new Function('state','esc','$','pid',`
      const activeBranchId='branch-qa',currentModule='delivery',actor={role:'employee'},user=()=>actor,canModule=()=>true,canDeliveryOffice=()=>true,gastroBusiness=()=>true,erpScope=()=> 'qa-owner',gastroVisible=()=>true;
-     const allowed=k=>k==='delivery.view'||k==='delivery.waiter'||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
+     const allowed=k=>k==='delivery.view'||k==='delivery.waiter'&&!state.cashier||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
      const menuSpec={sizes:[],groups:[{id:'extras',label:'Extras',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true}]}],allowNotes:true};
-     const products=[{id:pid,name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec}];
+     const products=[{id:pid,name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Comidas',sale_price:10000,stock_mode:'tracked',stock:0}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
      const own={branchId:activeBranchId,scope:'own',orders:[{id:'my-order',order_number:'PED-MIO',room_table:'2',status:'ready',items:[{quantity:1,description:'Hamburguesa QA'}]}],tables:[{table_no:2,count:1}],activity:{ready:1,pending:0,preparing:0}};
      const web={id:'web-qa',catalog_order:true,status:'pending',order_number:'WEB-QA',recipient_name:'Cliente web',total:25000,items:[{quantity:1,description:'Hamburguesa QA'}]};
      const office=()=>({orders:[state.webPending?web:{...web,status:'confirmed'}],kitchen:{enabled:true}});
-     const api=async (module,method,body,q='')=>{state.calls.push({module,method,body,q});if(method==='PATCH'){if(!state.review)throw Error('Forbidden');state.webPending=false;return {ok:true};}return q==='employeeHome=1'?own:office();};
+     const api=async (module,method,body,q='')=>{state.calls.push({module,method,body,q});if(method==='POST'){state.writes.push(body);return {order:{order_number:'PED-QA',status:'confirmed'}};}if(method==='PATCH'){if(!state.review)throw Error('Forbidden');state.webPending=false;return {ok:true};}return q==='employeeHome=1'?own:office();};
      let data,cache;
-     function schedulePosDeliveryQuote(){}
+     const clientV1=()=>false,loadModule=async()=>{};window.alert=message=>state.alerts.push(message);window.PanaderiaAuth={api:async q=>{state.quotes.push(q);return {quote:{state:'quoted',fee:5000}};}};
      `+source+`
-     return ()=>{stopWaiterWorkspace();data={room:{waiter:!state.review,tables_count:6},products,posMenuDetails:details,posMenuReady:true,deliveryEnabled:false,...office()};cache={delivery:data};document.querySelector('#qa').innerHTML=waiterTabs(data);startWaiterWorkspace(document.querySelector('[data-waiter-workspace]'),data);};
+     document.addEventListener('submit',submitForm);return (cashier=false)=>{state.cashier=cashier;stopWaiterWorkspace();data={room:{waiter:!state.review,tables_count:6},products,posMenuDetails:details,posMenuReady:true,deliveryEnabled:cashier,...office()};cache={delivery:data};document.querySelector('#qa').innerHTML=cashier?renderQuickOrder(data):waiterTabs(data);if(cashier){installQuickOrderStyles();document.querySelector('[data-pos-panel]').open=true;}else startWaiterWorkspace(document.querySelector('[data-waiter-workspace]'),data);};
    `);
    window.qaRenderWaiter=inner(state,esc,$,pid);window.qaRenderWaiter();
   },{source,pid});
@@ -478,21 +478,32 @@ async function checkWaiterWorkspace(browser){
   await root.locator('[data-waiter-tab="tables"]').click();
   await root.locator('[data-waiter-table="2"]').click();
   assert.equal(await root.locator('[name=roomTable]').inputValue(),'2');
+  assert.equal(await root.locator('[data-pos-review-open]').isEnabled(),false);assert.equal(await root.locator('[data-pos-product="sold"]').isEnabled(),false);
   await root.locator('[data-pos-product="'+pid+'"]').click();
   const dialog=page.locator('#msPosOptionsDialog');await dialog.waitFor({state:'visible'});
   assert.equal(await dialog.locator('[data-pos-option-add]').isEnabled(),true,'Waiter may configure optional extras without cashier permission');
   await dialog.locator('[data-pos-option="queso"]').check();
   assert.match(await dialog.locator('[data-pos-option-price]').textContent(),/30000/);
+  await dialog.locator('[data-pos-option-adjust="1"]').click();assert.match(await dialog.locator('[data-pos-option-price]').textContent(),/60000/);
+  await dialog.locator('[data-pos-option-adjust="-1"]').click();
   await dialog.locator('[data-pos-option-add]').click();await dialog.waitFor({state:'hidden'});
-  assert.match(await root.locator('[data-pos-total]').textContent(),/30000/);
+  assert.match(await root.locator('[data-waiter-cart-total]').textContent(),/30000/);
+  await root.locator('[data-pos-category-chip="Bebidas"]').click();assert.equal(await root.locator('[data-pos-product="'+pid+'"]').isVisible(),false);
+  await root.locator('[data-pos-product="drink"]').click();await root.locator('[data-pos-review-open]').click();
+  assert.equal(await root.locator('[data-pos-menu]').isVisible(),false);assert.equal(await root.locator('[data-pos-review]').isVisible(),true);
+  assert.match(await root.locator('[data-pos-total]').textContent(),/38000/);
   assert.equal(await root.locator('[data-pos-submit]').isEnabled(),true);
   assert.equal(await root.locator('[name=recipientName]').evaluate(el=>el.required),false);
   await root.locator('[data-waiter-tab="mine"]').click();assert.match(await root.locator('[data-waiter-mine]').textContent(),/PED-MIO.*Listo/s);
-  await root.locator('[data-waiter-tab="new"]').click();assert.match(await root.locator('[data-pos-total]').textContent(),/30000/);
+  await root.locator('[data-waiter-tab="new"]').click();assert.match(await root.locator('[data-pos-total]').textContent(),/38000/);
+  await root.locator('[data-pos-back]').last().click();assert.equal(await root.locator('[data-pos-category-chip="Bebidas"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await root.locator('[data-pos-product="drink"]').isVisible(),true);await root.locator('[data-pos-review-open]').click();assert.match(await root.locator('[data-pos-total]').textContent(),/38000/);
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:844});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Waiter order workspace overflows '+width);
   }
+  await root.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaWaiter.writes.length===1);
+  const waiterWrite=await page.evaluate(()=>window.qaWaiter.writes[0]);assert.equal(waiterWrite.roomTable,2);assert.equal(waiterWrite.fulfillment,'local');assert.equal(waiterWrite.paymentMethod,'');assert.equal(waiterWrite.items.length,2);assert.equal(waiterWrite.items[0].unitPrice,30000);assert.deepEqual(waiterWrite.items[0].selection.choices,{extras:['queso']});
   await page.evaluate(()=>{window.qaWaiter.review=true;window.qaRenderWaiter();});
   await page.waitForFunction(()=>document.querySelector('[data-waiter-web-count]').textContent==='1');
   await root.locator('[data-waiter-tab="web"]').click();
@@ -500,9 +511,21 @@ async function checkWaiterWorkspace(browser){
   await page.waitForFunction(()=>document.querySelector('[data-waiter-web-count]').textContent==='0');
   assert.equal(await page.evaluate(()=>window.qaWaiter.calls.filter(c=>c.method==='PATCH').length),1);
   assert.match(await root.locator('[data-waiter-web-active]').textContent(),/WEB-QA.*Por preparar/s);
+  await page.evaluate(()=>window.qaRenderWaiter(true));
+  const cashier=page.locator('[data-pos-form]');
+  await cashier.locator('[data-pos-mode="delivery"]').click();
+  await cashier.locator('[data-pos-product="drink"]').click();
+  await cashier.locator('[data-pos-review-open]').click();
+  await cashier.locator('[name=recipientName]').fill('Cliente QA');await cashier.locator('[name=address]').fill('Dirección QA');
+  await cashier.locator('[data-pos-delivery-fields] details summary').click();
+  await cashier.locator('[name=deliveryLatitude]').fill('-25.5');await cashier.locator('[name=deliveryLongitude]').fill('-54.6');
+  await page.waitForFunction(()=>window.qaWaiter.quotes.some(q=>q.includes('latitude=-25.5')&&q.includes('longitude=-54.6'))&&document.querySelector('[data-pos-form]').dataset.deliveryQuoteState==='quoted');
+  assert.match(await cashier.locator('[data-pos-total]').textContent(),/13000/);
+  await cashier.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaWaiter.writes.length===2);
+  const cashierWrite=await page.evaluate(()=>window.qaWaiter.writes[1]);assert.equal(cashierWrite.fulfillment,'delivery');assert.equal(cashierWrite.recipientName,'Cliente QA');assert.equal(cashierWrite.deliveryFee,0,'Automatic delivery must be recalculated by the server, not submitted as a manual price');assert.deepEqual(cashierWrite.deliveryLocation,{latitude:-25.5,longitude:-54.6});assert.equal(cashierWrite.items[0].unitPrice,8000);
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
- console.log('PASS waiter: direct order entry, own-order isolation, table selection, extras without cashier rights, responsive layout and authorized web review.');
+ console.log('PASS waiter: direct order entry, own-order isolation, table selection, extras without cashier rights, responsive layout, actual saved POS payloads, automatic delivery tariff, and authorized web review.');
 }
 
 async function checkQuickCatalogProduct(browser){
