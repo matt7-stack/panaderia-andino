@@ -120,9 +120,10 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     const errors=[];
     page.on('pageerror',e=>errors.push(e.message));
     await page.setContent('<!doctype html><html lang="es-PY"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="platform-admin" style="margin:0"><div id="simpleModal" class="modal show business-wizard-modal" style="display:block;position:fixed"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content bakery-modal"><div class="modal-header"><h2 id="simpleModalTitle" class="modal-title"></h2></div><form id="simpleForm"><div class="modal-body" id="simpleModalFields"></div><div class="modal-footer"><button type="button">Cancelar</button><button type="submit">Guardar</button></div></form></div></div></div></body></html>');
+    await page.addScriptTag({path:path.join(__dirname,'..','addon-recommendations.js')});
     await page.evaluate(({body,submit})=>{
       const base=['dashboard','movements','invoices','products','sales','inventory','cash'];
-      const modules=[...base,'customers','suppliers','purchases','recipes','production','reports','employees','users','branches','delivery','receivables'].map(key=>({module_key:key,title:key,active:true,implemented:true,commercial_mode:['branches','delivery','receivables'].includes(key)?'addon':'core',setup_price:key==='branches'?250000:150000,monthly_price:key==='branches'?40000:25000}));
+      const modules=[...base,'customers','suppliers','purchases','recipes','production','reports','employees','users','branches','delivery','receivables','product_scanner','thermal_printing','satisfaction_surveys'].map(key=>({module_key:key,title:key,active:true,implemented:true,commercial_mode:['branches','delivery','receivables','product_scanner','thermal_printing','satisfaction_surveys'].includes(key)?'addon':'core',setup_price:key==='branches'?250000:150000,monthly_price:key==='branches'?40000:25000}));
       const plans=[
         {plan_key:'basic',display_name:'Básica',modules:base,setup_amount:1200000,monthly_amount:120000,configuration_amount:250000,annual_discount_percent:15,permanent_price:4800000,module_prices:{}},
         {plan_key:'professional',display_name:'Profesional',modules:[...base,'reports','employees','users'],setup_amount:1500000,monthly_amount:200000,configuration_amount:400000,module_prices:{}},
@@ -216,6 +217,15 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.locator('#businessActivationMode').selectOption('commercial');
     await page.locator('[data-business-core-extra="reports"]').check();
     await page.locator('[data-business-addon="branches"]').check();
+    const scanner=page.locator('[data-business-addon="product_scanner"]'),hint=key=>page.locator('[data-addon-recommendation="'+key+'"]');
+    assert.equal(await hint('product_scanner').textContent(),'Recomendado');
+    assert.equal(await hint('branches').textContent(),'Si tiene varias sucursales');
+    assert.equal(await scanner.isChecked(),false);
+    await industry.selectOption('barberias_peluquerias');assert.equal(await hint('product_scanner').textContent(),'Poco necesario');
+    await scanner.check();await industry.selectOption('restaurantes');assert.equal(await scanner.isChecked(),true);
+    assert.equal(await hint('product_scanner').textContent(),'Opcional');assert.equal(await hint('thermal_printing').textContent(),'Recomendado');
+    await scanner.uncheck();await industry.selectOption('comercios_generales');
+    console.log('PASS complement recommendations by industry, manual selection persists, conditional branches');
     let totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
     assert.equal(totals.initial,1600000);
     assert.equal(totals.monthly,185000);

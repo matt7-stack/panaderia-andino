@@ -55,21 +55,50 @@ test('sample thermal print explicitly has no operation, payment or fiscal repres
  assert.match(h.body(),/PRUEBA — SIN VALOR COMERCIAL/);assert.match(h.body(),/No registra una operación/);assert.doesNotMatch(h.body(),/Cobro registrado|Sin cobro registrado/);assert.match(h.body(),/No es comprobante fiscal/);
 });
 
-test('platform device availability changes only explicit offer state, rejects stale requests and unrelated modules',async()=>{
+test('platform complement availability changes only explicit offer state, rejects stale requests and unrelated modules',async()=>{
  const source=api.slice(api.indexOf("    if (path === '/api/admin/module-catalog')"),api.indexOf("    if (path === '/api/admin/commercial-settings')"));
  const input={moduleKey:'product_scanner',active:true,expectedActive:false,confirmed:true};
- async function run(payload,{authorized=true,stale=false}={}){
-  const calls=[];const ctx=vm.createContext({path:'/api/admin/module-catalog',req:{method:'PATCH'},res:{},authenticated:async(req,res,adminOnly)=>{assert.equal(adminOnly,true);return authorized?{id:id}:null;},body:()=>payload,send:(_,status,body)=>({status,body}),db:()=>async(parts,...args)=>{calls.push({sql:parts.join('?'),args});return stale?[]:[{module_key:payload.moduleKey,active:payload.active,commercial_mode:'addon',implemented:true}]}});
+ async function run(payload,{authorized=true,stale=false,implemented=true,commercialMode='addon'}={}){
+  const calls=[];const ctx=vm.createContext({path:'/api/admin/module-catalog',req:{method:'PATCH'},res:{},authenticated:async(req,res,adminOnly)=>{assert.equal(adminOnly,true);return authorized?{id:id}:null;},body:()=>payload,send:(_,status,body)=>({status,body}),db:()=>async(parts,...args)=>{calls.push({sql:parts.join('?'),args});return stale||!implemented||commercialMode!=='addon'?[]:[{module_key:payload.moduleKey,active:payload.active,commercial_mode:'addon',implemented:true}]}});
   const result=await vm.runInContext('(async()=>{'+source+'})()',ctx);return {result,calls};
  }
  const ok=await run(input);assert.equal(ok.result.status,200);assert.equal(ok.calls.length,1);
- const sql=ok.calls[0].sql;assert.match(sql,/UPDATE app_module_catalog SET active=\?/);assert.match(sql,/commercial_mode='addon' AND implemented=TRUE AND active=\?/);assert.match(sql,/commercial.device_addon_availability_updated/);assert.doesNotMatch(sql,/app_business_addons|app_licenses|monthly_price|setup_price|app_business_config/);
+ const sql=ok.calls[0].sql;assert.match(sql,/UPDATE app_module_catalog SET active=\?/);assert.match(sql,/commercial_mode='addon' AND implemented=TRUE AND active=\?/);assert.match(sql,/commercial.addon_availability_updated/);assert.doesNotMatch(sql,/app_business_addons|app_licenses|monthly_price|setup_price|app_business_config/);
  assert.equal((await run({...input,moduleKey:'thermal_printing',active:false,expectedActive:true})).result.status,200);
- for(const changes of [{confirmed:false},{moduleKey:'sales'},{active:'true'},{expectedActive:true},{expectedActive:null}]){const r=await run({...input,...changes});assert.equal(r.result.status,400);assert.equal(r.calls.length,0);}
+ for(const changes of [{confirmed:false},{moduleKey:'matt_ai'},{moduleKey:'__proto__'},{moduleKey:'invalid;key'},{active:'true'},{expectedActive:true},{expectedActive:null}]){const r=await run({...input,...changes});assert.equal(r.result.status,400);assert.equal(r.calls.length,0);}
+ for(const moduleKey of ['branches','receivables','satisfaction_surveys','delivery','future_addon'])assert.equal((await run({...input,moduleKey})).result.status,200);
+ assert.equal((await run({...input,moduleKey:'sales'},{commercialMode:'core'})).result.status,409);
+ assert.equal((await run({...input,moduleKey:'not_ready'},{implemented:false})).result.status,409);
  const stale=await run(input,{stale:true});assert.equal(stale.result.status,409);
  const forbidden=await run(input,{authorized:false});assert.equal(forbidden.result,undefined);assert.equal(forbidden.calls.length,0);
  assert.match(api,/m\.active AS catalog_active,COALESCE\(a\.contracted/);
  assert.match(html,/a\.catalog_active===false\?'disabled'/);
  assert.match(html,/select\.dataset\.catalogActive==='false'/);
  assert.match(fs.readFileSync(path.join(root,'admin-nav.js'),'utf8'),/move\(L\.main,status,\$\('msDeviceAddonAvailability'\),cards,form\)/);
+});
+
+
+test('recommendations cover every supported industry, remain advisory, and work for future complements',()=>{
+ const recommendation=require('../addon-recommendations');
+ const profiles=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
+ assert.deepEqual(recommendation.industries().sort(),profiles.sort());
+ for(const industry of profiles){
+  for(const key of recommendation.keys())assert.ok(['recommended','conditional','optional','low'].includes(recommendation.recommendation(industry,key).level));
+  assert.equal(recommendation.recommendation(industry,'branches').level,'conditional');
+  assert.equal(recommendation.recommendation(industry,'matt_ai').level,'restricted');
+  assert.equal(recommendation.recommendation(industry,'unknown_addon').level,'optional');
+ }
+ assert.equal(recommendation.recommendation('despensas_minimercados','product_scanner').level,'recommended');
+ assert.equal(recommendation.recommendation('restaurantes','thermal_printing').level,'recommended');
+ assert.equal(recommendation.recommendation('restaurantes','product_scanner').level,'optional');
+ assert.equal(recommendation.recommendation('barberias_peluquerias','product_scanner').level,'low');
+ assert.equal(recommendation.recommendation('unknown_rubro','product_scanner').level,'optional');
+ const data=[{module_key:'branches',checked:true,price:40000},{module_key:'product_scanner',checked:false,price:0},{module_key:'thermal_printing',checked:true,price:20000}];
+ const original=JSON.stringify(data),ordered=recommendation.order(data,'restaurantes');
+ assert.deepEqual(ordered.map(m=>m.module_key),['thermal_printing','branches','product_scanner']);
+ assert.equal(JSON.stringify(data),original);assert.equal(ordered[0],data[2]);
+ assert.match(html,/src="\/addon-recommendations.js"/);
+ assert.match(html,/MattsystemAddonRecommendations\?\.refresh\(addonHost,industrySelect.value\)/);
+ assert.match(html,/MattsystemAddonRecommendations\?\.refresh\(fields.querySelector\('#editBusinessAddons'\)/);
+ assert.match(fs.readFileSync(path.join(root,'sw.js'),'utf8'),/addon-recommendations.js/);
 });

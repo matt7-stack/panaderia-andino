@@ -2604,17 +2604,17 @@ module.exports = async function handler(req, res) {
     if (path === '/api/admin/module-catalog') {
       const admin=await authenticated(req,res,true); if(!admin)return;
       const sql=db();
-      // Device add-ons have independent commercial gates. Changing the gate never changes prices or contracts.
+      // Implemented commercial add-ons have independent gates. Changing a gate never changes prices or contracts.
       if(req.method==='PATCH'){
         const input=body(req),key=String(input.moduleKey||'');
-        if(!['product_scanner','thermal_printing'].includes(key)||typeof input.active!=='boolean'||typeof input.expectedActive!=='boolean'||input.active===input.expectedActive||input.confirmed!==true)return send(res,400,{error:'Confirmá el cambio de disponibilidad del complemento.'});
+        if(!(/^[a-z][a-z0-9_]{0,59}$/.test(key))||key==='matt_ai'||typeof input.active!=='boolean'||typeof input.expectedActive!=='boolean'||input.active===input.expectedActive||input.confirmed!==true)return send(res,400,{error:'Confirmá el cambio de disponibilidad del complemento.'});
         const rows=await sql`WITH changed AS (
           UPDATE app_module_catalog SET active=${input.active},updated_by=${admin.id},updated_at=NOW()
           WHERE module_key=${key} AND commercial_mode='addon' AND implemented=TRUE AND active=${input.expectedActive}
           RETURNING module_key,title,active,implemented,commercial_mode
         ), audited AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
-          SELECT NULL,${admin.id},'commercial.device_addon_availability_updated','module_catalog',module_key,
+          SELECT NULL,${admin.id},'commercial.addon_availability_updated','module_catalog',module_key,
             jsonb_build_object('previousActive',${input.expectedActive}::boolean,'active',active)
           FROM changed RETURNING id
         ) SELECT * FROM changed`;

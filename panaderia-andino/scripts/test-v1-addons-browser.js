@@ -96,12 +96,12 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
    await secureContent(adminDevices,'<body class="platform-admin">'+markup+'</body>');
    await adminDevices.evaluate(()=>{
     window.availabilityCalls=[];window.confirmStatus=false;window.confirm=()=>window.confirmStatus;
-    const modules=[{module_key:'product_scanner',title:'Escáner de productos',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'thermal_printing',title:'Impresión térmica',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'sales',title:'Ventas',implemented:true,active:true,commercial_mode:'core',monthly_price:0,setup_price:0}];
+    const modules=[...['branches','receivables','satisfaction_surveys','future_addon','matt_ai'].map(key=>({module_key:key,title:key,implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0})),{module_key:'not_ready',title:'Not ready',implemented:false,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'product_scanner',title:'Escáner de productos',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'thermal_printing',title:'Impresión térmica',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'sales',title:'Ventas',implemented:true,active:true,commercial_mode:'core',monthly_price:0,setup_price:0}];
     window.PanaderiaAuth={user:{id:'platform-admin',isPlatformAdmin:true},api:async(url,opt={})=>{window.availabilityCalls.push({url,method:opt.method||'GET',body:opt.body});if(opt.method==='PATCH'){const input=JSON.parse(opt.body),m=modules.find(m=>m.module_key===input.moduleKey);if(window.failAvailability)throw Error('La disponibilidad cambió.');m.active=input.active;return {module:{...m}}}return {plans:[],modules,otherConcepts:[]};}};
    });
    await adminDevices.addScriptTag({content:app.split('<script id="mattsystem-central-price-catalog-20261126">')[1].split('</script>')[0]});
    await adminDevices.evaluate(()=>window.loadMattsystemPriceCatalog());
-   const panel=adminDevices.locator('#msDeviceAddonAvailability');await panel.waitFor({state:'visible'});assert.equal(await panel.getByRole('button',{name:'Habilitar oferta'}).count(),2);
+   const panel=adminDevices.locator('#msDeviceAddonAvailability');await panel.waitFor({state:'visible'});assert.equal(await panel.getByRole('button',{name:'Habilitar oferta'}).count(),6);assert.equal(await panel.locator('[data-device-availability=matt_ai],[data-device-availability=not_ready],[data-device-availability=sales]').count(),0);
    const scanner=panel.locator('[data-device-availability=product_scanner]'),printer=panel.locator('[data-device-availability=thermal_printing]');
    const price=adminDevices.locator('[data-module-price=product_scanner][data-field=monthly]');await price.fill('42000');
    await scanner.click();assert.equal(await adminDevices.evaluate(()=>window.availabilityCalls.filter(c=>c.method==='PATCH').length),0);
@@ -109,10 +109,37 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
    assert.equal(await price.inputValue(),'42000');assert.equal(await printer.textContent(),'Habilitar oferta');
    const sent=await adminDevices.evaluate(()=>window.availabilityCalls.filter(c=>c.method==='PATCH').map(c=>JSON.parse(c.body)));assert.deepEqual(sent,[{moduleKey:'product_scanner',expectedActive:false,active:true,confirmed:true}]);
    await adminDevices.evaluate(()=>window.failAvailability=true);await printer.click();await panel.getByText('La disponibilidad cambió.').waitFor();assert.equal(await printer.textContent(),'Habilitar oferta');
-   await adminDevices.evaluate(()=>{window.failAvailability=false});await scanner.click();await adminDevices.waitForFunction(()=>document.querySelector('[data-device-availability-state=product_scanner]')?.textContent==='No comercializado');
+   await adminDevices.evaluate(()=>{window.failAvailability=false});await panel.locator('[data-device-availability=branches]').click();await adminDevices.waitForFunction(()=>document.querySelector('[data-device-availability-state=branches]')?.textContent==='Disponible para contratar');await scanner.click();await adminDevices.waitForFunction(()=>document.querySelector('[data-device-availability-state=product_scanner]')?.textContent==='No comercializado');
    assert.equal(await adminDevices.evaluate(()=>window.availabilityCalls.some(c=>c.method==='PUT'||c.method==='POST')),false);
    await adminDevices.evaluate(()=>{window.PanaderiaAuth.user={id:'owner',isPlatformAdmin:false};window.dispatchEvent(new CustomEvent('panaderia:logout'))});assert.equal(await panel.isVisible(),false);
-   await adminDevices.close();console.log('Disponibilidad comercial de dispositivos '+width+'px: confirmación, separación de precios, error, suspensión y acceso de administrador');
+   await adminDevices.close();console.log('Disponibilidad comercial de todos los complementos '+width+'px: confirmación, separación de precios, error, suspensión y acceso de administrador');
+  }
+  for(const width of [360,1280]){
+   const edit=await browser.newPage({viewport:{width,height:850}});
+   await secureContent(edit,'<h2 id="simpleModalTitle"></h2><div id="simpleModalFields"></div>');
+   await edit.addScriptTag({path:path.join(root,'addon-recommendations.js')});
+   const start="} else if (mode === 'business-config') {",end="} else if (mode === 'module-pricing') {";
+   const editSource=app.slice(app.indexOf(start)+start.length,app.indexOf(end,app.indexOf(start)));
+   await edit.evaluate(source=>{
+    const $=s=>document.querySelector(s),fields=$('#simpleModalFields'),data={businessId:'qa-shop'},simpleModalMode='business-config';
+    const setText=(s,v)=>{$(s).textContent=v;},escapeHTML=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+    window.editCalls=[];window.editNotices=[];const notify=v=>window.editNotices.push(v);
+    const addons=['product_scanner','thermal_printing','branches','receivables','satisfaction_surveys','matt_ai'].map(key=>({module_key:key,title:key,catalog_active:key!=='thermal_printing',status:key==='receivables'?'active':'not_contracted'}));
+    window.PanaderiaAuth={api:async(url,opt={})=>{if(opt.method==='PUT'){window.editCalls.push(JSON.parse(opt.body));return {ok:true}}return {config:{industry_key:'despensas_minimercados',config_mode:'hybrid',modules:['dashboard']},modules:[{module_key:'dashboard',title:'Inicio',active:true}],addons}}};
+    new Function('$','fields','data','simpleModalMode','setText','escapeHTML','notify',source)($,fields,data,simpleModalMode,setText,escapeHTML,notify);
+   },editSource);
+   const hint=key=>edit.locator('[data-addon-recommendation="'+key+'"]'),scanner=edit.locator('#edit-addon-product_scanner');
+   await hint('product_scanner').waitFor();assert.equal(await hint('product_scanner').textContent(),'Recomendado');
+   assert.equal(await edit.locator('#edit-addon-matt_ai').count(),0);
+   assert.equal(await edit.locator('#edit-addon-thermal_printing option[value=active]').isDisabled(),true);
+   await edit.locator('#editBusinessIndustry').selectOption('barberias_peluquerias');
+   assert.equal(await hint('product_scanner').textContent(),'Poco necesario');
+   assert.equal(await scanner.inputValue(),'not_contracted');assert.equal(await edit.locator('#edit-addon-receivables').inputValue(),'active');
+   await scanner.selectOption('active');await edit.locator('#saveBusinessAddons').click();assert.equal(await edit.evaluate(()=>window.editCalls.length),0);
+   await edit.locator('#editAddonContractConfirmed').check();await edit.locator('#saveBusinessAddons').click();
+   await edit.waitForFunction(()=>window.editCalls.length===1);
+   assert.deepEqual(await edit.evaluate(()=>window.editCalls),[{businessId:'qa-shop',moduleKey:'product_scanner',status:'active',contractConfirmed:true}]);
+   await edit.close();console.log('Complementos por rubro '+width+'px: negocio existente, contrato confirmado, estado y recomendaciones independientes');
   }
   for(const width of [360,1280]){
    const automation=await browser.newPage({viewport:{width,height:800}});
