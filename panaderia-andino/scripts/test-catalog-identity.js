@@ -521,3 +521,21 @@ test('Carta reserves authenticated image slots and links the selected product to
  const html=render({brand:{name:'QA'},products:[{id:'burger',name:'Hamburguesa',category:'Comidas',sale_price:25000,stock_mode:'unlimited'},{id:'sold',name:'Agotada',stock:0}],details:[{id:'burger',hasImage:true,description:'Carne, lechuga y tomate'}]});
  assert.match(html,/ms-carta-photo"><img data-carta-asset="burger" width="480" height="360"/);assert.match(html,/data-carta-order-product="burger"/);assert.doesNotMatch(html,/data-carta-order-product="sold"/);assert.match(html,/Carne, lechuga y tomate/);assert.match(source,/observer\.observe\(img\.parentElement\)/);assert.match(source,/btn=>btn\.dataset\.posProduct===shortcut\.product/);
 });
+
+test('waiter order panel respects the employee permissions and contains only relevant workflows',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'..','erp-modules.js'),'utf8');
+ const a=source.indexOf('  function waiterWorkspaceAllowed('),b=source.indexOf('  function installWaiterStyles(',a);
+ let manage=false,wait=true,role='employee';
+ const ctx={window:{MattsystemEmployeeWorkspace:{getState:()=>({effectiveProfile:'waiter'})}},user:()=>({role}),canModule:()=>true,canDeliveryOffice:()=>true,gastroBusiness:()=>true,allowed:k=>k==='delivery.manage'?manage:k==='delivery.waiter'?wait:false,esc:v=>String(v??'').replace(/</g,'&lt;').replace(/"/g,'&quot;'),money:v=>'Gs. '+v,fulfillmentLabel:()=> 'Retiro',renderQuickOrder:()=>'<form data-pos-form></form>'};
+ const {waiterTabs,waiterOrderCards,waiterWorkspaceAllowed}=vm.runInNewContext(source.slice(a,b)+'\n({waiterTabs,waiterOrderCards,waiterWorkspaceAllowed})',ctx);
+ const web={id:'test-web',catalog_order:true,status:'pending',order_number:'WEB-01',recipient_name:'QA web',total:25000,items:[{description:'Hamburguesa',quantity:1}]};
+ const data={room:{waiter:true,tables_count:4},orders:[web]};
+ assert.equal(waiterWorkspaceAllowed(data),true);let html=waiterTabs(data);
+ assert.match(html,/Panel del mozo/);assert.match(html,/data-waiter-tab="mine"/);assert.match(html,/data-waiter-table="4"/);assert.doesNotMatch(html,/data-waiter-tab="web"|QA web|data-waiter-review/);
+ manage=true;html=waiterTabs({...data,room:{waiter:false,tables_count:4}});assert.match(html,/data-waiter-tab="web"/);assert.match(html,/data-waiter-review="test-web"/);
+ assert.doesNotMatch(waiterOrderCards([{...web,catalog_order:false}],true),/data-waiter-review/);
+ wait=false;assert.equal(waiterWorkspaceAllowed(data),false);
+ assert.match(source,/form\.isConnected&&\(allowed\('delivery.manage'\)\|\|allowed\('delivery.waiter'\)\)/);
+ assert.match(source,/scope==='own'.*branchId/);
+ assert.match(source,/employeeHome=1/);
+});

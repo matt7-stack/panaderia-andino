@@ -1923,13 +1923,14 @@
     dialog.style.cssText='width:min(540px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:16px;box-sizing:border-box;margin:auto';
     dialog.setAttribute('aria-labelledby','msPosOptionsTitle');
     const sizes=Array.isArray(spec.sizes)?spec.sizes:[],groups=Array.isArray(spec.groups)?spec.groups:[];
-    dialog.innerHTML='<h3 class="h5 mb-2" id="msPosOptionsTitle">'+esc(p.name)+'</h3><p class="small text-muted">Elegí las opciones del cliente.</p>'+
+    dialog.innerHTML='<h3 class="h5 mb-2" id="msPosOptionsTitle">'+esc(p.name)+'</h3>'+
+
       (sizes.length?'<label class="form-label w-100">Tamaño<select class="form-select" data-pos-size>'+sizes.map(size=>'<option value="'+esc(size.id)+'" '+(size.available!==true?'disabled':'')+'>'+esc(size.label)+' · '+money(size.price)+(size.available!==true?' (No disponible)':'')+'</option>').join('')+'</select></label>':'')+
       groups.map(group=>'<fieldset class="border rounded-3 p-2 mb-2" data-pos-group="'+esc(group.id)+'"><legend class="float-none w-auto px-1 fs-6 fw-semibold">'+esc(group.label)+'</legend><p class="small text-muted mb-2" data-pos-group-hint></p>'+group.options.map(option=>'<label class="d-flex gap-2 align-items-start py-2"><input class="form-check-input mt-1 flex-shrink-0" type="checkbox" data-pos-option="'+esc(option.id)+'" '+(option.available!==true?'disabled':'')+'><span>'+esc(option.label)+'<small class="d-block text-muted" data-pos-extra></small></span></label>').join('')+'</fieldset>').join('')+
       (spec.allowNotes?'<label class="form-label w-100">Indicaciones para Cocina (opcional)<textarea class="form-control" rows="2" maxlength="160" data-pos-notes placeholder="Ej. sin cebolla"></textarea></label>':'')+
       '<p class="small text-muted mb-2" role="status" data-pos-option-status></p><div class="d-flex justify-content-between align-items-center mb-3 border-top pt-3"><strong>Precio unitario</strong><strong data-pos-option-price>—</strong></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-secondary flex-fill" data-pos-option-cancel>Cancelar</button><button type="button" class="btn btn-bakery flex-fill" data-pos-option-add disabled>Agregar al pedido</button></div>';
     const select=dialog.querySelector('[data-pos-size]');if(select)select.value=sizes.find(size=>size.available===true)?.id||'';
-    const current=()=>scope===erpScope()&&branch===activeBranchId&&actor===user()&&form.isConnected&&allowed('delivery.manage')&&form.dataset.submitting!=='true';
+    const current=()=>scope===erpScope()&&branch===activeBranchId&&actor===user()&&form.isConnected&&(allowed('delivery.manage')||allowed('delivery.waiter'))&&form.dataset.submitting!=='true';
     function selection(){
       const choices=Object.fromEntries([...dialog.querySelectorAll('[data-pos-group]')].map(group=>[group.dataset.posGroup,[...group.querySelectorAll('[data-pos-option]:checked')].map(input=>input.dataset.posOption).sort()]).filter(([,ids])=>ids.length).sort(([a],[b])=>a<b?-1:a>b?1:0));
       return {sizeId:select?select.value:null,choices,notes:dialog.querySelector('[data-pos-notes]')?.value.trim()||''};
@@ -1938,14 +1939,14 @@
       const chosen=selection(),size=sizes.find(row=>row.id===chosen.sizeId);
       for(const groupEl of dialog.querySelectorAll('[data-pos-group]')){
         const group=groups.find(row=>row.id===groupEl.dataset.posGroup),max=group.kind==='flavors'&&size?Math.min(group.max,size.maxFlavors):group.max;
-        groupEl.querySelector('[data-pos-group-hint]').textContent='Elegí '+(group.min===max?String(max):group.min+' a '+max)+' opción(es).';
+        groupEl.querySelector('[data-pos-group-hint]').textContent=group.min===0?'Opcional':('Elegí '+(group.min===max?String(max):group.min+' a '+max));
         for(const input of groupEl.querySelectorAll('[data-pos-option]')){
           const option=group.options.find(row=>row.id===input.dataset.posOption),extra=Number(size&&Object.hasOwn(option.bySize||{},size.id)?option.bySize[size.id]:option.extra);
           input.closest('label').querySelector('[data-pos-extra]').textContent=option.available!==true?'No disponible':extra>0?'+'+money(extra):'Sin costo adicional';
         }
       }
       const status=dialog.querySelector('[data-pos-option-status]'),price=dialog.querySelector('[data-pos-option-price]'),button=dialog.querySelector('[data-pos-option-add]');
-      try{const quote=posSelectionQuote(p,spec,chosen);price.textContent=money(quote.unitPrice);status.textContent='Opciones listas para agregar.';button.disabled=!current();}
+      try{const quote=posSelectionQuote(p,spec,chosen);price.textContent=money(quote.unitPrice);status.textContent='';button.disabled=!current();}
       catch(error){price.textContent='—';status.textContent=error.message;button.disabled=true;}
     }
     dialog.addEventListener('input',refresh);dialog.addEventListener('change',event=>{
@@ -1967,16 +1968,17 @@
   window.addEventListener('panaderia:branch-changed',closePosOptions);
   // Gastronomic POS: the same validated delivery payload is assembled from a short, touch-friendly cart.
   function renderQuickOrder(data){
-    const room=data.room,waiter=!!room?.waiter;
+    const waiterWorkspace=arguments[1]===true,room=data.room,waiter=!!room?.waiter;
     const tableField=room?.tables_count?'<label class="form-label w-100" data-seat-label>Mesa<select class="form-select" name="roomTable" '+(waiter?'required':'')+'><option value="">'+(waiter?'Elegí una mesa':'Sin mesa')+'</option>'+Array.from({length:room.tables_count},(_,i)=>'<option value="'+(i+1)+'">Mesa '+(i+1)+'</option>').join('')+'</select></label>':'';
     if(data.posMenuReady!==true)return '<article class="panel settings-card mb-3"><h3>Nuevo pedido manual</h3><p class="alert alert-warning mb-0" role="status">'+esc(data.posMenuNotice||'No se pudo verificar la carta. Actualizá la pantalla para registrar pedidos.')+'</p></article>';
     const products=(data.products||[]).filter(p=>p.active!==false),deliveryOff=data.deliveryEnabled===false;
     const categories=[...new Set(products.map(p=>String(p.category||'Sin categoría')))].sort((a,b)=>a.localeCompare(b,'es'));
-    return '<article class="ms-pos-panel mb-3"><details data-pos-panel><summary class="ms-pos-primary"><span class="ms-pos-primary-icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span><span><strong>Nuevo pedido</strong></span><i class="bi bi-chevron-down ms-pos-chevron" aria-hidden="true"></i></summary><form data-erp-form="delivery" data-pos-form class="mt-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><input type="hidden" name="branchId" value="'+esc(activeBranchId)+'"><input type="hidden" name="customerId" value=""><input type="hidden" name="fulfillment" value="local"><fieldset data-pos-fields class="border-0 p-0 m-0" style="min-width:0"><div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Modalidad del pedido">'+(waiter?[['local','En el local']]:[['local','En el local'],['pickup','Retiro'],...(!deliveryOff?[['delivery','Delivery']]:[])]).map(([key,label])=>'<button type="button" class="btn '+(key==='local'?'btn-bakery':'btn-outline-secondary')+' flex-grow-1" data-pos-mode="'+key+'" aria-pressed="'+String(key==='local')+'">'+label+'</button>').join('')+'</div>'+tableField+'<label class="form-label w-100">Nombre del cliente<input class="form-control" name="recipientName"  minlength="2" maxlength="120" required placeholder="Ej. Ana / Mesa 4" autocomplete="off"></label><div data-pos-delivery-fields hidden><label class="form-label w-100">Teléfono<input class="form-control" name="phone" type="tel" maxlength="60" disabled></label><label class="form-label w-100">Dirección de entrega<input class="form-control" name="address" maxlength="250" disabled></label><div class="row g-2"><div class="col-6"><label class="form-label w-100">Latitud<input class="form-control" type="number" step="any" name="deliveryLatitude" disabled></label></div><div class="col-6"><label class="form-label w-100">Longitud<input class="form-control" type="number" step="any" name="deliveryLongitude" disabled></label></div></div><label class="form-label w-100">Costo de delivery (Gs.)<input class="form-control" type="number" name="deliveryFee" min="0" step="1" value="0" disabled readonly></label><small class="text-muted" data-pos-delivery-quote role="status">Agregá productos para calcular el envío.</small>'+(allowed('delivery.price_override')?'<div class="form-check"><input class="form-check-input" type="checkbox" name="deliveryFeeOverride" value="true" disabled><label class="form-check-label">Ajustar costo manualmente</label></div>':'')+'</div><div class="row g-2 mb-2"><div class="col-12 col-md-7"><input class="form-control" type="search" data-pos-search placeholder="Buscar platos o bebidas" aria-label="Buscar productos"></div><div class="col-12 col-md-5"><select class="form-select" data-pos-category aria-label="Categoría"><option value="">Todas las categorías</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></div></div><div class="ms-pos-grid" data-pos-products>'+products.map(p=>{
+    return '<article class="ms-pos-panel mb-3"><details data-pos-panel '+(waiterWorkspace?'open':'')+'><summary class="ms-pos-primary"><span class="ms-pos-primary-icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span><span><strong>Nuevo pedido</strong></span><i class="bi bi-chevron-down ms-pos-chevron" aria-hidden="true"></i></summary><form data-erp-form="delivery" data-pos-form class="mt-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><input type="hidden" name="branchId" value="'+esc(activeBranchId)+'"><input type="hidden" name="customerId" value=""><input type="hidden" name="fulfillment" value="local"><fieldset data-pos-fields class="border-0 p-0 m-0" style="min-width:0"><div class="d-flex flex-wrap gap-2 mb-3" role="group" aria-label="Modalidad del pedido">'+(waiter?[['local','En el local']]:[['local','En el local'],['pickup','Retiro'],...(!deliveryOff?[['delivery','Delivery']]:[])]).map(([key,label])=>'<button type="button" class="btn '+(key==='local'?'btn-bakery':'btn-outline-secondary')+' flex-grow-1" data-pos-mode="'+key+'" aria-pressed="'+String(key==='local')+'">'+label+'</button>').join('')+'</div>'+tableField+'<label class="form-label w-100">'+(waiter?'Nombre (opcional)':'Nombre del cliente')+'<input class="form-control" name="recipientName" minlength="2" maxlength="120" '+(waiter?'':'required')+' placeholder="'+(waiter?'Ej. Ana':'Ej. Ana / Mesa 4')+'" autocomplete="off"></label><div data-pos-delivery-fields hidden><label class="form-label w-100">Teléfono<input class="form-control" name="phone" type="tel" maxlength="60" disabled></label><label class="form-label w-100">Dirección de entrega<input class="form-control" name="address" maxlength="250" disabled></label><div class="row g-2"><div class="col-6"><label class="form-label w-100">Latitud<input class="form-control" type="number" step="any" name="deliveryLatitude" disabled></label></div><div class="col-6"><label class="form-label w-100">Longitud<input class="form-control" type="number" step="any" name="deliveryLongitude" disabled></label></div></div><label class="form-label w-100">Costo de delivery (Gs.)<input class="form-control" type="number" name="deliveryFee" min="0" step="1" value="0" disabled readonly></label><small class="text-muted" data-pos-delivery-quote role="status">Agregá productos para calcular el envío.</small>'+(allowed('delivery.price_override')?'<div class="form-check"><input class="form-check-input" type="checkbox" name="deliveryFeeOverride" value="true" disabled><label class="form-check-label">Ajustar costo manualmente</label></div>':'')+'</div>'+(waiterWorkspace?'<div class="ms-waiter-cartbar"><button type="button" class="btn btn-sm btn-outline-bakery" data-waiter-cart-jump><i class="bi bi-bag-check"></i> Ver pedido <span data-waiter-cart-count>0</span> · <strong data-waiter-cart-total>Gs. 0</strong></button></div>':'')+'<div class="ms-pos-layout"><div class="ms-pos-menu"><div class="row g-2 mb-2"><div class="col-12 col-md-7"><input class="form-control" type="search" data-pos-search placeholder="Buscar platos o bebidas" aria-label="Buscar productos"></div><div class="col-12 col-md-5"><select class="form-select" data-pos-category aria-label="Categoría"><option value="">Todas las categorías</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></div></div><div class="ms-pos-grid" data-pos-products>'+products.map(p=>{
       const stock=Number(p.stock||0),spec=posMenuSpec(data,p.id),sizes=(spec?.sizes||[]).filter(size=>size.available===true),available=(p.stock_mode==='unlimited'||stock>0)&&(!spec?.sizes?.length||sizes.length>0);
       const price=sizes.length?'Desde '+money(Math.min(...sizes.map(size=>Number(size.price)))):money(p.sale_price||0);
-      return '<button type="button" class="ms-pos-product btn btn-outline-secondary" data-pos-product="'+esc(p.id)+'" data-name="'+esc(p.name)+'" data-category="'+esc(p.category||'Sin categoría')+'" '+(!available?'disabled':'')+'><span class="d-block fw-semibold">'+esc(p.name)+'</span><span class="d-block small text-muted">'+esc(p.category||'Sin categoría')+'</span><span class="d-block fw-semibold mt-1">'+price+'</span>'+(!available?'<small class="d-block">No disponible</small>':posHasOptions(spec)?'<small class="d-block text-success">Elegir opciones</small>':'<small class="d-block text-success">+ Agregar</small>')+'</button>';
-    }).join('')+'</div><p class="small text-muted mt-2" data-pos-empty '+(products.length?'hidden':'')+'>No hay productos que coincidan.</p><section class="border rounded-3 p-3 mt-3"><h4 class="h6">Detalle del pedido <span class="text-muted" data-pos-count>0</span></h4><p class="small text-muted" data-pos-cart-empty>Seleccioná un producto para comenzar.</p><div data-pos-cart></div><details class="mt-2"><summary class="small">'+(waiter?'Indicaciones para cocina':'Pago, observaciones y descuento')+'</summary><label '+(waiter?'hidden':'')+' class="form-label w-100 mt-2">Método de pago<select class="form-select" name="paymentMethod"><option value="">A definir</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option><option value="QR">QR</option></select></label><label class="form-label w-100">Observaciones<input class="form-control" name="notes" maxlength="1000" placeholder="Indicaciones para preparar"></label>'+(allowed('delivery.discount')?'<label class="form-label w-100">Descuento (Gs.)<input class="form-control" type="number" min="0" step="1" name="discount" value="0"></label>':'')+'</details><div class="d-flex justify-content-between mt-3 border-top pt-2"><span>Subtotal</span><strong data-pos-subtotal>Gs. 0</strong></div><div class="d-flex justify-content-between fs-5 fw-semibold"><span>Total</span><span data-pos-total>Gs. 0</span></div><button class="btn btn-bakery w-100 mt-3" type="submit" data-pos-submit disabled>'+(waiter?'Enviar a cocina':'Registrar pedido')+'</button><p class="small text-muted mt-2 mb-0">Los pedidos en el local o para retirar se confirman al registrarlos y pasan directamente a Cocina. Los pedidos de delivery siguen su flujo normal. El cobro se registra por separado.</p></section></fieldset></form></details></article>';
+      const detail=waiterWorkspace?data.posMenuDetails?.find(d=>String(d.id)===String(p.id)):null;
+      return '<button type="button" class="ms-pos-product btn btn-outline-secondary" data-pos-product="'+esc(p.id)+'" data-name="'+esc(p.name)+'" data-category="'+esc(p.category||'Sin categoría')+'" '+(!available?'disabled':'')+'>'+(detail?.hasImage?'<span class="ms-waiter-photo"><img data-carta-asset="'+esc(p.id)+'" width="480" height="360" alt="" hidden></span>':'')+'<span class="d-block fw-semibold">'+esc(p.name)+'</span>'+(detail?.description?'<span class="ms-waiter-description">'+esc(detail.description)+'</span>':!waiterWorkspace?'<span class="d-block small text-muted">'+esc(p.category||'Sin categoría')+'</span>':'')+'<span class="d-block fw-semibold mt-1">'+price+'</span>'+(!available?'<small class="d-block">No disponible</small>':posHasOptions(spec)?'<small class="d-block text-success">Elegir opciones</small>':'<small class="d-block text-success">+ Agregar</small>')+'</button>';
+    }).join('')+'</div><p class="small text-muted mt-2" data-pos-empty '+(products.length?'hidden':'')+'>No hay productos que coincidan.</p></div><section data-pos-cart-panel class="border rounded-3 p-3 mt-3"><h4 class="h6">Detalle del pedido <span class="text-muted" data-pos-count>0</span></h4><p class="small text-muted" data-pos-cart-empty>Seleccioná un producto para comenzar.</p><div data-pos-cart></div><details class="mt-2"><summary class="small">'+(waiter?'Indicaciones para cocina':'Pago, observaciones y descuento')+'</summary><label '+(waiter?'hidden':'')+' class="form-label w-100 mt-2">Método de pago<select class="form-select" name="paymentMethod"><option value="">A definir</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option><option value="QR">QR</option></select></label><label class="form-label w-100">Observaciones<input class="form-control" name="notes" maxlength="1000" placeholder="Indicaciones para preparar"></label>'+(allowed('delivery.discount')?'<label class="form-label w-100">Descuento (Gs.)<input class="form-control" type="number" min="0" step="1" name="discount" value="0"></label>':'')+'</details><div class="d-flex justify-content-between mt-3 border-top pt-2"><span>Subtotal</span><strong data-pos-subtotal>Gs. 0</strong></div><div class="d-flex justify-content-between fs-5 fw-semibold"><span>Total</span><span data-pos-total>Gs. 0</span></div><button class="btn btn-bakery w-100 mt-3" type="submit" data-pos-submit disabled>'+(waiter?'Enviar a cocina':'Registrar pedido')+'</button>'+(waiterWorkspace?'':'<p class="small text-muted mt-2 mb-0">Los pedidos en el local o para retirar se confirman al registrarlos y pasan directamente a Cocina. Los pedidos de delivery siguen su flujo normal. El cobro se registra por separado.</p>')+'</section></div></fieldset></form></details></article>';
   }
   function filterQuickOrder(form){
     const q=String(form.querySelector('[data-pos-search]')?.value||'').toLocaleLowerCase('es').trim(),category=form.querySelector('[data-pos-category]')?.value||'';
@@ -1996,7 +1998,9 @@
     form.querySelector('[data-pos-subtotal]').textContent=money(subtotal);
     form.querySelector('[data-pos-total]').textContent=money(Math.max(0,subtotal+fee-discount));
     form.querySelector('[data-pos-cart-empty]').hidden=lines.length>0;
-    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||discount>subtotal+fee||!quoteReady;
+    const cartCount=form.querySelector('[data-waiter-cart-count]'),cartTotal=form.querySelector('[data-waiter-cart-total]');if(cartCount)cartCount.textContent=String(quantity);if(cartTotal)cartTotal.textContent=money(Math.max(0,subtotal+fee-discount));
+    const table=form.elements.roomTable,tableReady=!table||table.disabled||!table.required||!!table.value;
+    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||discount>subtotal+fee||!quoteReady||!tableReady;
     for(const row of lines){row.querySelector('[data-pos-line-total]').textContent=money(Number(row.querySelector('[name="quantity"]').value)*Number(row.querySelector('[name="unitPrice"]').value));}
   }
   function quickOrderAction(event){
@@ -2066,7 +2070,7 @@
     }
     form.msQuoteTimer=setTimeout(()=>void refreshPosDeliveryQuote(form),250);
   }
-  function quickOrderInput(event){const form=event.target.closest?.('[data-pos-form]');if(!form)return;form.dataset.posDirty='true';if(event.target.name==='roomTable')form.elements.recipientName.required=!event.target.value;if(event.target.matches('[data-pos-search],[data-pos-category]'))filterQuickOrder(form);else if(event.target.matches('[name="quantity"],[name="deliveryFee"],[name="discount"],[name="address"],[name="deliveryLatitude"],[name="deliveryLongitude"],[name="deliveryFeeOverride"],[name="recipientName"],[name="phone"],[name="notes"],[name="paymentMethod"]')){updateQuickOrder(form);if(event.target.name==='fulfillment'&&event.target.name!=='deliveryFee')schedulePosDeliveryQuote(form);}}
+  function quickOrderInput(event){const form=event.target.closest?.('[data-pos-form]');if(!form)return;if(!event.target.matches('[data-pos-search],[data-pos-category]'))form.dataset.posDirty='true';if(event.target.name==='roomTable'){form.elements.recipientName.required=!event.target.value&&!event.target.required;updateQuickOrder(form);}if(event.target.matches('[data-pos-search],[data-pos-category]'))filterQuickOrder(form);else if(event.target.matches('[name="quantity"],[name="deliveryFee"],[name="discount"],[name="address"],[name="deliveryLatitude"],[name="deliveryLongitude"],[name="deliveryFeeOverride"],[name="recipientName"],[name="phone"],[name="notes"],[name="paymentMethod"]')){updateQuickOrder(form);if(event.target.name==='fulfillment'&&event.target.name!=='deliveryFee')schedulePosDeliveryQuote(form);}}
   document.addEventListener('click',quickOrderAction);
   document.addEventListener('input',quickOrderInput);
   document.addEventListener('change',quickOrderInput);
@@ -2141,9 +2145,152 @@
     }).join('');
     return `<article class="panel settings-card mb-3" data-ms-room><h3>${room.bakery?'Encargos de panadería':'Mesas y cuentas'}</h3>${settings}${bookings}<div data-ms-room-tables style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px">${cards}</div></article>`;
   }
+  function waiterWorkspaceAllowed(data){
+    if(!canModule('delivery')||!allowed('delivery.waiter')||!canDeliveryOffice()||user()?.isPlatformAdmin||user()?.is_platform_admin)return false;
+    if(data.room?.waiter===true)return true;
+    const profile=window.MattsystemEmployeeWorkspace?.getState?.()?.effectiveProfile;
+    return user()?.role==='employee'&&gastroBusiness()&&(!profile||profile==='waiter');
+  }
+  function waiterReviewAllowed(){return allowed('delivery.manage')&&canModule('delivery');}
+  const waiterStatus={pending:['Pendiente','secondary'],confirmed:['Por preparar','primary'],preparing:['En preparación','warning'],ready:['Listo','success'],out_for_delivery:['En reparto','info'],delivered:['Entregado','secondary'],cancelled:['Cancelado','secondary']};
+  function waiterStatusBadge(status){const [label,color]=waiterStatus[status]||['Sin estado','secondary'];return '<span class="badge bg-'+color+(color==='warning'?' text-dark':'')+'">'+label+'</span>';}
+  function waiterTime(value){const date=new Date(value);return Number.isFinite(date.getTime())?date.toLocaleString('es-PY',{timeZone:'America/Asuncion',dateStyle:'short',timeStyle:'short'}):'';}
+  function waiterOrderCards(orders,web=false,empty=''){
+    if(!Array.isArray(orders)||!orders.length)return '<p class="text-muted small mb-0">'+(empty|| (web?'No hay pedidos web por revisar.':'No hay pedidos recientes.'))+'</p>';
+    return orders.map(o=>{
+      const number=o.daily_order_number||o.order_number||'Pedido',table=/^(?:[1-9][0-9]?|100)$/.test(String(o.room_table||''))?'Mesa '+o.room_table:'';
+      const items=(Array.isArray(o.items)?o.items:[]).map(item=>'<li><strong>'+esc(item.quantity)+' ×</strong> '+esc(item.description||'Producto')+'</li>').join('');
+      const action=web&&waiterReviewAllowed()&&o.catalog_order===true&&o.status==='pending'?'<div class="ms-waiter-review"><button type="button" class="btn btn-sm btn-bakery" data-waiter-review="'+esc(o.id)+'" data-waiter-status="confirmed">Confirmar</button><button type="button" class="btn btn-sm btn-outline-danger" data-waiter-review="'+esc(o.id)+'" data-waiter-status="cancelled">Rechazar</button></div>':'';
+      return '<article class="ms-waiter-order" data-waiter-order-status="'+esc(o.status)+'"><div class="ms-waiter-order-heading"><div><strong>'+esc(number)+'</strong><small>'+esc(web?[o.recipient_name||'Cliente',fulfillmentLabel(o.address)].filter(Boolean).join(' · '):[table,waiterTime(o.created_at)].filter(Boolean).join(' · '))+'</small></div>'+waiterStatusBadge(o.status)+'</div><ul>'+items+'</ul>'+(web&&o.notes?'<small class="text-muted">'+esc(o.notes)+'</small>':'')+(web?'<strong class="ms-waiter-amount">'+money(o.total)+'</strong>':'')+action+'</article>';
+    }).join('');
+  }
+  function waiterTabs(data){
+    const web=waiterReviewAllowed(),tables=Number(data.room?.tables_count)||0;
+    const tabs=[['new','plus-circle','Nuevo pedido'],['mine','receipt','Mis pedidos'],['tables','grid','Mesas'],...(web?[['web','globe','Pedidos web']]:[])];
+    const nav=tabs.map(([id,icon,label])=>'<button type="button" class="btn" data-waiter-tab="'+id+'" aria-pressed="'+String(id==='new')+'"><i class="bi bi-'+icon+'" aria-hidden="true"></i><span>'+label+'</span>'+(id==='web'?'<span class="badge bg-secondary" data-waiter-web-count>—</span>':'')+'</button>').join('');
+    const orderForm=data.room?.waiter&&!tables?'<p class="alert alert-warning mb-0">El dueño debe configurar las mesas antes de tomar pedidos.</p>':renderQuickOrder(data,true);
+    return '<div data-waiter-workspace class="ms-waiter-workspace"><div class="ms-waiter-header"><h3>Panel del mozo</h3><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-refresh aria-label="Actualizar pedidos"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button></div><nav class="ms-waiter-tabs" aria-label="Pedidos del mozo">'+nav+'</nav><div data-waiter-section="new">'+orderForm+'</div><section data-waiter-section="mine" hidden><div data-waiter-counts class="ms-waiter-counts"></div><div class="ms-waiter-filters" aria-label="Estado de mis pedidos"><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="all" aria-pressed="true">Todos</button><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="preparing" aria-pressed="false">Preparando</button><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="ready" aria-pressed="false">Listos</button></div><div class="ms-waiter-cards" data-waiter-mine><p role="status" class="small text-muted">Cargando pedidos…</p></div></section><section data-waiter-section="tables" hidden><div class="ms-waiter-tables" data-waiter-tables>'+Array.from({length:tables},(_,i)=>'<button class="btn btn-outline-secondary" type="button" data-waiter-table="'+(i+1)+'"><i class="bi bi-grid" aria-hidden="true"></i><strong>Mesa '+(i+1)+'</strong><small data-waiter-table-count>—</small></button>').join('')+'</div>'+(tables?'':'<p class="small text-muted">No hay mesas configuradas.</p>')+'</section>'+(web?'<section data-waiter-section="web" hidden><h4 class="h6 mb-2">Por revisar</h4><div class="ms-waiter-cards" data-waiter-web>'+waiterOrderCards((data.orders||[]).filter(o=>o.catalog_order===true&&o.status==='pending'),true)+'</div><h4 class="h6 mb-2">En curso</h4><div class="ms-waiter-cards" data-waiter-web-active>'+waiterOrderCards((data.orders||[]).filter(o=>o.catalog_order===true&&['confirmed','preparing','ready'].includes(o.status)),true,'No hay pedidos web en curso.')+'</div></section>':'')+'<p class="small text-muted mb-0" role="status" data-waiter-notice></p></div>';
+  }
+  function selectWaiterTab(root,key){
+    if(!root||!['new','mine','tables','web'].includes(key)||!root.querySelector('[data-waiter-tab="'+key+'"]'))return;
+    for(const tab of root.querySelectorAll('[data-waiter-tab]'))tab.setAttribute('aria-pressed',String(tab.dataset.waiterTab===key));
+    for(const pane of root.querySelectorAll('[data-waiter-section]'))pane.hidden=pane.dataset.waiterSection!==key;
+  }
+  function filterWaiterOrders(root,key){
+    for(const btn of root.querySelectorAll('[data-waiter-filter]'))btn.setAttribute('aria-pressed',String(btn.dataset.waiterFilter===key));
+    for(const card of root.querySelectorAll('[data-waiter-mine] [data-waiter-order-status]'))card.hidden=key!=='all'&&(key==='preparing'?!['pending','confirmed','preparing'].includes(card.dataset.waiterOrderStatus):card.dataset.waiterOrderStatus!==key);
+  }
+  function paintWaiterOrders(root,own,webOrders){
+    const mine=root.querySelector('[data-waiter-mine]'),counts=root.querySelector('[data-waiter-counts]');
+    if(own){
+      const current=root.querySelector('[data-waiter-filter][aria-pressed="true"]')?.dataset.waiterFilter||'all';
+      mine.innerHTML=waiterOrderCards(own.orders);filterWaiterOrders(root,current);
+      const a=own.activity||{};counts.innerHTML=[['Por preparar',a.pending],['Preparando',a.preparing],['Listos',a.ready]].map(([label,n])=>'<div><strong>'+Number(n||0)+'</strong><small>'+label+'</small></div>').join('');
+      for(const button of root.querySelectorAll('[data-waiter-table]')){const assigned=(own.tables||[]).find(t=>Number(t.table_no)===Number(button.dataset.waiterTable));button.querySelector('[data-waiter-table-count]').textContent=assigned?Number(assigned.count)+' pedido(s) mío(s)':'Tomar pedido';button.classList.toggle('ms-waiter-table-active',!!assigned);}
+    }
+    if(webOrders&&waiterReviewAllowed()&&root.querySelector('[data-waiter-web]')){
+      const pending=webOrders.filter(o=>o.catalog_order===true&&o.status==='pending');
+      root.querySelector('[data-waiter-web]').innerHTML=waiterOrderCards(pending,true);root.querySelector('[data-waiter-web-count]').textContent=String(pending.length);
+      root.querySelector('[data-waiter-web-active]').innerHTML=waiterOrderCards(webOrders.filter(o=>o.catalog_order===true&&['confirmed','preparing','ready'].includes(o.status)),true,'No hay pedidos web en curso.');
+    }
+  }
+  function installWaiterStyles(){
+    if($('#msWaiterStyles'))return;
+    const style=document.createElement('style');style.id='msWaiterStyles';style.textContent=`
+      [data-waiter-workspace]{min-width:0;color:var(--bs-body-color)}
+      [data-waiter-workspace] [hidden]{display:none!important}
+      .ms-waiter-header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 12px}
+      .ms-waiter-header h3{font-size:18px;margin:0;font-weight:750}
+      .ms-waiter-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(95px,1fr));gap:6px;padding:5px;border:1px solid var(--bs-border-color);border-radius:13px;margin:0 0 14px;background:var(--bs-body-bg)}
+      [data-waiter-workspace] .ms-waiter-tabs button{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:5px;min-height:46px;padding:7px 5px;border-radius:9px;font-size:12px!important;color:var(--bs-body-color);font-weight:700}
+      [data-waiter-workspace] .ms-waiter-tabs button[aria-pressed="true"]{background:#5b468e;color:#fff;border-color:#5b468e}
+      .ms-waiter-tabs i{font-size:17px}
+      [data-waiter-workspace] [data-pos-panel]>summary{display:none!important}
+      [data-waiter-workspace] .ms-pos-panel form{margin-top:0!important}
+      [data-waiter-workspace] .ms-pos-layout{display:grid;grid-template-columns:minmax(0,1fr);align-items:start;gap:14px}
+      [data-waiter-workspace] [data-pos-cart-panel]{min-width:0;margin-top:0!important;background:var(--bs-body-bg)}
+      [data-waiter-workspace] .ms-pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px}
+      [data-waiter-workspace] .ms-pos-grid .ms-pos-product{min-height:92px!important;border-radius:12px!important;padding:9px!important;overflow:hidden}
+      .ms-waiter-photo{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;border-radius:7px;background:rgba(128,128,128,.12);flex:none}
+      .ms-waiter-photo img{position:absolute;inset:0;width:100%!important;height:100%!important;object-fit:cover}
+      .ms-waiter-description{font-size:11px;line-height:1.35;opacity:.8;display:-webkit-box!important;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+      .ms-waiter-cartbar{display:flex;justify-content:flex-end;margin:8px 0}
+      .ms-waiter-cartbar button{min-height:40px}
+      .ms-waiter-counts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:12px}
+      .ms-waiter-counts div,.ms-waiter-order{padding:12px;border:1px solid var(--bs-border-color);background:var(--bs-body-bg);border-radius:12px;min-width:0}
+      .ms-waiter-counts strong{display:block;font-size:20px}.ms-waiter-counts small{font-size:11px}
+      .ms-waiter-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:8px;margin-bottom:12px}
+      .ms-waiter-filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+      .ms-waiter-filters button[aria-pressed="true"]{background:#5b468e;color:#fff}
+      .ms-waiter-order-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+      .ms-waiter-order-heading small{display:block;font-size:11px;opacity:.8;overflow-wrap:anywhere}
+      .ms-waiter-order ul{padding:0;list-style:none;margin:10px 0;font-size:13px;overflow-wrap:anywhere}
+      .ms-waiter-order li{padding:4px 0;border-bottom:1px solid var(--bs-border-color)}
+      .ms-waiter-amount{display:block;margin:8px 0}
+      .ms-waiter-review{display:flex;gap:8px;flex-wrap:wrap}
+      .ms-waiter-review button{flex:1;min-height:40px}
+      .ms-waiter-tables{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:9px}
+      .ms-waiter-tables button{padding:14px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border-radius:12px;min-height:90px}
+      .ms-waiter-tables i{font-size:19px}.ms-waiter-tables small{font-size:11px}
+      .ms-waiter-table-active{border-color:#5b468e!important}
+      @media(min-width:880px){[data-waiter-workspace] .ms-pos-layout{grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)}[data-waiter-workspace] .ms-pos-grid{grid-template-columns:repeat(3,minmax(0,1fr))!important}[data-waiter-workspace] .ms-waiter-cartbar{display:none}}
+      @media(max-width:360px){.ms-waiter-tabs{grid-template-columns:repeat(2,minmax(0,1fr))}.ms-waiter-order-heading{flex-wrap:wrap}}
+    `;document.head.append(style);
+  }
+  let waiterPollTimer=null,waiterImageObserver=null,waiterEpoch=0;
+  function stopWaiterWorkspace(){waiterEpoch++;if(waiterPollTimer!==null)clearTimeout(waiterPollTimer);waiterPollTimer=null;waiterImageObserver?.disconnect();waiterImageObserver=null;}
+  function startWaiterWorkspace(root,data){
+    if(!root)return;stopWaiterWorkspace();installWaiterStyles();
+    const branch=activeBranchId,scope=erpScope(),epoch=waiterEpoch,valid=()=>epoch===waiterEpoch&&root.isConnected&&scope===erpScope()&&branch===activeBranchId&&waiterWorkspaceAllowed(data)&&currentModule==='delivery';
+    const state={own:null,office:waiterReviewAllowed()?(data.orders||[]):null,refreshing:false,writing:false};root.msWaiterState=state;
+    const notice=root.querySelector('[data-waiter-notice]');
+    paintWaiterOrders(root,null,state.office);
+    waiterImageObserver=loadCartaImages(root,valid);
+    async function refresh(){
+      if(!valid()||state.refreshing||state.writing)return;
+      state.refreshing=true;const button=root.querySelector('[data-waiter-refresh]');button.disabled=true;
+      try{
+        const results=await Promise.allSettled([api('delivery','GET',undefined,'employeeHome=1'),...(waiterReviewAllowed()?[api('delivery','GET',undefined,data.kitchen?.enabled===true?'officePulse=1':'')]:[])]);
+        if(!valid()||state.writing)return;
+        let failed=false;
+        if(results[0]?.status==='fulfilled'&&results[0].value?.scope==='own'&&String(results[0].value.branchId)===String(branch)&&Array.isArray(results[0].value.orders))state.own=results[0].value;else failed=true;
+        if(waiterReviewAllowed()){if(results[1]?.status==='fulfilled'&&Array.isArray(results[1].value?.orders))state.office=results[1].value.orders;else failed=true;}
+        if(!state.own)root.querySelector('[data-waiter-mine]').innerHTML='<p class="small text-muted">No se pudieron consultar tus pedidos.</p>';
+        paintWaiterOrders(root,state.own,state.office);
+        notice.textContent=failed?'No se pudieron actualizar todos los pedidos. Reintentá.':'';
+      }catch(error){if(valid())notice.textContent='No se pudieron actualizar los pedidos.';}
+      finally{state.refreshing=false;if(valid())button.disabled=false;}
+    }
+    root.msWaiterRefresh=refresh;
+    root.addEventListener('click',async event=>{
+      const button=event.target.closest('button');if(!button||button.disabled||!valid())return;
+      if(button.hasAttribute('data-waiter-tab')){selectWaiterTab(root,button.dataset.waiterTab);return;}
+      if(button.hasAttribute('data-waiter-filter')){filterWaiterOrders(root,button.dataset.waiterFilter);return;}
+      if(button.hasAttribute('data-waiter-refresh')){await refresh();return;}
+      if(button.hasAttribute('data-waiter-cart-jump')){root.querySelector('[data-pos-cart-panel]')?.scrollIntoView({block:'nearest',behavior:'auto'});return;}
+      if(button.hasAttribute('data-waiter-table')){
+        const form=root.querySelector('[data-pos-form]'),field=form?.elements.roomTable;
+        if(!field||![...field.options].some(o=>o.value===button.dataset.waiterTable))return;
+        if(form.elements.fulfillment.value!=='local')form.querySelector('[data-pos-mode="local"]')?.click();
+        field.value=button.dataset.waiterTable;field.dispatchEvent(new Event('change',{bubbles:true}));selectWaiterTab(root,'new');form.querySelector('[data-pos-search]')?.focus({preventScroll:true});return;
+      }
+      if(!button.hasAttribute('data-waiter-review')||!waiterReviewAllowed()||state.writing||state.refreshing)return;
+      const id=button.dataset.waiterReview,status=button.dataset.waiterStatus;
+      if(!['confirmed','cancelled'].includes(status)||!state.office?.some(o=>String(o.id)===id&&o.catalog_order===true&&o.status==='pending'))return;
+      if(status==='cancelled'&&!window.confirm('¿Rechazar este pedido web?'))return;
+      if(!valid()||!waiterReviewAllowed())return;
+      state.writing=true;const controls=[...root.querySelectorAll('[data-waiter-review],[data-waiter-refresh]')];controls.forEach(c=>c.disabled=true);
+      try{await api('delivery','PATCH',{action:'status',id,status});if(valid()){state.office=state.office.map(o=>String(o.id)===id?{...o,status}:o);paintWaiterOrders(root,state.own,state.office);notice.textContent=status==='confirmed'?'Pedido confirmado.':'Pedido rechazado.';}}
+      catch(error){if(valid())notice.textContent=error.message||'No se pudo actualizar el pedido.';}
+      finally{state.writing=false;if(valid()){controls.forEach(c=>c.disabled=false);await refresh();}}
+    });
+    async function tick(){if(!valid())return;if(!document.hidden&&gastroVisible(root)&&!state.writing&&!root.querySelector('[data-waiter-web]')?.contains(document.activeElement))await refresh();if(valid())waiterPollTimer=setTimeout(tick,30000);}
+    // Initial requests are scoped to this employee and branch, never the general dashboard.
+    void refresh();waiterPollTimer=setTimeout(tick,30000);
+  }
   function renderDelivery(data){
+    if(waiterWorkspaceAllowed(data))return waiterTabs(data);
     const salon=data.room?renderRoom(data.room):'';
-    if(data.room?.waiter)return data.room.tables_count?renderQuickOrder(data)+salon:'Pedile al dueño que configure las mesas.';
     const deliveryOff=gastroBusiness()&&data.deliveryEnabled===false;
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
     const customerOptions='<option value="">Cliente ocasional</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.name,c.last_name].filter(Boolean).join(' '))+'</option>').join('');
@@ -2319,7 +2466,7 @@
     if(module==='reports')return renderReports(data);
     if(module==='receivables')return renderReceivables(data);
     if(module==='branches')return renderBranches(data);
-    if(module==='delivery')return thermalPanel(data,module)+renderDelivery(data);
+    if(module==='delivery')return (waiterWorkspaceAllowed(data)?'':thermalPanel(data,module))+renderDelivery(data);
     return '<p class="text-muted">Módulo no disponible.</p>';
   }
   function applyExperience(content=$('#erpContent')){
@@ -2356,7 +2503,7 @@
   async function loadModule(module){
     const activePos=$('#erpContent [data-pos-form]');
     if(module==='delivery'&&activePos?.isConnected&&activePos.dataset.posDirty==='true'&&activePos.dataset.submitting!=='true'&&String(activePos.elements?.branchId?.value||'')===String(activeBranchId))return;
-    closePosOptions();stopGastroPulse();
+    closePosOptions();stopGastroPulse();stopWaiterWorkspace();
     if(!canModule(module))return;
     const content=$('#erpContent');if(!content)return;
     markActiveModule(module);
@@ -2399,6 +2546,7 @@
       }else if(module==='delivery'&&next.delivery){next.delivery={...next.delivery,dispatchBoard:null,dispatchNotice:''};}
       if(!fresh()||!canModule(module))return;
       cache=next;content.innerHTML=renderModule(module,module==='delivery'?{...(cache[module]||{}),catalogSettings:catalogOwner()?next.catalogSettings:null}:cache[module]||{});applyExperience(content);
+      if(module==='delivery'&&content.querySelector('[data-waiter-workspace]'))startWaiterWorkspace(content.querySelector('[data-waiter-workspace]'),cache.delivery);
       if(module==='sales'&&typeof pendingSales==='function')void pendingSales(true);
       if(module==='sales'&&typeof workPanel==='function')void workPanel(content,user()?.businessConfig?.industry);
       if(module==='cash'&&cache.cash?.branchId===branch&&Array.isArray(cache.cash.sessions))void refreshShift(cache.cash);
@@ -2409,14 +2557,14 @@
           for(const ev of ['input','change','click'])form.addEventListener(ev,refreshSale);
         }
       }
-      if(module==='delivery'){if(cartaOrderShortcut){const shortcut=cartaOrderShortcut;cartaOrderShortcut=null;if(shortcut.scope===erpScope()&&shortcut.branch===activeBranchId&&directOrdersPage&&!directKitchenPage&&!directDispatchPage&&cartaCanOrder()){const panel=content.querySelector('[data-pos-panel]');if(panel){panel.open=true;panel.scrollIntoView?.({block:'start'});if(shortcut.product){const product=[...panel.querySelectorAll('[data-pos-product]')].find(btn=>btn.dataset.posProduct===shortcut.product);if(product&&!product.disabled)product.click();else window.alert('El producto ya no está disponible.');}else panel.querySelector('[name="recipientName"]')?.focus({preventScroll:true});}}}refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));if(next.delivery?.kitchen?.enabled)startGastroPulse(next.delivery,false);}
+      if(module==='delivery'){if(cartaOrderShortcut){const shortcut=cartaOrderShortcut;cartaOrderShortcut=null;if(shortcut.scope===erpScope()&&shortcut.branch===activeBranchId&&directOrdersPage&&!directKitchenPage&&!directDispatchPage&&cartaCanOrder()){const panel=content.querySelector('[data-pos-panel]');if(panel){selectWaiterTab(content.querySelector('[data-waiter-workspace]'),'new');panel.open=true;panel.scrollIntoView?.({block:'start'});if(shortcut.product){const product=[...panel.querySelectorAll('[data-pos-product]')].find(btn=>btn.dataset.posProduct===shortcut.product);if(product&&!product.disabled)product.click();else window.alert('El producto ya no está disponible.');}else panel.querySelector('[name="recipientName"]')?.focus({preventScroll:true});}}}refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));if(next.delivery?.kitchen?.enabled&&!content.querySelector('[data-waiter-workspace]'))startGastroPulse(next.delivery,false);}
     }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>'+(module==='delivery'&&deliveryKitchenView&&canDeliveryOffice()?'<button type="button" class="btn btn-outline-bakery" data-kitchen-return>Volver a pedidos</button>':'');}
   }
   async function activate(user){
     if(!ensureUi())return;
     const scope=erpScope(),activation=++erpActivationRevision;
     const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
-    if(scope!==erpSessionScope){clearShift();cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
+    if(scope!==erpSessionScope){stopWaiterWorkspace();clearShift();cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -3057,6 +3205,7 @@
   });
   window.addEventListener('panaderia:pagenavigate',event=>{
     if(event.detail?.page==='dashboard'&&shiftAvailable())void refreshShift();
+    if(event.detail?.page!=='pedidos')stopWaiterWorkspace();
     if(event.detail?.page!=='pedidos')cartaOrderShortcut=null;
     directKitchenPage=event.detail?.page==='cocina';
     directDispatchPage=event.detail?.page==='repartos';

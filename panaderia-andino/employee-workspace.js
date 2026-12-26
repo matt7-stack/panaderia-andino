@@ -536,9 +536,9 @@
   function targetFor(action) {
     const c = capabilities();
     const map = {
-      'new-order': [c.createOrder && c.orders, 'pedidos', '[data-pos-panel]'], orders: [c.orders, 'pedidos'],
-      web: [c.web, 'pedidos', '[data-gastro-cashier]'], tables: [c.waiter && c.orders, 'pedidos'],
-      history: [c.orders, 'pedidos', '.ms-history-panel'], menu: [c.menu, 'carta'],
+      'new-order': [c.createOrder && c.orders, 'pedidos', '[data-waiter-tab="new"],[data-pos-panel]'], orders: [c.orders, 'pedidos', c.waiter?'[data-waiter-tab="mine"]':null],
+      web: [c.web, 'pedidos', '[data-waiter-tab="web"],[data-gastro-cashier]'], tables: [c.waiter && c.orders, 'pedidos', '[data-waiter-tab="tables"],[data-ms-room]'],
+      history: [c.orders, 'pedidos', '[data-waiter-tab="mine"],.ms-history-panel'], menu: [c.menu, 'carta'],
       kitchen: [c.kitchen, 'cocina'], dispatch: [c.dispatch, 'repartos'], cash: [c.cash, 'cash'],
       sales: [c.sales, 'sales'], 'new-sale': [c.createSale, 'sales', '[data-erp-form="sales"]'],
       products: [c.products, 'products'], customers: [c.customers, 'customers'], inventory: [c.inventory, 'inventory'],
@@ -571,6 +571,7 @@
       const visible = $('.page-view.active'), element = visible?.querySelector(focusSelector) || $('#licensedModulePanel:not([hidden])')?.querySelector(focusSelector);
       if (!element) return;
       if (element.tagName === 'DETAILS') element.open = true;
+      if (element.matches('[data-waiter-tab]')) { element.click(); element.focus({ preventScroll: true }); stop(); return; }
       element.scrollIntoView({ block: 'nearest', behavior: 'auto' });
       element.querySelector('input:not([type=hidden]),button,select')?.focus({ preventScroll: true }); stop();
     };

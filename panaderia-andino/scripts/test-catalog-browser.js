@@ -414,6 +414,97 @@ async function checkPizzaPhotoConfigurator(browser){
  console.log('PASS pizza photo configurator: card click, single flavor, two clipped photos, size-based border, quantity, shared stock, responsive layout and unchanged normal product.');
 }
 
+async function checkCartaScrollStability(browser){
+ const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=src.indexOf('  function safeCartaImage('),end=src.indexOf('  function closeCartaPresentation(',start);
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;font:16px system-ui}input,select{max-width:100%}[hidden]{display:none!important}</style></head><body><div id="cartaPageContent"></div></body></html>');
+  await page.evaluate(({source,image})=>{
+    const setup=new Function('image',`
+      const $=s=>document.querySelector(s),esc=v=>String(v??'').replace(/"/g,'&quot;').replace(/</g,'&lt;'),money=n=>'Gs. '+n,activeBranchId='qa',allowed=()=>false;
+      let pending=[],released=false;
+      const api=()=>released?Promise.resolve({image}):new Promise(resolve=>pending.push(resolve));
+      `+source+`
+      installCartaLayout();const root=$('#cartaPageContent'),products=Array.from({length:25},(_,i)=>({id:'p'+i,name:'Plato '+i,category:'Comidas',sale_price:25000,stock_mode:'unlimited'}));
+      root.innerHTML=cartaPresentationHTML({brand:{name:'Carta QA'},products,details:products.map(p=>({id:p.id,hasImage:true,description:'Carne, tomate y queso'}))});
+      loadCartaImages(root,()=>true);window.qaReleaseCarta=()=>{released=true;pending.splice(0).forEach(resolve=>resolve({image}));};
+    `);setup(image);
+  },{source:src.slice(start,end),image:'data:image/png;base64,'+png.toString('base64')});
+  await page.evaluate(()=>window.scrollTo(0,600));
+  await page.waitForFunction(()=>scrollY>100);
+  const before=await page.evaluate(()=>({y:scrollY,top:document.querySelectorAll('[data-carta-product]')[6].getBoundingClientRect().top,height:document.querySelectorAll('.ms-carta-photo')[6].getBoundingClientRect().height}));
+  await page.evaluate(()=>window.qaReleaseCarta());
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-carta-asset]')].some(img=>!img.hidden&&img.complete));
+  await page.waitForTimeout(150);
+  const after=await page.evaluate(()=>({y:scrollY,top:document.querySelectorAll('[data-carta-product]')[6].getBoundingClientRect().top,height:document.querySelectorAll('.ms-carta-photo')[6].getBoundingClientRect().height}));
+  assert(before.height>0&&Math.abs(before.height-after.height)<1&&Math.abs(before.y-after.y)<2&&Math.abs(before.top-after.top)<2,'Delayed authenticated photos must not move Carta while scrolling');
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS Carta: delayed authenticated photos preserve scroll position and reserved geometry.');
+}
+
+async function checkWaiterWorkspace(browser){
+ const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const block=(a,b)=>{const from=src.indexOf(a),to=src.indexOf(b,from+1);assert(from>=0&&to>from);return src.slice(from,to);};
+ const source=block('  function safeCartaImage(','  function closeCartaPresentation(')+block('  function posHasOptions(','  async function refreshPosDeliveryQuote(')+block('  function quickOrderInput(','  function orderTicketButton(')+block('  function waiterWorkspaceAllowed(','  function renderDelivery(');
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{max-width:100%;width:100%}.ms-pos-grid{display:grid}.btn{font:inherit;cursor:pointer;max-width:100%;white-space:normal}.ms-pos-product{display:flex;flex-direction:column;min-width:0}.ms-pos-line{display:flex;flex-wrap:wrap;gap:5px}.ms-pos-line input[name=quantity]{max-width:52px}.border{border:1px solid #ddd}[hidden]{display:none!important}dialog{max-width:95vw}input,select,textarea{max-width:100%}</style></head><body><main id="qa"></main></body></html>');
+  await page.evaluate(({source,pid})=>{
+   const state={review:false,calls:[],webPending:true};
+   window.qaWaiter=state;
+   const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),$=(selector,root=document)=>root.querySelector(selector);
+   const inner=new Function('state','esc','$','pid',`
+     const activeBranchId='branch-qa',currentModule='delivery',actor={role:'employee'},user=()=>actor,canModule=()=>true,canDeliveryOffice=()=>true,gastroBusiness=()=>true,erpScope=()=> 'qa-owner',gastroVisible=()=>true;
+     const allowed=k=>k==='delivery.view'||k==='delivery.waiter'||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
+     const menuSpec={sizes:[],groups:[{id:'extras',label:'Extras',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true}]}],allowNotes:true};
+     const products=[{id:pid,name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec}];
+     const own={branchId:activeBranchId,scope:'own',orders:[{id:'my-order',order_number:'PED-MIO',room_table:'2',status:'ready',items:[{quantity:1,description:'Hamburguesa QA'}]}],tables:[{table_no:2,count:1}],activity:{ready:1,pending:0,preparing:0}};
+     const web={id:'web-qa',catalog_order:true,status:'pending',order_number:'WEB-QA',recipient_name:'Cliente web',total:25000,items:[{quantity:1,description:'Hamburguesa QA'}]};
+     const office=()=>({orders:[state.webPending?web:{...web,status:'confirmed'}],kitchen:{enabled:true}});
+     const api=async (module,method,body,q='')=>{state.calls.push({module,method,body,q});if(method==='PATCH'){if(!state.review)throw Error('Forbidden');state.webPending=false;return {ok:true};}return q==='employeeHome=1'?own:office();};
+     let data,cache;
+     function schedulePosDeliveryQuote(){}
+     `+source+`
+     return ()=>{stopWaiterWorkspace();data={room:{waiter:!state.review,tables_count:6},products,posMenuDetails:details,posMenuReady:true,deliveryEnabled:false,...office()};cache={delivery:data};document.querySelector('#qa').innerHTML=waiterTabs(data);startWaiterWorkspace(document.querySelector('[data-waiter-workspace]'),data);};
+   `);
+   window.qaRenderWaiter=inner(state,esc,$,pid);window.qaRenderWaiter();
+  },{source,pid});
+  const root=page.locator('[data-waiter-workspace]');
+  await page.waitForFunction(()=>document.querySelector('[data-waiter-mine]').textContent.includes('PED-MIO'));
+  assert.equal(await root.locator('[data-waiter-tab="web"]').count(),0);
+  assert.equal(await page.evaluate(()=>window.qaWaiter.calls.some(c=>c.q==='officePulse=1')),false);
+  await root.locator('[data-waiter-tab="tables"]').click();
+  await root.locator('[data-waiter-table="2"]').click();
+  assert.equal(await root.locator('[name=roomTable]').inputValue(),'2');
+  await root.locator('[data-pos-product="'+pid+'"]').click();
+  const dialog=page.locator('#msPosOptionsDialog');await dialog.waitFor({state:'visible'});
+  assert.equal(await dialog.locator('[data-pos-option-add]').isEnabled(),true,'Waiter may configure optional extras without cashier permission');
+  await dialog.locator('[data-pos-option="queso"]').check();
+  assert.match(await dialog.locator('[data-pos-option-price]').textContent(),/30000/);
+  await dialog.locator('[data-pos-option-add]').click();await dialog.waitFor({state:'hidden'});
+  assert.match(await root.locator('[data-pos-total]').textContent(),/30000/);
+  assert.equal(await root.locator('[data-pos-submit]').isEnabled(),true);
+  assert.equal(await root.locator('[name=recipientName]').evaluate(el=>el.required),false);
+  await root.locator('[data-waiter-tab="mine"]').click();assert.match(await root.locator('[data-waiter-mine]').textContent(),/PED-MIO.*Listo/s);
+  await root.locator('[data-waiter-tab="new"]').click();assert.match(await root.locator('[data-pos-total]').textContent(),/30000/);
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:844});
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Waiter order workspace overflows '+width);
+  }
+  await page.evaluate(()=>{window.qaWaiter.review=true;window.qaRenderWaiter();});
+  await page.waitForFunction(()=>document.querySelector('[data-waiter-web-count]').textContent==='1');
+  await root.locator('[data-waiter-tab="web"]').click();
+  await root.locator('[data-waiter-review="web-qa"][data-waiter-status="confirmed"]').click();
+  await page.waitForFunction(()=>document.querySelector('[data-waiter-web-count]').textContent==='0');
+  assert.equal(await page.evaluate(()=>window.qaWaiter.calls.filter(c=>c.method==='PATCH').length),1);
+  assert.match(await root.locator('[data-waiter-web-active]').textContent(),/WEB-QA.*Por preparar/s);
+  assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS waiter: direct order entry, own-order isolation, table selection, extras without cashier rights, responsive layout and authorized web review.');
+}
+
 async function checkQuickCatalogProduct(browser){
  const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
  const start=src.indexOf('  function quickPizzaSizes('),end=src.indexOf('  function organizeCatalogWorkspace(',start);
@@ -738,6 +829,8 @@ async function checkPrivateShell(browser){
   await checkPrivateShell(browser);
   await checkCatalogWorkspace(browser);
   await checkQuickCatalogProduct(browser);
+  await checkWaiterWorkspace(browser);
+  await checkCartaScrollStability(browser);
   await checkPizzaPhotoConfigurator(browser);
   await checkOrderPaymentBrowser(browser);
   await checkCompactCashierBrowser(browser);
