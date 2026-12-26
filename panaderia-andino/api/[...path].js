@@ -590,6 +590,10 @@ module.exports = async function handler(req, res) {
     if(!expected||!safeEqual(supplied,expected))return send(res,401,{error:'No autorizado.'});
     backupCronAuthorized=true;
   }
+  const qaNeedsSession=qaPreview.requiresSession(process.env,path,requestMethod);
+  // Fail closed before touching the database when an isolated preview receives
+  // an anonymous catalog, receipt, or other non-login request.
+  if(qaNeedsSession&&!cookie(req))return send(res,401,{error:'Iniciá sesión en MATTSYSTEM Pruebas para continuar.',code:'QA_SIGN_IN_REQUIRED'});
   try {
     if (path === '/api/auth/logout' && requestMethod === 'POST') {
       if (!sameOrigin(req)) return send(res, 403, { error: 'Solicitud no permitida.' });
@@ -635,6 +639,13 @@ module.exports = async function handler(req, res) {
       }
     }
 
+
+    if(qaNeedsSession){
+      // Validate active QA session and device. Use a separate request scope so
+      // public catalog routes cannot inherit an elevated platform-admin context.
+      const qaUser=await requestContext.run({ipHash:requestContext.getStore()?.ipHash||''},()=>currentUser(req));
+      if(!qaUser)return send(res,401,{error:'Iniciá sesión en MATTSYSTEM Pruebas para continuar.',code:'QA_SIGN_IN_REQUIRED'});
+    }
 
     if(path==='/api/admin/operations'){
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
@@ -1090,6 +1101,7 @@ module.exports = async function handler(req, res) {
     }
 
     if (path === '/api/maintenance/status' && req.method === 'GET') {
+      if(qaPreview.managed(process.env)&&!cookie(req))return send(res,200,{active:false,message:null,reason:null,startsAt:null,endsAt:null});
       const rows = await db()`SELECT enabled,reason,message,starts_at,ends_at,updated_at,
         (enabled AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())) AS active
         FROM app_platform_maintenance WHERE id=1 LIMIT 1`;

@@ -24,9 +24,18 @@ function ready(env=process.env) {
       ![...u.searchParams.keys()].some(k=>!['sslmode','channel_binding','application_name','connect_timeout'].includes(k));
   }catch(_){return false;}
 }
+// The QA snapshot can contain prior test records. A private preview must
+// not publish copied catalogs or order-tracking data to anonymous visitors.
+const ANONYMOUS = new Set([
+  'GET /api/health/ready', 'GET /api/auth/status', 'GET /api/auth/me',
+  'GET /api/maintenance/status', 'POST /api/auth/login', 'POST /api/auth/logout'
+]);
+function requiresSession(env, path, method) {
+  return managed(env)&&!ANONYMOUS.has(String(method).toUpperCase()+' '+path);
+}
 function assertReady(env=process.env) {
   if(ready(env))return;
   const error=new Error('Isolated preview is not configured');
   error.code='QA_PREVIEW_NOT_READY';throw error;
 }
-module.exports={QA_BRANCH,managed,ready,assertReady};
+module.exports={QA_BRANCH,managed,ready,assertReady,requiresSession};

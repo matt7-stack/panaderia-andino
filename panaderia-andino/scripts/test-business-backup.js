@@ -92,7 +92,7 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
   const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
   const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
   const gateStart = source.indexOf('  // Authenticate internal cron before touching the database or public IP rate limiter.');
-  const gateEnd = source.indexOf('  try {', gateStart);
+  const gateEnd = source.indexOf('  const qaNeedsSession=', gateStart);
   assert.ok(gateStart > 0 && gateEnd > gateStart && start > gateEnd && end > start);
   const calls = [], emailEvents = [];
   const sql = async (parts, ...values) => {
