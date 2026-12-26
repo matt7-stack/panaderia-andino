@@ -2604,6 +2604,23 @@ module.exports = async function handler(req, res) {
     if (path === '/api/admin/module-catalog') {
       const admin=await authenticated(req,res,true); if(!admin)return;
       const sql=db();
+      // Device add-ons have independent commercial gates. Changing the gate never changes prices or contracts.
+      if(req.method==='PATCH'){
+        const input=body(req),key=String(input.moduleKey||'');
+        if(!['product_scanner','thermal_printing'].includes(key)||typeof input.active!=='boolean'||typeof input.expectedActive!=='boolean'||input.active===input.expectedActive||input.confirmed!==true)return send(res,400,{error:'Confirmá el cambio de disponibilidad del complemento.'});
+        const rows=await sql`WITH changed AS (
+          UPDATE app_module_catalog SET active=${input.active},updated_by=${admin.id},updated_at=NOW()
+          WHERE module_key=${key} AND commercial_mode='addon' AND implemented=TRUE AND active=${input.expectedActive}
+          RETURNING module_key,title,active,implemented,commercial_mode
+        ), audited AS (
+          INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT NULL,${admin.id},'commercial.device_addon_availability_updated','module_catalog',module_key,
+            jsonb_build_object('previousActive',${input.expectedActive}::boolean,'active',active)
+          FROM changed RETURNING id
+        ) SELECT * FROM changed`;
+        if(!rows.length)return send(res,409,{error:'La disponibilidad cambió o el complemento no está disponible. Recargá el catálogo.'});
+        return send(res,200,{module:rows[0]},{'Cache-Control':'private, no-store'});
+      }
       if(req.method==='GET'){
         const modules=await sql`SELECT module_key,title,description,category,monthly_price,setup_price,active,implemented,sort_order FROM app_module_catalog ORDER BY sort_order,title`;
         const templates=await sql`SELECT industry_key,module_key,enabled_by_default FROM app_industry_templates ORDER BY industry_key,module_key`;
@@ -2683,7 +2700,7 @@ module.exports = async function handler(req, res) {
         const rows=await sql`SELECT b.id AS business_id,b.name AS business_name,bc.industry_key,bc.config_mode,bc.modules,bc.updated_at FROM businesses b LEFT JOIN app_business_config bc ON bc.business_id=b.id WHERE b.id=${businessId} LIMIT 1`;
         if(!rows.length)return send(res,404,{error:'No se encontró el negocio.'});
         const catalog=await sql`SELECT module_key,title,description,category,monthly_price,setup_price,active,implemented,sort_order FROM app_module_catalog WHERE implemented=TRUE AND commercial_mode='core' ORDER BY sort_order,title`;
-        const addons=await sql`SELECT m.module_key,m.title,m.description,m.monthly_price,m.setup_price,COALESCE(a.contracted,FALSE) AS contracted,COALESCE(a.enabled,FALSE) AS enabled,COALESCE(a.status,'not_contracted') AS status,a.contracted_at,a.activated_at,a.deactivated_at,a.updated_at FROM app_module_catalog m LEFT JOIN app_business_addons a ON a.module_key=m.module_key AND a.business_id=${businessId} WHERE m.commercial_mode='addon' AND m.implemented=TRUE ORDER BY m.sort_order,m.title`;
+        const addons=await sql`SELECT m.module_key,m.title,m.description,m.monthly_price,m.setup_price,m.active AS catalog_active,COALESCE(a.contracted,FALSE) AS contracted,COALESCE(a.enabled,FALSE) AS enabled,COALESCE(a.status,'not_contracted') AS status,a.contracted_at,a.activated_at,a.deactivated_at,a.updated_at FROM app_module_catalog m LEFT JOIN app_business_addons a ON a.module_key=m.module_key AND a.business_id=${businessId} WHERE m.commercial_mode='addon' AND m.implemented=TRUE ORDER BY m.sort_order,m.title`;
         return send(res,200,{config:rows[0],modules:catalog,addons});
       }
       if(req.method==='PUT'){

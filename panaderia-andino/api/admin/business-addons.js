@@ -17,7 +17,7 @@ module.exports = async function businessAddonsHandler(req,res) {
       const url = new URL(req.url, 'https://' + (req.headers.host || 'localhost'));
       const businessId = String(url.searchParams.get('businessId') || '');
       if (!UUID.test(businessId)) return send(res,400,{error:'Seleccioná un negocio válido.'});
-      const addons = await sql`SELECT m.module_key,m.title,m.description,m.monthly_price,m.setup_price,
+      const addons = await sql`SELECT m.module_key,m.title,m.description,m.monthly_price,m.setup_price,m.active AS catalog_active,
           COALESCE(a.contracted,FALSE) AS contracted,COALESCE(a.enabled,FALSE) AS enabled,
           COALESCE(a.status,'not_contracted') AS status,a.contracted_at,a.activated_at,a.deactivated_at,a.updated_at
         FROM app_module_catalog m

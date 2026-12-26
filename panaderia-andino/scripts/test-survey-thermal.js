@@ -54,3 +54,21 @@ test('sample thermal print explicitly has no operation, payment or fiscal repres
  const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,kind:'sale',number:'PRUEBA — SIN VALOR COMERCIAL',state:'Prueba de impresión · No registra una operación',test:true},thermal.defaults('sale'));
  assert.match(h.body(),/PRUEBA — SIN VALOR COMERCIAL/);assert.match(h.body(),/No registra una operación/);assert.doesNotMatch(h.body(),/Cobro registrado|Sin cobro registrado/);assert.match(h.body(),/No es comprobante fiscal/);
 });
+
+test('platform device availability changes only explicit offer state, rejects stale requests and unrelated modules',async()=>{
+ const source=api.slice(api.indexOf("    if (path === '/api/admin/module-catalog')"),api.indexOf("    if (path === '/api/admin/commercial-settings')"));
+ const input={moduleKey:'product_scanner',active:true,expectedActive:false,confirmed:true};
+ async function run(payload,{authorized=true,stale=false}={}){
+  const calls=[];const ctx=vm.createContext({path:'/api/admin/module-catalog',req:{method:'PATCH'},res:{},authenticated:async(req,res,adminOnly)=>{assert.equal(adminOnly,true);return authorized?{id:id}:null;},body:()=>payload,send:(_,status,body)=>({status,body}),db:()=>async(parts,...args)=>{calls.push({sql:parts.join('?'),args});return stale?[]:[{module_key:payload.moduleKey,active:payload.active,commercial_mode:'addon',implemented:true}]}});
+  const result=await vm.runInContext('(async()=>{'+source+'})()',ctx);return {result,calls};
+ }
+ const ok=await run(input);assert.equal(ok.result.status,200);assert.equal(ok.calls.length,1);
+ const sql=ok.calls[0].sql;assert.match(sql,/UPDATE app_module_catalog SET active=\?/);assert.match(sql,/commercial_mode='addon' AND implemented=TRUE AND active=\?/);assert.match(sql,/commercial.device_addon_availability_updated/);assert.doesNotMatch(sql,/app_business_addons|app_licenses|monthly_price|setup_price|app_business_config/);
+ assert.equal((await run({...input,moduleKey:'thermal_printing',active:false,expectedActive:true})).result.status,200);
+ for(const changes of [{confirmed:false},{moduleKey:'sales'},{active:'true'},{expectedActive:true},{expectedActive:null}]){const r=await run({...input,...changes});assert.equal(r.result.status,400);assert.equal(r.calls.length,0);}
+ const stale=await run(input,{stale:true});assert.equal(stale.result.status,409);
+ const forbidden=await run(input,{authorized:false});assert.equal(forbidden.result,undefined);assert.equal(forbidden.calls.length,0);
+ assert.match(api,/m\.active AS catalog_active,COALESCE\(a\.contracted/);
+ assert.match(html,/a\.catalog_active===false\?'disabled'/);
+ assert.match(html,/select\.dataset\.catalogActive==='false'/);
+});

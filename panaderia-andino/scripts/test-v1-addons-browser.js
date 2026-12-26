@@ -91,6 +91,30 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
    await devices.close();console.log('Dispositivos '+width+'px: propietario, lectura real por teclado, formato independiente, impresión de prueba y aislamiento');
   }
   for(const width of [360,1280]){
+   const adminDevices=await browser.newPage({viewport:{width,height:850}});
+   const markup=app.match(/<section class="page-view" id="page-admin-precios"[\s\S]*?<\/section>/)[0].replace('class="page-view"','class="page-view active"');
+   await secureContent(adminDevices,'<body class="platform-admin">'+markup+'</body>');
+   await adminDevices.evaluate(()=>{
+    window.availabilityCalls=[];window.confirmStatus=false;window.confirm=()=>window.confirmStatus;
+    const modules=[{module_key:'product_scanner',title:'Escáner de productos',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'thermal_printing',title:'Impresión térmica',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'sales',title:'Ventas',implemented:true,active:true,commercial_mode:'core',monthly_price:0,setup_price:0}];
+    window.PanaderiaAuth={user:{id:'platform-admin',isPlatformAdmin:true},api:async(url,opt={})=>{window.availabilityCalls.push({url,method:opt.method||'GET',body:opt.body});if(opt.method==='PATCH'){const input=JSON.parse(opt.body),m=modules.find(m=>m.module_key===input.moduleKey);if(window.failAvailability)throw Error('La disponibilidad cambió.');m.active=input.active;return {module:{...m}}}return {plans:[],modules,otherConcepts:[]};}};
+   });
+   await adminDevices.addScriptTag({content:app.split('<script id="mattsystem-central-price-catalog-20261126">')[1].split('</script>')[0]});
+   await adminDevices.evaluate(()=>window.loadMattsystemPriceCatalog());
+   const panel=adminDevices.locator('#msDeviceAddonAvailability');await panel.waitFor({state:'visible'});assert.equal(await panel.getByRole('button',{name:'Habilitar oferta'}).count(),2);
+   const scanner=panel.locator('[data-device-availability=product_scanner]'),printer=panel.locator('[data-device-availability=thermal_printing]');
+   const price=adminDevices.locator('[data-module-price=product_scanner][data-field=monthly]');await price.fill('42000');
+   await scanner.click();assert.equal(await adminDevices.evaluate(()=>window.availabilityCalls.filter(c=>c.method==='PATCH').length),0);
+   await adminDevices.evaluate(()=>window.confirmStatus=true);await scanner.click();await adminDevices.waitForFunction(()=>document.querySelector('[data-device-availability-state=product_scanner]')?.textContent==='Disponible para contratar');
+   assert.equal(await price.inputValue(),'42000');assert.equal(await printer.textContent(),'Habilitar oferta');
+   const sent=await adminDevices.evaluate(()=>window.availabilityCalls.filter(c=>c.method==='PATCH').map(c=>JSON.parse(c.body)));assert.deepEqual(sent,[{moduleKey:'product_scanner',expectedActive:false,active:true,confirmed:true}]);
+   await adminDevices.evaluate(()=>window.failAvailability=true);await printer.click();await panel.getByText('La disponibilidad cambió.').waitFor();assert.equal(await printer.textContent(),'Habilitar oferta');
+   await adminDevices.evaluate(()=>{window.failAvailability=false});await scanner.click();await adminDevices.waitForFunction(()=>document.querySelector('[data-device-availability-state=product_scanner]')?.textContent==='No comercializado');
+   assert.equal(await adminDevices.evaluate(()=>window.availabilityCalls.some(c=>c.method==='PUT'||c.method==='POST')),false);
+   await adminDevices.evaluate(()=>{window.PanaderiaAuth.user={id:'owner',isPlatformAdmin:false};window.dispatchEvent(new CustomEvent('panaderia:logout'))});assert.equal(await panel.isVisible(),false);
+   await adminDevices.close();console.log('Disponibilidad comercial de dispositivos '+width+'px: confirmación, separación de precios, error, suspensión y acceso de administrador');
+  }
+  for(const width of [360,1280]){
    const automation=await browser.newPage({viewport:{width,height:800}});
    await secureContent(automation,'<section id="page-configuracion" class="active"><article id="msAutomationSettings" hidden></article></section>');
    await automation.evaluate(()=>{window.autoCalls=[];const rules={stock:false,purchases:false,debts:false,appointments:false,expenses:false,weekly:false,monthly:false,cash:false,anomalies:false};window.PanaderiaAuth={user:{id:'owner',role:'admin',businessId:'qa',license:{valid:true,code:'qa'}},api:async(url,opt)=>{window.autoCalls.push([url,opt.method,opt.body]);return {available:{...rules,stock:true,appointments:true,expenses:true,weekly:true},settings:{rules,daysBefore:3,appointmentDays:1,expenseLimit:0}}}};window.PanaderiaAuthReady=Promise.resolve()});
