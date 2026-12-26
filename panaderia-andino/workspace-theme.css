@@ -157,3 +157,44 @@ html body .ms-sales-panel,html body .ms-sales-history,html body .ms-sales-histor
 html body .ms-sales-history .table-responsive{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
 html body .ms-sale-form .ms-sale-items,html body .ms-sale-form #erpSaleItems{width:100%;min-width:0;max-width:100%}
 html body .ms-sale-form .ms-sale-line-main{min-width:0;max-width:100%}
+
+/* Focused checkout: one compact search, optional scanner and the selected articles only. */
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form{gap:8px!important;margin-top:8px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sales-title{font-size:18px!important;line-height:1.25;margin:0 0 12px!important;gap:7px}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .visually-hidden{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-picker{position:relative;gap:4px;padding:0!important;margin:0!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-search{position:relative;display:block!important;width:100%}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-search>i{position:absolute;top:50%;left:12px;transform:translateY(-50%);color:var(--ms-ui-muted);font-size:16px;pointer-events:none}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-search input{height:44px!important;min-height:44px!important;padding:8px 10px 8px 36px!important;border:1px solid var(--ms-ui-border)!important;border-radius:10px!important;font-size:14px!important;background:var(--ms-ui-surface);color:var(--ms-ui-ink)}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-pick-list{border:1px solid var(--ms-ui-border);border-radius:10px;padding:4px!important;background:var(--ms-ui-surface);box-shadow:var(--ms-ui-shadow);max-height:min(220px,35vh)}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-pick-list[hidden]{display:none!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-pick{display:grid!important;grid-template-columns:minmax(0,1fr) max-content 30px!important;text-align:left!important;justify-content:stretch!important;border:0!important;min-height:44px!important;padding:7px 8px!important;gap:8px;border-radius:7px!important;background:var(--ms-ui-subtle)!important;font-size:13px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-pick>span:first-child{text-align:left!important;justify-self:start;line-height:1.3}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form details.ms-compact-scanner{padding:8px 10px!important;margin:0!important;border:1px solid var(--ms-ui-border);border-radius:10px;background:var(--ms-ui-subtle)}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form details.ms-compact-scanner>summary{list-style:none;display:flex!important;align-items:center;justify-content:space-between;gap:6px;min-height:30px!important;padding:0!important;font-size:13px!important;color:var(--ms-ui-ink);font-weight:700!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form details.ms-compact-scanner>summary::-webkit-details-marker{display:none}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form details.ms-compact-scanner>summary>span{display:flex;align-items:center;gap:7px;min-width:0}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form details.ms-compact-scanner[open]>summary .ms-sale-scan-chevron{transform:rotate(180deg)}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form details.ms-compact-scanner[open] .ms-scan-controls{margin-top:7px}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-scan-controls input{min-height:44px!important;height:44px!important;border:1px solid var(--ms-ui-border)!important;border-radius:8px!important;padding:8px!important;background:var(--ms-ui-surface);font-size:13px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-scan-controls button:not([hidden]){display:grid!important;place-items:center!important;height:44px!important;min-height:44px!important;padding:0!important;font-size:17px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-items-heading{margin:3px 0 6px!important;gap:6px;font-size:14px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form #erpSaleItems .ms-sale-line{padding:8px!important;gap:6px;border-radius:10px!important;min-height:58px;align-items:center}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-product-name{margin:0!important;padding:0!important;font-size:14px!important;line-height:1.25!important;overflow-wrap:anywhere}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-price{padding:0!important;gap:4px;min-height:23px;font-size:13px!important;color:var(--ms-ui-muted)}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-price-toggle{display:inline-flex!important;align-items:center;justify-content:flex-start!important;gap:5px;min-height:28px!important;padding:0 5px 0 0!important;border:0!important;background:transparent!important;color:var(--ms-ui-accent-ink)!important;text-align:left!important;font-size:13px!important;line-height:1.25!important;max-width:100%;width:max-content!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form :is(.ms-sale-price-toggle,[data-ms-sale-price-input])[hidden]{display:none!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-price-toggle i{font-size:11px!important;opacity:.75}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form [data-ms-sale-price-input]{min-height:34px!important;height:34px!important;padding:5px!important;border-radius:7px!important;max-width:100%!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity{grid-template-columns:38px 38px 38px;gap:2px;align-items:center;border:1px solid var(--ms-ui-border);border-radius:9px;padding:2px;background:var(--ms-ui-subtle)}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity button:not([hidden]){width:38px!important;min-width:38px!important;max-width:38px!important;height:44px!important;min-height:44px!important;padding:0!important;border-radius:7px!important;font-size:19px!important;display:grid!important;place-items:center!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity input{width:38px!important;max-width:38px!important;min-width:0!important;height:44px!important;min-height:44px!important;border:0!important;background:transparent!important;color:var(--ms-ui-ink);font-size:13px!important;padding:0!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-options{margin-top:0!important;padding:8px 10px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-payment{margin:0!important;padding:10px!important;border-radius:10px!important}
+html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form [data-sale-total]{padding:8px 2px!important;font-size:19px!important;font-weight:750!important}
+@media(max-width:360px){
+ html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form #erpSaleItems .ms-sale-line{padding:6px!important;gap:4px}
+ html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity{grid-template-columns:34px 32px 34px;gap:1px;padding:1px}
+ html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity button:not([hidden]){width:34px!important;min-width:34px!important;max-width:34px!important}
+ html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity input{width:32px!important;max-width:32px!important}
+}

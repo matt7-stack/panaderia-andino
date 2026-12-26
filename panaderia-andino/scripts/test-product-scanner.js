@@ -150,3 +150,11 @@ test('manual selection is independent of scanner entitlement and shares quantiti
  h.ctx.cache.sales.scannerEnabled=true;h.ctx.add(h.form);assert.equal(h.rows[0].quantity.value,'3');assert.equal(h.rows.length,1);
  for(const options of [{allowed:false},{admin:true},{module:false}]){const denied=harness(options);denied.rows.push(denied.makeRow());assert.match(denied.ctx.manual(denied.form,denied.p),/no disponible/);assert.equal(denied.rows[0].select.value,'');}
 });
+
+test('manual sales search requires non-empty text and never renders a permanent catalog list',()=>{
+ const start=erp.indexOf('  function manualSaleProducts('),end=erp.indexOf('  function updateManualSaleSearch(',start);
+ const ctx=vm.createContext({operationalProducts:()=>[{id:'p',name:'Sándwich',category:'Comidas',sale_price:18000,stock:20},{id:'q',name:'Café',category:'Bebidas',sale_price:5000},{id:'inactive',name:'Sándwich viejo',sale_price:1,active:false}],esc:v=>String(v),money:n=>'Gs. '+n});
+ const render=vm.runInContext(erp.slice(start,end)+'this.manual=manualSaleProducts;this.picker=manualSalePicker;',ctx);
+ assert.equal(ctx.manual(''),'');assert.equal(ctx.manual('   '),'');assert.match(ctx.picker(),/data-ms-sale-pick-list[^>]*hidden><\/div>/);
+ const result=ctx.manual('sandwich');assert.match(result,/Sándwich/);assert.doesNotMatch(result,/Café|viejo|Stock|stock/);assert.match(ctx.manual('inexistente'),/No se encontraron/);
+});

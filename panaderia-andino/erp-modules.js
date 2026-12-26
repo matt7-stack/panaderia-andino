@@ -266,7 +266,7 @@
   },true);
   function scannerPanel(data){
     if(data?.scannerEnabled!==true||!allowed('sales.create')||user()?.isPlatformAdmin===true)return '';
-    return '<details class="col-12 ms-compact-scanner"'+scannerOpenAttribute()+'><summary><i class="bi bi-upc-scan" aria-hidden="true"></i> Escáner de productos</summary><label class="visually-hidden" for="msScanProductCode">Código de barras</label><div class="ms-scan-controls"><input id="msScanProductCode" class="form-control" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escanear o ingresar"><button class="btn btn-outline-bakery" type="button" data-ms-scan-product aria-label="Agregar por código" title="Agregar por código"><i class="bi bi-plus-lg" aria-hidden="true"></i></button><button class="btn btn-outline-bakery" type="button" data-ms-scan-camera aria-label="Escanear con cámara" title="Escanear con cámara"><i class="bi bi-camera" aria-hidden="true"></i></button></div><p class="small mb-0" data-ms-scan-status role="status" aria-live="polite"></p></details>';
+    return '<details class="col-12 ms-compact-scanner"'+scannerOpenAttribute()+'><summary><span><i class="bi bi-upc-scan" aria-hidden="true"></i> Escáner de productos</span><i class="bi bi-chevron-down ms-sale-scan-chevron" aria-hidden="true"></i></summary><label class="visually-hidden" for="msScanProductCode">Código de barras</label><div class="ms-scan-controls"><input id="msScanProductCode" class="form-control" type="text" maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Escanear o ingresar"><button class="btn btn-outline-bakery" type="button" data-ms-scan-product aria-label="Agregar por código" title="Agregar por código"><i class="bi bi-plus-lg" aria-hidden="true"></i></button><button class="btn btn-outline-bakery" type="button" data-ms-scan-camera aria-label="Escanear con cámara" title="Escanear con cámara"><i class="bi bi-camera" aria-hidden="true"></i></button></div><p class="small mb-0" data-ms-scan-status role="status" aria-live="polite"></p></details>';
   }
   function appendSaleProduct(form,product){
     const container=form?.querySelector('#erpSaleItems');
@@ -295,7 +295,14 @@
     const product=result.product,error=appendSaleProduct(form,product);
     if(error){status.textContent=error;status.className='small text-danger';return;}
     status.textContent=product.name+' agregado a la venta.';
-    status.className='small mb-0 mt-2 text-success';input.value='';if(focus)input.focus();
+    status.className='small mb-0 mt-2 text-success';input.value='';
+    if(typeof clearManualSaleSearch==='function')clearManualSaleSearch(form);
+    if(typeof setTimeout==='function'){
+      const notice=status.textContent;
+      if(typeof clearTimeout==='function')clearTimeout(status.msSaleNoticeTimer);
+      status.msSaleNoticeTimer=setTimeout(()=>{if(status.textContent===notice&&status.className.includes('text-success'))status.textContent='';},5000);
+    }
+    if(focus)input.focus();
   }
   document.addEventListener('keydown',event=>{
     const input=event.target.closest?.('#msScanProductCode');if(!input||event.key!=='Enter')return;
@@ -509,18 +516,29 @@
   }
   function manualSaleProducts(query=''){
     const q=String(query).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-    const products=operationalProducts().filter(p=>p.active!==false&&(!q||String(p.name+' '+(p.category||'')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(q)));
+    if(!q)return '';
+    const products=operationalProducts().filter(p=>p.active!==false&&String(p.name+' '+(p.category||'')).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().includes(q));
     return products.slice(0,30).map(p=>'<button type="button" class="ms-sale-pick" data-ms-sale-pick="'+esc(p.id)+'" aria-label="'+esc('Agregar '+p.name+' · '+money(p.sale_price||0))+'"><span>'+esc(p.name)+'</span><strong>'+money(p.sale_price||0)+'</strong><span class="ms-sale-pick-plus" aria-hidden="true">+</span></button>').join('')+(products.length>30?'<p class="small text-muted mb-0">Buscá para ver más productos.</p>':!products.length?'<p class="small text-muted mb-0">No se encontraron productos.</p>':'');
   }
   function manualSalePicker(){
-    return '<section class="col-12 ms-sale-picker" data-ms-sale-picker><label class="visually-hidden" for="msSaleSearch">Buscar producto</label><div class="ms-sale-search"><i class="bi bi-search" aria-hidden="true"></i><input id="msSaleSearch" type="search" class="form-control" placeholder="Buscar producto" autocomplete="off" data-ms-sale-search></div><div class="ms-sale-pick-list" data-ms-sale-pick-list aria-label="Productos disponibles">'+manualSaleProducts()+'</div><p class="small text-danger mb-0" data-ms-sale-pick-status role="status"></p></section>';
+    return '<section class="col-12 ms-sale-picker" data-ms-sale-picker><label class="visually-hidden" for="msSaleSearch">Buscar producto</label><div class="ms-sale-search"><i class="bi bi-search" aria-hidden="true"></i><input id="msSaleSearch" type="search" class="form-control" placeholder="Buscar producto" autocomplete="off" data-ms-sale-search aria-controls="msSaleResults"></div><div class="ms-sale-pick-list" id="msSaleResults" data-ms-sale-pick-list aria-label="Resultados de búsqueda" hidden></div><p class="small text-danger mb-0" data-ms-sale-pick-status role="status"></p></section>';
+  }
+  function updateManualSaleSearch(form){
+    const field=form?.querySelector('[data-ms-sale-search]'),list=form?.querySelector('[data-ms-sale-pick-list]');
+    if(!field||!list)return;
+    const q=field.value.trim();list.innerHTML=manualSaleProducts(q);list.hidden=!q;
+  }
+  function clearManualSaleSearch(form){
+    const field=form?.querySelector('[data-ms-sale-search]'),list=form?.querySelector('[data-ms-sale-pick-list]');
+    if(!field||!list)return;
+    field.value='';list.replaceChildren();list.hidden=true;
   }
   // Compact sale rows reuse the existing product, quantity and unit-price fields.
   // The product list never exposes inventory quantities in the sales workspace.
   function saleItemRow(){
     const products=operationalProducts().filter(p=>p.active!==false),canOverride=allowed('sales.price_override');
     const options='<option value="">Elegí un producto</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
-    return '<div class="erp-line-item erp-sale-item ms-sale-line" data-ms-sale-line><div class="ms-sale-line-main"><strong class="ms-sale-product-name" data-ms-sale-name></strong><select class="form-select ms-sale-product" name="productId" aria-label="Producto" hidden tabindex="-1">'+options+'</select><div class="ms-sale-price">'+(canOverride?'<span>Gs.</span><input class="form-control" name="unitPrice" aria-label="Precio unitario en guaraníes" type="number" value="0" min="0" step="1" required>':'<strong data-ms-sale-price>—</strong><input name="unitPrice" type="hidden" value="0" readonly>')+'</div></div><div class="ms-sale-quantity" role="group" aria-label="Cantidad"><button class="btn btn-outline-secondary" type="button" data-ms-sale-adjust="-1" aria-label="Restar o quitar producto" disabled>−</button><input class="form-control" name="quantity" aria-label="Cantidad" type="number" inputmode="decimal" value="1" min="0.01" max="1000000" step="0.01" required><button class="btn btn-bakery" type="button" data-ms-sale-adjust="1" aria-label="Agregar una unidad" disabled>+</button></div></div>';
+    return '<div class="erp-line-item erp-sale-item ms-sale-line" data-ms-sale-line><div class="ms-sale-line-main"><strong class="ms-sale-product-name" data-ms-sale-name></strong><select class="form-select ms-sale-product" name="productId" aria-label="Producto" hidden tabindex="-1">'+options+'</select><div class="ms-sale-price">'+(canOverride?'<button type="button" class="ms-sale-price-toggle" data-ms-sale-price-toggle aria-label="Editar precio unitario" aria-expanded="false"><strong data-ms-sale-price>—</strong><i class="bi bi-pencil" aria-hidden="true"></i></button><input class="form-control" name="unitPrice" aria-label="Precio unitario en guaraníes" type="number" value="0" min="0" step="1" inputmode="numeric" data-ms-sale-price-input hidden required>':'<strong data-ms-sale-price>—</strong><input name="unitPrice" type="hidden" value="0" readonly>')+'</div></div><div class="ms-sale-quantity" role="group" aria-label="Cantidad"><button class="btn btn-outline-secondary" type="button" data-ms-sale-adjust="-1" aria-label="Restar o quitar producto" disabled>−</button><input class="form-control" name="quantity" aria-label="Cantidad" type="number" inputmode="decimal" value="1" min="0.01" max="1000000" step="0.01" required><button class="btn btn-bakery" type="button" data-ms-sale-adjust="1" aria-label="Agregar una unidad" disabled>+</button></div></div>';
   }
   function adjustSaleQuantity(form,row,delta){
     if(!form?.isConnected||form.dataset.submitting==='true'||form.dataset.quoteId||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create')||!row||![1,-1].includes(delta))return false;
@@ -544,10 +562,17 @@
   document.addEventListener('input',event=>{
     const field=event.target.closest?.('[data-ms-sale-search]');if(!field)return;
     const form=field.closest('form[data-erp-form="sales"]');
-    if(form?.isConnected&&currentModule==='sales'&&canModule('sales')&&allowed('sales.create'))form.querySelector('[data-ms-sale-pick-list]').innerHTML=manualSaleProducts(field.value);
+    if(form?.isConnected&&currentModule==='sales'&&canModule('sales')&&allowed('sales.create'))updateManualSaleSearch(form);
   });
   document.addEventListener('keydown',event=>{
-    if(event.target.closest?.('[data-ms-sale-search]')&&event.key==='Enter'){event.preventDefault();event.stopPropagation();}
+    const field=event.target.closest?.('[data-ms-sale-search]');if(!field)return;
+    const form=field.closest('form[data-erp-form="sales"]');
+    if(event.key==='Escape'){event.preventDefault();clearManualSaleSearch(form);return;}
+    if(event.key==='Enter'){
+      event.preventDefault();event.stopPropagation();
+      const results=form?.querySelectorAll('[data-ms-sale-pick]')||[];
+      if(!event.repeat&&!event.isComposing&&results.length===1)results[0].click();
+    }
   });
   document.addEventListener('click',event=>{
     const button=event.target.closest?.('[data-ms-sale-pick]');if(!button)return;
@@ -555,7 +580,37 @@
     const form=button.closest('form[data-erp-form="sales"]'),status=form?.querySelector('[data-ms-sale-pick-status]');
     if(!status)return;
     const product=operationalProducts().find(p=>String(p.id)===button.dataset.msSalePick);
-    status.textContent=appendSaleProduct(form,product);
+    const error=appendSaleProduct(form,product);
+    status.textContent=error;
+    if(!error){clearManualSaleSearch(form);form.querySelector('[data-ms-sale-search]')?.blur();}
+  });
+  function closeSalePriceEditor(input,{cancel=false,focus=false}={}){
+    const row=input?.closest('.erp-sale-item'),form=input?.closest('form[data-erp-form="sales"]'),button=row?.querySelector('[data-ms-sale-price-toggle]');
+    if(!button||!form)return false;
+    if(cancel){input.value=input.dataset.originalPrice||'0';input.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(!input.checkValidity())return false;
+    input.hidden=true;button.hidden=false;button.setAttribute('aria-expanded','false');delete input.dataset.originalPrice;
+    saleBreakdown(form);if(focus)button.focus();return true;
+  }
+  document.addEventListener('click',event=>{
+    const button=event.target.closest?.('[data-ms-sale-price-toggle]');if(!button)return;
+    const row=button.closest('.erp-sale-item'),form=button.closest('form[data-erp-form="sales"]'),input=row?.querySelector('[data-ms-sale-price-input]');
+    if(!input||!form?.isConnected||form.dataset.submitting==='true'||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create')||!allowed('sales.price_override'))return;
+    event.preventDefault();input.dataset.originalPrice=input.value;button.setAttribute('aria-expanded','true');button.hidden=true;input.hidden=false;input.focus();input.select();
+  });
+  document.addEventListener('keydown',event=>{
+    const input=event.target.closest?.('[data-ms-sale-price-input]');if(!input||!['Enter','Escape'].includes(event.key))return;
+    event.preventDefault();event.stopPropagation();
+    if(!closeSalePriceEditor(input,{cancel:event.key==='Escape',focus:true}))input.reportValidity();
+  });
+  document.addEventListener('focusout',event=>{
+    const input=event.target.closest?.('[data-ms-sale-price-input]');
+    if(input&&!input.hidden)closeSalePriceEditor(input);
+  });
+  document.addEventListener('reset',event=>{
+    const form=event.target;
+    if(!form.matches?.('form[data-erp-form="sales"]'))return;
+    queueMicrotask(()=>{if(form.isConnected){clearManualSaleSearch(form);form.querySelectorAll('[data-ms-sale-price-input]').forEach(input=>closeSalePriceEditor(input));}});
   });
   function purchaseItemRow(){
     const first=operationalProducts().find(p=>p.active!==false);
@@ -617,7 +672,9 @@
         const name=row.querySelector('[data-ms-sale-name]'),select=row.querySelector('[name=productId]');
         if(name)name.textContent=selected?select.selectedOptions?.[0]?.textContent||'':'';
         if(form.querySelector('[data-ms-sale-picker]'))row.hidden=!selected;
-        const display=row.querySelector('[data-ms-sale-price]');if(display)display.textContent=selected?money(price):'—';
+        const editor=row.querySelector('[data-ms-sale-price-input]'),priceButton=row.querySelector('[data-ms-sale-price-toggle]');
+        if(!selected&&editor&&priceButton){editor.hidden=true;priceButton.hidden=false;priceButton.setAttribute('aria-expanded','false');delete editor.dataset.originalPrice;}
+        const display=row.querySelector('[data-ms-sale-price]');if(display)display.textContent=selected?money(price):'—';if(priceButton)priceButton.disabled=!selected||form.dataset.submitting==='true';
         if(row.querySelectorAll)row.querySelectorAll('[data-ms-sale-adjust]').forEach(button=>{button.disabled=!selected||form.dataset.submitting==='true';});
       }
     }
@@ -656,7 +713,7 @@
     const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>'<tr><td>'+esc(s.sale_number)+'</td><td>'+new Date(s.created_at).toLocaleString('es-PY')+'</td><td>'+esc(s.customer_name||'Consumidor final')+'</td><td>'+(s.cash_amount!=null?'Efectivo '+money(s.cash_amount)+'<br>Transferencia '+money(Number(s.total)-Number(s.cash_amount)):esc(s.payment_method||'—'))+'</td><td>'+money(s.total)+'</td><td>'+esc(s.status)+'</td><td>'+(s.status==='completed'&&allowed('sales.cancel')?'<button class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'—')+(s.status==='completed'&&data.thermalPrinting?.enabled===true?'<button type="button" class="btn btn-sm btn-outline-bakery ms-1" data-ms-print-sale="'+esc(s.id)+'"><i class="bi bi-printer"></i> Imprimir</button>':'')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(String(s.sale_number||''))?'<button type="button" class="btn btn-sm btn-outline-primary ms-1" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'')+'</td></tr>');
     const canSell=allowed('sales.create');
     const options='<details class="ms-sale-options col-12"><summary><i class="bi bi-sliders" aria-hidden="true"></i> Más opciones</summary><div class="row g-2 mt-2"><div class="col-12 col-md-6"><label class="form-label">Cliente</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+'</div></details>';
-    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Productos</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+table(['NÚMERO','FECHA','CLIENTE','PAGO','TOTAL','ESTADO','ACCIÓN'],rows)+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
 
   }
   function renderInventory(data){
