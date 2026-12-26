@@ -163,3 +163,9 @@ test('white-label catalog starts inactive and with no invented price; only platf
  const handler=fs.readFileSync(path.join(root,'api','admin','business-addons.js'),'utf8');
  assert.match(handler,/authenticated\(req,res,true\)/);assert.match(handler,/input\.contractConfirmed !== true/);assert.match(handler,/module_key<>'ticket_white_label' OR monthly_price>0 OR setup_price>0/);
 });
+
+test('release health refuses ready before the ticket and recovery migrations and actual branding schema exist',()=>{
+ const r=api.slice(api.indexOf("if (path === '/api/health/ready'"),api.indexOf("if (path === '/api/internal/backup'"));
+ for(const migr of ['20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label'])assert.ok(r.includes("'"+migr+"'"));
+ assert.match(r,/attname='branding'.*atttypid='jsonb'/);assert.match(r,/app_thermal_branding_valid/);assert.match(r,/module_key='ticket_white_label'/);assert.match(r,/row\.missing_migrations === 0.*row\.ticket_schema === true/);
+});

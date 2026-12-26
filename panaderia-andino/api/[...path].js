@@ -920,17 +920,21 @@ module.exports = async function handler(req, res) {
           '149_kitchen_order_identity','150_gastronomic_preparation_areas','151_catalog_delivery_location',
           '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing',
           '20261220_business_automation','20261220_appointment_automation','20261220_preferences_backup',
-          '20261224_employee_interface_settings','20261225_internal_catalog_intake_entitlement'
+          '20261224_employee_interface_settings','20261225_internal_catalog_intake_entitlement',
+          '20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
           COALESCE(has_function_privilege(current_user,to_regprocedure('public.app_catalog_internal_intake_entitled(uuid,text)'),'EXECUTE'),FALSE)
             AND NOT has_function_privilege(current_user,'public.app_catalog_intake_entitled(uuid,text)','EXECUTE') AS scoped_order_entitlement,
+          EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.app_thermal_print_settings') AND attname='branding' AND NOT attisdropped AND atttypid='jsonb'::regtype)
+            AND COALESCE(has_function_privilege(current_user,to_regprocedure('public.app_thermal_branding_valid(jsonb)'),'EXECUTE'),FALSE)
+            AND EXISTS(SELECT 1 FROM public.app_module_catalog WHERE module_key='ticket_white_label' AND implemented AND commercial_mode='addon') AS ticket_schema,
           (SELECT COUNT(*)::int FROM jsonb_array_elements_text(${JSON.stringify(required)}::jsonb) AS required(version)
             WHERE NOT EXISTS(SELECT 1 FROM public.schema_migrations m WHERE m.version=required.version)) AS missing_migrations`;
         const row = rows[0] || {};
         const checks = { database: true, signedContext: row.context_valid === true,
-          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 && row.scoped_order_entitlement === true };
+          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 && row.scoped_order_entitlement === true && row.ticket_schema === true };
         const ok = Object.values(checks).every(value => value === true);
         return send(res,ok?200:503,{ok,checks,environment:process.env.VERCEL_ENV||'local',
           commit:process.env.VERCEL_GIT_COMMIT_SHA||null});
