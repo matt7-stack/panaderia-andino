@@ -326,10 +326,10 @@ async function refreshRestaurantCheckout(page){
 async function checkPizzaPhotoConfigurator(browser){
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[],assetRequests=[],posts=[];
  page.on('pageerror',e=>errors.push(e.message));
- const ids={pizza:pid,first:'33333333-3333-4333-8333-333333333333',second:'44444444-4444-4444-8444-444444444444',drink:'55555555-5555-4555-8555-555555555555'};
+ const ids={pizza:pid,first:'33333333-3333-4333-8333-333333333333',second:'44444444-4444-4444-8444-444444444444',drink:'55555555-5555-4555-8555-555555555555',burger:'66666666-6666-4666-8666-666666666666'};
  const business={id:bid,slug:'qa-pizza-photos',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,salesMode:'orders',template:'restaurant'};
  const spec={sizes:[{id:'personal',label:'Personal · 4 porciones',price:25000,maxFlavors:1,available:true},{id:'grande',label:'Grande · 8 porciones',price:60000,maxFlavors:2,available:true}],groups:[{id:'ms-pizza-border-paid-v2',label:'Borde',kind:'options',min:1,max:1,pricing:'sum',options:[{id:'with-border',label:'Con borde',extra:5000,bySize:{grande:7000},available:true},{id:'without-border',label:'Sin borde',extra:0,bySize:{},available:true}]},{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'pepperoni',label:'Pepperoni',extra:0,bySize:{},available:true}]}],allowNotes:true};
- const items=[{id:ids.pizza,name:'Armá tu pizza',category:'Pizzas',price:1200000000,available:true,orderLimit:3,hasImage:true,menuSpec:spec},{id:ids.first,name:'Pizza Muzzarella',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.second,name:'Pizza Pepperoni',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.drink,name:'Agua',category:'Bebidas',price:5000,available:true}];
+ const items=[{id:ids.pizza,name:'Armá tu pizza',category:'Pizzas',price:1200000000,available:true,orderLimit:3,hasImage:true,menuSpec:spec},{id:ids.first,name:'Pizza Muzzarella',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.second,name:'Pizza Pepperoni',category:'Pizzas',price:25000,available:true,hasImage:true},{id:ids.drink,name:'Agua',category:'Bebidas',price:5000,available:true},{id:ids.burger,name:'Hamburguesa QA',category:'Hamburguesas',description:'Carne, lechuga y tomate',price:25000,available:true,orderLimit:3,hasImage:true,menuSpec:{sizes:[],groups:[{id:'ms-product-extras-v1',label:'Extras',kind:'options',min:0,max:2,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true},{id:'panceta',label:'Panceta',extra:7000,bySize:{},available:true}]}],allowNotes:true}}];
  try{
   await page.route('**/*',route=>{
    const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
@@ -395,6 +395,19 @@ async function checkPizzaPhotoConfigurator(browser){
   await drink.getByRole('button',{name:'Agregar Agua al carrito'}).click();
   assert.equal(await dialog.isVisible(),false,'Normal product must keep one-click add');
   assert.match(await page.locator('#cartTotal').textContent(),/139[.\s]?000/);
+  const burger=page.locator('#producto-'+ids.burger);
+  assert.match(await burger.locator('.description').textContent(),/Carne, lechuga y tomate/);
+  await burger.locator('.store-detail-link').click();await dialog.waitFor({state:'visible'});
+  assert.match(await dialog.locator('#menuPrice').textContent(),/25[.\s]?000/);
+  assert.equal(await dialog.locator('#menuAdd').isEnabled(),true,'Extras must be optional');
+  await dialog.locator('input[value="queso"]').check();
+  assert.match(await dialog.locator('#menuPrice').textContent(),/30[.\s]?000/);
+  await dialog.locator('input[value="panceta"]').check();
+  await dialog.locator('#pizzaMore').click();
+  assert.match(await dialog.locator('#menuPrice').textContent(),/74[.\s]?000/);
+  await dialog.locator('#menuAdd').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.match(await page.locator('#cartTotal').textContent(),/213[.\s]?000/);
   assert(assetRequests.includes(ids.first)&&assetRequests.includes(ids.second));
   assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
  }finally{await page.close();}
@@ -506,6 +519,19 @@ async function checkQuickCatalogProduct(browser){
   assert.deepEqual(editedSpec.groups[1].options.map(o=>o.id),spec.groups[1].options.map(o=>o.id));
   assert.deepEqual(editedSpec.sizes.map(s=>editedSpec.groups[0].options[0].bySize[s.id]),[2500,2500,3500,2500]);
   assert.equal(menu.quoteMenuSelection(editedSpec,{sizeId:editedSpec.sizes[2].id,choices:{[editedSpec.groups[0].id]:['with-border'],[editedSpec.groups[1].id]:editedSpec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,58500);
+  await page.evaluate(()=>{window.qaQuickState.calls=[];window.qaQuickRender();});
+  await form.locator('[name=quickType]').selectOption('hamburger');
+  await form.locator('[name=quickName]').fill('Hamburguesa QA');
+  await form.locator('[name=quickPrice]').fill('25000');
+  await form.locator('[data-extra-add]').click();
+  await form.locator('[data-extra-name]').fill('Queso');
+  await form.locator('[data-extra-price]').fill('5000');
+  await publish.click();
+  await page.waitForFunction(()=>document.querySelector('[data-quick-note]').textContent.includes('Producto publicado'));
+  const extrasPub=await page.evaluate(()=>window.qaQuickState.calls.find(x=>x.url.endsWith('catalog-quick-publish')).body);
+  const extrasSpec=menu.normalizeSpec(extrasPub.spec);
+  assert.equal(extrasSpec.groups[0].min,0);
+  assert.equal(menu.quoteMenuSelection(extrasSpec,{sizeId:null,choices:{[extrasSpec.groups[0].id]:[extrasSpec.groups[0].options[0].id]},notes:''},25000).unitPrice,30000);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
   assert.equal(await form.isVisible(),true);
   assert.equal(await form.locator('[name=quickType] option[value=pizza]').count(),0);

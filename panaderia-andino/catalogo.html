@@ -1209,6 +1209,26 @@ body[data-family=food] .food-menu-heading{grid-column:1/-1}
 #storeDetail h2,#storeDetail p{overflow-wrap:anywhere;white-space:pre-line}
 #storeDetail button,#storeDetail a{display:block;text-align:center;padding:12px;margin:8px 0;width:100%;border-radius:10px;background:var(--accent);color:white;border:none;cursor:pointer}
 #storeDetail #storeClose{position:sticky;top:0;width:auto;margin:0 0 8px auto;background:#eef2f4;color:#182d3c}
+
+/* Compact cards: reserve photo space, keep descriptions readable and price/action prominent. */
+#catalogGrid .item .description{font-size:12px;line-height:1.38;overflow-wrap:anywhere;margin:0}
+#catalogGrid .item .description:empty{display:none}
+#catalogGrid .item .store-detail-link{display:block;text-align:left;font:inherit;white-space:normal;overflow-wrap:anywhere;min-height:0!important;border:0!important;background:transparent!important;color:inherit!important;padding:0!important;box-shadow:none!important;cursor:pointer}
+#catalogGrid .item .product-photo{cursor:pointer}
+body[data-food-menu="true"] #catalogGrid .food-card-copy .description{font-size:clamp(11px,2.8vw,13px)!important;line-height:1.35!important;color:inherit;opacity:.82;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden}
+body[data-food-menu="true"] #catalogGrid .food-card-copy h2{overflow-wrap:anywhere;margin-block:0 3px}
+body[data-catalog-template="restaurant"] #catalogGrid .item{border-radius:12px!important;overflow:hidden}
+body[data-catalog-template="restaurant"] #catalogGrid .food-card-copy{padding:8px!important;gap:5px!important;min-width:0}
+body[data-catalog-template="restaurant"] #catalogGrid .food-menu-variants{display:none}
+body[data-catalog-template="restaurant"] #catalogGrid .restaurant-card-actions{margin-top:auto;gap:5px!important}
+body[data-catalog-template="restaurant"] #catalogGrid .restaurant-card-actions .price{font-weight:800!important;overflow-wrap:anywhere}
+body[data-catalog-template="restaurant"] #catalogGrid .restaurant-card-actions .restaurant-add{border-radius:9px!important}
+#menuDialog:not([data-pizza="true"]) .menu-option{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px}
+#menuDialog:not([data-pizza="true"]) .menu-option span{display:flex;flex:1;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+#menuDialog:not([data-pizza="true"]) .menu-option small{font-weight:700;color:var(--accent);text-align:right;white-space:nowrap}
+#menuDialog:not([data-pizza="true"]) .menu-group{margin-block:10px}
+#menuDialog:not([data-pizza="true"]) #pizzaQuantityRow:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+#menuDialog .menu-dialog-body,#storeDetail{overscroll-behavior:contain;touch-action:pan-y}
 </style><style>
 #bookTable{margin:1rem 0;padding:1rem;border:1px solid currentColor;border-radius:16px}
 #bookTable summary{cursor:pointer;font-weight:750}
@@ -1646,23 +1666,23 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
      if(group.hasAttribute('data-pizza-flavors'))continue;
      const g=spec.groups.find(x=>x.id===group.dataset.menuGroup),max=g.kind==='flavors'&&size?Math.min(g.max,size.maxFlavors):g.max;
      const chosen=group.querySelectorAll('input:checked').length;
-     group.querySelector('[data-menu-count]').textContent=pizza&&pizzaBorderIds.has(g.id)?'Elegí con borde o sin borde.':('Elegí '+g.min+' a '+max+' · '+chosen+' seleccionadas'+(g.pricing==='max'?' · Se cobra el mayor recargo':''));
+     group.querySelector('[data-menu-count]').textContent=pizza&&pizzaBorderIds.has(g.id)?'Elegí con borde o sin borde.':(g.min===0?'Opcional · '+chosen+' de '+max:'Elegí '+g.min+' a '+max+' · '+chosen+' seleccionadas')+(g.pricing==='max'?' · Se cobra el mayor recargo':'');
      for(const i of group.querySelectorAll('input')){
        const o=g.options.find(o=>o.id===i.value),extra=pizzaExtra(o,size);
        i.disabled=!o.available||(i.type!=='radio'&&!i.checked&&chosen>=max);
        i.closest('label').querySelector('small').textContent=!o.available?'No disponible':extra?'+'+money(extra):'Sin recargo';
      }
    }
-   const quote=quoteSelection(menuProduct,choice),complete=!pizza||pizzaIsComplete(),limit=pizza?pizzaQuantityLimit(menuProduct):1;
+   const quote=quoteSelection(menuProduct,choice),complete=!pizza||pizzaIsComplete(),limit=pizzaQuantityLimit(menuProduct);
+   pizzaQuantity=Math.max(1,Math.min(pizzaQuantity,limit||1));
+   $('pizzaQuantity').textContent=String(pizzaQuantity);$('pizzaLess').disabled=pizzaQuantity<=1;$('pizzaMore').disabled=pizzaQuantity>=limit;
    if(pizza){
-     pizzaQuantity=Math.max(1,Math.min(pizzaQuantity,limit||1));
-     $('pizzaQuantity').textContent=String(pizzaQuantity);$('pizzaLess').disabled=pizzaQuantity<=1;$('pizzaMore').disabled=pizzaQuantity>=limit;
      renderPizzaPreview(menuProduct,choice,size);
      const rows=[['Pizza '+(size?.label||menuProduct.name),size?.price||menuProduct.price]];
      for(const g of spec.groups){const opts=(choice.choices[g.id]||[]).map(id=>g.options.find(o=>o.id===id)).filter(Boolean),extras=opts.map(o=>pizzaExtra(o,size)),amount=g.pricing==='max'?Math.max(0,...extras):extras.reduce((sum,n)=>sum+n,0);if(opts.length&&(amount||pizzaBorderIds.has(g.id)))rows.push([g.label,amount]);}
      $('pizzaPricing').replaceChildren(...rows.map(([label,amount])=>{const row=node('div',undefined,'pizza-price-line');row.append(node('span',label+(pizzaQuantity>1?' × '+pizzaQuantity:'')),node('strong',money(amount*pizzaQuantity)));return row;}));
    }
-   const total=quote&&complete?quote.price*(pizza?pizzaQuantity:1):null;
+   const total=quote&&complete?quote.price*pizzaQuantity:null;
    const validTotal=Number.isSafeInteger(total)&&total>0&&total<=1000000000;
    $('menuPrice').textContent=validTotal?money(total):'—';
    const canOrder=orderMode&&buyable(menuProduct);
@@ -1674,15 +1694,15 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
    if(!fresh||loading||submitting||preparing||pendingSubmission||!p.menuSpec||$('menuDialog').open||(!pizza&&(!orderMode||!buyable(p)))||(pizza&&!validId(p.id)))return;
    menuProduct=p;const spec=p.menuSpec;
    pizzaQuantity=1;pizzaPreviewKey='';$('menuDialog').dataset.pizza=String(pizza);
-   $('pizzaHero').hidden=!pizza;$('pizzaQuantityRow').hidden=!pizza;$('pizzaPricing').hidden=!pizza;$('pizzaBrand').hidden=!pizza;
+   $('pizzaHero').hidden=!pizza;$('pizzaQuantityRow').hidden=false;$('pizzaPricing').hidden=!pizza;$('pizzaBrand').hidden=!pizza;
    $('pizzaBrand').replaceChildren();
    if(pizza){const logo=$('brandLogo');if(!logo.hidden&&logo.getAttribute('src')){const img=node('img');img.alt='';img.src=logo.src;$('pizzaBrand').append(img);}$('pizzaBrand').append(node('span',business?.name||'Catálogo del negocio'));}
    $('menuKicker').textContent=pizza?'PERSONALIZÁ TU PIZZA':'PERSONALIZÁ TU PEDIDO';
-   $('menuPriceLabel').textContent=pizza?'Total':'Precio por unidad';
+   $('menuPriceLabel').textContent='Total';$('pizzaLess').setAttribute('aria-label','Quitar una unidad');$('pizzaMore').setAttribute('aria-label','Agregar una unidad');
    $('menuDishName').textContent=p.name;$('menuDishDescription').textContent=p.description;
    const preview=$('menuDishPhoto'),src=!pizza&&isFoodMenu()?productAsset(p):'';
    preview.hidden=true;preview.removeAttribute('src');preview.alt=p.name;
-   if(src){preview.onload=()=>{if(menuProduct===p)preview.hidden=false;};preview.onerror=()=>{preview.hidden=true;};preview.src=src;}
+   if(src){preview.hidden=false;preview.onerror=()=>{if(menuProduct===p){preview.removeAttribute('src');preview.alt='';}};preview.src=src;}
    $('menuSizes').replaceChildren();$('menuGroups').replaceChildren();$('menuNotes').value='';$('menuNotesField').hidden=!spec.allowNotes;
    const option=(value,label,detail,type,name,disabled,checked=false)=>{
      const row=node('label',undefined,'menu-option'),i=node('input'),copy=node('span');i.type=type;i.name=name;i.value=value;i.disabled=disabled;i.checked=checked;copy.append(node('strong',label),node('small',detail));row.append(i,copy);return row;
@@ -1939,7 +1959,7 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
      const el=card.querySelector(selector);if(el)host.append(el.cloneNode(true));
    }
    for(const el of card.querySelectorAll('.product-tag'))host.append(el.cloneNode(true));
-   for(const action of card.querySelectorAll('button:not(.store-detail-link),a.wa')){
+   for(const action of card.querySelectorAll('button:not(.store-detail-link):not(.product-share),a.wa')){
      if(action.tagName==='A'){host.append(action.cloneNode(true));continue;}
      const next=button(action.textContent,()=>{dialog.close();if(card.isConnected&&!action.disabled)action.click();},action.getAttribute('aria-label'));next.disabled=action.disabled;host.append(next);
    }
@@ -2005,10 +2025,10 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
      if(showSection(business,'offers')&&(p.featured||p.promotion)){const badges=node('div',undefined,'product-badges');if(p.featured)badges.append(node('span','Destacado','product-tag'));if(p.promotion)badges.append(node('span',p.promotion,'product-tag'));copy.append(badges);}
      const variant=business.industryOptions?.variants?.[p.id];
      if(variant)copy.append(node('strong',variant.size+' · '+variant.color));
-     if(p.category)copy.append(node('span',p.category,'category'));
-     copy.append(node('h2',p.name),node('p',p.description,'description'));
+     if(p.category&&!foodLayout)copy.append(node('span',p.category,'category'));
+     copy.append(node('h2',p.name));if(p.description)copy.append(node('p',p.description,'description'));
      if(business?.showPrices!==false){
-       const activeSizes=p.menuSpec?.sizes.filter(s=>s.available)||[],baseLabel=p.menuSpec?(activeSizes.length?'Desde '+money(Math.min(...activeSizes.map(s=>s.price))):p.menuSpec.sizes.length?'No disponible':'Base '+money(p.price)):priced(p)?money(p.price):'Consultar precio';
+       const activeSizes=p.menuSpec?.sizes.filter(s=>s.available)||[],baseLabel=p.menuSpec?(activeSizes.length?'Desde '+money(Math.min(...activeSizes.map(s=>s.price))):p.menuSpec.sizes.length?'No disponible':money(p.price)):priced(p)?money(p.price):'Consultar precio';
        if(promoPrice(p)){
          const prices=node('div',undefined,'promotion-prices'),original=node('del',money(p.originalPrice),'muted'),saving=node('span','Ahorrás '+money(p.originalPrice-p.price),'promotion-saving');
          prices.append(original,node('div',baseLabel,'price'),saving);copy.append(prices);
@@ -2017,15 +2037,16 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
        if(food&&activeSizes.length){const list=node('ul',undefined,'food-menu-variants');for(const size of activeSizes){const li=node('li');li.append(node('span',size.label),node('strong',money(size.price)));list.append(li);}copy.append(list);}
      }
      if(orderMode&&p.multibuy&&buyable(p)){const m=p.multibuy;copy.append(node('span',m.type+' · '+m.name,'product-tag'));if(business?.showPrices!==false)copy.append(node('small','Se aplica la mejor oferta al elegir la cantidad.','muted'));}
-     if(business?.showStock!==false)copy.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
+     if(business?.showStock!==false&&(!foodLayout||!p.available))copy.append(node('span',p.available?'En stock':'Sin stock',p.available?'available':'unavailable-label'));
      if(!orderMode&&business?.salesMode==='whatsapp'&&validWhatsapp(business.whatsapp)){const a=node('a','Consultar por WhatsApp','wa');a.href='https://wa.me/'+business.whatsapp+'?text='+encodeURIComponent('Hola, quisiera consultar por '+p.name+'.');a.target='_blank';a.rel='noopener noreferrer';copy.append(a);}
      const pizza=!!pizzaFlavorGroup(p)&&validId(p.id);
-     if(pizza||(orderMode&&buyable(p))){const add=p.menuSpec?button(pizza?(orderMode&&buyable(p)?'Personalizá tu pizza':'Ver configurador de pizza'):'Personalizar plato',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');if(pizza){card.dataset.pizzaProduct='';card.addEventListener('click',event=>{if(!event.target.closest('button,a,input,select,textarea'))openMenu(p);});}add.disabled=!fresh||!!pendingSubmission||submitting||preparing;if(restaurantLayout){add.classList.add('restaurant-add');add.title=add.textContent;add.textContent=p.menuSpec?(orderMode&&buyable(p)?'Elegir':'Ver'):'Agregar';if(p.menuSpec)add.classList.add('restaurant-customize');}copy.append(add);}
+     if(pizza||(orderMode&&buyable(p))){const add=p.menuSpec?button(pizza?(orderMode&&buyable(p)?'Personalizá tu pizza':'Ver configurador de pizza'):'Elegir extras y opciones',()=>openMenu(p),'Personalizar '+p.name):button('Agregar al carrito',()=>changeQuantity(p.id,1),'Agregar '+p.name+' al carrito');if(pizza){card.dataset.pizzaProduct='';card.addEventListener('click',event=>{if(!event.target.closest('button,a,input,select,textarea'))openMenu(p);});}add.disabled=!fresh||!!pendingSubmission||submitting||preparing;if(restaurantLayout){add.classList.add('restaurant-add');add.title=add.textContent;add.textContent=p.menuSpec?(orderMode&&buyable(p)?'Elegir':'Ver'):'Agregar';if(p.menuSpec)add.classList.add('restaurant-customize');}copy.append(add);}
      if(validId(p.id)){const share=button('Compartir producto',()=>shareProduct(p),'Compartir '+p.name);share.className='product-share';share.disabled=!fresh;if(restaurantLayout){share.title='Compartir producto';share.replaceChildren();const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');for(const [k,v] of Object.entries({viewBox:'0 0 24 24',width:'14',height:'14',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))icon.setAttribute(k,v);const path=document.createElementNS('http://www.w3.org/2000/svg','path');path.setAttribute('d','M7 12l10-6M7 12l10 6M5 12a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM16 5a2 2 0 1 0 4 0 2 2 0 0 0-4 0ZM16 19a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z');icon.append(path);share.append(icon);}copy.append(share);}
      if(restaurantLayout){const price=copy.querySelector('.promotion-prices')||copy.querySelector('.price'),add=copy.querySelector('.restaurant-add');if(price||add){const actions=node('div',undefined,'restaurant-card-actions');if(price)actions.append(price);if(add)actions.append(add);copy.append(actions);}}
-     if(!restaurantLayout&&!pizza){
-       const title=copy.querySelector('h2'),open=button(p.name,()=>storeDetail(p,card),'Ver detalle de '+p.name);open.className='store-detail-link';title.replaceChildren(open);
-       card.querySelector('.product-photo')?.addEventListener('click',()=>storeDetail(p,card));
+     if(!pizza){
+       const showDetail=()=>p.menuSpec&&orderMode&&buyable(p)?openMenu(p):storeDetail(p,card);
+       const title=copy.querySelector('h2'),open=button(p.name,showDetail,'Ver detalle de '+p.name);open.className='store-detail-link';title.replaceChildren(open);
+       card.querySelector('.product-photo')?.addEventListener('click',showDetail);
      }
      card.addEventListener('click',()=>trackAnalytics('product_view',p.id));
      (restaurantLayout&&restaurantGroup?restaurantGroup:fragment).append(card);
@@ -2434,7 +2455,7 @@ body[data-catalog-template="restaurant"]:not([data-restaurant-page="inicio"]) #b
  $('pizzaMore').addEventListener('click',()=>{if(menuProduct&&pizzaQuantity<pizzaQuantityLimit(menuProduct)){pizzaQuantity++;updateMenuPrice();}});
  $('menuAdd').addEventListener('click',()=>{
    if(!menuProduct)return;const selection=menuChoice(),quote=quoteSelection(menuProduct,selection);
-   if(!quote||$('menuAdd').disabled||!pizzaIsComplete())return;const p=menuProduct,qty=pizzaFlavorGroup(p)?pizzaQuantity:1;
+   if(!quote||$('menuAdd').disabled||!pizzaIsComplete())return;const p=menuProduct,qty=pizzaQuantity;
    const added=changeQuantity(menuLineKey(p.id,selection),qty,{productId:p.id,name:p.name,price:quote.price,details:quote.details,selection,count:0});
    if(added)closeMenu();else $('menuError').textContent=$('cartNotice').textContent||'Actualizá el menú antes de agregar el plato.';
  });

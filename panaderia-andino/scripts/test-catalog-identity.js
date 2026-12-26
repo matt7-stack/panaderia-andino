@@ -425,7 +425,7 @@ test('quick local ordering uses explicit products, quantities and the existing v
 test('private customer carta contains only the brand and product presentation, independent of publishing',()=>{
  const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'),app=fs.readFileSync(path.join(root,'app.bundle.html'),'utf8');
  const start=ui.indexOf('  function safeCartaImage('),end=ui.indexOf('  function closeCartaPresentation(',start);
- const render=vm.runInNewContext(ui.slice(start,end)+'\ncartaPresentationHTML',{esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),money:v=>'Gs. '+v});
+ const render=vm.runInNewContext(ui.slice(start,end)+'\ncartaPresentationHTML',{esc:v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),money:v=>'Gs. '+v,allowed:()=>false,activeBranchId:'main'});
  const html=render({brand:{name:'La Pizzería <QA>',logo:'data:image/png;base64,iVBORw0KGgo='},products:[{id:'p',name:'Pizza',category:'Pizzas',sale_price:45000,stock_mode:'unlimited'}],details:[{id:'p',description:'Masa casera',hasImage:true,menuSpec:{sizes:[{label:'Grande',price:60000,available:true}],groups:[{kind:'flavors',label:'Sabores',options:[{label:'Mozzarella',available:true}]}]}}]});
  for(const s of ['La Pizzería &lt;QA>','data:image/png;base64,','Pizza','Masa casera','Grande','Gs. 60000','Mozzarella','data-carta-asset'])assert.ok(html.includes(s),s);
  for(const s of ['data-carta-publish','data-catalog','Caja de pedidos','Repartos','data-erp-form'])assert.ok(!html.includes(s),s);
@@ -495,4 +495,29 @@ test('commercial pages and subscription API are owner-only; preset employees are
   const staff={...cashier,permissions:{[permission]:true}};assert.equal(ctx.mode(staff),mode);assert.equal(ctx.page(staff,'info'),page);assert.equal(ctx.page(staff,'pedidos'),page);
  }
  assert.match(employee,/data-edit-work-profile/);assert.match(employee,/input\.disabled=fixed/);assert.match(employee,/profilePermissions\(chosen\)/);
+});
+
+test('simple extras preserve existing options, charge only chosen extras, and allow a normal order',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'..','erp-modules.js'),'utf8');
+ const start=source.indexOf("  const quickExtrasId="),end=source.indexOf('  function quickExtrasFields(',start);
+ const {quickExtrasSpec,stableMenuJSON}=vm.runInNewContext(source.slice(start,end)+'\n({quickExtrasSpec,stableMenuJSON})');
+ const menu=require('../lib/catalog-menu'),options=[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true},{id:'bacon',label:'Panceta',extra:7000,bySize:{},available:true}];
+ const simple=menu.normalizeSpec(quickExtrasSpec(null,options));
+ assert.equal(simple.groups[0].min,0);
+ assert.equal(menu.quoteMenuSelection(simple,{sizeId:null,choices:{},notes:''},25000).unitPrice,25000);
+ const both=menu.quoteMenuSelection(simple,{sizeId:null,choices:{'ms-product-extras-v1':['queso','bacon']},notes:''},25000);
+ assert.equal(both.unitPrice,37000);
+ const base={sizes:[{id:'grande',label:'Grande',price:40000,maxFlavors:1,available:true}],groups:[{id:'salsa',label:'Salsa',kind:'options',min:1,max:1,pricing:'sum',options:[{id:'verde',label:'Verde',extra:0,bySize:{},available:true}]}],allowNotes:false};
+ const merged=menu.normalizeSpec(quickExtrasSpec(base,options));
+ assert.equal(stableMenuJSON(merged.sizes),stableMenuJSON(base.sizes));assert.equal(stableMenuJSON(merged.groups[0]),stableMenuJSON(base.groups[0]));assert.equal(merged.allowNotes,false);
+ const removed=menu.normalizeSpec(quickExtrasSpec(merged,[]));assert.equal(stableMenuJSON(removed),stableMenuJSON(base));
+ assert.throws(()=>menu.quoteMenuSelection(menu.normalizeSpec(quickExtrasSpec(null,[{...options[0],available:false}])),{sizeId:null,choices:{'ms-product-extras-v1':['queso']},notes:''},25000));
+});
+
+test('Carta reserves authenticated image slots and links the selected product to the normal POS workflow',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'..','erp-modules.js'),'utf8');
+ const start=source.indexOf('  function safeCartaImage('),end=source.indexOf('  function closeCartaPresentation(',start);
+ const render=vm.runInNewContext(source.slice(start,end)+'\ncartaPresentationHTML',{esc:v=>String(v??'').replace(/</g,'&lt;').replace(/"/g,'&quot;'),money:v=>'Gs. '+v,allowed:key=>key==='delivery.waiter',activeBranchId:'main'});
+ const html=render({brand:{name:'QA'},products:[{id:'burger',name:'Hamburguesa',category:'Comidas',sale_price:25000,stock_mode:'unlimited'},{id:'sold',name:'Agotada',stock:0}],details:[{id:'burger',hasImage:true,description:'Carne, lechuga y tomate'}]});
+ assert.match(html,/ms-carta-photo"><img data-carta-asset="burger" width="480" height="360"/);assert.match(html,/data-carta-order-product="burger"/);assert.doesNotMatch(html,/data-carta-order-product="sold"/);assert.match(html,/Carne, lechuga y tomate/);assert.match(source,/observer\.observe\(img\.parentElement\)/);assert.match(source,/btn=>btn\.dataset\.posProduct===shortcut\.product/);
 });
