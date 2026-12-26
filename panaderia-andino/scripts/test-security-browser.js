@@ -68,8 +68,13 @@ async function main(){
   const guest=await fixture(browser,null);
   try{
    const p=guest.page;
-   await p.goto(origin+'/',{waitUntil:'domcontentloaded'});
-   await p.waitForURL('**/app.bundle.html');
+   // Observe the redirect before loading the stubbed root. Waiting for the
+   // whole load event can stall on nonessential resources in the runner;
+   // the following form, crypto and CSP assertions prove scripts actually ran.
+   await Promise.all([
+    p.waitForURL(url=>url.origin===origin&&url.pathname==='/app.bundle.html',{waitUntil:'domcontentloaded',timeout:30000}),
+    p.goto(origin+'/',{waitUntil:'domcontentloaded'})
+   ]);
    await p.locator('#authEmail').waitFor({state:'visible'});
    await p.locator('#authPassword').waitFor({state:'visible'});
    await p.waitForFunction(()=>!!window.MattsystemBackupCrypto);
