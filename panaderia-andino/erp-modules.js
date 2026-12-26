@@ -2058,7 +2058,7 @@
     form.querySelector('[data-pos-order-mode]').textContent=label;
     if(form.elements.recipientName){form.elements.recipientName.required=!(mode==='local'&&table?.value);form.querySelector('[data-pos-customer-label]').textContent=form.elements.recipientName.required?'Nombre del cliente':'Nombre (opcional)';}
     updateQuickOrder(form);
-    form.scrollIntoView?.({block:'start',behavior:'instant'});
+    form.scrollIntoView?.({block:'start',behavior:'auto'});
   }
   // Gastronomic POS: the same validated delivery payload is assembled from a short, touch-friendly cart.
   function renderQuickOrder(data){
@@ -2117,7 +2117,7 @@
     if(control.hasAttribute('data-pos-category-chip')){form.querySelector('[data-pos-category]').value=control.dataset.posCategoryChip;filterQuickOrder(form);return;}
     form.dataset.posDirty='true';
     if(control.hasAttribute('data-pos-mode')){
-      const mode=control.dataset.posMode;form.elements.fulfillment.value=mode;
+      const mode=control.dataset.posMode;if(form.elements.fulfillment.value===mode)return;form.elements.fulfillment.value=mode;delete form.dataset.deliveryQuoteSignature;
       if(form.elements.roomTable){
         form.elements.roomTable.disabled=mode!=='local';
         form.querySelector('[data-seat-label]').hidden=mode!=='local';
@@ -2170,14 +2170,20 @@
     updateQuickOrder(form);
   }
   function schedulePosDeliveryQuote(form){
+    if(form.elements.fulfillment.value!=='delivery')return;
+    const subtotal=[...form.querySelectorAll('.erp-delivery-item')].reduce((n,row)=>n+(Number(row.querySelector('[name="quantity"]').value)||0)*(Number(row.querySelector('[name="unitPrice"]').value)||0),0);
+    const override=form.querySelector('[name="deliveryFeeOverride"]')?.checked===true;
+    const signature=JSON.stringify([subtotal,form.elements.deliveryLatitude.value.trim(),form.elements.deliveryLongitude.value.trim(),override]);
+    // Native number inputs emit input while typing and change again on blur.
+    // An unchanged quote must not disable the submit button under the user's click.
+    if(form.dataset.deliveryQuoteSignature===signature&&['pending','quoted','manual'].includes(form.dataset.deliveryQuoteState))return;
+    form.dataset.deliveryQuoteSignature=signature;
     if(form.msQuoteTimer)clearTimeout(form.msQuoteTimer);
     form.dataset.deliveryQuoteRequest=String((Number(form.dataset.deliveryQuoteRequest)||0)+1);
-    if(form.elements.fulfillment.value==='delivery'){
-      form.dataset.deliveryQuoteState='pending';
-      if(!form.querySelector('[name="deliveryFeeOverride"]')?.checked)form.elements.deliveryFee.value='0';
-      form.elements.deliveryFee.readOnly=true;
-      updateQuickOrder(form);
-    }
+    form.dataset.deliveryQuoteState='pending';
+    if(!override)form.elements.deliveryFee.value='0';
+    form.elements.deliveryFee.readOnly=true;
+    updateQuickOrder(form);
     form.msQuoteTimer=setTimeout(()=>void refreshPosDeliveryQuote(form),250);
   }
   function quickOrderInput(event){

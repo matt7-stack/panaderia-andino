@@ -539,3 +539,17 @@ test('waiter order panel respects the employee permissions and contains only rel
  assert.match(source,/scope==='own'.*branchId/);
  assert.match(source,/employeeHome=1/);
 });
+
+test('unchanged delivery quote survives input blur and still invalidates on a changed subtotal or coordinates',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=ui.indexOf('  function schedulePosDeliveryQuote(form){'),end=ui.indexOf('  function quickOrderInput(event)',start);
+ const calls={scheduled:0,updated:0,cleared:0};
+ const number={value:'1'},price={value:'8000'},fee={value:'5000',readOnly:true},lat={value:'-25.5'},lon={value:'-54.6'};
+ const row={querySelector:q=>q.includes('quantity')?number:price};
+ const form={dataset:{deliveryQuoteState:'quoted',deliveryQuoteSignature:JSON.stringify([8000,'-25.5','-54.6',false]),deliveryQuoteRequest:'1'},elements:{fulfillment:{value:'delivery'},deliveryLatitude:lat,deliveryLongitude:lon,deliveryFee:fee},querySelectorAll:()=>[row],querySelector:()=>null};
+ const schedule=vm.runInNewContext(ui.slice(start,end)+'\n schedulePosDeliveryQuote',{clearTimeout:()=>calls.cleared++,setTimeout:()=>{calls.scheduled++;return 1;},updateQuickOrder:()=>calls.updated++});
+ schedule(form);assert.equal(form.dataset.deliveryQuoteState,'quoted');assert.equal(fee.value,'5000');assert.equal(calls.scheduled,0);
+ lon.value='-54.7';schedule(form);assert.equal(form.dataset.deliveryQuoteState,'pending');assert.equal(fee.value,'0');assert.equal(calls.scheduled,1);
+ schedule(form);assert.equal(calls.scheduled,1,'Duplicate blur must not debounce the same pending quote');
+ number.value='2';schedule(form);assert.equal(calls.scheduled,2);assert.equal(calls.cleared,1);assert.equal(calls.updated,2);
+});
