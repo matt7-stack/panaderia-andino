@@ -919,15 +919,18 @@ module.exports = async function handler(req, res) {
           '146_product_stock_policy','147_catalog_stock_policy','148_pizza_free_border',
           '149_kitchen_order_identity','150_gastronomic_preparation_areas','151_catalog_delivery_location',
           '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing',
-          '20261220_business_automation','20261220_appointment_automation','20261220_preferences_backup'
+          '20261220_business_automation','20261220_appointment_automation','20261220_preferences_backup',
+          '20261224_employee_interface_settings','20261225_internal_catalog_intake_entitlement'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
+          COALESCE(has_function_privilege(current_user,to_regprocedure('public.app_catalog_internal_intake_entitled(uuid,text)'),'EXECUTE'),FALSE)
+            AND NOT has_function_privilege(current_user,'public.app_catalog_intake_entitled(uuid,text)','EXECUTE') AS scoped_order_entitlement,
           (SELECT COUNT(*)::int FROM jsonb_array_elements_text(${JSON.stringify(required)}::jsonb) AS required(version)
             WHERE NOT EXISTS(SELECT 1 FROM public.schema_migrations m WHERE m.version=required.version)) AS missing_migrations`;
         const row = rows[0] || {};
         const checks = { database: true, signedContext: row.context_valid === true,
-          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 };
+          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 && row.scoped_order_entitlement === true };
         const ok = Object.values(checks).every(value => value === true);
         return send(res,ok?200:503,{ok,checks,environment:process.env.VERCEL_ENV||'local',
           commit:process.env.VERCEL_GIT_COMMIT_SHA||null});
@@ -4820,7 +4823,7 @@ module.exports = async function handler(req, res) {
                 CASE WHEN ${confirmAtCounter}::boolean AND EXISTS(SELECT 1 FROM app_business_config cfg WHERE cfg.business_id=${businessId} AND cfg.industry_key IN ('restaurantes','cafeterias_bares')) THEN 'confirmed' ELSE 'pending' END,
                 ${subtotal},${deliveryFee},${discount},${total},
                 ${String(input.paymentMethod||'').trim().slice(0,40)||null},${String(input.notes||'').trim().slice(0,1000)||null},
-                ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
+                ${user.id},${idempotencyKey},(${user.is_platform_admin!==true}::boolean AND public.app_catalog_internal_intake_entitled(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')}))
               WHERE public.app_catalog_internal_delivery_allowed(${businessId}::uuid,${fulfillment}::text)
                 AND CASE WHEN ${roomTable}::numeric IS NULL THEN true ELSE public.app_room_action(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},jsonb_build_object('action','room_check','seat',${roomTable}::numeric))->>'ok'='true' END
               ON CONFLICT(business_id,idempotency_key) DO NOTHING RETURNING *`,
