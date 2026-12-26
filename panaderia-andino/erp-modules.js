@@ -226,7 +226,7 @@
     const settings=cache.sales.thermalPrinting.settings;if(!thermalLayout(settings,'sale'))return;
     const u=user(),popup=window.open('','_blank','width=480,height=700');
     if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
-    popup.opener=null;drawOrderTicket(popup.document,saleTicketData(sale,u?.businessName||u?.business_name||u?.business?.name||u?.businessConfig?.name),settings);popup.focus();
+    popup.opener=null;void showTicketWithEntitlement(popup,saleTicketData(sale,u?.businessName||u?.business_name||u?.business?.name||u?.businessConfig?.name),settings);
   }
   // THERMAL_PRINT_END
   // PRODUCT_SCANNER_BEGIN: use the same branch-scoped options and submit pipeline as manual sales.
@@ -322,7 +322,7 @@
   function devicesForm(kind,config){
     const s=thermalLayout(config?.settings,kind);if(config?.enabled!==true||config?.canManage!==true||!s)return '<p class="text-muted small">Formato no disponible.</p>';
     const title=kind==='sale'?'Ticket de venta':'Comanda de pedidos';
-    return '<form class="ms-device-format" data-device-print-kind="'+kind+'"><h3>'+title+'</h3><div class="ms-device-fields"><label>Ancho del papel (mm)<input class="form-control" name="widthMm" type="number" min="48" max="120" step="1" required value="'+s.width+'"></label><label>Margen (mm)<input class="form-control" name="marginMm" type="number" min="0" max="10" step="1" required value="'+s.margin+'"></label><label>Plantilla<select class="form-select" name="template">'+[['standard','Detallada'],['compact','Compacta'],...(kind==='order'?[['kitchen','Comanda de cocina (sin importes)']]:[])].map(([key,label])=>'<option value="'+key+'" '+(s.template===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Destino de impresión<input class="form-control" name="destination" maxlength="60" value="'+esc(s.destination)+'" placeholder="Caja / Cocina"></label></div>'+thermalBrandingFields(s.branding,config.identityDefaults)+'<div class="ms-device-actions"><button type="submit" class="btn btn-bakery btn-sm"><i class="bi bi-check2"></i> Guardar formato</button><button type="button" class="btn btn-outline-bakery btn-sm" data-device-print-test><i class="bi bi-printer"></i> Imprimir prueba</button></div><p class="small mb-0" role="status" data-device-status></p></form>';
+    return '<form class="ms-device-format" data-device-print-kind="'+kind+'"><h3>'+title+'</h3><div class="ms-device-fields"><label>Ancho del papel (mm)<input class="form-control" name="widthMm" type="number" min="48" max="120" step="1" required value="'+s.width+'"></label><label>Margen (mm)<input class="form-control" name="marginMm" type="number" min="0" max="10" step="1" required value="'+s.margin+'"></label><label>Plantilla<select class="form-select" name="template">'+[['standard','Detallada'],['compact','Compacta'],...(kind==='order'?[['kitchen','Comanda de cocina (sin importes)']]:[])].map(([key,label])=>'<option value="'+key+'" '+(s.template===key?'selected':'')+'>'+label+'</option>').join('')+'</select></label><label>Destino de impresión<input class="form-control" name="destination" maxlength="60" value="'+esc(s.destination)+'" placeholder="Caja / Cocina"></label></div>'+thermalBrandingFields(s.branding,config.identityDefaults)+'<p class="small text-muted mb-2" data-ticket-platform-brand>'+ (config.whiteLabel===true?'Firma MATTSYSTEM: retirada por complemento activo.':'Firma MATTSYSTEM: incluida. La marca se puede retirar contratando Tickets sin marca MATTSYSTEM.') +'</p><div class="ms-device-actions"><button type="submit" class="btn btn-bakery btn-sm"><i class="bi bi-check2"></i> Guardar formato</button><button type="button" class="btn btn-outline-bakery btn-sm" data-device-print-test><i class="bi bi-printer"></i> Imprimir prueba</button></div><p class="small mb-0" role="status" data-device-status></p></form>';
   }
   function devicesStatus(el,message,ok){if(el){el.textContent=message;el.className='small mb-0 '+(ok?'text-success':'text-danger');}}
   function devicesBranch(){return activeBranchId==='all'?String(branchChoices[0]?.id||''):activeBranchId;}
@@ -367,6 +367,7 @@
       const result=await window.PanaderiaAuth.api('/api/business/thermal-print',{method:'PUT',body:JSON.stringify(body)});
       if(!devicesFresh(form))return;
       if(result?.enabled!==true||result.canManage!==true||!thermalLayout(result.settings,kind))throw Error('No se pudo confirmar el formato guardado.');
+      const mark=form.querySelector('[data-ticket-platform-brand]');if(mark)mark.textContent=result.whiteLabel===true?'Firma MATTSYSTEM: retirada por complemento activo.':'Firma MATTSYSTEM: incluida. La marca se puede retirar contratando Tickets sin marca MATTSYSTEM.';
       devicesView[kind]={...result,identityDefaults:config.identityDefaults};const module=kind==='sale'?'sales':'delivery';if(cache[module]?.thermalPrinting?.enabled===true)cache[module].thermalPrinting=result;
       devicesStatus(status,'Formato guardado.',true);
     }catch(error){if(devicesFresh(form))devicesStatus(status,error.message||'No se pudo guardar.',false);}
@@ -417,7 +418,7 @@
     if(!['sale','order'].includes(kind)||config?.enabled!==true||config.canManage!==true)return;
     const settings=devicesReadFormat(form);if(!settings){devicesStatus(status,'Revisá las medidas y la plantilla.',false);form.reportValidity();return;}
     const popup=window.open('','_blank','width=480,height=700');if(!popup){devicesStatus(status,'Permití las ventanas emergentes para imprimir.',false);return;}
-    popup.opener=null;drawOrderTicket(popup.document,{kind,businessName:String(user()?.businessName||user()?.business_name||user()?.business?.name||user()?.businessConfig?.name||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings);popup.focus();
+    popup.opener=null;void showTicketWithEntitlement(popup,{kind,businessName:String(user()?.businessName||user()?.business_name||user()?.business?.name||user()?.businessConfig?.name||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings,true);
     devicesStatus(status,'Vista de prueba abierta. Usá Imprimir para seleccionar la impresora.',true);
   });
   window.MattsystemDevices={canAccess:devicesAccess};
@@ -2396,14 +2397,14 @@
     return {businessName:String(businessName||'MATTSYSTEM'),branch:String(order.branch_name||''),number:String(order.daily_order_number||order.order_number||'Pedido'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(order.recipient_name||'Cliente ocasional'),fulfillment:fulfillmentLabel(order.address),state:stateLabels[order.status]||String(order.status||''),paid:collected,method:collected?String(orderPaymentMethod(order)||''):'',items:(Array.isArray(order.items)?order.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(order.total)};
   }
 
-  function drawOrderTicket(doc,ticket,settings){
+  function drawOrderTicket(doc,ticket,settings,whiteLabel=false){
     const create=(tag,content,parent)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=String(content);parent.appendChild(n);return n;};
     const kind=ticket.kind==='sale'?'sale':'order',layout=settings?thermalLayout(settings,kind):null,kitchen=layout?.template==='kitchen';
     doc.title=(kind==='sale'?'Venta ':'Pedido ')+ticket.number;
     const viewport=create('meta',undefined,doc.head);viewport.name='viewport';viewport.content='width=device-width,initial-scale=1,viewport-fit=cover';
     const compact=layout?.template!=='standard'&&!!layout,paperWidth=layout?layout.width-2*layout.margin:80,margin=layout?layout.margin:8;
     // Screen scale follows the phone viewport; only print uses physical millimetres.
-    const style=create('style','@page{margin:'+margin+'mm}*{box-sizing:border-box}html{background:#f2f3f7;color:#111}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:16px;width:100%;max-width:480px}main{background:#fff;padding:18px 14px;overflow-wrap:anywhere}.ticket-logo{display:block;max-width:70%;max-height:104px;width:auto;height:auto;object-fit:contain;margin:0 auto 8px}.ticket-identity,.ticket-message{text-align:center}.ticket-message{margin-top:12px;font-weight:600}h1{font-size:22px;margin:0 0 6px;text-align:center}h2{font-size:19px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:20px;font-weight:800;flex-wrap:wrap}.foot{font-size:12px;text-align:center;margin:12px 0}.print-tools{margin:0 0 12px}.print-tools button{padding:12px 14px;width:100%;min-height:44px;background:#35266e;color:white;border:0;border-radius:8px;font:600 16px system-ui,sans-serif}.print-tools .ticket-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ticket-export-actions button{background:white;color:#35266e;border:1px solid #35266e}.print-tools p{font-size:13px;margin:8px 0;text-align:center;color:#555}@media print{html{background:#fff}body{width:'+paperWidth+'mm;max-width:100%;margin:0 auto;padding:0;font-size:'+(compact?12:14)+'px;line-height:1.4}main{padding:0}.ticket-logo{max-height:24mm;max-width:70%;margin-bottom:2mm}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0}.total{font-size:'+(compact?15:18)+'px}.foot{font-size:11px}.print-tools{display:none!important}}'+(kitchen?'li{display:block}':''),doc.head);
+    const style=create('style','@page{margin:'+margin+'mm}*{box-sizing:border-box}html{background:#f2f3f7;color:#111}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:16px;width:100%;max-width:480px}main{background:#fff;padding:18px 14px;overflow-wrap:anywhere}.ticket-logo{display:block;max-width:70%;max-height:104px;width:auto;height:auto;object-fit:contain;margin:0 auto 8px}.ticket-identity,.ticket-message{text-align:center}.ticket-message{margin-top:12px;font-weight:600}h1{font-size:22px;margin:0 0 6px;text-align:center}h2{font-size:19px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:20px;font-weight:800;flex-wrap:wrap}.foot{font-size:12px;text-align:center;margin:12px 0 4px}.platform-ticket-brand{font-size:11px;text-align:center;margin:6px 0 0;color:#444}.print-tools{margin:0 0 12px}.print-tools button{padding:12px 14px;width:100%;min-height:44px;background:#35266e;color:white;border:0;border-radius:8px;font:600 16px system-ui,sans-serif}.print-tools .ticket-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ticket-export-actions button{background:white;color:#35266e;border:1px solid #35266e}.print-tools p{font-size:13px;margin:8px 0;text-align:center;color:#555}@media print{html{background:#fff}body{width:'+paperWidth+'mm;max-width:100%;margin:0 auto;padding:0;font-size:'+(compact?12:14)+'px;line-height:1.4}main{padding:0}.ticket-logo{max-height:24mm;max-width:70%;margin-bottom:2mm}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0}.total{font-size:'+(compact?15:18)+'px}.foot{font-size:11px}.platform-ticket-brand{font-size:10px;color:#222}.print-tools{display:none!important}}'+(kitchen?'li{display:block}':''),doc.head);
     style.id='ms-order-ticket-style';
     const tools=create('div',undefined,doc.body);tools.className='print-tools';
     const printButton=create('button','Imprimir',tools);printButton.type='button';printButton.addEventListener('click',()=>doc.defaultView.print());
@@ -2438,6 +2439,24 @@
     if(!ticket.test)create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
     if(brand.footer){const message=create('p',brand.footer,main);message.className='ticket-message';}
     const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
+    if(whiteLabel!==true){const signature=create('p','Generado con MATTSYSTEM',main);signature.className='platform-ticket-brand';}
+  }
+  // Recheck the commercial entitlement at every open. A stale cache or a
+  // network error must never grant a paid feature; keep the standard signature.
+  function showTicketWithEntitlement(popup,ticket,settings,preview=false){
+    const kind=ticket.kind==='sale'?'sale':'order';
+    const scope=typeof erpScope==='function'?erpScope():null;
+    const fresh=()=>!popup.closed&&(scope===null||scope===erpScope());
+    const render=(result)=>{
+      if(!fresh()){if(!popup.closed)popup.close?.();return;}
+      const current=preview?settings:result?.enabled===true&&thermalLayout(result.settings,kind)?result.settings:result?.enabled===false?null:settings;
+      drawOrderTicket(popup.document,ticket,current,result?.whiteLabel===true);
+      popup.focus();
+    };
+    const api=window.PanaderiaAuth?.api;
+    if(typeof api!=='function'){render(null);return;}
+    // Open synchronously to respect popup blockers; await only the server check.
+    return Promise.resolve().then(()=>window.PanaderiaAuth.api('/api/business/thermal-print?kind='+kind,{method:'GET'})).then(render,()=>render(null));
   }
   // Digital exports render only the actual printable receipt, never the
   // controls or hidden customer/price data of a kitchen comanda.
@@ -2498,6 +2517,7 @@
       else if(node.tagName==='H2'){y=text(node.textContent,{size:fontSize+2,bold:true})+4;}
       else if(node.classList.contains('ticket-identity')||node.classList.contains('ticket-message')){y=text(node.textContent,{align:'center',x:width/2,bold:node.classList.contains('ticket-message')})+2;}
       else if(node.classList.contains('foot')){y+=6;y=text(node.textContent,{size:11,align:'center',x:width/2});}
+      else if(node.classList.contains('platform-ticket-brand')){y+=3;y=text(node.textContent,{size:10,align:'center',x:width/2});}
       else y=text(node.textContent)+2;
     }
     const height=Math.ceil(y+pad);
@@ -2565,8 +2585,7 @@
     const popup=window.open('','_blank','width=480,height=700');
     if(!popup){window.alert('Permití las ventanas emergentes para imprimir el pedido.');return;}
     popup.opener=null;
-    drawOrderTicket(popup.document,orderTicketData(order,business),cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
-    popup.focus();
+    void showTicketWithEntitlement(popup,orderTicketData(order,business),cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
   }
   function renderCompactOrderHistory(orders,canManage,statusLabels,statusOptions){
     const date=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleString('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});};

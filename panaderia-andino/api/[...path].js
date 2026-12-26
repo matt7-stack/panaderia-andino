@@ -4209,12 +4209,18 @@ module.exports = async function handler(req, res) {
       const requiredModule=kind==='sale'?'sales':'delivery';
       if(!Array.isArray(user.license_modules)||!user.license_modules.includes(requiredModule)||!Array.isArray(user.business_modules)||!user.business_modules.includes(requiredModule))return send(res,403,{error:'El módulo operativo no está incluido en la licencia.'});
       if(kind==='sale'&&!can('sales.view')&&!can('sales.create')||kind==='order'&&!can('delivery.view')&&!can('delivery.manage'))return send(res,403,{error:'No tenés permiso para acceder a la impresión de este módulo.'});
-      const entitled=await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='thermal_printing' AND a.contracted AND a.enabled AND a.status='active' AND m.active AND m.implemented AND m.commercial_mode='addon' LIMIT 1`;
-      if(!entitled.length)return req.method==='GET'?send(res,200,{enabled:false}):send(res,403,{error:'El complemento de impresión térmica no está activo.'});
+      // The paid white-label entitlement is never taken from request, template or backup data.
+      const entitled=await sql`SELECT a.module_key FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key
+        WHERE a.business_id=${businessId} AND a.module_key IN ('thermal_printing','ticket_white_label') AND a.contracted AND a.enabled AND a.status='active'
+        AND m.active AND m.implemented AND m.commercial_mode='addon'
+        AND (a.module_key<>'ticket_white_label' OR m.monthly_price>0 OR m.setup_price>0)`;
+      const activeAddons=new Set(entitled.map(row=>row.module_key));
+      const whiteLabel=user.license_is_trial!==true&&activeAddons.has('ticket_white_label');
+      if(!activeAddons.has('thermal_printing'))return req.method==='GET'?send(res,200,{enabled:false,whiteLabel},{'Cache-Control':'private, no-store'}):send(res,403,{error:'El complemento de impresión térmica no está activo.'});
       if(req.method==='GET'){
         const rows=await sql`SELECT width_mm,margin_mm,template,destination,branding FROM app_thermal_print_settings WHERE business_id=${businessId} AND document_kind=${kind} LIMIT 1`;
         const identity=owner?await sql`SELECT b.name,b.ruc,b.phone,b.address,b.email,CASE WHEN length(st.data#>>'{business,logo}')<=131100 THEN st.data#>>'{business,logo}' ELSE NULL END AS logo FROM businesses b LEFT JOIN app_state st ON st.business_id=b.id WHERE b.id=${businessId} LIMIT 1`:[];
-        return send(res,200,{enabled:true,settings:thermal.fromRow(rows[0],kind),canManage:owner,...(owner?{identityDefaults:thermal.identityDefaults(identity[0])}:{})},{'Cache-Control':'private, no-store'});
+        return send(res,200,{enabled:true,settings:thermal.fromRow(rows[0],kind),canManage:owner,whiteLabel,...(owner?{identityDefaults:thermal.identityDefaults(identity[0])}:{})},{'Cache-Control':'private, no-store'});
       }
       const saved=await sql`INSERT INTO app_thermal_print_settings(business_id,document_kind,width_mm,margin_mm,template,destination,branding,updated_by)
         SELECT ${businessId},${kind},${input.widthMm},${input.marginMm},${input.template},${input.destination},COALESCE(${input.branding===undefined?null:JSON.stringify(input.branding)}::jsonb,'{}'::jsonb),${user.id}
@@ -4222,7 +4228,7 @@ module.exports = async function handler(req, res) {
         ON CONFLICT(business_id,document_kind) DO UPDATE SET width_mm=EXCLUDED.width_mm,margin_mm=EXCLUDED.margin_mm,template=EXCLUDED.template,destination=EXCLUDED.destination,branding=COALESCE(${input.branding===undefined?null:JSON.stringify(input.branding)}::jsonb,app_thermal_print_settings.branding),updated_by=EXCLUDED.updated_by,updated_at=NOW()
         RETURNING width_mm,margin_mm,template,destination,branding`;
       if(!saved.length)return send(res,403,{error:'El complemento de impresión térmica ya no está activo.'});
-      return send(res,200,{enabled:true,settings:thermal.fromRow(saved[0],kind),canManage:true});
+      return send(res,200,{enabled:true,settings:thermal.fromRow(saved[0],kind),canManage:true,whiteLabel},{'Cache-Control':'private, no-store'});
     }
 
     if (path === '/api/business/erp') {

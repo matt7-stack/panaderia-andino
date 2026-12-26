@@ -104,11 +104,11 @@ async function checkCompactCashierBrowser(browser){
    const paidText=popup.document.body.textContent,unsafe=popup.document.querySelector('img,script')!==null,isolated=popup.opener===null;
    run(...args,()=>true,{delivery:{orders:[{...mock,catalog_paid:false}]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
    return {denied,missing,opened,focused,paidText,unsafe,isolated,unpaidText:popup.document.body.textContent};
-  },{helpers:source.slice(start,end),order:orders[0]});
+  },{helpers:source.slice(source.indexOf('  function thermalLayout('),source.indexOf('  function thermalPanel('))+source.slice(start,end),order:orders[0]});
   assert(result.denied&&result.missing&&result.opened===2&&result.focused===2&&result.isolated&&!result.unsafe);
   assert.match(result.paidText,/Negocio QA.*PED-0001.*Pizza personalizada.*Gs\. 18000.*Cobro registrado · Transferencia/s);
   assert(!result.paidText.includes('999-PRIVATE')&&!result.paidText.includes('private-address'));
-  assert.match(result.unpaidText,/Sin cobro registrado/);assert(!result.unpaidText.includes('Transferencia'));
+  assert.match(result.unpaidText,/Sin cobro registrado/);assert.match(result.paidText,/Generado con MATTSYSTEM/);assert(!result.unpaidText.includes('Transferencia'));
   console.log('PASS order tickets: correct payment state, read-only and unauthorized roles, escaped content and compact history at four widths.');
  }finally{await page.close();}
 }

@@ -39,7 +39,7 @@ module.exports = async function businessAddonsHandler(req,res) {
         return send(res,400,{error:'Confirmá que el negocio contrató este complemento antes de activarlo.'});
       }
       const eligible = await sql`SELECT module_key,title FROM app_module_catalog
-        WHERE module_key=${moduleKey} AND commercial_mode='addon' AND implemented=TRUE AND (${status}<>'active' OR active=TRUE) LIMIT 1`;
+        WHERE module_key=${moduleKey} AND commercial_mode='addon' AND implemented=TRUE AND (${status}<>'active' OR (active=TRUE AND (module_key<>'ticket_white_label' OR monthly_price>0 OR setup_price>0))) LIMIT 1`;
       if (!eligible.length) return send(res,409,{error:'El complemento no está disponible para contratación.'});
       const business = await sql`SELECT id,name,active FROM businesses WHERE id=${businessId} LIMIT 1`;
       if (!business.length) return send(res,404,{error:'El negocio no existe.'});

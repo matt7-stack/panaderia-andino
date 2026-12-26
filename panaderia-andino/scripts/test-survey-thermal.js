@@ -124,11 +124,11 @@ test('printed ticket uses custom identity, omits empty fields, includes logo, pr
 test('ticket identity is owner editable and private by tenant; legacy layout-only writes preserve branding',async()=>{
  const block=api.slice(api.indexOf("    if(path==='/api/business/thermal-print')"),api.indexOf("    if (path === '/api/business/erp')"));
  const base={business_id:id,id:requestId,role:'admin',license_modules:['sales'],business_modules:['sales']},stored={width_mm:80,margin_mm:3,template:'standard',destination:'Caja',branding:{name:'Visible',ruc:'123-4'}};
- async function run(user,method='GET',payload={}){
-  const calls=[];const ctx=vm.createContext({path:'/api/business/thermal-print',authenticated:async()=>user,req:{method,url:'/api/business/thermal-print?kind=sale',headers:{}},res:{},URL,body:()=>payload,send:(_,status,body)=>({status,body}),require:()=>thermal,db:()=>async(parts,...args)=>{const q=parts.join('?');calls.push({q,args});if(q.startsWith('SELECT 1'))return [{}];if(q.startsWith('SELECT b.name'))return [{name:'Identidad privada',ruc:'999-0'}];return [stored];}});
+ async function run(user,method='GET',payload={},addons=['thermal_printing']){
+  const calls=[];const ctx=vm.createContext({path:'/api/business/thermal-print',authenticated:async()=>user,req:{method,url:'/api/business/thermal-print?kind=sale',headers:{}},res:{},URL,body:()=>payload,send:(_,status,body)=>({status,body}),require:()=>thermal,db:()=>async(parts,...args)=>{const q=parts.join('?');calls.push({q,args});if(q.startsWith('SELECT a.module_key'))return addons.map(module_key=>({module_key}));if(q.startsWith('SELECT b.name'))return [{name:'Identidad privada',ruc:'999-0'}];return [stored];}});
   const result=await vm.runInContext('(async()=>{'+block+'})()',ctx);return {result,calls};
  }
- const owner=await run(base);assert.equal(owner.result.body.identityDefaults.name,'Identidad privada');assert.equal(owner.result.body.settings.branding.name,'Visible');assert.equal(owner.calls.length,3);assert.ok(owner.calls.every(c=>c.args.includes(id)));
+ const owner=await run(base);assert.equal(owner.result.body.whiteLabel,false);assert.equal(owner.result.body.identityDefaults.name,'Identidad privada');assert.equal(owner.result.body.settings.branding.name,'Visible');assert.equal(owner.calls.length,3);assert.ok(owner.calls.every(c=>c.args.includes(id)));
  const employee={...base,role:'employee',permissions:{'sales.create':true}};
  const read=await run(employee);assert.equal(read.result.status,200);assert.equal(read.result.body.identityDefaults,undefined);assert.equal(read.result.body.settings.branding.name,'Visible');assert.equal(read.calls.length,2);
  const old={...thermal.defaults('sale')};delete old.branding;
@@ -136,4 +136,30 @@ test('ticket identity is owner editable and private by tenant; legacy layout-onl
  const legacy=await run(base,'PUT',old);assert.equal(legacy.result.status,200);assert.match(legacy.calls[1].q,/branding=COALESCE\(\?::jsonb,app_thermal_print_settings.branding\)/);assert.equal(legacy.calls[1].args.filter(x=>x===null).length,2);
  const update=await run(base,'PUT',{...old,branding:{name:'Nuevo',logo:brandLogo}});assert.equal(update.result.status,200);assert.equal(update.calls[1].args.filter(x=>typeof x==='string'&&x.includes('"name":"Nuevo"')).length,2);
  const invalid=await run(base,'PUT',{...old,branding:{logo:'https://example.invalid'}});assert.equal(invalid.result.status,400);assert.equal(invalid.calls.length,0);
+ const paid=['thermal_printing','ticket_white_label'];
+ assert.equal((await run(base,'GET',{},paid)).result.body.whiteLabel,true);
+ assert.equal((await run(employee,'GET',{},paid)).result.body.whiteLabel,true);
+ assert.equal((await run({...base,license_is_trial:true},'GET',{},paid)).result.body.whiteLabel,false);
+ assert.equal((await run(base,'GET',{},['ticket_white_label'])).result.body.whiteLabel,true);
+ assert.equal((await run(base,'GET',{},[])).result.body.whiteLabel,false);
+ assert.equal((await run(base,'PUT',{...old,whiteLabel:true})).result.body.whiteLabel,false);
+ assert.equal((await run(base,'PUT',{...old,branding:{whiteLabel:true}})).result.status,400);
+ assert.match(owner.calls[0].q,/a\.business_id=\?.*a\.contracted AND a\.enabled AND a\.status='active'/s);
+ assert.match(owner.calls[0].q,/m\.active AND m\.implemented AND m\.commercial_mode='addon'/);
+ assert.match(owner.calls[0].q,/m\.monthly_price>0 OR m\.setup_price>0/);
+});
+
+test('MATTSYSTEM signature is the last line by default, not removable through a ticket template, but independent of the fiscal notice',()=>{
+ for(const kind of ['sale','order'])for(const whiteLabel of [undefined,false,true,'true']){
+  const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,kind},kind==='sale'?{...thermal.defaults(kind),branding:{name:'Negocio',footer:'Gracias',whiteLabel:true}}:null,whiteLabel);
+  assert.match(h.body(),/No es comprobante fiscal/);
+  if(whiteLabel===true)assert.doesNotMatch(h.body(),/Generado con MATTSYSTEM/);else assert.match(h.body(),/Generado con MATTSYSTEM$/);
+ }
+});
+test('white-label catalog starts inactive and with no invented price; only platform administrator can contract it',()=>{
+ const migration=fs.readFileSync(path.join(root,'migrations','20261226_ticket_white_label.sql'),'utf8');
+ assert.match(migration,/'ticket_white_label','Tickets sin marca MATTSYSTEM'.*'addon',0,0,FALSE,TRUE/s);
+ assert.doesNotMatch(migration,/INSERT INTO (public\.)?app_business_addons/);
+ const handler=fs.readFileSync(path.join(root,'api','admin','business-addons.js'),'utf8');
+ assert.match(handler,/authenticated\(req,res,true\)/);assert.match(handler,/input\.contractConfirmed !== true/);assert.match(handler,/module_key<>'ticket_white_label' OR monthly_price>0 OR setup_price>0/);
 });

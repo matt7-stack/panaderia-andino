@@ -111,9 +111,12 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
   for(const width of [320,390,768]){
    const mobile=await browser.newPage({viewport:{width,height:820},isMobile:true,hasTouch:true,acceptDownloads:true});
    await mobile.setContent('<html><head></head><body></body></html>');
-   await mobile.addScriptTag({content:thermal+draw+`\nconst sampleLogo=document.createElement('canvas');sampleLogo.width=80;sampleLogo.height=40;const sampleInk=sampleLogo.getContext('2d');sampleInk.fillStyle='#aa22cc';sampleInk.fillRect(0,0,80,40);drawOrderTicket(document,{kind:'sale',businessName:'Negocio QA',number:'VTA-0001',client:'Consumidor final',state:'Venta registrada',items:[{quantity:2,description:'Hamburguesa con queso y extras',total:'Gs. 25.000'}],total:'Gs. 25.000',paid:true,method:'Efectivo'},{widthMm:80,marginMm:3,template:'standard',destination:'Caja',branding:{name:'Negocio QA',ruc:'1234567-0',footer:'Gracias',logo:sampleLogo.toDataURL('image/png')}});`});
+   await mobile.addScriptTag({content:thermal+draw+`\nconst sampleLogo=document.createElement('canvas');sampleLogo.width=80;sampleLogo.height=40;const sampleInk=sampleLogo.getContext('2d');sampleInk.fillStyle='#aa22cc';sampleInk.fillRect(0,0,80,40);drawOrderTicket(document,{kind:'sale',businessName:'Negocio QA',number:'VTA-0001',client:'Consumidor final',state:'Venta registrada',items:[{quantity:2,description:'Hamburguesa con queso y extras',total:'Gs. 25.000'}],total:'Gs. 25.000',paid:true,method:'Efectivo'},{widthMm:80,marginMm:3,template:'standard',destination:'Caja',branding:{name:'Negocio QA',ruc:'1234567-0',footer:'Gracias',logo:sampleLogo.toDataURL('image/png')}},${width===390});`});
    await mobile.waitForFunction(()=>document.querySelector('.ticket-logo').naturalWidth>0);
    assert.equal(await mobile.getByText('RUC: 1234567-0',{exact:true}).count(),1);
+   assert.equal(await mobile.locator('.platform-ticket-brand').count(),width===390?0:1);
+   const canvasText=await mobile.evaluate(()=>{const captured=[],proto=CanvasRenderingContext2D.prototype,original=proto.fillText;proto.fillText=function(value,...args){captured.push(value);return original.call(this,value,...args)};try{receiptImage(document,document.querySelector('main'),thermalLayout({widthMm:80,marginMm:3,template:'standard',destination:'Caja'},'sale'));}finally{proto.fillText=original;}return captured.join(' ');});
+   assert.equal(canvasText.includes('Generado con MATTSYSTEM'),width!==390);assert.ok(canvasText.includes('No es comprobante fiscal'));
    const pixels=await mobile.evaluate(()=>{const {canvas}=receiptImage(document,document.querySelector('main'),thermalLayout({widthMm:80,marginMm:3,template:'standard',destination:'Caja'},'sale'));const ctx=canvas.getContext('2d'),data=ctx.getImageData(0,0,canvas.width,canvas.height).data;let found=0;for(let i=0;i<data.length;i+=4)if(data[i]===170&&data[i+1]===34&&data[i+2]===204&&data[i+3]===255)found++;return found;});assert.ok(pixels>100,'logo must be actually drawn to the PNG/PDF source canvas');
    assert.equal(await mobile.locator('meta[name=viewport]').getAttribute('content'),'width=device-width,initial-scale=1,viewport-fit=cover');
    const geometry=await mobile.evaluate(()=>({viewport:innerWidth,main:document.querySelector('main').getBoundingClientRect().width,font:getComputedStyle(document.body).fontSize,overflow:document.documentElement.scrollWidth-innerWidth}));
@@ -162,13 +165,14 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
    await secureContent(devices,'<nav><a data-page-link="dashboard">Inicio</a><a data-page-link="dispositivos" hidden>Dispositivos e impresión</a></nav><section id="page-dispositivos"><div id="msDevicesContent"></div></section>');
    await devices.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
    await devices.evaluate(()=>{
-    window.calls=[];window.activeAddons={scanner:true,sale:true,order:true};window.branch='main';
+    window.calls=[];window.activeWhiteLabel=false;window.whiteLabelError=false;window.activeAddons={scanner:true,sale:true,order:true};window.branch='main';
     window.PanaderiaAuth={user:{id:'owner',role:'admin',businessId:'qa',businessName:'Negocio QA',license:{valid:true,code:'QA',modules:['sales','delivery']}},api:async(url,opt)=>{
      window.calls.push({url,method:opt.method,body:opt.body});
      if(url==='/api/business/pos-devices')return window.activeAddons;
      if(url.includes('productOptions'))return {scannerEnabled:true,products:[{id:'1',sku:'0001',name:'Producto QA'},{id:'camera',sku:'5901234123457',name:'Producto cámara QA'},{id:'2',sku:'999',name:'A'},{id:'3',sku:'999',name:'B'}]};
      if(opt.method==='PUT')return {enabled:true,canManage:true,settings:JSON.parse(opt.body)};
-     return {enabled:true,canManage:true,identityDefaults:{name:'Negocio personalizado QA',ruc:'1234567-0',phone:'0981 123 456',address:'Ciudad del Este',email:'qa@example.invalid'},settings:{widthMm:80,marginMm:3,template:'standard',destination:url.includes('order')?'Cocina':'Caja'}};
+     if(window.whiteLabelError)throw Error('network');
+     return {enabled:true,canManage:true,whiteLabel:window.activeWhiteLabel,identityDefaults:{name:'Negocio personalizado QA',ruc:'1234567-0',phone:'0981 123 456',address:'Ciudad del Este',email:'qa@example.invalid'},settings:{widthMm:80,marginMm:3,template:'standard',destination:url.includes('order')?'Cocina':'Caja'}};
     }};
     window.PanaderiaAuthReady=Promise.resolve();
     document.querySelector('[data-page-link=dispositivos]').onclick=()=>{document.querySelector('#page-dispositivos').classList.add('active');window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:'dispositivos'}}));};
@@ -202,7 +206,17 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
    await saleForm.getByRole('button',{name:'Guardar formato'}).click();await saleForm.getByText('Formato guardado.').waitFor();
    const salePopupWaiting=devices.waitForEvent('popup');await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();const salePopup=await salePopupWaiting;
    await salePopup.getByText('RUC: 1234567-0',{exact:true}).waitFor();assert.equal(await salePopup.getByText('Negocio personalizado QA',{exact:true}).count(),1);assert.equal(await salePopup.getByText('qa@example.invalid').count(),0);
-   await salePopup.getByText('Gracias por tu compra',{exact:true}).waitFor();await salePopup.locator('.ticket-logo').waitFor();await salePopup.waitForFunction(()=>document.querySelector('.ticket-logo').naturalWidth>0);await salePopup.close();
+   await salePopup.getByText('Gracias por tu compra',{exact:true}).waitFor();await salePopup.locator('.ticket-logo').waitFor();await salePopup.waitForFunction(()=>document.querySelector('.ticket-logo').naturalWidth>0);assert.equal(await salePopup.locator('.platform-ticket-brand').textContent(),'Generado con MATTSYSTEM');await salePopup.close();
+   if(width===360){
+    for(const [paid,networkError,expected] of [[true,false,0],[false,false,1],[true,true,1]]){
+     await devices.evaluate(([paid,networkError])=>{window.activeWhiteLabel=paid;window.whiteLabelError=networkError},[paid,networkError]);
+     const waiting=devices.waitForEvent('popup');await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();const check=await waiting;
+     await check.getByText('PRUEBA — SIN VALOR COMERCIAL',{exact:true}).waitFor();
+     assert.equal(await check.locator('.platform-ticket-brand').count(),expected);
+     assert.equal(await check.getByText('Nota interna de venta · No es comprobante fiscal').count(),1);await check.close();
+    }
+    await devices.evaluate(()=>{window.activeWhiteLabel=false;window.whiteLabelError=false});
+   }
    assert.equal(await orderForm.locator('[name=widthMm]').inputValue(),'80');
    await orderForm.locator('[name=template]').selectOption('kitchen');
    const popupPromise=devices.waitForEvent('popup');await orderForm.getByRole('button',{name:'Imprimir prueba'}).click();const popup=await popupPromise;
@@ -222,13 +236,13 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
    await secureContent(adminDevices,'<body class="platform-admin">'+markup+'</body>');
    await adminDevices.evaluate(()=>{
     window.availabilityCalls=[];window.confirmStatus=false;window.confirm=()=>window.confirmStatus;
-    const modules=[...['branches','receivables','satisfaction_surveys','future_addon','matt_ai'].map(key=>({module_key:key,title:key,implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0})),{module_key:'not_ready',title:'Not ready',implemented:false,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'product_scanner',title:'Escáner de productos',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'thermal_printing',title:'Impresión térmica',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'sales',title:'Ventas',implemented:true,active:true,commercial_mode:'core',monthly_price:0,setup_price:0}];
+    const modules=[...['branches','receivables','satisfaction_surveys','ticket_white_label','future_addon','matt_ai'].map(key=>({module_key:key,title:key,implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0})),{module_key:'not_ready',title:'Not ready',implemented:false,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'product_scanner',title:'Escáner de productos',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'thermal_printing',title:'Impresión térmica',implemented:true,active:false,commercial_mode:'addon',monthly_price:0,setup_price:0},{module_key:'sales',title:'Ventas',implemented:true,active:true,commercial_mode:'core',monthly_price:0,setup_price:0}];
     window.PanaderiaAuth={user:{id:'platform-admin',isPlatformAdmin:true},api:async(url,opt={})=>{window.availabilityCalls.push({url,method:opt.method||'GET',body:opt.body});if(opt.method==='PATCH'){const input=JSON.parse(opt.body),m=modules.find(m=>m.module_key===input.moduleKey);if(window.failAvailability)throw Error('La disponibilidad cambió.');m.active=input.active;return {module:{...m}}}return {plans:[],modules,otherConcepts:[]};}};
    });
    await adminDevices.addScriptTag({content:app.split('<script id="mattsystem-central-price-catalog-20261126">')[1].split('</script>')[0]});
    await adminDevices.evaluate(()=>window.loadMattsystemPriceCatalog());
-   const panel=adminDevices.locator('#msDeviceAddonAvailability');await panel.waitFor({state:'visible'});assert.equal(await panel.getByRole('button',{name:'Habilitar oferta'}).count(),6);assert.equal(await panel.locator('[data-device-availability=matt_ai],[data-device-availability=not_ready],[data-device-availability=sales]').count(),0);
-   const scanner=panel.locator('[data-device-availability=product_scanner]'),printer=panel.locator('[data-device-availability=thermal_printing]');
+   const panel=adminDevices.locator('#msDeviceAddonAvailability');await panel.waitFor({state:'visible'});assert.equal(await panel.getByRole('button',{name:'Habilitar oferta'}).count(),7);assert.equal(await panel.locator('[data-device-availability=matt_ai],[data-device-availability=not_ready],[data-device-availability=sales]').count(),0);
+   assert.equal(await panel.locator('[data-device-availability=ticket_white_label]').count(),1);const scanner=panel.locator('[data-device-availability=product_scanner]'),printer=panel.locator('[data-device-availability=thermal_printing]');
    const price=adminDevices.locator('[data-module-price=product_scanner][data-field=monthly]');await price.fill('42000');
    await scanner.click();assert.equal(await adminDevices.evaluate(()=>window.availabilityCalls.filter(c=>c.method==='PATCH').length),0);
    await adminDevices.evaluate(()=>window.confirmStatus=true);await scanner.click();await adminDevices.waitForFunction(()=>document.querySelector('[data-device-availability-state=product_scanner]')?.textContent==='Disponible para contratar');
@@ -250,13 +264,13 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
     const $=s=>document.querySelector(s),fields=$('#simpleModalFields'),data={businessId:'qa-shop'},simpleModalMode='business-config';
     const setText=(s,v)=>{$(s).textContent=v;},escapeHTML=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
     window.editCalls=[];window.editNotices=[];const notify=v=>window.editNotices.push(v);
-    const addons=['product_scanner','thermal_printing','branches','receivables','satisfaction_surveys','matt_ai'].map(key=>({module_key:key,title:key,catalog_active:key!=='thermal_printing',status:key==='receivables'?'active':'not_contracted'}));
+    const addons=['product_scanner','thermal_printing','branches','receivables','satisfaction_surveys','ticket_white_label','matt_ai'].map(key=>({module_key:key,title:key,catalog_active:key!=='thermal_printing',status:key==='receivables'?'active':'not_contracted'}));
     window.PanaderiaAuth={api:async(url,opt={})=>{if(opt.method==='PUT'){window.editCalls.push(JSON.parse(opt.body));return {ok:true}}return {config:{industry_key:'despensas_minimercados',config_mode:'hybrid',modules:['dashboard']},modules:[{module_key:'dashboard',title:'Inicio',active:true}],addons}}};
     new Function('$','fields','data','simpleModalMode','setText','escapeHTML','notify',source)($,fields,data,simpleModalMode,setText,escapeHTML,notify);
    },editSource);
    const hint=key=>edit.locator('[data-addon-recommendation="'+key+'"]'),scanner=edit.locator('#edit-addon-product_scanner');
    await hint('product_scanner').waitFor();assert.equal(await hint('product_scanner').textContent(),'Recomendado');
-   assert.equal(await edit.locator('#edit-addon-matt_ai').count(),0);
+   assert.equal(await edit.locator('#edit-addon-matt_ai').count(),0);assert.equal(await edit.locator('#edit-addon-ticket_white_label').count(),1);
    assert.equal(await edit.locator('#edit-addon-thermal_printing option[value=active]').isDisabled(),true);
    await edit.locator('#editBusinessIndustry').selectOption('barberias_peluquerias');
    assert.equal(await hint('product_scanner').textContent(),'Poco necesario');
