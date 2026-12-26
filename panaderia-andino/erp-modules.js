@@ -199,7 +199,7 @@
     const settings=cache.sales.thermalPrinting.settings;if(!thermalLayout(settings,'sale'))return;
     const u=user(),popup=window.open('','_blank','width=480,height=700');
     if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
-    popup.opener=null;drawOrderTicket(popup.document,saleTicketData(sale,u?.businessName),settings);popup.focus();
+    popup.opener=null;drawOrderTicket(popup.document,saleTicketData(sale,u?.businessName||u?.business_name||u?.business?.name||u?.businessConfig?.name),settings);popup.focus();
   }
   // THERMAL_PRINT_END
   // PRODUCT_SCANNER_BEGIN: use the same branch-scoped options and submit pipeline as manual sales.
@@ -207,7 +207,7 @@
     const code=typeof value==='string'?value.trim():'';
     if(!code||code.length>60||/[\x00-\x1F\x7F]/.test(code))return {error:'Ingresá un código válido.'};
     const matches=(Array.isArray(products)?products:[]).filter(p=>p&&p.active!==false&&typeof p.sku==='string'&&p.sku.trim()===code);
-    if(!matches.length)return {error:'Código no encontrado. Revisá el SKU del producto.'};
+    if(!matches.length)return {error:'Código no encontrado. Revisá el SKU del producto.',notFound:true};
     if(matches.length!==1)return {error:'Código duplicado. Corregí los SKU antes de escanear.'};
     return {product:matches[0]};
   }
@@ -218,6 +218,11 @@
     const matches=(Array.isArray(products)?products:[]).filter(p=>p&&p.active!==false&&typeof p.sku==='string'&&[code,alternate].includes(p.sku.trim()));
     if(matches.length>1)return {error:'Código duplicado o equivalente. Revisá los SKU antes de escanear.'};
     return matches.length===1?{product:matches[0]}:matchScannedProduct(products,code);
+  }
+  function cameraFeedback(result,code){
+    if(result.notFound)return 'Código leído: '+code+'. Producto no registrado. Guardá este número en Código de barras / SKU.';
+    if(result.error)return 'Código leído: '+code+'. '+result.error;
+    return 'Lectura correcta: '+result.product?.name;
   }
   function scannerPanel(data){
     if(data?.scannerEnabled!==true||!allowed('sales.create')||user()?.isPlatformAdmin===true)return '';
@@ -259,7 +264,7 @@
       const input=form.querySelector('#msScanProductCode'),status=form.querySelector('[data-ms-scan-status]');
       const onError=message=>{if(valid()&&status){status.textContent=message;status.className='small mb-0 mt-2 text-danger';}};
       if(!input||!window.MattsystemBarcodeCamera){onError('Cámara no disponible. Ingresá el código manualmente.');return;}
-      window.MattsystemBarcodeCamera.open({isCurrent:valid,onError,onCode:(code,format)=>{if(valid()){input.value=code;const result=matchCameraProduct(cache.sales.products,code,format);if(result.error){onError(result.error);return;}input.value=result.product.sku.trim();addScannedProduct(form,{focus:false});}}});return;
+      window.MattsystemBarcodeCamera.open({isCurrent:valid,onError,onCode:(code,format)=>{if(valid()){input.value=code;const result=matchCameraProduct(cache.sales.products,code,format);if(result.error){onError(cameraFeedback(result,code));return;}input.value=result.product.sku.trim();addScannedProduct(form,{focus:false});}}});return;
     }
     const button=event.target.closest?.('[data-ms-scan-product]');if(button){event.preventDefault();addScannedProduct(button.closest('form[data-erp-form="sales"]'));}
   });
@@ -310,7 +315,7 @@
     const scanEnabled=scanner?.scannerEnabled===true,hasPrint=[sale,order].some(c=>c?.enabled===true&&c.canManage===true);
     const branchName=branchChoices.find(b=>String(b.id)===branch)?.name;
     root.innerHTML='<div class="ms-device-grid"><article class="panel settings-card ms-device-card"><header><i class="bi bi-upc-scan"></i><h2>Escáner de productos</h2><span class="ms-device-badge '+(scanEnabled?'is-active':'')+'">'+(scanEnabled?'Habilitado':entitlements.scanner?'No disponible':'No habilitado')+'</span></header>'+
-      (scanEnabled?'<p class="small text-muted">Usá la cámara, un lector USB/Bluetooth o ingresá el código.</p>'+(branchName?'<p class="small text-muted">Sucursal: '+esc(branchName)+'</p>':'')+'<form data-device-scan><label for="msDeviceScanCode">Código de barras / SKU</label><div class="ms-device-scan"><input id="msDeviceScanCode" class="form-control" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="Escaneá o ingresá el SKU" required><button class="btn btn-bakery" type="submit">Probar lectura</button><button class="btn btn-outline-bakery" type="button" data-device-camera><i class="bi bi-camera" aria-hidden="true"></i> Cámara</button></div><p class="small mb-0" role="status" data-device-status></p></form><small class="text-muted">No agrega productos ni registra ventas.</small>':'<p class="small text-muted">'+(entitlements.scanner?'No pudimos cargar el escáner. Volvé a intentar.':'Complemento no habilitado para este negocio.')+'</p>')+
+      (scanEnabled?'<p class="small text-muted">Leé el código con la cámara o un lector USB/Bluetooth. Para identificar el producto, guardá su código de barras / SKU.</p>'+(branchName?'<p class="small text-muted">Sucursal: '+esc(branchName)+'</p>':'')+'<form data-device-scan><label for="msDeviceScanCode">Código de barras / SKU</label><div class="ms-device-scan"><input id="msDeviceScanCode" class="form-control" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="120" placeholder="Escaneá o ingresá el SKU" required><button class="btn btn-bakery" type="submit">Probar lectura</button><button class="btn btn-outline-bakery" type="button" data-device-camera><i class="bi bi-camera" aria-hidden="true"></i> Cámara</button></div><p class="small mb-0" role="status" data-device-status></p></form><small class="text-muted">No agrega productos ni registra ventas.</small>':'<p class="small text-muted">'+(entitlements.scanner?'No pudimos cargar el escáner. Volvé a intentar.':'Complemento no habilitado para este negocio.')+'</p>')+
       '</article><article class="panel settings-card ms-device-card"><header><i class="bi bi-printer"></i><h2>Impresión térmica</h2><span class="ms-device-badge '+(hasPrint?'is-active':'')+'">'+(hasPrint?'Habilitado':entitlements.sale||entitlements.order?'No disponible':'No habilitado')+'</span></header>'+
       (entitlements.sale||entitlements.order?'<p class="small text-muted">Seleccioná la impresora física y el papel al imprimir. El destino es una etiqueta.</p>'+(entitlements.sale?devicesForm('sale',sale):'')+(entitlements.order?devicesForm('order',order):''):'<p class="small text-muted">Complemento no habilitado para este negocio.</p>')+
       '</article></div><button type="button" class="btn btn-sm btn-outline-bakery" data-device-reload><i class="bi bi-arrow-clockwise"></i> Actualizar dispositivos</button>';
@@ -350,7 +355,7 @@
       const onError=message=>{if(valid())devicesStatus(status,message,false);};
       if(!input||!window.MattsystemBarcodeCamera){onError('Cámara no disponible. Ingresá el código manualmente.');return;}
       window.MattsystemBarcodeCamera.open({isCurrent:valid,onError,onCode:(code,format)=>{if(valid()){
-        input.value=code;const result=matchCameraProduct(view.scanner.products,code,format);devicesStatus(status,result.error||('Lectura correcta: '+result.product?.name),!result.error);
+        input.value=code;const result=matchCameraProduct(view.scanner.products,code,format);devicesStatus(status,cameraFeedback(result,code),!result.error);
       }}});return;
     }
     const reload=event.target.closest?.('[data-device-reload]');if(reload&&devicesFresh(reload)){void devicesRefresh();return;}
@@ -360,7 +365,7 @@
     if(!['sale','order'].includes(kind)||config?.enabled!==true||config.canManage!==true)return;
     const settings=devicesReadFormat(form);if(!settings){devicesStatus(status,'Revisá las medidas y la plantilla.',false);form.reportValidity();return;}
     const popup=window.open('','_blank','width=480,height=700');if(!popup){devicesStatus(status,'Permití las ventanas emergentes para imprimir.',false);return;}
-    popup.opener=null;drawOrderTicket(popup.document,{kind,businessName:String(user()?.businessName||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings);popup.focus();
+    popup.opener=null;drawOrderTicket(popup.document,{kind,businessName:String(user()?.businessName||user()?.business_name||user()?.business?.name||user()?.businessConfig?.name||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings);popup.focus();
     devicesStatus(status,'Vista de prueba abierta. Usá Imprimir para seleccionar la impresora.',true);
   });
   window.MattsystemDevices={canAccess:devicesAccess};
@@ -419,7 +424,7 @@
   function renderProducts(data){
     const canManage=allowed('products.manage');
     const rows=(data.products||[]).map(p=>'<tr><td>'+esc(p.sku||'—')+'</td><td><strong>'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.category||'')+'</small></td><td>'+esc(p.unit)+'</td><td>'+money(p.sale_price)+'</td><td>'+money(p.cost_price)+'</td><td>'+Number(p.stock||0)+'</td><td>'+Number(p.min_stock||0)+'</td><td>'+(p.active&&p.commissionRate!=null&&manager()?'<details class="mb-2"><summary style="cursor:pointer">Comisión · '+esc(p.commissionRate)+'%</summary><form class="mt-2" data-erp-form="commission-rate" data-product="'+esc(p.id)+'"><label>Porcentaje para ventas nuevas<input class="form-control" style="min-width:90px" name="rate" required type="number" min="0" max="100" step="0.01" value="'+esc(p.commissionRate)+'"></label><button type="submit" class="btn btn-sm btn-bakery mt-1">Guardar porcentaje</button></form></details>':'')+(canManage?'<button class="btn btn-sm btn-outline-danger" data-erp-delete="products" data-id="'+esc(p.id)+'">Desactivar</button>':'—')+'</td></tr>');
-    const form=canManage?'<article class="panel settings-card"><h3>Nuevo producto</h3><form data-erp-form="products" class="row g-3">'+formField('Nombre *','name','text','','required maxlength="120"')+formField('Código SKU','sku','text','','maxlength="60"')+formField('Categoría','category')+formField('Unidad','unit','text','unidad')+formField('Precio de venta','salePrice','number','0','min="0" step="1"')+formField('Costo unitario','costPrice','number','0','min="0" step="1"')+formField('Stock mínimo','minStock','number','0','min="0" step="0.01"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Guardar producto</button></div></form></article>':'';
+    const form=canManage?'<article class="panel settings-card"><h3>Nuevo producto</h3><form data-erp-form="products" class="row g-3">'+formField('Nombre *','name','text','','required maxlength="120"')+formField('Código de barras / SKU','sku','text','','maxlength="60" autocomplete="off" autocapitalize="off" spellcheck="false"')+formField('Categoría','category')+formField('Unidad','unit','text','unidad')+formField('Precio de venta','salePrice','number','0','min="0" step="1"')+formField('Costo unitario','costPrice','number','0','min="0" step="1"')+formField('Stock mínimo','minStock','number','0','min="0" step="0.01"')+'<div class="col-12"><button class="btn btn-bakery" type="submit">Guardar producto</button></div></form></article>':'';
     return form+'<article class="panel settings-card mt-3"><h3>Catálogo e inventario de productos</h3>'+table(['SKU','PRODUCTO','UNIDAD','VENTA','COSTO','STOCK','MÍNIMO','ACCIÓN'],rows)+'</article>';
   }
   function salePaymentFields(){
@@ -2343,11 +2348,21 @@
     const create=(tag,content,parent)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=String(content);parent.appendChild(n);return n;};
     const kind=ticket.kind==='sale'?'sale':'order',layout=settings?thermalLayout(settings,kind):null,kitchen=layout?.template==='kitchen';
     doc.title=(kind==='sale'?'Venta ':'Pedido ')+ticket.number;
-    const style=create('style','@page{margin:8mm}*{box-sizing:border-box}body{font:14px/1.4 system-ui,sans-serif;color:#111;margin:0 auto;padding:12px;width:100%;max-width:80mm}h1{font-size:19px;margin:0 0 4px;text-align:center}h2{font-size:17px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:18px;font-weight:800}.foot{font-size:11px;text-align:center;margin:12px 0}button{padding:8px 14px;width:100%;margin-bottom:14px}@media print{button{display:none}body{padding:0}}',doc.head);
+    const viewport=create('meta',undefined,doc.head);viewport.name='viewport';viewport.content='width=device-width,initial-scale=1,viewport-fit=cover';
+    const compact=layout?.template!=='standard'&&!!layout,paperWidth=layout?layout.width-2*layout.margin:80,margin=layout?layout.margin:8;
+    // Screen scale follows the phone viewport; only print uses physical millimetres.
+    const style=create('style','@page{margin:'+margin+'mm}*{box-sizing:border-box}html{background:#f2f3f7;color:#111}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:16px;width:100%;max-width:480px}main{background:#fff;padding:18px 14px;overflow-wrap:anywhere}h1{font-size:22px;margin:0 0 6px;text-align:center}h2{font-size:19px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:20px;font-weight:800;flex-wrap:wrap}.foot{font-size:12px;text-align:center;margin:12px 0}.print-tools{margin:0 0 12px}.print-tools button{padding:12px 14px;width:100%;min-height:44px;background:#35266e;color:white;border:0;border-radius:8px;font:600 16px system-ui,sans-serif}.print-tools .ticket-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ticket-export-actions button{background:white;color:#35266e;border:1px solid #35266e}.print-tools p{font-size:13px;margin:8px 0;text-align:center;color:#555}@media print{html{background:#fff}body{width:'+paperWidth+'mm;max-width:100%;margin:0 auto;padding:0;font-size:'+(compact?12:14)+'px;line-height:1.4}main{padding:0}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0}.total{font-size:'+(compact?15:18)+'px}.foot{font-size:11px}.print-tools{display:none!important}}'+(kitchen?'li{display:block}':''),doc.head);
     style.id='ms-order-ticket-style';
-    if(layout){const w=layout.width-2*layout.margin,compact=layout.template!=='standard';create('style','@page{margin:'+layout.margin+'mm}body{max-width:'+w+'mm;font-size:'+(compact?12:14)+'px;padding:4px}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0;'+(kitchen?'display:block;':'')+'}.total{font-size:'+(compact?15:18)+'px}@media print{body{width:'+w+'mm;max-width:100%;padding:0}}',doc.head);}
+    const tools=create('div',undefined,doc.body);tools.className='print-tools';
+    const printButton=create('button','Imprimir',tools);printButton.type='button';printButton.addEventListener('click',()=>doc.defaultView.print());
+    create('p',layout?'Vista previa · Papel '+layout.width+' mm. En la impresora, elegí ese tamaño y escala 100% si está disponible.':'Vista previa · Seleccioná la impresora y el tamaño del papel.',tools);
+    const actions=create('div',undefined,tools);actions.className='ticket-export-actions';
     const main=create('main',undefined,doc.body);
-    const printButton=create('button','Imprimir',main);printButton.type='button';printButton.addEventListener('click',()=>doc.defaultView.print());
+    const exportStatus=create('p','Sin impresora: compartí o guardá el ticket.',tools);exportStatus.setAttribute?.('role','status');
+    for(const format of ['PNG','PDF']){
+      const button=create('button',format,actions);button.type='button';button.setAttribute?.('aria-label','Compartir o guardar '+format);
+      button.addEventListener('click',()=>exportTicket(doc,main,ticket,layout,format,exportStatus,button));
+    }
     create('h1',ticket.businessName,main);
     if(layout?.destination)create('p','Destino: '+layout.destination,main);
     if(ticket.branch)create('p',ticket.branch,main);
@@ -2359,6 +2374,117 @@
     if(!kitchen){const total=create('p',undefined,main);total.className='total';create('span',kind==='sale'?'Total de venta':'Total del pedido',total);create('strong',ticket.total,total);
     if(!ticket.test)create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
     const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
+  }
+  // Digital exports render only the actual printable receipt, never the
+  // controls or hidden customer/price data of a kitchen comanda.
+  function receiptImage(doc,main,layout){
+    const canvas=doc.createElement('canvas'),ctx=canvas.getContext('2d');
+    if(!ctx)throw Error('No se pudo generar el ticket.');
+    const paper=layout?.width||80,width=Math.round(paper*96/25.4),pad=Math.max(6,Math.round((layout?.margin??3)*96/25.4));
+    const inner=width-2*pad,compact=!!layout&&layout.template!=='standard',fontSize=compact?12:14;
+    const ops=[];let y=pad;
+    const font=(size,bold)=> (bold?'700 ':'400 ')+size+'px Arial, sans-serif';
+    function wrap(value,size,bold,max){
+      ctx.font=font(size,bold);const result=[];
+      for(const paragraph of String(value??'').split('\n')){
+        let line='';
+        for(const word of paragraph.split(/\s+/)){
+          if(!word)continue;
+          if(line&&ctx.measureText(line+' '+word).width>max){result.push(line);line='';}
+          if(ctx.measureText(word).width>max){
+            if(line){result.push(line);line='';}
+            for(const character of word){
+              if(line&&ctx.measureText(line+character).width>max){result.push(line);line='';}
+              line+=character;
+            }
+          }else line+=(line?' ':'')+word;
+        }
+        result.push(line);
+      }
+      return result;
+    }
+    function text(value,{size=fontSize,bold=false,align='left',x=pad,max=inner,top=y}={}){
+      const lines=wrap(value,size,bold,max),lineHeight=Math.ceil(size*1.4);
+      lines.forEach((line,i)=>ops.push({type:'text',line,x,y:top+i*lineHeight,size,bold,align}));
+      return top+lines.length*lineHeight;
+    }
+    function rule(){y+=5;ops.push({type:'rule',y});y+=7;}
+    function pair(left,right,bold=false){
+      const size=bold?fontSize+2:fontSize;
+      if(!right){y=text(left,{size,bold});return;}
+      ctx.font=font(size,bold);
+      const rightWidth=Math.ceil(ctx.measureText(right).width);
+      if(rightWidth>inner*.5){y=text(left,{size,bold});y=text(right,{size,bold,x:width-pad,align:'right'});}
+      else{
+        const leftEnd=text(left,{size,bold,max:inner-rightWidth-10});
+        const rightEnd=text(right,{size,bold,x:width-pad,align:'right',max:rightWidth+1});
+        y=Math.max(leftEnd,rightEnd);
+      }
+    }
+    for(const node of main.children){
+      if(node.tagName==='UL'){
+        rule();for(const row of node.children){pair(row.children[0].textContent,row.children[1]?.textContent);y+=4;}rule();
+      }else if(node.classList.contains('total')){pair(node.children[0].textContent,node.children[1].textContent,true);y+=4;}
+      else if(node.tagName==='H1'){y=text(node.textContent,{size:fontSize+5,bold:true,align:'center',x:width/2})+5;}
+      else if(node.tagName==='H2'){y=text(node.textContent,{size:fontSize+2,bold:true})+4;}
+      else if(node.classList.contains('foot')){y+=6;y=text(node.textContent,{size:11,align:'center',x:width/2});}
+      else y=text(node.textContent)+2;
+    }
+    const height=Math.ceil(y+pad);
+    const scale=Math.min(2.5,15000/height,Math.sqrt(12000000/(width*height)));
+    if(scale<.75)throw Error('El ticket es demasiado largo para una imagen. Usá Imprimir → Guardar como PDF.');
+    canvas.width=Math.ceil(width*scale);canvas.height=Math.ceil(height*scale);
+    ctx.scale(canvas.width/width,canvas.height/height);ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);ctx.fillStyle='#111';ctx.strokeStyle='#444';ctx.textBaseline='top';
+    for(const op of ops){
+      if(op.type==='rule'){ctx.beginPath();ctx.setLineDash([3,3]);ctx.moveTo(pad,op.y);ctx.lineTo(width-pad,op.y);ctx.stroke();}
+      else{ctx.font=font(op.size,op.bold);ctx.textAlign=op.align;ctx.fillText(op.line,op.x,op.y);}
+    }
+    return {canvas,paper};
+  }
+  function ticketDataBytes(dataUrl){
+    const comma=dataUrl.indexOf(',');
+    if(comma<0)throw Error('No se pudo generar el archivo.');
+    return Uint8Array.from(atob(dataUrl.slice(comma+1)),c=>c.charCodeAt(0));
+  }
+  function receiptPdf(canvas,paper){
+    // A self-contained single-page PDF containing the high-resolution receipt.
+    // Its page width is the chosen thermal roll width, not A4.
+    const jpeg=ticketDataBytes(canvas.toDataURL('image/jpeg',.95));
+    let width=paper*72/25.4,height=width*canvas.height/canvas.width;
+    if(height>14400){width*=14400/height;height=14400;}
+    const w=width.toFixed(3),h=height.toFixed(3),stream='q\n'+w+' 0 0 '+h+' 0 0 cm\n/Receipt Do\nQ\n';
+    const encoder=new TextEncoder(),parts=[],offsets=[0];let length=0;
+    const push=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;parts.push(bytes);length+=bytes.length;};
+    const object=(id,value)=>{offsets[id]=length;push(id+' 0 obj\n'+value+'\nendobj\n');};
+    push('%PDF-1.4\n');
+    object(1,'<< /Type /Catalog /Pages 2 0 R >>');
+    object(2,'<< /Type /Pages /Kids [3 0 R] /Count 1 >>');
+    object(3,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Receipt 4 0 R >> >> /Contents 5 0 R >>');
+    offsets[4]=length;push('4 0 obj\n<< /Type /XObject /Subtype /Image /Width '+canvas.width+' /Height '+canvas.height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n');push(jpeg);push('\nendstream\nendobj\n');
+    object(5,'<< /Length '+encoder.encode(stream).length+' >>\nstream\n'+stream+'endstream');
+    const xref=length;push('xref\n0 6\n0000000000 65535 f \n');
+    for(let i=1;i<=5;i++)push(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+    push('trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+    return new Blob(parts,{type:'application/pdf'});
+  }
+  async function exportTicket(doc,main,ticket,layout,format,status,button){
+    if(button.disabled)return;button.disabled=true;status.textContent='Preparando '+format+'…';
+    const win=doc.defaultView;
+    try{
+      const {canvas,paper}=receiptImage(doc,main,layout);
+      const type=format==='PDF'?'application/pdf':'image/png',extension=format.toLowerCase();
+      const blob=format==='PDF'?receiptPdf(canvas,paper):new Blob([ticketDataBytes(canvas.toDataURL('image/png'))],{type});
+      const basename=String(ticket.number||'ticket').replace(/[^a-z0-9_-]+/gi,'-').replace(/^-+|-+$/g,'').slice(0,72)||'ticket';
+      const file=new win.File([blob],'MATTSYSTEM-'+basename+'.'+extension,{type});
+      let canShare=false;try{canShare=!!win.navigator.share&&win.navigator.canShare?.({files:[file]})===true;}catch(_){}
+      if(canShare){
+        try{await win.navigator.share({files:[file],title:'Ticket MATTSYSTEM'});status.textContent='Ticket compartido.';return;}
+        catch(error){if(error?.name==='AbortError'){status.textContent='Envío cancelado.';return;}}
+      }
+      const url=win.URL.createObjectURL(file),link=doc.createElement('a');link.href=url;link.download=file.name;doc.body.appendChild(link);link.click();link.remove();win.setTimeout(()=>win.URL.revokeObjectURL(url),30000);
+      status.textContent='Archivo '+format+' listo para guardar o enviar.';
+    }catch(error){status.textContent=error?.message||'No se pudo exportar el ticket.';}
+    finally{button.disabled=false;}
   }
   function openOrderTicket(id){
     if(currentModule!=='delivery'||!canModule('delivery')||!canDeliveryOffice())return;

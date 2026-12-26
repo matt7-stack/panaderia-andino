@@ -81,7 +81,7 @@ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-d
 .ms-barcode-camera header h2{font-size:1.1rem;line-height:1.3;margin:0;color:inherit}
 .ms-barcode-camera header button{font-size:.85rem;min-height:42px;flex:none}
 .ms-camera-preview{position:relative;background:#121019;border-radius:12px;overflow:hidden;width:100%;aspect-ratio:4/3;max-height:57vh}
-.ms-camera-preview video{display:block;width:100%;height:100%;object-fit:contain}
+.ms-camera-preview video{display:block;width:100%;height:100%;object-fit:cover}
 .ms-camera-guide{position:absolute;inset:34% 8%;border:2px solid #eae3ff;border-radius:9px;box-shadow:0 0 0 900px #14112644;pointer-events:none}
 .ms-camera-guide::after{content:"";height:2px;position:absolute;left:3%;right:3%;top:50%;background:#b9aaff;box-shadow:0 0 6px #b9aaff}
 .ms-barcode-camera p{font-size:.86rem;line-height:1.45;color:var(--ms-ui-muted,#5e5a72);margin:12px 0 2px;text-align:center}

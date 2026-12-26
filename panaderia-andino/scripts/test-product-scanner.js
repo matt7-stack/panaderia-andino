@@ -11,7 +11,7 @@ function harness(options={}){
  let status={},input=makeInput('00123'),container={querySelectorAll(){return rows},insertAdjacentHTML(){rows.push(makeRow())},get lastElementChild(){return rows.at(-1)}};
  let form={isConnected:true,dataset:{},querySelector(s){return s==='#msScanProductCode'?input:s==='#erpSaleItems'?container:status}};
  const ctx=vm.createContext({document:{addEventListener(name,fn){listeners[name]=fn}},Event:class{constructor(type){this.type=type}},allowed:()=>options.allowed!==false,user:()=>({isPlatformAdmin:options.admin===true}),canModule:()=>options.module!==false,currentModule:'sales',cache:{sales:{scannerEnabled:options.enabled!==false,products:[p]}},saleItemRow:()=>'',saleBreakdown(){breakdowns++}});
- vm.runInContext(slice+';this.match=matchScannedProduct;this.cameraMatch=matchCameraProduct;this.add=addScannedProduct;this.panel=scannerPanel;',ctx);
+ vm.runInContext(slice+';this.match=matchScannedProduct;this.cameraMatch=matchCameraProduct;this.feedback=cameraFeedback;this.add=addScannedProduct;this.panel=scannerPanel;',ctx);
  return {ctx,form,input,status,rows,events,makeRow,listeners,p,get breakdowns(){return breakdowns},get submitted(){return submitted}};
 }
 test('exact code retains leading zero and refuses ambiguous inactive and invalid SKU',()=>{
@@ -76,4 +76,20 @@ test('camera package is pinned, unmodified, SRI checked and same-origin; other r
  assert.match(source,/panaderia:logout/);assert.match(source,/stopTracks\(stream\)/);assert.match(erp,/addScannedProduct\(form,\{focus:false\}\)/);
  assert.match(fs.readFileSync(path.join(root,'app.bundle.html'),'utf8'),/src="\/barcode-camera.js"/);
  assert.match(fs.readFileSync(path.join(root,'sw.js'),'utf8'),/zxing-0.21.3.min.js/);
+});
+
+test('unregistered camera code is readable and is not added as a sale item',()=>{
+ const h=harness(),result=h.ctx.cameraMatch([],'5901234123457','EAN_13');
+ assert.equal(result.notFound,true);
+ assert.match(h.ctx.feedback(result,'5901234123457'),/Código leído: 5901234123457. Producto no registrado/);
+ assert.equal(h.rows.length,0);assert.equal(h.submitted,0);
+});
+test('portrait camera guide maps to high-resolution central barcode pixels',()=>{
+ const camera=require('../barcode-camera');
+ const region=camera.scanRegion(1080,1920,340,255);
+ assert.ok(region.width>=1050&&region.width<=1080);assert.ok(region.x>=10&&region.x<=11);
+ assert.ok(region.y>600&&region.y<960);assert.ok(region.height>=400&&region.height<=500);
+ assert.ok(region.y+region.height<=1920);
+ const landscape=camera.scanRegion(1920,1080,340,255);
+ assert.ok(landscape.x>0&&landscape.width<1920&&landscape.height<1080);
 });

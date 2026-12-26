@@ -12,6 +12,7 @@
     if(!zxing?.MultiFormatReader||!zxing.RGBLuminanceSource)throw Error('Lector no disponible.');
     const reader=new zxing.MultiFormatReader(),hints=new Map();
     hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS,['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','CODE_93','ITF','CODABAR'].map(key=>zxing.BarcodeFormat[key]));
+    hints.set(zxing.DecodeHintType.TRY_HARDER,true);
     reader.setHints(hints);
     return (rgba,width,height)=>{
       if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||width*height>1920*1080||rgba?.length!==width*height*4)throw Error('Imagen no válida.');
@@ -23,6 +24,15 @@
       }catch(error){if(error instanceof zxing.NotFoundException||error instanceof zxing.ChecksumException||error instanceof zxing.FormatException)return null;throw error;}
       finally{reader.reset();}
     };
+  }
+  // Match the central guide to the video source pixels (object-fit: cover).
+  // Leave some spare space around the guide for the barcode's quiet zones.
+  function scanRegion(vw,vh,displayWidth,displayHeight){
+    const fit=Math.max(displayWidth/vw,displayHeight/vh);
+    if(!Number.isFinite(fit)||fit<=0)return {x:0,y:0,width:vw,height:vh};
+    const visibleWidth=displayWidth/fit,visibleHeight=displayHeight/fit;
+    const width=Math.min(vw,Math.ceil(visibleWidth*.98)),height=Math.min(vh,Math.ceil(visibleHeight*.58));
+    return {x:Math.max(0,Math.floor((vw-width)/2)),y:Math.max(0,Math.floor((vh-height)/2)),width,height};
   }
   function loadLibrary(){
     if(root.ZXing?.MultiFormatReader)return Promise.resolve(root.ZXing);
@@ -80,11 +90,15 @@
     s.guard=setInterval(()=>{if(!current(s))close(s);},200);
     let camera;
     // Initiate permission on the actual user gesture, without microphone access.
-    try{camera=root.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1280},height:{ideal:720}}});}
+    try{camera=root.navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}});}
     catch(error){fail(s,error);return false;}
     Promise.resolve(camera).then(async stream=>{
       if(!current(s)){stopTracks(stream);close(s);return;}
       s.stream=stream;
+      // On phones that expose focus controls, prefer continuous autofocus.
+      for(const track of stream.getVideoTracks?.()||[]){
+        try{if(track.getCapabilities?.().focusMode?.includes('continuous'))Promise.resolve(track.applyConstraints({advanced:[{focusMode:'continuous'}]})).catch(()=>{});}catch(_){}
+      }
       for(const track of stream.getVideoTracks?.()||[])track.addEventListener?.('ended',()=>{if(current(s))fail(s,{name:'NotReadableError'});},{once:true});
       try{
         s.video.srcObject=stream;await s.video.play();if(!current(s)){close(s);return;}
@@ -92,18 +106,28 @@
         const read=decoder(zxing),canvas=doc.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
         if(!context)throw Error('Canvas no disponible');
         s.status.textContent='Centrá el código de barras dentro de la guía.';
+        let attempts=0;const started=Date.now();
+        const decodeFrame=region=>{
+          // Avoid shrinking a small retail code along with the entire portrait frame.
+          const scale=Math.min(1,1600/Math.max(region.width,region.height)),w=Math.max(1,Math.round(region.width*scale)),h=Math.max(1,Math.round(region.height*scale));
+          if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
+          context.drawImage(s.video,region.x,region.y,region.width,region.height,0,0,w,h);
+          return read(context.getImageData(0,0,w,h).data,w,h);
+        };
         const scan=()=>{
           if(!current(s)){close(s);return;}
           try{
             const vw=s.video.videoWidth,vh=s.video.videoHeight;
             if(vw&&vh&&s.video.readyState>=2){
-              const scale=Math.min(1,960/Math.max(vw,vh)),w=Math.max(1,Math.round(vw*scale)),h=Math.max(1,Math.round(vh*scale));
-              if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;}
-              context.drawImage(s.video,0,0,w,h);
-              const result=read(context.getImageData(0,0,w,h).data,w,h);
+              const display=s.video.getBoundingClientRect();
+              const region=scanRegion(vw,vh,display.width,display.height);
+              // Periodically read the full image as a fallback if a code is
+              // near the edge of the guide or outside the preview crop.
+              const result=decodeFrame(++attempts%4===0?{x:0,y:0,width:vw,height:vh}:region);
               if(result!==null&&current(s)){close(s);options.onCode(result.code,result.format);return;}
+              if(Date.now()-started>8000)s.status.textContent='Acercá el código hasta ocupar la guía, mantenelo recto y evitá reflejos. Si no lee, ingresá el número manualmente.';
             }
-            s.timer=setTimeout(scan,250);
+            s.timer=setTimeout(scan,220);
           }catch(error){fail(s,error);}
         };
         scan();
@@ -115,5 +139,5 @@
     for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:branch-changed','mattsystem:client-branch-ready','pagehide'])root.addEventListener(event,()=>close());
     root.document.addEventListener('visibilitychange',()=>{if(root.document.visibilityState==='hidden')close();});
   }
-  return Object.freeze({open,close,decoder});
+  return Object.freeze({open,close,decoder,scanRegion});
 });
