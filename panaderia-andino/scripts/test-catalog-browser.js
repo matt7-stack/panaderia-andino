@@ -451,6 +451,7 @@ async function checkWaiterWorkspace(browser){
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
   await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{max-width:100%;width:100%}.ms-pos-grid{display:grid}.btn{font:inherit;cursor:pointer;max-width:100%;white-space:normal}.ms-pos-product{display:flex;flex-direction:column;min-width:0}.ms-pos-line{display:flex;flex-wrap:wrap;gap:5px}.ms-pos-line input[name=quantity]{max-width:52px}.border{border:1px solid #ddd}[hidden]{display:none!important}dialog{max-width:95vw}input,select,textarea{max-width:100%}</style></head><body><main id="qa"></main></body></html>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(__dirname,'../workspace-theme.css'),'utf8')+'\nbody button{flex:1;white-space:normal;overflow-wrap:anywhere;word-break:break-word}'});
   await page.evaluate(({source,pid})=>{
    const state={review:false,cashier:false,calls:[],webPending:true,writes:[],quotes:[],alerts:[]};
    window.qaWaiter=state;
@@ -459,7 +460,7 @@ async function checkWaiterWorkspace(browser){
      const activeBranchId='branch-qa',currentModule='delivery',actor={role:'employee'},user=()=>actor,canModule=()=>true,canDeliveryOffice=()=>true,gastroBusiness=()=>true,erpScope=()=> 'qa-owner',gastroVisible=()=>true;
      const allowed=k=>k==='delivery.view'||k==='delivery.waiter'&&!state.cashier||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
      const menuSpec={sizes:[],groups:[{id:'extras',label:'Extras',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true}]}],allowNotes:true};
-     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Comidas',sale_price:10000,stock_mode:'tracked',stock:0}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
+     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Acompañamientos',sale_price:10000,stock_mode:'tracked',stock:0},{id:'dessert',name:'Postre QA',category:'Especialidades de la casa',sale_price:10000,stock_mode:'unlimited'},{id:'pizza',name:'Pizza QA',category:'Pizzas familiares',sale_price:20000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
      const own={branchId:activeBranchId,scope:'own',orders:[{id:'my-order',order_number:'PED-MIO',room_table:'2',status:'ready',items:[{quantity:1,description:'Hamburguesa QA'}]}],tables:[{table_no:2,count:1}],activity:{ready:1,pending:0,preparing:0}};
      const web={id:'web-qa',catalog_order:true,status:'pending',order_number:'WEB-QA',recipient_name:'Cliente web',total:25000,items:[{quantity:1,description:'Hamburguesa QA'}]};
      const office=()=>({orders:[state.webPending?web:{...web,status:'confirmed'}],kitchen:{enabled:true}});
@@ -472,6 +473,14 @@ async function checkWaiterWorkspace(browser){
    window.qaRenderWaiter=inner(state,esc,$,pid);window.qaRenderWaiter();
   },{source,pid});
   const root=page.locator('[data-waiter-workspace]');
+  for(const width of [320,360,390,768,1440]){
+   await page.setViewportSize({width,height:844});
+   const layout=await root.locator('.ms-pos-chips').evaluate(strip=>({fit:strip.scrollWidth>strip.clientWidth,nowrap:[...strip.querySelectorAll('button')].every(b=>getComputedStyle(b).whiteSpace==='nowrap'&&b.scrollWidth<=b.clientWidth+2),visible:[...strip.querySelectorAll('button')].every(b=>b.getBoundingClientRect().height<=48),width:document.documentElement.scrollWidth}));
+   assert(layout.nowrap&&layout.visible,'Category chips must retain whole words at '+width);
+   assert(layout.width<=width+2,'Category strip causes page overflow '+width);
+   if(width<=390)assert(layout.fit,'Many categories should scroll horizontally '+width);
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.waitForFunction(()=>document.querySelector('[data-waiter-mine]').textContent.includes('PED-MIO'));
   assert.equal(await root.locator('[data-waiter-tab="web"]').count(),0);
   assert.equal(await page.evaluate(()=>window.qaWaiter.calls.some(c=>c.q==='officePulse=1')),false);

@@ -11,7 +11,7 @@ function harness(options={}){
  let status={},input=makeInput('00123'),container={querySelectorAll(){return rows},insertAdjacentHTML(){rows.push(makeRow())},get lastElementChild(){return rows.at(-1)}};
  let form={isConnected:true,dataset:{},querySelector(s){return s==='#msScanProductCode'?input:s==='#erpSaleItems'?container:status}};
  const ctx=vm.createContext({document:{addEventListener(name,fn){listeners[name]=fn}},Event:class{constructor(type){this.type=type}},allowed:()=>options.allowed!==false,user:()=>({isPlatformAdmin:options.admin===true}),canModule:()=>options.module!==false,currentModule:'sales',cache:{sales:{scannerEnabled:options.enabled!==false,products:[p]}},saleItemRow:()=>'',saleBreakdown(){breakdowns++}});
- vm.runInContext(slice+';this.match=matchScannedProduct;this.cameraMatch=matchCameraProduct;this.feedback=cameraFeedback;this.add=addScannedProduct;this.panel=scannerPanel;',ctx);
+ vm.runInContext(slice+';this.match=matchScannedProduct;this.cameraMatch=matchCameraProduct;this.feedback=cameraFeedback;this.add=addScannedProduct;this.manual=appendSaleProduct;this.panel=scannerPanel;',ctx);
  return {ctx,form,input,status,rows,events,makeRow,listeners,p,get breakdowns(){return breakdowns},get submitted(){return submitted}};
 }
 test('exact code retains leading zero and refuses ambiguous inactive and invalid SKU',()=>{
@@ -118,4 +118,35 @@ test('availability barcode updates are authorized, exact, idempotent, tenant-sco
  for(const config of [{enabled:false},{canManage:false},{exists:false}]){const r=await run(config);assert.equal(r.status,403);assert.equal(r.writes,0);}
  for(const config of [{sku:' 00123'},{sku:'x'.repeat(61)},{sku:123}]){const r=await run(config);assert.equal(r.status,400);assert.equal(r.writes,0);}
  for(const config of [{collision:true},{conflict:true}]){const r=await run(config);assert.equal(r.status,409);assert.equal(r.writes,1);}
+});
+
+test('compact sale rows show name, price and quantity controls, never stock, preserving permissions',()=>{
+ const start=erp.indexOf('  function saleItemRow(){'),end=erp.indexOf('  function adjustSaleQuantity(',start);
+ const ctx=vm.createContext({operationalProducts:()=>[{id:'p',name:'Nos <QA>',stock:10,sale_price:6000},{id:'inactive',name:'Inactivo',active:false}],allowed:()=>false,esc:v=>String(v).replace(/</g,'&lt;')});
+ const render=vm.runInContext(erp.slice(start,end)+'saleItemRow',ctx);
+ const text=render();assert.match(text,/Nos &lt;QA>/);assert.doesNotMatch(text,/Stock|stock|Inactivo|Precio unitario \(Gs\.\)/);
+ assert.match(text,/data-ms-sale-adjust="1"/);assert.match(text,/data-ms-sale-adjust="-1"/);assert.match(text,/name="unitPrice" type="hidden" value="0" readonly/);
+ ctx.allowed=()=>true;assert.match(render(),/name="unitPrice" aria-label="Precio unitario en guaraníes" type="number"/);
+});
+test('compact plus/minus uses normal quantity change events, clears the last row and respects permission',()=>{
+ const start=erp.indexOf('  function adjustSaleQuantity('),end=erp.indexOf("  document.addEventListener('click',event=>{",start);
+ let events=[],calls=0;const input=value=>({value,dispatchEvent(e){events.push(e.type)},focus(){}});
+ const select=input('p'),qty=input('1'),price=input('6000'),row={querySelector(s){return s.includes('productId')?select:s.includes('quantity')?qty:price}};
+ const form={isConnected:true,dataset:{},querySelectorAll(){return [row]}};
+ const ctx=vm.createContext({currentModule:'sales',canModule:()=>true,allowed:()=>true,saleBreakdown:()=>calls++,Event:class{constructor(type){this.type=type}}});
+ const adjust=vm.runInContext(erp.slice(start,end)+'adjustSaleQuantity',ctx);
+ assert.equal(adjust(form,row,1),true);assert.equal(qty.value,'2');assert.deepEqual(events,['input']);
+ assert.equal(adjust(form,row,-1),true);assert.equal(qty.value,'1');
+ assert.equal(adjust(form,row,-1),true);assert.equal(select.value,'');assert.equal(price.value,'0');assert.equal(qty.value,'1');assert.equal(calls,3);
+ select.value='p';qty.value='1';ctx.allowed=()=>false;assert.equal(adjust(form,row,1),false);assert.equal(qty.value,'1');
+ ctx.allowed=()=>true;form.dataset.submitting='true';assert.equal(adjust(form,row,1),false);
+});
+
+test('manual selection is independent of scanner entitlement and shares quantities with scanning',()=>{
+ const h=harness({enabled:false});h.rows.push(h.makeRow());
+ assert.equal(h.ctx.manual(h.form,h.p),'');assert.equal(h.rows[0].select.value,'p1');assert.equal(h.rows[0].quantity.value,'1');
+ assert.equal(h.ctx.manual(h.form,h.p),'');assert.equal(h.rows[0].quantity.value,'2');assert.equal(h.rows.length,1);
+ h.ctx.add(h.form);assert.equal(h.rows[0].quantity.value,'2');
+ h.ctx.cache.sales.scannerEnabled=true;h.ctx.add(h.form);assert.equal(h.rows[0].quantity.value,'3');assert.equal(h.rows.length,1);
+ for(const options of [{allowed:false},{admin:true},{module:false}]){const denied=harness(options);denied.rows.push(denied.makeRow());assert.match(denied.ctx.manual(denied.form,denied.p),/no disponible/);assert.equal(denied.rows[0].select.value,'');}
 });
