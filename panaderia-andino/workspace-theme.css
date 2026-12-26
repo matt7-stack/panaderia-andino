@@ -151,3 +151,9 @@ html body .ms-sale-form #erpSaleItems .ms-sale-line[hidden],html body .ms-sale-f
 html body .ms-sale-form .ms-sale-product-name{font-size:14px;font-weight:700;line-height:1.25;overflow-wrap:anywhere;padding:2px 7px}
 html body :is(.ms-sale-form,[data-pos-form]) details.ms-compact-scanner summary{font-size:13px;font-weight:650;cursor:pointer;padding:6px 0;min-height:32px}
 html body :is(.ms-sale-form,[data-pos-form]) details.ms-compact-scanner:not([open]){margin-bottom:3px}
+
+/* The sales history may be wider than a phone; scroll the table, never the page. */
+html body .ms-sales-panel,html body .ms-sales-history,html body .ms-sales-history .table-responsive{min-width:0;max-width:100%;box-sizing:border-box}
+html body .ms-sales-history .table-responsive{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+html body .ms-sale-form .ms-sale-items,html body .ms-sale-form #erpSaleItems{width:100%;min-width:0;max-width:100%}
+html body .ms-sale-form .ms-sale-line-main{min-width:0;max-width:100%}

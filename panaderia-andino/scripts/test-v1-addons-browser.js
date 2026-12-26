@@ -94,8 +94,8 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert.match(await sale.locator('[data-sale-total]').textContent(),/20[.,]000/);
   for(const width of [320,360,390,768,1280]){
    await compact.setViewportSize({width,height:844});
-   const layout=await sale.evaluate(f=>({overflow:document.documentElement.scrollWidth,lines:[...f.querySelectorAll('.ms-sale-line')].every(r=>r.getBoundingClientRect().height<=100),scanner:[...f.querySelectorAll('.ms-scan-controls>*')].map(e=>e.getBoundingClientRect().top)}));
-   assert(layout.overflow<=width+2&&layout.lines,'Compact checkout overflow or excessive row height '+width);
+   const layout=await sale.evaluate(f=>({overflow:document.documentElement.scrollWidth,heights:[...f.querySelectorAll('.ms-sale-line')].map(r=>r.getBoundingClientRect().height),scanner:[...f.querySelectorAll('.ms-scan-controls>*')].map(e=>e.getBoundingClientRect().top),overflowElements:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+2&&!el.closest('.table-responsive')).slice(0,8).map(el=>[el.tagName,el.className,Math.round(el.getBoundingClientRect().right)])}));
+   assert(layout.overflow<=width+2&&layout.heights.every(h=>h<=100),'Compact checkout overflow or excessive row height '+width+' '+JSON.stringify(layout));
    assert(Math.max(...layout.scanner)-Math.min(...layout.scanner)<=3,'Scanner should fit one row '+width);
   }
   await sale.locator('.erp-sale-item').last().locator('[data-ms-sale-adjust="-1"]').click();assert.equal(await sale.locator('.erp-sale-item').count(),1);
