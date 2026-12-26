@@ -109,7 +109,7 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
     throw new Error('Unexpected daily cron statement: ' + statement);
   };
   const context = vm.createContext({
-    path: '/api/internal/backup', process: {env: {CRON_SECRET: 'isolated-cron-test'}},
+    path: '/api/internal/backup', process: {env: {CRON_SECRET: 'isolated-cron-test'}}, qaPreview: require('../lib/qa-preview-guard'),
     crypto, Date, healthReview: require('../lib/health-review'), safeEqual: (a, b) => a === b, setRequestContext: () => {}, db: () => sql,
     send: (res, status, payload) => Object.assign(res, {status, payload: JSON.parse(JSON.stringify(payload))}),
     sendWebPush: async () => { throw new Error('Tests must not send notifications'); },

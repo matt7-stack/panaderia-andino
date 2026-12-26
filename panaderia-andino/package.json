@@ -169,7 +169,8 @@
       ],
       [
         "--test",
-        "scripts/test-qa-mail-isolation.js"
+        "scripts/test-qa-mail-isolation.js",
+        "scripts/test-qa-preview-guard.js"
       ]
     ],
     "browser": [

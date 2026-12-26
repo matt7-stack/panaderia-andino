@@ -18,6 +18,7 @@ const businessExpenses = require('../lib/business-expenses');
 const orderIncome = require('../lib/order-income');
 const employeeInterface = require('../lib/employee-interface');
 const { notifyAdminEmail, adminEmailStatus, teamOwnerEvent, teamMemberEvent } = require('../lib/admin-email-alerts');
+const qaPreview = require('../lib/qa-preview-guard');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
@@ -30,6 +31,7 @@ function setRequestContext(values) {
   if (context) Object.assign(context, values || {});
 }
 function db() {
+  qaPreview.assertReady();
   const previewRequiresRuntime = process.env.VERCEL_ENV === 'preview';
   const runtimeConnectionString = process.env.DATABASE_URL_RUNTIME;
   if (previewRequiresRuntime && !runtimeConnectionString) {
@@ -136,6 +138,7 @@ function body(req) {
 }
 
 async function fetchVercelDeploymentHealth() {
+  if(qaPreview.managed(process.env))return {status:'not_connected',configured:false,reason:'isolated_preview',latest:null};
   const token=String(process.env.VERCEL_API_TOKEN||'').trim();
   const projectId=String(process.env.VERCEL_PROJECT_ID||process.env.VERCEL_PROJECT_NAME||'').trim();
   const teamId=String(process.env.VERCEL_TEAM_ID||'').trim();
@@ -187,7 +190,7 @@ const getVercelDeploymentHealth = singleFlightTtl(fetchVercelDeploymentHealth, {
  * Never infer that the latest READY build is the one serving the production domain. */
 async function getVersionDeployments() {
   const domain='mattsystem.bbroot.com';
-  const token=String(process.env.VERCEL_API_TOKEN||'').trim();
+  const token=qaPreview.managed(process.env)?'':String(process.env.VERCEL_API_TOKEN||'').trim();
   const projectId=String(process.env.VERCEL_PROJECT_ID||process.env.VERCEL_PROJECT_NAME||'').trim();
   const teamId=String(process.env.VERCEL_TEAM_ID||'').trim();
   const running={
@@ -467,6 +470,7 @@ function isBrowserPushEndpoint(value){
   }catch(_){return false;}
 }
 async function sendWebPush(sql, userIds, title, message, tag, options={}) {
+  if(process.env.MS_QA_ISOLATED==='1'||qaPreview.managed(process.env))return {sent:0,failed:0};
   const publicKey=process.env.VAPID_PUBLIC_KEY||'',privateKey=process.env.VAPID_PRIVATE_KEY||'';
   if(!publicKey||!privateKey||!Array.isArray(userIds)||!userIds.length)return {sent:0,failed:0};
   let webpush;
@@ -564,6 +568,7 @@ const publicUser = u => ({
 
 module.exports = async function handler(req, res) {
   return requestContext.run({}, async () => {
+  if(!qaPreview.ready())return send(res,503,{ok:false,error:'La vista previa de pruebas todavía no está configurada.',code:'QA_PREVIEW_NOT_READY'});
   const requestMethod = String(req.method || 'GET').toUpperCase();
   if (!['GET','HEAD','OPTIONS'].includes(requestMethod) && !sameOrigin(req)) {
     return send(res,403,{error:'Solicitud no permitida. El origen no coincide con MATTSYSTEM.'});
@@ -578,6 +583,7 @@ module.exports = async function handler(req, res) {
   // Authenticate internal cron before touching the database or public IP rate limiter.
   let backupCronAuthorized=false;
   if(path==='/api/internal/backup'){
+    if(qaPreview.managed(process.env))return send(res,403,{error:'Las tareas automáticas están desactivadas en esta vista previa.'});
     if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
     const expected=process.env.CRON_SECRET||'';
     const supplied=String(req.headers.authorization||'').replace(/^Bearer\s+/i,'').trim();
@@ -1995,7 +2001,7 @@ module.exports = async function handler(req, res) {
       return send(res,200,{businesses,ticketCounts,systemActivity,totals:{businesses:businesses.length,active:businesses.filter(x=>x.active).length,inactive:businesses.filter(x=>!x.active).length,needsAttention:businesses.filter(x=>x.active&&Number.isFinite(new Date(x.last_seen_at||x.created_at).getTime())&&Date.now()-new Date(x.last_seen_at||x.created_at).getTime()>30*86400000).length}});
     }
     if(path==='/api/push/public-key'&&req.method==='GET'){
-      const key=process.env.VAPID_PUBLIC_KEY||'',configured=Boolean(key&&process.env.VAPID_PRIVATE_KEY);
+      const key=process.env.VAPID_PUBLIC_KEY||'',configured=process.env.MS_QA_ISOLATED!=='1'&&!qaPreview.managed(process.env)&&Boolean(key&&process.env.VAPID_PRIVATE_KEY);
       return send(res,configured?200:503,{publicKey:configured?key:null,configured});
     }
     if(path==='/api/push/admin-device'){
@@ -2005,7 +2011,7 @@ module.exports = async function handler(req, res) {
       if(!isBrowserPushEndpoint(endpoint)||endpoint.length>3000||!['status','test'].includes(action))return send(res,400,{error:'Dispositivo no válido.'});
       const sql=db();
       const rows=await sql`SELECT id FROM app_push_subscriptions WHERE user_id=${user.id} AND endpoint=${endpoint}`;
-      const configured=Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY);
+      const configured=process.env.MS_QA_ISOLATED!=='1'&&!qaPreview.managed(process.env)&&Boolean(process.env.VAPID_PUBLIC_KEY&&process.env.VAPID_PRIVATE_KEY);
       if(action==='status')return send(res,200,{registered:rows.length>0,configured});
       if(!configured||!rows.length)return send(res,409,{error:'Activá las notificaciones en este dispositivo antes de probarlas.'});
       const notices=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)

@@ -5,8 +5,12 @@
 const {spawnSync}=require('node:child_process');
 const path=require('node:path');
 const {mattsystemQa}=require('../package.json');
+const {QA_BRANCH}=require('../lib/qa-preview-guard');
 function isolatedEnvironment(source){
  const env={...source,MS_QA_ISOLATED:'1'};
+ // Unit/browser fixtures simulate the runtime; never inherit its activation.
+ if(env.VERCEL_GIT_COMMIT_REF===QA_BRANCH)delete env.VERCEL_GIT_COMMIT_REF;
+ for(const key of ['MS_QA_RUNTIME_GUARD','MS_QA_CREDENTIALS_READY','MS_QA_DATABASE_HOST','MS_QA_DATABASE_NAME'])delete env[key];
  for(const key of Object.keys(env)){
   if(/^MS_ALERT_(RELAY_URL|HMAC_KEY)$/.test(key)||/^MS_SIGNUP_/.test(key)||key==='MS_SELF_SIGNUP_ENABLED')delete env[key];
  }

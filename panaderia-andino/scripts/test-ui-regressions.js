@@ -556,11 +556,11 @@ test('version center verifies the production alias independently of ready builds
   assert(start>=0&&end>start);
   const prod=(id,state='READY')=>({uid:id,target:'production',state,createdAt:1796438164658,name:'mattsystem',projectId:'prj_test',meta:{githubCommitSha:'a'.repeat(40),githubCommitRef:'release'}});
   const calls=[];
-  const get=async (alias,deployments,env={})=>new Function('process','fetch',source.slice(start,end)+'\nreturn getVersionDeployments();')({env:{VERCEL_API_TOKEN:'synthetic',VERCEL_PROJECT_ID:'prj_test',VERCEL_TEAM_ID:'team_test',VERCEL_ENV:'preview',VERCEL_DEPLOYMENT_ID:'dpl_preview',...env}},async url=>{
+  const get=async (alias,deployments,env={})=>new Function('process','fetch','qaPreview',source.slice(start,end)+'\nreturn getVersionDeployments();')({env:{VERCEL_API_TOKEN:'synthetic',VERCEL_PROJECT_ID:'prj_test',VERCEL_TEAM_ID:'team_test',VERCEL_ENV:'preview',VERCEL_DEPLOYMENT_ID:'dpl_preview',...env}},async url=>{
     const u=new URL(url);calls.push(u);
     if(u.pathname.includes('/v13/'))return {ok:!!alias,json:async()=>alias};
     return {ok:!!deployments,json:async()=>({deployments})};
-  });
+  },require('../lib/qa-preview-guard'));
   const data=await get(prod('dpl_active'),[prod('dpl_new'),prod('dpl_failed','ERROR'),{...prod('dpl_preview'),target:null}]);
   assert.equal(data.active.id,'dpl_active');
   assert.equal(data.activeVerified,true);
@@ -577,6 +577,8 @@ test('version center verifies the production alias independently of ready builds
   assert.equal(wrong.active,null);
   const missing=await get(null,null,{VERCEL_API_TOKEN:''});
   assert.equal(missing.configured,false);
+  const before=calls.length;const isolated=await get(prod('dpl_active'),[],{VERCEL_GIT_COMMIT_REF:require('../lib/qa-preview-guard').QA_BRANCH});
+  assert.equal(isolated.configured,false);assert.equal(calls.length,before);
   assert.match(source,/path === '\/api\/admin\/version-deployments'\) \{\s*const admin=await authenticated\(req,res,true\)/);
   assert.match(html,/id="versionActiveDeployment"/);
   assert.match(html,/id="versionDeploymentHistory"/);
