@@ -111,7 +111,10 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
   for(const width of [320,390,768]){
    const mobile=await browser.newPage({viewport:{width,height:820},isMobile:true,hasTouch:true,acceptDownloads:true});
    await mobile.setContent('<html><head></head><body></body></html>');
-   await mobile.addScriptTag({content:thermal+draw+`\ndrawOrderTicket(document,{kind:'sale',businessName:'Negocio QA',number:'VTA-0001',client:'Consumidor final',state:'Venta registrada',items:[{quantity:2,description:'Hamburguesa con queso y extras',total:'Gs. 25.000'}],total:'Gs. 25.000',paid:true,method:'Efectivo'},{widthMm:80,marginMm:3,template:'standard',destination:'Caja'});`});
+   await mobile.addScriptTag({content:thermal+draw+`\nconst sampleLogo=document.createElement('canvas');sampleLogo.width=80;sampleLogo.height=40;const sampleInk=sampleLogo.getContext('2d');sampleInk.fillStyle='#aa22cc';sampleInk.fillRect(0,0,80,40);drawOrderTicket(document,{kind:'sale',businessName:'Negocio QA',number:'VTA-0001',client:'Consumidor final',state:'Venta registrada',items:[{quantity:2,description:'Hamburguesa con queso y extras',total:'Gs. 25.000'}],total:'Gs. 25.000',paid:true,method:'Efectivo'},{widthMm:80,marginMm:3,template:'standard',destination:'Caja',branding:{name:'Negocio QA',ruc:'1234567-0',footer:'Gracias',logo:sampleLogo.toDataURL('image/png')}});`});
+   await mobile.waitForFunction(()=>document.querySelector('.ticket-logo').naturalWidth>0);
+   assert.equal(await mobile.getByText('RUC: 1234567-0',{exact:true}).count(),1);
+   const pixels=await mobile.evaluate(()=>{const {canvas}=receiptImage(document,document.querySelector('main'),thermalLayout({widthMm:80,marginMm:3,template:'standard',destination:'Caja'},'sale'));const ctx=canvas.getContext('2d'),data=ctx.getImageData(0,0,canvas.width,canvas.height).data;let found=0;for(let i=0;i<data.length;i+=4)if(data[i]===170&&data[i+1]===34&&data[i+2]===204&&data[i+3]===255)found++;return found;});assert.ok(pixels>100,'logo must be actually drawn to the PNG/PDF source canvas');
    assert.equal(await mobile.locator('meta[name=viewport]').getAttribute('content'),'width=device-width,initial-scale=1,viewport-fit=cover');
    const geometry=await mobile.evaluate(()=>({viewport:innerWidth,main:document.querySelector('main').getBoundingClientRect().width,font:getComputedStyle(document.body).fontSize,overflow:document.documentElement.scrollWidth-innerWidth}));
    assert.equal(geometry.viewport,width);assert.ok(geometry.main>=Math.min(width-32,448));assert.equal(geometry.font,'16px');assert.ok(geometry.overflow<=1);
@@ -165,7 +168,7 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
      if(url==='/api/business/pos-devices')return window.activeAddons;
      if(url.includes('productOptions'))return {scannerEnabled:true,products:[{id:'1',sku:'0001',name:'Producto QA'},{id:'camera',sku:'5901234123457',name:'Producto cámara QA'},{id:'2',sku:'999',name:'A'},{id:'3',sku:'999',name:'B'}]};
      if(opt.method==='PUT')return {enabled:true,canManage:true,settings:JSON.parse(opt.body)};
-     return {enabled:true,canManage:true,settings:{widthMm:80,marginMm:3,template:'standard',destination:url.includes('order')?'Cocina':'Caja'}};
+     return {enabled:true,canManage:true,identityDefaults:{name:'Negocio personalizado QA',ruc:'1234567-0',phone:'0981 123 456',address:'Ciudad del Este',email:'qa@example.invalid'},settings:{widthMm:80,marginMm:3,template:'standard',destination:url.includes('order')?'Cocina':'Caja'}};
     }};
     window.PanaderiaAuthReady=Promise.resolve();
     document.querySelector('[data-page-link=dispositivos]').onclick=()=>{document.querySelector('#page-dispositivos').classList.add('active');window.dispatchEvent(new CustomEvent('panaderia:pagenavigate',{detail:{page:'dispositivos'}}));};
@@ -173,7 +176,7 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
    });
    const workspace=erp.slice(erp.indexOf('// DEVICES_WORKSPACE_BEGIN'),erp.indexOf('// DEVICES_WORKSPACE_END'));
    const helper=erp.slice(erp.indexOf('  function thermalLayout('),erp.indexOf('  function thermalPanel('))+erp.slice(erp.indexOf('  function matchScannedProduct('),erp.indexOf('  function scannerPanel('));
-   await devices.addScriptTag({content:`const $=(s)=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),user=()=>window.PanaderiaAuth.user,erpScope=()=>JSON.stringify(user()),cache={};let activeBranchId='main',branchChoices=[{id:'main',name:'Principal'}];`+helper+draw+workspace});
+   await devices.addScriptTag({content:`const $=(s)=>document.querySelector(s),esc=v=>String(v??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])),user=()=>window.PanaderiaAuth.user,erpScope=()=>JSON.stringify(user()),cache={};let activeBranchId='main',branchChoices=[{id:'main',name:'Principal'}];`+helper+draw+workspace+erp.slice(erp.indexOf('  async function compressCatalogImage('),erp.indexOf('  window.MattsystemCompressCatalogImage='))});
    await devices.locator('[data-page-link=dispositivos]').waitFor({state:'visible'});await devices.locator('[data-page-link=dispositivos]').click();
    const field=devices.locator('#msDeviceScanCode');await field.fill('0001');await field.press('Enter');await devices.getByText('Lectura correcta: Producto QA').waitFor();
    await field.fill('999');await devices.getByRole('button',{name:'Probar lectura'}).click();await devices.getByText('Código duplicado.',{exact:false}).waitFor();
@@ -190,13 +193,22 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
 
    const saleForm=devices.locator('[data-device-print-kind=sale]'),orderForm=devices.locator('[data-device-print-kind=order]');
    await saleForm.locator('[name=widthMm]').fill('58');await saleForm.locator('[name=template]').selectOption('compact');
+   await saleForm.locator('.ms-ticket-brand summary').click();await saleForm.getByRole('button',{name:'Usar datos del negocio'}).click();
+   assert.equal(await saleForm.locator('[name=brand_ruc]').inputValue(),'1234567-0');
+   await saleForm.locator('[name=brand_email]').fill('');await saleForm.locator('[name=brand_footer]').fill('Gracias por tu compra');
+   const image64=await devices.evaluate(()=>{const canvas=document.createElement('canvas');canvas.width=80;canvas.height=40;const c=canvas.getContext('2d');c.fillStyle='#aa22cc';c.fillRect(0,0,80,40);return canvas.toDataURL('image/png').split(',')[1]});
+   await saleForm.locator('[data-ticket-logo-file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from(image64,'base64')});
+   await saleForm.getByText('Logo listo.',{exact:false}).waitFor();const logo=await saleForm.locator('[name=brand_logo]').inputValue();assert.ok(logo.startsWith('data:image/'));
    await saleForm.getByRole('button',{name:'Guardar formato'}).click();await saleForm.getByText('Formato guardado.').waitFor();
+   const salePopupWaiting=devices.waitForEvent('popup');await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();const salePopup=await salePopupWaiting;
+   await salePopup.getByText('RUC: 1234567-0',{exact:true}).waitFor();assert.equal(await salePopup.getByText('Negocio personalizado QA',{exact:true}).count(),1);assert.equal(await salePopup.getByText('qa@example.invalid').count(),0);
+   await salePopup.getByText('Gracias por tu compra',{exact:true}).waitFor();await salePopup.locator('.ticket-logo').waitFor();await salePopup.waitForFunction(()=>document.querySelector('.ticket-logo').naturalWidth>0);await salePopup.close();
    assert.equal(await orderForm.locator('[name=widthMm]').inputValue(),'80');
    await orderForm.locator('[name=template]').selectOption('kitchen');
    const popupPromise=devices.waitForEvent('popup');await orderForm.getByRole('button',{name:'Imprimir prueba'}).click();const popup=await popupPromise;
    await popup.getByText('PRUEBA — SIN VALOR COMERCIAL',{exact:true}).waitFor();
    assert.equal(await popup.getByText('Gs. 1.000',{exact:true}).count(),0);assert.equal(await popup.getByText('1 × Artículo de prueba',{exact:true}).count(),1);await popup.close();
-   const calls=await devices.evaluate(()=>window.calls);assert.equal(calls.filter(c=>c.method==='POST').length,0);assert.deepEqual(calls.filter(c=>c.method==='PUT').map(c=>JSON.parse(c.body)),[{documentKind:'sale',widthMm:58,marginMm:3,template:'compact',destination:'Caja'}]);
+   const calls=await devices.evaluate(()=>window.calls);assert.equal(calls.filter(c=>c.method==='POST').length,0);assert.deepEqual(calls.filter(c=>c.method==='PUT').map(c=>JSON.parse(c.body)),[{documentKind:'sale',widthMm:58,marginMm:3,template:'compact',destination:'Caja',branding:{showName:true,logo,name:'Negocio personalizado QA',ruc:'1234567-0',phone:'0981 123 456',address:'Ciudad del Este',email:'',footer:'Gracias por tu compra'}}]);
    assert.ok(await devices.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'devices horizontal overflow at '+width);
    await devices.evaluate(()=>{window.PanaderiaAuth.user.role='employee';window.dispatchEvent(new CustomEvent('panaderia:authenticated'))});
    assert.equal(await devices.locator('[data-page-link=dispositivos]').isVisible(),false);assert.equal(await devices.locator('#msDeviceScanCode').count(),0);

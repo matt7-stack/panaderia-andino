@@ -102,3 +102,38 @@ test('recommendations cover every supported industry, remain advisory, and work 
  assert.match(html,/MattsystemAddonRecommendations\?\.refresh\(fields.querySelector\('#editBusinessAddons'\)/);
  assert.match(fs.readFileSync(path.join(root,'sw.js'),'utf8'),/addon-recommendations.js/);
 });
+
+const brandLogo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+nmZkAAAAASUVORK5CYII=';
+test('ticket branding is optional, bounded, safe and backward compatible',()=>{
+ const branded={showName:true,name:' Mi negocio ',ruc:'1234567-0',phone:'0981 123 456',email:'ventas@example.invalid',address:'Ciudad del Este',footer:'Gracias',logo:brandLogo};
+ assert.deepEqual(thermal.validateBranding(branded),{...branded,name:'Mi negocio'});
+ for(const bad of [{showName:'yes'},{name:'x'.repeat(121)},{ruc:7},{footer:'a\nb'},{logo:'https://external.example/logo.png'},{logo:'data:image/svg+xml;base64,PHN2Zz4='},{logo:'data:image/png;base64,SGVsbG8='},{logo:'x'.repeat(131101)},{external:'no'}])assert.equal(thermal.validateBranding(bad),null);
+ const old={...thermal.defaults('sale')};delete old.branding;
+ assert.deepEqual(thermal.validate(old),old);
+ assert.deepEqual(thermal.fromRow({width_mm:58,margin_mm:3,template:'standard',destination:'Caja'},'sale').branding,thermal.defaultBranding());
+ assert.equal(thermal.identityDefaults({name:'Negocio\nQA',logo:brandLogo}).name,'Negocio QA');
+ assert.equal(thermal.identityDefaults({logo:'https://other/'}).logo,'');
+});
+test('printed ticket uses custom identity, omits empty fields, includes logo, preserves non-fiscal notice',()=>{
+ const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,kind:'sale'},{...thermal.defaults('sale'),branding:{name:'Nombre personalizado',ruc:'1234567-0',address:'Ciudad del Este',phone:'0981 000 000',email:'contacto@example.invalid',logo:brandLogo,footer:'¡Gracias!'}});
+ assert.match(h.body(),/Nombre personalizado/);for(const x of ['RUC: 1234567-0','Ciudad del Este','Tel.: 0981 000 000','contacto@example.invalid','¡Gracias!','No es comprobante fiscal'])assert.ok(h.body().includes(x),x);
+ assert.equal(h.flatten(h.doc.body).find(n=>n.tag==='img').src,brandLogo);
+ const hidden=ticketHarness();hidden.ctx.draw(hidden.doc,ticket,{...thermal.defaults('order'),template:'kitchen',branding:{showName:false,ruc:'123-4'}});
+ assert.doesNotMatch(hidden.body(),/Negocio|Cliente privado|Gs\. 100/);assert.match(hidden.body(),/RUC: 123-4/);assert.equal(hidden.flatten(hidden.doc.body).filter(n=>n.tag==='img').length,0);
+});
+test('ticket identity is owner editable and private by tenant; legacy layout-only writes preserve branding',async()=>{
+ const block=api.slice(api.indexOf("    if(path==='/api/business/thermal-print')"),api.indexOf("    if (path === '/api/business/erp')"));
+ const base={business_id:id,id:requestId,role:'admin',license_modules:['sales'],business_modules:['sales']},stored={width_mm:80,margin_mm:3,template:'standard',destination:'Caja',branding:{name:'Visible',ruc:'123-4'}};
+ async function run(user,method='GET',payload={}){
+  const calls=[];const ctx=vm.createContext({path:'/api/business/thermal-print',authenticated:async()=>user,req:{method,url:'/api/business/thermal-print?kind=sale',headers:{}},res:{},URL,body:()=>payload,send:(_,status,body)=>({status,body}),require:()=>thermal,db:()=>async(parts,...args)=>{const q=parts.join('?');calls.push({q,args});if(q.startsWith('SELECT 1'))return [{}];if(q.startsWith('SELECT b.name'))return [{name:'Identidad privada',ruc:'999-0'}];return [stored];}});
+  const result=await vm.runInContext('(async()=>{'+block+'})()',ctx);return {result,calls};
+ }
+ const owner=await run(base);assert.equal(owner.result.body.identityDefaults.name,'Identidad privada');assert.equal(owner.result.body.settings.branding.name,'Visible');assert.equal(owner.calls.length,3);assert.ok(owner.calls.every(c=>c.args.includes(id)));
+ const employee={...base,role:'employee',permissions:{'sales.create':true}};
+ const read=await run(employee);assert.equal(read.result.status,200);assert.equal(read.result.body.identityDefaults,undefined);assert.equal(read.result.body.settings.branding.name,'Visible');assert.equal(read.calls.length,2);
+ const old={...thermal.defaults('sale')};delete old.branding;
+ const denied=await run(employee,'PUT',old);assert.equal(denied.result.status,403);assert.equal(denied.calls.length,0);
+ const legacy=await run(base,'PUT',old);assert.equal(legacy.result.status,200);assert.match(legacy.calls[1].q,/branding=COALESCE\(\?::jsonb,app_thermal_print_settings.branding\)/);assert.equal(legacy.calls[1].args.filter(x=>x===null).length,2);
+ const update=await run(base,'PUT',{...old,branding:{name:'Nuevo',logo:brandLogo}});assert.equal(update.result.status,200);assert.equal(update.calls[1].args.filter(x=>typeof x==='string'&&x.includes('"name":"Nuevo"')).length,2);
+ const invalid=await run(base,'PUT',{...old,branding:{logo:'https://example.invalid'}});assert.equal(invalid.result.status,400);assert.equal(invalid.calls.length,0);
+});

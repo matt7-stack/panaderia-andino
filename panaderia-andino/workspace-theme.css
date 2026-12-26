@@ -88,3 +88,14 @@ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-d
 #page-dispositivos .ms-device-scan{flex-wrap:wrap}
 #page-dispositivos .ms-device-scan input{flex:1 1 175px;width:auto}
 #page-dispositivos .ms-device-scan button{flex:1 0 auto}
+
+/* Optional ticket branding, kept inside the owner-only device template. */
+#page-dispositivos .ms-ticket-brand{border:1px solid var(--ms-ui-border);border-radius:10px;margin:8px 0 12px;padding:10px;min-width:0}
+#page-dispositivos .ms-ticket-brand summary{font-weight:600;cursor:pointer;min-height:30px}
+#page-dispositivos .ms-ticket-brand-body{display:grid;gap:10px;padding-top:8px;min-width:0}
+#page-dispositivos .ms-ticket-brand-check{display:flex;align-items:center;gap:8px}
+#page-dispositivos .ms-ticket-brand-check input{width:18px;height:18px;flex:none}
+#page-dispositivos .ms-ticket-logo-control{display:flex;gap:10px;align-items:center;flex-wrap:wrap;min-width:0}
+#page-dispositivos .ms-ticket-logo-control>div{flex:1;min-width:150px}
+#page-dispositivos .ms-ticket-logo-control img{max-width:84px;max-height:72px;object-fit:contain;background:white;border-radius:6px;padding:4px}
+#page-dispositivos .ms-ticket-logo-control input[type=file]{max-width:100%;min-width:0}
