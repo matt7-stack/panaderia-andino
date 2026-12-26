@@ -1,6 +1,7 @@
 'use strict';
 const crypto=require('node:crypto');
 const hash=value=>crypto.createHash('sha256').update(value).digest('hex');
+const signupIndustries=new Set(['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','farmacias','distribuidoras']);
 function config(env=process.env){
   if(env.MS_QA_ISOLATED==='1')return null;
   try{
@@ -48,6 +49,7 @@ async function route(path,req,res,d){
   }
   if(path==='/api/auth/signup/start'&&req.method==='POST'){
     const x=body(req),email=String(x.email||'').trim().toLowerCase(),owner=String(x.owner||'').trim(),business=String(x.business||'').trim(),industry=String(x.industry||''),plan=String(x.plan||'');
+    if(!signupIndustries.has(industry))return send(res,400,{error:'Seleccioná uno de los rubros disponibles.'});
     if(!validEmail(email)||owner.length<2||owner.length>120||business.length<2||business.length>120||x.trialConsent!==true||!Array.isArray(x.addons)||x.addons.length>20||x.addons.some(v=>typeof v!=='string'||!/^[a-z_]{1,60}$/.test(v)))return send(res,400,{error:'Revisá los datos y confirmá la prueba gratuita.'});
     const address=requestIp(req);
     if(!address)return send(res,403,{error:'No pudimos verificar el origen de la solicitud.'});

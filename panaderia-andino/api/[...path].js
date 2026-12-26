@@ -938,7 +938,7 @@ module.exports = async function handler(req, res) {
           '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing',
           '20261220_business_automation','20261220_appointment_automation','20261220_preferences_backup',
           '20261224_employee_interface_settings','20261225_internal_catalog_intake_entitlement',
-          '20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label'
+          '20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label','20261226_retired_industry_validation'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
@@ -2746,7 +2746,7 @@ module.exports = async function handler(req, res) {
       }
       if(req.method==='PUT'){
         const input=body(req),businessId=String(input.businessId||''),industry=input.industry==null?null:String(input.industry),mode=String(input.configMode||'template'),modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
-        const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
+        const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!/^[0-9a-f-]{36}$/i.test(businessId)||(industry!==null&&!industries.includes(industry))||!['template','custom','hybrid'].includes(mode)||!modules.length||modules.length>50)return send(res,400,{error:'La configuración del negocio no es válida.'});
         const valid=await sql`SELECT module_key,active FROM app_module_catalog WHERE implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
         if(valid.length!==modules.length)return send(res,400,{error:'La selección contiene módulos inexistentes o no implementados.'});
@@ -2853,7 +2853,7 @@ module.exports = async function handler(req, res) {
         const input=body(req),prospectName=String(input.prospectName||'').trim().slice(0,120),prospectEmail=String(input.prospectEmail||'').trim().slice(0,254);
         const industry='comercios_generales',mode=String(input.configMode||'template'),plan=String(input.planType||'monthly'),licensePlanKey=String(input.licensePlanKey||'professional');
         const modules=[...new Set((Array.isArray(input.modules)?input.modules:[]).map(x=>String(x).trim()).filter(Boolean))];
-        const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
+        const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!prospectName||!industries.includes(industry)||!['template','custom','hybrid'].includes(mode)||!['monthly','annual','permanent'].includes(plan)||!['basic','professional','enterprise'].includes(licensePlanKey)||(input.moduleExpansion===true&&!modules.length)||modules.length>50)return send(res,400,{error:'Completá el prospecto, tipo de licencia y modalidad. Las ampliaciones requieren módulos.'});
         if(prospectEmail&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(prospectEmail))return send(res,400,{error:'Correo electrónico no válido.'});
         const catalog=await sql`SELECT module_key,title,monthly_price,setup_price,commercial_mode FROM app_module_catalog WHERE active=TRUE AND implemented=TRUE AND module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(modules)}::jsonb))`;
@@ -3195,7 +3195,7 @@ module.exports = async function handler(req, res) {
         const input=body(req); const name=String(input.name||'').trim().slice(0,120);
         const slug=String(input.slug||name).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80);
         const industry=String(input.industry||'comercios_generales'),configMode=String(input.configMode||'template');
-        const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','carnicerias_pollerias','fruterias_verdulerias','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
+        const industries=['despensas_minimercados','tiendas_ropa_calzados','ferreterias','electronica_tecnologia','comercios_generales','panaderias','restaurantes','cafeterias_bares','talleres_mecanicos','barberias_peluquerias','centros_estetica','reparacion_celulares_computadoras','empresas_servicios','otro_rubro','minimercados','despensas','tiendas','farmacias','distribuidoras'];
         if(!name||!slug) return send(res,400,{error:'Ingresá el nombre del negocio.'});
         if(!industries.includes(industry)||!['template','custom','hybrid'].includes(configMode))return send(res,400,{error:'Seleccioná una modalidad de configuración válida.'});
         if(input.activateTrial===true&&input.trialOptInConfirmed!==true)return send(res,400,{code:'TRIAL_CONSENT_REQUIRED',error:'Confirmá expresamente que querés iniciar la prueba gratuita.'});

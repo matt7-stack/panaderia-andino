@@ -44,3 +44,22 @@ test('Apps Script mock rejects tampering and replay, and sends only a fixed veri
  assert.equal(sent.length,60);assert.equal(call(relayPayload(cfg,'test@example.invalid','d'.repeat(43))),false);
  assert(Buffer.byteLength(props.get('MS_SIGNUP_RELAY_STATE'))<9000);
 });
+
+// Keep the signup UI, server allowlist, administrative validation, and schema
+// synchronized; legacy aliases stay accepted by the admin API only.
+test('new registrations exclude retired industries and respect the database constraint',()=>{
+ const fs=require('node:fs'),path=require('node:path'),root=path.resolve(__dirname,'..');
+ const read=f=>fs.readFileSync(path.join(root,f),'utf8');
+ const values=list=>[...list.matchAll(/'([a-z_]+)'/g)].map(m=>m[1]).sort();
+ const rule=read('migrations/20261217_sector.sql').match(/app_business_config_industry_key_check CHECK \(industry_key IN \(([^)]+)\)\)/)[1];
+ const db=values(rule),publicKeys=db.filter(k=>!['minimercados','despensas','tiendas'].includes(k));
+ for(const retired of ['carnicerias_pollerias','fruterias_verdulerias'])assert(!db.includes(retired));
+ const registration=read('registro.js').match(/const industries=\{([^}]+)\}/)[1];
+ assert.deepEqual([...registration.matchAll(/(?:^|,)([a-z_]+):/g)].map(m=>m[1]).sort(),publicKeys);
+ assert.deepEqual(values(read('lib/self-signup.js').match(/const signupIndustries=new Set\(\[([^\]]+)\]\)/)[1]),publicKeys);
+ const api=read('api/[...path].js');
+ for(const m of api.matchAll(/const industries=\[([^\]]+)\]/g))assert.deepEqual(values(m[1]),db);
+ const migration=read('migrations/20261226_retired_industry_validation.sql');
+ assert.deepEqual(values(migration.match(/p_industry NOT IN \(([^)]+)\)/)[1]),publicKeys);
+ assert.deepEqual(values(migration.match(/r.industry NOT IN \(([^)]+)\)/)[1]),publicKeys);
+});
