@@ -1016,39 +1016,54 @@ module.exports = async function handler(req, res) {
       const settings=cfg[0]||{enabled:true,days_before:15,alert_days:[15]};
       let expiryAlertsCreated=0;
       {
-        const configuredDays=Array.isArray(settings.alert_days)&&settings.alert_days.length?settings.alert_days:[settings.days_before||15];
+        const configuredDays=Array.isArray(settings.alert_days)&&settings.alert_days.length?settings.alert_days:[settings.days_before??15];
         const alertDays=[...new Set(configuredDays.map(Number).filter(n=>Number.isInteger(n)&&n>=0&&n<=90))].sort((a,b)=>a-b);
         const maxDays=Math.max(0,...alertDays);
         const candidates=await sql`
-          SELECT 'service'::text AS entity_type,id,NULL::uuid AS business_id,renewal_date AS due_date,description AS item_name,category AS item_group
-          FROM app_platform_expenses WHERE ${settings.enabled===true} AND renewal_date BETWEEN CURRENT_DATE AND CURRENT_DATE+(${maxDays}::integer)
+          WITH expiry_clock AS (SELECT (NOW() AT TIME ZONE 'America/Asuncion')::date AS today)
+          SELECT 'service'::text AS entity_type,id,NULL::uuid AS business_id,to_char(renewal_date,'YYYY-MM-DD') AS due_date,
+            (renewal_date-clock.today)::int AS days_left,description AS item_name,category AS item_group
+          FROM app_platform_expenses CROSS JOIN expiry_clock clock WHERE ${settings.enabled===true} AND renewal_date BETWEEN clock.today AND clock.today+(${maxDays}::integer)
           UNION ALL
-          SELECT 'license'::text AS entity_type,l.id,l.business_id,l.expires_at AS due_date,b.name AS item_name,l.plan AS item_group
-          FROM app_licenses l JOIN businesses b ON b.id=l.business_id
-          WHERE l.status='active' AND l.expires_at IS NOT NULL AND l.expires_at BETWEEN CURRENT_DATE AND CURRENT_DATE+(${maxDays}::integer)`;
+          SELECT 'license'::text AS entity_type,l.id,l.business_id,to_char(l.expires_at,'YYYY-MM-DD') AS due_date,
+            (l.expires_at-clock.today)::int AS days_left,b.name AS item_name,l.plan AS item_group
+          FROM app_licenses l JOIN businesses b ON b.id=l.business_id CROSS JOIN expiry_clock clock
+          WHERE l.status='active' AND l.expires_at IS NOT NULL AND l.expires_at BETWEEN clock.today AND clock.today+(${maxDays}::integer)`;
         for(const item of candidates){
-          const due=String(item.due_date).slice(0,10);
-          const today=new Date().toISOString().slice(0,10);
-          const daysLeft=Math.max(0,Math.round((Date.parse(due+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000));
+          // DATE values from the driver may be JavaScript Date objects.
+          // SQL supplies ISO text and Paraguayan calendar days, independent of the runtime timezone.
+          const due=item.due_date;
+          const daysLeft=item.days_left;
           if(!alertDays.includes(daysLeft))continue;
-          const logged=await sql`INSERT INTO app_expiry_alert_events(entity_type,entity_id,due_date,alert_days_before) VALUES(${item.entity_type},${item.id},${due}::date,${daysLeft}) ON CONFLICT(entity_type,entity_id,due_date,alert_days_before) DO NOTHING RETURNING id`;
-          if(!logged.length)continue;
           const title=item.entity_type==='license'?(daysLeft===0?'Licencia vence hoy':'Licencia próxima a vencer'):(daysLeft===0?'Servicio vence hoy':'Servicio próximo a vencer');
           const message=item.entity_type==='license'?(daysLeft===0?'La licencia de '+item.item_name+' vence HOY ('+due+'). Avisá al cliente y gestioná la renovación para evitar la interrupción del servicio.':'La licencia de '+item.item_name+' vence el '+due+'. Restan '+daysLeft+' día(s).'):(daysLeft===0?'El servicio '+item.item_name+' ('+item.item_group+') se renueva HOY ('+due+').':'El servicio '+item.item_name+' ('+item.item_group+') se renueva el '+due+'. Restan '+daysLeft+' día(s).');
-          const sent=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message) SELECT NULL,u.id,'system_activity',${title},${message} FROM app_users u WHERE u.active=TRUE AND u.is_platform_admin=TRUE RETURNING id,user_id`;
-          expiryAlertsCreated+=sent.length;
-          await sendWebPush(sql,sent.map(row=>row.user_id),title,message,'mattsystem-expiry-'+item.entity_type+'-'+item.id+'-'+due+'-'+daysLeft,{admin:true});
-          if(item.entity_type==='license'&&item.business_id){
-            const customerTitle=daysLeft===0?'Tu licencia vence hoy':'Tu licencia está próxima a vencer';
-            const customerMessage=daysLeft===0?'Tu licencia vence HOY ('+due+'). Contactá al administrador de MATTSYSTEM hoy mismo para renovar y evitar la interrupción del acceso.':'Tu licencia vence el '+due+'. Restan '+daysLeft+' día(s). Para mantener el acceso a MATTSYSTEM, contactá al administrador o realizá la renovación antes del vencimiento.';
-            const customerNotices=await sql`INSERT INTO app_notifications(business_id,user_id,type,title,message)
-              SELECT ${item.business_id},u.id,'license_expiry',${customerTitle},${customerMessage}
-              FROM app_users u
-              WHERE u.business_id=${item.business_id} AND u.active=TRUE AND u.is_platform_admin=FALSE
-              RETURNING id,user_id`;
-            expiryAlertsCreated+=customerNotices.length;
-            await sendWebPush(sql,customerNotices.map(row=>row.user_id),customerTitle,customerMessage,'mattsystem-license-'+item.id+'-'+due+'-'+daysLeft);
-          }
+          const customerTitle=daysLeft===0?'Tu licencia vence hoy':'Tu licencia está próxima a vencer';
+          const customerMessage=daysLeft===0?'Tu licencia vence HOY ('+due+'). Contactá al administrador de MATTSYSTEM hoy mismo para renovar y evitar la interrupción del acceso.':'Tu licencia vence el '+due+'. Restan '+daysLeft+' día(s). Para mantener el acceso a MATTSYSTEM, contactá al administrador o realizá la renovación antes del vencimiento.';
+          // Claim the event and store its in-app notifications in one atomic statement.
+          // If the notification insert fails the event claim rolls back, permitting retry.
+          const notices=await sql`WITH logged AS (
+            INSERT INTO app_expiry_alert_events(entity_type,entity_id,due_date,alert_days_before)
+            VALUES(${item.entity_type},${item.id},${due}::date,${daysLeft})
+            ON CONFLICT(entity_type,entity_id,due_date,alert_days_before) DO NOTHING RETURNING id
+          )
+          INSERT INTO app_notifications(business_id,user_id,type,title,message)
+          SELECT CASE WHEN u.is_platform_admin THEN NULL::uuid ELSE ${item.business_id}::uuid END,u.id,
+            CASE WHEN u.is_platform_admin THEN 'system_activity' ELSE 'license_expiry' END,
+            CASE WHEN u.is_platform_admin THEN ${title} ELSE ${customerTitle} END,
+            CASE WHEN u.is_platform_admin THEN ${message} ELSE ${customerMessage} END
+          FROM app_users u CROSS JOIN logged
+          WHERE u.active=TRUE AND (u.is_platform_admin=TRUE OR
+            (${item.entity_type}='license' AND u.business_id=${item.business_id}::uuid AND u.is_platform_admin=FALSE))
+          RETURNING id,user_id,business_id`;
+          expiryAlertsCreated+=notices.length;
+          const adminIds=notices.filter(row=>row.business_id===null).map(row=>row.user_id);
+          const customerIds=notices.filter(row=>row.business_id!==null).map(row=>row.user_id);
+          if(adminIds.length)try{
+            await sendWebPush(sql,adminIds,title,message,'mattsystem-expiry-'+item.entity_type+'-'+item.id+'-'+due+'-'+daysLeft,{admin:true});
+          }catch(error){console.warn('Expiry admin push unavailable',String(error?.code||'push_failed').slice(0,30));}
+          if(customerIds.length)try{
+            await sendWebPush(sql,customerIds,customerTitle,customerMessage,'mattsystem-license-'+item.id+'-'+due+'-'+daysLeft);
+          }catch(error){console.warn('Expiry customer push unavailable',String(error?.code||'push_failed').slice(0,30));}
         }
       }
       const [healthBackups,healthEvents,healthLicenses,healthSecurity]=await Promise.all([

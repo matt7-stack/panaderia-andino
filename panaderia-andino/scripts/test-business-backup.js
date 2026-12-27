@@ -87,20 +87,37 @@ test('daily capture with no businesses performs no database writes', async () =>
   assert.equal(sql.calls.length, 0);
 });
 
-function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=false,due=true) {
+function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=false,due=true,alerts=null) {
   const source = fs.readFileSync(path.join(__dirname, '../api/[...path].js'), 'utf8');
   const start = source.indexOf("    if (path === '/api/internal/backup' && req.method === 'GET') {");
   const end = source.indexOf("    if (path === '/api/maintenance/status'", start);
   const gateStart = source.indexOf('  // Authenticate internal cron before touching the database or public IP rate limiter.');
   const gateEnd = source.indexOf('  const qaNeedsSession=', gateStart);
   assert.ok(gateStart > 0 && gateEnd > gateStart && start > gateEnd && end > start);
-  const calls = [], emailEvents = [];
+  const calls = [], emailEvents = [], pushEvents = [], claimed = new Set();
   const sql = async (parts, ...values) => {
     const statement = parts.join('?').replace(/\s+/g, ' ').trim();
     calls.push({statement, values});
     if (statement.includes('SELECT b.id, NOT EXISTS') && statement.includes('AS due FROM businesses')) return empty ? [] : [{id: BUSINESS,due}, {id: OTHER_BUSINESS,due}];
-    if (statement.includes('FROM app_platform_notification_settings')) return [{enabled: false, alert_days: [15]}];
-    if (statement.includes("SELECT 'service'::text")) return [];
+    if (statement.includes('FROM app_platform_notification_settings')) return [alerts?.settings||{enabled: false, alert_days: [15]}];
+    if (statement.includes("SELECT 'service'::text")) {
+      assert.match(statement, /NOW\(\) AT TIME ZONE 'America\/Asuncion'/);
+      assert.match(statement, /to_char\(l\.expires_at,'YYYY-MM-DD'\) AS due_date/);
+      assert.match(statement, /\(l\.expires_at-clock\.today\)::int AS days_left/);
+      assert.match(statement, /WHERE \? AND renewal_date BETWEEN clock\.today/);
+      return (alerts?.rows||[]).filter(row=>row.entity_type==='license'||values[0]===true);
+    }
+    if (statement.startsWith('WITH logged AS ( INSERT INTO app_expiry_alert_events')) {
+      assert.match(statement, /ON CONFLICT\(entity_type,entity_id,due_date,alert_days_before\) DO NOTHING/);
+      assert.match(statement, /FROM app_users u CROSS JOIN logged WHERE u\.active=TRUE/);
+      assert.match(statement, /u\.business_id=\?::uuid AND u\.is_platform_admin=FALSE/);
+      const key=JSON.stringify(values.slice(0,4));
+      if(claimed.has(key))return [];
+      claimed.add(key);
+      const rows=[{id:'notice-admin',user_id:'admin-qa',business_id:null}];
+      if(values[0]==='license')rows.push({id:'notice-customer',user_id:'customer-qa',business_id:values[4]});
+      return rows;
+    }
     if (statement.includes('COUNT(*)::int AS total') && statement.includes('FROM app_business_backups')) return [{total: empty ? 0 : 2, valid: empty ? 0 : 2}];
     if (statement.includes('errors_24h')) return [{errors_24h: 0, slow_api_24h: slow, critical_api_24h: critical}];
     if (statement.includes('locked_accounts')&&statement.includes('FROM app_login_attempts')) return [{locked_accounts:security}];
@@ -112,7 +129,13 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
     path: '/api/internal/backup', process: {env: {CRON_SECRET: 'isolated-cron-test'}}, qaPreview: require('../lib/qa-preview-guard'),
     crypto, Date, healthReview: require('../lib/health-review'), safeEqual: (a, b) => a === b, setRequestContext: () => {}, db: () => sql,
     send: (res, status, payload) => Object.assign(res, {status, payload: JSON.parse(JSON.stringify(payload))}),
-    sendWebPush: async () => { throw new Error('Tests must not send notifications'); },
+    sendWebPush: async (_,userIds,title,message,tag,options) => {
+      if(!alerts)throw new Error('Tests must not send notifications');
+      pushEvents.push({userIds:[...userIds],title,message,tag,admin:options?.admin===true});
+      if(alerts.pushFails&&options?.admin)throw new Error('Simulated push outage');
+      return {sent:0,failed:0};
+    },
+    console:{warn:()=>{},error:()=>{}},
     notifyAdminEmail: async code => { emailEvents.push(code); return 'unconfirmed'; },
     businessBackup: {createDailyBackups: async (_,selected) => ({
       created: !selected.length ? [] : failed ? [{businessId: OTHER_BUSINESS}] : [{businessId: BUSINESS}, {businessId: OTHER_BUSINESS}],
@@ -120,12 +143,50 @@ function dailyCronHarness(failed = false,security=0,slow=0,critical=0,empty=fals
     })}
   });
   const handler = new vm.Script('(async function(req,res) {const requestMethod=String(req.method||\'GET\').toUpperCase();' + source.slice(gateStart, gateEnd) + source.slice(start, end) + '})').runInContext(context);
-  return {calls, emailEvents, request: async (authorization = 'Bearer isolated-cron-test', method='GET') => {
+  return {calls, emailEvents, pushEvents, request: async (authorization = 'Bearer isolated-cron-test', method='GET') => {
     const response = {};
     await handler({method, headers: {authorization}}, response);
     return response;
   }};
 }
+
+function expiryFixture(daysLeft, entityType='license') {
+  // The SQL projection supplies ISO text, not the driver's DATE object.
+  const due_date=new Date(Date.UTC(2026,11,27+daysLeft)).toISOString().slice(0,10);
+  return {entity_type:entityType,id:'qa-'+entityType+'-'+daysLeft,business_id:entityType==='license'?BUSINESS:null,
+    due_date,days_left:daysLeft,item_name:'QA Example',item_group:'QA'};
+}
+test('expiry alerts use calendar days and send only configured 7, 3 and 0 day notices without duplicates', async()=>{
+  const alerts={settings:{enabled:true,alert_days:[7,3,0]},rows:[7,3,0,2].map(day=>expiryFixture(day)).concat(expiryFixture(3,'service'))};
+  const h=dailyCronHarness(false,0,0,0,true,true,alerts);
+  const first=await h.request();
+  assert.equal(first.status,200);
+  assert.equal(first.payload.expiryAlertsCreated,7);
+  assert.deepEqual(h.pushEvents.filter(e=>!e.admin).map(e=>e.userIds[0]),['customer-qa','customer-qa','customer-qa']);
+  assert.equal(h.pushEvents.filter(e=>e.admin).length,4);
+  assert.ok(h.pushEvents.some(e=>e.title==='Tu licencia vence hoy'&&e.message.includes('2026-12-27')));
+  assert.ok(h.pushEvents.some(e=>e.message.includes('2027-01-03')));
+  assert.ok(h.pushEvents.every(e=>!e.tag.endsWith('-2')));
+  assert.equal((await h.request()).payload.expiryAlertsCreated,0);
+  assert.equal(h.pushEvents.length,7);
+  assert.equal(h.calls.filter(c=>/^WITH logged AS/.test(c.statement)).length,8);
+});
+test('disabled service expiry alerts preserve critical license notices', async()=>{
+  const h=dailyCronHarness(false,0,0,0,true,true,{settings:{enabled:false,alert_days:[7,3,0]},rows:[expiryFixture(0),expiryFixture(0,'service')]});
+  assert.equal((await h.request()).payload.expiryAlertsCreated,2);
+  assert.equal(h.calls.some(c=>c.statement.includes('expiry_clock')),true);
+  assert.equal(h.pushEvents.length,2);
+  assert.ok(h.pushEvents.every(e=>!e.tag.includes('-service-')));
+});
+test('a same-day-only fallback and push outage keep customer in-app notices and do not stop the cron', async()=>{
+  const h=dailyCronHarness(false,0,0,0,true,true,{settings:{enabled:true,days_before:0},rows:[expiryFixture(0),expiryFixture(3)],pushFails:true});
+  const result=await h.request();
+  assert.equal(result.status,200);
+  assert.equal(result.payload.expiryAlertsCreated,2);
+  assert.equal(h.pushEvents.length,2);
+  assert.ok(h.pushEvents.some(e=>!e.admin&&e.title==='Tu licencia vence hoy'));
+  assert.equal((await h.request()).payload.expiryAlertsCreated,0);
+});
 
 test('daily cron retains prior backups for failed businesses and reports partial failure', async () => {
   const h = dailyCronHarness(true), response = await h.request();
