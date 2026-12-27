@@ -1845,7 +1845,7 @@
         if(result?.key!==id)throw Error('No se pudo verificar el producto.');
         base=result.spec||null;const group=base?.groups?.find(g=>g.id===quickExtrasId);
         if(group&&!quickExtrasEditable(group))throw Error('Este grupo tiene configuración avanzada. Usá Menú gastronómico.');
-        quickExtrasFields(host,group?.options||[],base?.allowNotes??true);host.hidden=false;ready=true;buttons.forEach(b=>b.disabled=false);status.textContent=group?.options?.length?'Editá las opciones y guardá para que el cliente pueda elegirlas.':'Sin extras configurados. Agregá opciones o habilitá solo indicaciones.';
+        quickExtrasFields(host,group?.options||[],base?.allowNotes??true);host.hidden=false;ready=true;buttons.forEach(b=>b.disabled=false);status.textContent=group?.options?.length?'Editá las opciones y guardá para que el cliente pueda elegirlas.':'Sin extras configurados. Agregá opciones o habilitá solo indicaciones. Los productos personalizados usan el precio configurado, sin promociones automáticas.';
         catalogWorkspaceMarkClean(form);
       }catch(error){if(seq===revision&&scope===erpScope()&&form.isConnected)status.textContent=error.message||'No se pudieron cargar las opciones.';}
     };
