@@ -15,7 +15,19 @@ permissions:
 jobs:
   source-validation:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    services:
+      sale-cancel-postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: mattsystem_sale_cancel_qa
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: disposable_qa_only
+        options: >-
+          --health-cmd "pg_isready -U postgres -d mattsystem_sale_cancel_qa"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     steps:
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -27,6 +39,12 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund --prefix panaderia-andino
       - name: Validate production build and regressions
         run: npm run build --prefix panaderia-andino
+      - name: Verify sale reversals against isolated PostgreSQL
+        env:
+          MS_QA_ISOLATED: "1"
+          PG_CONTAINER: ${{ job.services.sale-cancel-postgres.id }}
+        working-directory: panaderia-andino
+        run: node scripts/test-sale-cancel-postgres.js
 
   browser-regressions:
     needs: source-validation

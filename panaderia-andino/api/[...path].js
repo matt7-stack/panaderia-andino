@@ -5400,34 +5400,61 @@ module.exports = async function handler(req, res) {
                   WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId}
                     AND s.status='completed' AND i.product_id IS NOT NULL AND i.inventory_tracked)
               ORDER BY p.product_id FOR UPDATE OF p`,
-            sql`WITH split AS MATERIALIZED (
-              SELECT m.reference,min(m.amount) AS amount FROM app_sales s
-              JOIN app_cash_movements m ON m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number
-                AND m.movement_type='income' AND m.category='Ventas' AND m.payment_method='Efectivo'
-              WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed'
-                AND s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%'
-              GROUP BY m.reference HAVING count(*)=1
-            ), cancelled AS (UPDATE app_sales SET status='cancelled'
-              WHERE id=${id} AND business_id=${businessId} AND branch_id=${branchId} AND status='completed'
-                AND (payment_method IS DISTINCT FROM 'Mixto' OR sale_number NOT LIKE 'VTA-MX-%'
-                  OR EXISTS(SELECT 1 FROM split WHERE reference=app_sales.sale_number AND amount>0 AND amount<app_sales.total))
-              RETURNING id,sale_number,total,payment_method),
-            split_cash AS MATERIALIZED (SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id,sp.amount
-              FROM cancelled c JOIN split sp ON sp.reference=c.sale_number),
-            locked_cash AS MATERIALIZED (SELECT cs.id FROM app_cash_sessions cs
-              WHERE cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open'
-                AND EXISTS(SELECT 1 FROM cancelled c WHERE lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash') AND c.total>0)
-              FOR UPDATE OF cs),
-            items AS (SELECT product_id,SUM(quantity) AS quantity,CASE WHEN SUM(quantity)>0 THEN SUM(quantity*unit_cost)/SUM(quantity) ELSE 0 END AS unit_cost FROM app_sale_items WHERE business_id=${businessId} AND sale_id IN (SELECT id FROM cancelled) AND product_id IS NOT NULL AND inventory_tracked GROUP BY product_id),
+            // The receipt is authoritative: do not invent a refund from the sale
+            // total when the original cash movement is absent or inconsistent.
+            sql`WITH target AS MATERIALIZED (
+              SELECT s.id,s.sale_number,s.total,s.payment_method,s.status,s.order_income_managed
+              FROM app_sales s WHERE s.id=${id} AND s.business_id=${businessId} AND s.branch_id=${branchId} FOR UPDATE OF s
+            ), evidence AS MATERIALIZED (
+              SELECT t.*,lower(btrim(COALESCE(t.payment_method,''))) IN ('efectivo','cash') AS is_cash,
+                lower(btrim(COALESCE(t.payment_method,'')))='mixto' AS is_mixed,
+                r.receipts,r.cash_amount,r.refunds
+              FROM target t CROSS JOIN LATERAL (
+                SELECT count(*) FILTER(WHERE movement_type='income' AND category='Ventas' AND lower(btrim(COALESCE(payment_method,''))) IN ('efectivo','cash')) AS receipts,
+                  COALESCE(sum(amount) FILTER(WHERE movement_type='income' AND category='Ventas' AND lower(btrim(COALESCE(payment_method,''))) IN ('efectivo','cash')),0) AS cash_amount,
+                  count(*) FILTER(WHERE movement_type='expense' AND category='Anulación de venta') AS refunds
+                FROM app_cash_movements WHERE business_id=${businessId} AND branch_id=${branchId} AND reference=t.sale_number
+              ) r
+            ), plan AS MATERIALIZED (
+              SELECT e.*,CASE WHEN receipts=1 AND (is_cash OR is_mixed) THEN cash_amount ELSE 0 END AS refund_amount,
+                CASE WHEN status<>'completed' THEN 'state'
+                  WHEN order_income_managed OR sale_number LIKE 'WEBVTA-%' OR sale_number LIKE 'PEDVTA-%' THEN 'order'
+                  WHEN refunds>0 THEN 'receipt'
+                  WHEN is_mixed AND (receipts<>1 OR cash_amount<=0 OR cash_amount>=total) THEN 'receipt'
+                  WHEN is_cash AND total>0 AND NOT ((receipts=1 AND cash_amount=total) OR (receipts=0 AND NOT ${cashLicensed}::boolean)) THEN 'receipt'
+                  WHEN (NOT is_cash AND NOT is_mixed OR total=0) AND receipts<>0 THEN 'receipt'
+                  WHEN EXISTS(SELECT 1 FROM app_sale_items i LEFT JOIN app_branch_inventory b ON b.business_id=i.business_id AND b.branch_id=${branchId} AND b.product_id=i.product_id
+                    WHERE i.business_id=${businessId} AND i.sale_id=e.id AND i.product_id IS NOT NULL AND i.inventory_tracked AND b.product_id IS NULL) THEN 'stock'
+                  ELSE NULL END AS issue FROM evidence e
+            ), locked_cash AS MATERIALIZED (
+              SELECT cs.id FROM app_cash_sessions cs CROSS JOIN plan p
+              WHERE cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open' AND p.issue IS NULL AND p.refund_amount>0
+                AND (cs.opened_at AT TIME ZONE 'America/Asuncion')::date=(now() AT TIME ZONE 'America/Asuncion')::date
+                AND NOT EXISTS(SELECT 1 FROM app_cash_timers timer WHERE timer.session_id=cs.id AND timer.mode='auto' AND timer.due_at<=clock_timestamp())
+              FOR UPDATE OF cs
+            ), cancelled AS (
+              UPDATE app_sales s SET status='cancelled' FROM plan p
+              WHERE s.id=p.id AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed'
+                AND p.issue IS NULL AND (p.refund_amount=0 OR EXISTS(SELECT 1 FROM locked_cash))
+              RETURNING s.id,s.sale_number,s.total,s.payment_method
+            ), items AS (SELECT product_id,SUM(quantity) AS quantity,CASE WHEN SUM(quantity)>0 THEN SUM(quantity*unit_cost)/SUM(quantity) ELSE 0 END AS unit_cost FROM app_sale_items WHERE business_id=${businessId} AND sale_id IN (SELECT id FROM cancelled) AND product_id IS NOT NULL AND inventory_tracked GROUP BY product_id),
             stock AS (UPDATE app_branch_inventory p SET stock=p.stock+i.quantity,updated_at=NOW() FROM items i WHERE p.product_id=i.product_id AND p.business_id=${businessId} AND p.branch_id=${branchId} RETURNING p.product_id),
             movements AS (INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) SELECT ${businessId},${branchId},i.product_id,'entry',i.quantity,i.unit_cost,'Anulación de venta '||${id},${user.id} FROM items i RETURNING id),
             cash_refund AS (INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id)
-              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,COALESCE(cs.amount,c.total),CASE WHEN cs.amount IS NOT NULL THEN 'Efectivo' ELSE c.payment_method END,c.sale_number,${user.id}
-              FROM cancelled c CROSS JOIN (SELECT id,NULL::numeric AS amount FROM locked_cash UNION ALL SELECT id,amount FROM split_cash) cs
-              WHERE (cs.amount IS NOT NULL OR lower(COALESCE(c.payment_method,'')) IN ('efectivo','cash')) AND c.total>0 RETURNING id)
-            SELECT id FROM cancelled`
+              SELECT ${businessId},${branchId},cs.id,'expense','Anulación de venta','Devolución de venta '||c.sale_number,p.refund_amount,'Efectivo',c.sale_number,${user.id}
+              FROM cancelled c JOIN plan p ON p.id=c.id CROSS JOIN locked_cash cs WHERE p.refund_amount>0 RETURNING id),
+            audit AS (INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+              SELECT ${businessId},${user.id},'sale.cancelled','sale',c.id::text,jsonb_build_object('branchId',${branchId}::uuid,'saleNumber',c.sale_number,'total',c.total,'paymentMethod',c.payment_method,'cashRefund',p.refund_amount)
+              FROM cancelled c JOIN plan p ON p.id=c.id RETURNING id)
+            SELECT c.id,CASE WHEN c.id IS NOT NULL THEN NULL ELSE COALESCE(p.issue,CASE WHEN p.refund_amount>0 THEN 'cash_closed' ELSE 'state' END) END AS reason
+            FROM plan p LEFT JOIN cancelled c ON c.id=p.id`
           ]);
-          if(!rows.length)return send(res,409,{error:'No se anuló la venta. Verificá el estado y el registro de efectivo.'});return send(res,200,{ok:true});
+          if(!rows.length)return send(res,404,{error:'No se encontró la venta en esta sucursal.'});
+          if(!rows[0].id){
+            const reasons={order:'Esta venta corresponde a un pedido cobrado. Requiere una reversión de pedido para no dejar el cobro inconsistente.',cash_closed:'Abrí una caja vigente de esta sucursal antes de registrar la devolución en efectivo.',receipt:'No se pudo verificar el cobro original o ya existe una devolución. Revisá el historial de caja antes de anular.',stock:'No se encontró el registro de inventario original. Revisá el stock antes de anular.',state:'La venta ya no está disponible para anular.'};
+            return send(res,409,{code:'SALE_CANCEL_'+String(rows[0].reason||'state').toUpperCase(),error:reasons[rows[0].reason]||reasons.state});
+          }
+          return send(res,200,{ok:true});
         }
         if(module==='purchases'&&input.action==='cancel'&&can('purchases.create')){
           const items=await sql`SELECT i.product_id,SUM(i.quantity) AS quantity,CASE WHEN SUM(i.quantity)>0 THEN SUM(i.quantity*i.unit_cost)/SUM(i.quantity) ELSE 0 END AS unit_cost,p.created_at AS purchase_created_at FROM app_purchase_items i JOIN app_purchases p ON p.business_id=i.business_id AND p.id=i.purchase_id WHERE i.business_id=${businessId} AND i.purchase_id=${id} AND p.branch_id=${branchId} AND i.product_id IS NOT NULL GROUP BY i.product_id,p.created_at`;

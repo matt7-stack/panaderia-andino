@@ -76,7 +76,7 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   const compactSource=block('  function operationalProducts(){','  function purchaseItemRow(){')+block('  function money(value){','  function renderProducts(data)')+block('  function salePaymentFields(){','  function quoteCards(')+block('  function saleHistoryCard(s,thermalEnabled=false){','  function renderInventory(data){');
   const change=block(`    const select=event.target.closest('.erp-line-item select[name="productId"]');`,'  });');
   await compact.addScriptTag({content:
-   `const cache={sales:{scannerEnabled:true,products:[{id:'p1',sku:'00123',name:'Bebida Nos',stock:10,sale_price:6000,active:true},{id:'p2',sku:'00555',name:'Otro producto con nombre largo',stock:20,sale_price:8000,active:true}],sales:[]}},currentModule='sales',canModule=()=>true,allowed=k=>k==='sales.create'||(k==='sales.price_override'&&window.qaPriceOverride===true),canRead=()=>true,user=()=>({role:'employee'}),esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),customerOptions=()=>'<option value="">Consumidor final</option><option value="qa-client">Cliente con ficha</option>',quoteCards=()=>'',commissionPanel=()=>'';`+scanner+compactSource+
+   `const cache={sales:{scannerEnabled:true,products:[{id:'p1',sku:'00123',name:'Bebida Nos',stock:10,sale_price:6000,active:true},{id:'p2',sku:'00555',name:'Otro producto con nombre largo',stock:20,sale_price:8000,active:true}],sales:[]}},currentModule='sales',canModule=()=>true,allowed=k=>k==='sales.create'||(k==='sales.price_override'&&window.qaPriceOverride===true)||(k==='sales.cancel'&&window.qaCancel===true),canRead=()=>true,user=()=>({role:'employee'}),esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),customerOptions=()=>'<option value="">Consumidor final</option><option value="qa-client">Cliente con ficha</option>',quoteCards=()=>'',commissionPanel=()=>'';`+scanner+compactSource+
    "\ndocument.addEventListener('change',event=>{"+change+"});"+
    `document.getElementById('qaSales').innerHTML=renderSales(cache.sales);const form=document.querySelector('form[data-erp-form="sales"]');for(const ev of ['input','change','click'])form.addEventListener(ev,refreshSale);saleBreakdown(form);
    window.saleSubmits=0;form.addEventListener('submit',event=>{event.preventDefault();window.saleSubmits++;});`});
@@ -91,12 +91,18 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   await sale.locator('[name=customerId]').selectOption('');
   assert.equal(await sale.locator('[name=consumerName]').isEnabled(),true);
   await sale.locator('.ms-sale-options summary').click();
-  await compact.evaluate(()=>{document.querySelector('.ms-history-list').innerHTML=saleHistoryCard({id:'saleqa',sale_number:'WEBVTA-EXAMPLE-LONG-REFERENCE-123456789',created_at:new Date().toISOString(),status:'completed',customer_name:'María de prueba',total:14000,payment_method:'Efectivo',items:[{quantity:2,description:'Bebida',unit_price:7000,line_total:14000}]});});
+  await compact.evaluate(()=>{window.qaCancel=true;document.querySelector('.ms-history-list').innerHTML=saleHistoryCard({id:'saleqa',sale_number:'WEBVTA-EXAMPLE-LONG-REFERENCE-123456789',created_at:new Date().toISOString(),status:'completed',customer_name:'María de prueba',total:14000,payment_method:'Efectivo',items:[{quantity:2,description:'Bebida',unit_price:7000,line_total:14000}]});});
   const history=compact.locator('[data-sale-history-card]');
   assert.match(await history.locator('summary').textContent(),/María de prueba.*14[.,]000/);
   assert.equal(await history.locator('.ms-history-reference').isVisible(),false);
   await history.locator('summary').click();
   assert.match(await history.locator('.ms-history-reference').textContent(),/WEBVTA-EXAMPLE-LONG/);
+  assert.equal(await history.locator('[data-erp-cancel-sale]').count(),0,'A paid catalog order cannot use the generic cancellation');
+  assert.match(await history.locator('.ms-sale-history-body').textContent(),/requiere reversión/);
+  await history.locator('summary').click();
+  await compact.evaluate(()=>{document.querySelector('.ms-history-list').innerHTML=saleHistoryCard({id:'counterqa',sale_number:'VTA-QA',created_at:new Date().toISOString(),status:'completed',total:6000,payment_method:'Efectivo',items:[]});});
+  await history.locator('summary').click();
+  assert.equal(await history.locator('[data-erp-cancel-sale="counterqa"]').isVisible(),true);
   await history.locator('summary').click();
 
   assert.equal(await sale.locator('[data-ms-sale-pick]').count(),0,'No product list before typing');
