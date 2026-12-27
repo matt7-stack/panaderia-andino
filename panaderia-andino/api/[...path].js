@@ -4435,6 +4435,8 @@ module.exports = async function handler(req, res) {
         if(isGet?!canAny(readPermissions[module])&&!(can('delivery.manage')&&can('sales.create')):!can('delivery.manage')||!can('sales.create')||!activeBranch?.can_operate)return send(res,403,{error:'No tenés permiso para acceder a este cobro.'});
         if(module==='delivery'&&can('delivery.waiter')&&!can('delivery.manage'))return send(res,403,{error:'Acceso restringido a caja.'});
         if(kind==='order'&&op==='collect'&&(await sql`SELECT 1 FROM app_delivery_events WHERE business_id=${businessId} AND order_id=${id} AND event_type='created' AND details->>'roomTable' IS NOT NULL LIMIT 1`).length)return send(res,409,{error:'Cobrá la cuenta completa desde Mesas.'});
+        const linkedLoyalty=input.loyaltyCode!==undefined;
+        if(linkedLoyalty&&(isGet||kind!=='order'||op!=='collect'||!require('../lib/loyalty-cards').code(input.loyaltyCode)))return send(res,400,{error:'Tarjeta de fidelidad inválida para este cobro.'});
         const parameters=isGet?{proofId:url.searchParams.get('proofId')}:op==='choose'?{method:input.method}:op==='collect'?{method:input.method,total:input.total,confirmed:input.confirmed}:{name:input.name,mime:input.mime,base64:input.base64};
         if(op==='attach'&&(typeof input.base64!=='string'||input.base64.length>1466670))return send(res,413,{error:'El comprobante supera el límite de 1,1 MB.'});
         let result;
@@ -4444,6 +4446,7 @@ module.exports = async function handler(req, res) {
         }catch(error){if(error.code==='42883')return send(res,503,{error:'La gestión de comprobantes requiere la migración 166.'});throw error;}
         const errors={forbidden:[403,'No tenés permiso para acceder a este cobro.'],not_found:[404,'No se encontró el pedido o comprobante.'],invalid:[400,'Revisá el medio de pago o el formato del archivo.'],changed:[409,'Cambió el importe o el medio de cobro. Actualizá el pedido y confirmá de nuevo.'],conflict:[409,'La acción no corresponde al estado del pedido o al medio de cobro.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'La apertura manual está activada. Abrí la caja antes de registrar el cobro.'],cash_previous_day:[409,'Cerrá la caja del día anterior antes de registrar nuevos cobros.'],limit:[409,'Máximo cinco comprobantes por pedido.'],unavailable:[409,'La gestión de cobros no está habilitada.']};
         if(!result||result.error){const [status,error]=errors[result?.error]||[503,'No se pudo completar la acción.'];return send(res,status,{error,code:result?.error||'unavailable'});}
+        if(linkedLoyalty)result.loyalty=await require('../lib/loyalty-cards').creditCompletedSale({sql,user,saleId:result.saleId,saleNumber:result.saleNumber,cardCode:input.loyaltyCode});
         if(op==='list'&&result.orderId){
           const [reversal]=await sql`SELECT EXISTS(SELECT 1 FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
             WHERE e.business_id=${businessId} AND o.branch_id=${branchId} AND o.id=${result.orderId}::uuid AND e.event_type='catalog_sale_reversed') AS reversed`;
@@ -5052,8 +5055,8 @@ module.exports = async function handler(req, res) {
             return send(res,400,{error:'Identificador de venta inválido.'});
           if(verifyOnly&&!onlineId)return send(res,400,{error:'Identificador de venta inválido.'});
           const linkedLoyalty=input.loyaltyCode!==undefined;
-          if(linkedLoyalty&&(draft||convert||verifyOnly||queued||!onlineId||!require('../lib/loyalty-cards').code(input.loyaltyCode)))
-            return send(res,400,{error:'Vinculá una tarjeta válida solamente al registrar una venta con conexión.'});
+          if(linkedLoyalty&&(draft||convert||verifyOnly||(!queued&&!onlineId)||!require('../lib/loyalty-cards').code(input.loyaltyCode)))
+            return send(res,400,{error:'Vinculá una tarjeta válida solamente al registrar una venta.'});
           const loyaltyReceipt=async(id,number)=>linkedLoyalty?{loyalty:await require('../lib/loyalty-cards').creditCompletedSale({sql,user,saleId:id,saleNumber:number,cardCode:input.loyaltyCode})}:{};
           const retryId=queued?.id||onlineId;
           let retryNumber=null;
@@ -5381,8 +5384,21 @@ module.exports = async function handler(req, res) {
           const valid=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
           if(input.action==='room_settings'&&(sector==='panaderias'?!valid(input.lead,0,43200):(!valid(input.count,0,100)||!valid(input.seats,1,40)||!valid(input.duration,15,360)||typeof input.online!=='boolean'))||
             input.action==='room_booking'&&!catalogOrders.UUID.test(input.id)||input.action==='room_collect'&&(!valid(input.seat,1,100)||!Array.isArray(input.ids)||!Number.isFinite(input.total)))return send(res,400,{error:'Revisá los datos.'});
+          const linkedLoyalty=input.loyaltyCode!==undefined;
+          if(linkedLoyalty&&(input.action!=='room_collect'||!require('../lib/loyalty-cards').code(input.loyaltyCode)||!input.ids.every(id=>typeof id==='string'&&catalogOrders.UUID.test(id))))return send(res,400,{error:'Tarjeta o cuenta inválida.'});
           const [row]=await sql`SELECT public.app_room_action(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${JSON.stringify(input)}::jsonb) AS result`;
           if(!row?.result?.ok)return send(res,409,{error:({occupied:'Revisá la hora de la reserva y las cuentas abiertas.',changed:'La cuenta cambió. Actualizá antes de cobrar.',payment:'No se cobró la cuenta. Revisá la caja, el stock y el estado de los pedidos.'})[row?.result?.error]||'Operación no disponible.'});
+          if(linkedLoyalty){
+            try{
+              const receipts=await sql`SELECT DISTINCT s.id,s.sale_number FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
+                JOIN app_sales s ON s.id::text=e.details->>'saleId' AND s.business_id=e.business_id AND s.branch_id=o.branch_id
+                WHERE e.business_id=${businessId} AND o.branch_id=${branchId} AND e.event_type='catalog_sale_created' AND s.status='completed'
+                AND e.order_id::text IN (SELECT jsonb_array_elements_text(${JSON.stringify(input.ids)}::jsonb)) ORDER BY s.sale_number`;
+              row.result.loyalty=[];
+              for(const receipt of receipts)row.result.loyalty.push({saleNumber:receipt.sale_number,...await require('../lib/loyalty-cards').creditCompletedSale({sql,user,saleId:receipt.id,saleNumber:receipt.sale_number,cardCode:input.loyaltyCode})});
+              if(receipts.length!==new Set(input.ids).size)row.result.loyalty.push({ok:false,error:'No se localizaron todos los comprobantes. Revisá el historial de ventas.'});
+            }catch(_){row.result.loyalty=[{ok:false,error:'No se pudo confirmar los sellos. Revisá los comprobantes en el historial.'}];}
+          }
           return send(res,200,row.result);
         }
         if(module==='branches'&&manager){
@@ -6136,6 +6152,12 @@ module.exports = async function handler(req, res) {
         }
         if (req.method !== 'POST') return send(res,405,{error:'Método no permitido.'});
         const input = body(req);
+        if (input.action === 'recover_loyalty') {
+          if(input.confirmed!==true||!(/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(String(input.backupId||''))))return send(res,400,{error:'Confirmá la recuperación y seleccioná una copia válida.'});
+          const [row]=await sql`SELECT public.app_recover_loyalty_backup(${businessId}::uuid,${input.backupId}::uuid) AS result`;
+          if(row?.result?.ok!==true||row.result.paused!==true||row.result.backupId!==input.backupId)return send(res,503,{error:'No se pudo verificar la recuperación. Revisá el programa antes de reintentar.'});
+          return send(res,200,row.result,{'Cache-Control':'no-store'});
+        }
         if (input.action === 'restore') {
           const result = await businessBackup.restoreBackup(sql,businessId,String(input.backupId || ''));
           return send(res,200,result);

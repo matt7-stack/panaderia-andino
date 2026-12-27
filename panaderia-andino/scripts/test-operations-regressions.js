@@ -351,6 +351,7 @@ function saleHarness(input, options = {}) {
       if(stored.loyaltyCredits[request])return [{result:{ok:true,duplicate:true}}];
       stored.loyaltyCredits[request]=receipt;return [{result:{ok:true}}];
     }
+    if(text.startsWith('SELECT id FROM app_cash_sessions WHERE id='))return options.closedSession?[]:[{id:input.offline?.session}];
     if(text.startsWith('SELECT sale_number,status,subtotal,discount,total FROM app_sales')){
       assert.deepEqual(values.slice(0,3),[BUSINESS_ID,BRANCH_ID,USER_ID]);
       return stored.receipts[values[3]]?[stored.receipts[values[3]]]:[];
@@ -394,12 +395,12 @@ function saleHarness(input, options = {}) {
   });
   const saleUser=options.loyalty?{id:USER_ID,business_id:BUSINESS_ID,role:'admin',license_is_valid:true}:{id:USER_ID};
   const handler = compileRoute(saleBody, {
-    module: 'sales', input, manager: true, permissions: {}, crypto, catalogOrders:require('../lib/catalog-orders'),
+    module: 'sales', input, manager: true, permissions: {}, cashLicensed:true, crypto, catalogOrders:require('../lib/catalog-orders'),
     user: saleUser, businessId: BUSINESS_ID, branchId: BRANCH_ID, sql
   });
   return {
     stored, sql,
-    run: async (next) => { const result = {}; if(next){const other=compileRoute(saleBody,{module:'sales',input:next,manager:true,permissions:{},crypto,catalogOrders:require('../lib/catalog-orders'),user:saleUser,businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await other({},result);}else await handler({}, result); return result; }
+    run: async (next) => { const result = {}; if(next){const other=compileRoute(saleBody,{module:'sales',input:next,manager:true,permissions:{},cashLicensed:true,crypto,catalogOrders:require('../lib/catalog-orders'),user:saleUser,businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await other({},result);}else await handler({}, result); return result; }
   };
 }
 function saleInput(overrides = {}) {
@@ -444,6 +445,53 @@ test('a linked loyalty action cannot fail or duplicate an already committed chec
  const failure=saleHarness(input,{loyalty:true,loyaltyFailure:true});const confirmed=await failure.run();
  assert.equal(confirmed.status,201);assert.equal(confirmed.payload.loyalty.ok,false);assert.equal(failure.stored.sales,1);
 
+});
+test('offline card stamp is awarded only when the original session sale is committed and retried once',async()=>{
+ const offline={id:'70000000-0000-4000-8000-000000000003',actor:USER_ID,business:BUSINESS_ID,branch:BRANCH_ID,session:'70000000-0000-4000-8000-000000000004',time:Date.now()};
+ const input=saleInput({offline,loyaltyCode:'VIP-1234567890ABCDEF12345678'});
+ const h=saleHarness(input,{loyalty:true});const first=await h.run();assert.equal(first.status,201,JSON.stringify(first.payload));assert.equal(first.payload.loyalty.ok,true);
+ const retry=await h.run(input);assert.equal(retry.status,200);assert.equal(retry.payload.loyalty.duplicate,true);
+ assert.equal(h.stored.sales,1);assert.equal(Object.keys(h.stored.loyaltyCredits).length,1);
+ assert.equal((await h.run({...input,loyaltyCode:'VIP-ABCDEF1234567890ABCDEF12'})).status,409);
+ const closed=saleHarness(input,{loyalty:true,closedSession:true});assert.equal((await closed.run()).status,409);assert.equal(closed.stored.sales,0);
+ const fail=saleHarness(input,{loyalty:true,loyaltyFailure:true});const receipt=await fail.run();assert.equal(receipt.status,201);assert.equal(receipt.payload.loyalty.ok,false);assert.equal(fail.stored.sales,1);
+});
+test('order collection credits only a committed receipt, handles retry and rejects invalid card',async()=>{
+ const body=section("      if(['delivery','sales'].includes(module)&&url.searchParams.get('orderPayment')==='1'){","      // Carta is a read-only");
+ const id='70000000-0000-4000-8000-000000000005',sid='70000000-0000-4000-8000-000000000006',number='PEDVTA-QA';
+ const user={id:USER_ID,business_id:BUSINESS_ID,role:'admin',license_is_valid:true};
+ let paid=false,credit=false,fail=false,collections=0;
+ const sql=async(strings,...values)=>{
+   const query=sqlText(strings);
+   if(query.startsWith('SELECT 1 FROM app_delivery_events'))return [];
+   if(query.startsWith('SELECT public.app_order_payment_action')){collections++;if(fail)return [{result:{error:'stock'}}];const duplicate=paid;paid=true;return [{result:{saleId:sid,saleNumber:number,duplicate}}];}
+   if(query.startsWith('SELECT 1 FROM app_business_addons'))return [{}];
+   if(query.startsWith('SELECT public.app_loyalty_action')){assert.ok(paid);assert.equal(values[1],sid);assert.equal(values[5],number);const duplicate=credit;credit=true;return [{result:{ok:true,duplicate}}];}
+   throw Error('Unexpected query '+query);
+ };
+ const run=async(extra={})=>{const res={};const handler=compileRoute(body,{module:'delivery',url:new URL('https://qa.invalid/?orderPayment=1'),input:{id,op:'collect',method:'Efectivo',total:10000,confirmed:true,loyaltyCode:'VIP-1234567890ABCDEF12345678',...extra},catalogOrders:require('../lib/catalog-orders'),can:()=>true,activeBranch:{can_operate:true},user,businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await handler({method:'PATCH'},res);return res;};
+ assert.equal((await run({loyaltyCode:'bad'})).status,400);assert.equal(collections,0);
+ fail=true;assert.equal((await run()).status,409);assert.equal(credit,false);
+ fail=false;const first=await run();assert.equal(first.status,200);assert.equal(first.payload.loyalty.ok,true);
+ const second=await run();assert.equal(second.payload.loyalty.duplicate,true);
+});
+test('room collection credits each actual receipt and does not turn a committed account into a failed payment',async()=>{
+ const body=section("        if(module==='delivery'&&['room_settings','room_booking','room_collect'].includes(input.action)){","        if(module==='branches'&&manager)");
+ const ids=['70000000-0000-4000-8000-000000000007','70000000-0000-4000-8000-000000000008'];
+ const recs=ids.map((id,i)=>({id,sale_number:'PEDVTA-QA-'+i}));
+ let paid=false,credits=0,fail=false;
+ const sql=async(strings,...values)=>{const query=sqlText(strings);
+ if(query.startsWith('SELECT public.app_room_action')){if(fail)return [{result:{error:'payment'}}];paid=true;return [{result:{ok:true}}];}
+ if(query.startsWith('SELECT DISTINCT s.id,s.sale_number')){assert.ok(paid);assert.deepEqual(values.slice(0,2),[BUSINESS_ID,BRANCH_ID]);return recs;}
+ if(query.startsWith('SELECT 1 FROM app_business_addons'))return [{}];
+ if(query.startsWith('SELECT public.app_loyalty_action')){assert.ok(paid);credits++;return [{result:credits===2?{error:'reward_pending'}:{ok:true}}];}
+ throw Error('Unexpected query '+query);
+ };
+ const user={id:USER_ID,business_id:BUSINESS_ID,role:'admin',license_is_valid:true};
+ const run=async(extra={})=>{const res={};const handler=compileRoute(body,{module:'delivery',input:{action:'room_collect',confirmed:true,seat:1,ids,total:20000,method:'Efectivo',loyaltyCode:'VIP-1234567890ABCDEF12345678',...extra},catalogOrders:require('../lib/catalog-orders'),can:()=>true,owner:true,sector:'restaurantes',activeBranch:{can_operate:true},user,businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await handler({method:'PATCH'},res);return res;};
+ assert.equal((await run({loyaltyCode:'bad'})).status,400);assert.equal(paid,false);
+ fail=true;assert.equal((await run()).status,409);assert.equal(credits,0);
+ fail=false;const receipt=await run();assert.equal(receipt.status,200);assert.equal(receipt.payload.loyalty.length,2);assert.equal(receipt.payload.loyalty[0].ok,true);assert.equal(receipt.payload.loyalty[1].ok,false);assert.equal(credits,2);
 });
 test('named counter sale persists its optional name atomically without requiring a customer record', async()=>{
   const h=saleHarness(saleInput({consumerName:'  María  ',notes:'Nota interna'}));

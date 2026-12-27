@@ -2208,8 +2208,14 @@
     return '<div class="border rounded p-2 mt-2" data-order-payment-box data-order-id="'+id+'" data-order-total="'+esc(o.total)+'" data-saved-method="'+esc(o.cashier_payment_choice||'')+'">'+
       (enabled?'<label class="form-label small mb-1">Medio de cobro<select class="form-select form-select-sm" data-catalog-payment aria-label="Medio de cobro">'+choice+'</select></label>':'')+
       ((showProof||enabled)?'<div data-order-proof-panel '+(showProof?'':'hidden')+'><button type="button" class="btn btn-sm btn-outline-primary mt-1" data-order-proof="'+id+'" data-proof-module="delivery">Comprobantes / Adjuntar</button><small class="d-block text-muted">Opcional. Adjuntar no registra un cobro.</small></div>':'')+
-      (eligible?'<button type="button" class="btn btn-outline-success w-100 mt-2" data-catalog-collect="'+id+'" '+(supported?'':'disabled')+'>Registrar cobro '+(method==='Transferencia'?'por transferencia':method==='Efectivo'?'en efectivo':'')+'</button>':'')+
+      (eligible?orderLoyaltySlot()+'<button type="button" class="btn btn-outline-success w-100 mt-2" data-catalog-collect="'+id+'" '+(supported?'':'disabled')+'>Registrar cobro '+(method==='Transferencia'?'por transferencia':method==='Efectivo'?'en efectivo':'')+'</button>':'')+
       '<small data-order-payment-status class="d-block text-muted" role="status">'+notice+'</small></div>'+reverse;
+  }
+  function orderLoyaltySlot(){const loyalty=typeof window!=='undefined'?window.MattsystemLoyalty:null;return '<div class="mt-2" data-loyalty-sale-slot '+(loyalty?.canLinkSale?.()?'':'hidden')+'>'+(loyalty?.saleField?.()||'')+'</div>';}
+  function orderLoyaltyCode(container){
+    const code=String(container?.querySelector('[name="loyaltyCode"]')?.value||'').trim().toUpperCase();
+    if(code&&(!window.MattsystemLoyalty?.canLinkSale?.()||!/^VIP-[A-F0-9]{24}$/.test(code)))throw Error('Revisá el código de la tarjeta de fidelidad.');
+    return code?{loyaltyCode:code}:{};
   }
   function openPaidOrderReversal(button){
     const module=button.dataset.reverseModule,id=button.dataset.reversePaidOrder,method=button.dataset.reverseMethod,total=Number(button.dataset.reverseTotal);
@@ -2905,7 +2911,7 @@
       ${b.status==='confirmed'?'<button type="submit" class="btn btn-sm btn-outline-primary" value="seated">Llegó</button><button type="submit" class="btn btn-sm btn-outline-danger" value="cancelled">Cancelar</button>':'<button type="submit" class="btn btn-sm btn-outline-secondary" value="finished">Liberar</button>'}</form>`).join('');
     const cards=Array.from({length:room.bakery?0:room.tables_count||0},(_,i)=>{
       const seat=i+1,tickets=(room.tickets||[]).filter(t=>Number(t.seat)===seat),amount=tickets.reduce((v,t)=>v+Number(t.total),0);
-      const collect=tickets.length&&canOrderCollect()?`<form data-erp-form="room_collect" data-seat="${seat}" data-total="${amount}" data-ids="${esc(JSON.stringify(tickets.map(t=>t.id)))}"><select aria-label="Medio de pago" class="form-select form-select-sm my-2" name="method"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></select><button type="submit" class="btn btn-sm btn-bakery w-100">Cobrar cuenta</button></form>`:'';
+      const collect=tickets.length&&canOrderCollect()?`<form data-erp-form="room_collect" data-seat="${seat}" data-total="${amount}" data-ids="${esc(JSON.stringify(tickets.map(t=>t.id)))}"><select aria-label="Medio de pago" class="form-select form-select-sm my-2" name="method"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></select>${orderLoyaltySlot()}<button type="submit" class="btn btn-sm btn-bakery w-100">Cobrar cuenta</button></form>`:'';
       return `<div class="border rounded-3 p-2" style="min-width:0;overflow-wrap:anywhere"><strong>Mesa ${seat}</strong><div>${tickets.length?money(amount):'Sin consumos'}</div><small>${tickets.map(t=>esc(t.ticket)).join(' · ')}</small>${collect}</div>`;
     }).join('');
     return `<article class="panel settings-card mb-3" data-ms-room><h3>${room.bakery?'Encargos de panadería':'Mesas y cuentas'}</h3>${settings}${bookings}<div data-ms-room-tables style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px">${cards}</div></article>`;
@@ -3472,7 +3478,7 @@
     if(!prefix||syncingSales||!panel||currentModule!=='sales'||!allowed('sales.create'))return;
     const valid=()=>panel.isConnected&&prefix===pendingPrefix()&&currentModule==='sales';
     syncingSales=true;
-    let saved=0;
+    let saved=0;const loyaltyPending=[];
     try{
       const records=Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>[k,JSON.parse(localStorage.getItem(k))]).sort((a,b)=>a[1].offline.time-b[1].offline.time);
       panel.replaceChildren();panel.hidden=!records.length;
@@ -3492,11 +3498,13 @@
           const r=await api('sales','POST',p);
           if(r?.saleId!==p.offline.id)throw Error('Sin confirmación del servidor.');
           localStorage.removeItem(key);line.remove();saved++;
+          if(p.loyaltyCode&&r.loyalty?.ok!==true)loyaltyPending.push((r.saleNumber||'Comprobante no disponible')+': '+(r.loyalty?.error||'No se confirmó el sello.'));
         }catch(err){line.append(' · '+(err.message||'Reintentá con conexión.'));break;}
       }
       if(saved&&valid()){
         label.textContent=saved+' sincronizadas · '+(records.length-saved)+' pendientes. ';
-        if(records.length===saved){retry.remove();window.alert('Ventas sincronizadas.');await loadModule('sales');}
+        if(loyaltyPending.length)window.alert('Ventas confirmadas. Sellos pendientes (no repitas los cobros):\n'+loyaltyPending.join('\n'));
+        if(records.length===saved){retry.remove();if(!loyaltyPending.length)window.alert('Ventas sincronizadas.');await loadModule('sales');}
       }
     }catch(err){panel.hidden=false;panel.textContent='No se pudo leer el almacenamiento del dispositivo.';}
     finally{syncingSales=false;}
@@ -3519,11 +3527,13 @@
           if(body.status==='cancelled'&&!window.confirm('¿Cancelar la reserva?'))return;
         }
         if(module==='room_collect'){
-          Object.assign(body,{seat:Number(form.dataset.seat),ids:JSON.parse(form.dataset.ids),total:Number(form.dataset.total),method:value('method'),confirmed:true});
+          Object.assign(body,{seat:Number(form.dataset.seat),ids:JSON.parse(form.dataset.ids),total:Number(form.dataset.total),method:value('method'),confirmed:true},orderLoyaltyCode(form));
           if(!window.confirm('¿Cobrar la mesa '+body.seat+' por '+money(body.total)+' · '+body.method+'?'))return;
         }
-        await api('delivery','PATCH',body);
-        if(form.isConnected){cache={};await loadModule('delivery');}return;
+        const result=await api('delivery','PATCH',body);
+        if(form.isConnected){
+          if(body.loyaltyCode){const failed=(result.loyalty||[]).filter(x=>!x.ok);window.alert(failed.length?'Cuenta cobrada; sellos pendientes: '+failed.map(x=>(x.saleNumber||'')+' '+x.error).join(' · '):'Cuenta cobrada. Sellos acreditados por comprobante.');}
+          cache={};await loadModule('delivery');}return;
       }
       if(module==='commission-rate'){
         await api('products','PATCH',{action:'commission',id:form.dataset.product,rate:value('rate')});
@@ -3637,7 +3647,7 @@
         }
         const loyaltyCode=String(value('loyaltyCode')||'').trim().toUpperCase();
         if(loyaltyCode&&!saveQuote){
-          if(payload.action||navigator.onLine===false)throw Error('Registrá el sello con el número de comprobante al finalizar esta operación.');
+          if(payload.action)throw Error('Registrá el sello con el número de comprobante al finalizar esta operación.');
           if(!window.MattsystemLoyalty?.canLinkSale?.()||!/^VIP-[A-F0-9]{24}$/.test(loyaltyCode))throw Error('Revisá el código de la tarjeta de fidelidad.');
           payload.loyaltyCode=loyaltyCode;
         }
@@ -3885,13 +3895,14 @@
     if(collect){
       const box=collect.closest('[data-order-payment-box]'),method=box?.querySelector('[data-catalog-payment]')?.value,id=collect.dataset.catalogCollect,total=Number(box?.dataset.orderTotal),key=orderPaymentKey(id);
       if(collect.disabled||!box||!canOrderCollect()||!['Efectivo','Transferencia'].includes(method)||!Number.isFinite(total)||total<=0||orderPaymentBusy.has(key))return;
+      let loyalty;try{loyalty=orderLoyaltyCode(box);}catch(error){window.alert(error.message);return;}
       const scope=erpScope(),branch=activeBranchId;
       if(!window.confirm('¿Confirmás el cobro de '+money(total)+' por '+method+'?'))return;
       if(scope!==erpScope()||branch!==activeBranchId||orderPaymentBusy.has(key))return;
       orderPaymentBusy.add(key);
       const controls=[...box.querySelectorAll('button,select')],notice=box.querySelector('[data-order-payment-status]');controls.forEach(c=>c.disabled=true);
       if(notice)notice.textContent='Registrando cobro…';
-      try{await api('delivery','PATCH',{id,op:'collect',method,total,confirmed:true},'orderPayment=1');if(scope===erpScope()&&branch===activeBranchId){orderPaymentDraft.delete(key);cache={};if(notice)notice.textContent='Cobro registrado';window.dispatchEvent(new CustomEvent('mattsystem:order-income-changed'));if(currentModule==='delivery')await loadModule('delivery');}}
+      try{const result=await api('delivery','PATCH',{id,op:'collect',method,total,confirmed:true,...loyalty},'orderPayment=1');if(scope===erpScope()&&branch===activeBranchId){orderPaymentDraft.delete(key);cache={};if(notice)notice.textContent='Cobro registrado';if(loyalty.loyaltyCode)window.alert(result.loyalty?.ok?'Cobro confirmado. Sello acreditado.':'Cobro confirmado, sello pendiente: '+(result.loyalty?.error||'No se confirmó el sello.')+' · '+(result.saleNumber||''));window.dispatchEvent(new CustomEvent('mattsystem:order-income-changed'));if(currentModule==='delivery')await loadModule('delivery');}}
       catch(error){if(scope===erpScope()&&branch===activeBranchId&&notice){notice.textContent=error.message||'No se pudo registrar el cobro. Revisá el pedido antes de reintentar.';notice.classList.add('text-danger');}}
       finally{orderPaymentBusy.delete(key);controls.forEach(c=>c.disabled=false);}
       return;

@@ -35,6 +35,9 @@ const ERROR_MESSAGES = Object.freeze({
   BACKUP_BRANCH_ACCESS_CONFLICT: [409, 'Hay usuarios con acceso vigente a una sucursal que no figura en esta copia. Revisá esas asignaciones antes de restaurar. No se cambió ningún permiso ni dato.'],
   BACKUP_MISSING_USER: [409, 'La copia necesita un usuario histórico que ya no existe. No se restauró ningún dato.'],
   BACKUP_RECEIVABLE_BALANCE_INVALID: [409, 'Las deudas y sus pagos no concuerdan en esta copia. No se restauró ningún dato.'],
+  BACKUP_LOYALTY_EXISTS: [409, 'Ya existe un programa o historial de fidelidad. No se sobrescribió ningún sello.'],
+  BACKUP_LOYALTY_MISSING: [409, 'Esta copia no contiene un programa de fidelidad recuperable.'],
+  BACKUP_LOYALTY_INVALID: [409, 'El historial de sellos no coincide con los saldos. No se recuperaron datos.'],
   BACKUP_INVALID_SOURCE: [400, 'El origen del respaldo no es válido.'],
   BACKUP_INVALID_ID: [400, 'Seleccioná un negocio y una copia válidos.'],
   BACKUP_INVALID_OFFSET: [400, 'La posición de descarga no es válida.']
@@ -81,6 +84,7 @@ function publicFailure(error) {
 async function listBackups(sql, businessId) {
   const id = requireId(businessId);
   return sql`SELECT id,label,checksum,payload_bytes,created_at::text AS created_at,restored_at::text AS restored_at,
+      (jsonb_typeof(payload->'loyaltySnapshot')='object' AND payload->'loyaltySnapshot'->'version'='1'::jsonb) AS has_loyalty,
       CASE WHEN NOT (payload ? 'format') THEN 'legacy'
         WHEN payload->>'format'='mattsystem-business-operational' AND payload->'version'='2'::jsonb AND payload->>'scope'='operational'
           THEN 'operational' ELSE 'unsupported' END AS scope,

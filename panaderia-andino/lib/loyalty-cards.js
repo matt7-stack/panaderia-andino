@@ -31,7 +31,7 @@ async function handle({sql,user,method,url,input}){
  if(method==='GET'){
    const [program]=await sql`SELECT enabled,name,reward,target,expiry_days,palette FROM app_loyalty_programs WHERE business_id=${bid}`;
    const config=settings(program),requested=url.searchParams.get('code');
-   if(!requested)return response(200,{enabled:true,canManage:owner,settings:config});
+   if(!requested)return response(200,{enabled:true,canManage:owner,settings:config,canRecover:owner&&!program});
    const c=code(requested);if(!c)return response(400,{error:'Código de tarjeta inválido.'});
    if(!config.enabled&&!owner)return response(403,{error:'El programa está pausado.'});
    const [card]=await sql`SELECT id,code,display_name,program_name,reward,target,expiry_days,palette,balance,cycle,last_visit,active,public_token,
