@@ -694,6 +694,7 @@ async function checkQuickCatalogProduct(browser){
   const extrasPub=await page.evaluate(()=>window.qaQuickState.calls.find(x=>x.url.endsWith('catalog-quick-publish')).body);
   const extrasSpec=menu.normalizeSpec(extrasPub.spec);
   assert.equal(extrasSpec.groups[0].min,0);
+  assert.equal(extrasSpec.allowNotes,true);
   assert.equal(menu.quoteMenuSelection(extrasSpec,{sizeId:null,choices:{[extrasSpec.groups[0].id]:[extrasSpec.groups[0].options[0].id]},notes:''},25000).unitPrice,30000);
   await page.evaluate(()=>{window.qaQuickState.gastronomic=false;window.qaQuickRender();});
   assert.equal(await form.isVisible(),true);
@@ -1148,10 +1149,11 @@ async function checkPrivateShell(browser){
   const spec={sizes:[{id:'mediana',label:'Mediana',price:45000,maxFlavors:1,available:true},{id:'familiar',label:'Familiar',price:80000,maxFlavors:2,available:true}],groups:[{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'catupiry',label:'Catupiry',extra:10000,bySize:{familiar:12000},available:true}]},{id:'bordes',label:'Bordes',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'cheddar',label:'Cheddar',extra:8000,bySize:{},available:true}]},{id:'ms-product-extras-v1',label:'Extras',kind:'options',min:0,max:2,pricing:'sum',options:[{id:'extra-queso',label:'Queso extra',extra:5000,bySize:{},available:true},{id:'extra-aceitunas',label:'Aceitunas',extra:3000,bySize:{},available:false}]}],allowNotes:true};
   let gastroBusiness={id:bid,slug:'qa-pizza',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,deliveryFee:0,whatsapp:'',salesMode:'orders',template:'restaurant',deliveryInfo:'Delivery a domicilio'};
   let dish={id:pid,name:'Pizza QA',price:45000,category:'Pizzas',available:true,menuSpec:spec};
+  const burger={id:'33333333-3333-4333-8333-333333333333',name:'Hamburguesa QA',price:18000,category:'Hamburguesas',available:true,menuSpec:{sizes:[],groups:[spec.groups[2]],allowNotes:true}};
   await gastro.route('**/*',async route=>{
     const url=new URL(route.request().url());if(url.origin!==origin)return route.abort();
     if(url.pathname==='/catalogo/qa-pizza')return route.fulfill({contentType:'text/html',body:identity.renderPage(html,{business:gastroBusiness},origin)});
-    if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business:gastroBusiness,products:[dish],acceptingOrders:true}});
+    if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business:gastroBusiness,products:[dish,burger],acceptingOrders:true}});
     if(url.pathname==='/api/catalog/order'){
       const payload=require('../lib/catalog-orders').normalizeOrder(route.request().postDataJSON());
       for(const item of payload.items){assert.equal(item.productId,pid);assert.equal(require('../lib/catalog-menu').quoteMenuSelection(dish.menuSpec,item.selection,dish.price).unitPrice,item.expectedPrice);}
@@ -1196,6 +1198,21 @@ async function checkPrivateShell(browser){
   await gastro.locator('#cartContinue').click();
   assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
 
+  await gastro.getByRole('button',{name:'Ver detalle de Hamburguesa QA'}).click();
+  const burgerDialog=gastro.locator('#menuDialog');
+  assert.equal(await burgerDialog.locator('#menuNotes').isVisible(),true);
+  await burgerDialog.locator('input[value="extra-queso"]').check();
+  assert.match(await burgerDialog.locator('#menuPrice').textContent(),/23[.\s]?000/);
+  assert.match(await burgerDialog.locator('#pizzaPricing').textContent(),/Extras.*5[.\s]?000/);
+  await burgerDialog.locator('#menuNotes').fill('Sin cebolla\nBien cocida');
+  await burgerDialog.locator('#pizzaMore').click();
+  assert.match(await burgerDialog.locator('#menuPrice').textContent(),/46[.\s]?000/);
+  await burgerDialog.locator('#menuAdd').click();
+  assert.match(await gastro.locator('#cartLines').textContent(),/Sin cebolla Bien cocida/);
+  await gastro.locator('#restaurantBottomCart').click();
+  await gastro.locator('.cart-line').first().getByRole('button',{name:'Eliminar Hamburguesa QA del carrito'}).click();
+  await gastro.locator('#cartContinue').click();
+
   await gastro.getByRole('button',{name:'Ver detalle de Pizza QA'}).click();
   const dialog=gastro.locator('#menuDialog');
   await dialog.waitFor({state:'visible'});
@@ -1212,7 +1229,7 @@ async function checkPrivateShell(browser){
   await dialog.locator('input[value=cheddar]').check();
   await gastro.locator('#menuNotes').fill('Sin cebolla');
   assert.match(await gastro.locator('#menuPrice').textContent(),/100[.\s]?000/);
-  for(const width of [320,390,768,1440]){await gastro.setViewportSize({width,height:900});assert(await gastro.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Gastro dialog overflow '+width);}
+  for(const width of [320,390,768,1440]){await gastro.setViewportSize({width,height:900});assert(await gastro.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Gastro dialog overflow '+width);assert(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Pizza dialog overflow '+width);assert(await dialog.locator('#menuAdd').isVisible());}
   await gastro.locator('#menuAdd').click();
   await dialog.waitFor({state:'hidden'});
   assert.match(await gastro.locator('#cartLines').textContent(),/Sin cebolla/);

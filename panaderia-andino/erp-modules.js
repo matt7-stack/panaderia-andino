@@ -1787,7 +1787,7 @@
     // An optional flat-price extras group belongs to the quick editor. Any other
     // advanced group stays editable only in Menú gastronómico, never flattened.
     if(extras&&!quickExtrasEditable(extras))return null;
-    if(spec.allowNotes!==true||!spec.sizes?.length||spec.groups?.length!==(extras?3:2)||!g||!border||!withBorder||!withoutBorder||border.label!=='Borde'||border.min!==1||border.max!==1||border.pricing!=='sum'||border.options.length!==2||withBorder.label!=='Con borde'||withoutBorder.label!=='Sin borde'||!withBorder.available||!withoutBorder.available||withBorder.extra<0||withoutBorder.extra!==0||Object.keys(withoutBorder.bySize||{}).length||Object.values(withBorder.bySize||{}).some(x=>x<0)||g.label!=='Sabores'||g.min!==1||g.max!==Math.min(2,g.options.length)||g.pricing!=='max'||g.options.some(o=>!o.available||o.extra!==0||Object.keys(o.bySize||{}).length)||spec.sizes.some(s=>!s.available||!names.some(([label])=>s.label===label&&[1,2].includes(s.maxFlavors)&&s.maxFlavors<=g.options.length)))return null;
+    if(!spec.sizes?.length||spec.groups?.length!==(extras?3:2)||!g||!border||!withBorder||!withoutBorder||border.label!=='Borde'||border.min!==1||border.max!==1||border.pricing!=='sum'||border.options.length!==2||withBorder.label!=='Con borde'||withoutBorder.label!=='Sin borde'||!withBorder.available||!withoutBorder.available||withBorder.extra<0||withoutBorder.extra!==0||Object.keys(withoutBorder.bySize||{}).length||Object.values(withBorder.bySize||{}).some(x=>x<0)||g.label!=='Sabores'||g.min!==1||g.max!==Math.min(2,g.options.length)||g.pricing!=='max'||g.options.some(o=>!o.available||o.extra!==0||Object.keys(o.bySize||{}).length)||spec.sizes.some(s=>!s.available||!names.some(([label])=>s.label===label&&[1,2].includes(s.maxFlavors)&&s.maxFlavors<=g.options.length)))return null;
     return {prices:names.map(([label])=>String(spec.sizes.find(s=>s.label===label)?.price??'')),borders:names.map(([label])=>{const size=spec.sizes.find(s=>s.label===label);return String(size?(withBorder.bySize?.[size.id]??withBorder.extra):0);}),modes:names.map(([label,max])=>String(spec.sizes.find(s=>s.label===label)?.maxFlavors??max)),flavors:g.options.map(o=>o.label).join('\n'),extras:extras?.options||[]};
   }
   // A separate optional group: never flatten existing sizes, flavors or advanced options.
@@ -1796,17 +1796,17 @@
     return group.kind==='options'&&group.label==='Extras'&&group.min===0&&group.max===group.options.length&&group.pricing==='sum'&&group.options.every(o=>!Object.keys(o.bySize||{}).length);
   }
   function stableMenuJSON(v){return JSON.stringify(v,(_key,value)=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,value[k]])):value);}
-  function quickExtrasSpec(base,options){
+  function quickExtrasSpec(base,options,allowNotes=base?.allowNotes??true){
     const spec=base||{sizes:[],groups:[],allowNotes:true};
     const groups=spec.groups.filter(g=>g.id!==quickExtrasId);
     if(options.length){
       if(groups.length>=6)throw Error('Este producto ya tiene seis grupos de opciones. Editalo desde Menú gastronómico.');
       groups.push({id:quickExtrasId,label:'Extras',kind:'options',min:0,max:options.length,pricing:'sum',options});
     }
-    return {...spec,groups};
+    return {...spec,groups,allowNotes:allowNotes===true};
   }
-  function quickExtrasFields(host,options=[]){
-    host.innerHTML='<div class="d-flex align-items-center justify-content-between gap-2"><strong>Extras opcionales</strong><button type="button" class="btn btn-sm btn-outline-bakery" data-extra-add>+ Extra</button></div><p data-extra-pizza-hint hidden class="small text-muted mb-0">El recargo se aplica a cada pizza completa, incluso si tiene dos mitades.</p><div data-extra-rows></div>';
+  function quickExtrasFields(host,options=[],allowNotes=true){
+    host.innerHTML='<div class="d-flex align-items-center justify-content-between gap-2"><strong>Extras y personalización</strong><button type="button" class="btn btn-sm btn-outline-bakery" data-extra-add>+ Extra</button></div><p class="small text-muted my-2">Agregá cada opción con su precio en Gs. (0 si es gratis).</p><p data-extra-pizza-hint hidden class="small text-muted mb-0">El recargo se aplica a cada pizza completa, incluso si tiene dos mitades.</p><div data-extra-rows></div><label class="d-flex align-items-center gap-2 mt-3 mb-1"><input type="checkbox" name="extraNotes" data-extra-notes '+(allowNotes?'checked':'')+'> Permitir indicaciones del cliente</label><small class="text-muted">Ej.: sin cebolla. Las indicaciones no modifican el precio.</small>';
     const rows=$('[data-extra-rows]',host),add=$('[data-extra-add]',host);
     const append=o=>{
       if(rows.children.length>=20)return;
@@ -1832,7 +1832,7 @@
     const products=(settings.products||[]).filter(p=>/^[0-9a-f-]{36}$/i.test(String(p.id||'')));
     if(!products.length)return null;
     const panel=document.createElement('section');panel.className='border rounded p-3 mb-3';panel.dataset.catalogPane='products';panel.dataset.catalogAllowed='true';
-    panel.innerHTML='<h4 class="h6 mb-2">Personalizar un producto existente</h4><form data-quick-extras-form><label class="form-label w-100">Producto<select class="form-select" name="extraProduct"><option value="">Elegí un producto</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><div data-extra-editor hidden></div><div class="d-flex flex-wrap gap-2 mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-extra-media disabled>Ingredientes y foto</button><button type="submit" class="btn btn-sm btn-outline-bakery" data-extras-save disabled>Guardar borrador</button><button type="submit" class="btn btn-sm btn-bakery" data-extras-publish disabled>Publicar extras</button></div><p class="small text-muted mb-0 mt-2" data-extras-status role="status"></p></form>';
+    panel.innerHTML='<h4 class="h6 mb-2">Extras e indicaciones de productos</h4><form data-quick-extras-form><label class="form-label w-100">Producto<select class="form-select" name="extraProduct"><option value="">Elegí un producto</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('')+'</select></label><div data-extra-editor hidden></div><div class="d-flex flex-wrap gap-2 mt-2"><button type="button" class="btn btn-sm btn-outline-secondary" data-extra-media disabled>Ingredientes y foto</button><button type="submit" class="btn btn-sm btn-outline-bakery" data-extras-save disabled>Guardar borrador</button><button type="submit" class="btn btn-sm btn-bakery" data-extras-publish disabled>Publicar opciones</button></div><p class="small text-muted mb-0 mt-2" data-extras-status role="status"></p></form>';
     const form=$('form',panel),select=form.elements.extraProduct,host=$('[data-extra-editor]',form),status=$('[data-extras-status]',form),buttons=[...form.querySelectorAll('button[type="submit"]')],media=$('[data-extra-media]',form);
     let revision=0,base=null,ready=false,selectedProduct='';
     const call=(path,payload)=>window.PanaderiaAuth.api(path,payload===undefined?{method:'GET'}:{method:'POST',body:JSON.stringify(payload)});
@@ -1845,11 +1845,11 @@
         if(result?.key!==id)throw Error('No se pudo verificar el producto.');
         base=result.spec||null;const group=base?.groups?.find(g=>g.id===quickExtrasId);
         if(group&&!quickExtrasEditable(group))throw Error('Este grupo tiene configuración avanzada. Usá Menú gastronómico.');
-        quickExtrasFields(host,group?.options||[]);host.hidden=false;ready=true;buttons.forEach(b=>b.disabled=false);status.textContent='Los recargos se suman al precio del producto. Sus otras opciones se conservan.';
+        quickExtrasFields(host,group?.options||[],base?.allowNotes??true);host.hidden=false;ready=true;buttons.forEach(b=>b.disabled=false);status.textContent=group?.options?.length?'Editá las opciones y guardá para que el cliente pueda elegirlas.':'Sin extras configurados. Agregá opciones o habilitá solo indicaciones.';
         catalogWorkspaceMarkClean(form);
       }catch(error){if(seq===revision&&scope===erpScope()&&form.isConnected)status.textContent=error.message||'No se pudieron cargar las opciones.';}
     };
-    media.onclick=()=>{if(!select.value)return;if(catalogWorkspaceDirty(form)){if(!window.confirm('¿Descartar los cambios de extras e ir a ingredientes y foto?'))return;quickExtrasFields(host,base?.groups?.find(g=>g.id===quickExtrasId)?.options||[]);catalogWorkspaceMarkClean(form);}const key=select.value;setCatalogWorkspaceStep(content,'photos');const field=$('#catalogMediaKey');if(field&&[...field.options].some(o=>o.value===key)){field.value=key;refreshCatalogMediaEditor(field);field.focus();}};
+    media.onclick=()=>{if(!select.value)return;if(catalogWorkspaceDirty(form)){if(!window.confirm('¿Descartar los cambios de extras e ir a ingredientes y foto?'))return;quickExtrasFields(host,base?.groups?.find(g=>g.id===quickExtrasId)?.options||[],base?.allowNotes??true);catalogWorkspaceMarkClean(form);}const key=select.value;setCatalogWorkspaceStep(content,'photos');const field=$('#catalogMediaKey');if(field&&[...field.options].some(o=>o.value===key)){field.value=key;refreshCatalogMediaEditor(field);field.focus();}};
     form.onsubmit=async event=>{
       event.preventDefault();if(!ready||catalogDraftBusy||!select.value||!canConfigureCatalog()||!menuDraftAccess()||!catalogPageActive())return;
       const key=select.value,scope=erpScope(),publish=event.submitter?.hasAttribute('data-extras-publish'),valid=()=>scope===erpScope()&&form.isConnected&&catalogPageActive()&&menuDraftAccess()&&select.value===key;
@@ -1857,15 +1857,15 @@
       try{
         if(catalogWorkspaceOtherDraft(form))throw Error('Guardá primero los cambios de las otras secciones.');
         if(publish&&(!catalogDraftReady||catalogDraft||catalogPageData?.accepting!==true))throw Error('Publicá o descartá el borrador general y activá la tienda antes.');
-        const options=readQuickExtras(host),spec=quickExtrasSpec(base,options);
-        if(publish&&!window.confirm('¿Publicar este producto y sus extras en el catálogo? Los demás productos no se modificarán.'))return;
+        const options=readQuickExtras(host),spec=quickExtrasSpec(base,options,$('[data-extra-notes]',host).checked);
+        if(publish&&!window.confirm('¿Publicar las opciones e indicaciones de este producto? Los demás productos no se modificarán.'))return;
         busy=true;catalogDraftBusy=true;select.disabled=true;host.inert=true;media.disabled=true;buttons.forEach(b=>b.disabled=true);status.textContent='Guardando…';
         const current=await call('/api/business/catalog-menu-draft?key='+encodeURIComponent(key));
         if(!valid())return;
         if(current?.key!==key||stableMenuJSON(current.spec||null)!==stableMenuJSON(base))throw Error('Las opciones cambiaron desde otro dispositivo. Seleccioná el producto nuevamente.');
         if(publish){const result=await call('/api/business/catalog-quick-publish',{key,spec,confirmed:true});if(result?.published!==true||result?.key!==key)throw Error('No se pudo verificar la publicación.');}
         else{const menu=await call('/api/business/catalog-menu-draft');if(!valid())return;if(menu?.type==='commercial'&&menu?.liveType==='commercial')await call('/api/business/catalog-menu-draft',{action:'type',type:'gastronomic'});else if(menu?.type!=='gastronomic')throw Error('Revisá el cambio de modalidad pendiente en Menú gastronómico.');if(!valid())return;const saved=await call('/api/business/catalog-menu-draft',{action:'product',key,spec});if(saved?.draftOnly!==true||saved?.key!==key)throw Error('No se pudo verificar el borrador.');}
-        if(!valid())return;base=spec;cache={};catalogWorkspaceMarkClean(form);if(publish){catalogWorkspaceStep='products';await loadCatalogPage();if(scope===erpScope()&&catalogPageActive()){const next=content.querySelector('[data-extras-status]');if(next)next.textContent='Extras publicados.';}}else status.textContent='Extras guardados en borrador.';
+        if(!valid())return;base=spec;cache={};catalogWorkspaceMarkClean(form);if(publish){catalogWorkspaceStep='products';await loadCatalogPage();if(scope===erpScope()&&catalogPageActive()){const next=content.querySelector('[data-extras-status]');if(next)next.textContent='Opciones e indicaciones publicadas.';}}else status.textContent='Opciones guardadas en borrador.';
       }catch(error){if(valid())status.textContent=error.message||'No se pudieron guardar los extras.';}
       finally{if(busy&&scope===erpScope()){catalogDraftBusy=false;if(form.isConnected){select.disabled=false;host.inert=false;media.disabled=!select.value;buttons.forEach(b=>b.disabled=!ready);}}}
     };
@@ -1912,7 +1912,7 @@
         if(result?.key!==id)throw Error('No se pudo identificar el producto.');
         const values=quickPizzaDraftFields(result.spec);
         if(!values){note.textContent='Esta pizza tiene una configuración avanzada. Editala en Menú gastronómico para no perder sus opciones.';return;}
-        form.msExistingSpec=result.spec||null;for(let i=0;i<4;i++){el('quickSize'+i).value=values.prices[i];el('quickBorder'+i).value=values.borders[i];el('quickMode'+i).value=values.modes[i];}el('quickFlavors').value=values.flavors;if(extrasHost.isConnected)quickExtrasFields(extrasHost,values.extras);
+        form.msExistingSpec=result.spec||null;for(let i=0;i<4;i++){el('quickSize'+i).value=values.prices[i];el('quickBorder'+i).value=values.borders[i];el('quickMode'+i).value=values.modes[i];}el('quickFlavors').value=values.flavors;if(extrasHost.isConnected)quickExtrasFields(extrasHost,values.extras,result.spec?.allowNotes??true);
         form.msExistingReady=true;note.textContent='Se utilizará este producto sin duplicarlo. '+(result.spec?'Configuración guardada cargada. ':'Completá los tamaños y sabores. ')+'Sus existencias y fotos no se modifican.';
       }catch(error){if(revision===existingRevision&&scope===erpScope()&&form.isConnected)note.textContent=error.message||'No se pudo consultar la pizza. Seleccioná de nuevo el producto.';}
       finally{if(revision===existingRevision&&scope===erpScope()&&form.isConnected)update();}
@@ -1956,7 +1956,8 @@
       const extras=readQuickExtras($('[data-quick-extras]',form));
       // Merge into the pizza spec, not a replacement: keep sizes, flavors and
       // border. An empty list removes only the optional quick extras group.
-      if(spec||extras.length)spec=quickExtrasSpec(spec,extras);
+      const notesAllowed=!!$('[data-extra-notes]',form)?.checked;
+      if(spec||extras.length||notesAllowed)spec=quickExtrasSpec(spec,extras,notesAllowed);
       const price=spec?.sizes?.length?Math.min(...spec.sizes.map(s=>s.price)):Number(el('quickPrice').value);
       if(!Number.isSafeInteger(price)||price<1||price>1000000000)throw Error('Ingresá un precio válido en guaraníes.');
       if(publish&&!window.confirm('¿Guardar y publicar '+name+' en tu catálogo online?'+(type==='pizza'?' El cliente podrá elegir tamaños, sabores, borde y extras configurados. Se publicará solo este configurador.':'')+(firstPublication?' Se activará la tienda con sus ajustes actuales.':'')))return;

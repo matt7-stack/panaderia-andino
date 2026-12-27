@@ -525,6 +525,12 @@ test('simple extras preserve existing options, charge only chosen extras, and al
  const simple=menu.normalizeSpec(quickExtrasSpec(null,options));
  assert.equal(simple.groups[0].min,0);
  assert.equal(menu.quoteMenuSelection(simple,{sizeId:null,choices:{},notes:''},25000).unitPrice,25000);
+ const notesOnly=menu.normalizeSpec(quickExtrasSpec(null,[],true));
+ assert.equal(notesOnly.groups.length,0);
+ assert.equal(menu.quoteMenuSelection(notesOnly,{sizeId:null,choices:{},notes:'Sin cebolla'},25000).unitPrice,25000);
+ const noNotes=menu.normalizeSpec(quickExtrasSpec(simple,options,false));
+ assert.equal(noNotes.allowNotes,false);
+ assert.throws(()=>menu.quoteMenuSelection(noNotes,{sizeId:null,choices:{},notes:'Sin cebolla'},25000));
  const both=menu.quoteMenuSelection(simple,{sizeId:null,choices:{'ms-product-extras-v1':['queso','bacon']},notes:''},25000);
  assert.equal(both.unitPrice,37000);
  const base={sizes:[{id:'grande',label:'Grande',price:40000,maxFlavors:1,available:true}],groups:[{id:'salsa',label:'Salsa',kind:'options',min:1,max:1,pricing:'sum',options:[{id:'verde',label:'Verde',extra:0,bySize:{},available:true}]}],allowNotes:false};

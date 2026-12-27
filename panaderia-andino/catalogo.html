@@ -1280,6 +1280,53 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) :i
 body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) :is(.muted,small){color:#c5c5c5!important}
 body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #menuAdd{background:var(--restaurant-gold);color:#17130a;border:0}
 @media(max-width:360px){#cartPanel .cart-thumb{width:44px;height:44px;flex-basis:44px}#cartPanel .cart-line-controls{gap:1px}#cartPanel .cart-line-copy{flex-basis:95px}}
+
+/* Compact configurator: visible total, scrollable options, accessible hit targets. */
+#menuDialog[open]{display:flex;flex-direction:column;overflow:hidden;max-height:calc(100dvh - 18px)}
+#menuDialog .menu-dialog-header,#menuDialog .menu-dialog-footer{position:relative;flex:none}
+#menuDialog .menu-dialog-body{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+#menuDialog .menu-dialog-header{align-items:center;gap:12px}
+#menuDialog #menuClose{flex:none;width:40px;height:40px;min-height:40px;padding:0;font-size:25px;line-height:1;border-radius:12px}
+#menuDialog #menuDishName{font-size:clamp(19px,4vw,25px);line-height:1.15;margin:3px 0 0;overflow-wrap:anywhere}
+#menuDialog #menuKicker{font-size:11px;letter-spacing:.035em}
+#menuDialog #pizzaBrand[hidden]{display:none!important}
+#menuDialog #menuNotesField label{font-size:13px;font-weight:700}
+#menuDialog .menu-notes-hint{display:block;font-size:11px;margin:4px 0 0;line-height:1.35}
+#menuDialog #pizzaPricing:not([hidden]){display:grid;gap:5px;border:1px solid var(--border);border-radius:12px;margin:12px 0;padding:10px 12px}
+#menuDialog .pizza-price-line{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:12px}
+#menuDialog #pizzaPricing[hidden]{display:none!important}
+#menuDialog #pizzaQuantityRow:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px}
+#menuDialog #pizzaQuantityRow .quantity button{min-width:40px;min-height:40px}
+#menuDialog .menu-dialog-footer .total{margin:0 0 9px!important;padding:0;line-height:1.2}
+#menuDialog .menu-dialog-footer #menuPrice{font-variant-numeric:tabular-nums}
+#menuDialog .menu-option:has(input:checked){border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+#menuDialog #menuGroups .menu-option>span{flex:1;display:flex;align-items:center;justify-content:space-between;gap:8px}
+#menuDialog #menuGroups .pizza-flavor-count .menu-option>span{display:block}
+#menuDialog #menuGroups .menu-option small{text-align:right;flex:none;font-weight:700}
+#menuDialog[data-pizza="true"] .menu-group legend::before{display:none}
+#menuDialog[data-pizza="true"] #pizzaHero{display:grid;grid-template-columns:minmax(100px,145px) 1fr;align-items:center;gap:6px 14px;margin:0 0 12px;padding:12px;border-radius:15px;text-align:left}
+#menuDialog[data-pizza="true"] #pizzaHero[hidden]{display:none}
+#menuDialog[data-pizza="true"] #pizzaHero .pizza-disc{grid-column:1;grid-row:1/4;width:100%;max-width:145px;margin:0}
+#menuDialog[data-pizza="true"] #pizzaCountLabel{grid-column:2;margin:0;text-align:left;letter-spacing:.02em}
+#menuDialog[data-pizza="true"] #pizzaPhotoLabels{grid-column:2;justify-content:flex-start;gap:5px;margin:0}
+#menuDialog[data-pizza="true"] #pizzaPhotoLabels span{font-size:11px;padding:4px 8px}
+#menuDialog[data-pizza="true"] #pizzaPhotoNote{grid-column:2;text-align:left;font-size:10px;margin:0;line-height:1.3}
+#menuDialog[data-pizza="true"] .menu-dialog-body{padding-top:12px}
+#menuDialog[data-pizza="true"] .menu-group{margin:10px 0;padding:10px;box-shadow:none}
+#menuDialog[data-pizza="true"] .menu-option{min-height:44px;padding:8px 10px;border-radius:10px}
+#menuDialog[data-pizza="true"] #menuGroups .menu-group:not([data-pizza-flavors]) .menu-option+.menu-option{margin-top:6px}
+#menuDialog[data-pizza="true"] .pizza-flavor-count .menu-option{min-height:48px}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers label{padding:7px}
+#menuDialog[data-pizza="true"] .menu-dialog-footer{padding:10px 14px}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--accent:var(--restaurant-gold);--border:#484848;background:#191919;color:#fafafa;border-color:#484848}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] :is(.menu-dialog-header,.menu-dialog-footer,#pizzaHero,.menu-group,#menuNotesField,#pizzaQuantityRow,#pizzaPricing,#menuDishDescription){background:#242424;color:#f4f4f4;border-color:#484848}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] :is(.menu-option,.pizza-flavor-pickers label,.pizza-flavor-pickers select,#menuNotes,#pizzaQuantityRow .quantity button){background:#303030;color:#fff;border-color:#484848;color-scheme:dark}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] :is(.menu-group legend,.menu-option strong,.pizza-price-line strong,#pizzaQuantityRow>strong,#menuNotesField label,.menu-dialog-footer .total strong){color:#f5f5f5}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] :is(.menu-option small,[data-menu-count],.pizza-flavor-pickers label>span,#pizzaPhotoNote,#menuKicker,.menu-dialog-footer .total,.pizza-price-line){color:#c7c7c7}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] .menu-option:has(input:checked){background:#3b321d;border-color:var(--restaurant-gold)}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] #menuAdd{background:var(--restaurant-gold);color:#17130a;box-shadow:none}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"] #menuPrice{color:var(--restaurant-gold)}
+@media(max-width:520px){#menuDialog[open]{width:calc(100% - 12px);max-height:calc(100dvh - 12px);border-radius:16px}#menuDialog[data-pizza="true"] #pizzaHero{grid-template-columns:minmax(82px,110px) 1fr;gap:4px 10px}#menuDialog[data-pizza="true"] #pizzaHero .pizza-disc{max-width:110px}#menuDialog #menuGroups .menu-option>span{flex-wrap:wrap}#menuDialog #menuGroups .menu-option small{white-space:normal}}
 </style>
 </head>
 <body>
@@ -1313,7 +1360,7 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
 <section id="summary" class="summary" tabindex="-1" hidden><div class="receipt" id="receipt" role="status"></div><div id="orderTrackingActions" hidden style="display:grid;gap:8px;margin:12px 0"><a id="orderTrackingLink" class="primary" target="_blank" rel="noopener noreferrer" style="display:block;padding:11px;text-align:center;text-decoration:none;border-radius:10px">Seguir mi pedido</a><button id="orderTrackingCopy" type="button" class="secondary">Copiar enlace privado</button><small id="orderTrackingMessage" class="muted" role="status">Guardá este enlace para consultar el estado de tu pedido.</small></div><a id="whatsappOrder" class="wa" target="_blank" rel="noopener noreferrer" hidden>Coordinar por WhatsApp</a><p class="muted">El pedido ya está registrado, pendiente de confirmación. Abrir WhatsApp no confirma un pago ni envía el mensaje automáticamente.</p></section>
 </aside></div>
 <section id="comercio" tabindex="-1" class="shop-info" aria-label="Información del comercio" hidden><div class="section-heading"><div><small>ESTAMOS PARA AYUDARTE</small><h2>Información del comercio</h2></div><a href="#inicio" class="shop-back-top">Volver arriba ↑</a></div><nav id="shopInfoNav" class="shop-info-nav" aria-label="Información y contacto" hidden></nav><div class="info-grid"><article class="info-card" id="contactCard" hidden><details class="shop-info-detail"><summary>Contactanos</summary><div class="shop-info-body"><p class="muted">Elegí el área que necesitás.</p><div id="shopContacts" class="contact-list"></div></div></details></article><article class="info-card" id="locationCard" hidden><details class="shop-info-detail"><summary>Visitanos</summary><div class="shop-info-body"><p id="shopAddress"></p><a id="shopMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Cómo llegar · Google Maps ↗</a><p id="shopHours" class="muted"></p></div></details></article><article class="info-card" id="hoursCard" hidden><details class="shop-info-detail"><summary>Horarios de atención</summary><div class="shop-info-body"><p id="hoursText"></p></div></details></article><article class="info-card" id="aboutCard" hidden><details class="shop-info-detail"><summary>Sobre nosotros</summary><div class="shop-info-body"><p id="aboutText"></p></div></details></article><article class="info-card" id="branchesCard" hidden><details class="shop-info-detail"><summary>Sucursales</summary><div class="shop-info-body"><p id="branchesText"></p></div></details></article><article class="info-card" id="paymentCard" hidden><details class="shop-info-detail"><summary>Métodos de pago</summary><div class="shop-info-body"><p id="paymentText"></p></div></details></article><article class="info-card" id="offersCard" hidden><h3>Ofertas y promociones</h3><div id="offersText"></div><a href="#productos" class="info-link">Ver productos</a></article><div class="info-card" id="legalShopLinks"><a href="/privacidad#pedidos" target="_blank" rel="noopener">Privacidad</a> · <a href="/reembolsos#pedidos" target="_blank" rel="noopener">Reclamos</a> · <button type="button" data-storage-settings>Cookies</button></div><article class="info-card" id="faqCard" hidden><details class="shop-info-detail"><summary>Condiciones de venta y preguntas frecuentes</summary><div class="shop-info-body"><p id="faqText"></p></div></details></article><article class="info-card" id="deliveryCard" hidden><details class="shop-info-detail"><summary id="shopDeliveryTitle">Modalidades de atención</summary><div class="shop-info-body"><p id="shopDeliveryInfo"></p></div></details></article><article class="info-card" id="socialCard" hidden><details class="shop-info-detail"><summary>Seguinos</summary><div class="shop-info-body"><a id="shopInstagram" class="info-link" target="_blank" rel="noopener noreferrer">Instagram ↗</a></div></details></article></div></section></main>
-<dialog class="menu-dialog" id="menuDialog" aria-labelledby="menuDishName"><div class="menu-dialog-header"><div><div id="pizzaBrand" hidden></div><small id="menuKicker" class="muted">PERSONALIZÁ TU PEDIDO</small><h2 id="menuDishName"></h2></div><button type="button" id="menuClose" aria-label="Cerrar personalización">Cerrar</button></div><div class="menu-dialog-body"><section id="pizzaHero" hidden aria-label="Vista de tu pizza"><p id="pizzaCountLabel"></p><div id="pizzaDisc" class="pizza-disc"></div><div id="pizzaPhotoLabels" class="pizza-photo-labels"></div><p id="pizzaPhotoNote"></p></section><img id="menuDishPhoto" alt="" width="560" height="315" hidden><p id="menuDishDescription" class="muted"></p><ul id="menuDishComponents" hidden></ul><div id="menuSizes"></div><div id="menuGroups"></div><div id="menuNotesField" hidden><label for="menuNotes">Indicaciones especiales (opcional)</label><textarea id="menuNotes" maxlength="300" rows="2" placeholder="Ej.: sin cebolla"></textarea></div><div id="pizzaQuantityRow" hidden><strong>Cantidad</strong><div class="quantity"><button id="pizzaLess" type="button" aria-label="Quitar una pizza">−</button><strong id="pizzaQuantity" aria-live="polite">1</strong><button id="pizzaMore" type="button" aria-label="Agregar una pizza">+</button></div></div><p id="menuError" class="warning" role="status"></p></div><div class="menu-dialog-footer"><div id="pizzaPricing" hidden></div><div class="total"><span id="menuPriceLabel">Precio por unidad</span><strong id="menuPrice">—</strong></div><button type="button" id="menuAdd" disabled>Agregar al carrito</button></div></dialog>
+<dialog class="menu-dialog" id="menuDialog" aria-labelledby="menuDishName"><div class="menu-dialog-header"><div><div id="pizzaBrand" hidden></div><small id="menuKicker" class="muted">PERSONALIZÁ TU PEDIDO</small><h2 id="menuDishName"></h2></div><button type="button" id="menuClose" aria-label="Cerrar personalización">×</button></div><div class="menu-dialog-body"><section id="pizzaHero" hidden aria-label="Vista de tu pizza"><p id="pizzaCountLabel"></p><div id="pizzaDisc" class="pizza-disc"></div><div id="pizzaPhotoLabels" class="pizza-photo-labels"></div><p id="pizzaPhotoNote"></p></section><img id="menuDishPhoto" alt="" width="560" height="315" hidden><p id="menuDishDescription" class="muted"></p><ul id="menuDishComponents" hidden></ul><div id="menuSizes"></div><div id="menuGroups"></div><div id="menuNotesField" hidden><label for="menuNotes">Indicaciones especiales (opcional)</label><textarea id="menuNotes" maxlength="300" rows="2" placeholder="Ej.: sin cebolla"></textarea><small class="menu-notes-hint">Las indicaciones no cambian el precio. Elegí los extras de la lista.</small></div><div id="pizzaQuantityRow" hidden><strong>Cantidad</strong><div class="quantity"><button id="pizzaLess" type="button" aria-label="Quitar una pizza">−</button><strong id="pizzaQuantity" aria-live="polite">1</strong><button id="pizzaMore" type="button" aria-label="Agregar una pizza">+</button></div></div><div id="pizzaPricing" hidden></div><p id="menuError" class="warning" role="status"></p></div><div class="menu-dialog-footer"><div class="total"><span id="menuPriceLabel">Precio por unidad</span><strong id="menuPrice">—</strong></div><button type="button" id="menuAdd" disabled>Agregar al carrito</button></div></dialog>
 <dialog class="menu-dialog" id="orderReviewDialog" aria-labelledby="orderReviewTitle"><div class="menu-dialog-header"><div><small class="muted">ÚLTIMO PASO</small><h2 id="orderReviewTitle">Revisá tu pedido</h2></div><button type="button" id="orderReviewEdit">Editar pedido</button></div><div class="menu-dialog-body"><p class="muted" id="orderReviewMessage">Revisá los datos antes de confirmar.</p><div id="orderReviewItems"></div><div class="total"><span>Subtotal</span><strong id="orderReviewSubtotal"></strong></div><div class="total" id="orderReviewDeliveryRow" hidden><span>Delivery</span><strong id="orderReviewFee"></strong></div><div id="orderReviewDetails" class="review-details"></div><p class="muted">El negocio confirmará tu pedido.</p></div><div class="menu-dialog-footer"><div class="total"><strong>Total estimado</strong><strong id="orderReviewTotal"></strong></div><details id="shopSaleTerms" hidden><summary>Condiciones del negocio</summary><p id="shopSaleTermsText"></p></details><button type="button" id="orderReviewConfirm">Confirmar y enviar pedido</button></div></dialog>
 <div id="restaurantFeedback" role="status" aria-live="polite"></div>
 <nav id="restaurantBottomNav" class="restaurant-bottom-nav restaurant-only" aria-label="Navegación rápida"><a id="restaurantBottomHome" href="#inicio" aria-current="page"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8v10h-6v-7H9v7H3Z"/></svg><span>Inicio</span></a><a id="restaurantBottomCarta" href="#carta"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h15v18H5V3Zm-2 4h4M3 12h4M3 17h4M10 8h6M10 12h6M10 16h4"/></svg><span>Carta</span></a><a id="restaurantBottomCart" href="#carrito" class="restaurant-cart-trigger" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 3h3l2.4 11.5a2 2 0 0 0 2 1.5h9.2a2 2 0 0 0 2-1.5L22 7H6m4 13h.01m8 0h.01"/></svg><span>Carrito</span><span id="restaurantBottomCartCount" class="restaurant-bottom-cart-count" hidden>0</span></a><a href="#informacion" id="restaurantBottomInfo" hidden><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Zm0-11v6m0-10h.01"/></svg><span>Información</span></a></nav><dialog id="storeDetail" aria-labelledby="storeTitle"><button type="button" id="storeClose">Cerrar ×</button><div id="storeBody"></div></dialog><footer class="foot">Disponibilidad sujeta a cambios. Tecnología MATTSYSTEM.</footer>
@@ -1692,7 +1739,7 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
  function menuChoice(){
    const sizeId=menuProduct?.menuSpec?.sizes.length?$('menuSizes').querySelector('input:checked')?.value||'':null;
    const choices=Object.fromEntries([...$('menuGroups').querySelectorAll('[data-menu-group]')].map(group=>[group.dataset.menuGroup,(group.hasAttribute('data-pizza-flavors')?pizzaFlavorValues(group):[...group.querySelectorAll('input:checked')].map(i=>i.value)).sort()]).filter(([,a])=>a.length).sort(([a],[b])=>a<b?-1:a>b?1:0));
-   return {sizeId,choices,notes:$('menuNotesField').hidden?'':$('menuNotes').value.trim()};
+   return {sizeId,choices,notes:$('menuNotesField').hidden?'':$('menuNotes').value.replace(/[\r\n\t]+/g,' ').trim()};
  }
  function pizzaQuantityLimit(p){
    return Math.max(0,Math.min(99,stockLimit(p)-cartCount(p.id)));
@@ -1706,7 +1753,7 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
      if(group.hasAttribute('data-pizza-flavors'))continue;
      const g=spec.groups.find(x=>x.id===group.dataset.menuGroup),max=g.kind==='flavors'&&size?Math.min(g.max,size.maxFlavors):g.max;
      const chosen=group.querySelectorAll('input:checked').length;
-     group.querySelector('[data-menu-count]').textContent=pizza&&pizzaBorderIds.has(g.id)?'Elegí con borde o sin borde.':pizza&&g.id==='ms-product-extras-v1'?'Opcionales · recargo por pizza':(g.min===0?'Opcional · '+chosen+' de '+max:'Elegí '+g.min+' a '+max+' · '+chosen+' seleccionadas')+(g.pricing==='max'?' · Se cobra el mayor recargo':'');
+     group.querySelector('[data-menu-count]').textContent=pizza&&pizzaBorderIds.has(g.id)?'Elegí con borde o sin borde.':g.id==='ms-product-extras-v1'?'Opcionales · precio por '+(pizza?'pizza completa':'unidad'):(g.min===0?'Opcional · '+chosen+' de '+max:'Elegí '+g.min+' a '+max+' · '+chosen+' seleccionadas')+(g.pricing==='max'?' · Se cobra el mayor recargo':'');
      for(const i of group.querySelectorAll('input')){
        const o=g.options.find(o=>o.id===i.value),extra=pizzaExtra(o,size);
        i.disabled=!o.available||(i.type!=='radio'&&!i.checked&&chosen>=max);
@@ -1716,10 +1763,10 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
    const quote=menuProduct.menuSpec?quoteSelection(menuProduct,choice):{price:menuProduct.price,details:''},complete=!pizza||pizzaIsComplete(),limit=pizzaQuantityLimit(menuProduct);
    pizzaQuantity=Math.max(1,Math.min(pizzaQuantity,limit||1));
    $('pizzaQuantity').textContent=String(pizzaQuantity);$('pizzaLess').disabled=pizzaQuantity<=1;$('pizzaMore').disabled=pizzaQuantity>=limit;
-   if(pizza){
-     renderPizzaPreview(menuProduct,choice,size);
-     const rows=[['Pizza '+(size?.label||menuProduct.name),size?.price||menuProduct.price]];
-     for(const g of spec.groups){const opts=(choice.choices[g.id]||[]).map(id=>g.options.find(o=>o.id===id)).filter(Boolean),extras=opts.map(o=>pizzaExtra(o,size)),amount=g.pricing==='max'?Math.max(0,...extras):extras.reduce((sum,n)=>sum+n,0);if(opts.length&&(amount||pizzaBorderIds.has(g.id)))rows.push([g.label,amount]);}
+   if(pizza)renderPizzaPreview(menuProduct,choice,size);
+   if(menuProduct.menuSpec){
+     const rows=[[size?.label||'Producto',size?.price||menuProduct.price]];
+     for(const g of spec.groups){const opts=(choice.choices[g.id]||[]).map(id=>g.options.find(o=>o.id===id)).filter(Boolean),extras=opts.map(o=>pizzaExtra(o,size)),amount=g.pricing==='max'?Math.max(0,...extras):extras.reduce((sum,n)=>sum+n,0);if(opts.length&&(amount||pizzaBorderIds.has(g.id)))rows.push([g.id==='ms-product-extras-v1'?'Extras':g.label,amount]);}
      $('pizzaPricing').replaceChildren(...rows.map(([label,amount])=>{const row=node('div',undefined,'pizza-price-line');row.append(node('span',label+(pizzaQuantity>1?' × '+pizzaQuantity:'')),node('strong',money(amount*pizzaQuantity)));return row;}));
    }
    const total=quote&&complete?(menuProduct.menuSpec?quote.price*pizzaQuantity:cartQuote({price:quote.price,count:pizzaQuantity,multibuy:menuProduct.multibuy}).total):null;
@@ -1734,10 +1781,10 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
    if(!fresh||loading||submitting||preparing||pendingSubmission||$('menuDialog').open||(!pizza&&(!orderMode||!buyable(p)))||(pizza&&!validId(p.id)))return;
    menuProduct=p;const spec=p.menuSpec||{sizes:[],groups:[],allowNotes:false};
    pizzaQuantity=1;pizzaPreviewKey='';$('menuDialog').dataset.pizza=String(pizza);
-   $('pizzaHero').hidden=!pizza;$('pizzaQuantityRow').hidden=false;$('pizzaPricing').hidden=!pizza;$('pizzaBrand').hidden=!pizza;
+   $('pizzaHero').hidden=!pizza;$('pizzaQuantityRow').hidden=false;$('pizzaPricing').hidden=!p.menuSpec;$('pizzaBrand').hidden=true;
    $('pizzaBrand').replaceChildren();
-   if(pizza){const logo=$('brandLogo');if(!logo.hidden&&logo.getAttribute('src')){const img=node('img');img.alt='';img.src=logo.src;$('pizzaBrand').append(img);}$('pizzaBrand').append(node('span',business?.name||'Catálogo del negocio'));}
-   $('menuKicker').textContent=pizza?'PERSONALIZÁ TU PIZZA':'Detalle del producto';
+
+   $('menuKicker').textContent=pizza?'Armá tu pizza':'Personalizá tu pedido';
    $('menuPriceLabel').textContent='Total';$('pizzaLess').setAttribute('aria-label','Quitar una unidad');$('pizzaMore').setAttribute('aria-label','Agregar una unidad');
    $('menuDishName').textContent=p.name;$('menuDishDescription').textContent=p.description;$('menuDishDescription').hidden=!p.description;
    const components=$('menuDishComponents');components.replaceChildren(...(p.comboComponents||[]).map(c=>node('li',c.quantity+' × '+c.name)));components.hidden=!components.childElementCount;
@@ -1756,7 +1803,7 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
    }
    const groups=pizza?[pizzaGroup,...spec.groups.filter(g=>g!==pizzaGroup)]:spec.groups;
    for(const g of groups){
-     const field=node('fieldset',undefined,'menu-group');field.dataset.menuGroup=g.id;field.append(node('legend',g===pizzaGroup?'Cantidad de sabores':g.label));
+     const field=node('fieldset',undefined,'menu-group');field.dataset.menuGroup=g.id;field.append(node('legend',g===pizzaGroup?'Sabores':g.label));
      const count=node('p',undefined,'muted');count.dataset.menuCount='';field.append(count);
      if(g===pizzaGroup){
        field.dataset.pizzaFlavors='';
@@ -1769,7 +1816,7 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
      }
      $('menuGroups').append(field);
    }
-   updateMenuPrice();$('menuDialog').showModal();$('menuDialog').scrollTop=0;
+   updateMenuPrice();$('menuDialog').showModal();$('menuDialog').querySelector('.menu-dialog-body').scrollTop=0;
  }
  function closeMenu(){if($('menuDialog').open)$('menuDialog').close();menuProduct=null;}
  function menuLineKey(id,selection){return id+'|'+JSON.stringify(selection);}
