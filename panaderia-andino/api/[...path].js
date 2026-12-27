@@ -5051,13 +5051,17 @@ module.exports = async function handler(req, res) {
           if(onlineId!==undefined&&(!catalogOrders.V4.test(String(onlineId))||typeof onlineId!=='string'||queued||draft||convert))
             return send(res,400,{error:'Identificador de venta inválido.'});
           if(verifyOnly&&!onlineId)return send(res,400,{error:'Identificador de venta inválido.'});
+          const linkedLoyalty=input.loyaltyCode!==undefined;
+          if(linkedLoyalty&&(draft||convert||verifyOnly||queued||!onlineId||!require('../lib/loyalty-cards').code(input.loyaltyCode)))
+            return send(res,400,{error:'Vinculá una tarjeta válida solamente al registrar una venta con conexión.'});
+          const loyaltyReceipt=async(id,number)=>linkedLoyalty?{loyalty:await require('../lib/loyalty-cards').creditCompletedSale({sql,user,saleId:id,saleNumber:number,cardCode:input.loyaltyCode})}:{};
           const retryId=queued?.id||onlineId;
           let retryNumber=null;
           const findReceipt=async()=>retryId?(await sql`SELECT sale_number,status,subtotal,discount,total FROM app_sales WHERE business_id=${businessId} AND branch_id=${branchId} AND actor_user_id=${user.id} AND id=${retryId}`)[0]:null;
-          const receiptResult=past=>{
+          const receiptResult=async past=>{
             if(past.sale_number!==retryNumber||past.status!=='completed')
               return send(res,409,{code:'SALE_RETRY_CONFLICT',error:'Verificá la venta ya registrada. No se creó otro cobro.'});
-            return send(res,200,{saleId:retryId,saleNumber:past.sale_number,subtotal:Number(past.subtotal),discount:Number(past.discount),total:Number(past.total),duplicate:true});
+            return send(res,200,{saleId:retryId,saleNumber:past.sale_number,subtotal:Number(past.subtotal),discount:Number(past.discount),total:Number(past.total),duplicate:true,...await loyaltyReceipt(retryId,past.sale_number)});
           };
           if(verifyOnly){
             const past=await findReceipt();
@@ -5220,7 +5224,7 @@ module.exports = async function handler(req, res) {
           }
           if(!rows[0]?.id&&retryId){const past=await findReceipt();if(past)return receiptResult(past);}
           if(!rows[0]?.id)return send(res,409,{error:convert?'Actualizá las existencias y verificá si el presupuesto ya fue convertido.':'El stock cambió o es insuficiente para la venta.'});
-          return send(res,201,{saleId:rows[0].id,saleNumber,subtotal,discount,total});
+          return send(res,201,{saleId:rows[0].id,saleNumber,subtotal,discount,total,...await loyaltyReceipt(rows[0].id,saleNumber)});
         }
         if (module === 'purchases') {
           const raw=Array.isArray(input.items)?input.items:[];if(!raw.length||raw.length>100)return send(res,400,{error:'Agregá entre 1 y 100 artículos a la compra.'});

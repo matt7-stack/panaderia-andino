@@ -86,4 +86,14 @@ async function publicCard({sql,method,input,systemName}){
  const [row]=await sql`SELECT public.app_loyalty_public_card(${token},${systemName}) AS card`;
  return row?.card?{status:200,data:{card:row.card}}:{status:404,data:{error:'Tarjeta no disponible.'}};
 }
-module.exports={publicCard,eligible,defaults,settings,parseSettings,code,requestInput,handle};
+// Called only after a completed receipt has been committed or verified as a retry.
+// A loyalty failure must never change a successful sale into a failed sale.
+async function creditCompletedSale({sql,user,saleId,saleNumber,cardCode}){
+ if(!cardCode)return null;
+ try{
+   if(!uuid(saleId)||!code(cardCode)||!saleNumber)return {ok:false,error:'Tarjeta o comprobante inválido.'};
+   const result=await handle({sql,user,method:'POST',input:{action:'credit',requestId:saleId,code:cardCode,source:'sale',reference:saleNumber}});
+   return result.status===200&&result.data?.ok===true?{ok:true,duplicate:result.data.duplicate===true}:{ok:false,error:result.data?.error||'No se acreditó el sello.'};
+ }catch(_){return {ok:false,error:'No se pudo confirmar el sello. Podés acreditarlo con el comprobante.'};}
+}
+module.exports={creditCompletedSale,publicCard,eligible,defaults,settings,parseSettings,code,requestInput,handle};

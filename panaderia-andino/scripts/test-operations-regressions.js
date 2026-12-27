@@ -46,7 +46,7 @@ function compileRoute(body, globals) {
     },
     body: req => req.body,
     orderIncome,
-    require: name=>{if(name==='../lib/sale-consumer')return require(name);throw Error('Unexpected require: '+name);},
+    require: name=>{if(['../lib/sale-consumer','../lib/loyalty-cards'].includes(name))return require(name);throw Error('Unexpected require: '+name);},
     ...globals
   });
   return new vm.Script('(async function(req,res) {\n' + body + '\n})', {
@@ -341,8 +341,16 @@ function transactionalSql(stored, execute) {
   return sql;
 }
 function saleHarness(input, options = {}) {
-  const stored = {sales: 0, parents: [], cash: [], stock: 10, notes:null, receipts:{}};
+  const stored = {sales: 0, parents: [], cash: [], stock: 10, notes:null, receipts:{},loyaltyCredits:{}};
   const sql = transactionalSql(stored,(text,values,snapshot) => {
+    if(text.startsWith('SELECT 1 FROM app_business_addons'))return options.loyalty?[{}]:[];
+    if(text.startsWith('SELECT public.app_loyalty_action(')){
+      assert.equal(stored.sales,1,'Loyalty must run after sale commit');assert.deepEqual(stored.cash,[10000]);
+      const request=values[1],receipt=values[5];assert.equal(stored.receipts[request].sale_number,receipt);
+      if(options.loyaltyFailure)throw Error('Loyalty unavailable');
+      if(stored.loyaltyCredits[request])return [{result:{ok:true,duplicate:true}}];
+      stored.loyaltyCredits[request]=receipt;return [{result:{ok:true}}];
+    }
     if(text.startsWith('SELECT sale_number,status,subtotal,discount,total FROM app_sales')){
       assert.deepEqual(values.slice(0,3),[BUSINESS_ID,BRANCH_ID,USER_ID]);
       return stored.receipts[values[3]]?[stored.receipts[values[3]]]:[];
@@ -384,13 +392,14 @@ function saleHarness(input, options = {}) {
     }
     throw new Error('Unexpected sale SQL: ' + text.slice(0,120));
   });
+  const saleUser=options.loyalty?{id:USER_ID,business_id:BUSINESS_ID,role:'admin',license_is_valid:true}:{id:USER_ID};
   const handler = compileRoute(saleBody, {
     module: 'sales', input, manager: true, permissions: {}, crypto, catalogOrders:require('../lib/catalog-orders'),
-    user: {id: USER_ID}, businessId: BUSINESS_ID, branchId: BRANCH_ID, sql
+    user: saleUser, businessId: BUSINESS_ID, branchId: BRANCH_ID, sql
   });
   return {
     stored, sql,
-    run: async (next) => { const result = {}; if(next){const other=compileRoute(saleBody,{module:'sales',input:next,manager:true,permissions:{},crypto,catalogOrders:require('../lib/catalog-orders'),user:{id:USER_ID},businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await other({},result);}else await handler({}, result); return result; }
+    run: async (next) => { const result = {}; if(next){const other=compileRoute(saleBody,{module:'sales',input:next,manager:true,permissions:{},crypto,catalogOrders:require('../lib/catalog-orders'),user:saleUser,businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await other({},result);}else await handler({}, result); return result; }
   };
 }
 function saleInput(overrides = {}) {
@@ -419,6 +428,22 @@ test('online sale retry returns its receipt before stock checks and never repeat
  assert.equal((await h.run({...input,idempotencyKey:'bad'})).status,400);
  assert.equal((await h.run({...input,action:'quote'})).status,400);
  assert.equal(h.stored.sales,1);
+});
+test('a linked loyalty action cannot fail or duplicate an already committed checkout',async()=>{
+ const input=saleInput({idempotencyKey:'70000000-0000-4000-8000-000000000002',loyaltyCode:'VIP-1234567890ABCDEF12345678'});
+ const h=saleHarness(input); // user intentionally lacks loyalty permission
+ const first=await h.run();assert.equal(first.status,201);assert.equal(first.payload.loyalty.ok,false);
+ const retry=await h.run(input);assert.equal(retry.status,200);assert.equal(retry.payload.loyalty.ok,false);
+ assert.equal(h.stored.sales,1);assert.deepEqual(h.stored.cash,[10000]);assert.equal(h.sql.transactions.length,1);
+ assert.equal((await h.run({...input,loyaltyCode:'VIP-ABCDEF1234567890ABCDEF12'})).status,409);
+ const invalid=saleHarness({...input,loyaltyCode:'bad'});assert.equal((await invalid.run()).status,400);assert.equal(invalid.stored.sales,0);
+ const linked=saleHarness(input,{loyalty:true});const linkedFirst=await linked.run();assert.equal(linkedFirst.payload.loyalty.ok,true);
+ const linkedRetry=await linked.run(input);assert.equal(linkedRetry.payload.loyalty.duplicate,true);
+ assert.equal(Object.keys(linked.stored.loyaltyCredits).length,1);
+ assert.deepEqual(linked.stored.cash,[10000]);assert.equal(linked.sql.transactions.length,1);
+ const failure=saleHarness(input,{loyalty:true,loyaltyFailure:true});const confirmed=await failure.run();
+ assert.equal(confirmed.status,201);assert.equal(confirmed.payload.loyalty.ok,false);assert.equal(failure.stored.sales,1);
+
 });
 test('named counter sale persists its optional name atomically without requiring a customer record', async()=>{
   const h=saleHarness(saleInput({consumerName:'  María  ',notes:'Nota interna'}));

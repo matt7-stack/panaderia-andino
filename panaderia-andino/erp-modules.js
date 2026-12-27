@@ -766,7 +766,7 @@
     const canSell=allowed('sales.create');
     const customer='<div class="ms-sale-consumer col-12"><label class="form-label" for="msSaleConsumer">Cliente (opcional)</label><input id="msSaleConsumer" class="form-control" type="text" name="consumerName" maxlength="120" autocomplete="off" placeholder="Consumidor final"></div>';
     const options='<details class="ms-sale-options col-12"><summary><i class="bi bi-sliders" aria-hidden="true"></i> Más opciones</summary><div class="row g-2 mt-2"><div class="col-12 col-md-6"><label class="form-label">Cliente con ficha</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+'</div></details>';
-    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+'<div class="col-12" data-loyalty-sale-slot '+(window.MattsystemLoyalty?.canLinkSale?.()?'':'hidden')+'>'+(window.MattsystemLoyalty?.saleField?.()||'')+'</div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
 
   }
   function renderInventory(data){
@@ -3635,6 +3635,12 @@
           }
           Object.assign(payload,payment);
         }
+        const loyaltyCode=String(value('loyaltyCode')||'').trim().toUpperCase();
+        if(loyaltyCode&&!saveQuote){
+          if(payload.action||navigator.onLine===false)throw Error('Registrá el sello con el número de comprobante al finalizar esta operación.');
+          if(!window.MattsystemLoyalty?.canLinkSale?.()||!/^VIP-[A-F0-9]{24}$/.test(loyaltyCode))throw Error('Revisá el código de la tarjeta de fidelidad.');
+          payload.loyaltyCode=loyaltyCode;
+        }
         if(navigator.onLine===false){
           if(onlineSaleAttempts().length)throw Error('Hay ventas sin confirmar. Recuperá la conexión y verificalas antes de guardar otra sin conexión.');
           if(bufferSale(payload)){form.reset();form.querySelectorAll('.erp-sale-item').forEach((row,index)=>{if(index>0)row.remove();});saleBreakdown(form);void pendingSales(false);window.alert('Guardada en este dispositivo. Volvé a Ventas con conexión antes de cerrar el turno.');}
@@ -3683,7 +3689,8 @@
       form.reset();cache={};if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('mattsystem:operation-recorded'));await loadModule(currentModule);
       const orderNumber=result?.order?.daily_order_number||result?.order?.order_number;
       const orderMessage=module==='delivery'&&result?.order?'Pedido '+orderNumber+(result.order.status==='confirmed'?' confirmado correctamente.':' registrado correctamente.'):'Operación registrada correctamente.';
-      window.alert(result?.quoteNumber?'Presupuesto '+result.quoteNumber+' guardado. No se descontó stock ni se registró un cobro.':orderMessage);
+      const loyaltyMessage=module==='sales'&&result?.loyalty?(result.loyalty.ok?' Sello de fidelidad acreditado.':' Venta confirmada; sello pendiente. '+(result.loyalty.error||'Revisá la tarjeta.')+' Comprobante: '+result.saleNumber+'.'):'';
+      window.alert(result?.quoteNumber?'Presupuesto '+result.quoteNumber+' guardado. No se descontó stock ni se registró un cobro.':orderMessage+loyaltyMessage);
     }catch(error){
       if(onlineAttempt&&!onlineReceiptConfirmed){
         // An initial explicit validation failure is definitive. A transport

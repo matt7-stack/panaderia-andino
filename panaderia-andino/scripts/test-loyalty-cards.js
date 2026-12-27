@@ -69,3 +69,12 @@ test('QR roundtrip and link contain distinct codes; public page avoids token in 
  const page=fs.readFileSync(path.join(__dirname,'../fidelidad.html'),'utf8'),worker=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
  assert.match(page,/noindex,nofollow,noarchive/);assert.match(page,/no-referrer/);assert.match(worker,/url.pathname==='\/fidelidad.html'/);
 });
+
+test('completed sale credit uses durable sale ID, and never throws on loyalty failure',async()=>{
+ const db=mock([{}],[{result:{ok:true}}]);
+ assert.deepEqual(await loyalty.creditCompletedSale({sql:db.sql,user:owner,saleId:rid,saleNumber:'VTA-QA',cardCode:code}),{ok:true,duplicate:false});
+ assert.deepEqual(db.queries[1].values,[bid,rid,'credit',code,'sale','VTA-QA',null]);
+ const retry=mock([{}],[{result:{ok:true,duplicate:true}}]);assert.equal((await loyalty.creditCompletedSale({sql:retry.sql,user:owner,saleId:rid,saleNumber:'VTA-QA',cardCode:code})).duplicate,true);
+ const error=await loyalty.creditCompletedSale({sql:()=>{throw Error('offline')},user:owner,saleId:rid,saleNumber:'VTA-QA',cardCode:code});assert.equal(error.ok,false);
+ assert.equal(await loyalty.creditCompletedSale({sql:()=>{throw Error('unlinked must not query')},user:owner,saleId:rid,saleNumber:'VTA-QA',cardCode:''}),null);
+});

@@ -6,7 +6,7 @@ const root=path.resolve(__dirname,'..'),code='VIP-1234567890ABCDEF12345678',toke
  try{
  const page=await browser.newPage({viewport:{width:360,height:750}}),errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',r=>r.request().url()==='https://qa-fidelity.invalid/'?r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font-family:system-ui}button,input,select{font:inherit;max-width:100%}.form-control,.form-select{width:100%;min-height:44px}.btn{min-height:44px}.d-grid{display:grid}.gap-2{gap:8px}.w-100{width:100%}</style></head><body><a data-page-link="fidelidad" hidden>Fidelidad</a><section class="active" id="page-fidelidad"><div id="msLoyaltyContent"></div></section></body></html>'}):(external.push(r.request().url()),r.abort()));
+ await page.route('**/*',r=>r.request().url()==='https://qa-fidelity.invalid/'?r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font-family:system-ui}button,input,select{font:inherit;max-width:100%}.form-control,.form-select{width:100%;min-height:44px}.btn{min-height:44px}.d-grid{display:grid}.gap-2{gap:8px}.w-100{width:100%}</style></head><body><a data-page-link="fidelidad" hidden>Fidelidad</a><section class="active" id="page-fidelidad"><div id="msLoyaltyContent"></div></section><form data-erp-form="sales"><div data-loyalty-sale-slot hidden></div></form></body></html>'}):(external.push(r.request().url()),r.abort()));
  await page.goto('https://qa-fidelity.invalid/');
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'zxing-0.21.3.min.js'),'utf8')});
  await page.evaluate(({code,token})=>{
@@ -23,12 +23,16 @@ const root=path.resolve(__dirname,'..'),code='VIP-1234567890ABCDEF12345678',toke
      const canManage=window.PanaderiaAuth.user.role==='admin';
      return {enabled:true,canManage,settings,...(url.includes('?code=')&&f.issued?{card:{code,display_name:'',program_name:settings.name,reward:settings.reward,target:2,expiry_days:30,palette:'gold',balance:f.balance,cycle:1,active:true,public_token:f.token},events:[]}:null)};
    }};
-   window.PanaderiaAuthReady=Promise.resolve();window.MattsystemBarcodeCamera={loadLibrary:()=>Promise.resolve(window.ZXing),open:()=>{}};
+   window.PanaderiaAuthReady=Promise.resolve();window.MattsystemBarcodeCamera={loadLibrary:()=>Promise.resolve(window.ZXing),open:opts=>opts.onCode(code)};
    window.confirm=()=>true;
  },{code,token});
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'loyalty-delivery.js'),'utf8')});
  await page.addScriptTag({content:fs.readFileSync(path.join(root,'loyalty-workspace.js'),'utf8')});
  await page.locator('#msLoyaltyIssue').waitFor();
+ await page.locator('[data-loyalty-sale] summary').click();
+ await page.locator('[data-loyalty-sale-camera]').click();
+ assert.equal(await page.locator('input[name=loyaltyCode]').inputValue(),code);
+
  await page.locator('#msLoyaltyIssue button').click();
  await page.locator('#msLoyaltyCard').waitFor();
  await page.locator('#msLoyaltyQR svg').waitFor();
@@ -57,6 +61,7 @@ const root=path.resolve(__dirname,'..'),code='VIP-1234567890ABCDEF12345678',toke
  await page.evaluate(()=>{window.PanaderiaAuth.user={...window.PanaderiaAuth.user,businessId:'qa-b',permissions:{}};window.dispatchEvent(new Event('panaderia:authenticated'));});
  await page.waitForFunction(()=>document.querySelector('[data-page-link=fidelidad]').hidden);
  assert.equal(await page.locator('#msLoyaltyCard').count(),0);
+ assert.equal(await page.locator('input[name=loyaltyCode]').count(),0);
  assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
  console.log('PASS isolated real loyalty workspace: QR, issue, stamps, redeem, mobile, employee permission, session change');
  }finally{await browser.close();}
