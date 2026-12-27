@@ -16,8 +16,8 @@
     "test": "node scripts/run-isolated-qa.js source",
     "test:browser": "node scripts/run-isolated-qa.js browser",
     "bootstrap:tenant-context-secret": "node scripts/bootstrap-tenant-context-secret.js",
-    "pretest": "node scripts/apply-backup-history-compatibility.js",
-    "pretest:browser": "node scripts/apply-backup-history-compatibility.js"
+    "pretest": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js",
+    "pretest:browser": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js"
   },
   "devDependencies": {
     "playwright": "1.62.1"
@@ -171,6 +171,10 @@
         "--test",
         "scripts/test-qa-mail-isolation.js",
         "scripts/test-qa-preview-guard.js"
+      ],
+      [
+        "--test",
+        "scripts/test-loyalty-cards.js"
       ]
     ],
     "browser": [
@@ -188,6 +192,9 @@
       ],
       [
         "scripts/test-client-shell-browser.js"
+      ],
+      [
+        "scripts/test-loyalty-browser.js"
       ]
     ]
   }

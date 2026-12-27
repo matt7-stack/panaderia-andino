@@ -1081,3 +1081,47 @@ test('La demo registra una venta de varios productos sin datos reales ni duplica
  click('reset');snapshot=state();assert.equal(snapshot.state.movements.length,3);assert.equal(snapshot.state.products[0].stock,30);assert.equal(get('dashboard').hidden,false);
  assert.match(demo,/connect-src 'none'/);assert.doesNotMatch(demo,/\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage|PanaderiaAuth)\b/);
 });
+
+test('La fidelidad de demostración es optativa, acredita una vez por venta y conserva las reglas del ciclo',()=>{
+ const demo=fs.readFileSync(path.join(root,'demo.html'),'utf8'),script=demo.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const nodes=new Map();
+ function fake(tag){return {tag,children:[],listeners:{},dataset:{},value:'',textContent:'',hidden:false,disabled:false,append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},addEventListener(event,fn){this.listeners[event]=fn;},setAttribute(){},focus(){},get childElementCount(){return this.children.length;}};}
+ const get=id=>{if(!nodes.has(id))nodes.set(id,fake(id));return nodes.get(id);};
+ get('role').value='owner';get('payment').value='Efectivo';get('kind').value='income';get('amount').value='50000';
+ const ctx=vm.createContext({document:{getElementById:get,createElement:fake,documentElement:fake('html')}});
+ vm.runInContext(script,ctx);
+ const snapshot=()=>JSON.parse(vm.runInContext('JSON.stringify({loyalty,state})',ctx));
+ const click=id=>get(id).listeners.click();
+ const value=(id,v)=>get(id).value=v;
+ const sale=(link=true)=>{if(link)click('loyaltyUseCard');value('search','Café');get('search').listeners.input();get('results').children[0].children[1].listeners.click();click('sale');click('sale');};
+ assert.equal(snapshot().loyalty.cards[0].stamps,2);
+ sale(false);assert.equal(snapshot().loyalty.cards[0].stamps,2,'Anonymous sale must not earn a stamp');
+ click('loyaltyUseCard');value('loyaltySaleCode','NONEXISTENT');click('loyaltyLink');assert.equal(snapshot().loyalty.linkedCode,null);
+ sale(false);assert.equal(snapshot().loyalty.cards[0].stamps,2,'Invalid replacement cannot award old card');
+ sale();assert.equal(snapshot().loyalty.cards[0].stamps,3);
+ assert.equal(snapshot().loyalty.cards[0].events.length,2);
+ value('loyaltyTarget','3');value('loyaltyProgramReward','Café gratis');value('loyaltyExpiry','30');click('loyaltySave');
+ assert.equal(snapshot().loyalty.config.target,3);
+ assert.equal(snapshot().loyalty.cards[0].rule.target,5,'Rules frozen on current cycle');
+ click('loyaltyRedeem');assert.equal(snapshot().loyalty.cards[0].stamps,3);
+ sale();sale();assert.equal(snapshot().loyalty.cards[0].stamps,5);assert.equal(get('loyaltyRedeem').disabled,false);
+ sale();assert.equal(snapshot().loyalty.cards[0].stamps,5,'Pending reward cannot accumulate extra stamps');
+ const movements=snapshot().state.movements.length;
+ click('loyaltyRedeem');click('loyaltyRedeem');
+ assert.equal(snapshot().loyalty.cards[0].stamps,0);assert.equal(snapshot().loyalty.cards[0].rule.target,3);
+ assert.equal(snapshot().loyalty.cards[0].rule.reward,'Café gratis');
+ assert.equal(snapshot().loyalty.cards[0].events.filter(e=>e.label.startsWith('Premio canjeado:')).length,1);
+ assert.equal(snapshot().state.movements.length,movements,'Redeeming must not change demo cash');
+ value('loyaltyNewName','');click('loyaltyIssue');assert.equal(snapshot().loyalty.cards.length,2);
+ assert.equal(snapshot().loyalty.cards[1].name,'');assert.equal(snapshot().loyalty.cards[1].code,'VIP-DEMO-002');
+ value('loyaltyFindCode','vip-demo-001');click('loyaltyFind');assert.equal(snapshot().loyalty.activeCode,'VIP-DEMO-001');
+ sale();assert.equal(snapshot().loyalty.cards[0].stamps,1);
+ vm.runInContext('loyalty.cards[0].lastVisit=Date.now()-31*86400000',ctx);
+ sale();assert.equal(snapshot().loyalty.cards[0].stamps,1);assert(snapshot().loyalty.cards[0].events.some(e=>e.label==='Sellos vencidos'));
+ value('loyaltyMode','off');click('loyaltySave');assert.equal(get('loyaltyCheckout').hidden,true);
+ sale();assert.equal(snapshot().loyalty.cards[0].stamps,1);
+ value('role','employee');get('role').listeners.change();assert.equal(get('loyaltyConfig').hidden,true);
+ value('loyaltyMode','on');click('loyaltySave');click('loyaltyIssue');assert.equal(snapshot().loyalty.config.enabled,false);assert.equal(snapshot().loyalty.cards.length,2);
+ click('reset');assert.equal(snapshot().loyalty.config.enabled,true);assert.equal(snapshot().loyalty.cards.length,1);
+ assert.equal(snapshot().loyalty.cards[0].stamps,2);
+});

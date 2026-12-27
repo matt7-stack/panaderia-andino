@@ -5,7 +5,7 @@
  else root.MattsystemAddonRecommendations=value;
 })(typeof globalThis==='object'?globalThis:this,function(){
  'use strict';
- const keys=Object.freeze(['product_scanner','thermal_printing','receivables','delivery','satisfaction_surveys','branches']);
+ const keys=Object.freeze(['product_scanner','thermal_printing','receivables','delivery','satisfaction_surveys','branches','loyalty_cards']);
  // Each row: scanner, thermal printer, receivables, delivery. Surveys and branches are contextual across rubros.
  const profiles=Object.freeze({
   comercios_generales:'RRRO',restaurantes:'ORLR',cafeterias_bares:'ORLR',panaderias:'OROR',

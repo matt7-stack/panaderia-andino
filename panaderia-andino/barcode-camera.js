@@ -8,10 +8,10 @@
   'use strict';
   const vendor='/zxing-0.21.3.min.js',integrity='sha384-BzBxP10ZE72aitqj5UMmUsbKFliP/DZqA8Wq+BNNhlIJDGoEd1tpkMYXOg9+n6sB';
   let pendingLibrary=null,session=null;
-  function decoder(zxing){
+  function decoder(zxing,formats){
     if(!zxing?.MultiFormatReader||!zxing.RGBLuminanceSource)throw Error('Lector no disponible.');
     const reader=new zxing.MultiFormatReader(),hints=new Map();
-    hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS,['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','CODE_93','ITF','CODABAR'].map(key=>zxing.BarcodeFormat[key]));
+    hints.set(zxing.DecodeHintType.POSSIBLE_FORMATS,(Array.isArray(formats)&&formats.length?formats:['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','CODE_39','CODE_93','ITF','CODABAR']).map(key=>zxing.BarcodeFormat[key]).filter(v=>v!==undefined));
     hints.set(zxing.DecodeHintType.TRY_HARDER,true);
     reader.setHints(hints);
     return (rgba,width,height)=>{
@@ -103,7 +103,7 @@
       try{
         s.video.srcObject=stream;await s.video.play();if(!current(s)){close(s);return;}
         const zxing=await loadLibrary();if(!current(s)){close(s);return;}
-        const read=decoder(zxing),canvas=doc.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
+        const read=decoder(zxing,options.formats),canvas=doc.createElement('canvas'),context=canvas.getContext('2d',{willReadFrequently:true});
         if(!context)throw Error('Canvas no disponible');
         s.status.textContent='Centrá el código de barras dentro de la guía.';
         let attempts=0;const started=Date.now();
@@ -139,5 +139,5 @@
     for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:branch-changed','mattsystem:client-branch-ready','pagehide'])root.addEventListener(event,()=>close());
     root.document.addEventListener('visibilitychange',()=>{if(root.document.visibilityState==='hidden')close();});
   }
-  return Object.freeze({open,close,decoder,scanRegion});
+  return Object.freeze({open,close,decoder,scanRegion,loadLibrary});
 });

@@ -19,6 +19,11 @@ input,select,button{font:inherit;min-height:44px;max-width:100%;border:1px solid
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}.kpi{font-size:clamp(18px,3vw,26px);font-weight:780;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.kpi.positive{color:var(--green)}.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:12px;margin:12px 0}.side{display:grid;gap:12px;align-content:start}.two:has(#businessDetails[hidden]){grid-template-columns:minmax(0,1fr);max-width:760px;margin-inline:auto}.search-row{margin-bottom:12px}.results{display:grid;gap:6px;margin:0 0 12px}.pick,.cart-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:9px}.pick strong,.cart-row strong{display:block;overflow-wrap:anywhere}.pick b{font-variant-numeric:tabular-nums}.stepper{display:flex;align-items:center;gap:4px}.stepper button,.pick button{min-width:38px;min-height:40px;padding:5px 10px;font-size:18px}.stepper span{font-weight:750;min-width:22px;text-align:center}.quantity-price{display:block;color:var(--muted);font-size:12px;margin-top:2px}.cart{display:grid;gap:7px;margin:8px 0 13px}.checkout{padding:12px;background:var(--soft);border-radius:10px;display:grid;gap:8px;margin-top:12px}.total{display:flex;justify-content:space-between;gap:12px;font-size:20px;font-weight:800}.total strong{overflow-wrap:anywhere;text-align:right}.checkout button{width:100%}.empty{border:1px dashed var(--line);padding:14px;color:var(--muted);border-radius:9px;font-size:13px;text-align:center}.scroll{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:9px 7px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}td:last-child,th:last-child{text-align:right}th{font-size:12px;color:var(--muted);background:var(--soft)}td{font-size:13px}.table-summary{margin:8px 0 10px;cursor:pointer;font-size:14px;font-weight:650}.message{padding:8px 0 0;min-height:24px;margin:0;color:var(--green);font-weight:650;font-size:13px}.team{margin-top:12px}footer{padding:16px;text-align:center;color:var(--muted);font-size:12px}[hidden]{display:none!important}
 @media(max-width:720px){main{padding:12px}.topbar{padding:10px 12px}.hero{padding:14px}.two{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid>.card:last-child{grid-column:1/-1}.card{padding:12px}.row{gap:8px}.control-card>button{flex:none}.pick,.cart-row{padding:8px}.stepper button,.pick button{min-height:44px}.total{font-size:18px}}
 @media(max-width:360px){.cart-row{grid-template-columns:minmax(0,1fr)}.stepper{justify-content:flex-end}.grid .kpi{font-size:17px}.control-card>button{width:100%}.total{font-size:17px}}
+
+/* Optional loyalty workspace in the isolated demonstration. */
+.loyalty-demo{margin:12px 0}.loyalty-title{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}.loyalty-title h2{margin:0}.loyalty-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,.95fr);gap:16px;margin-top:14px}.loyalty-card{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:14px;padding:20px;border:1px solid #a68b51;border-radius:17px;background:radial-gradient(ellipse at 88% 2%,#51422e 0,transparent 56%),linear-gradient(135deg,#22232b,#13141c);color:#f9f6ea;box-shadow:0 8px 20px #1b192b22;min-width:0}.loyalty-card:before{content:'';position:absolute;z-index:-1;right:-90px;top:-100px;width:280px;height:280px;border:1px solid #bf9e574d;border-radius:50%;box-shadow:0 0 0 28px #bf9e5714,0 0 0 54px #bf9e570a}.loyalty-top{display:flex;justify-content:space-between;align-items:center;gap:10px}.loyalty-brand{font-size:12px;letter-spacing:.07em;font-weight:750;color:#f3d58f}.loyalty-card h3{font-size:clamp(21px,4vw,27px);line-height:1.2;margin:0;font-weight:750;overflow-wrap:anywhere}.loyalty-card p{margin:0;color:#e8dec9;font-size:13px;overflow-wrap:anywhere}.loyalty-id{letter-spacing:.09em;font-size:12px;font-weight:650;color:#e9d7a8;overflow-wrap:anywhere}.loyalty-progress{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#f2d590;font-size:13px;font-weight:750}.loyalty-stamps{display:grid;grid-template-columns:repeat(auto-fit,minmax(32px,1fr));gap:6px;max-width:100%}.loyalty-stamp{display:grid;place-items:center;min-height:36px;border:1px dashed #b9a880;border-radius:8px;color:#eadfc9;font-size:14px;font-weight:700}.loyalty-stamp.filled{border:1px solid #f2d590;background:#f2d590;color:#24212a}.loyalty-tools{display:grid;gap:9px;align-content:start;min-width:0}.loyalty-control{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}.loyalty-control button{min-height:44px;white-space:nowrap}.loyalty-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}.loyalty-actions button{min-width:0;white-space:normal}.loyalty-owner{border:1px solid var(--line);padding:11px;border-radius:10px;margin-top:12px}.loyalty-owner summary,.loyalty-checkout summary{cursor:pointer;font-weight:700;min-height:36px;display:flex;align-items:center;gap:8px}.loyalty-owner summary::after,.loyalty-checkout summary::after{content:'+';margin-left:auto;font-size:18px}.loyalty-owner[open] summary::after,.loyalty-checkout[open] summary::after{content:'−'}.loyalty-owner .row>label{min-width:120px}.loyalty-owner .row{margin:8px 0}.loyalty-owner button{width:100%}.loyalty-checkout{border-top:1px solid var(--line);padding-top:5px}.loyalty-checkout .loyalty-control{margin-bottom:5px}.loyalty-checkout p{margin:3px 0;font-size:12px}.loyalty-history{display:grid;gap:7px;margin:0;padding:0;list-style:none}.loyalty-history li{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:6px 0;font-size:13px}.loyalty-history small{color:var(--muted);white-space:nowrap}.loyalty-badge{color:var(--green);background:var(--soft);padding:5px 9px;border:1px solid var(--line);border-radius:16px;font-size:12px;font-weight:700}.loyalty-tools .message{padding:0;min-height:0}.loyalty-card .loyalty-reward{border-top:1px solid #a68b5166;padding-top:12px;color:#fff;font-weight:700}.loyalty-card .loyalty-rule{font-size:11px;color:#e4d5b6}
+@media(max-width:720px){.loyalty-layout{grid-template-columns:1fr;gap:12px}.loyalty-card{padding:16px}.loyalty-owner .row>label{min-width:100px}.loyalty-control button{padding-inline:9px}}
+@media(max-width:350px){.loyalty-control{grid-template-columns:1fr}.loyalty-actions{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -33,7 +38,7 @@ input,select,button{font:inherit;min-height:44px;max-width:100%;border:1px solid
    <label class="search-row">Buscar producto<input id="search" type="search" placeholder="Ej. Café o pizza" autocomplete="off"></label>
    <div id="results" class="results"></div>
    <h3>Venta actual</h3><div class="cart" id="cart"></div>
-   <div class="checkout"><label>Consumidor final<input id="customer" maxlength="100" placeholder="Nombre (opcional)" autocomplete="off"></label><label>Método de pago<select id="payment"><option>Efectivo</option><option>Transferencia</option></select></label><div class="total"><span>Total</span><strong id="total">Gs. 0</strong></div><button id="sale" type="button" disabled>Registrar venta de prueba</button></div>
+   <div class="checkout"><label>Consumidor final<input id="customer" maxlength="100" placeholder="Nombre (opcional)" autocomplete="off"></label><details class="loyalty-checkout" id="loyaltyCheckout"><summary>Tarjeta de fidelidad</summary><div class="loyalty-control"><label>Identificador<input id="loyaltySaleCode" placeholder="Código de tarjeta" autocomplete="off" maxlength="32"></label><button id="loyaltyLink" class="secondary" type="button">Vincular</button></div><p id="loyaltySaleStatus" role="status" class="muted">Sin tarjeta vinculada.</p><button id="loyaltyUnlink" type="button" class="secondary" hidden>Quitar tarjeta</button></details><label>Método de pago<select id="payment"><option>Efectivo</option><option>Transferencia</option></select></label><div class="total"><span>Total</span><strong id="total">Gs. 0</strong></div><button id="sale" type="button" disabled>Registrar venta de prueba</button></div>
    <p id="message" class="message" role="status" aria-live="polite"></p>
   </section>
   <div class="side" id="businessDetails">
@@ -42,12 +47,46 @@ input,select,button{font:inherit;min-height:44px;max-width:100%;border:1px solid
    <section class="card" id="team"><h2>Equipo ficticio</h2><div id="employees" class="scroll"></div></section>
   </div>
  </div>
+
+ <section class="card loyalty-demo" aria-labelledby="loyaltyTitle">
+  <div class="loyalty-title"><h2 id="loyaltyTitle">Fidelidad</h2><span id="loyaltyBadge" class="loyalty-badge">Complemento activo · ejemplo</span></div>
+  <div id="loyaltyWorkspace">
+   <div class="loyalty-layout">
+    <div>
+     <div class="loyalty-card" aria-label="Tarjeta de fidelidad de ejemplo">
+      <div class="loyalty-top"><span class="loyalty-brand">COMERCIO MODELO</span><span aria-hidden="true" style="color:#f3d58f;font-size:25px">✦</span></div>
+      <div><h3 id="loyaltyCardTitle">Cliente VIP</h3><p id="loyaltyCardName">Cliente de ejemplo</p></div>
+      <div class="loyalty-id" id="loyaltyCardCode">VIP-DEMO-001</div>
+      <div><div class="loyalty-progress"><span id="loyaltyProgress">2 de 5 sellos</span><span id="loyaltyRemaining">Faltan 3</span></div><div class="loyalty-stamps" id="loyaltyStamps" aria-hidden="true"></div></div>
+      <p class="loyalty-reward" id="loyaltyReward">Premio: un beneficio en tu próxima compra</p><p class="loyalty-rule" id="loyaltyRule">Sin vencimiento de sellos</p>
+     </div>
+    </div>
+    <div class="loyalty-tools">
+     <div class="loyalty-control"><label>Buscar tarjeta<input id="loyaltyFindCode" autocomplete="off" placeholder="VIP-DEMO-001" maxlength="32"></label><button id="loyaltyFind" class="secondary" type="button">Buscar</button></div>
+     <div class="loyalty-actions"><button type="button" id="loyaltyUseCard">Usar en venta</button><button type="button" id="loyaltyRedeem" class="secondary">Canjear premio</button></div>
+     <p id="loyaltyStatus" class="message" role="status" aria-live="polite"></p>
+     <div id="loyaltyIssuePanel"><div class="loyalty-control"><label>Nueva tarjeta<input id="loyaltyNewName" placeholder="Nombre (opcional)" maxlength="80" autocomplete="off"></label><button id="loyaltyIssue" class="secondary" type="button">Emitir</button></div></div>
+     <details id="loyaltyHistoryPanel"><summary class="table-summary">Actividad de la tarjeta</summary><ul class="loyalty-history" id="loyaltyHistory"></ul></details>
+    </div>
+   </div>
+  </div>
+  <details class="loyalty-owner" id="loyaltyConfig"><summary>Configurar programa</summary>
+   <div class="row"><label>Estado<select id="loyaltyMode"><option value="on">Activado</option><option value="off">Pausado</option></select></label><label>Sellos para el premio<input type="number" id="loyaltyTarget" min="2" max="20" step="1" value="5"></label></div>
+   <div class="row"><label>Nombre del programa<input id="loyaltyProgramName" value="Cliente VIP" maxlength="40"></label><label>Premio<input id="loyaltyProgramReward" value="Un beneficio en tu próxima compra" maxlength="100"></label></div>
+   <div class="row"><label>Plazo sin visitas (días)<input type="number" id="loyaltyExpiry" min="0" max="365" step="1" value="0"></label></div>
+   <p class="muted">0 = sin vencimiento. Los cambios de reglas se aplican a las tarjetas nuevas o al siguiente ciclo, sin quitar premios ya ganados.</p>
+   <button type="button" id="loyaltySave">Guardar reglas de ejemplo</button><p id="loyaltyConfigStatus" class="message" role="status"></p>
+  </details>
+ </section>
 </main><footer>MATTSYSTEM · Demostración ilustrativa, sin conexión a datos de clientes.</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),money=n=>'Gs. '+n.toLocaleString('es-PY');
 const initial=()=>({products:[{name:'Café',price:12000,stock:30},{name:'Pan artesanal',price:8000,stock:45},{name:'Jugo natural',price:15000,stock:20},{name:'Hamburguesa clásica',price:18000,stock:24},{name:'Pizza mediana',price:35000,stock:15}],movements:[{label:'Venta de ejemplo',type:'income',amount:480000},{label:'Compra de insumos',type:'expense',amount:160000},{label:'Venta de ejemplo',type:'income',amount:320000}],employees:[['Ana (ficticia)','Dueña'],['Luis (ficticio)','Supervisor'],['Sofía (ficticia)','Empleada']]});
-let state=initial(),cart=new Map();
+const loyaltyDefaults=()=>({enabled:true,name:'Cliente VIP',target:5,reward:'Un beneficio en tu próxima compra',expiryDays:0});
+const demoCard=(code,name,rule,stamps=0)=>({code,name,rule:{...rule},stamps,lastVisit:stamps?Date.now():null,events:stamps?[{label:stamps+' sellos de ejemplo',when:'Inicial'}]:[]});
+const loyaltyInitial=()=>{const config=loyaltyDefaults();return {config,cards:[demoCard('VIP-DEMO-001','Cliente de ejemplo',config,2)],activeCode:'VIP-DEMO-001',linkedCode:null,nextId:2};};
+let state=initial(),cart=new Map(),loyalty=loyaltyInitial();
 const role=()=>$('role').value;
 const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(cls)el.className=cls;return el;};
 function row(parent,values){const tr=node('tr');for(const value of values)tr.append(node('td',value));parent.append(tr);}
@@ -65,6 +104,91 @@ function renderSale(){
  for(const [index,qty] of cart){const p=state.products[index],item=node('div',undefined,'cart-row'),copy=node('div');copy.append(node('strong',p.name),node('span',money(p.price)+' · '+money(qty*p.price),'quantity-price'));const controls=node('div',undefined,'stepper'),minus=action('−','Quitar una unidad de '+p.name,()=>changeProduct(index,-1),true),plus=action('+','Agregar una unidad de '+p.name,()=>changeProduct(index,1));plus.disabled=qty>=p.stock;controls.append(minus,node('span',qty),plus);item.append(copy,controls);current.append(item);}
  $('total').textContent=money(saleTotal());$('sale').disabled=!cart.size;
 }
+
+function loyaltyCard(code=loyalty.activeCode){return loyalty.cards.find(c=>c.code===code);}
+function loyaltyExpired(card,now=Date.now()){return !!(card?.stamps&&card.stamps<card.rule.target&&card.rule.expiryDays&&card.lastVisit&&now-card.lastVisit>=card.rule.expiryDays*86400000);}
+function loyaltyProgress(card){return loyaltyExpired(card)?0:card?.stamps||0;}
+function loyaltyFeedback(value){$('loyaltyStatus').textContent=value;}
+function loyaltySaleFeedback(value){$('loyaltySaleStatus').textContent=value;}
+function renderLoyalty(){
+ const owner=role()==='owner',enabled=loyalty.config.enabled,card=loyaltyCard(),stamps=loyaltyProgress(card);
+ $('loyaltyBadge').textContent=enabled?'Complemento activo · ejemplo':'Pausado · ejemplo';
+ $('loyaltyWorkspace').hidden=!enabled;$('loyaltyCheckout').hidden=!enabled;$('loyaltyConfig').hidden=!owner;
+ $('loyaltyIssuePanel').hidden=!owner;$('loyaltyHistoryPanel').hidden=!owner;
+ $('loyaltyUnlink').hidden=!loyalty.linkedCode;$('loyaltyLink').disabled=!enabled;
+ if(!enabled){loyalty.linkedCode=null;loyaltySaleFeedback('Sin tarjeta vinculada.');return;}
+ if(!card)return;
+ $('loyaltyCardName').textContent=card.name||'Titular sin nombre';$('loyaltyCardCode').textContent=card.code;
+ $('loyaltyCardTitle').textContent=card.rule.name;
+ $('loyaltyProgress').textContent=stamps+' de '+card.rule.target+' sellos';
+ $('loyaltyRemaining').textContent=stamps>=card.rule.target?'Premio disponible':'Faltan '+(card.rule.target-stamps);
+ $('loyaltyStamps').replaceChildren(...Array.from({length:card.rule.target},(_,i)=>node('span',i<stamps?'✓':i+1,'loyalty-stamp'+(i<stamps?' filled':''))));
+ $('loyaltyReward').textContent='Premio: '+card.rule.reward;
+ $('loyaltyRule').textContent=card.rule.expiryDays?'Renovar visita antes de '+card.rule.expiryDays+' días.':'Sin vencimiento de sellos';
+ $('loyaltyRedeem').disabled=stamps<card.rule.target;$('loyaltyUseCard').disabled=false;
+ $('loyaltyHistory').replaceChildren();
+ for(const event of [...card.events].reverse().slice(0,12)){const item=node('li');item.append(node('span',event.label),node('small',event.when));$('loyaltyHistory').append(item);}
+ if(!card.events.length)$('loyaltyHistory').append(node('li','Sin movimientos.'));
+ const linked=loyaltyCard(loyalty.linkedCode);
+ loyaltySaleFeedback(linked?'Tarjeta vinculada · '+linked.code+' · '+loyaltyProgress(linked)+'/'+linked.rule.target:'Sin tarjeta vinculada.');
+}
+function resetLoyaltySettings(){
+ const config=loyalty.config;$('loyaltyMode').value=config.enabled?'on':'off';$('loyaltyTarget').value=String(config.target);
+ $('loyaltyProgramName').value=config.name;$('loyaltyProgramReward').value=config.reward;$('loyaltyExpiry').value=String(config.expiryDays);
+}
+function normalizeLoyaltyCode(value){return String(value||'').trim().toUpperCase();}
+function linkLoyaltyCard(code){
+ if(!loyalty.config.enabled)return false;
+ const card=loyaltyCard(normalizeLoyaltyCode(code));
+ // Never leave a previous card selected when a new identifier is invalid.
+ if(!card){loyalty.linkedCode=null;renderLoyalty();loyaltySaleFeedback('Tarjeta no encontrada. La venta no está vinculada.');return false;}
+ loyalty.linkedCode=card.code;loyalty.activeCode=card.code;$('loyaltySaleCode').value=card.code;
+ renderLoyalty();return true;
+}
+function awardLoyaltySale(){
+ const linked=loyalty.linkedCode,card=loyaltyCard(linked);
+ loyalty.linkedCode=null;$('loyaltySaleCode').value='';
+ if(!loyalty.config.enabled||!card)return '';
+ if(loyaltyExpired(card)){card.stamps=0;card.events.push({label:'Sellos vencidos',when:'Hoy'});card.rule={...loyalty.config};}
+ if(card.stamps>=card.rule.target)return ' La tarjeta tiene un premio pendiente de canje.';
+ card.stamps++;card.lastVisit=Date.now();card.events.push({label:'Sello por venta de ejemplo',when:'Hoy'});
+ return card.stamps===card.rule.target?' Premio disponible.':' Sello acreditado a la tarjeta.';
+}
+$('loyaltyLink').addEventListener('click',()=>linkLoyaltyCard($('loyaltySaleCode').value));
+$('loyaltySaleCode').addEventListener('input',()=>{loyalty.linkedCode=null;renderLoyalty();});
+$('loyaltyUnlink').addEventListener('click',()=>{loyalty.linkedCode=null;$('loyaltySaleCode').value='';renderLoyalty();});
+$('loyaltyFind').addEventListener('click',()=>{
+ if(!loyalty.config.enabled)return;const card=loyaltyCard(normalizeLoyaltyCode($('loyaltyFindCode').value));
+ if(!card){loyaltyFeedback('No se encontró esa tarjeta.');return;}
+ loyalty.activeCode=card.code;renderLoyalty();loyaltyFeedback('');
+});
+$('loyaltyUseCard').addEventListener('click',()=>{
+ if(linkLoyaltyCard(loyalty.activeCode)){loyaltyFeedback('Tarjeta asociada a la próxima venta.');$('loyaltyCheckout').open=true;$('search').focus();}
+});
+$('loyaltyIssue').addEventListener('click',()=>{
+ if(role()!=='owner'||!loyalty.config.enabled)return;
+ if(loyalty.cards.length>=100){loyaltyFeedback('Límite de tarjetas en la demostración.');return;}
+ const name=String($('loyaltyNewName').value||'').trim();
+ if(name.length>80){loyaltyFeedback('Usá un nombre de hasta 80 caracteres.');return;}
+ const code='VIP-DEMO-'+String(loyalty.nextId++).padStart(3,'0'),card=demoCard(code,name,loyalty.config);
+ loyalty.cards.push(card);loyalty.activeCode=code;$('loyaltyNewName').value='';$('loyaltyFindCode').value=code;renderLoyalty();loyaltyFeedback('Tarjeta de ejemplo emitida.');
+});
+$('loyaltyRedeem').addEventListener('click',()=>{
+ const card=loyaltyCard();
+ if(!loyalty.config.enabled||!card||loyaltyProgress(card)<card.rule.target)return;
+ const reward=card.rule.reward;
+ card.events.push({label:'Premio canjeado: '+reward,when:'Hoy'});card.stamps=0;card.lastVisit=null;card.rule={...loyalty.config};
+ renderLoyalty();loyaltyFeedback('Premio canjeado en la demostración. No se modifica la caja.');
+});
+$('loyaltySave').addEventListener('click',()=>{
+ if(role()!=='owner')return;
+ const target=Number($('loyaltyTarget').value),expiryDays=Number($('loyaltyExpiry').value),name=String($('loyaltyProgramName').value||'').trim(),reward=String($('loyaltyProgramReward').value||'').trim(),mode=$('loyaltyMode').value;
+ if(!['on','off'].includes(mode)||!Number.isSafeInteger(target)||target<2||target>20||!Number.isSafeInteger(expiryDays)||expiryDays<0||expiryDays>365||!name||name.length>40||!reward||reward.length>100){$('loyaltyConfigStatus').textContent='Completá reglas válidas: de 2 a 20 sellos, un premio y un plazo de 0 a 365 días.';return;}
+ loyalty.config={enabled:mode==='on',name,target,reward,expiryDays};
+ if(!loyalty.config.enabled){loyalty.linkedCode=null;$('loyaltySaleCode').value='';}
+ resetLoyaltySettings();renderLoyalty();$('loyaltyConfigStatus').textContent='Reglas guardadas en la demostración.';
+});
+
 function render(){
  const income=state.movements.filter(m=>m.type==='income').reduce((a,m)=>a+m.amount,0),expense=state.movements.filter(m=>m.type==='expense').reduce((a,m)=>a+m.amount,0),employee=role()==='employee';
  $('dashboard').hidden=employee;$('businessDetails').hidden=employee;$('team').hidden=role()!=='owner';
@@ -74,21 +198,21 @@ function render(){
  $('products').replaceChildren();$('movements').replaceChildren();$('employees').replaceChildren();
  if(!employee){for(const p of state.products)row($('products'),[p.name,money(p.price),p.stock]);for(const m of state.movements.slice().reverse().slice(0,12))row($('movements'),[m.label,(m.type==='expense'?'-':'+')+money(m.amount)]);}
  if(role()==='owner'){const table=node('table'),body=node('tbody');state.employees.forEach(e=>row(body,e));table.append(body);$('employees').append(table);}
- renderSale();
+ renderSale();renderLoyalty();
 }
 $('search').addEventListener('input',renderSale);
-$('role').addEventListener('change',()=>{cart.clear();$('customer').value='';$('search').value='';message('');render();});
-$('reset').addEventListener('click',()=>{state=initial();cart.clear();$('role').value='owner';$('search').value='';$('customer').value='';$('payment').value='Efectivo';$('kind').value='income';$('amount').value=50000;message('Datos de demostración restablecidos.');render();});
+$('role').addEventListener('change',()=>{cart.clear();loyalty.linkedCode=null;$('loyaltySaleCode').value='';$('customer').value='';$('search').value='';message('');loyaltyFeedback('');resetLoyaltySettings();render();});
+$('reset').addEventListener('click',()=>{state=initial();cart.clear();loyalty=loyaltyInitial();resetLoyaltySettings();$('loyaltySaleCode').value='';$('loyaltyFindCode').value='';$('loyaltyNewName').value='';$('loyaltyConfigStatus').textContent='';loyaltyFeedback('');$('role').value='owner';$('search').value='';$('customer').value='';$('payment').value='Efectivo';$('kind').value='income';$('amount').value=50000;message('Datos de demostración restablecidos.');render();});
 $('sale').addEventListener('click',()=>{
  if(!cart.size)return;
  const items=[...cart];if(items.some(([i,qty])=>!Number.isSafeInteger(qty)||qty<1||qty>state.products[i].stock)){message('Cantidad no disponible.');renderSale();return;}
  const amount=saleTotal(),customer=$('customer').value.trim()||'Consumidor final',method=$('payment').value;
  if(!['Efectivo','Transferencia'].includes(method))return;
  for(const [i,qty] of items)state.products[i].stock-=qty;
- state.movements.push({label:'Venta · '+customer+' · '+method,type:'income',amount});cart.clear();$('customer').value='';$('search').value='';message('Venta ficticia registrada.');render();
+ state.movements.push({label:'Venta · '+customer+' · '+method,type:'income',amount});const rewardNote=awardLoyaltySale();cart.clear();$('customer').value='';$('search').value='';message('Venta ficticia registrada.'+rewardNote);render();
 });
 $('movement').addEventListener('click',()=>{if(role()==='employee')return;const amount=Number($('amount').value),kind=$('kind').value;if(!Number.isSafeInteger(amount)||amount<1||amount>100000000||!['income','expense'].includes(kind)){message('Importe inválido.');return;}state.movements.push({label:kind==='income'?'Ingreso de prueba':'Gasto de prueba',type:kind,amount});message('Movimiento ficticio registrado.');render();});
 $('theme').addEventListener('click',()=>{const dark=document.documentElement.dataset.theme!=='dark';document.documentElement.dataset.theme=dark?'dark':'light';$('theme').textContent=dark?'Tema claro':'Tema oscuro';});
-render();
+resetLoyaltySettings();render();
 </script>
 </body></html>

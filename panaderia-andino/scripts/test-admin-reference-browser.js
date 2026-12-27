@@ -522,6 +522,40 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await demo.locator('#movements tr').count(),4);
   await demo.locator('#role').selectOption('employee');assert.equal(await demo.locator('#dashboard').isVisible(),false);assert.equal(await demo.locator('#businessDetails').isVisible(),false);
   await demo.locator('#reset').click();assert.equal(await demo.locator('#dashboard').isVisible(),true);assert.equal(await demo.locator('#movements tr').count(),3);
-  assert.deepEqual(demoRequests,[],'Demo must not make network requests');assert.deepEqual(demoErrors,[]);await demo.close();console.log('PASS standalone demo checkout, role presentation, theme, and four viewport sizes');
+  // Optional loyalty cards use only the fictional checkout, with no external storage.
+  for(let i=0;i<3;i++){
+   await demo.locator('#loyaltyUseCard').click();
+   await demo.locator('#search').fill('Café');
+   await demo.getByRole('button',{name:'Agregar Café',exact:true}).click();
+   await demo.locator('#sale').click();
+  }
+  assert.equal(await demo.locator('#loyaltyStamps .filled').count(),5);
+  assert.match(await demo.locator('#loyaltyRemaining').textContent(),/Premio disponible/);
+  await demo.locator('#loyaltyRedeem').click();
+  assert.equal(await demo.locator('#loyaltyRedeem').isDisabled(),true);
+  assert.equal(await demo.locator('#loyaltyStamps .filled').count(),0);
+  await demo.locator('#loyaltyConfig summary').click();
+  await demo.locator('#loyaltyTarget').fill('4');
+  await demo.locator('#loyaltyProgramReward').fill('Corte de ejemplo');
+  await demo.locator('#loyaltySave').click();
+  await demo.locator('#loyaltyIssue').click();
+  assert.equal(await demo.locator('#loyaltyStamps .loyalty-stamp').count(),4);
+  assert.match(await demo.locator('#loyaltyReward').textContent(),/Corte de ejemplo/);
+  assert.match(await demo.locator('#loyaltyCardName').textContent(),/Titular sin nombre/);
+  for(const theme of ['dark','light']){
+   if(theme==='light')await demo.locator('#theme').click();
+   for(const width of [320,390,768,1440]){
+    await demo.setViewportSize({width,height:820});
+    const bounds=await demo.evaluate(()=>({scroll:document.documentElement.scrollWidth,actions:[...document.querySelectorAll('.loyalty-demo button,.loyalty-card')].filter(n=>n.getClientRects().length>0).map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height};})}));
+    assert(bounds.scroll<=width+2,'Loyalty demo horizontal overflow '+width+' '+theme);
+    assert(bounds.actions.every(a=>a.left>=-1&&a.right<=width+2&&a.height>=43),'Loyalty controls outside viewport '+JSON.stringify(bounds));
+   }
+  }
+  await demo.locator('#role').selectOption('employee');
+  assert.equal(await demo.locator('#loyaltyConfig').isVisible(),false);
+  assert.equal(await demo.locator('#loyaltyIssuePanel').isVisible(),false);
+  await demo.locator('#reset').click();
+  assert.equal(await demo.locator('#loyaltyStamps .filled').count(),2);
+  assert.deepEqual(demoRequests,[],'Demo must not make network requests');assert.deepEqual(demoErrors,[]);await demo.close();console.log('PASS standalone demo checkout, loyalty, role presentation, theme, and four viewport sizes');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});

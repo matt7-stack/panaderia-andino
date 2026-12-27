@@ -1,0 +1,66 @@
+'use strict';
+// Runs only against the already provisioned disposable GitHub Actions database service.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{spawnSync}=require('node:child_process');
+const container=process.env.PG_CONTAINER||'';
+if(process.env.MS_QA_ISOLATED!=='1'||!/^[a-f0-9]{12,64}$/.test(container))throw Error('Disposable QA container required');
+const db='mattsystem_loyalty_qa';
+function run(sql,database=db){const p=spawnSync('docker',['exec','-i',container,'psql','-X','-qAt','-v','ON_ERROR_STOP=1','-U','postgres','-d',database],{input:sql,encoding:'utf8'});assert.equal(p.status,0,p.stderr||p.error?.message);return p.stdout.trim();}
+run('CREATE DATABASE '+db+';','postgres');
+assert.equal(run('SELECT current_database();'),db);
+const b='10000000-0000-4000-8000-000000000001',foreign='10000000-0000-4000-8000-000000000002',owner='20000000-0000-4000-8000-000000000001',staff='20000000-0000-4000-8000-000000000002',denied='20000000-0000-4000-8000-000000000003',branch='30000000-0000-4000-8000-000000000001',code='VIP-1234567890ABCDEF12345678',otherCode='VIP-ABCDEF1234567890ABCDEF12';
+const q=x=>"'"+String(x).replaceAll("'","''")+"'";
+run(`DO $$ BEGIN IF NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='mattsystem_app') THEN CREATE ROLE mattsystem_app; END IF; END $$;
+CREATE TABLE businesses(id uuid PRIMARY KEY);
+CREATE TABLE app_module_catalog(module_key text PRIMARY KEY,title text,description text,category text,commercial_mode text,monthly_price numeric,setup_price numeric,active boolean,implemented boolean,sort_order int);
+CREATE TABLE app_business_addons(business_id uuid,module_key text,contracted boolean,enabled boolean,status text);
+CREATE TABLE app_users(id uuid,business_id uuid,active boolean,is_platform_admin boolean,role text,permissions jsonb);
+CREATE TABLE app_sales(business_id uuid,sale_number text,status text,total numeric,branch_id uuid);
+CREATE TABLE schema_migrations(version text PRIMARY KEY);
+CREATE FUNCTION app_ctx_business_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.bid',true),'')::uuid $$;
+CREATE FUNCTION app_ctx_user_id() RETURNS uuid LANGUAGE sql STABLE AS $$ SELECT nullif(current_setting('test.uid',true),'')::uuid $$;
+CREATE FUNCTION app_ctx_is_platform_admin() RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT false $$;
+CREATE FUNCTION app_user_can_operate_branch(uuid,uuid) RETURNS boolean LANGUAGE sql STABLE AS $$ SELECT $2=${q(branch)}::uuid $$;
+GRANT SELECT ON businesses,app_module_catalog,app_business_addons,app_users,app_sales TO mattsystem_app;
+INSERT INTO businesses VALUES(${q(b)}),(${q(foreign)});
+INSERT INTO app_users VALUES(${q(owner)},${q(b)},true,false,'admin','{}'),(${q(staff)},${q(b)},true,false,'employee','{"loyalty.operate":true}'),(${q(denied)},${q(b)},true,false,'employee','{}');
+INSERT INTO app_sales VALUES(${q(b)},'SALE-1','completed',100,${q(branch)}),(${q(b)},'SALE-2','completed',100,${q(branch)}),(${q(b)},'SALE-BAD','cancelled',100,${q(branch)}),(${q(foreign)},'SALE-FOREIGN','completed',100,${q(branch)});
+`);
+run(fs.readFileSync(path.join(__dirname,'../migrations/20261227_loyalty_cards.sql'),'utf8'));
+assert.equal(run("SELECT active FROM app_module_catalog WHERE module_key='loyalty_cards'"),'f');
+function actAs(uid,sql,bid=b){return run(`SET ROLE mattsystem_app; SET test.bid=${q(bid)}; SET test.uid=${q(uid)}; ${sql}`);}
+assert.equal(actAs(owner,`SELECT app_loyalty_allowed(${q(b)});`),'f');
+run(`UPDATE app_module_catalog SET active=true WHERE module_key='loyalty_cards'; INSERT INTO app_business_addons VALUES(${q(b)},'loyalty_cards',true,true,'active');`);
+actAs(owner,`INSERT INTO app_loyalty_programs(business_id,enabled,name,reward,target,expiry_days,palette,updated_by) VALUES(${q(b)},true,'VIP','Premio',2,30,'gold',${q(owner)});
+INSERT INTO app_loyalty_cards(business_id,request_id,code,program_name,reward,target,expiry_days,palette,issued_by) VALUES(${q(b)},gen_random_uuid(),${q(code)},'VIP','Premio',2,30,'gold',${q(owner)}),(${q(b)},gen_random_uuid(),${q(otherCode)},'VIP','Premio',2,30,'gold',${q(owner)});`);
+let n=0;const rid=()=> '40000000-0000-4000-8000-'+String(++n).padStart(12,'0');
+const literal=v=>v==null?'NULL':q(v);
+function action(uid,a,source=null,ref=null,request=rid(),c=code,event=null){return JSON.parse(actAs(uid,`SELECT app_loyalty_action(${q(b)},${q(request)},${q(a)},${q(c)},${literal(source)},${literal(ref)},${literal(event)});`));}
+function balance(c=code){return Number(actAs(owner,`SELECT balance FROM app_loyalty_cards WHERE code=${q(c)};`));}
+assert.equal(actAs(denied,'SELECT count(*) FROM app_loyalty_cards;'),'0');
+assert.equal(actAs(owner,'SELECT count(*) FROM app_loyalty_cards;',foreign),'0');
+assert.equal(action(denied,'credit','visit','A').error,'forbidden');
+assert.equal(action(staff,'credit','sale','SALE-FOREIGN').error,'sale_invalid');
+assert.equal(action(staff,'credit','sale','SALE-BAD').error,'sale_invalid');
+const request=rid();assert.deepEqual(action(staff,'credit','sale','SALE-1',request),{ok:true});
+assert.deepEqual(action(staff,'credit','sale','sale-1',request),{ok:true,duplicate:true});
+assert.equal(action(staff,'credit','sale','SALE-1',rid(),otherCode).error,'duplicate_credit');
+assert.equal(balance(),1);assert.equal(balance(otherCode),0);
+assert.equal(action(staff,'redeem').error,'not_ready');assert.deepEqual(action(staff,'credit','sale','SALE-2'),{ok:true});
+assert.equal(balance(),2);assert.equal(action(staff,'credit','visit','NEW').error,'reward_pending');
+run(`UPDATE app_sales SET status='cancelled' WHERE sale_number='SALE-2';`);
+assert.equal(action(staff,'redeem').error,'sale_reversed');
+const event=actAs(owner,"SELECT id FROM app_loyalty_events WHERE reference='SALE-2';");
+assert.equal(action(staff,'void',null,null,rid(),code,event).error,'forbidden');
+assert.deepEqual(action(owner,'void',null,null,rid(),code,event),{ok:true});
+assert.equal(balance(),1);assert.deepEqual(action(staff,'credit','visit','V-1'),{ok:true});
+assert.deepEqual(action(staff,'redeem'),{ok:true});assert.equal(balance(),0);
+assert.equal(action(staff,'redeem').error,'not_ready');
+assert.deepEqual(action(staff,'credit','visit','V-2'),{ok:true});
+run(`UPDATE app_loyalty_cards SET last_visit=now()-interval '31 days' WHERE code=${q(code)};`);
+assert.deepEqual(action(staff,'credit','visit','V-3'),{ok:true});assert.equal(balance(),1);
+assert.equal(actAs(owner,"SELECT count(*) FROM app_loyalty_events WHERE event_type='expire';"),'1');
+assert.equal(actAs(owner,"SELECT count(*) FROM app_loyalty_events WHERE event_type='redeem';"),'1');
+run("UPDATE app_business_addons SET enabled=false;");
+assert.equal(actAs(owner,'SELECT count(*) FROM app_loyalty_cards;'),'0');
+assert.equal(action(owner,'credit','visit','V-4').error,'forbidden');
+console.log('PASS optional loyalty PostgreSQL migration, tenant and staff isolation, duplicates, cancelled receipts, correction, redemption, expiry, deactivation');

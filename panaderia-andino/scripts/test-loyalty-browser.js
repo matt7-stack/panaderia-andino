@@ -1,0 +1,50 @@
+'use strict';
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{chromium}=require('playwright');
+const root=path.resolve(__dirname,'..'),code='VIP-1234567890ABCDEF12345678';
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--no-sandbox'],...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+ try{
+ const page=await browser.newPage({viewport:{width:360,height:750}}),errors=[],external=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.route('**/*',r=>r.request().url()==='https://qa-fidelity.invalid/'?r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>*{box-sizing:border-box}body{margin:0;padding:12px;font-family:system-ui}button,input,select{font:inherit;max-width:100%}.form-control,.form-select{width:100%;min-height:44px}.btn{min-height:44px}.d-grid{display:grid}.gap-2{gap:8px}.w-100{width:100%}</style></head><body><a data-page-link="fidelidad" hidden>Fidelidad</a><section class="active" id="page-fidelidad"><div id="msLoyaltyContent"></div></section></body></html>'}):(external.push(r.request().url()),r.abort()));
+ await page.goto('https://qa-fidelity.invalid/');
+ await page.addScriptTag({content:fs.readFileSync(path.join(root,'zxing-0.21.3.min.js'),'utf8')});
+ await page.evaluate(({code})=>{
+   const settings={enabled:true,name:'Cliente VIP',reward:'Café gratis',target:2,expiryDays:30,palette:'gold'};
+   window.fixture={balance:0,issued:false,enabled:true,requests:[]};
+   window.PanaderiaAuth={user:{id:'qa-owner',businessId:'qa-a',businessName:'Negocio de prueba',role:'admin',license:{valid:true,code:'QA'}},api:async(url,options)=>{
+     const f=window.fixture,body=options.body&&JSON.parse(options.body);f.requests.push({url,body});
+     if(body?.action==='issue'){f.issued=true;return {ok:true,code};}
+     if(body?.action==='credit'){f.balance++;return {ok:true};}
+     if(body?.action==='redeem'){f.balance=0;return {ok:true};}
+     if(!f.enabled)return {enabled:false};
+     const canManage=window.PanaderiaAuth.user.role==='admin';
+     return {enabled:true,canManage,settings,...(url.includes('?code=')&&f.issued?{card:{code,display_name:'',program_name:settings.name,reward:settings.reward,target:2,expiry_days:30,palette:'gold',balance:f.balance,cycle:1,active:true},events:[]}:null)};
+   }};
+   window.PanaderiaAuthReady=Promise.resolve();window.MattsystemBarcodeCamera={loadLibrary:()=>Promise.resolve(window.ZXing),open:()=>{}};
+   window.confirm=()=>true;
+ },{code});
+ await page.addScriptTag({content:fs.readFileSync(path.join(root,'loyalty-workspace.js'),'utf8')});
+ await page.locator('#msLoyaltyIssue').waitFor();
+ await page.locator('#msLoyaltyIssue button').click();
+ await page.locator('#msLoyaltyCard').waitFor();
+ await page.locator('#msLoyaltyQR svg').waitFor();
+ await page.locator('#msLoyaltyCredit input[name=reference]').fill('V-1');
+ await page.locator('#msLoyaltyCredit button').click();
+ await page.waitForFunction(()=>document.querySelectorAll('.ms-loyalty-stamp.filled').length===1);
+ await page.locator('#msLoyaltyCredit input[name=reference]').fill('V-2');
+ await page.locator('#msLoyaltyCredit button').click();
+ await page.waitForFunction(()=>document.querySelectorAll('.ms-loyalty-stamp.filled').length===2);
+ await page.locator('[data-loyalty-action=redeem]').click();
+ await page.waitForFunction(()=>document.querySelectorAll('.ms-loyalty-stamp.filled').length===0);
+ for(const width of [320,360,430,900]){await page.setViewportSize({width,height:750});assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Horizontal overflow '+width);}
+ await page.evaluate(()=>{window.PanaderiaAuth.user={...window.PanaderiaAuth.user,role:'employee',permissions:{'loyalty.operate':true}};window.dispatchEvent(new Event('panaderia:authenticated'));});
+ await page.waitForFunction(()=>!document.querySelector('#msLoyaltyConfig'));
+ assert.equal(await page.locator('#msLoyaltyIssue').count(),0);
+ await page.evaluate(()=>{window.PanaderiaAuth.user={...window.PanaderiaAuth.user,businessId:'qa-b',permissions:{}};window.dispatchEvent(new Event('panaderia:authenticated'));});
+ await page.waitForFunction(()=>document.querySelector('[data-page-link=fidelidad]').hidden);
+ assert.equal(await page.locator('#msLoyaltyCard').count(),0);
+ assert.deepEqual(external,[]);assert.deepEqual(errors,[]);
+ console.log('PASS isolated real loyalty workspace: QR, issue, stamps, redeem, mobile, employee permission, session change');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});

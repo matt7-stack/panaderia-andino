@@ -3762,8 +3762,8 @@ module.exports = async function handler(req, res) {
       const operationalAccounts=user.role==='admin'&&user.license_is_valid===true&&Array.isArray(configured)&&Array.isArray(licensed)&&enabledModules?.includes('delivery')&&['cash','sales','products','inventory'].every(key=>enabledModules.includes(key));
       const operationalPolicy=operationalAccounts&&!advancedAccounts?await sql`SELECT 1 FROM app_module_catalog WHERE module_key='delivery' AND commercial_mode='core' AND active AND implemented LIMIT 1`:[];
       if(!advancedAccounts&&!operationalPolicy.length)return send(res,403,{code:'MODULE_NOT_INCLUDED',error:'La gestión de usuarios no está incluida en la configuración contratada.'});
-      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen','delivery.dispatch','delivery.waiter'];
-      const operationalPermissions=new Set(['sales.view','sales.create','products.view','inventory.view','cash.view','cash.manage','cash.open','cash.close','delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch','delivery.waiter']);
+      const permissionKeys = ['sales.view','sales.create','sales.cancel','sales.price_override','sales.discount','products.view','products.manage','inventory.view','inventory.manage','customers.view','customers.manage','loyalty.operate','suppliers.view','suppliers.manage','purchases.view','purchases.create','cash.view','cash.manage','cash.open','cash.close','recipes.view','recipes.manage','production.view','production.manage','reports.view','reports.export','receivables.view','receivables.manage','branches.view','branches.manage','delivery.view','delivery.manage','delivery.price_override','delivery.discount','delivery.kitchen','delivery.dispatch','delivery.waiter'];
+      const operationalPermissions=new Set(['loyalty.operate','sales.view','sales.create','products.view','inventory.view','cash.view','cash.manage','cash.open','cash.close','delivery.view','delivery.manage','delivery.kitchen','delivery.dispatch','delivery.waiter']);
       const grantPermissions=requested=>Object.fromEntries(permissionKeys.map(key=>[key,requested[key]===true&&(advancedAccounts||operationalPermissions.has(key))]));
       const isOwner = user.role === 'admin';
       const getEmployee = async id => {
@@ -4220,6 +4220,13 @@ module.exports = async function handler(req, res) {
     }
 
     // Lightweight owner-only navigation entitlement; actual reads/writes still enforce their own permissions.
+    if(path==='/api/business/loyalty'){
+      const user=await authenticated(req,res,false);if(!user)return;
+      const loyalty=require('../lib/loyalty-cards');
+      const result=await loyalty.handle({sql:db(),user,method:req.method,url:new URL(req.url,'https://'+(req.headers.host||'localhost')),input:req.method==='GET'?null:body(req)});
+      return send(res,result.status,result.data,{'Cache-Control':'private, no-store'});
+    }
+
     if(path==='/api/business/pos-devices'){
       const user=await authenticated(req,res,false);if(!user)return;
       if(req.method!=='GET')return send(res,405,{error:'Método no permitido.'});

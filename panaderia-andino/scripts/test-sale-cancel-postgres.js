@@ -248,6 +248,7 @@ function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('do
  // Malformed requests do not even reach SQL.
  assert.equal((await reversal({sql:()=>{throw Error('unexpected query')},businessId:bid,branchId:branch,actorId:uid,kind:'order',input:reversalInput({confirmed:false})})).status,400);
  console.log('PASS paid order reversal: linked order and sale, original receipt, restock choice, transfer without cash, branch isolation, audit, rollback, concurrent refund.');
+ const loyalty=spawnSync(process.execPath,[path.join(__dirname,'test-loyalty-postgres.js')],{stdio:'inherit',env:process.env});assert.equal(loyalty.status,0,'Loyalty PostgreSQL regressions');
 
 
 })().catch(error=>{console.error(error);process.exitCode=1;});
