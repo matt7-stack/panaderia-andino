@@ -4417,6 +4417,11 @@ module.exports = async function handler(req, res) {
         }catch(error){if(error.code==='42883')return send(res,503,{error:'La gestión de comprobantes requiere la migración 166.'});throw error;}
         const errors={forbidden:[403,'No tenés permiso para acceder a este cobro.'],not_found:[404,'No se encontró el pedido o comprobante.'],invalid:[400,'Revisá el medio de pago o el formato del archivo.'],changed:[409,'Cambió el importe o el medio de cobro. Actualizá el pedido y confirmá de nuevo.'],conflict:[409,'La acción no corresponde al estado del pedido o al medio de cobro.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'La apertura manual está activada. Abrí la caja antes de registrar el cobro.'],cash_previous_day:[409,'Cerrá la caja del día anterior antes de registrar nuevos cobros.'],limit:[409,'Máximo cinco comprobantes por pedido.'],unavailable:[409,'La gestión de cobros no está habilitada.']};
         if(!result||result.error){const [status,error]=errors[result?.error]||[503,'No se pudo completar la acción.'];return send(res,status,{error,code:result?.error||'unavailable'});}
+        if(op==='list'&&result.orderId){
+          const [reversal]=await sql`SELECT EXISTS(SELECT 1 FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
+            WHERE e.business_id=${businessId} AND o.branch_id=${branchId} AND o.id=${result.orderId}::uuid AND e.event_type='catalog_sale_reversed') AS reversed`;
+          result.reversed=reversal?.reversed===true;
+        }
         return send(res,200,result,{'Cache-Control':'private, no-store, max-age=0'});
       }
       // Carta is a read-only, branch-scoped product projection; never returns orders or costs.
@@ -4574,6 +4579,7 @@ module.exports = async function handler(req, res) {
             sql`SELECT o.*,b.name AS branch_name,(SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
+              EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_reversed') AS catalog_reversed,
               public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
               COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'line_total',i.line_total,'preparation_area',i.preparation_area) ORDER BY i.created_at)
                 FROM app_delivery_order_items i WHERE i.business_id=o.business_id AND i.order_id=o.id),'[]'::json) AS items
@@ -4655,7 +4661,12 @@ module.exports = async function handler(req, res) {
           return send(res,200,{suppliers:rows});
         }
         if (module === 'sales') {
-          const rows=await sql`SELECT s.*,CASE WHEN s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%' THEN
+          const rows=await sql`SELECT s.*,CASE WHEN s.status='completed' AND (s.order_income_managed OR s.sale_number LIKE 'WEBVTA-%' OR s.sale_number LIKE 'PEDVTA-%') THEN EXISTS(
+            SELECT 1 FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
+            WHERE e.business_id=s.business_id AND o.branch_id=s.branch_id AND e.event_type='catalog_sale_created' AND e.details->>'saleId'=s.id::text
+            AND o.status IN ('confirmed','preparing','ready','out_for_delivery','delivered')
+            AND NOT EXISTS(SELECT 1 FROM app_delivery_events t WHERE t.business_id=o.business_id AND t.order_id=o.id AND (t.event_type='catalog_sale_reversed' OR (t.event_type='created' AND t.details->>'roomTable' IS NOT NULL)))
+          ) ELSE false END AS order_reversible,CASE WHEN s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%' THEN
             (SELECT m.amount FROM app_cash_movements m WHERE m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number AND m.movement_type='income' AND m.category='Ventas' LIMIT 1) END AS cash_amount,
             concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total,'inventory_tracked',i.inventory_tracked) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.created_at DESC LIMIT 500`;
           return send(res,200,{sales:rows.map(require('../lib/sale-consumer').decorate)});
@@ -4698,12 +4709,14 @@ module.exports = async function handler(req, res) {
         if (module === 'reports') {
           const rows=await sql`SELECT to_char(months.month,'YYYY-MM') AS month,
             (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month) AS sales,
-            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month) AS cost_of_goods,
+            (SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND (s.status='completed' OR (s.status='cancelled' AND EXISTS(SELECT 1 FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
+              WHERE e.business_id=s.business_id AND o.branch_id=s.branch_id AND e.event_type='catalog_sale_reversed' AND e.details->>'saleId'=s.id::text AND e.details->'restock'='false'::jsonb))) AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month) AS cost_of_goods,
             (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month) AS expenses,
             (SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month) AS other_income,
             (SELECT COALESCE(SUM(s.total),0) FROM app_sales s WHERE s.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month)
               +(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='income' AND lower(e.category) NOT IN ('ventas','venta') AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month)
-              -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND s.status='completed' AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month)
+              -(SELECT COALESCE(SUM(i.quantity*i.unit_cost),0) FROM app_sale_items i JOIN app_sales s ON s.business_id=i.business_id AND s.id=i.sale_id WHERE i.business_id=${businessId} AND (${allBranches}::boolean OR s.branch_id=${branchId}) AND (s.status='completed' OR (s.status='cancelled' AND EXISTS(SELECT 1 FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
+              WHERE e.business_id=s.business_id AND o.branch_id=s.branch_id AND e.event_type='catalog_sale_reversed' AND e.details->>'saleId'=s.id::text AND e.details->'restock'='false'::jsonb))) AND date_trunc('month',s.created_at AT TIME ZONE 'America/Asuncion')=months.month)
               -(SELECT COALESCE(SUM(e.amount),0) FROM app_financial_entries e WHERE e.business_id=${businessId} AND (${allBranches}::boolean OR e.branch_id=${branchId}) AND e.entry_type='expense' AND date_trunc('month',COALESCE(e.paid_at,e.created_at) AT TIME ZONE 'America/Asuncion')=months.month) AS net_profit
             FROM generate_series(date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'America/Asuncion')-INTERVAL '11 months',date_trunc('month',CURRENT_TIMESTAMP AT TIME ZONE 'America/Asuncion'),INTERVAL '1 month') months(month) ORDER BY months.month`;
           return send(res,200,{months:rows,calculation:'Ventas + otros ingresos - costo histórico de productos vendidos - gastos registrados.'});
@@ -5326,6 +5339,12 @@ module.exports = async function handler(req, res) {
       if (req.method === 'PATCH') {
         if(module==='branches'&&!manager)return send(res,403,{error:'Solo el dueño puede administrar sucursales.'});
         if(module!=='branches'&&!manager&&!branchRows.find(row=>String(row.id)===String(branchId))?.can_operate)return send(res,403,{error:'Tenés acceso de consulta, pero no permiso para operar en esta sucursal.'});
+        if(['sales','delivery'].includes(module)&&input.action==='reverse_paid_order'){
+          if(user.is_platform_admin===true||!can('sales.cancel')||!can('delivery.manage')||!activeBranch?.can_operate)return send(res,403,{error:'No tenés permiso para revertir este pedido.'});
+          const result=await require('../lib/paid-order-reversal').reversePaidOrder({sql,businessId,branchId,actorId:user.id,kind:module==='sales'?'sale':'order',input});
+          const {status,...response}=result;
+          return send(res,status,response,{'Cache-Control':'private, no-store'});
+        }
         if(module==='delivery'&&['room_settings','room_booking','room_collect'].includes(input.action)){
           if(user.is_platform_admin||!activeBranch.can_operate||!can('delivery.manage')||(input.action==='room_settings'&&!owner)||(input.action==='room_collect'&&(!can('sales.create')||input.confirmed!==true)))return send(res,403,{error:'Acceso restringido.'});
           const valid=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;

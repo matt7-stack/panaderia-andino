@@ -756,9 +756,10 @@
     const customer=String(s.customer_name||'').trim()||'Consumidor final';
     const payment=s.cash_amount!=null?'Mixto':String(s.payment_method||'—');
     const orderSale=s.order_income_managed===true||/^(?:WEBVTA|PEDVTA)-/.test(number);
-    const actions=(s.status==='completed'&&allowed('sales.cancel')&&!orderSale?'<button type="button" class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'')+(s.status==='completed'&&thermalEnabled?'<button type="button" class="btn btn-sm btn-outline-bakery" data-ms-print-sale="'+esc(s.id)+'"><i class="bi bi-printer" aria-hidden="true"></i> Imprimir</button>':'')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(number)?'<button type="button" class="btn btn-sm btn-outline-primary" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'');
+    const canReverse=s.status==='completed'&&orderSale&&s.order_reversible===true&&allowed('sales.cancel')&&allowed('delivery.manage')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin;
+    const actions=(canReverse?'<button type="button" class="btn btn-sm btn-outline-danger" data-reverse-paid-order="'+esc(s.id)+'" data-reverse-module="sales" data-reverse-total="'+esc(s.total)+'" data-reverse-method="'+esc(s.payment_method)+'">Revertir pedido</button>':'')+(s.status==='completed'&&allowed('sales.cancel')&&!orderSale?'<button type="button" class="btn btn-sm btn-outline-danger" data-erp-cancel-sale="'+esc(s.id)+'">Anular</button>':'')+(s.status==='completed'&&thermalEnabled?'<button type="button" class="btn btn-sm btn-outline-bakery" data-ms-print-sale="'+esc(s.id)+'"><i class="bi bi-printer" aria-hidden="true"></i> Imprimir</button>':'')+(s.payment_method==='Transferencia'&&/^(?:WEBVTA|PEDVTA)-/.test(number)?'<button type="button" class="btn btn-sm btn-outline-primary" data-order-proof="'+esc(s.id)+'" data-proof-module="sales">Comprobantes</button>':'');
     const items=(Array.isArray(s.items)?s.items:[]).map(i=>'<li><span>'+esc(i.quantity)+' × '+esc(i.description)+'</span><strong>'+money(i.line_total??Number(i.quantity)*Number(i.unit_price))+'</strong></li>').join('');
-    return '<details class="ms-sale-history-card" data-sale-history-card><summary><div class="ms-history-identity"><strong>'+esc(customer)+'</strong><small>'+esc(stamp)+' · '+esc(source)+'</small><span class="ms-history-payment">'+esc(payment)+'</span></div><div class="ms-history-total"><strong>'+money(s.total)+'</strong><span class="ms-history-state is-'+tone+'">'+state+'</span></div><i class="bi bi-chevron-down ms-history-chevron" aria-hidden="true"></i></summary><div class="ms-sale-history-body"><small class="ms-history-reference">N.º '+esc(number)+'</small>'+(items?'<ul class="ms-history-items">'+items+'</ul>':'')+(Number(s.discount)>0?'<p>Descuento: '+money(s.discount)+'</p>':'')+(s.cash_amount!=null?'<p>Efectivo '+money(s.cash_amount)+' · Transferencia '+money(Number(s.total)-Number(s.cash_amount))+'</p>':'')+(s.status==='completed'&&orderSale&&allowed('sales.cancel')?'<p class="small text-muted mb-2">Pedido cobrado · requiere reversión del pedido.</p>':'')+(actions?'<div class="ms-history-actions">'+actions+'</div>':'')+'</div></details>';
+    return '<details class="ms-sale-history-card" data-sale-history-card><summary><div class="ms-history-identity"><strong>'+esc(customer)+'</strong><small>'+esc(stamp)+' · '+esc(source)+'</small><span class="ms-history-payment">'+esc(payment)+'</span></div><div class="ms-history-total"><strong>'+money(s.total)+'</strong><span class="ms-history-state is-'+tone+'">'+state+'</span></div><i class="bi bi-chevron-down ms-history-chevron" aria-hidden="true"></i></summary><div class="ms-sale-history-body"><small class="ms-history-reference">N.º '+esc(number)+'</small>'+(items?'<ul class="ms-history-items">'+items+'</ul>':'')+(Number(s.discount)>0?'<p>Descuento: '+money(s.discount)+'</p>':'')+(s.cash_amount!=null?'<p>Efectivo '+money(s.cash_amount)+' · Transferencia '+money(Number(s.total)-Number(s.cash_amount))+'</p>':'')+(s.status==='completed'&&orderSale&&allowed('sales.cancel')&&!canReverse?'<p class="small text-muted mb-2">Pedido cobrado · requiere reversión del pedido.</p>':'')+(actions?'<div class="ms-history-actions">'+actions+'</div>':'')+'</div></details>';
   }
   function renderSales(data){
     const rows=(data.sales||[]).filter(s=>s.status!=='draft').map(s=>saleHistoryCard(s,data.thermalPrinting?.enabled===true)).join('');
@@ -2113,7 +2114,7 @@
   function gastroVisible(panel){
     return !!panel&&panel.isConnected&&currentModule==='delivery'&&canModule('delivery')&&document.visibilityState==='visible'&&navigator.onLine!==false&&panel.getClientRects().length>0;
   }
-  function gastroPulseOrders(data,kitchen){return (data.orders||[]).filter(o=>kitchen||['pending','confirmed','preparing','ready'].includes(o.status)).map(o=>kitchen?o:{id:o.id,order_number:o.order_number,daily_order_number:o.daily_order_number,recipient_name:o.recipient_name,phone:o.phone,address:o.address,subtotal:o.subtotal,delivery_fee:o.delivery_fee,discount:o.discount,total:o.total,status:o.status,updated_at:o.updated_at,payment_method:o.payment_method,cashier_payment_choice:o.cashier_payment_choice,cashier_collectable:o.cashier_collectable,catalog_payment_preference:o.catalog_payment_preference,catalog_order:o.catalog_order,catalog_paid:o.catalog_paid,requires_kitchen:o.requires_kitchen,delivery_latitude:o.delivery_latitude,delivery_longitude:o.delivery_longitude,notes:o.notes,items:o.items});}
+  function gastroPulseOrders(data,kitchen){return (data.orders||[]).filter(o=>kitchen||['pending','confirmed','preparing','ready'].includes(o.status)).map(o=>kitchen?o:{id:o.id,order_number:o.order_number,daily_order_number:o.daily_order_number,recipient_name:o.recipient_name,phone:o.phone,address:o.address,subtotal:o.subtotal,delivery_fee:o.delivery_fee,discount:o.discount,total:o.total,status:o.status,updated_at:o.updated_at,payment_method:o.payment_method,cashier_payment_choice:o.cashier_payment_choice,cashier_collectable:o.cashier_collectable,room_table:o.room_table,catalog_payment_preference:o.catalog_payment_preference,catalog_order:o.catalog_order,catalog_paid:o.catalog_paid,requires_kitchen:o.requires_kitchen,delivery_latitude:o.delivery_latitude,delivery_longitude:o.delivery_longitude,notes:o.notes,items:o.items});}
   function gastroSnapshot(data,kitchen){
     return new Map(gastroPulseOrders(data,kitchen).map(o=>[String(o.id),String(o.status)]));
   }
@@ -2193,11 +2194,14 @@
   const orderPaymentMethod=o=>o.catalog_paid===true?o.payment_method:(o.cashier_payment_choice||(['Efectivo','Transferencia','Tarjeta','QR'].includes(o.payment_method)?o.payment_method:(o.catalog_payment_preference==='transfer'?'Transferencia':o.catalog_payment_preference==='cash'?'Efectivo':'')));
   const orderCanBeCollected=o=>!o.room_table&&(o.catalog_order===true||o.cashier_collectable===true);
   function orderPaymentControls(o,canWrite){
+    if(o.catalog_reversed===true)return '<p class="small text-muted mb-1 mt-2">Cobro revertido</p>';
     if(!orderCanBeCollected(o))return '';
+    const reverse=o.catalog_paid===true&&['confirmed','preparing','ready','out_for_delivery','delivered'].includes(o.status)&&canWrite&&allowed('sales.cancel')&&allowed('delivery.manage')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin
+      ?'<button type="button" class="btn btn-sm btn-outline-danger mt-2" data-reverse-paid-order="'+esc(o.id)+'" data-reverse-module="delivery" data-reverse-total="'+esc(o.total)+'" data-reverse-method="'+esc(o.payment_method)+'">Revertir pedido</button>':'';
     const paid=o.catalog_paid===true,method=paid?orderPaymentMethod(o):(orderPaymentDraft.get(orderPaymentKey(o.id))||orderPaymentMethod(o)),id=esc(o.id),enabled=canWrite&&canOrderCollect()&&!paid&&o.status!=='cancelled';
     const supported=['Efectivo','Transferencia'].includes(method),eligible=enabled&&['confirmed','preparing','ready','out_for_delivery','delivered'].includes(o.status);
     const showProof=method==='Transferencia'&&o.status!=='cancelled'&&(paid||enabled);
-    if(!enabled&&!showProof)return '';
+    if(!enabled&&!showProof)return reverse;
     const unsupportedLabel=method==='Tarjeta'?'Tarjeta (integración pendiente)':method==='QR'?'QR (integración pendiente)':'A definir';
     const choice= supported?'<option value="Efectivo" '+(method==='Efectivo'?'selected':'')+'>Efectivo</option><option value="Transferencia" '+(method==='Transferencia'?'selected':'')+'>Transferencia</option>':'<option value="" disabled selected>'+unsupportedLabel+'</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option>';
     const notice=paid?'Cobro registrado':o.cashier_payment_choice?'Medio de cobro guardado':!supported?'Este medio no está integrado. Elegí Efectivo o Transferencia para registrar un cobro.':'';
@@ -2205,7 +2209,35 @@
       (enabled?'<label class="form-label small mb-1">Medio de cobro<select class="form-select form-select-sm" data-catalog-payment aria-label="Medio de cobro">'+choice+'</select></label>':'')+
       ((showProof||enabled)?'<div data-order-proof-panel '+(showProof?'':'hidden')+'><button type="button" class="btn btn-sm btn-outline-primary mt-1" data-order-proof="'+id+'" data-proof-module="delivery">Comprobantes / Adjuntar</button><small class="d-block text-muted">Opcional. Adjuntar no registra un cobro.</small></div>':'')+
       (eligible?'<button type="button" class="btn btn-outline-success w-100 mt-2" data-catalog-collect="'+id+'" '+(supported?'':'disabled')+'>Registrar cobro '+(method==='Transferencia'?'por transferencia':method==='Efectivo'?'en efectivo':'')+'</button>':'')+
-      '<small data-order-payment-status class="d-block text-muted" role="status">'+notice+'</small></div>';
+      '<small data-order-payment-status class="d-block text-muted" role="status">'+notice+'</small></div>'+reverse;
+  }
+  function openPaidOrderReversal(button){
+    const module=button.dataset.reverseModule,id=button.dataset.reversePaidOrder,method=button.dataset.reverseMethod,total=Number(button.dataset.reverseTotal);
+    if(!['sales','delivery'].includes(module)||!['Efectivo','Transferencia'].includes(method)||!Number.isFinite(total)||total<=0||!allowed('sales.cancel')||!allowed('delivery.manage')||user()?.isPlatformAdmin||user()?.is_platform_admin||currentModule!==module)return;
+    if(document.getElementById('msPaidOrderReversal'))return;
+    const scope=erpScope(),branch=activeBranchId,dialog=document.createElement('dialog');
+    dialog.id='msPaidOrderReversal';dialog.style.cssText='width:min(470px,calc(100% - 24px));max-height:88vh;overflow:auto;background:var(--ms-surface,#fff);color:var(--ms-text,#23243c);border:1px solid var(--line,#d1d5db);border-radius:16px;padding:20px';
+    dialog.innerHTML='<form><h3 class="h5 mb-2">Revertir pedido cobrado</h3><div class="d-flex justify-content-between gap-2 border-bottom pb-2 mb-3"><span>'+esc(method)+'</span><strong>'+money(total)+'</strong></div><label class="form-label w-100">Motivo de devolución<textarea class="form-control" name="reason" rows="2" minlength="3" maxlength="300" required></textarea></label><fieldset class="mt-2 mb-3"><legend class="h6 mb-2">Inventario</legend><label class="d-block mb-2"><input type="radio" name="stock" value="none" required> No reingresar los productos</label><label class="d-block"><input type="radio" name="stock" value="all" required> Todos vuelven al stock en condiciones de venta</label><small class="text-muted">Si solo vuelve una parte, ajustá esas unidades en Inventario.</small></fieldset><label class="d-block mb-2"><input type="checkbox" name="confirmed" required> Confirmo la devolución al cliente.</label><p class="small text-muted">'+(method==='Transferencia'?'Realizá y verificá el reintegro bancario por separado. MATTSYSTEM no mueve dinero.':'La devolución quedará registrada como salida de la caja abierta.')+'</p><p role="status" class="small text-danger" data-reversal-status></p><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-outline-bakery" data-reversal-close>Volver</button><button type="submit" class="btn btn-danger">Confirmar reversión</button></div></form>';
+    document.body.appendChild(dialog);dialog.showModal();
+    const form=dialog.querySelector('form'),out=dialog.querySelector('[data-reversal-status]'),close=dialog.querySelector('[data-reversal-close]'),submit=form.querySelector('[type=submit]');
+    let busy=false;
+    const valid=()=>dialog.isConnected&&scope===erpScope()&&branch===activeBranchId&&currentModule===module&&allowed('sales.cancel')&&allowed('delivery.manage');
+    close.onclick=()=>{if(!busy)dialog.close();};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+    dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    form.addEventListener('submit',async e=>{
+      e.preventDefault();if(busy||!valid())return;
+      const data=new FormData(form),reason=String(data.get('reason')||'').trim();
+      if(reason.length<3||!['all','none'].includes(data.get('stock'))||!data.has('confirmed'))return;
+      busy=true;submit.disabled=true;close.disabled=true;out.textContent='Registrando…';
+      try{
+        const result=await api(module,'PATCH',{action:'reverse_paid_order',id,total,method,reason,restock:data.get('stock')==='all',confirmed:true});
+        if(result?.ok!==true)throw Error('No se pudo confirmar la reversión.');
+        if(!valid())return;
+        dialog.close();cache={};window.dispatchEvent(new CustomEvent('mattsystem:order-income-changed'));await loadModule(module);
+        window.alert('Pedido y venta revertidos. No se registrará otro cobro.');
+      }catch(error){if(valid())out.textContent=error.message||'No se pudo confirmar. Revisá el historial antes de repetir una devolución.';}
+      finally{busy=false;submit.disabled=false;close.disabled=false;}
+    });
   }
   async function saveOrderPaymentChoice(box,method){
     const id=box.dataset.orderId,key=orderPaymentKey(id),scope=erpScope(),branch=activeBranchId,select=box.querySelector('[data-catalog-payment]');
@@ -2234,9 +2266,9 @@
     const notice=dialog.querySelector('[data-proof-notice]'),list=dialog.querySelector('[data-proof-list]');
     const query='orderPayment=1&op=list&id='+encodeURIComponent(id);
     const refresh=async()=>{const data=await api(module,'GET',undefined,query);if(!valid())return;
-      list.innerHTML='<p class="small fw-semibold">'+(data.paid?'Cobro registrado':data.proofs?.length?'Comprobante adjunto · pendiente de verificar':'Sin comprobante adjunto · cobro pendiente')+'</p>'+
+      list.innerHTML='<p class="small fw-semibold">'+(data.reversed?'Cobro revertido · comprobantes originales':data.paid?'Cobro registrado':data.proofs?.length?'Comprobante adjunto · pendiente de verificar':'Sin comprobante adjunto · cobro pendiente')+'</p>'+
         (data.proofs||[]).map(p=>'<div class="border rounded p-2 mb-2"><strong class="d-block text-break">'+esc(p.name)+'</strong><small class="d-block text-muted">'+esc(p.uploadedBy)+' · '+esc(new Date(p.createdAt).toLocaleString('es-PY'))+'</small><button type="button" class="btn btn-sm btn-outline-primary mt-1" data-proof-download="'+esc(p.id)+'">Abrir / descargar</button></div>').join('')+
-        (canOrderCollect()&&data.method==='Transferencia'&&(data.proofs||[]).length<5?'<label class="form-label mt-2">Adjuntar comprobante (opcional)<input type="file" class="form-control" data-proof-file accept="application/pdf,image/jpeg,image/png,image/webp"></label><small class="text-muted">PDF o imagen, hasta 1,1 MB por archivo.</small>':'');
+        (!data.reversed&&canOrderCollect()&&data.method==='Transferencia'&&(data.proofs||[]).length<5?'<label class="form-label mt-2">Adjuntar comprobante (opcional)<input type="file" class="form-control" data-proof-file accept="application/pdf,image/jpeg,image/png,image/webp"></label><small class="text-muted">PDF o imagen, hasta 1,1 MB por archivo.</small>':'');
     };
     dialog.addEventListener('click',async e=>{
       if(e.target.closest('[data-proof-close]')){dialog.close();return;}
@@ -2655,8 +2687,8 @@
   function orderTicketData(order,businessName){
     const stateLabels={pending:'Pendiente',confirmed:'Confirmado',preparing:'En preparación',ready:'Listo',out_for_delivery:'En camino',delivered:'Entregado',cancelled:'Cancelado'};
     const date=new Date(order.created_at);
-    const collected=order.catalog_paid===true;
-    return {businessName:String(businessName||'MATTSYSTEM'),branch:String(order.branch_name||''),number:String(order.daily_order_number||order.order_number||'Pedido'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(order.recipient_name||'Cliente ocasional'),fulfillment:fulfillmentLabel(order.address),state:stateLabels[order.status]||String(order.status||''),paid:collected,method:collected?String(orderPaymentMethod(order)||''):'',items:(Array.isArray(order.items)?order.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(order.total)};
+    const collected=order.catalog_paid===true&&order.catalog_reversed!==true;
+    return {businessName:String(businessName||'MATTSYSTEM'),branch:String(order.branch_name||''),number:String(order.daily_order_number||order.order_number||'Pedido'),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:String(order.recipient_name||'Cliente ocasional'),fulfillment:fulfillmentLabel(order.address),state:stateLabels[order.status]||String(order.status||''),paid:collected,reversed:order.catalog_reversed===true,method:collected?String(orderPaymentMethod(order)||''):'',items:(Array.isArray(order.items)?order.items:[]).map(item=>({description:String(item.description||''),quantity:Number(item.quantity)||0,total:money(item.line_total??Number(item.quantity)*Number(item.unit_price))})),total:money(order.total)};
   }
 
   function drawOrderTicket(doc,ticket,settings,whiteLabel=false){
@@ -2698,7 +2730,7 @@
     const items=create('ul',undefined,main);
     for(const item of ticket.items){const line=create('li',undefined,items);create('span',item.quantity+' × '+item.description,line);if(!kitchen)create('strong',item.total,line);}
     if(!kitchen){const total=create('p',undefined,main);total.className='total';create('span',kind==='sale'?'Total de venta':'Total del pedido',total);create('strong',ticket.total,total);
-    if(!ticket.test)create('p',ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
+    if(!ticket.test)create('p',ticket.reversed?'Cobro revertido':ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
     if(brand.footer){const message=create('p',brand.footer,main);message.className='ticket-message';}
     const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
     if(whiteLabel!==true){const signature=create('p','Generado con MATTSYSTEM',main);signature.className='platform-ticket-brand';}
@@ -2857,7 +2889,7 @@
       const actions=canManage&&!finished?'<div class="ms-history-action"><label class="small" for="history-status-'+id+'">Estado</label><select id="history-status-'+id+'" class="form-select form-select-sm" data-delivery-status="'+id+'">'+statusOptions(order)+(order.status==='ready'&&localFulfillment(order.address)?'<option value="delivered">Entregado</option>':'')+'</select><button class="btn btn-sm btn-outline-primary" type="button" data-delivery-update="'+id+'">Actualizar estado</button></div>':'';
       const details=items.map(item=>'<li><span>'+esc(item.quantity)+' × '+esc(item.description)+'</span><strong>'+money(item.line_total??Number(item.quantity)*Number(item.unit_price))+'</strong></li>').join('');
       const gps=order.delivery_latitude!=null&&order.delivery_longitude!=null&&Number.isFinite(Number(order.delivery_latitude))&&Number.isFinite(Number(order.delivery_longitude));
-      return '<details class="ms-order-history-row" data-order-origin="'+(web?'web':'internal')+'"><summary><span class="ms-history-ident"><strong>'+esc(order.daily_order_number||order.order_number)+'</strong><small>'+esc(date(order.created_at))+' · '+(web?'Web':'Local')+'</small></span><span class="ms-history-client"><strong>'+esc(order.recipient_name||'Cliente ocasional')+'</strong><small>'+esc(fulfillmentLabel(order.address))+'</small></span><span class="ms-history-state"><span class="badge '+(finished?'bg-secondary':order.status==='ready'?'bg-success':'bg-primary')+'">'+state+'</span>'+(collectible?'<small class="'+(paid?'text-success':'text-muted')+'">'+(paid?'Cobrado':'Pendiente de cobro')+'</small>':'')+'</span><strong class="ms-history-total">'+money(order.total)+'</strong><i class="bi bi-chevron-down ms-history-chevron" aria-hidden="true"></i></summary><div class="ms-history-detail"><div><strong>Artículos ('+items.length+')</strong><ul class="ms-history-items">'+details+'</ul>'+(order.notes?'<p class="small mb-1">'+esc(order.notes)+'</p>':'')+'<p class="small text-muted mb-0">'+esc(order.branch_name||'')+(order.phone?' · '+esc(order.phone):'')+(order.address&&!localFulfillment(order.address)?' · '+esc(order.address):'')+(gps?' · <a href="https://www.google.com/maps?q='+encodeURIComponent(Number(order.delivery_latitude)+','+Number(order.delivery_longitude))+'" target="_blank" rel="noopener noreferrer">Ver ubicación</a>':'')+'</p></div><div>'+actions+orderPaymentControls(order,canManage)+orderTicketButton(order.id)+'</div></div></details>';
+      return '<details class="ms-order-history-row" data-order-origin="'+(web?'web':'internal')+'"><summary><span class="ms-history-ident"><strong>'+esc(order.daily_order_number||order.order_number)+'</strong><small>'+esc(date(order.created_at))+' · '+(web?'Web':'Local')+'</small></span><span class="ms-history-client"><strong>'+esc(order.recipient_name||'Cliente ocasional')+'</strong><small>'+esc(fulfillmentLabel(order.address))+'</small></span><span class="ms-history-state"><span class="badge '+(finished?'bg-secondary':order.status==='ready'?'bg-success':'bg-primary')+'">'+state+'</span>'+(collectible?'<small class="'+(paid&&!order.catalog_reversed?'text-success':'text-muted')+'">'+(order.catalog_reversed?'Cobro revertido':paid?'Cobrado':'Pendiente de cobro')+'</small>':'')+'</span><strong class="ms-history-total">'+money(order.total)+'</strong><i class="bi bi-chevron-down ms-history-chevron" aria-hidden="true"></i></summary><div class="ms-history-detail"><div><strong>Artículos ('+items.length+')</strong><ul class="ms-history-items">'+details+'</ul>'+(order.notes?'<p class="small mb-1">'+esc(order.notes)+'</p>':'')+'<p class="small text-muted mb-0">'+esc(order.branch_name||'')+(order.phone?' · '+esc(order.phone):'')+(order.address&&!localFulfillment(order.address)?' · '+esc(order.address):'')+(gps?' · <a href="https://www.google.com/maps?q='+encodeURIComponent(Number(order.delivery_latitude)+','+Number(order.delivery_longitude))+'" target="_blank" rel="noopener noreferrer">Ver ubicación</a>':'')+'</p></div><div>'+actions+orderPaymentControls(order,canManage)+orderTicketButton(order.id)+'</div></div></details>';
     }).join('');
     return '<details class="panel settings-card mb-3 ms-history-panel"><summary class="ms-history-heading"><span><i class="bi bi-clock-history me-2" aria-hidden="true"></i> Historial de pedidos</span><span class="badge bg-secondary">'+orders.length+'</span></summary><div class="ms-history-list">'+(rows||'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</div></details>';
   }
@@ -3022,6 +3054,7 @@
     const statusOptions=order=>{
       const status=order.status,active=data.kitchen?.enabled===true&&gastroBusiness(),needs=order.requires_kitchen!==false;
       let options=[...(transitions[status]||[])];
+      if(order.catalog_paid===true)options=options.filter(key=>key!=='cancelled');
       if(active&&status==='confirmed'&&!needs)options=options.filter(key=>key!=='preparing').concat('ready');
       if(active&&needs&&!allowed('delivery.kitchen'))options=options.filter(key=>!['preparing','ready'].includes(key));
       if(status==='ready'&&localFulfillment(order.address))options=options.filter(key=>key!=='out_for_delivery');
@@ -3031,7 +3064,7 @@
       const items=Array.isArray(order.items)?order.items:[];
       const summaryItems=items.map(item=>esc(item.description)+' × '+Number(item.quantity)).join(', ');
       const web=order.catalog_order===true,paid=order.catalog_paid===true;
-      const payment='<small class="d-block text-muted">'+(web?'Pedido web':'Pedido interno')+(orderCanBeCollected(order)?' · '+esc(orderPaymentMethod(order)):'')+'</small>'+(orderCanBeCollected(order)?'<span class="badge '+(paid?'bg-success':'bg-secondary')+'">'+(paid?'Cobrado':'Sin cobro registrado')+'</span>':'');
+      const payment='<small class="d-block text-muted">'+(web?'Pedido web':'Pedido interno')+(orderCanBeCollected(order)?' · '+esc(orderPaymentMethod(order)):'')+'</small>'+(orderCanBeCollected(order)?'<span class="badge '+(paid&&!order.catalog_reversed?'bg-success':'bg-secondary')+'">'+(order.catalog_reversed?'Cobro revertido':paid?'Cobrado':'Sin cobro registrado')+'</span>':'');
       const mapLink=order.delivery_latitude!==null&&order.delivery_latitude!==undefined&&order.delivery_longitude!==null&&order.delivery_longitude!==undefined?'https://www.google.com/maps?q='+encodeURIComponent(Number(order.delivery_latitude)+','+Number(order.delivery_longitude)):'';
       const collect=orderPaymentControls(order,canManage);
       return '<tr data-order-origin="'+(web?'web':'internal')+'"><td><strong>'+esc(order.daily_order_number||order.order_number)+'</strong>'+payment+(order.scheduled_for?'<strong class="d-block">Programado · '+new Date(order.scheduled_for).toLocaleString('es-PY',{timeZone:'America/Asuncion'})+'</strong>':'')+'<small class="d-block text-muted">'+new Date(order.created_at).toLocaleString('es-PY')+'</small></td><td>'+esc(order.recipient_name)+'<small class="d-block text-muted">'+esc(order.phone||'')+'</small></td><td>'+esc(order.address)+'<small class="d-block text-muted">'+esc(order.branch_name||'')+'</small>'+(mapLink?'<a class="d-inline-block small mt-1" href="'+mapLink+'" target="_blank" rel="noopener noreferrer">Abrir ubicación GPS ↗</a>':'')+'</td><td>'+esc(summaryItems)+'</td><td><strong>'+money(order.total)+'</strong></td><td>'+(canManage?'<select class="form-select form-select-sm mb-1" data-delivery-status="'+esc(order.id)+'">'+statusOptions(order)+(order.status==='ready'&&localFulfillment(order.address)?'<option value="delivered">Entregado</option>':'')+'</select><button class="btn btn-sm btn-outline-primary" type="button" data-delivery-update="'+esc(order.id)+'">Actualizar estado</button>':'<span class="badge bg-secondary">'+esc(statusLabels[order.status]||order.status)+'</span>')+collect+orderTicketButton(order.id)+'</td></tr>';
@@ -3907,6 +3940,8 @@
       selectModule(tab.dataset.erpTab);
       renderTabs();loadModule(currentModule);return;
     }
+    const reverseOrder=event.target.closest('[data-reverse-paid-order]');
+    if(reverseOrder){openPaidOrderReversal(reverseOrder);return;}
     const cancelSale=event.target.closest('[data-erp-cancel-sale]');
     const cancelPurchase=event.target.closest('[data-erp-cancel-purchase]');
     const remove=event.target.closest('[data-erp-delete]');

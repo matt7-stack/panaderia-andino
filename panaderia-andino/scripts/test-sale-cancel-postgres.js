@@ -110,6 +110,47 @@ function creationSeed(stock){
 function creationState(){
  return JSON.parse(run(`SELECT json_build_object('sales',(SELECT count(*) FROM app_sales),'items',(SELECT count(*) FROM app_sale_items),'stock',(SELECT stock FROM app_branch_inventory),'cash',(SELECT coalesce(sum(amount),0) FROM app_cash_movements),'cashRows',(SELECT count(*) FROM app_cash_movements),'stockRows',(SELECT count(*) FROM app_inventory_movements));`));
 }
+const orderId='80000000-0000-4000-8000-000000000001';
+const orderNumber='PEDVTA-'+orderId.replaceAll('-','').toUpperCase();
+const reversal=require('../lib/paid-order-reversal').reversePaidOrder;
+function reversalSchema(){
+ run(`ALTER TABLE app_branch_inventory ADD COLUMN average_cost numeric DEFAULT 30;
+ CREATE TABLE app_delivery_orders(id uuid PRIMARY KEY,business_id uuid,branch_id uuid,status text,payment_method text,total numeric,updated_at timestamptz,delivered_at timestamptz);
+ CREATE TABLE app_delivery_events(id uuid DEFAULT gen_random_uuid(),business_id uuid,order_id uuid,actor_user_id uuid,event_type text,details jsonb);
+ CREATE TABLE app_financial_entries(business_id uuid,branch_id uuid,entry_type text,category text,amount numeric,paid_at timestamptz,created_at timestamptz);`);
+}
+function reversalSeed({method='Efectivo',receipt=100,open=true,prior=false,timer=false,room=false,status='delivered',link=true,stock=true,exit=1,dupe=false,previous=false}={}){
+ run(`TRUNCATE app_delivery_orders,app_delivery_events,app_sales,app_sale_items,app_branch_inventory,app_cash_sessions,app_cash_timers,app_cash_movements,app_inventory_movements,app_audit_logs;
+ INSERT INTO app_delivery_orders VALUES(${q(orderId)},${q(bid)},${q(branch)},${q(status)},${q(method)},100,now(),now());
+ INSERT INTO app_sales(id,business_id,branch_id,sale_number,total,payment_method,status,order_income_managed,subtotal,actor_user_id,created_at) VALUES(${q(id)},${q(bid)},${q(branch)},${q(orderNumber)},100,${q(method)},'completed',true,100,${q(uid)},now());
+ INSERT INTO app_sale_items(business_id,sale_id,product_id,quantity,unit_cost,inventory_tracked,line_total) VALUES(${q(bid)},${q(id)},${q(product)},1,20,true,100);
+ ${stock?`INSERT INTO app_branch_inventory(business_id,branch_id,product_id,stock,average_cost,updated_at) VALUES(${q(bid)},${q(branch)},${q(product)},9,30,now());`:''}
+ INSERT INTO app_inventory_movements(business_id,branch_id,product_id,movement_type,quantity,unit_cost,reference,actor_user_id) VALUES(${q(bid)},${q(branch)},${q(product)},'exit',${exit},20,${q(orderNumber)},${q(uid)});
+ INSERT INTO app_cash_sessions(id,business_id,branch_id,status,opened_at,opening_amount) VALUES(${q(session)},${q(bid)},${q(branch)},${q(open?'open':'closed')},${prior?"now()-interval '1 day'":"now()"},0);
+ ${timer?`INSERT INTO app_cash_timers VALUES(${q(session)},'auto',now()-interval '1 minute');`:''}
+ ${receipt===null?'':`INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,amount,payment_method,reference) VALUES(${q(bid)},${q(branch)},${q(session)},'income','Ventas',${receipt},'Efectivo',${q(orderNumber)});`}
+ ${link?`INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details) VALUES(${q(bid)},${q(orderId)},${q(uid)},'catalog_sale_created',jsonb_build_object('saleId',${q(id)}::text,'saleNumber',${q(orderNumber)}::text,'total',100,'paymentMethod',${q(method)}::text));`:''}
+ ${dupe?`INSERT INTO app_delivery_events SELECT gen_random_uuid(),business_id,order_id,actor_user_id,event_type,details FROM app_delivery_events WHERE event_type='catalog_sale_created';`:''}
+ ${previous?`INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,amount,payment_method,reference) VALUES(${q(bid)},${q(branch)},${q(session)},'expense','Anulación de venta',100,'Efectivo',${q(orderNumber)});`:''}
+ ${room?`INSERT INTO app_delivery_events(business_id,order_id,event_type,details) VALUES(${q(bid)},${q(orderId)},'created','{"roomTable":1}');`:''}`);
+}
+const reversalInput=(overrides={})=>({id:orderId,reason:'QA devolución',restock:true,confirmed:true,method:'Efectivo',total:100,...overrides});
+async function reversalStatements(input=reversalInput(),kind='order',requestedBranch=branch){
+ let captured;
+ const tag=Object.assign(sql,{transaction:async list=>{captured=list;return [[],[],[{order_id:orderId,sale_id:id,integrity:1}]];}});
+ const result=await reversal({sql:tag,businessId:bid,branchId:requestedBranch,actorId:uid,kind,input});assert.equal(result.status,200);
+ assert.equal(captured.length,3);return 'BEGIN;\n'+captured.join(';\n')+';\nCOMMIT;';
+}
+async function monthlyReport(){
+ const start=source.indexOf("          const rows=await sql`SELECT to_char(months.month,'YYYY-MM') AS month,");
+ const end=source.indexOf('          return send(res,200,{months:rows,calculation:',start);
+ assert.ok(start>0&&end>start);let query;
+ await vm.runInNewContext('(async function(){'+source.slice(start,end)+'})',{businessId:bid,branchId:branch,allBranches:false,sql:(parts,...values)=>{query=sql(parts,...values);return [];}})();
+ return JSON.parse(run('SELECT row_to_json(m) FROM ('+query+') m ORDER BY m.month DESC LIMIT 1;'));
+}
+function reversalState(){
+ return JSON.parse(run(`SELECT json_build_object('order',(SELECT status FROM app_delivery_orders),'sale',(SELECT status FROM app_sales),'delivered',(SELECT delivered_at IS NOT NULL FROM app_delivery_orders),'stock',(SELECT stock FROM app_branch_inventory),'average',(SELECT average_cost FROM app_branch_inventory),'cash',(SELECT coalesce(sum(amount),0) FROM app_cash_movements WHERE movement_type='expense'),'original',(SELECT count(*) FROM app_delivery_events WHERE event_type='catalog_sale_created'),'reversal',(SELECT count(*) FROM app_delivery_events WHERE event_type='catalog_sale_reversed'),'entries',(SELECT count(*) FROM app_inventory_movements WHERE movement_type='entry'),'audit',(SELECT count(*) FROM app_audit_logs));`));
+}
 const outcome=output=>output.split('\n').at(-1);
 function success(amount){assert.deepEqual(state(),{status:'cancelled',stock:10,other:99,refund:amount,movements:1,audit:1});}
 function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('docker',args,{stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);p.on('error',reject);p.on('close',code=>code===0?resolve(out.trim()):reject(Error(err)));p.stdin.end(query);});}
@@ -173,5 +214,40 @@ function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('do
  creationSeed(1);const transfer=await createStatements(operationId,'Transferencia');run(transfer);run(transfer);
  assert.deepEqual(creationState(),{sales:1,items:1,stock:0,cash:0,cashRows:0,stockRows:1});
  console.log('PASS online sale retry: duplicate IDs, last-item concurrency, separate intended sales, exact mixed cash portion, transfer, no duplicate stock/items/cash.');
+ reversalSchema();
+ const reverse=await reversalStatements();
+ for(const [options,why] of [[{room:true},'room'],[{link:false},'link'],[{dupe:true},'link'],[{receipt:null},'receipt'],[{receipt:90},'receipt'],[{previous:true},'receipt'],[{stock:false},'stock'],[{exit:2},'stock'],[{open:false},'cash_closed'],[{prior:true},'cash_closed'],[{timer:true},'cash_closed'],[{status:'cancelled'},'state']]){
+  reversalSeed(options);const before=reversalState();
+  assert.equal(outcome(run(reverse)),orderId+'||'+why+'|1');assert.deepEqual(reversalState(),before,JSON.stringify(options));
+ }
+ reversalSeed();let reversalBefore=reversalState();
+ assert.equal(outcome(run(await reversalStatements(reversalInput({total:90})))),orderId+'||changed|1');assert.deepEqual(reversalState(),reversalBefore);
+ assert.equal(run(await reversalStatements(reversalInput(),'order',other)),'');assert.deepEqual(reversalState(),reversalBefore);
+ // Full reversal from Sales and Orders shares the same original link.
+ assert.equal(outcome(run(await reversalStatements(reversalInput({id}),'sale'))),orderId+'|'+id+'||1');
+ const cashReversed={order:'cancelled',sale:'cancelled',delivered:true,stock:10,average:29,cash:100,original:1,reversal:1,entries:1,audit:1};
+ assert.deepEqual(reversalState(),cashReversed);
+ let figuresAfterReversal=await monthlyReport();assert.equal(figuresAfterReversal.sales,0);assert.equal(figuresAfterReversal.cost_of_goods,0);assert.equal(figuresAfterReversal.net_profit,0);
+ assert.equal(outcome(run(reverse)),orderId+'||state|1');assert.deepEqual(reversalState(),cashReversed);
+ reversalSeed({method:'Transferencia',receipt:null,open:false});
+ const transferReverse=await reversalStatements(reversalInput({method:'Transferencia',restock:false}));
+ assert.equal(outcome(run(transferReverse)),orderId+'|'+id+'||1');
+ assert.deepEqual(reversalState(),{...cashReversed,stock:9,average:30,cash:0,entries:0});
+ assert.equal(run("SELECT details->>'restock' FROM app_delivery_events WHERE event_type='catalog_sale_reversed';"),'false');
+ figuresAfterReversal=await monthlyReport();assert.equal(figuresAfterReversal.sales,0);assert.equal(figuresAfterReversal.cost_of_goods,20);assert.equal(figuresAfterReversal.net_profit,-20);
+ // An error on the audit or a silently suppressed sale update must roll back
+ // the whole reversal, including its order status and stock/cash changes.
+ reversalSeed();reversalBefore=reversalState();
+ run("ALTER TABLE app_audit_logs ADD CONSTRAINT qa_deny_order_reversal CHECK(action<>'order.sale_reversed');");
+ assert.match(run(reverse,true),/qa_deny_order_reversal/);assert.deepEqual(reversalState(),reversalBefore);
+ run("ALTER TABLE app_audit_logs DROP CONSTRAINT qa_deny_order_reversal; CREATE FUNCTION qa_suppress_sale() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RETURN NULL; END $$; CREATE TRIGGER qa_suppress_sale BEFORE UPDATE ON app_sales FOR EACH ROW EXECUTE FUNCTION qa_suppress_sale();");
+ assert.match(run(reverse,true),/division by zero/);assert.deepEqual(reversalState(),reversalBefore);
+ run('DROP TRIGGER qa_suppress_sale ON app_sales; DROP FUNCTION qa_suppress_sale();');
+ const racing=(await Promise.all([parallel(reverse),parallel(reverse)])).map(outcome);
+ assert.deepEqual(racing.sort(),[orderId+'|'+id+'||1',orderId+'||state|1'].sort());assert.deepEqual(reversalState(),cashReversed);
+ // Malformed requests do not even reach SQL.
+ assert.equal((await reversal({sql:()=>{throw Error('unexpected query')},businessId:bid,branchId:branch,actorId:uid,kind:'order',input:reversalInput({confirmed:false})})).status,400);
+ console.log('PASS paid order reversal: linked order and sale, original receipt, restock choice, transfer without cash, branch isolation, audit, rollback, concurrent refund.');
+
 
 })().catch(error=>{console.error(error);process.exitCode=1;});

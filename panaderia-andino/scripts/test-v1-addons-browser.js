@@ -113,6 +113,38 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),false);
   assert.equal(await retryPage.evaluate(()=>window.calls.every(c=>c.action==='verify_sale')),true);
   await retryPage.close();console.log('Ventas: respuesta perdida, mismo UUID al reintentar, distinta venta tras confirmación, verificación tras recarga sin nuevo cobro');
+  const reversalPage=await browser.newPage({viewport:{width:390,height:844}});
+  await secureContent(reversalPage,'<main id="history"></main>');
+  await reversalPage.addScriptTag({content:`
+    let currentModule='sales',cache={},activeBranchId='QA',permission=true;
+    const user=()=>({role:'employee'}),allowed=k=>permission&&['sales.cancel','delivery.manage'].includes(k),erpScope=()=> 'qa-scope',esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),money=x=>'Gs. '+x;
+    const record={id:'saleQA',sale_number:'PEDVTA-QA',order_income_managed:true,order_reversible:true,created_at:'2026-12-26T00:00:00Z',status:'completed',total:10000,payment_method:'Transferencia',items:[]};
+    const orderCanBeCollected=o=>!o.room_table&&o.catalog_order===true,canOrderCollect=()=>true,orderPaymentMethod=o=>o.payment_method,orderPaymentDraft=new Map(),orderPaymentKey=id=>id;
+    window.reversalCalls=[];window.reversalMode='conflict';window.alert=()=>{};
+    const api=async (module,verb,payload)=>{window.reversalCalls.push({module,verb,payload});if(window.reversalMode==='conflict')throw Error('Revisá la caja de la sucursal.');record.status='cancelled';return {ok:true};};
+    const loadModule=async()=>render();
+    `+extract('  function saleHistoryCard(s,thermalEnabled=false){','  function renderSales(data){')+extract('  function orderPaymentControls(o,canWrite){','  async function saveOrderPaymentChoice(')+`
+    function render(){document.querySelector('#history').innerHTML=saleHistoryCard(record,true);}
+    window.renderWithPermission=v=>{permission=v;render();};
+    render();document.addEventListener('click',e=>{const target=e.target.closest('[data-reverse-paid-order]');if(target)openPaidOrderReversal(target);});
+    window.orderControls=()=>orderPaymentControls({id:'orderQA',catalog_order:true,catalog_paid:true,catalog_reversed:true,status:'cancelled',payment_method:'Transferencia',total:10000},true);
+  `});
+  await reversalPage.evaluate(()=>window.renderWithPermission(false));assert.equal(await reversalPage.locator('[data-reverse-paid-order]').count(),0);
+  await reversalPage.evaluate(()=>window.renderWithPermission(true));
+  await reversalPage.locator('#history summary').click();await reversalPage.getByRole('button',{name:'Revertir pedido'}).click();
+  const cancellation=reversalPage.locator('#msPaidOrderReversal');await cancellation.waitFor({state:'visible'});
+  assert.match(await cancellation.textContent(),/MATTSYSTEM no mueve dinero/);
+  await cancellation.getByRole('button',{name:'Confirmar reversión'}).click();assert.equal(await reversalPage.evaluate(()=>window.reversalCalls.length),0);
+  await cancellation.locator('[name=reason]').fill('Devolución verificada QA');await cancellation.locator('[name=stock][value=none]').check();await cancellation.locator('[name=confirmed]').check();
+  await cancellation.getByRole('button',{name:'Confirmar reversión'}).click();await cancellation.getByText('Revisá la caja de la sucursal.').waitFor();
+  assert.equal(await cancellation.isVisible(),true);
+  await reversalPage.evaluate(()=>{window.reversalMode='ok'});
+  await cancellation.getByRole('button',{name:'Confirmar reversión'}).click();await cancellation.waitFor({state:'detached'});
+  assert.deepEqual(await reversalPage.evaluate(()=>window.reversalCalls[1]),{module:'sales',verb:'PATCH',payload:{action:'reverse_paid_order',id:'saleQA',total:10000,method:'Transferencia',reason:'Devolución verificada QA',restock:false,confirmed:true}});
+  assert.equal(await reversalPage.locator('[data-reverse-paid-order]').count(),0);assert.equal(await reversalPage.getByText('Anulada',{exact:true}).count(),1);
+  assert.match(await reversalPage.evaluate(()=>window.orderControls()),/Cobro revertido/);
+  assert.doesNotMatch(await reversalPage.evaluate(()=>window.orderControls()),/data-catalog-collect|data-reverse-paid-order/);
+  await reversalPage.close();console.log('Reversión: permisos, confirmación explícita, motivo, opción de stock y estado de cobro revertido');
   const compact=await browser.newPage({viewport:{width:390,height:844}});
   await compact.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui}button,select,input{font:inherit;max-width:100%}.row{display:flex;flex-wrap:wrap;gap:7px}.col-12{width:100%}.form-select,.form-control{width:100%}[hidden]{display:none!important}</style></head><body data-ms-client-session="true"><main class="page-content" id="qaSales"></main></body></html>');
   await compact.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
