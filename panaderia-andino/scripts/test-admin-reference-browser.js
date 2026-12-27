@@ -193,6 +193,11 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
     const src=new DOMParser().parseFromString(html,'text/html');for(const style of src.querySelectorAll('style'))document.head.append(style.cloneNode(true));
     const style=document.createElement('style');style.textContent='body{margin:0;--av1-paper:#fff;--av1-ink:#23223e;--av1-muted:#66677e;--av1-line:#e3e4ed;--av1-purple:#5942af;--av1-soft:#efebff;--av1-bg:#f4f5fa;--av1-gold:#e9c16a}html[data-mattsystem-theme=dark] body{--av1-paper:#232641;--av1-ink:#f5f3ff;--av1-muted:#c3c2d9;--av1-line:#3b3d59;--av1-purple:#d0c3ff;--av1-soft:#383052;--av1-bg:#14162b}.page-content{box-sizing:border-box;width:100%;padding:10px;margin:0}.page-view.active{display:block!important}';document.head.append(style);
     for(const id of areas){const s=src.getElementById('page-'+id);s.querySelectorAll('script').forEach(n=>n.remove());document.querySelector('main').append(s);}
+    // Representative, strictly fictitious content including a long display
+    // name, large count, and status labels that previously competed for width.
+    const synthetic={msHomeName:'Administración de pruebas',msHomeBusinesses:'120.000',msHomeUsers:'985',msHomeLicenses:'12',msHomeModules:'144',msHomeSync:'Actualizado a las 20:00'};
+    for(const [id,text] of Object.entries(synthetic))document.getElementById(id).textContent=text;
+    for(const n of document.querySelectorAll('#page-admin-inicio .ms-home-state')){n.dataset.state='ok';n.textContent='Operativo';}
     window.originalAdminControls=[...document.querySelectorAll('main :is(input,select,textarea,button)[id]')].map(n=>({n,disabled:n.disabled,hidden:n.hidden}));
   },{html,areas});
   const visualMarker='/* MATTSYSTEM V1 — uniform administrator workspaces.';
@@ -211,6 +216,23 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
       },area);
       assert.equal(result.palette,'#5942af','Shared color missing '+area);
       if(result.r){assert.match(result.heading,/linear-gradient/);assert(result.r.left>=-1&&result.r.right<=width+2&&result.r.height>0,'Header geometry '+area+' '+theme+' '+width+' '+JSON.stringify(result));}
+      if(area==='admin-inicio'){
+       const home=await uniform.evaluate(()=>{
+        const page=document.getElementById('page-admin-inicio'),cards=[...page.querySelectorAll('.ms-home-kpi')],grid=page.querySelector('.ms-home-kpis');
+        const box=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,height:r.height};};
+        return {cards:cards.map(n=>({box:box(n),overflow:n.scrollWidth-n.clientWidth,background:getComputedStyle(n).backgroundColor})),columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,actions:[...page.querySelectorAll('.ms-home-link,#msHomeRefresh')].map(box),color:getComputedStyle(cards[0].querySelector('strong')).color,genericIntro:getComputedStyle(page.querySelector('.ms-home-hero>div:first-child>small')).display,visibleCounts:cards.every(c=>c.querySelector('strong').getClientRects().length>0)};
+       });
+       assert.equal(home.cards.length,4);
+       assert.equal(home.genericIntro,'none');
+       assert.equal(home.visibleCounts,true);
+       assert(home.cards.every(c=>c.box.left>=-1&&c.box.right<=width+2&&c.overflow<=2),'Dashboard card overflow '+theme+' '+width+' '+JSON.stringify(home));
+       assert(home.cards.every(c=>c.background===(theme==='dark'?'rgb(35, 38, 65)':'rgb(255, 255, 255)')),'Dashboard cards must follow theme');
+       assert.equal(home.color,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)');
+       if(width<768){
+        assert.equal(home.columns,2,'Mobile dashboard must retain two columns even on narrow phones');
+        assert(home.actions.every(a=>a.height>=43&&a.left>=-1&&a.right<=width+2),'Dashboard actions clipped or too small '+theme+' '+width+' '+JSON.stringify(home.actions));
+       }
+      }
      }
     }
   }

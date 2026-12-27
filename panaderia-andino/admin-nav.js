@@ -2737,6 +2737,7 @@ filters.after(list,caption);root.append(sheet);
  const root='html body.platform-admin[data-ms-admin-v1][data-ms-admin-v1]:not(.admin-support-mode):not(.auth-locked)';
  const page=root+' .page-content .page-view:is([id^="page-admin-"],#page-administracion,#page-reportes-globales,#page-salud-sistema,#page-actividad,#page-seguridad,#page-accesos-rapidos,#page-novedades)';
  const heading=':is(.page-heading,.nine-hero,.admin-welcome,.ms-home-hero)';
+ const home=page+'#page-admin-inicio';
  const css=document.createElement('style');css.id='ms-admin-v1-workspaces';
  const rules=[
   [page,'--m8-banner:linear-gradient(110deg,#191b3a,#393478 65%,#5942af);--m8-gold:var(--av1-gold);--m8-primary:#5942af;--m8-accent:var(--av1-purple);--m8-soft:var(--av1-soft);--m8-line:var(--av1-line);--m8-card:var(--av1-paper);--m8-ink:var(--av1-ink);--m8-muted:var(--av1-muted);--nine-surface:var(--av1-paper);--nine-text:var(--av1-ink);--nine-line:var(--av1-line);--nine-muted:var(--av1-muted);--nine-accent:var(--av1-purple);--nine-blue:var(--av1-purple);--cc-card:var(--av1-paper);--cc-line:var(--av1-line);--cc-ink:var(--av1-ink);--cc-muted:var(--av1-muted);--cc-soft:var(--av1-soft);color:var(--av1-ink);min-width:0;max-width:100%'],
@@ -2772,7 +2773,34 @@ filters.after(list,caption);root.append(sheet);
   [page+' :is(table.table,table.data-table) thead th','background-color:var(--av1-soft)!important;color:var(--av1-ink)!important;border-color:var(--av1-line)!important;font-size:12px!important;line-height:1.4!important'],
   [page+' :is(table.table,table.data-table) tbody td','border-color:var(--av1-line)!important'],
   [page+' :is(input,select,textarea,button,a[href],summary,[id])','scroll-margin-block:76px'],
-  [page+' :is(.form-actions,.heading-actions,.filter-bar,.nine-filterbar)','min-width:0;gap:8px!important;flex-wrap:wrap']
+  [page+' :is(.form-actions,.heading-actions,.filter-bar,.nine-filterbar)','min-width:0;gap:8px!important;flex-wrap:wrap'],
+  // Keep the administrator dashboard in the same palette as the rest of the
+  // authenticated owner shell. These rules do not affect client businesses.
+  [home,'--home-panel:var(--av1-paper);--home-ink:var(--av1-ink);--home-muted:var(--av1-muted);--home-line:var(--av1-line);--home-row:var(--av1-soft);--home-accent:var(--av1-purple);--home-shadow:0 2px 8px #191b3a08'],
+  [home+' .ms-home-hero>div:first-child>small','display:none!important'],
+  [home+' .ms-home-hero-side','min-width:0;max-width:100%;gap:6px!important'],
+  [home+' .ms-home-version','background:#ffffff15!important;border-color:#ffffff60!important;color:#fff!important;border-radius:8px!important;white-space:normal!important;overflow-wrap:anywhere'],
+  [home+' #msHomeRefresh','background:#ffffff15!important;border-color:#ffffff60!important;min-height:42px!important'],
+  [home+' .ms-home-kpi','display:grid!important;grid-template-columns:38px minmax(0,1fr);align-items:start!important;gap:10px!important;min-height:0!important;padding:13px!important;background:var(--av1-paper)!important;color:var(--av1-ink)!important'],
+  [home+' .ms-home-kpi-icon','display:grid!important;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--av1-soft);color:var(--av1-purple)!important;font-size:22px!important'],
+  [home+' .ms-home-kpi-copy','display:grid;gap:4px!important;min-width:0;overflow-wrap:anywhere'],
+  [home+' .ms-home-kpi h2','font-size:13px!important;line-height:1.3!important;color:var(--av1-ink)!important;font-weight:650!important;overflow-wrap:anywhere'],
+  [home+' .ms-home-kpi strong','font-size:clamp(23px,2.4vw,31px)!important;line-height:1.1!important;font-weight:800!important;color:var(--av1-ink)!important'],
+  [home+' .ms-home-kpi small','font-size:11px!important;line-height:1.3!important;color:var(--av1-muted)!important'],
+  [home+' .ms-home-panel','background:var(--av1-paper)!important;padding:14px!important;gap:10px!important'],
+  [home+' .ms-home-panel header','flex-wrap:wrap!important;align-items:center!important;gap:8px!important'],
+  [home+' .ms-home-panel header>i','font-size:22px!important;color:var(--av1-purple)!important'],
+  [home+' .ms-home-panel header>div','flex:1 1 120px!important;min-width:0'],
+  [home+' .ms-home-panel h2','font-size:15px!important;color:var(--av1-ink)!important;font-weight:750!important'],
+  [home+' .ms-home-panel :is(header p,.ms-home-panel-note,.ms-home-empty)','font-size:12px!important;line-height:1.4!important;color:var(--av1-muted)!important'],
+  [home+' .ms-home-state','max-width:52%!important;font-size:11px!important;line-height:1.3!important;padding:5px 8px!important;white-space:normal!important;overflow-wrap:anywhere'],
+  [home+' .ms-home-state:not([data-state="ok"],[data-state="warning"])','background:var(--av1-soft)!important;color:var(--av1-ink)!important;border-color:var(--av1-line)!important'],
+  [home+' .ms-home-link','min-height:38px!important;max-width:100%;font-size:12px!important;font-weight:650!important;border-color:var(--av1-line)!important;color:var(--av1-ink)!important;background:var(--av1-soft)!important;padding:7px 10px!important'],
+  [home+' .ms-home-link:focus-visible','outline:2px solid var(--av1-purple)!important;outline-offset:2px!important'],
+  [home+' .ms-home-event strong','font-size:13px!important;line-height:1.3!important'],
+  [home+' .ms-home-event :is(small,time)','font-size:11px!important;line-height:1.35!important'],
+  [home+' .ms-home-health-list>div','font-size:13px!important;min-height:44px!important;overflow-wrap:anywhere'],
+  [home+' .ms-home-sync','font-size:12px!important;color:var(--av1-muted)!important;line-height:1.45!important;margin:10px 0!important']
  ];
  const mobile=[
   [page+'>'+heading+', '+page+' .cc-shell>.cc-heading','padding:11px 10px 11px 21px!important;gap:8px!important;margin-bottom:10px!important'],
@@ -2781,10 +2809,27 @@ filters.after(list,caption);root.append(sheet);
   [page+'>'+heading+' :is(.page-subtitle,.nine-hero-copy p), '+page+' .cc-heading p','font-size:12px!important;line-height:1.35!important'],
   [page+' :is(.summary-grid,.nine-metrics,.ms-home-kpis,.cc-kpis,.nine-workspace,.ms-home-panels)','gap:8px!important'],
   [page+' :is(.form-control,.form-select):not([type="checkbox"],[type="radio"],[type="range"],[type="color"])','min-height:44px!important;font-size:16px!important'],
-  [page+' :is(.form-actions,.heading-actions,.nine-filterbar) :is(.btn,.nine-action)','min-height:44px!important;max-width:100%;white-space:normal;overflow-wrap:anywhere']
+  [page+' :is(.form-actions,.heading-actions,.nine-filterbar) :is(.btn,.nine-action)','min-height:44px!important;max-width:100%;white-space:normal;overflow-wrap:anywhere'],
+  [home+' .ms-home-kpis','grid-template-columns:repeat(2,minmax(0,1fr))!important'],
+  [home+' .ms-home-kpi','grid-template-columns:30px minmax(0,1fr);gap:7px!important;padding:10px!important'],
+  [home+' .ms-home-kpi-icon','width:30px;height:30px;border-radius:8px;font-size:18px!important'],
+  [home+' .ms-home-kpi h2','font-size:12px!important'],
+  [home+' .ms-home-kpi strong','font-size:24px!important'],
+  [home+' .ms-home-hero-side','width:100%;justify-content:space-between;align-items:center;flex-wrap:wrap'],
+  [home+' :is(.ms-home-link,#msHomeRefresh)','min-height:44px!important'],
+  [home+' .ms-home-panel','padding:11px!important'],
+  [home+' .ms-home-event','grid-template-columns:32px minmax(0,1fr) minmax(0,66px)!important;gap:7px!important;min-height:54px!important'],
+  [home+' .ms-home-event-icon','width:32px;height:32px'],
+  [home+' .ms-home-event time','max-width:66px!important;white-space:normal;overflow-wrap:anywhere']
  ];
  const serialize=items=>items.map(([s,v])=>s+'{'+v+'}').join('\n');
- css.textContent=serialize(rules)+'\n@media(max-width:767.98px){'+serialize(mobile)+'}';
+ const narrow=[
+  [home+' .ms-home-kpi','grid-template-columns:minmax(0,1fr);gap:6px!important'],
+  [home+' .ms-home-kpi-copy','width:100%'],
+  [home+' .ms-home-kpi strong','font-size:23px!important'],
+  [home+' .ms-home-panel header .ms-home-link','width:100%']
+ ];
+ css.textContent=serialize(rules)+'\n@media(max-width:767.98px){'+serialize(mobile)+'}\n@media(max-width:359.98px){'+serialize(narrow)+'}';
  document.head.append(css);
 })();
 
