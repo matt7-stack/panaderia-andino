@@ -63,6 +63,27 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.locator('#msHomeChart .ms-home-zero-note').waitFor();assert.equal(await page.locator('#msHomeChart .ms-home-bar.is-zero').count(),2);
   await page.getByRole('button',{name:'Ver este mes',exact:true}).click();assert.equal(await page.locator('#msHomePeriod').inputValue(),'month');
   await page.evaluate(()=>{window.qaZeroHome=false;window.dispatchEvent(new CustomEvent('mattsystem:operation-recorded'));});await page.locator('#msHomeChart .ms-home-zero-note').waitFor({state:'hidden'});await page.locator('#msHomePeriod').selectOption('today');
+  // Regression: the current V1 Home and account preference controls must be translated in the actual DOM.
+  // Do not translate user/business names, order identifiers, amounts or select values.
+  const homeLangs=[
+   ['en','Quick shortcuts','Sales','Today','Sales and expenses','Recent activity','Cash register open','Work mode','Light','Sign out','Orders'],
+   ['gn','Jeike pya’e','Ñemu','Ko árape','Ñemu ha gasto','Tembiapo ipyahúva','Káha ojepe’a','Mba’apo modo','Hesakã','Esẽ ne kuentágui','Pedido'],
+   ['pt','Acessos rápidos','Vendas','Hoje','Vendas e despesas','Atividade recente','Caixa aberto','Modo de trabalho','Claro','Sair','Pedidos'],
+   ['es','Accesos rápidos','Ventas','Hoy','Ventas y gastos','Actividad reciente','Caja abierta','Modo de trabajo','Claro','Cerrar sesión','Pedidos']
+  ];
+  for(const [lang,shortcuts,sales,today,chart,activity,cash,mode,light,logout,orders] of homeLangs){
+   await page.evaluate(lang=>{const e=document.querySelector('#msAccountLanguage');e.value=lang;e.dispatchEvent(new Event('change',{bubbles:true}));},lang);
+   await page.waitForFunction(({shortcuts,sales,today,chart,activity,cash,mode,light,logout,orders})=>{
+    const value=s=>document.querySelector(s)?.textContent.trim();
+    return value('#msHomeLaunch h2')===shortcuts&&value('#msHomeOverview .ms-home-metric span')===sales&&value('#msHomeOverview h2')===today&&value('#msHomePeriod option[value=today]')===today&&value('#msHomeChart h2').toLowerCase()===chart.toLowerCase()&&value('#msClientHomeActivity h2')===activity&&value('#msHomeHero .ms-home-cash')===cash&&value('#msWorkModeSetting>span')===mode&&value('#accountMenuPanel [data-mattsystem-appearance] option[value=light]')===light&&value('#logoutTopButton>span')===logout&&value('#msHomeLaunch [data-ms-v1-key=pedidos]>span')===orders;
+   },{shortcuts,sales,today,chart,activity,cash,mode,light,logout,orders});
+   assert.equal(await page.locator('#msHomeHero h2').textContent(),'Negocio de prueba');
+   assert.match(await page.locator('#msClientHomeActivity').textContent(),/PED-0001/);
+   assert.match(await page.locator('#msHomeOverview .ms-home-metric strong').first().textContent(),/486[.\s]000/);
+   assert.equal(await page.locator('#msHomePeriod').inputValue(),'today');
+   assert.equal(await page.locator('#msWorkModeSelect option').first().getAttribute('value'),'admin');
+   checks+=5;
+  }
   const keys=()=>page.locator('#msV1Dock button').evaluateAll(n=>n.map(x=>x.dataset.msV1Key));
   assert.deepEqual(await keys(),['dashboard','pedidos','cash','cocina','repartos']);assert.equal(await page.locator('#msMobileShortcuts').isVisible(),false);assert.match(await page.locator('.topbar.account-topbar').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);assert.equal(await page.locator('#accountMenuToggle .avatar').getAttribute('data-v1-initials'),'LT');assert.equal(await page.locator('.topbar #globalMonthPicker').count(),0);checks+=3;
   for(const width of [320,390,768,1440]){
