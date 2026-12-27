@@ -130,6 +130,47 @@ assert(welcome&&settings&&start>=0&&end>start);
   }
   assert.deepEqual(localizationErrors,[]);
   await localized.close();
+  // Exercise the real administrator menu and all nineteen authorized links.
+  const adminLocalized=await browser.newPage({viewport:{width:390,height:740}});
+  const adminLanguageErrors=[];adminLocalized.on('pageerror',e=>adminLanguageErrors.push(e.message));
+  await adminLocalized.route('**/*',r=>r.abort());
+  await adminLocalized.setContent('<!doctype html><html lang="es-PY"><body class="platform-admin"></body></html>');
+  const adminKeys=['admin-inicio','administracion','admin-centro','admin-panaderias','admin-usuarios','admin-equipo','admin-licencias','admin-cotizador','admin-commercial','admin-contracts','admin-precios','reportes-globales','admin-matt-ai','admin-control','admin-tecnico','admin-notificaciones','admin-support','admin-version-published'];
+  await adminLocalized.evaluate(({html,adminKeys})=>{
+   const source=new DOMParser().parseFromString(html,'text/html'),sidebar=source.getElementById('sidebar'),panel=source.getElementById('accountMenuPanel');
+   for(const link of sidebar.querySelectorAll('.nav-menu [data-page-link]')){
+    const allowed=adminKeys.includes(link.dataset.pageLink);
+    link.hidden=!allowed;link.classList.remove('d-none');link.setAttribute('aria-hidden',String(!allowed));
+   }
+   panel.hidden=false;document.body.append(sidebar,panel);
+   window.PanaderiaAuth={user:{id:'qa-owner',isPlatformAdmin:true}};
+   window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
+  },{html,adminKeys});
+  const adminNav=fs.readFileSync(path.join(__dirname,'..','admin-nav.js'),'utf8');
+  await adminLocalized.addScriptTag({content:adminNav.slice(0,adminNav.indexOf('/* Owner-only experience:'))});
+  await adminLocalized.waitForFunction(()=>document.querySelector('.nav-menu').dataset.adminGrouped==='true');
+  await adminLocalized.addScriptTag({content:shell.slice(from,to)});
+  const adminCases=[
+   ['en',['Platform management','Sales management','Analytics and control','Support and communication'],['Home','Administrator','Management center','Businesses','Users and permissions','Work team','Subscriptions','Sales quote calculator','Sales tracking','Contracts','Price list','Statistics','MATT AI','Control center','Technical center','Notifications','Support','Cloud','Legal center']],
+   ['gn',['Plataforma ñangareko','Ñemu ñangareko','Análisis ha ñangareko','Pytyvõ ha ñe’ẽmondo'],['Ñepyrũ','Ñangarekoha','Ñangareko renda','Negociokuéra','Poruhára ha ñemoneĩ','Mba’apoha equipo','Licencia','Ñemu repy papaha','Ñemu rapykuere','Contrato','Precio catálogo','Estadística','MATT AI','Control renda','Técnico renda','Marandu','Pytyvõ','Araí','Tekojoja renda']],
+   ['pt',['Gestão da plataforma','Comercial','Análise e controle','Suporte e comunicação'],['Início','Administrador','Central de gestão','Negócios','Usuários e permissões','Equipe de trabalho','Assinaturas','Orçamentos comerciais','Acompanhamento de vendas','Contratos','Catálogo de preços','Estatísticas','MATT AI','Central de controle','Central técnica','Notificações','Suporte','Nuvem','Centro jurídico']],
+   ['es',['Gestión de plataforma','Comercial','Análisis y control','Soporte y comunicación'],['Inicio','Administrador','Centro de gestión','Negocios','Usuarios y permisos','Equipo de trabajo','Licencias','Cotizador comercial','Seguimiento de ventas','Contratos','Catálogo de precios','Estadísticas','MATT AI','Centro de control','Centro técnico','Notificaciones','Soporte','Nube','Centro legal']]
+  ];
+  for(const [lang,sections,names] of adminCases){
+   await adminLocalized.locator('#msAccountLanguage').selectOption(lang);
+   const actual=await adminLocalized.evaluate(adminKeys=>({
+    sections:[...document.querySelectorAll('.admin-nav-section-heading')].map(n=>n.textContent.trim()),
+    names:[...adminKeys.map(k=>document.querySelector('.nav-menu [data-page-link="'+k+'"]>span').textContent.trim()),document.querySelector('#msLegalNav>span').textContent.trim()],
+    hidden:[...document.querySelectorAll('.nav-menu [data-page-link^="admin-equipo-"]')].every(n=>n.hidden)
+   }),adminKeys);
+   assert.deepEqual(actual.sections,sections,'Administrator section language '+lang);
+   assert.deepEqual(actual.names,names,'Administrator link language '+lang);
+   assert.equal(actual.hidden,true,'No internal team routes revealed');
+  }
+  assert.deepEqual(adminLanguageErrors,[]);
+  await adminLocalized.close();
+  console.log('PASS all nineteen administrator links and four section headings in Spanish, English, Guarani and Portuguese');
+
   console.log('PASS four-language V1 Home and account controls, chart tooltips, empty states, canonical values and Spanish restoration');
 
   assert.deepEqual(errors,[]);console.log('PASS experience browser: roles, three levels, welcome, responsive dialog, hidden permissions and repeat navigation');
