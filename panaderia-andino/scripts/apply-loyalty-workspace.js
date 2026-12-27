@@ -10,10 +10,11 @@ function patchLoyalty(source){
   ["const pages=['dashboard','dispositivos','movimientos'","const pages=['dashboard','dispositivos','fidelidad','movimientos'"],
   ["['cocina','repartos','carta','dispositivos'].includes(page)","['cocina','repartos','carta','dispositivos','fidelidad'].includes(page)"],
   ["(page === 'carta' && clientPageAllowed(currentUser,'carta')) ||","(page === 'carta' && clientPageAllowed(currentUser,'carta')) ||\n        (page === 'fidelidad' && clientPageAllowed(currentUser,'fidelidad')) ||"],
-  ['<script src="/barcode-camera.js" defer></script>','<script src="/barcode-camera.js" defer></script><script src="/loyalty-workspace.js" defer></script>']
+  ['<script src="/barcode-camera.js" defer></script>','<script src="/barcode-camera.js" defer></script><script src="/loyalty-workspace.js" defer></script>'],
+  ['<script src="/loyalty-workspace.js" defer></script>','<script src="/loyalty-delivery.js" defer></script><script src="/loyalty-workspace.js" defer></script>']
  ];
  for(const [a,b] of edits){
-  if(source.includes(b))continue;
+  if(source.includes(b)||a.includes('/barcode-camera.js')&&source.includes('/loyalty-workspace.js'))continue;
   if(source.split(a).length!==2)throw Error('Unexpected loyalty anchor: '+a.slice(0,100));
   source=source.replace(a,()=>b);
  }

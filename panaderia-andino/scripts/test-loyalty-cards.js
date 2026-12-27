@@ -42,3 +42,30 @@ test('build patch idempotent, SQL isolates by business and denies automatic acti
  const sql=fs.readFileSync(path.join(__dirname,'../migrations/20261227_loyalty_cards.sql'),'utf8');
  assert.match(sql,/FORCE ROW LEVEL SECURITY/g);assert.match(sql,/UNIQUE\(business_id,request_id\)/);assert.match(sql,/FALSE,TRUE,165/);assert.doesNotMatch(sql,/INSERT INTO public.app_business_addons/i);
 });
+
+test('share action is owner-only, creates opaque token and can revoke',async()=>{
+ const token='a'.repeat(64);
+ for(const action of ['share','revoke_share']){const db=mock([{}]);assert.equal((await call(employee,'POST',{action,requestId:rid,code},db)).status,403);assert.equal(db.queries.length,1);}
+ const share=mock([{}],[{public_token:token}]);assert.equal((await call(owner,'POST',{action:'share',requestId:rid,code},share)).data.publicToken,token);
+ assert.ok(share.queries[1].values.some(v=>typeof v==='string'&&/^[0-9a-f]{64}$/.test(v)));assert.match(share.queries[1].query,/COALESCE\(c.public_token/);
+ const revoke=mock([{}],[{public_token:null}]);assert.equal((await call(owner,'POST',{action:'revoke_share',requestId:rid,code},revoke)).data.publicToken,null);
+});
+test('public card endpoint only accepts POST and exact unguessable token',async()=>{
+ const token='a'.repeat(64),db=mock([{card:{code,businessName:'QA',balance:1}}]);
+ assert.equal((await loyalty.publicCard({sql:db.sql,method:'GET',input:{token}})).status,405);
+ assert.equal((await loyalty.publicCard({sql:db.sql,method:'POST',input:{token:code}})).status,404);assert.equal(db.queries.length,0);
+ assert.equal((await loyalty.publicCard({sql:db.sql,method:'POST',input:{token},systemName:'Mattsystem'})).data.card.code,code);
+ assert.deepEqual(db.queries[0].values,[token,'Mattsystem']);
+});
+test('QR roundtrip and link contain distinct codes; public page avoids token in query and API cache',()=>{
+ const z=require('../zxing-0.21.3.min.js'),camera=require('../barcode-camera'),n=180;
+ const matrix=new z.QRCodeWriter().encode(code,z.BarcodeFormat.QR_CODE,n,n,new Map()),rgba=new Uint8ClampedArray(n*n*4);
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++){let at=(y*n+x)*4;rgba[at]=rgba[at+1]=rgba[at+2]=matrix.get(x,y)?0:255;rgba[at+3]=255;}
+ assert.deepEqual(camera.decoder(z,['QR_CODE'])(rgba,n,n),{code,format:'QR_CODE'});
+ require('../loyalty-delivery.js');const D=globalThis.MattsystemLoyaltyDelivery,token='a'.repeat(64);
+ assert.equal(D.link(token,'https://mattsystem.example'),'https://mattsystem.example/fidelidad.html#'+token);
+ assert.throws(()=>D.link(code,'https://mattsystem.example'));
+ assert.equal(D.safeLogo('data:image/svg+xml;base64,AAAA'),null);
+ const page=fs.readFileSync(path.join(__dirname,'../fidelidad.html'),'utf8'),worker=fs.readFileSync(path.join(__dirname,'../sw.js'),'utf8');
+ assert.match(page,/noindex,nofollow,noarchive/);assert.match(page,/no-referrer/);assert.match(worker,/url.pathname==='\/fidelidad.html'/);
+});

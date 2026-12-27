@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="es-PY">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive"><meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'">
+<meta name="theme-color" content="#171827"><title>Mi tarjeta | MATTSYSTEM</title>
+<link rel="stylesheet" href="/loyalty-public.css">
+<script src="/zxing-0.21.3.min.js" defer></script><script src="/loyalty-delivery.js" defer></script><script src="/loyalty-public.js" defer></script>
+</head>
+<body><main class="shell">
+<header><div class="brand" id="brandInitial">M</div><div><p id="business">Mi tarjeta</p><small>Fidelidad</small></div><button id="refresh" type="button" aria-label="Actualizar tarjeta" hidden>↻</button></header>
+<p id="status" role="status">Cargando tarjeta…</p>
+<section id="card" hidden>
+ <div class="digital" id="digital"><div class="cardTop"><div><span class="eyebrow">MI TARJETA</span><h1 id="program"></h1><p id="holder"></p></div><span class="star" aria-hidden="true">✦</span></div>
+ <div class="progressTitle"><strong id="progress"></strong><span id="remaining"></span></div><div class="stamps" id="stamps" aria-label="Sellos"></div>
+ <div class="reward"><small>Premio</small><strong id="reward"></strong></div>
+ <button type="button" id="showQr" aria-expanded="false">Mostrar mi QR</button>
+ <div id="qrPanel" hidden><canvas id="qr" width="256" height="256" aria-label="Código QR de la tarjeta"></canvas><p id="code"></p></div>
+ </div>
+ <button type="button" class="secondary" id="download">Descargar tarjeta</button>
+</section><footer>MATTSYSTEM</footer>
+</main></body></html>

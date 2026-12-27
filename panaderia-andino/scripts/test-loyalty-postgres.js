@@ -64,3 +64,31 @@ run("UPDATE app_business_addons SET enabled=false;");
 assert.equal(actAs(owner,'SELECT count(*) FROM app_loyalty_cards;'),'0');
 assert.equal(action(owner,'credit','visit','V-4').error,'forbidden');
 console.log('PASS optional loyalty PostgreSQL migration, tenant and staff isolation, duplicates, cancelled receipts, correction, redemption, expiry, deactivation');
+// Delivery migration on the same disposable fixture and role, with explicit
+// opt-in, no anonymous table access, and only a narrow capability projection.
+run(`ALTER TABLE businesses ADD COLUMN name text DEFAULT 'Negocio QA', ADD COLUMN active boolean DEFAULT true;
+CREATE TABLE app_state(business_id uuid,data jsonb);
+CREATE TABLE app_licenses(business_id uuid,system_name text,status text,expires_at date);
+CREATE TABLE app_trash(entity_type text,entity_id text,restored_at timestamptz);
+CREATE TABLE app_platform_maintenance(id int,enabled boolean,starts_at timestamptz,ends_at timestamptz);
+INSERT INTO app_state VALUES(${q(b)},'{"business":{"logo":"data:image/png;base64,AAAA"}}');
+INSERT INTO app_licenses VALUES(${q(b)},'Mattsystem','active',current_date+1);
+UPDATE app_business_addons SET enabled=true;
+`);
+run(fs.readFileSync(path.join(__dirname,'../migrations/20261227_loyalty_delivery.sql'),'utf8'));
+const share='a'.repeat(64),invalid='b'.repeat(64);
+assert.equal(run('SELECT count(*) FROM app_loyalty_cards WHERE public_token IS NOT NULL;'),'0');
+actAs(owner,`UPDATE app_loyalty_cards SET public_token=${q(share)} WHERE code=${q(code)};`);
+function publicCard(token){const value=run(`SET ROLE mattsystem_app; SELECT public.app_loyalty_public_card(${q(token)},'Mattsystem');`);return value?JSON.parse(value):null;}
+const pub=publicCard(share);
+assert.equal(pub.code,code);assert.equal(pub.businessName,'Negocio QA');assert.equal(pub.balance,1);
+assert.equal(pub.logo,'data:image/png;base64,AAAA');
+assert.deepEqual(Object.keys(pub).sort(),['balance','businessName','code','expired','logo','name','palette','programName','reward','target'].sort());
+assert.equal(publicCard(invalid),null);assert.equal(publicCard(code),null);
+assert.equal(run('SET ROLE mattsystem_app; SELECT count(*) FROM app_loyalty_cards;'),'0');
+run("UPDATE app_business_addons SET enabled=false;");assert.equal(publicCard(share),null);
+run("UPDATE app_business_addons SET enabled=true; UPDATE app_licenses SET expires_at=current_date-1;");assert.equal(publicCard(share),null);
+run("UPDATE app_licenses SET expires_at=current_date+1; UPDATE app_loyalty_programs SET enabled=false;");assert.equal(publicCard(share),null);
+run("UPDATE app_loyalty_programs SET enabled=true;");assert.ok(publicCard(share));
+actAs(owner,`UPDATE app_loyalty_cards SET public_token=NULL WHERE code=${q(code)};`);assert.equal(publicCard(share),null);
+console.log('PASS loyalty private link: explicit opt-in, isolation, minimal projection, expiry, paused program, revoked token');

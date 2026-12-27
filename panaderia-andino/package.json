@@ -195,6 +195,9 @@
       ],
       [
         "scripts/test-loyalty-browser.js"
+      ],
+      [
+        "scripts/test-loyalty-public-browser.js"
       ]
     ]
   }

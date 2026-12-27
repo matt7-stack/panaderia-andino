@@ -14,6 +14,7 @@ function requestInput(o){
  if(!o||!uuid(o.requestId))return null;
  if(o.action==='issue'){const name=clean(o.name??'',80,true);return name===null?null:{action:o.action,requestId:o.requestId,name};}
  const c=code(o.code);if(!c)return null;
+ if(['share','revoke_share'].includes(o.action))return {action:o.action,requestId:o.requestId,code:c};
  if(o.action==='redeem')return {action:o.action,requestId:o.requestId,code:c};
  if(o.action==='void'&&uuid(o.eventId))return {action:o.action,requestId:o.requestId,code:c,eventId:o.eventId};
  if(o.action==='credit'&&['sale','visit'].includes(o.source)){const reference=clean(o.reference,100);return reference?{action:o.action,requestId:o.requestId,code:c,source:o.source,reference:reference.toUpperCase()}:null;}
@@ -33,7 +34,9 @@ async function handle({sql,user,method,url,input}){
    if(!requested)return response(200,{enabled:true,canManage:owner,settings:config});
    const c=code(requested);if(!c)return response(400,{error:'Código de tarjeta inválido.'});
    if(!config.enabled&&!owner)return response(403,{error:'El programa está pausado.'});
-   const [card]=await sql`SELECT id,code,display_name,program_name,reward,target,expiry_days,palette,balance,cycle,last_visit,active,
+   const [card]=await sql`SELECT id,code,display_name,program_name,reward,target,expiry_days,palette,balance,cycle,last_visit,active,public_token,
+     (SELECT b.name FROM businesses b WHERE b.id=app_loyalty_cards.business_id) AS business_name,
+     (SELECT CASE WHEN length(s.data#>>'{business,logo}')<=140000 AND s.data#>>'{business,logo}' ~ '^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$' THEN s.data#>>'{business,logo}' ELSE NULL END FROM app_state s WHERE s.business_id=app_loyalty_cards.business_id LIMIT 1) AS business_logo,
      (balance>0 AND balance<target AND expiry_days>0 AND last_visit<=now()-make_interval(days=>expiry_days)) AS expired
      FROM app_loyalty_cards WHERE business_id=${bid} AND code=${c} AND active`;
    if(!card)return response(404,{error:'Tarjeta no encontrada.'});
@@ -62,9 +65,25 @@ async function handle({sql,user,method,url,input}){
    if(!card)return response(409,{error:'Activá el programa o revisá la solicitud anterior.'});
    return response(200,{ok:true,code:card.code});
  }
+ if(['share','revoke_share'].includes(v.action)){
+   if(!owner)return response(403,{error:'Solo el dueño puede habilitar o quitar un enlace.'});
+   const token=v.action==='share'?crypto.randomBytes(32).toString('hex'):null;
+   const [card]=await sql`UPDATE app_loyalty_cards c SET public_token=CASE WHEN ${v.action}='share' THEN COALESCE(c.public_token,${token}) ELSE NULL END
+    WHERE c.business_id=${bid} AND c.code=${v.code} AND c.active
+    AND (${v.action}='revoke_share' OR EXISTS(SELECT 1 FROM app_loyalty_programs p WHERE p.business_id=c.business_id AND p.enabled))
+    RETURNING public_token`;
+   return card?response(200,{ok:true,code:v.code,publicToken:card.public_token}):response(409,{error:'Tarjeta no disponible o programa pausado.'});
+ }
  if(v.action==='void'&&!owner)return response(403,{error:'Solo el dueño puede corregir sellos.'});
  const [row]=await sql`SELECT public.app_loyalty_action(${bid}::uuid,${v.requestId}::uuid,${v.action},${v.code},${v.source??null},${v.reference??null},${v.eventId??null}::uuid) AS result`;
  const result=row?.result;if(result?.ok)return response(200,result);
  return response(result?.error==='forbidden'?403:result?.error==='not_found'?404:409,{error:messages[result?.error]||'No se pudo completar la operación.'});
 }
-module.exports={eligible,defaults,settings,parseSettings,code,requestInput,handle};
+async function publicCard({sql,method,input,systemName}){
+ if(method!=='POST')return {status:405,data:{error:'Método no permitido.'}};
+ const token=input?.token;
+ if(typeof token!=='string'||!/^[a-f0-9]{64}$/.test(token))return {status:404,data:{error:'Tarjeta no disponible.'}};
+ const [row]=await sql`SELECT public.app_loyalty_public_card(${token},${systemName}) AS card`;
+ return row?.card?{status:200,data:{card:row.card}}:{status:404,data:{error:'Tarjeta no disponible.'}};
+}
+module.exports={publicCard,eligible,defaults,settings,parseSettings,code,requestInput,handle};

@@ -4220,6 +4220,12 @@ module.exports = async function handler(req, res) {
     }
 
     // Lightweight owner-only navigation entitlement; actual reads/writes still enforce their own permissions.
+    if(path==='/api/loyalty/card'){
+      const loyalty=require('../lib/loyalty-cards');
+      const result=await loyalty.publicCard({sql:db(),method:requestMethod,input:requestMethod==='POST'?body(req):null,systemName:String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')});
+      return send(res,result.status,result.data,{'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'});
+    }
+
     if(path==='/api/business/loyalty'){
       const user=await authenticated(req,res,false);if(!user)return;
       const loyalty=require('../lib/loyalty-cards');
