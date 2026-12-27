@@ -1006,3 +1006,48 @@ test('startup authentication independently recovers transient session and status
  assert.match(html,/const maxNetworkAttempts=requestMethod==='GET'\?2:1/);
  assert.match(html,/path==='\/api\/auth\/login'&&requestMethod==='POST'\?30000:15000/);
 });
+
+test('Los idiomas comparten códigos y no contienen traducciones duplicadas ni incompletas',()=>{
+ const client=fs.readFileSync(path.join(root,'client-shell.js'),'utf8');
+ const publicSrc=fs.readFileSync(path.join(root,'public-language.js'),'utf8');
+ function table(source){
+  const a=source.indexOf('const names={es:'),b=source.indexOf(',langs=',a);
+  const names=vm.runInNewContext('('+source.slice(a+'const names='.length,b)+')');
+  const start=source.indexOf('rows=',b)+5;
+  const end=source===client?source.indexOf('],dict=',start)+1:source.indexOf(']];',start)+2;
+  return {codes:Object.keys(names),rows:JSON.parse(source.slice(start,end))};
+ }
+ const current=table(client),external=table(publicSrc);
+ assert.deepEqual(current.codes,['es','en','gn','pt']);
+ assert.deepEqual(current.codes,external.codes);
+ for(const {codes,rows} of [current,external]){
+  assert(rows.length>200);
+  const keys=new Set();
+  for(const row of rows){
+   assert.equal(row.length,codes.length,'Incomplete translation: '+row[0]);
+   assert(row.every(v=>typeof v==='string'&&v.trim().length>0),'Empty translation: '+row[0]);
+   const key=row[0].toLocaleLowerCase('es');assert(!keys.has(key),'Duplicate translation: '+row[0]);keys.add(key);
+  }
+ }
+});
+
+test('La guía concentra instrucciones nuevas en secciones desplegables sin duplicarlas',()=>{
+ const source=fs.readFileSync(path.join(root,'client-shell.js'),'utf8');
+ const marker="  if(guide&&!guide.querySelector('#msGuideDailyOperations')){";
+ const start=source.indexOf(marker),end=source.indexOf("  const form=document.getElementById('productForm');",start);
+ assert(start>=0&&end>start);
+ const make=tag=>({tag,id:'',textContent:'',children:[],style:{},append(...items){this.children.push(...items);}});
+ const guide=make('main');guide.querySelector=selector=>guide.children.find(c=>'#'+c.id===selector);
+ const ctx=vm.createContext({guide,document:{createElement:make}});
+ const block=source.slice(start,end);
+ vm.runInContext(block,ctx);vm.runInContext(block,ctx);
+ assert.equal(guide.children.length,1);
+ const [card]=guide.children;assert.equal(card.id,'msGuideDailyOperations');
+ const topics=card.children.filter(n=>n.tag==='details');assert.equal(topics.length,4);
+ assert(topics.every(n=>n.children[0].tag==='summary'&&n.children[1].tag==='ol'&&n.children[1].children.length>=2));
+ const all=topics.flatMap(n=>n.children[1].children.map(c=>c.textContent)).join(' ');
+ assert.match(all,/MATTSYSTEM no mueve dinero/);
+ assert.match(all,/complementos deben estar habilitados/);
+ assert.match(all,/vista previa del ticket/);
+ assert.match(all,/tamaño, sabores y borde/);
+});
