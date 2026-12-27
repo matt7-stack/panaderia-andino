@@ -96,6 +96,42 @@ assert(welcome&&settings&&start>=0&&end>start);
   await modes.close();
   console.log('PASS distinct client modes: three levels x three plans x four viewports x two themes; actual dashboard disclosures and module-card styles, no hidden feature exposure');
 
+
+  // Validate the shipped localization module with the original account controls and
+  // the markup emitted by the V1 dashboard, without any account/network side effects.
+  const localized=await browser.newPage({viewport:{width:390,height:740}});
+  const localizationErrors=[];localized.on('pageerror',e=>localizationErrors.push(e.message));
+  await localized.route('**/*',r=>r.abort());
+  await localized.setContent('<!doctype html><html lang="es-PY"><body><header><strong id="breadcrumbCurrent">Inicio</strong></header><section id="msHomeHero"><div class="ms-home-hero-body"><h2>Negocio de prueba</h2><p>¡Buenos días, Francisco!</p><div class="ms-home-hero-meta"><span>Casa central · domingo</span><span class="ms-home-cash">Caja abierta</span></div></div></section><section id="msHomeOverview"><h2>Hoy</h2><select id="msHomePeriod" aria-label="Período"><option value="today">Hoy</option><option value="week">Últimos 7 días</option></select><button class="ms-home-metric" aria-label="Ventas"><span>Ventas</span><strong>Gs. 486.000</strong></button></section><section id="msHomeChart"><h2>Ventas y Gastos</h2><span class="ms-home-period-label">Hoy</span><select id="msHomeChartSource" aria-label="Origen del gráfico"><option value="operational">Ventas y gastos</option><option value="general">Movimientos generales</option></select><div class="ms-home-axis" aria-label="Importes en guaraníes"></div><div class="ms-home-bar" title="Ventas · 2026-12-27: Gs. 486.000" aria-label="Ventas · 2026-12-27: Gs. 486.000"></div><div class="ms-home-zero-note"><span>Sin movimientos en este período</span><button>Ver este mes</button></div></section><section id="msHomeLaunch"><h2>Accesos rápidos</h2><button data-ms-v1-key="pedidos"><span>Pedidos</span></button></section><section id="msClientHomeActivity"><div class="ms-home-section-head"><h2>Actividad reciente</h2><button>Ver todo</button></div><div class="ms-home-activity-list"><strong>PED-0001</strong><span class="ms-home-status">Listo</span></div></section></body></html>');
+  await localized.evaluate(html=>{
+   const source=new DOMParser().parseFromString(html,'text/html'),account=source.getElementById('accountMenuPanel');
+   account.hidden=false;document.body.append(account);document.getElementById('msWorkModeSetting').hidden=false;
+  },html);
+  const shell=fs.readFileSync(path.join(__dirname,'..','client-shell.js'),'utf8'),from=shell.indexOf('/* MATTSYSTEM interface language preference:'),to=shell.indexOf('// Experimental client-only flat design.',from);
+  assert(from>=0&&to>from);
+  await localized.addScriptTag({content:shell.slice(from,to)});
+  const cases=[
+   ['en','Home','Quick shortcuts','Sales','Today','Sales and expenses','Recent activity','Cash register open','Work mode','Light','Sign out','Orders','No transactions in this period','Ready','General transactions'],
+   ['gn','Ñepyrũ','Jeike pya’e','Ñemu','Ko árape','Ñemu ha gasto','Tembiapo ipyahúva','Káha ojepe’a','Mba’apo modo','Hesakã','Esẽ ne kuentágui','Pedido','Ndaipóri movimiento ko árape','Oĩmbáma','Movimiento opavave'],
+   ['pt','Início','Acessos rápidos','Vendas','Hoje','Vendas e despesas','Atividade recente','Caixa aberto','Modo de trabalho','Claro','Sair','Pedidos','Sem movimentações neste período','Pronto','Movimentações gerais'],
+   ['es','Inicio','Accesos rápidos','Ventas','Hoy','Ventas y Gastos','Actividad reciente','Caja abierta','Modo de trabajo','Claro','Cerrar sesión','Pedidos','Sin movimientos en este período','Listo','Movimientos generales']
+  ];
+  const targets=['#breadcrumbCurrent','#msHomeLaunch h2','#msHomeOverview .ms-home-metric span','#msHomePeriod option[value=today]','#msHomeChart h2','#msClientHomeActivity h2','#msHomeHero .ms-home-cash','#msWorkModeSetting>span','#accountMenuPanel [data-mattsystem-appearance] option[value=light]','#logoutTopButton>span','#msHomeLaunch [data-ms-v1-key=pedidos]>span','#msHomeChart .ms-home-zero-note span','#msClientHomeActivity .ms-home-status','#msHomeChartSource option[value=general]'];
+  for(const [lang,...expected] of cases){
+   await localized.locator('#msAccountLanguage').selectOption(lang);
+   const actual=await localized.evaluate(targets=>targets.map(sel=>document.querySelector(sel).textContent.trim()),targets);
+   assert.deepEqual(actual,expected,'V1 Home and account language '+lang);
+   assert.equal(await localized.locator('#msHomeHero h2').textContent(),'Negocio de prueba');
+   assert.equal(await localized.locator('#msHomeOverview .ms-home-metric strong').textContent(),'Gs. 486.000');
+   assert.equal(await localized.locator('#msClientHomeActivity .ms-home-activity-list strong').textContent(),'PED-0001');
+   assert.equal(await localized.locator('#msHomePeriod').inputValue(),'today');
+   assert.equal(await localized.locator('#msHomeChartSource').inputValue(),'operational');
+   assert.equal(await localized.locator('#msHomeChart .ms-home-bar').getAttribute('title'),expected[2]+' · 2026-12-27: Gs. 486.000');
+  }
+  assert.deepEqual(localizationErrors,[]);
+  await localized.close();
+  console.log('PASS four-language V1 Home and account controls, chart tooltips, empty states, canonical values and Spanish restoration');
+
   assert.deepEqual(errors,[]);console.log('PASS experience browser: roles, three levels, welcome, responsive dialog, hidden permissions and repeat navigation');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
