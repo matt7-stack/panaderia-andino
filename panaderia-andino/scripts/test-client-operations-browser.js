@@ -175,7 +175,7 @@ module.exports=async function checkOperationalScreens(browser){
   await open('pedidos');assert.deepEqual(await controls('[data-pos-form]'),originalOrder,'Order controls unchanged');await capture('06-caja-de-pedidos','[data-pos-panel]');
   await page.locator('.ms-pos-primary').click();const order=page.locator('[data-pos-form]');await order.locator('[data-pos-product="qa-product"]').click();await order.locator('[data-pos-review-open]').click();await order.locator('[name=recipientName]').fill('Cliente QA');
   assert.match(await order.locator('[data-pos-total]').textContent(),/18[.\s]?000/);await order.locator('[data-pos-submit]').click();
-  await page.waitForFunction(()=>window.qaOps.orders.length===1&&window.qaOps.alerts.some(s=>s.includes('Cocina')));
+  await page.waitForFunction(()=>window.qaOps.orders.length===1&&window.qaOps.alerts.some(s=>s.includes('confirmado correctamente')));
   assert.equal(await page.evaluate(()=>window.qaOps.sales.length),0);
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST']]);
   await open('cocina');await capture('07-cocina','.ms-kitchen-order');const kitchen=await page.locator('#erpContent').innerText();assert.match(kitchen,/Sándwich de pollo/);assert(!/Gs\.|Registrar cobro/.test(kitchen));
