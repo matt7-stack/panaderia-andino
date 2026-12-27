@@ -664,7 +664,9 @@ if (!webPushMigration.includes('app_push_subscriptions') ||
     !apiSource.includes("require('web-push')") ||
     !apiSource.includes("path==='/api/push/public-key'") ||
     !apiSource.includes("path==='/api/push/subscriptions'") ||
-    !apiSource.includes('sendWebPush(sql,sent.map') ||
+    !apiSource.includes('sendWebPush(sql,adminIds') ||
+    !apiSource.includes('sendWebPush(sql,customerIds') ||
+    !apiSource.includes('FROM app_users u CROSS JOIN logged') ||
     !pushServiceWorkerSource.includes("self.addEventListener('push'") ||
     !appBundleSource.includes('id="devicePushToggle"') ||
     !appBundleSource.includes("pushManager.subscribe") ||
