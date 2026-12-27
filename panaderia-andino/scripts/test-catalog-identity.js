@@ -301,6 +301,25 @@ test('quick pizza form builds valid four sizes, bounded flavors and priced borde
  assert.doesNotThrow(()=>make(['25000','40000','55000','80000'],'Mozzarella',['0','4999','5000','5000']));
  assert.throws(()=>make(['25000','40000','55000','80000'],'Mozzarella',['0','-1','5000','5000']));
 });
+test('quick pizza reopens optional extras without losing sizes, flavors or border; protects advanced extras',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const start=source.indexOf('  function quickPizzaSizes('),end=source.indexOf('  function catalogQuickProductPane(',start);
+ let n=0;const {buildQuickPizzaSpec,quickPizzaDraftFields,quickExtrasSpec}=vm.runInNewContext(source.slice(start,end)+'\n({buildQuickPizzaSpec,quickPizzaDraftFields,quickExtrasSpec})',{menuNewId:()=>('q'+(++n)),pizzaBorderGroupId:'ms-pizza-border-paid-v2'});
+ const {normalizeSpec,quoteMenuSelection}=require('../lib/catalog-menu');
+ const base=buildQuickPizzaSpec(['25000','','55000',''],'Mozzarella\nPepperoni',['0','0','7000','0']);
+ const extras=[{id:'extra-queso',label:'Queso extra',extra:5000,bySize:{},available:true}];
+ const spec=normalizeSpec(quickExtrasSpec(base,extras)),fields=quickPizzaDraftFields(spec);
+ assert.ok(fields);assert.equal(fields.extras[0].id,'extra-queso');assert.equal(fields.extras[0].extra,5000);
+ const reopened=normalizeSpec(quickExtrasSpec(buildQuickPizzaSpec(fields.prices,fields.flavors,fields.borders,spec,fields.modes),[{...fields.extras[0],extra:6000}]));
+ assert.deepEqual(reopened.sizes,spec.sizes);
+ assert.deepEqual(reopened.groups.slice(0,2),spec.groups.slice(0,2));
+ const choices={[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)};
+ assert.equal(quoteMenuSelection(reopened,{sizeId:spec.sizes[1].id,choices,notes:''},25000).unitPrice,62000);
+ assert.equal(quoteMenuSelection(reopened,{sizeId:spec.sizes[1].id,choices:{...choices,'ms-product-extras-v1':['extra-queso']},notes:''},25000).unitPrice,68000);
+ assert.deepEqual(normalizeSpec(quickExtrasSpec(reopened,[])).groups,spec.groups.slice(0,2));
+ const advanced=structuredClone(spec);advanced.groups[2].options[0].bySize[spec.sizes[1].id]=7500;
+ assert.equal(quickPizzaDraftFields(advanced),null);
+});
 test('single pizza publication preserves unrelated drafts and active orders',()=>{
  const sql=fs.readFileSync(path.join(__dirname,'../migrations/169_catalog_publish_single_pizza.sql'),'utf8');
  assert.match(sql,/app_catalog_owner\(bid\)/);

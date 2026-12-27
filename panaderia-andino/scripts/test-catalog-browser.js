@@ -596,6 +596,14 @@ async function checkQuickCatalogProduct(browser){
   await form.locator('[data-quick-add-flavor="Pepperoni"]').click();
   await form.locator('[data-quick-add-flavor="Mozzarella"]').click();
   assert.equal(await form.locator('[name=quickFlavors]').inputValue(),'Mozzarella\nPepperoni');
+  assert.equal(await form.locator('[data-quick-extras]').isVisible(),true);
+  await form.locator('[data-extra-add]').click();
+  await form.locator('[data-extra-name]').first().fill('Queso extra');
+  await form.locator('[data-extra-price]').first().fill('5000');
+  await form.locator('[data-extra-add]').click();
+  await form.locator('[data-extra-name]').last().fill('Aceitunas');
+  await form.locator('[data-extra-price]').last().fill('3000');
+  await form.locator('[data-extra-available]').last().uncheck();
   assert.match(await form.locator('[data-quick-preview-price]').textContent(),/25000/);
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:900});
@@ -623,6 +631,11 @@ async function checkQuickCatalogProduct(browser){
   assert.equal(publications[1].body.confirmed,true);assert.equal(publications[1].body.key,pid);
   assert.deepEqual(spec.sizes.map(x=>x.price),[25000,40000,55000,80000]);
   assert.deepEqual(spec.sizes.map(s=>s.maxFlavors),[1,2,2,1]);
+  const pizzaExtras=spec.groups.find(g=>g.id==='ms-product-extras-v1');
+  assert.deepEqual(pizzaExtras.options.map(o=>[o.label,o.extra,o.available]),[['Queso extra',5000,true],['Aceitunas',3000,false]]);
+  assert.equal(pizzaExtras.min,0);
+  assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id),[pizzaExtras.id]:[pizzaExtras.options[0].id]},notes:''},25000).unitPrice,67000);
+  assert.throws(()=>menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id),[pizzaExtras.id]:[pizzaExtras.options[1].id]},notes:''},25000));
   assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[2].id,choices:{[spec.groups[0].id]:['with-border'],[spec.groups[1].id]:spec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,62000);
   assert.deepEqual(spec.sizes.map(s=>spec.groups[0].options[0].bySize[s.id]),[0,0,7000,0]);
   for(const border of ['with-border','without-border'])assert.equal(menu.quoteMenuSelection(spec,{sizeId:spec.sizes[0].id,choices:{[spec.groups[0].id]:[border],[spec.groups[1].id]:[spec.groups[1].options[0].id]},notes:''},25000).unitPrice,25000,'Zero surcharge must remain a valid free-border option');
@@ -637,6 +650,11 @@ async function checkQuickCatalogProduct(browser){
   assert.equal(await form.locator('[name=quickBorder2]').inputValue(),'0','Legacy free-border template must load into the owner surcharge editor');
   assert.equal(await form.locator('[name=quickBorder0]').inputValue(),'0');
   assert.equal(await form.locator('[name=quickMode3]').inputValue(),'1');
+  assert.equal(await form.locator('[data-extra-name]').first().inputValue(),'Queso extra');
+  assert.equal(await form.locator('[data-extra-price]').first().inputValue(),'5000');
+  assert.equal(await form.locator('[data-extra-available]').last().isChecked(),false);
+  await form.locator('[data-extra-price]').first().fill('6000');
+  await form.locator('[data-extra-remove]').last().click();
   await form.locator('[name=quickMode3]').selectOption('2');
   await form.locator('[name=quickBorder0]').fill('2500');
   await form.locator('[data-quick-copy-border]').click();
@@ -659,6 +677,9 @@ async function checkQuickCatalogProduct(browser){
   assert.deepEqual(editedSpec.sizes.map(s=>s.id),spec.sizes.map(s=>s.id));
   assert.deepEqual(editedSpec.sizes.map(s=>s.maxFlavors),[1,2,2,2]);
   assert.deepEqual(editedSpec.groups[1].options.map(o=>o.id),spec.groups[1].options.map(o=>o.id));
+  const editedExtras=editedSpec.groups.find(g=>g.id==='ms-product-extras-v1');
+  assert.deepEqual(editedExtras.options.map(o=>[o.id,o.label,o.extra]),[[pizzaExtras.options[0].id,'Queso extra',6000]]);
+  assert.equal(menu.quoteMenuSelection(editedSpec,{sizeId:editedSpec.sizes[2].id,choices:{[editedSpec.groups[0].id]:['with-border'],[editedSpec.groups[1].id]:editedSpec.groups[1].options.map(o=>o.id),[editedExtras.id]:[editedExtras.options[0].id]},notes:''},25000).unitPrice,64500);
   assert.deepEqual(editedSpec.sizes.map(s=>editedSpec.groups[0].options[0].bySize[s.id]),[2500,2500,3500,2500]);
   assert.equal(menu.quoteMenuSelection(editedSpec,{sizeId:editedSpec.sizes[2].id,choices:{[editedSpec.groups[0].id]:['with-border'],[editedSpec.groups[1].id]:editedSpec.groups[1].options.map(o=>o.id)},notes:''},25000).unitPrice,58500);
   await page.evaluate(()=>{window.qaQuickState.calls=[];window.qaQuickRender();});
@@ -1124,7 +1145,7 @@ async function checkPrivateShell(browser){
   // server-side quote parity, availability changes, and a real submitted payload.
   const gastro=await browser.newPage({viewport:{width:390,height:844}}),gastroErrors=[],gastroPosts=[];
   gastro.on('pageerror',e=>gastroErrors.push(e.message));
-  const spec={sizes:[{id:'mediana',label:'Mediana',price:45000,maxFlavors:1,available:true},{id:'familiar',label:'Familiar',price:80000,maxFlavors:2,available:true}],groups:[{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'catupiry',label:'Catupiry',extra:10000,bySize:{familiar:12000},available:true}]},{id:'bordes',label:'Bordes',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'cheddar',label:'Cheddar',extra:8000,bySize:{},available:true}]}],allowNotes:true};
+  const spec={sizes:[{id:'mediana',label:'Mediana',price:45000,maxFlavors:1,available:true},{id:'familiar',label:'Familiar',price:80000,maxFlavors:2,available:true}],groups:[{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzzarella',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'catupiry',label:'Catupiry',extra:10000,bySize:{familiar:12000},available:true}]},{id:'bordes',label:'Bordes',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'cheddar',label:'Cheddar',extra:8000,bySize:{},available:true}]},{id:'ms-product-extras-v1',label:'Extras',kind:'options',min:0,max:2,pricing:'sum',options:[{id:'extra-queso',label:'Queso extra',extra:5000,bySize:{},available:true},{id:'extra-aceitunas',label:'Aceitunas',extra:3000,bySize:{},available:false}]}],allowNotes:true};
   let gastroBusiness={id:bid,slug:'qa-pizza',name:'Pizzería QA',menuType:'gastronomic',pickup:true,delivery:false,deliveryFee:0,whatsapp:'',salesMode:'orders',template:'restaurant',deliveryInfo:'Delivery a domicilio'};
   let dish={id:pid,name:'Pizza QA',price:45000,category:'Pizzas',available:true,menuSpec:spec};
   await gastro.route('**/*',async route=>{
@@ -1213,6 +1234,11 @@ async function checkPrivateShell(browser){
   await gastro.getByRole('button',{name:'Ver detalle de Pizza QA'}).click();
   await dialog.locator('input[value=familiar]').check();
   await dialog.locator('[data-pizza-flavor="1"]').selectOption('catupiry');
+  assert.equal(await dialog.locator('input[value="extra-aceitunas"]').isDisabled(),true);
+  assert.match(await dialog.locator('#menuPrice').textContent(),/93[.\s]?000/);
+  await dialog.locator('input[value="extra-queso"]').check();
+  assert.match(await dialog.locator('#menuPrice').textContent(),/98[.\s]?000/);
+  assert.match(await dialog.locator('#pizzaPricing').textContent(),/Extras.*5[.\s]?000/);
   await gastro.locator('#menuAdd').click();
   assert.equal(await gastro.locator('.cart-line').count(),2);
   await gastro.locator('#restaurantBottomCart').click();
@@ -1221,13 +1247,14 @@ async function checkPrivateShell(browser){
   await gastro.locator('#orderReviewDialog').waitFor({state:'visible'});
   assert.equal(gastroPosts.length,0,'Pizza review cannot create an order');
   assert.equal(await gastro.locator('#orderReviewItems .review-item').count(),2);
-  assert.match(await gastro.locator('#orderReviewTotal').textContent(),/138[.\s]?000/);
+  assert.match(await gastro.locator('#orderReviewTotal').textContent(),/143[.\s]?000/);
   assert.match(await gastro.locator('#orderReviewItems').textContent(),/Familiar/);
   for(const width of [320,390,768,1440]){await gastro.setViewportSize({width,height:900});assert(await gastro.locator('#orderReviewDialog').evaluate(el=>el.scrollWidth<=el.clientWidth+2),'Review dialog overflow '+width);}
   await gastro.locator('#orderReviewConfirm').click();
   await gastro.locator('#receipt').waitFor({state:'visible'});
   assert.equal(gastroPosts.length,1);assert.equal(gastroPosts[0].items.length,2);
-  assert.equal(gastroPosts[0].items.find(i=>i.selection.sizeId==='familiar').expectedPrice,93000);
+  assert.equal(gastroPosts[0].items.find(i=>i.selection.sizeId==='familiar').expectedPrice,98000);
+  assert.deepEqual(gastroPosts[0].items.find(i=>i.selection.sizeId==='familiar').selection.choices['ms-product-extras-v1'],['extra-queso']);
   assert.deepEqual(gastroErrors,[]);await gastro.close();
   console.log('PASS gastronomic public cart: two configurations, size flavor limits, size prices, extras, notes, price refresh, actual submission and four viewports.');
 

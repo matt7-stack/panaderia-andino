@@ -1706,7 +1706,7 @@ body[data-catalog-template="restaurant"] #menuDialog:not([data-pizza="true"]) #m
      if(group.hasAttribute('data-pizza-flavors'))continue;
      const g=spec.groups.find(x=>x.id===group.dataset.menuGroup),max=g.kind==='flavors'&&size?Math.min(g.max,size.maxFlavors):g.max;
      const chosen=group.querySelectorAll('input:checked').length;
-     group.querySelector('[data-menu-count]').textContent=pizza&&pizzaBorderIds.has(g.id)?'Elegí con borde o sin borde.':(g.min===0?'Opcional · '+chosen+' de '+max:'Elegí '+g.min+' a '+max+' · '+chosen+' seleccionadas')+(g.pricing==='max'?' · Se cobra el mayor recargo':'');
+     group.querySelector('[data-menu-count]').textContent=pizza&&pizzaBorderIds.has(g.id)?'Elegí con borde o sin borde.':pizza&&g.id==='ms-product-extras-v1'?'Opcionales · recargo por pizza':(g.min===0?'Opcional · '+chosen+' de '+max:'Elegí '+g.min+' a '+max+' · '+chosen+' seleccionadas')+(g.pricing==='max'?' · Se cobra el mayor recargo':'');
      for(const i of group.querySelectorAll('input')){
        const o=g.options.find(o=>o.id===i.value),extra=pizzaExtra(o,size);
        i.disabled=!o.available||(i.type!=='radio'&&!i.checked&&chosen>=max);
