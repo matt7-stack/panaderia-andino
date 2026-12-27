@@ -460,6 +460,10 @@ test('el menú mantiene Pipeline comercial y los enlaces aún no agrupados', asy
   const commercial = nav.children.find(child => child.dataset.adminNavGroup === 'Comercial');
   assert.ok(commercial, 'Debe existir el grupo Comercial.');
   assert.equal(pipeline.parentElement?.parentElement, commercial, 'Pipeline comercial debe seguir en el menú.');
+  assert.equal(pipeline.parentElement.hidden,false,'Comercial permanece desplegado.');
+  assert.equal(commercial.children.some(child=>child.tagName==='button'),false);
+  assert.deepEqual(nav.children.filter(child=>child.className==='admin-nav-section-heading').map(child=>child.textContent),['Comercial','Soporte y comunicación']);
+  assert.equal(nav.children.filter(child=>child.className==='admin-nav-section-heading').every(child=>!child.hidden),true);
   const preferences = nav.children.find(child => child.dataset.adminNavGroup === 'Preferencias y ayuda');
   assert.ok(preferences);
   const cloud = nav.children.find(child => child.dataset.adminNavGroup === 'Nube');

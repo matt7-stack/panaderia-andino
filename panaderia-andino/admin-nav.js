@@ -7,19 +7,25 @@
   const groups = [
     { title: 'Inicio', icon: 'bi-house-door', pages: ['admin-inicio'], direct: true },
     { title: 'Principal', icon: 'bi-house-door', pages: ['dashboard','movimientos','notas','notificaciones','info','productos','empleados','modulos','erp'], open: true },
-    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro'], open: false },
+    { title: 'Administración', icon: 'bi-shield-lock', pages: ['administracion','admin-centro'], flat: true },
     { title: 'Negocios', icon: 'bi-shop-window', pages: ['admin-panaderias'], direct: true },
     { title: 'Usuarios', icon: 'bi-people', pages: ['admin-usuarios'], direct: true },
     { title: 'Equipo de trabajo', icon: 'bi-person-gear', pages: ['admin-equipo','admin-equipo-integrantes','admin-equipo-autorizaciones','admin-equipo-historial','admin-equipo-permisos'], direct: true },
-    { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], open: false },
+    { title: 'Comercial', icon: 'bi-briefcase', pages: ['admin-licencias','admin-cotizador','admin-commercial','admin-contracts'], flat: true },
     { title: 'Catálogo de precios', icon: 'bi-tags', pages: ['admin-precios'], direct: true },
     { title: 'Estadísticas', icon: 'bi-bar-chart-line', pages: ['reportes-globales'], direct: true },
     { title: 'MATT AI', icon: 'bi-stars', pages: ['admin-matt-ai'], direct: true },
     { title: 'Control y seguridad', icon: 'bi-shield-check', pages: ['admin-control'], direct: true },
     { title: 'Centro técnico', icon: 'bi-tools', pages: ['admin-tecnico'], direct: true },
-    { title: 'Soporte y comunicación', icon: 'bi-headset', pages: ['admin-notificaciones','admin-support'], open: false },
+    { title: 'Soporte y comunicación', icon: 'bi-headset', pages: ['admin-notificaciones','admin-support'], flat: true },
     { title: 'Preferencias y ayuda', icon: 'bi-sliders', pages: ['configuracion','guia-uso','contacto-soporte','novedades'], open: false },
     { title: 'Nube', icon: 'bi-cloud-check', pages: ['admin-version-published'], direct: true }
+  ];
+  const platformSections = [
+    {title:'Gestión de plataforma',groups:['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo']},
+    {title:'Comercial',groups:['Comercial','Catálogo de precios']},
+    {title:'Análisis y control',groups:['Estadísticas','MATT AI','Control y seguridad','Centro técnico']},
+    {title:'Soporte y comunicación',groups:['Soporte y comunicación','Nube']}
   ];
   const links = [...nav.querySelectorAll(':scope > a[data-page-link]')];
   const byPage = new Map(links.map(link => [link.dataset.pageLink, link]));
@@ -30,6 +36,8 @@
     #adminQuickActionsMount .quick-actions-section{margin:0 0 18px}
     #adminQuickActionsMount .quick-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
     @media(max-width:680px){#adminQuickActionsMount .quick-actions-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}#adminQuickActionsMount .quick-action{padding:9px 8px;gap:7px}#adminQuickActionsMount .quick-action-icon{width:30px;height:30px;flex:0 0 30px}#adminQuickActionsMount .quick-action>i{display:none}}
+    .admin-nav-section-heading{display:none}
+    body.platform-admin:not(.admin-support-mode) .nav-menu .admin-nav-section-heading:not([hidden]){display:block}
     .admin-nav-group{display:grid;gap:5px;min-width:0}
     .admin-nav-group[hidden]{display:none!important}
     .admin-nav-group__toggle{width:100%;display:flex;align-items:center;gap:9px;padding:8px 12px;border:0;border-radius:8px;color:#cdb59f;background:transparent;text-align:left;font:700 9px/1.2 'DM Sans',sans-serif;letter-spacing:1.1px;text-transform:uppercase}
@@ -49,9 +57,19 @@
   if (shortcutSection && shortcutMount) { shortcutSection.querySelector('.section-title h3').textContent = 'Accesos rápidos'; shortcutSection.querySelector('.section-title .eyebrow').textContent = 'HERRAMIENTAS'; shortcutMount.appendChild(shortcutSection); }
   const fragments = [];
   const groupNodes = [];
+  const headingNodes = new Map();
   for (const definition of groups) {
     const items = definition.pages.map(page => byPage.get(page)).filter(Boolean);
     if (!items.length) continue;
+    const category=platformSections.find(category=>category.groups.includes(definition.title));
+    if(category&&!headingNodes.has(category)){
+      const heading=document.createElement('h2');
+      heading.className='admin-nav-section-heading';
+      heading.textContent=category.title;
+      heading.hidden=true;
+      headingNodes.set(category,heading);
+      fragments.push(heading);
+    }
     const section = document.createElement('section');
     section.className = 'admin-nav-group';
     section.dataset.adminNavGroup = definition.title;
@@ -60,6 +78,16 @@
       for (const link of items) section.appendChild(link);
       fragments.push(section);
       groupNodes.push({section,items});
+      continue;
+    }
+    if(definition.flat){
+      const content=document.createElement('div');
+      content.className='admin-nav-group__items';
+      content.hidden=false;
+      for(const link of items)content.appendChild(link);
+      section.append(content);
+      fragments.push(section);
+      groupNodes.push({section,content,items});
       continue;
     }
     const toggle = document.createElement('button');
@@ -92,8 +120,12 @@
     const platformAdmin=window.PanaderiaAuth?.user?.isPlatformAdmin===true;
     const platformGroups=new Set(['Inicio','Administración','Negocios','Usuarios','Equipo de trabajo','Comercial','Catálogo de precios','Estadísticas','MATT AI','Control y seguridad','Centro técnico','Soporte y comunicación','Nube']);
     for (const group of groupNodes) {
-      const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden);
+      const visible = (!platformGroups.has(group.section.dataset.adminNavGroup)||platformAdmin) && group.items.some(link => !link.hidden&&!link.classList?.contains('d-none')&&link.getAttribute?.('aria-hidden')!=='true');
       if (group.section.hidden !== !visible) group.section.hidden = !visible;
+    }
+    for(const [category,heading] of headingNodes){
+      const visible=platformAdmin&&!document.body.classList?.contains('admin-support-mode')&&groupNodes.some(group=>category.groups.includes(group.section.dataset.adminNavGroup)&&!group.section.hidden);
+      if(heading.hidden!==!visible)heading.hidden=!visible;
     }
   }
   nav.addEventListener('click', event => {
@@ -120,7 +152,7 @@
     if (eyebrow) eyebrow.textContent = inBusinessSupport ? 'ASISTENCIA AL NEGOCIO' : 'HERRAMIENTAS';
   }
   window.addEventListener('panaderia:authenticated', () => { syncVisibility(); syncQuickActionsVisibility(); });
-  new MutationObserver(syncQuickActionsVisibility).observe(document.body,{attributes:true,attributeFilter:['class']});
+  new MutationObserver(()=>{syncVisibility();syncQuickActionsVisibility();}).observe(document.body,{attributes:true,attributeFilter:['class']});
   window.addEventListener('panaderia:pagenavigate', () => {
     syncQuickActionsVisibility();
     const activeLink = nav.querySelector('.nav-link.active[data-page-link]');
@@ -131,7 +163,7 @@
       if (content && toggle) { content.hidden = false; toggle.setAttribute('aria-expanded','true'); }
     }
   });
-  new MutationObserver(syncVisibility).observe(nav,{subtree:true,attributes:true,attributeFilter:['hidden','class']});
+  new MutationObserver(syncVisibility).observe(nav,{subtree:true,attributes:true,attributeFilter:['hidden','class','aria-hidden']});
   syncVisibility();
   syncQuickActionsVisibility();
  }
@@ -2655,18 +2687,21 @@ filters.after(list,caption);root.append(sheet);
  scope+' #accountMenuPanel :is(.account-menu-heading,.account-group-label,.account-identity-copy small){color:var(--av1-muted)!important}',
  scope+' #accountMenuPanel .account-action:hover{background:var(--av1-soft)!important}',
  scope+' .app-shell #sidebar.sidebar{background:var(--av1-paper)!important;color:var(--av1-ink)!important;border-right:1px solid var(--av1-line)!important;box-shadow:4px 0 18px #191b3a12!important;padding:10px 8px max(8px,env(safe-area-inset-bottom))!important;overflow:hidden!important}',
- scope+' #sidebar .brand{margin:0 0 6px!important;padding:4px!important;justify-content:flex-start!important;gap:8px!important;min-height:47px!important}',
- scope+' #sidebar .brand-mark{width:36px!important;height:36px!important;min-width:36px!important}',
- scope+' #sidebar .brand-mark img{width:36px!important;height:36px!important;border-radius:9px!important}',
- scope+' #sidebar #msAdminV1SidebarLabel{display:block;font-size:12px;font-weight:750;color:var(--av1-ink);min-width:0;overflow-wrap:anywhere}',
- scope+' #sidebar .sidebar-label{font-size:10px!important;letter-spacing:.05em!important;color:var(--av1-muted)!important;padding:3px 6px!important;margin:0 0 4px!important}',
- scope+' #sidebar .nav-menu{display:grid!important;max-height:none!important;min-height:0!important;gap:2px!important;padding:0!important;overflow:auto!important;align-content:start!important;scrollbar-width:thin!important}',
- scope+' #sidebar .admin-nav-group{gap:2px!important;min-width:0!important}',
- scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){align-items:center!important;min-height:36px!important;height:auto!important;gap:6px!important;padding:6px!important;line-height:1.22!important;font-size:13px!important;font-weight:620!important;letter-spacing:0!important;text-transform:none!important;color:var(--av1-ink)!important;background:transparent!important;border:0!important;border-radius:7px!important;white-space:normal!important;text-align:left!important;min-width:0!important;box-shadow:none!important}',
+ scope+' #sidebar .brand{display:flex!important;flex-direction:row!important;align-items:center!important;flex:0 0 auto!important;min-width:0!important;margin:0 0 8px!important;padding:4px!important;justify-content:flex-start!important;gap:8px!important;min-height:47px!important}',
+ scope+' #sidebar .brand::before,'+scope+' #sidebar .brand::after{content:none!important;display:none!important}',
+ scope+' #sidebar .brand-mark{width:34px!important;height:34px!important;min-width:34px!important;flex:0 0 34px!important}',
+ scope+' #sidebar .brand-mark img{width:34px!important;height:34px!important;border-radius:9px!important}',
+ scope+' #sidebar #msAdminV1SidebarLabel{display:block!important;flex:0 0 auto!important;font-size:14px!important;font-weight:800;color:var(--av1-ink)!important;min-width:0;white-space:nowrap!important;overflow-wrap:normal!important;word-break:normal!important}',
+ scope+' #sidebar .sidebar-label{display:none!important}',
+ scope+' #sidebar .nav-menu{display:flex!important;flex-direction:column!important;flex:1 1 auto!important;max-height:none!important;min-height:0!important;gap:1px!important;padding:0!important;overflow-y:auto!important;overflow-x:hidden!important;scrollbar-width:thin!important}',
+ scope+' #sidebar .admin-nav-section-heading:not([hidden]){display:block!important;flex:0 0 auto!important;min-width:0!important;color:var(--av1-muted)!important;font:750 10.5px/1.4 system-ui!important;text-transform:uppercase;letter-spacing:.055em;margin:9px 0 2px!important;padding:9px 8px 3px!important;border-top:1px solid var(--av1-line)!important;overflow-wrap:break-word}', 
+ scope+' #sidebar .admin-nav-section-heading:first-child{border-top:0!important;margin-top:0!important;padding-top:3px!important}',
+ scope+' #sidebar .admin-nav-group{gap:1px!important;min-width:0!important;flex:0 0 auto!important}',
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){align-items:center!important;min-height:38px!important;height:auto!important;gap:8px!important;padding:6px 8px!important;line-height:1.22!important;font-size:13px!important;font-weight:620!important;letter-spacing:0!important;text-transform:none!important;color:var(--av1-ink)!important;background:transparent!important;border:0!important;border-radius:7px!important;white-space:normal!important;text-align:left!important;min-width:0!important;box-shadow:none!important}',
  scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle) i{color:var(--av1-purple)!important;width:17px!important;flex:0 0 17px!important;font-size:16px!important;text-align:center}',
- scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle) span:not(.nav-count){min-width:0!important;overflow-wrap:anywhere}',
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle) span:not(.nav-count){min-width:0!important;overflow-wrap:break-word!important;word-break:normal!important}',
  scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):is(.active,[aria-current="page"],:hover,:focus-visible){background:var(--av1-soft)!important;color:var(--av1-purple)!important;box-shadow:none!important}',
- scope+' #sidebar .admin-nav-group__items{gap:1px!important;margin-left:5px;padding-left:4px;border-left:2px solid var(--av1-line)}',
+ scope+' #sidebar .admin-nav-group__items{gap:1px!important;margin:0!important;padding:0!important;border:0!important}',
  scope+' #sidebar .admin-nav-group__items[hidden],'+scope+' #sidebar .nav-menu [hidden],'+scope+' #sidebar .nav-menu a[data-page-link^="admin-equipo-"],'+scope+' #sidebar .nav-menu [data-admin-nav-group="Preferencias y ayuda"]{display:none!important}',
  scope+' #sidebar .sidebar-help{display:none!important}',
  scope+' #sidebar .sidebar-bottom{border-top:1px solid var(--av1-line);padding:6px 2px 0!important;min-height:0!important}',
@@ -2676,11 +2711,12 @@ filters.after(list,caption);root.append(sheet);
  scope+' .page-content .page-view :is(.panel,.summary-card,.content-panel,.stat-card){border-radius:12px!important}',
  scope+' :is(#msAdminV1Dock,#msAdminV1Close,#sidebar) button:focus-visible{outline:2px solid var(--av1-gold)!important;outline-offset:-2px!important}',
  '@media(max-width:767.98px){'+
- scope+' .app-shell #sidebar.sidebar{width:min(50vw,260px)!important;height:100dvh!important;max-width:50vw!important;transform:translateX(-105%)!important;z-index:1040!important}'+
+ scope+' .app-shell #sidebar.sidebar{width:min(74vw,300px)!important;height:100dvh!important;max-width:74vw!important;transform:translateX(-105%)!important;z-index:1040!important}'+
  scope+' .app-shell #sidebar.sidebar.open{transform:translateX(0)!important}'+
- scope+' #sidebar .brand{padding-right:35px!important}'+
- scope+' #msAdminV1Close{display:grid;place-items:center;position:absolute;top:10px;right:6px;border:1px solid var(--av1-line);background:var(--av1-soft);color:var(--av1-ink);width:32px;height:36px;border-radius:8px;font-size:20px}'+
- scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){font-size:12px!important;min-height:36px!important;padding:5px 4px!important;gap:5px!important}'+
+ scope+' #sidebar .brand{padding-right:40px!important}'+
+ scope+' #sidebar #msAdminV1SidebarLabel{font-size:clamp(12px,3.4vw,14px)!important}'+
+ scope+' #msAdminV1Close{display:grid;place-items:center;position:absolute;top:10px;right:8px;border:1px solid var(--av1-line);background:var(--av1-soft);color:var(--av1-ink);width:36px;height:36px;border-radius:8px;font-size:20px}'+
+ scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){font-size:13px!important;min-height:40px!important;padding:6px 8px!important;gap:8px!important}'+
  scope+' #sidebar .nav-menu .admin-nav-group__chevron{width:11px!important;flex-basis:11px!important;font-size:11px!important}'+
  scope+' .page-content{padding:12px 10px calc(76px + env(safe-area-inset-bottom))!important}'+
  scope+' #msAdminV1Dock:not([hidden]){display:flex;position:fixed;inset:auto 0 0;z-index:1005;align-items:stretch;justify-content:space-around;gap:2px;background:#191b3a;border-top:2px solid var(--av1-gold);padding:4px 5px calc(4px + env(safe-area-inset-bottom));min-height:58px;box-shadow:0 -3px 15px #191b3a25}'+
