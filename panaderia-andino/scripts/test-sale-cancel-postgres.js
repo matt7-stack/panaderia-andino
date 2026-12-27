@@ -27,27 +27,57 @@ async function statements(cashLicensed=true,requestedBranch=branch){
  await vm.runInNewContext('(async function(req,res){'+source.slice(a,b)+'})',context)({},{});
  assert.equal(captured.length,2);return 'BEGIN;\n'+captured.join(';\n')+';\nCOMMIT;';
 }
-run(`CREATE TABLE app_sales(id uuid PRIMARY KEY,business_id uuid,branch_id uuid,sale_number text,total numeric,payment_method text,status text,order_income_managed boolean);
-CREATE TABLE app_sale_items(business_id uuid,sale_id uuid,product_id uuid,quantity numeric,unit_cost numeric,inventory_tracked boolean);
+run(`CREATE TABLE app_sales(id uuid PRIMARY KEY,business_id uuid,branch_id uuid,sale_number text,total numeric,payment_method text,status text,order_income_managed boolean,subtotal numeric,actor_user_id uuid,created_at timestamptz);
+CREATE TABLE app_sale_items(business_id uuid,sale_id uuid,product_id uuid,quantity numeric,unit_cost numeric,inventory_tracked boolean,line_total numeric);
 CREATE TABLE app_branch_inventory(business_id uuid,branch_id uuid,product_id uuid,stock numeric,updated_at timestamptz,PRIMARY KEY(business_id,branch_id,product_id));
-CREATE TABLE app_cash_sessions(id uuid PRIMARY KEY,business_id uuid,branch_id uuid,status text,opened_at timestamptz);
+CREATE TABLE app_cash_sessions(id uuid PRIMARY KEY,business_id uuid,branch_id uuid,status text,opened_at timestamptz,opening_amount numeric,closed_by uuid,closed_at timestamptz,closing_amount numeric,expected_amount numeric,difference numeric);
 CREATE TABLE app_cash_timers(session_id uuid,mode text,due_at timestamptz);
 CREATE TABLE app_cash_movements(id uuid DEFAULT gen_random_uuid(),business_id uuid,branch_id uuid,cash_session_id uuid,movement_type text,category text,description text,amount numeric CHECK(amount>0),payment_method text,reference text,actor_user_id uuid);
 CREATE TABLE app_inventory_movements(id uuid DEFAULT gen_random_uuid(),business_id uuid,branch_id uuid,product_id uuid,movement_type text,quantity numeric,unit_cost numeric,reference text,actor_user_id uuid);
-CREATE TABLE app_audit_logs(id uuid DEFAULT gen_random_uuid(),business_id uuid,actor_user_id uuid,action text,entity_type text,entity_id text,details jsonb);`);
+CREATE TABLE app_audit_logs(id uuid DEFAULT gen_random_uuid(),business_id uuid,actor_user_id uuid,action text,entity_type text,entity_id text,details jsonb);
+CREATE TABLE app_users(id uuid,business_id uuid,name text);
+CREATE TABLE app_product_commission_rates(id uuid DEFAULT gen_random_uuid(),business_id uuid,product_id uuid,rate numeric,effective_at timestamptz);`);
 function seed({method='Efectivo',receipt=100,open=true,prior=false,timer=false,linked=false,number='VTA-QA',total=100,stock=true,duplicate=false,previousRefund=false}={}){
  run(`TRUNCATE app_sales,app_sale_items,app_branch_inventory,app_cash_sessions,app_cash_timers,app_cash_movements,app_inventory_movements,app_audit_logs;
- INSERT INTO app_sales VALUES(${q(id)},${q(bid)},${q(branch)},${q(number)},${total},${q(method)},'completed',${linked});
- INSERT INTO app_sale_items VALUES(${q(bid)},${q(id)},${q(product)},1,20,true);
+ INSERT INTO app_sales VALUES(${q(id)},${q(bid)},${q(branch)},${q(number)},${total},${q(method)},'completed',${linked},${total},${q(uid)},now());
+ INSERT INTO app_sale_items VALUES(${q(bid)},${q(id)},${q(product)},1,20,true,${total});
  ${stock?`INSERT INTO app_branch_inventory VALUES(${q(bid)},${q(branch)},${q(product)},9,now());`:''}
  INSERT INTO app_branch_inventory VALUES(${q(bid)},${q(other)},${q(product)},99,now());
- INSERT INTO app_cash_sessions VALUES(${q(session)},${q(bid)},${q(branch)},${q(open?'open':'closed')},${prior?"now()-interval '1 day'":"now()"});
+ INSERT INTO app_cash_sessions(id,business_id,branch_id,status,opened_at,opening_amount) VALUES(${q(session)},${q(bid)},${q(branch)},${q(open?'open':'closed')},${prior?"now()-interval '1 day'":"now()"},0);
  ${timer?`INSERT INTO app_cash_timers VALUES(${q(session)},'auto',now()-interval '1 minute');`:''}
  ${receipt===null?'':`INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,amount,payment_method,reference) VALUES(${q(bid)},${q(branch)},${q(session)},'income','Ventas',${receipt},'Efectivo',${q(number)});`}
  ${duplicate?`INSERT INTO app_cash_movements SELECT gen_random_uuid(),business_id,branch_id,cash_session_id,movement_type,category,description,amount,payment_method,reference,actor_user_id FROM app_cash_movements;`:''}
  ${previousRefund?`INSERT INTO app_cash_movements(business_id,branch_id,cash_session_id,movement_type,category,amount,payment_method,reference) VALUES(${q(bid)},${q(branch)},${q(session)},'expense','Anulación de venta',100,'Efectivo',${q(number)});`:''}`);
 }
 function state(){return JSON.parse(run(`SELECT json_build_object('status',(SELECT status FROM app_sales),'stock',(SELECT stock FROM app_branch_inventory WHERE branch_id=${q(branch)}),'other',(SELECT stock FROM app_branch_inventory WHERE branch_id=${q(other)}),'refund',(SELECT coalesce(sum(amount),0) FROM app_cash_movements WHERE movement_type='expense'),'movements',(SELECT count(*) FROM app_inventory_movements),'audit',(SELECT count(*) FROM app_audit_logs));`));}
+// Reuse the actual cash close and commission statements, not copied formulas.
+async function closeQuery(){
+ const start=source.indexOf("          if(action==='close'){",source.indexOf("        if (module === 'cash') {",source.indexOf('if (module === \'purchases\') {',source.indexOf('const cashMethod=mixed?'))));
+ const end=source.indexOf("          return send(res,400,{error:'Acción de caja no válida.'});",start);
+ assert.ok(start>0&&end>start);
+ let captured;const tag=Object.assign(sql,{transaction:async list=>{captured=list;return [[],[{id:session}]];}});
+ await vm.runInNewContext('(async function(req,res){'+source.slice(start,end)+'})',{action:'close',input:{sessionId:session,closingAmount:100},can:()=>true,catalogOrders:{UUID:/^[a-f0-9-]{36}$/},user:{id:uid},businessId:bid,branchId:branch,sql:tag,send:()=>{}})({},{});
+ assert.equal(captured.length,2);return 'BEGIN;\n'+captured.join(';\n')+';\nCOMMIT;';
+}
+async function commissionQuery(){
+ const start=source.indexOf('const entries=await sql`WITH sales AS'),end=source.indexOf('return send(res,200,{period,entries}',start);
+ assert.ok(start>0&&end>start);let captured;
+ await vm.runInNewContext('(async function(){'+source.slice(start,end)+'})',{period:'2026-12',businessId:bid,branchId:branch,sql:(parts,...values)=>{captured=sql(parts,...values);return [];}})();
+ return captured+';';
+}
+function commissionFixture(){
+ const seller2='30000000-0000-4000-8000-000000000002',foreign='10000000-0000-4000-8000-000000000002';
+ run(`TRUNCATE app_sales,app_sale_items,app_users,app_product_commission_rates;
+ INSERT INTO app_users VALUES(${q(uid)},${q(bid)},'QA vendedor 1'),(${q(seller2)},${q(bid)},'QA vendedor 2');
+ INSERT INTO app_product_commission_rates(business_id,product_id,rate,effective_at) VALUES(${q(bid)},${q(product)},5,'2026-12-01T12:00:00Z'),(${q(bid)},${q(product)},10,'2026-12-15T12:00:00Z'),(${q(foreign)},${q(product)},99,'2026-12-01T12:00:00Z');
+ INSERT INTO app_sales SELECT gen_random_uuid(),b,br,number,10000,'Transferencia',status,false,12000,actor,stamp::timestamptz FROM (VALUES
+ (${q(bid)}::uuid,${q(branch)}::uuid,'QA-OLD','completed',${q(uid)}::uuid,'2026-12-10T12:00:00Z'),
+ (${q(bid)}::uuid,${q(branch)}::uuid,'QA-NEW','completed',${q(seller2)}::uuid,'2026-12-20T12:00:00Z'),
+ (${q(bid)}::uuid,${q(branch)}::uuid,'QA-CANCELLED','cancelled',${q(uid)}::uuid,'2026-12-20T12:00:00Z'),
+ (${q(bid)}::uuid,${q(other)}::uuid,'QA-OTHER','completed',${q(uid)}::uuid,'2026-12-20T12:00:00Z'),
+ (${q(foreign)}::uuid,${q(branch)}::uuid,'QA-FOREIGN','completed',${q(uid)}::uuid,'2026-12-20T12:00:00Z')) f(b,br,number,status,actor,stamp);
+ INSERT INTO app_sale_items SELECT business_id,id,${q(product)},1,20,true,12000 FROM app_sales;`);
+}
 const outcome=output=>output.split('\n').at(-1);
 function success(amount){assert.deepEqual(state(),{status:'cancelled',stock:10,other:99,refund:amount,movements:1,audit:1});}
 function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('docker',args,{stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);p.on('error',reject);p.on('close',code=>code===0?resolve(out.trim()):reject(Error(err)));p.stdin.end(query);});}
@@ -68,4 +98,21 @@ function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('do
  // Two employees retrying the same sale cannot create two reimbursements.
  seed();const results=(await Promise.all([parallel(normal),parallel(normal)])).map(outcome).sort();assert.deepEqual(results,[id+'|','|state'].sort());success(100);
  console.log('PASS sale cancellation: 11 rejected scenarios, cash/mixed/transfer/unlicensed, branch isolation, transactional rollback, simultaneous duplicate requests. Disposable PostgreSQL only.');
+ // A simultaneous close either includes the refund or blocks it, never omits
+ // a committed refund from the expected amount. Exercise both lock winners.
+ const close=await closeQuery();
+ for(const closeFirst of [true,false]){
+  seed();const first=closeFirst?close:normal,second=closeFirst?normal:close;
+  // Keep the first transaction's locks briefly so the second connection waits.
+  const firstWithPause=first.replace(/COMMIT;$/,"SELECT pg_sleep(0.4);\nCOMMIT;");
+  const firstPromise=parallel(firstWithPause);await new Promise(resolve=>setTimeout(resolve,120));
+  await Promise.all([firstPromise,parallel(second)]);
+  const result=state();const reconciliation=JSON.parse(run(`SELECT json_build_object('status',status,'expected',expected_amount,'counted',closing_amount,'difference',difference) FROM app_cash_sessions;`));
+  assert.equal(reconciliation.status,'closed');assert.equal(reconciliation.expected,100-result.refund);assert.equal(reconciliation.difference,reconciliation.counted-reconciliation.expected);
+  assert.equal(result.refund,result.status==='cancelled'?100:0);
+ }
+ console.log('PASS manual cash close racing with refund: expected amount, counted amount and difference remain consistent.');
+ commissionFixture();const figures=run(await commissionQuery()).split('\n');
+ assert.equal(figures.length,2);assert.equal(figures[0].split('|').slice(1).join('|'),'QA vendedor 2|1|1000');assert.equal(figures[1].split('|').slice(1).join('|'),'QA vendedor 1|1|500');
+ console.log('PASS seller commissions: historical rates, net discounts, cancellations, branch and tenant separation.');
 })().catch(error=>{console.error(error);process.exitCode=1;});
