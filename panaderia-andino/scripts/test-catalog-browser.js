@@ -422,6 +422,19 @@ async function checkPizzaPhotoConfigurator(browser){
   await dialog.waitFor({state:'hidden'});
   assert.match(await page.locator('#cartTotal').textContent(),/213[.\s]?000/);
   assert.match(await page.locator('#cartLines').textContent(),/Sin cebolla Bien cocida/);
+  // The persisted cart deliberately excludes free-text customization lines.
+  await page.reload();await page.locator('#restaurantBottomCart').click();
+  assert.match(await page.locator('#cartTotal').textContent(),/139[.\s]?000/);
+  assert.match(await page.locator('#cartMemoryNotice').textContent(),/indicaciones especiales deben agregarse nuevamente/);
+  assert.doesNotMatch(await page.locator('#cartLines').textContent(),/Sin cebolla/);
+  await page.locator('#cartContinue').click();
+  await burger.locator('.store-detail-link').click();await dialog.waitFor({state:'visible'});
+  await dialog.locator('input[value="queso"]').check();
+  await dialog.locator('input[value="panceta"]').check();
+  await dialog.locator('#pizzaMore').click();
+  await dialog.locator('#menuAdd').click();
+  await dialog.waitFor({state:'hidden'});
+  assert.match(await page.locator('#cartTotal').textContent(),/213[.\s]?000/);
   await page.reload();await page.locator('#restaurantBottomCart').click();
   assert.match(await page.locator('#cartTotal').textContent(),/213[.\s]?000/);
   assert.match(await page.locator('#cartLines').textContent(),/Queso extra, Panceta|Panceta, Queso extra/);
