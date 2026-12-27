@@ -765,7 +765,7 @@
     const canSell=allowed('sales.create');
     const customer='<div class="ms-sale-consumer col-12"><label class="form-label" for="msSaleConsumer">Cliente (opcional)</label><input id="msSaleConsumer" class="form-control" type="text" name="consumerName" maxlength="120" autocomplete="off" placeholder="Consumidor final"></div>';
     const options='<details class="ms-sale-options col-12"><summary><i class="bi bi-sliders" aria-hidden="true"></i> Más opciones</summary><div class="row g-2 mt-2"><div class="col-12 col-md-6"><label class="form-label">Cliente con ficha</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+'</div></details>';
-    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
 
   }
   function renderInventory(data){
@@ -3271,7 +3271,7 @@
       if(module==='delivery'&&content.querySelector('[data-pos-form]'))installQuickOrderStyles();
       if(module==='delivery'&&content.querySelector('[data-waiter-workspace]'))startWaiterWorkspace(content.querySelector('[data-waiter-workspace]'),cache.delivery);
       else if(module==='delivery'&&content.querySelector('[data-pos-form]'))loadCartaImages(content.querySelector('[data-pos-form]'),()=>fresh()&&content.querySelector('[data-pos-form]')?.isConnected&&currentModule==='delivery');
-      if(module==='sales'&&typeof pendingSales==='function')void pendingSales(true);
+      if(module==='sales'&&typeof pendingSales==='function'){renderOnlineSalePending();void pendingSales(true);}
       if(module==='sales'&&typeof workPanel==='function')void workPanel(content,user()?.businessConfig?.industry);
       if(module==='cash'&&cache.cash?.branchId===branch&&Array.isArray(cache.cash.sessions))void refreshShift(cache.cash);
       else if(['sales','delivery'].includes(module)&&shiftAvailable()){showShift();void refreshShift();}
@@ -3353,6 +3353,73 @@
     const u=user(),bid=u?.businessId||u?.business_id;
     return u?.id&&bid&&activeBranchId&&activeBranchId!=='all'?'matt.pending.sale.v1:'+bid+':'+u.id+':'+activeBranchId+':':'';
   }
+  // Keep only a fingerprint and UUID in this tab, never the customer's
+  // name or the sale contents. A response lost after commit keeps the same ID.
+  function onlineSaleScope(){const prefix=pendingPrefix();return prefix?'matt.online.attempt.v1:'+prefix:'';}
+  function onlineSaleAttempts(key=onlineSaleScope()){
+    if(!key)return [];
+    const data=JSON.parse(sessionStorage.getItem(key)||'[]');
+    if(!Array.isArray(data)||data.some(x=>!x||!(/^[0-9a-f-]{36}$/i.test(x.id))||!(/^[0-9a-f]{64}$/.test(x.fingerprint))))throw Error('No se pudo leer la comprobación de ventas de este dispositivo.');
+    return data;
+  }
+  function saveOnlineSaleAttempts(key,records){
+    if(records.length)sessionStorage.setItem(key,JSON.stringify(records));else sessionStorage.removeItem(key);
+  }
+  async function startOnlineSale(payload,form){
+    const key=onlineSaleScope();
+    if(!key||!window.crypto?.randomUUID||!window.crypto?.subtle)throw Error('Abrí el sistema con una conexión segura para registrar la venta.');
+    const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)));
+    const fingerprint=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+    if(key!==onlineSaleScope()||!form.isConnected||currentModule!=='sales')throw Error('Cambió la cuenta o sucursal.');
+    const records=onlineSaleAttempts(key),previous=records.find(x=>x.fingerprint===fingerprint);
+    if(previous)return {key,id:previous.id,retry:true};
+    if(records.length&&!window.confirm('Hay una venta anterior sin confirmar. ¿Esta es una venta diferente? El intento anterior seguirá pendiente de verificación.'))return null;
+    const id=crypto.randomUUID();
+    saveOnlineSaleAttempts(key,[...records,{id,fingerprint}]);
+    return {key,id,retry:false};
+  }
+  function forgetOnlineSale(attempt){
+    if(attempt)saveOnlineSaleAttempts(attempt.key,onlineSaleAttempts(attempt.key).filter(x=>x.id!==attempt.id));
+  }
+  function renderOnlineSalePending(){
+    const panel=document.querySelector('[data-online-sale-pending]'),key=onlineSaleScope();
+    if(!panel||!key||currentModule!=='sales')return;
+    panel.replaceChildren();
+    let records;
+    try{records=onlineSaleAttempts(key);}catch(error){panel.hidden=false;panel.textContent='No se pudo comprobar el estado de las ventas anteriores.';return;}
+    panel.hidden=!records.length;if(!records.length)return;
+    const label=document.createElement('span'),verify=document.createElement('button');
+    label.textContent=records.length===1?'Una venta sin confirmar. ':'Ventas sin confirmar: '+records.length+'. ';
+    verify.type='button';verify.className='btn btn-outline-primary btn-sm';verify.textContent='Verificar';
+    panel.append(label,verify);
+    verify.onclick=async()=>{
+      const form=panel.parentElement?.querySelector('form[data-erp-form="sales"]');
+      if(!form||form.dataset.submitting==='true'||key!==onlineSaleScope()||!panel.isConnected)return;
+      if(!navigator.onLine){window.alert('Recuperá la conexión para comprobar la venta.');return;}
+      if([...form.querySelectorAll('[name=productId]')].some(x=>x.value)&&!window.confirm('Si se confirma una venta anterior, se actualizará esta pantalla y se vaciará el pedido actual. ¿Continuar?'))return;
+      verify.disabled=true;form.dataset.submitting='true';
+      let confirmed=0,cancelled=0;const verified=[];
+      try{
+        for(const record of onlineSaleAttempts(key)){
+          if(key!==onlineSaleScope()||!panel.isConnected||currentModule!=='sales')return;
+          const result=await api('sales','POST',{action:'verify_sale',idempotencyKey:record.id});
+          if(result?.saleId!==record.id)throw Error('No se pudo comprobar la venta.');
+          if(result.status==='completed'||result.status==='cancelled'){
+            verified.push(record.id);
+            if(result.status==='completed')confirmed++;else cancelled++;
+          }
+        }
+        if(key!==onlineSaleScope()||!panel.isConnected)return;
+        if(confirmed||cancelled){
+          form.reset();form.querySelectorAll('.erp-sale-item').forEach((row,index)=>{if(index>0)row.remove();});saleBreakdown(form);
+          saveOnlineSaleAttempts(key,onlineSaleAttempts(key).filter(x=>!verified.includes(x.id)));
+          cache={};await loadModule('sales');
+          window.alert(confirmed+' venta(s) confirmada(s), '+cancelled+' anulada(s). No se registraron cobros nuevos.'+(onlineSaleAttempts(key).length?' Todavía hay intentos pendientes.':''));
+        }else window.alert('Todavía no hay confirmación. Reintentá la misma venta cuando tengas conexión, sin volver a cobrar al cliente.');
+      }catch(error){window.alert(error.message||'No se pudo verificar la venta.');}
+      finally{delete form.dataset.submitting;renderOnlineSalePending();}
+    };
+  }
   function bufferSale(payload){
     const prefix=pendingPrefix(),u=user();
     if(!prefix||!window.crypto?.randomUUID||payload.action||payload.items.some(i=>!i.productId)||!payload.items.length)throw Error('Para esta operación necesitás conexión.');
@@ -3407,6 +3474,7 @@
     event.preventDefault();
     if(form.dataset.posStep&&form.dataset.posStep!=='review'){showPosStep(form,'review');return;}
     const module=form.dataset.erpForm,fd=new FormData(form),value=name=>String(fd.get(name)||'').trim();
+    let onlineAttempt=null,onlineReceiptConfirmed=false;
     const button=event.submitter||form.querySelector('button[type="submit"]');if(form.dataset.submitting==='true')return;if(button)button.disabled=true;const posFields=form.querySelector('[data-pos-fields]');let posOrderSaved=false;if(posFields){if(!form.querySelector('.erp-delivery-item')){if(button)button.disabled=false;return;}form.dataset.submitting='true';posFields.disabled=true;}
     if(clientV1())form.dataset.submitting='true';
     try{
@@ -3535,10 +3603,12 @@
           Object.assign(payload,payment);
         }
         if(navigator.onLine===false){
+          if(onlineSaleAttempts().length)throw Error('Hay ventas sin confirmar. Recuperá la conexión y verificalas antes de guardar otra sin conexión.');
           if(bufferSale(payload)){form.reset();form.querySelectorAll('.erp-sale-item').forEach((row,index)=>{if(index>0)row.remove();});saleBreakdown(form);void pendingSales(false);window.alert('Guardada en este dispositivo. Volvé a Ventas con conexión antes de cerrar el turno.');}
           return;
         }
         form.dataset.submitting='true';
+        if(!payload.action){onlineAttempt=await startOnlineSale(payload,form);if(!onlineAttempt)return;payload.idempotencyKey=onlineAttempt.id;}
       }
       if(module==='purchases'){
         const product=operationalProducts().find(p=>String(p.id)===value('productId'));
@@ -3569,12 +3639,27 @@
       if(module==='receivables-payment')payload={action:'payment',debtId:form.dataset.debtId,amount:parseGsAmount(value('amount')),paymentMethod:value('paymentMethod'),idempotencyKey:value('idempotencyKey')};
       const endpoint=module.startsWith('cash-open')?'cash':module.startsWith('receivables-')?'receivables':module;
       const result=await api(endpoint,'POST',payload);
+      if(onlineAttempt){
+        if(result?.saleId!==onlineAttempt.id||typeof result.saleNumber!=='string'||!result.saleNumber)throw Error('Sin confirmación del servidor. Reintentá la misma venta, sin volver a cobrar.');
+        onlineReceiptConfirmed=true;
+        if(onlineAttempt.key===onlineSaleScope()&&form.isConnected){form.reset();form.querySelectorAll('.erp-sale-item').forEach((row,index)=>{if(index>0)row.remove();});saleBreakdown(form);}
+        forgetOnlineSale(onlineAttempt);
+        if(onlineAttempt.key!==onlineSaleScope()||!form.isConnected)return;
+      }
       if(posFields){posOrderSaved=true;form.dataset.posDirty='false';}
       form.reset();cache={};if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('mattsystem:operation-recorded'));await loadModule(currentModule);
       const orderNumber=result?.order?.daily_order_number||result?.order?.order_number;
       const orderMessage=module==='delivery'&&result?.order?'Pedido '+orderNumber+(result.order.status==='confirmed'?' confirmado correctamente.':' registrado correctamente.'):'Operación registrada correctamente.';
       window.alert(result?.quoteNumber?'Presupuesto '+result.quoteNumber+' guardado. No se descontó stock ni se registró un cobro.':orderMessage);
-    }catch(error){window.alert(error.message||'No se pudo guardar el registro.');}
+    }catch(error){
+      if(onlineAttempt&&!onlineReceiptConfirmed){
+        // An initial explicit validation failure is definitive. A transport
+        // failure or a previously ambiguous attempt must keep its original ID.
+        if(!onlineAttempt.retry&&[400,401,403,404,409,422].includes(error.status)&&error.code!=='SALE_RETRY_CONFLICT')forgetOnlineSale(onlineAttempt);
+        else{renderOnlineSalePending();window.alert((error.message||'Sin confirmación del servidor.')+' Verificá o reintentá esta misma venta sin volver a cobrar al cliente.');return;}
+      }
+      window.alert(onlineReceiptConfirmed?'La venta quedó confirmada. Actualizá la pantalla antes de registrar otra.':error.message||'No se pudo guardar el registro.');
+    }
     finally{delete form.dataset.submitting;if(posFields){posFields.disabled=false;delete form.dataset.submitting;if(form.isConnected)form.dataset.posDirty=posOrderSaved?'false':'true';}if(button)button.disabled=false;if(module==='sales'&&form.isConnected)saleBreakdown(form);}
   }
   document.addEventListener('change',event=>{

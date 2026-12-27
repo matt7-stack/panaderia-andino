@@ -78,6 +78,38 @@ function commissionFixture(){
  (${q(foreign)}::uuid,${q(branch)}::uuid,'QA-FOREIGN','completed',${q(uid)}::uuid,'2026-12-20T12:00:00Z')) f(b,br,number,status,actor,stamp);
  INSERT INTO app_sale_items SELECT business_id,id,${q(product)},1,20,true,12000 FROM app_sales;`);
 }
+// Extract the production sale-creation transaction, including its stock locks
+// and transaction-local parent guard. Use synthetic product / cash fixtures.
+async function createStatements(operationId,method='Efectivo'){
+ const start=source.indexOf("        if (module === 'sales') {",source.indexOf("const name=String(input.name||'').trim().slice(0,120),sku=String(input.sku||'')"));
+ const end=source.indexOf("        if (module === 'purchases') {",start);
+ assert.ok(start>0&&end>start);
+ const input={idempotencyKey:operationId,items:[{productId:product,description:'QA',quantity:1,unitPrice:100}],discount:0,paymentMethod:method,...(method==='Mixto'?{cashAmount:40,transferAmount:60}:{})};
+ let captured;const tag=Object.assign((parts,...values)=>{
+   const query=sql(parts,...values);
+   if(query.startsWith('SELECT sale_number,status,subtotal,discount,total'))return [];
+   if(query.startsWith('INSERT INTO app_branch_inventory'))return [];
+   if(query.startsWith('SELECT p.id,p.name,COALESCE(i.stock,0)'))return [{id:product,name:'QA',stock:20,stock_mode:'limited',active:true,cost_price:20,sale_price:100}];
+   return query;
+ },{transaction:async list=>{captured=list;return [[{id:operationId}],[]];}});
+ await vm.runInNewContext('(async function(req,res){'+source.slice(start,end)+'})',{module:'sales',input,manager:true,permissions:{},cashLicensed:true,sector:'restaurantes',catalogOrders:require('../lib/catalog-orders'),crypto:require('node:crypto'),require:name=>require(name==='../lib/sale-consumer'?'../lib/sale-consumer':name),user:{id:uid},businessId:bid,branchId:branch,sql:tag,send:()=>{}})({},{});
+ assert.equal(captured.length,2);return 'BEGIN;\n'+captured.join(';\n')+';\nCOMMIT;';
+}
+function saleCreationSchema(){
+ run(`ALTER TABLE app_sales ADD COLUMN customer_id uuid, ADD COLUMN discount numeric, ADD COLUMN notes text, ADD UNIQUE(business_id,sale_number);
+ ALTER TABLE app_sale_items ADD COLUMN description text, ADD COLUMN unit_price numeric;
+ CREATE TABLE app_products(id uuid PRIMARY KEY,business_id uuid,name text,stock_mode text,active boolean,cost_price numeric,sale_price numeric);
+ CREATE FUNCTION public.app_cash_day_session(bid uuid,br uuid,ensure_open boolean) RETURNS uuid LANGUAGE SQL AS $$ SELECT id FROM app_cash_sessions WHERE business_id=bid AND branch_id=br AND status='open' LIMIT 1 $$;`);
+}
+function creationSeed(stock){
+ run(`TRUNCATE app_sales,app_sale_items,app_branch_inventory,app_cash_sessions,app_cash_timers,app_cash_movements,app_inventory_movements,app_products;
+ INSERT INTO app_products VALUES(${q(product)},${q(bid)},'QA','limited',true,20,100);
+ INSERT INTO app_branch_inventory VALUES(${q(bid)},${q(branch)},${q(product)},${stock},now());
+ INSERT INTO app_cash_sessions(id,business_id,branch_id,status,opened_at,opening_amount) VALUES(${q(session)},${q(bid)},${q(branch)},'open',now(),0);`);
+}
+function creationState(){
+ return JSON.parse(run(`SELECT json_build_object('sales',(SELECT count(*) FROM app_sales),'items',(SELECT count(*) FROM app_sale_items),'stock',(SELECT stock FROM app_branch_inventory),'cash',(SELECT coalesce(sum(amount),0) FROM app_cash_movements),'cashRows',(SELECT count(*) FROM app_cash_movements),'stockRows',(SELECT count(*) FROM app_inventory_movements));`));
+}
 const outcome=output=>output.split('\n').at(-1);
 function success(amount){assert.deepEqual(state(),{status:'cancelled',stock:10,other:99,refund:amount,movements:1,audit:1});}
 function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('docker',args,{stdio:['pipe','pipe','pipe']});let out='',err='';p.stdout.on('data',x=>out+=x);p.stderr.on('data',x=>err+=x);p.on('error',reject);p.on('close',code=>code===0?resolve(out.trim()):reject(Error(err)));p.stdin.end(query);});}
@@ -115,4 +147,31 @@ function parallel(query){return new Promise((resolve,reject)=>{const p=spawn('do
  commissionFixture();const figures=run(await commissionQuery()).split('\n');
  assert.equal(figures.length,2);assert.equal(figures[0].split('|').slice(1).join('|'),'QA vendedor 2|1|1000');assert.equal(figures[1].split('|').slice(1).join('|'),'QA vendedor 1|1|500');
  console.log('PASS seller commissions: historical rates, net discounts, cancellations, branch and tenant separation.');
+ saleCreationSchema();
+ const operationId='70000000-0000-4000-8000-000000000001';
+ const create=await createStatements(operationId);
+ creationSeed(1);run(create);
+ assert.deepEqual(creationState(),{sales:1,items:1,stock:0,cash:100,cashRows:1,stockRows:1});
+ // A retry with no stock remaining skips the parent insert. The second SQL
+ // statement must not write items/cash even though the old sale exists.
+ run(create);assert.deepEqual(creationState(),{sales:1,items:1,stock:0,cash:100,cashRows:1,stockRows:1});
+ creationSeed(10);run(create);assert.match(run(create,true),/duplicate key/);
+ assert.deepEqual(creationState(),{sales:1,items:1,stock:9,cash:100,cashRows:1,stockRows:1});
+ // Two simultaneous requests for the last item both finish safely.
+ creationSeed(1);await Promise.all([parallel(create),parallel(create)]);
+ assert.deepEqual(creationState(),{sales:1,items:1,stock:0,cash:100,cashRows:1,stockRows:1});
+ // With sufficient stock the duplicate key aborts exactly one transaction.
+ creationSeed(10);const concurrent=await Promise.allSettled([parallel(create),parallel(create)]);
+ assert.equal(concurrent.filter(x=>x.status==='fulfilled').length,1);
+ assert.match(concurrent.find(x=>x.status==='rejected').reason.message,/duplicate key/);
+ assert.deepEqual(creationState(),{sales:1,items:1,stock:9,cash:100,cashRows:1,stockRows:1});
+ // A distinct operation with identical products is a separate intended sale.
+ run(await createStatements('70000000-0000-4000-8000-000000000002'));
+ assert.deepEqual(creationState(),{sales:2,items:2,stock:8,cash:200,cashRows:2,stockRows:2});
+ creationSeed(1);const mixed=await createStatements(operationId,'Mixto');run(mixed);run(mixed);
+ assert.deepEqual(creationState(),{sales:1,items:1,stock:0,cash:40,cashRows:1,stockRows:1});
+ creationSeed(1);const transfer=await createStatements(operationId,'Transferencia');run(transfer);run(transfer);
+ assert.deepEqual(creationState(),{sales:1,items:1,stock:0,cash:0,cashRows:0,stockRows:1});
+ console.log('PASS online sale retry: duplicate IDs, last-item concurrency, separate intended sales, exact mixed cash portion, transfer, no duplicate stock/items/cash.');
+
 })().catch(error=>{console.error(error);process.exitCode=1;});

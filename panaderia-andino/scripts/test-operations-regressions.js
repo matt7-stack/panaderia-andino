@@ -341,8 +341,12 @@ function transactionalSql(stored, execute) {
   return sql;
 }
 function saleHarness(input, options = {}) {
-  const stored = {sales: 0, parents: [], cash: [], stock: 10, notes:null};
+  const stored = {sales: 0, parents: [], cash: [], stock: 10, notes:null, receipts:{}};
   const sql = transactionalSql(stored,(text,values,snapshot) => {
+    if(text.startsWith('SELECT sale_number,status,subtotal,discount,total FROM app_sales')){
+      assert.deepEqual(values.slice(0,3),[BUSINESS_ID,BRANCH_ID,USER_ID]);
+      return stored.receipts[values[3]]?[stored.receipts[values[3]]]:[];
+    }
     if (text.startsWith('INSERT INTO app_branch_inventory')) return [];
     if (text.startsWith('SELECT p.id,p.name,COALESCE(i.stock,0)')) {
       return [{id: PRODUCT_ID, name: 'Pan', stock: stored.stock, cost_price: 100, sale_price: 10000, active: true}];
@@ -353,6 +357,7 @@ function saleHarness(input, options = {}) {
       if (stored.stock < input.items.reduce((sum,item)=>sum+item.quantity,0)) return [{id:null,ok:false}];
       id ||= 'synthetic-sale';
       stored.sales++; stored.parents.push(id);
+      stored.receipts[id]={sale_number:values.find(v=>typeof v==='string'&&/^VTA-/.test(v)),status:'completed',subtotal:10000,discount:0,total:10000};
       stored.notes=values.find(v=>typeof v==='string'&&v.startsWith('MATTSYSTEM_CONSUMER_V1:'))||null;
       if (!text.includes('INSERT INTO app_sale_items')) return [{id,ok:true}];
     }
@@ -380,12 +385,12 @@ function saleHarness(input, options = {}) {
     throw new Error('Unexpected sale SQL: ' + text.slice(0,120));
   });
   const handler = compileRoute(saleBody, {
-    module: 'sales', input, manager: true, permissions: {}, crypto,
+    module: 'sales', input, manager: true, permissions: {}, crypto, catalogOrders:require('../lib/catalog-orders'),
     user: {id: USER_ID}, businessId: BUSINESS_ID, branchId: BRANCH_ID, sql
   });
   return {
     stored, sql,
-    run: async () => { const result = {}; await handler({}, result); return result; }
+    run: async (next) => { const result = {}; if(next){const other=compileRoute(saleBody,{module:'sales',input:next,manager:true,permissions:{},crypto,catalogOrders:require('../lib/catalog-orders'),user:{id:USER_ID},businessId:BUSINESS_ID,branchId:BRANCH_ID,sql});await other({},result);}else await handler({}, result); return result; }
   };
 }
 function saleInput(overrides = {}) {
@@ -394,6 +399,27 @@ function saleInput(overrides = {}) {
     discount: 0, paymentMethod: 'Efectivo', ...overrides
   };
 }
+test('online sale retry returns its receipt before stock checks and never repeats cash or child writes',async()=>{
+ const idempotencyKey='70000000-0000-4000-8000-000000000001';
+ const input=saleInput({idempotencyKey,consumerName:'QA'});
+ const h=saleHarness(input);
+ const first=await h.run();assert.equal(first.status,201);assert.equal(first.payload.saleId,idempotencyKey);
+ assert.match(first.payload.saleNumber,/^VTA-ON-[0-9A-F]{32}$/);
+ assert.match(h.sql.transactions[0][0],/set_config\('app.sale_write_id'/);
+ assert.match(h.sql.transactions[0][1],/id::text=current_setting\('app.sale_write_id',true\)/);
+ h.stored.stock=0;
+ const retry=await h.run({...input,items:input.items.map(x=>({unitPrice:x.unitPrice,quantity:x.quantity,description:x.description,productId:x.productId}))});
+ assert.equal(retry.status,200);assert.equal(retry.payload.duplicate,true);assert.equal(retry.payload.saleNumber,first.payload.saleNumber);
+ assert.equal(h.stored.sales,1);assert.deepEqual(h.stored.cash,[10000]);assert.equal(h.sql.transactions.length,1);
+ const conflict=await h.run({...input,consumerName:'Otro'});assert.equal(conflict.status,409);assert.equal(conflict.payload.code,'SALE_RETRY_CONFLICT');
+ const verified=await h.run({action:'verify_sale',idempotencyKey});assert.equal(verified.payload.status,'completed');
+ const missing=await h.run({action:'verify_sale',idempotencyKey:crypto.randomUUID()});assert.equal(missing.payload.status,'unconfirmed');
+ h.stored.receipts[idempotencyKey].status='cancelled';
+ assert.equal((await h.run(input)).status,409);assert.equal((await h.run({action:'verify_sale',idempotencyKey})).payload.status,'cancelled');
+ assert.equal((await h.run({...input,idempotencyKey:'bad'})).status,400);
+ assert.equal((await h.run({...input,action:'quote'})).status,400);
+ assert.equal(h.stored.sales,1);
+});
 test('named counter sale persists its optional name atomically without requiring a customer record', async()=>{
   const h=saleHarness(saleInput({consumerName:'  María  ',notes:'Nota interna'}));
   const r=await h.run();assert.equal(r.status,201);

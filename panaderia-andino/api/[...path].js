@@ -4337,7 +4337,7 @@ module.exports = async function handler(req, res) {
         recipes:['recipes.manage'], production:['production.manage'], cash:['cash.manage','cash.open','cash.close'], reports:['reports.export'], branches:['branches.manage'], delivery:['delivery.manage']
       };
       if (!readPermissions[module]) return send(res,400,{error:'Módulo ERP no válido.'});
-      if(branchId&&user.is_platform_admin!==true&&(module==='cash'||(req.method!=='GET'&&['sales','delivery','purchases'].includes(module)))){
+      if(branchId&&user.is_platform_admin!==true&&!(module==='sales'&&input?.action==='verify_sale')&&(module==='cash'||(req.method!=='GET'&&['sales','delivery','purchases'].includes(module)))){
         await sql`SELECT public.app_cash_expire(${businessId}::uuid,${branchId}::uuid)`;
       }
       // Compact dashboard reads use the same license, tenant and branch authorization as the native modules.
@@ -5005,16 +5005,42 @@ module.exports = async function handler(req, res) {
         if (module === 'sales') {
           const draft=input.action==='quote',convert=input.action==='convert_quote';
           const queued=input.offline;
-          let queuedNumber=null;
+          const onlineId=input.idempotencyKey;
+          const verifyOnly=input.action==='verify_sale';
+          if(input.action&&!draft&&!convert&&!verifyOnly&&input.action!=='create')return send(res,400,{error:'Acción de venta inválida.'});
+          if(onlineId!==undefined&&(!catalogOrders.V4.test(String(onlineId))||typeof onlineId!=='string'||queued||draft||convert))
+            return send(res,400,{error:'Identificador de venta inválido.'});
+          if(verifyOnly&&!onlineId)return send(res,400,{error:'Identificador de venta inválido.'});
+          const retryId=queued?.id||onlineId;
+          let retryNumber=null;
+          const findReceipt=async()=>retryId?(await sql`SELECT sale_number,status,subtotal,discount,total FROM app_sales WHERE business_id=${businessId} AND branch_id=${branchId} AND actor_user_id=${user.id} AND id=${retryId}`)[0]:null;
+          const receiptResult=past=>{
+            if(past.sale_number!==retryNumber||past.status!=='completed')
+              return send(res,409,{code:'SALE_RETRY_CONFLICT',error:'Verificá la venta ya registrada. No se creó otro cobro.'});
+            return send(res,200,{saleId:retryId,saleNumber:past.sale_number,subtotal:Number(past.subtotal),discount:Number(past.discount),total:Number(past.total),duplicate:true});
+          };
+          if(verifyOnly){
+            const past=await findReceipt();
+            if(!past||!/^VTA-(?:MX-)?ON-[0-9A-F]{32}$/.test(past.sale_number))return send(res,200,{saleId:onlineId,status:'unconfirmed'});
+            return send(res,200,{saleId:onlineId,saleNumber:past.sale_number,status:past.status,total:Number(past.total)});
+          }
           if(queued){
             if(input.action||queued.actor!==user.id||queued.branch!==branchId||queued.business!==businessId||!cashLicensed||!catalogOrders.V4.test(queued.id)||!catalogOrders.UUID.test(queued.session)||!Number.isSafeInteger(queued.time))return send(res,400,{error:'Verificá la cuenta y la sucursal de la venta pendiente.'});
-            queuedNumber=(input.paymentMethod==='Mixto'?'VTA-MX-':'VTA-')+'OFF-'+crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0,24).toUpperCase();
-            const [past]=await sql`SELECT sale_number,status FROM app_sales WHERE business_id=${businessId} AND branch_id=${branchId} AND actor_user_id=${user.id} AND id=${queued.id}`;
-            if(past)return past.sale_number===queuedNumber&&past.status==='completed'?send(res,200,{saleId:queued.id,saleNumber:queuedNumber,duplicate:true}):send(res,409,{error:'Verificá la venta ya registrada.'});
+            // Preserve the number/hash used by older offline clients.
+            retryNumber=(input.paymentMethod==='Mixto'?'VTA-MX-':'VTA-')+'OFF-'+crypto.createHash('sha256').update(JSON.stringify(input)).digest('hex').slice(0,24).toUpperCase();
+          }else if(onlineId){
+            // Canonical key ordering makes a semantically identical JSON retry stable.
+            const canonical=value=>value&&typeof value==='object'?(Array.isArray(value)?value.map(canonical):Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])]))):value;
+            retryNumber=(String(input.paymentMethod||'Efectivo').trim()==='Mixto'?'VTA-MX-':'VTA-')+'ON-'+crypto.createHash('sha256').update(JSON.stringify(canonical(input))).digest('hex').slice(0,32).toUpperCase();
+          }
+          if(retryId){
+            const past=await findReceipt();
+            if(past)return receiptResult(past);
+          }
+          if(queued){
             const [session]=await sql`SELECT id FROM app_cash_sessions WHERE id=${queued.session} AND business_id=${businessId} AND branch_id=${branchId} AND status='open'`;
             if(!session)return send(res,409,{error:'El turno original está cerrado. Revisá la venta pendiente con el dueño.'});
           }
-          if(input.action&&!draft&&!convert&&input.action!=='create')return send(res,400,{error:'Acción de venta inválida.'});
           if((draft||convert)&&!can('sales.view'))return send(res,403,{error:'Para presupuestar necesitás acceso al historial de ventas.'});
           let quote=null;
           if(convert){
@@ -5053,7 +5079,7 @@ module.exports = async function handler(req, res) {
           });
           if(items.some(item=>!item))return send(res,403,{error:'El precio de venta debe coincidir con el catálogo. Solicitá autorización para modificarlo.'});
           const required=new Map();for(const item of items)if(item.product_id)required.set(item.product_id,(required.get(item.product_id)||0)+item.quantity);
-          if(!draft)for(const [id,qty] of required){if(byId.get(id).stock_mode!=='unlimited'&&Number(byId.get(id).stock||0)<qty)return send(res,409,{error:'Existencias insuficientes para '+byId.get(id).name+'.'});}
+          if(!draft)for(const [id,qty] of required){if(byId.get(id).stock_mode!=='unlimited'&&Number(byId.get(id).stock||0)<qty){if(retryId){const past=await findReceipt();if(past)return receiptResult(past);}return send(res,409,{error:'Existencias insuficientes para '+byId.get(id).name+'.'});}}
           const customerId=String((quote?quote.customer_id:input.customerId)||'')||null;
           const consumer=require('../lib/sale-consumer');
           let consumerName='';
@@ -5073,9 +5099,9 @@ module.exports = async function handler(req, res) {
           if(mixed&&(!Number.isSafeInteger(total)||!Number.isSafeInteger(cashAmount)||!Number.isSafeInteger(input.transferAmount)||cashAmount<=0||input.transferAmount<=0||cashAmount+input.transferAmount!==total))
             return send(res,400,{error:'Efectivo y transferencia deben ser positivos y sumar el total exacto en guaraníes.'});
           if(mixed&&!cashLicensed)return send(res,403,{error:'El pago combinado requiere Caja habilitada.'});
-          const saleNumber=(draft?'PRE-':mixed?'VTA-MX-':'VTA-')+(queuedNumber?queuedNumber.slice(mixed?7:4):Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(6).toString('hex').toUpperCase());
+          const saleNumber=(draft?'PRE-':mixed?'VTA-MX-':'VTA-')+(retryNumber?retryNumber.slice(mixed?7:4):Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(6).toString('hex').toUpperCase());
           const payloadJson=JSON.stringify(payload);
-          const saleId=quote?.id||queued?.id||crypto.randomUUID();
+          const saleId=quote?.id||retryId||crypto.randomUUID();
           if(draft){
             await sql.transaction([
               sql`INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,actor_user_id,notes)
@@ -5091,7 +5117,10 @@ module.exports = async function handler(req, res) {
           const resolveSession=mixed||(convert&&cashLicensed&&total>0&&['efectivo','cash'].includes(paymentMethod.toLowerCase()));
           // Keep the stock locks until items, inventory and cash are committed.
           // Child policies must see a parent inserted by an earlier statement.
-          const [rows]=await sql.transaction([
+          // The transaction-local guard proves this transaction wrote the parent:
+          // a retry whose stock check fails must never reuse an existing parent.
+          let rows;
+          try{[rows]=await sql.transaction([
             sql`WITH locked_policy AS MATERIALIZED (
               SELECT id,stock_mode,active FROM app_products WHERE business_id=${businessId} AND id IN (SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(productIds)}::jsonb)) ORDER BY id FOR SHARE
             ), locked_products AS MATERIALIZED (
@@ -5110,11 +5139,12 @@ module.exports = async function handler(req, res) {
               SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${saleNotes},${user.id} FROM stock_check WHERE ok AND NOT ${convert}::boolean
               AND (${queued?.session||null}::uuid IS NULL OR EXISTS(SELECT 1 FROM app_cash_sessions cs LEFT JOIN app_cash_timers t ON t.session_id=cs.id
                 WHERE cs.id=${queued?.session||null}::uuid AND cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open' AND (t.mode IS DISTINCT FROM 'auto' OR t.due_at>clock_timestamp()) FOR UPDATE OF cs)) RETURNING id
-            ) SELECT COALESCE(sale.id,converted.id) AS id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE LEFT JOIN converted ON TRUE`,
+            ) SELECT COALESCE(sale.id,converted.id) AS id,stock_check.ok,
+              set_config('app.sale_write_id',COALESCE(COALESCE(sale.id,converted.id)::text,''),true) AS write_guard FROM stock_check LEFT JOIN sale ON TRUE LEFT JOIN converted ON TRUE`,
             ...(convert?[sql`DELETE FROM app_sale_items i USING app_sales s WHERE i.sale_id=s.id AND i.business_id=s.business_id
-              AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.id=${saleId} AND s.sale_number=${saleNumber}`]:[]),
+              AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.id=${saleId} AND s.sale_number=${saleNumber} AND s.id::text=current_setting('app.sale_write_id',true)`]:[]),
             sql`WITH sale AS (
-              SELECT id FROM app_sales WHERE id=${saleId} AND business_id=${businessId} AND branch_id=${branchId} AND sale_number=${saleNumber}
+              SELECT id FROM app_sales WHERE id=${saleId} AND business_id=${businessId} AND branch_id=${branchId} AND sale_number=${saleNumber} AND id::text=current_setting('app.sale_write_id',true)
             ), locked_cash AS MATERIALIZED (
               SELECT public.app_cash_day_session(${businessId}::uuid,${branchId}::uuid,true) AS id FROM sale WHERE ${resolveSession}::boolean
               ), ordinary_cash AS MATERIALIZED (
@@ -5142,7 +5172,13 @@ module.exports = async function handler(req, res) {
               WHERE lower(COALESCE(${cashMethod},'')) IN ('efectivo','cash') AND ${total}::numeric > 0 RETURNING id
             )
             SELECT sale.id FROM sale`
-          ]);
+          ]);}catch(error){
+            // Concurrent requests can collide on the primary/unique key. The
+            // failed transaction has rolled back before looking up its receipt.
+            if(retryId){const past=await findReceipt();if(past)return receiptResult(past);}
+            throw error;
+          }
+          if(!rows[0]?.id&&retryId){const past=await findReceipt();if(past)return receiptResult(past);}
           if(!rows[0]?.id)return send(res,409,{error:convert?'Actualizá las existencias y verificá si el presupuesto ya fue convertido.':'El stock cambió o es insuficiente para la venta.'});
           return send(res,201,{saleId:rows[0].id,saleNumber,subtotal,discount,total});
         }

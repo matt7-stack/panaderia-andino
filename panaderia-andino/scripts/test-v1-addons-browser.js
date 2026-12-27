@@ -69,6 +69,50 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert.equal(await page.locator('[name=productId]').inputValue(),'p1');assert.equal(await page.locator('[name=quantity]').inputValue(),'1');await page.locator('#msScanProductCode').fill('00123');await page.locator('#msScanProductCode').press('Enter');
   assert.equal(await page.locator('[name=quantity]').inputValue(),'2');assert.equal(await page.evaluate(()=>window.addonCounters().submissions),0);
   await page.close();console.log('Escáner: Enter agrega y acumula cantidad sin enviar venta');
+  // Real browser form submission: a lost response must preserve the UUID,
+  // including across reloading the page. No external API is contacted.
+  const retryPage=await browser.newPage({viewport:{width:390,height:844}});
+  const retryMarkup='<main><div data-online-sale-pending hidden></div><form data-erp-form="sales"><div class="erp-sale-item"><input name="productId"><input name="quantity" value="1"><input name="unitPrice" value="10000"></div><input name="consumerName"><input name="discount" value="0"><button type="submit">Registrar venta</button></form></main>';
+  await secureContent(retryPage,retryMarkup);
+  const extract=(a,b)=>{const i=erp.indexOf(a),j=erp.indexOf(b,i+1);assert(i>=0&&j>i);return erp.slice(i,j);};
+  const retryFunctions=extract('  function pendingPrefix(){','  function bufferSale(payload){')+extract('  async function submitForm(event){',"  document.addEventListener('change',event=>{");
+  const installRetry=async()=>retryPage.addScriptTag({content:`
+    let cache={},currentModule='sales',activeBranchId='qa-branch';
+    const user=()=>({id:'qa-user',businessId:'qa-shop'}),clientV1=()=>true,operationalProducts=()=>[{id:'p1',name:'Producto QA'}],saleBreakdown=()=>({paymentMethod:'Efectivo'}),loadModule=async()=>renderOnlineSalePending();
+    window.calls=[];window.messages=[];window.mode='lost';window.confirmDifferent=true;window.alert=msg=>window.messages.push(msg);window.confirm=()=>window.confirmDifferent;
+    const api=async (endpoint,method,payload)=>{window.calls.push(JSON.parse(JSON.stringify(payload)));if(payload.action==='verify_sale')return {saleId:payload.idempotencyKey,status:window.mode==='recovered'?'completed':'unconfirmed',saleNumber:'VTA-QA',total:10000};if(window.mode==='lost')throw Error('Conexión interrumpida');return {saleId:payload.idempotencyKey,saleNumber:'VTA-QA',duplicate:true};};
+    `+retryFunctions+`
+    renderOnlineSalePending();document.addEventListener('submit',submitForm);
+  `});
+  await installRetry();
+  const retryForm=retryPage.locator('form'),submitRetry=async()=>{await retryForm.locator('[name=productId]').fill('p1');await retryForm.locator('[name=consumerName]').fill('Nombre QA privado');await retryForm.getByRole('button',{name:'Registrar venta'}).click();};
+  await submitRetry();await retryPage.waitForFunction(()=>window.calls.length===1&&window.messages.length===1);
+  const firstAttempt=await retryPage.evaluate(()=>window.calls[0].idempotencyKey);
+  assert.match(firstAttempt,/^[0-9a-f-]{36}$/);assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),true);
+  assert.equal(await retryPage.evaluate(()=>JSON.stringify(sessionStorage).includes('Nombre QA privado')),false);
+  await retryPage.evaluate(()=>{window.confirmDifferent=false});
+  await retryForm.locator('[name=quantity]').fill('2');await retryForm.getByRole('button',{name:'Registrar venta'}).click();
+  await retryPage.waitForFunction(()=>!document.querySelector('form').dataset.submitting);
+  assert.equal(await retryPage.evaluate(()=>window.calls.length),1);
+  await retryForm.locator('[name=quantity]').fill('1');
+  await retryPage.evaluate(()=>{window.mode='ok'});
+  await submitRetry();await retryPage.waitForFunction(()=>window.calls.length===2&&window.messages.length===2);
+  assert.equal(await retryPage.evaluate(()=>window.calls[1].idempotencyKey),firstAttempt);
+  assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),false);
+  await retryPage.evaluate(()=>{window.mode='lost'});
+  await submitRetry();await retryPage.waitForFunction(()=>window.calls.length===3&&window.messages.length===3);
+  const secondAttempt=await retryPage.evaluate(()=>window.calls[2].idempotencyKey);assert.notEqual(firstAttempt,secondAttempt);
+  await retryPage.reload();await installRetry();
+  assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),true);
+  // A read-only check without a receipt retains the attempt.
+  await retryPage.getByRole('button',{name:'Verificar'}).click();await retryPage.waitForFunction(()=>window.messages.length===1);
+  assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),true);
+  await retryPage.evaluate(()=>{window.mode='recovered'});
+  await retryPage.getByRole('button',{name:'Verificar'}).click();await retryPage.waitForFunction(()=>window.messages.length===2);
+  assert.equal(await retryPage.evaluate(()=>window.calls[1].idempotencyKey),secondAttempt);
+  assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),false);
+  assert.equal(await retryPage.evaluate(()=>window.calls.every(c=>c.action==='verify_sale')),true);
+  await retryPage.close();console.log('Ventas: respuesta perdida, mismo UUID al reintentar, distinta venta tras confirmación, verificación tras recarga sin nuevo cobro');
   const compact=await browser.newPage({viewport:{width:390,height:844}});
   await compact.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui}button,select,input{font:inherit;max-width:100%}.row{display:flex;flex-wrap:wrap;gap:7px}.col-12{width:100%}.form-select,.form-control{width:100%}[hidden]{display:none!important}</style></head><body data-ms-client-session="true"><main class="page-content" id="qaSales"></main></body></html>');
   await compact.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
