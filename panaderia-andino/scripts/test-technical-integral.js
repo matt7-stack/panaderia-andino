@@ -104,9 +104,11 @@ test('session timing includes only coarse duration and never weakens session val
  const h=require('../lib/health-telemetry');
  assert.deepEqual(h.sessionTiming(1000,6500),{duration:5500,header:'auth;dur=5500',slow:true});
  assert.deepEqual(h.sessionTiming(1000,1050),{duration:50,header:'auth;dur=50',slow:false});
+ assert.deepEqual(h.sessionTiming(1000,6500,{session:4700,device:500,catalog:300,email:'secret',invalid:7}),{duration:5500,header:'auth;dur=5500',slow:true,phases:{session:4700,device:500,catalog:300}});
+ assert.deepEqual(h.sessionTiming(1000,1050,{session:100,device:NaN,catalog:-5}),{duration:50,header:'auth;dur=50',slow:false,phases:{session:50}});
  const api=fs.readFileSync(path.resolve(__dirname,'../api/[...path].js'),'utf8');
  const me=api.slice(api.indexOf("if (path === '/api/auth/me'"),api.indexOf("if (path === '/api/auth/bootstrap'"));
- assert(me.includes('await currentUser(req)'));
+ assert(me.includes('await currentUser(req,phases)'));
  assert(me.includes('send(res,401,{authenticated:false},headers)'));
  assert(me.includes("'Server-Timing':timing.header"));
  assert(!me.includes('cacheUser'));

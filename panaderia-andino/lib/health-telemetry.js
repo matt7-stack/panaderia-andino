@@ -12,9 +12,17 @@ function canonicalRoute(category,route,message){
  const candidate=String(message||'').match(new RegExp(LEGACY_ROUTE_PATTERN))?.[1];
  return ROUTES.includes(candidate)?candidate:original;
 }
-function sessionTiming(started,ended){
+function sessionTiming(started,ended,phases){
  const ms=Math.max(0,Math.round(ended-started));
- return {duration:ms,header:'auth;dur='+ms,slow:ms>=2000};
+ const result={duration:ms,header:'auth;dur='+ms,slow:ms>=2000};
+ if(phases){
+  result.phases={};
+  for(const name of ['session','device','catalog']){
+   const value=phases[name];
+   if(typeof value==='number'&&Number.isFinite(value)&&value>=0)result.phases[name]=Math.min(ms,Math.round(value));
+  }
+ }
+ return result;
 }
 const MAX_BATCH=12;
 const CATEGORIES=Object.freeze(['js_error','promise_rejection','api_error','api_slow','api_request']);

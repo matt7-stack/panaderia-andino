@@ -482,7 +482,7 @@ if (!securityApi.includes("if (!email || email.length > 254 || !password || pass
 const diagnosticStart=securityApi.indexOf("if (path === '/api/admin/database-info'");
 const diagnosticEnd=securityApi.indexOf("if (path === '/api/admin/health')",diagnosticStart);
 const diagnosticBlock=securityApi.slice(diagnosticStart,diagnosticEnd);
-const currentUserStart=securityApi.indexOf('async function currentUser(req)');
+const currentUserStart=securityApi.indexOf('async function currentUser(req, phases)');
 const currentUserEnd=securityApi.indexOf('async function authenticated(',currentUserStart);
 const currentUserBlock=securityApi.slice(currentUserStart,currentUserEnd);
 const personalSessionsMigration=fs.readFileSync(path.join(root,'migrations/101_personal_login_sessions.sql'),'utf8');

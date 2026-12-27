@@ -64,6 +64,8 @@ function load(options = {}) {
     if(text.includes('AS successful_24h')&&text.includes('FROM app_audit_logs'))return [{successful_24h:8,failed_24h:30}];
     if(text.includes('FROM app_audit_logs l LEFT JOIN'))return [];
     if(text.includes('SELECT u.id,u.name,u.email,u.role,u.active,b.name AS business_name'))return [];
+    if(text.includes('SELECT failures,locked_until FROM app_login_ip_attempts'))return options.ipBlocked?[{failures:12,locked_until:'2099-01-01T00:00:00Z'}]:[];
+    if(text.includes('SELECT failures,locked_until FROM app_login_attempts'))return options.accountBlocked?[{failures:6,locked_until:'2099-01-01T00:00:00Z'}]:[];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('SELECT password_hash FROM app_users')) return [{password_hash:passwordHash}];
     if (text.includes('UPDATE app_users SET password_hash') && text.includes('WHERE id=')) {
@@ -265,6 +267,26 @@ test('disabled catalog remains hidden without invalidating the client session',a
 });
 test('an unlimited-device license does not require a device cookie',async()=>{
   const app=load({deviceLimit:null}); const response=await request(app,'/api/auth/me'); assert.equal(response.statusCode,200);
+});
+test('login batches both scoped lockout checks and preserves IP priority',async()=>{
+  for(const options of [{ipBlocked:true,accountBlocked:true},{accountBlocked:true}]){
+    const app=load(options);
+    const response=await request(app,'/api/auth/login','POST',{email:'owner@example.invalid',password:TEST_PASSWORD});
+    assert.equal(response.statusCode,429);
+    assert.match(response.body.error,options.ipBlocked?/esta conexión/:/Demasiados intentos/);
+    assert.equal(app.passwordChecks(),0);
+    assert.ok(!app.queries.some(q=>q.includes('u.password_hash')));
+    const batch=app.transactions.find(items=>items.some(q=>q.includes('SELECT failures,locked_until FROM app_login_ip_attempts')));
+    assert.ok(batch?.some(q=>q.includes('SELECT failures,locked_until FROM app_login_attempts')));
+  }
+});
+test('session response exposes only total timing, not phase or identity details',async()=>{
+  const app=load({deviceValid:true});
+  const response=await request(app,'/api/auth/me','GET',{}, {cookie:sessionCookie()+'; pa_device='+'d'.repeat(43)});
+  assert.equal(response.statusCode,200);
+  assert.match(response.headers['Server-Timing'],/^auth;dur=\d+$/);
+  assert.ok(app.queries.some(q=>q.includes('device_rank')));
+  assert.ok(app.queries.some(q=>q.includes('app_catalog_permission_current')));
 });
 test('tenant login succeeds without requiring license UPDATE permission',async()=>{
   const app=load();const response=await request(app,'/api/auth/login','POST',{email:'owner@example.invalid',password:TEST_PASSWORD});

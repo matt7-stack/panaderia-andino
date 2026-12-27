@@ -381,7 +381,7 @@ async function registerIssuedSession(req,user,issuedCookie){
  const rows=await db()`SELECT public.app_personal_session_touch(${user.id}::uuid,${personalSessionHash(token)},${Number(user.session_version||0)}::integer,to_timestamp(${claims.exp}::double precision/1000.0),${personalSessionLabel(req)}) AS allowed`;
  if(rows[0]?.allowed!==true)throw new Error('No se pudo registrar la sesión personal.');
 }
-async function currentUser(req) {
+async function currentUser(req, phases) {
   const token = cookie(req); if (!token) return null;
   const [payload, sig, extra] = token.split('.'); if (!payload || !sig || extra) return null;
   const expected = crypto.createHmac('sha256', secret('SESSION_SECRET')).update(payload).digest('base64url');
@@ -392,6 +392,7 @@ async function currentUser(req) {
   if(!Number.isInteger(version)||version<0||version>2147483647||data.exp>Date.now()+30*24*60*60*1000+120000)return null;
   setRequestContext({ userId: String(data.sub) });
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
+  const sessionStarted = Date.now();
   const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
       lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status, lic.plan AS license_plan,
       lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules, lic.is_trial AS license_is_trial,
@@ -408,6 +409,7 @@ async function currentUser(req) {
     ) lic ON TRUE
     WHERE u.id = ${data.sub} AND (u.is_platform_admin=TRUE OR b.active=TRUE)
       AND public.app_personal_session_touch(u.id,${personalSessionHash(token)},${version}::integer,to_timestamp(${data.exp}::double precision/1000.0),${personalSessionLabel(req)}) LIMIT 1`;
+  if(phases)phases.session=Date.now()-sessionStarted;
   const user = rows[0];
   if (!user || !user.active || user.password_setup_pending === true || Number(user.session_version || 0) !== Number(data.sv || 0)) return null;
   // Revalidar el dispositivo en cada petición: revocar un equipo invalida también
@@ -417,12 +419,14 @@ async function currentUser(req) {
     const token=deviceTokenCookie(req);
     if (!token || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
     const hash=crypto.createHash('sha256').update(token).digest('hex');
+    const deviceStarted=Date.now();
     const registered=await db()`SELECT id FROM (
       SELECT id,device_hash,ROW_NUMBER() OVER(ORDER BY last_seen_at DESC,first_seen_at ASC,id ASC) AS device_rank
       FROM app_device_registrations
       WHERE business_id=${user.business_id} AND revoked_at IS NULL
     ) active_devices
     WHERE device_hash=${hash} AND device_rank<=${Number(user.device_limit)} LIMIT 1`;
+    if(phases)phases.device=Date.now()-deviceStarted;
     if (!registered.length) return null;
   }
   setRequestContext({ userId: String(user.id), businessId: user.business_id || '', isPlatformAdmin: user.is_platform_admin === true });
@@ -2164,11 +2168,16 @@ module.exports = async function handler(req, res) {
     if (path === '/api/auth/me' && req.method === 'GET') {
       if(!sameOrigin(req))return send(res,403,{error:'Solicitud no permitida.'});
       const started=Date.now();
-      await ensureSchema(); const user = await currentUser(req);
-      await attachCatalogPermission(user);
-      const timing=require('../lib/health-telemetry').sessionTiming(started,Date.now());
-      // Only coarse duration, never user identity, cookie, device or business details.
-      if(timing.slow)console.warn('MATTSYSTEM auth/me server duration ms:',timing.duration);
+      const phases={};
+      await ensureSchema(); const user = await currentUser(req,phases);
+      if(user&&user.is_platform_admin!==true&&user.business_id){
+        const catalogStarted=Date.now();
+        await attachCatalogPermission(user);
+        phases.catalog=Date.now()-catalogStarted;
+      }
+      const timing=require('../lib/health-telemetry').sessionTiming(started,Date.now(),phases);
+      // Phase metrics are internal; never log identity, cookies, device IDs or business details.
+      if(timing.slow)console.warn('MATTSYSTEM auth/me server duration ms:',timing.duration,timing.phases);
       const headers={'Server-Timing':timing.header};
       return user ? send(res,200,{authenticated:true,user:publicUser(user)},headers) : send(res,401,{authenticated:false},headers);
     }
@@ -2288,13 +2297,18 @@ module.exports = async function handler(req, res) {
       const normalizedIp = requestIp(req) || '';
       const ipHash = normalizedIp ? crypto.createHmac('sha256', secret('SESSION_SECRET')).update(normalizedIp).digest('hex') : '';
       setRequestContext({ ipHash });
-      if (ipHash) {
-        const ipAttempt = await sql`SELECT failures,locked_until FROM app_login_ip_attempts WHERE ip_hash=${ipHash} LIMIT 1`;
-        if (ipAttempt[0]?.locked_until && new Date(ipAttempt[0].locked_until).getTime()>Date.now()) {
-          return send(res,429,{error:'Se alcanzó el límite de intentos desde esta conexión. Probá nuevamente dentro de unos minutos.'});
-        }
+      // Both lockout checks are scoped to the same signed login context.
+      // Batch the independent reads in one database round trip; keep IP priority
+      // and reject blocked requests before fetching credentials or hashing.
+      const [ipAttempt,attempts] = ipHash
+        ? await sql.transaction([
+            sql`SELECT failures,locked_until FROM app_login_ip_attempts WHERE ip_hash=${ipHash} LIMIT 1`,
+            sql`SELECT failures,locked_until FROM app_login_attempts WHERE email=${email} LIMIT 1`
+          ])
+        : [[],await sql`SELECT failures,locked_until FROM app_login_attempts WHERE email=${email} LIMIT 1`];
+      if(ipAttempt[0]?.locked_until && new Date(ipAttempt[0].locked_until).getTime()>Date.now()){
+        return send(res,429,{error:'Se alcanzó el límite de intentos desde esta conexión. Probá nuevamente dentro de unos minutos.'});
       }
-      const attempts = await sql`SELECT failures,locked_until FROM app_login_attempts WHERE email=${email} LIMIT 1`;
       if (attempts[0]?.locked_until && new Date(attempts[0].locked_until).getTime()>Date.now()) {
         try { await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details,ip_address) VALUES(NULL,NULL,'auth.login_blocked','authentication',NULL,${JSON.stringify({email,failures:Number(attempts[0].failures||0)})}::jsonb,${requestIp(req)})`; } catch (logError) { console.error('No se pudo registrar el bloqueo de acceso:',logError); }
         return send(res,429,{error:'Demasiados intentos. Probá nuevamente dentro de unos minutos.'});
