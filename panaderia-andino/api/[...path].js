@@ -19,6 +19,7 @@ const orderIncome = require('../lib/order-income');
 const employeeInterface = require('../lib/employee-interface');
 const { notifyAdminEmail, adminEmailStatus, teamOwnerEvent, teamMemberEvent } = require('../lib/admin-email-alerts');
 const qaPreview = require('../lib/qa-preview-guard');
+const { invalidUnimplementedPrice } = require('../lib/admin-price-rules');
 const requestContext = new AsyncLocalStorage();
 const { promisify } = require('node:util');
 const scrypt = promisify(crypto.scrypt);
@@ -1530,12 +1531,12 @@ module.exports = async function handler(req, res) {
         if(oc.length!==allowedConcepts.length||new Set(oc.map(x=>x.concept_key)).size!==allowedConcepts.length||!allowedConcepts.every(k=>oc.some(x=>x.concept_key===k))||oc.some(x=>!x.title||!Number.isFinite(x.price)||x.price<0||x.price>1000000000||!['one_time','monthly','quote'].includes(x.billing_mode)))return send(res,400,{error:'Revisá los otros conceptos comerciales.'});
         const [ep,em]=await Promise.all([
           sql`SELECT plan_key FROM app_license_plan_settings WHERE plan_key IN ('basic','professional','enterprise')`,
-          sql`SELECT module_key,implemented FROM app_module_catalog WHERE module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(ms.map(x=>x.module_key))}::jsonb))`
+          sql`SELECT module_key,implemented,monthly_price,setup_price FROM app_module_catalog WHERE module_key IN (SELECT jsonb_array_elements_text(${JSON.stringify(ms.map(x=>x.module_key))}::jsonb))`
         ]);
         if(ep.length!==3)return send(res,409,{error:'Falta configurar uno de los planes.'});
         if(em.length!==ms.length)return send(res,400,{error:'La lista contiene módulos desconocidos.'});
-        const impl=new Map(em.map(x=>[x.module_key,x.implemented]));
-        if(ms.some(x=>impl.get(x.module_key)!==true&&(x.monthly_price>0||x.setup_price>0)))return send(res,409,{error:'No se pueden asignar precios a módulos no implementados.'});
+        const currentModules=new Map(em.map(x=>[x.module_key,x]));
+        if(ms.some(x=>invalidUnimplementedPrice(x,currentModules.get(x.module_key))))return send(res,409,{error:'No se pueden asignar precios a módulos no implementados.'});
         const priceMap=Object.fromEntries(ms.map(x=>[x.module_key,{monthly:x.monthly_price,setup:x.setup_price}]));
         const normalizedPlans=ps.map(p=>({...p,module_prices:priceMap}));
         const [oldPlans,oldModules,oldOther]=await Promise.all([

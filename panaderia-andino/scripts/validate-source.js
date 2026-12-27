@@ -808,3 +808,17 @@ process.stdout.write('Validación estática correcta: API, interfaz, permisos, P
 
 // Retired sale modality: keep historical storage compatible, reject new quotes, and remove all active UI controls.
 if (/venta completa/i.test(appBundleSource) || /<option[^>]*value="full_sale"/.test(appBundleSource) || !apiSource.includes("!['monthly','annual','permanent'].includes(plan)")) throw new Error('Commercial modalities must only offer monthly, annual and permanent licenses.');
+
+// Disabled legacy prices must not block edits to implemented modules, nor
+// authorize new positive prices on unavailable modules.
+const { invalidUnimplementedPrice } = require('../lib/admin-price-rules');
+const assertPriceRule = require('node:assert/strict');
+const legacyModule = {implemented:false,monthly_price:'25000.00',setup_price:'0.00'};
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:25000,setup_price:0},legacyModule),false);
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:26000,setup_price:0},legacyModule),true);
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:25000,setup_price:1000},legacyModule),true);
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:0,setup_price:0},legacyModule),false);
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:15000,setup_price:0},{implemented:true,monthly_price:'0.00',setup_price:'0.00'}),false);
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:15000,setup_price:0},{implemented:false,monthly_price:'0.00',setup_price:'0.00'}),true);
+assertPriceRule.equal(invalidUnimplementedPrice({monthly_price:0,setup_price:0},undefined),true);
+if (!apiSource.includes('invalidUnimplementedPrice(x,currentModules.get(x.module_key))')) throw new Error('El catálogo debe conservar la validación de precios de módulos no implementados.');
