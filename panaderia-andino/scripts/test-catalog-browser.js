@@ -232,15 +232,15 @@ async function checkRestaurantScreens(browser){
  const visible=async(s,v)=>assert.equal(await page.locator(s).isVisible(),v,s+' in '+page.url());
  const click=s=>page.locator(s).click();
  async function screen(name){
-   const home=name==='inicio',list=name==='carta';
+   const home=name==='inicio';
    await page.locator('body[data-restaurant-page="'+name+'"]').waitFor();
    for(const nav of ['#restaurantBottomNav','#shopNav']){
      const current=page.locator(nav+' [aria-current="page"]');
      assert.equal(await current.count(),1);
      assert.equal(await current.getAttribute('href'),'#'+name);
    }
-   await visible('.shop-hero',home);await visible('#catalogGrid',home||list);
-   await visible('#restaurantCategories',home||list);await visible('#cartPanel',name==='carrito');
+   await visible('.shop-hero',home);await visible('#catalogGrid',home);
+   await visible('#restaurantCategories',home);await visible('#cartPanel',name==='carrito');
    await visible('#comercio',name==='informacion');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'Page overflow on '+name);
  }
@@ -266,7 +266,7 @@ async function checkRestaurantScreens(browser){
          fullWidth:groups.length===3&&groups.every(g=>g.clientWidth>=grid.clientWidth-2),
          threeAcross:row.length===3&&row.every(b=>b.width>=90&&Math.abs(b.y-row[0].y)<2)&&row[1].x>row[0].x&&row[2].x>row[1].x,
          prices:[...grid.querySelectorAll('.price')].every(p=>p.scrollWidth<=p.clientWidth+1&&p.offsetHeight<=parseFloat(getComputedStyle(p).lineHeight)+1),
-         controls:[...grid.querySelectorAll('.restaurant-add')].every(b=>b.scrollWidth<=b.clientWidth+1&&b.clientHeight>=36)
+         controls:grid.querySelectorAll('.restaurant-add').length===0&&grid.querySelectorAll('.store-detail-link').length===7
        };
      });
      assert.deepEqual(layout,{coverFits:true,fullWidth:true,threeAcross:true,prices:true,controls:true},'Card sizes at '+width);
@@ -274,14 +274,18 @@ async function checkRestaurantScreens(browser){
    await page.setViewportSize({width:390,height:820});
    await click('#restaurantBottomCart');await screen('carrito');
    await visible('#orderForm',false);await visible('#cartContinue',true);
-   await click('#cartContinue');await screen('carta');
-   assert.equal(await page.locator('#catalogGrid .product-photo').count(),0);
-   await click('#producto-plato-0 .restaurant-add');
-   await screen('carta');assert.equal(await page.locator('#restaurantBottomCartCount').textContent(),'1');
+   await click('#cartContinue');await screen('inicio');
+   assert.equal(await page.locator('#restaurantBottomCarta').isVisible(),false);
+   assert.equal(await page.locator('#shopNav a[href="#carta"]').count(),0);
+   assert.equal(await page.locator('#catalogGrid .restaurant-add').count(),0);
+   await click('#producto-plato-0 .product-photo');
+   await page.locator('#menuDialog').waitFor({state:'visible'});
+   assert.equal(await page.locator('#menuDishName').textContent(),'Hamburguesa clásica');
+   assert.equal(await page.locator('#restaurantBottomCartCount').textContent(),'0');
+   await click('#menuAdd');await page.locator('#menuDialog').waitFor({state:'hidden'});
+   await screen('inicio');assert.equal(await page.locator('#restaurantBottomCartCount').textContent(),'1');
    await click('#restaurantHeaderCart');await screen('carrito');
-   assert.equal(await page.locator('#rememberCart').isChecked(),false);
-   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),false);
-   await page.locator('#rememberCart').check();
+   assert.equal(await page.locator('#rememberCart').count(),0);
    assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),true);
    await page.locator('#recipient').fill('Cliente QA');
    await click('#restaurantBottomCart');await screen('carrito');
@@ -292,17 +296,19 @@ async function checkRestaurantScreens(browser){
    assert.match(await page.locator('#cartTotal').textContent(),/18[.\s]?000/);
    await page.goForward();await screen('informacion');
    await click('#restaurantBottomHome');await screen('inicio');
-   await click('.restaurant-group[aria-label="Bebidas"] .restaurant-view-category');await screen('carta');
+   await click('#restaurantCategories [data-category="Bebidas"]');await screen('inicio');
    assert.equal(await page.locator('#catalogGrid .item').count(),3);
    await click('#restaurantBottomInfo');await screen('informacion');
    await page.reload();await screen('informacion');
    await click('#restaurantMenuToggle');await click('#shopNav a[href="#carrito"]');
    await screen('carrito');assert.equal(await page.locator('.cart-line').count(),1);
    assert.equal(await page.locator('#recipient').inputValue(),'');
-   await page.locator('#rememberCart').uncheck();
-   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),false);
+   assert.equal(await page.locator('#cartMemoryNotice').isVisible(),false);
+   const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k=>k.startsWith('mattsystem:catalog-cart:v1:')))));
+   assert.equal(saved.automatic,true);assert.equal(saved.lines.length,1);assert.doesNotMatch(JSON.stringify(saved),/Cliente QA|recipient|phone|address/);
    await click('.cart-remove');await visible('#orderForm',false);
-   await click('#restaurantBottomHome');await click('.hero-action');await screen('carta');
+   assert.equal(await page.evaluate(()=>Object.keys(localStorage).some(k=>k.startsWith('mattsystem:catalog-cart:v1:'))),false);
+   await click('#restaurantBottomHome');await click('.hero-action');await screen('inicio');
    await page.goto(url+'#producto-plato-4');await screen('inicio');await visible('#producto-plato-4',true);
    response.acceptingOrders=false;business.salesMode='menu';
    await page.reload();await screen('inicio');
@@ -316,7 +322,7 @@ async function checkRestaurantScreens(browser){
 }
 
 async function refreshRestaurantCheckout(page){
- await page.locator('#restaurantBottomCarta').click();
+ await page.locator('#restaurantBottomHome').click();
  if(!await page.locator('#refreshCatalog').isVisible())await page.locator('#restaurantSearchToggle').click();
  await Promise.all([page.waitForResponse(r=>r.url().includes('/api/catalog/public?')),page.locator('#refreshCatalog').click()]);
  await page.waitForFunction(()=>!document.querySelector('#refreshCatalog').disabled);
@@ -386,14 +392,17 @@ async function checkPizzaPhotoConfigurator(browser){
   await dialog.locator('#menuAdd').click();
   await dialog.waitFor({state:'hidden'});
   assert.match(await page.locator('#cartTotal').textContent(),/134[.\s]?000/);
-  await card.locator('button[aria-label="Personalizar Armá tu pizza"]').click();
+  await card.locator('button[aria-label="Ver detalle de Armá tu pizza"]').click();
   await dialog.locator('[data-pizza-flavor="1"]').selectOption('muzzarella');
   assert(await dialog.locator('#pizzaMore').isDisabled(),'Shared stock must limit the remaining quantity');
   await dialog.locator('#menuClose').click();
   const drink=page.locator('#producto-'+ids.drink);
   assert.equal(await drink.getAttribute('data-pizza-product'),null);
-  await drink.getByRole('button',{name:'Agregar Agua al carrito'}).click();
-  assert.equal(await dialog.isVisible(),false,'Normal product must keep one-click add');
+  await drink.getByRole('button',{name:'Ver detalle de Agua'}).click();
+  await dialog.waitFor({state:'visible'});
+  assert.match(await dialog.locator('#menuPrice').textContent(),/5[.\s]?000/);
+  await dialog.locator('#menuAdd').click();
+  await dialog.waitFor({state:'hidden'});
   assert.match(await page.locator('#cartTotal').textContent(),/139[.\s]?000/);
   const burger=page.locator('#producto-'+ids.burger);
   assert.match(await burger.locator('.description').textContent(),/Carne, lechuga y tomate/);
@@ -408,10 +417,14 @@ async function checkPizzaPhotoConfigurator(browser){
   await dialog.locator('#menuAdd').click();
   await dialog.waitFor({state:'hidden'});
   assert.match(await page.locator('#cartTotal').textContent(),/213[.\s]?000/);
+  await page.reload();await page.locator('#restaurantBottomCart').click();
+  assert.match(await page.locator('#cartTotal').textContent(),/213[.\s]?000/);
+  assert.match(await page.locator('#cartLines').textContent(),/Queso extra, Panceta|Panceta, Queso extra/);
+  assert.equal(await page.locator('#cartMemoryNotice').isVisible(),false);
   assert(assetRequests.includes(ids.first)&&assetRequests.includes(ids.second));
   assert.deepEqual(posts,[]);assert.deepEqual(errors,[]);
  }finally{await page.close();}
- console.log('PASS pizza photo configurator: card click, single flavor, two clipped photos, size-based border, quantity, shared stock, responsive layout and unchanged normal product.');
+ console.log('PASS pizza photo configurator: card click, single flavor, two clipped photos, size-based border, quantity, shared stock, responsive layout and normal product detail and optional burger extras.');
 }
 
 async function checkCartaScrollStability(browser){
@@ -912,7 +925,7 @@ async function checkPrivateShell(browser){
    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Horizontal overflow at '+width);
   }
   // All published templates use the exact same inventory and checkout, including mobile.
-  const formats=[["general","Nuestros productos","Buscar productos"],["restaurant","Nuestra carta","Buscar un plato"],["cafe","Bebidas y especialidades","Buscar bebidas o alimentos"],["bakery","Panadería y confitería","Buscar panes, tortas o productos"],["market","Productos del supermercado","Buscar artículos"],["fashion","Nuestras colecciones","Buscar prendas y calzados"],["hardware","Materiales y herramientas","Buscar materiales o herramientas"],["technology","Equipos y accesorios","Buscar equipos o accesorios"],["butcher","Cortes y productos","Buscar cortes o productos"],["fresh","Frutas y verduras","Buscar frutas o verduras"],["pharmacy","Productos publicados","Buscar productos"],["distribution","Mercadería y suministros","Buscar mercadería"],["workshop","Servicios y repuestos","Buscar servicios o repuestos"],["salon","Servicios de belleza","Buscar servicios"],["aesthetics","Tratamientos y servicios","Buscar tratamientos o servicios"],["repair","Reparaciones y repuestos","Buscar reparaciones"],["services","Nuestros servicios","Buscar servicios"],["custom","Productos y servicios","Buscar productos o servicios"],["minimarket","Compra rápida","Buscar un artículo"],["grocery","Artículos de despensa","Buscar artículos"],["retail","Nuestros artículos","Buscar artículos"]];
+  const formats=[["general","Nuestros productos","Buscar productos"],["restaurant","Nuestros platos","Buscar un plato"],["cafe","Bebidas y especialidades","Buscar bebidas o alimentos"],["bakery","Panadería y confitería","Buscar panes, tortas o productos"],["market","Productos del supermercado","Buscar artículos"],["fashion","Nuestras colecciones","Buscar prendas y calzados"],["hardware","Materiales y herramientas","Buscar materiales o herramientas"],["technology","Equipos y accesorios","Buscar equipos o accesorios"],["butcher","Cortes y productos","Buscar cortes o productos"],["fresh","Frutas y verduras","Buscar frutas o verduras"],["pharmacy","Productos publicados","Buscar productos"],["distribution","Mercadería y suministros","Buscar mercadería"],["workshop","Servicios y repuestos","Buscar servicios o repuestos"],["salon","Servicios de belleza","Buscar servicios"],["aesthetics","Tratamientos y servicios","Buscar tratamientos o servicios"],["repair","Reparaciones y repuestos","Buscar reparaciones"],["services","Nuestros servicios","Buscar servicios"],["custom","Productos y servicios","Buscar productos o servicios"],["minimarket","Compra rápida","Buscar un artículo"],["grocery","Artículos de despensa","Buscar artículos"],["retail","Nuestros artículos","Buscar artículos"]];
   const originalBusiness=business;
   for(const [template,heading,search] of formats){
     business={...originalBusiness,template,headline:'',description:''};
@@ -931,8 +944,8 @@ async function checkPrivateShell(browser){
       assert.equal(await page.locator('.shop-hero').isVisible(),false,template);
       assert(await page.locator('#catalogGrid').isVisible(),template);
       await page.locator('#producto-'+pid+' .store-detail-link').click();
-      assert.equal(await page.locator('#storeTitle').textContent(),'Torta QA');
-      await page.locator('#storeClose').click();
+      assert.equal(await page.locator('#menuDishName').textContent(),'Torta QA');
+      await page.locator('#menuClose').click();
       await page.locator('#restaurantBottomInfo').click();
       assert(await page.locator('#comercio').isVisible(),template);
       assert.equal(await page.locator('#catalogGrid').isVisible(),false,template);
@@ -961,7 +974,8 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#whatsappShortcut').isVisible(),true,'Configured WhatsApp remains visible');
   assert.equal(new URL(await page.locator('#whatsappShortcut').getAttribute('href')).pathname,'/595981123456');
   assert.equal(await page.getByRole('button',{name:'Agregar Producto agotado al carrito'}).count(),0);
-  await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  await page.getByRole('button',{name:'Ver detalle de Torta QA'}).click();
+  await page.locator('#menuAdd').click();
   assert.equal(await page.locator('#cartShortcut').isVisible(),true);
   assert.equal(await page.locator('#cartShortcutCount').textContent(),'1');
   for(const width of [320,390,768,1440]){
@@ -984,7 +998,8 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('.cart-line').count(),0);
   assert.match(await page.locator('#cartTotal').textContent(),/Gs\.\s*0/);
   assert.equal(await page.locator('#prepareOrder').isDisabled(),true);
-  await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  await page.getByRole('button',{name:'Ver detalle de Torta QA'}).click();
+  await page.locator('#menuAdd').click();
   await page.locator('#restaurantBottomCart').click();
   await page.getByRole('button',{name:'Agregar una unidad de Torta QA'}).click();
   await page.locator('#recipient').fill('Cliente QA');
@@ -1042,7 +1057,8 @@ async function checkPrivateShell(browser){
   assert.doesNotMatch(await page.locator('#shopServices').textContent(),/delivery/i);
   assert.equal(await page.locator('#payment').inputValue(),'cash');
   assert.equal(await page.locator('#contactCard').isVisible(),false);assert.equal(await page.locator('#locationCard').isVisible(),false);assert.equal(await page.locator('#socialCard').isVisible(),false);assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'No valid contact number means no shortcut');
-  await page.getByRole('button',{name:'Agregar Torta QA al carrito'}).click();
+  await page.getByRole('button',{name:'Ver detalle de Torta QA'}).click();
+  await page.locator('#menuAdd').click();
   await page.locator('#restaurantBottomCart').click();
   await page.locator('#recipient').fill('Retiro QA');await page.locator('#phone').fill('0981123456');
   await page.locator('#prepareOrder').click();
@@ -1072,12 +1088,15 @@ async function checkPrivateShell(browser){
   assert.equal(await page.locator('#faqCard').isVisible(),true);
   assert.equal(await page.locator('#aboutCard').isVisible(),true);
   // Restaurant templates intentionally name the menu Carta, rather than the general retail label Productos.
-   assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Carta','Información']);
+   assert.deepEqual(await page.locator('#shopNav a').allTextContents(),['Inicio','Información']);
   assert.deepEqual(await page.locator('#shopInfoNav a').allTextContents(),['Ubicación','Condiciones y preguntas','Nosotros']);
   assert.equal(await page.locator('#whatsappShortcut').isVisible(),false,'A hidden contact section must not expose a floating contact link');
-  assert.equal(await page.locator('#catalogGrid a.wa').count(),2);
+  assert.equal(await page.locator('#catalogGrid a.wa').count(),0);
   for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:900});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Custom storefront overflow '+width);}
-  await page.locator('#restaurantBottomCarta').click();
+  await page.locator('#restaurantBottomHome').click();
+  await page.locator('#producto-'+pid+' .store-detail-link').click();
+  assert.equal(await page.locator('#storeDetail a.wa').count(),1);
+  await page.locator('#storeClose').click();
   await page.locator('#restaurantSearchToggle').click();
   business={...business,mapUrl:'https://maps.app.goo.gl.evil.test/x'};
   await page.locator('#refreshCatalog').click();
@@ -1128,7 +1147,7 @@ async function checkPrivateShell(browser){
   assert.equal(await gastro.locator('#deliveryGpsControls').isVisible(),false);
   assert.doesNotMatch(await gastro.locator('#shopDeliveryInfo').textContent(),/delivery|envío/i);
   assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
-  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await gastro.getByRole('button',{name:'Ver detalle de Pizza QA'}).click();
   await gastro.locator('#menuDialog [data-pizza-flavor="1"]').selectOption('muzzarella');
   await gastro.locator('#menuAdd').click();
   assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
@@ -1156,7 +1175,7 @@ async function checkPrivateShell(browser){
   await gastro.locator('#cartContinue').click();
   assert.equal(await gastro.locator('#cartPanel').isVisible(),false);
 
-  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await gastro.getByRole('button',{name:'Ver detalle de Pizza QA'}).click();
   const dialog=gastro.locator('#menuDialog');
   await dialog.waitFor({state:'visible'});
   assert(await gastro.locator('#menuAdd').isDisabled());
@@ -1176,7 +1195,7 @@ async function checkPrivateShell(browser){
   await gastro.locator('#menuAdd').click();
   await dialog.waitFor({state:'hidden'});
   assert.match(await gastro.locator('#cartLines').textContent(),/Sin cebolla/);
-  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await gastro.getByRole('button',{name:'Ver detalle de Pizza QA'}).click();
   await dialog.locator('[data-pizza-flavor="1"]').selectOption('muzzarella');
   assert.equal(await dialog.locator('.pizza-part[data-side="full"]').count(),1);
   assert.match(await gastro.locator('#menuPrice').textContent(),/45[.\s]?000/);
@@ -1191,7 +1210,7 @@ async function checkPrivateShell(browser){
   await gastro.locator('.cart-line').first().getByRole('button',{name:'Eliminar Pizza QA del carrito'}).click();
   assert.equal(await gastro.locator('.cart-line').count(),1);
   await gastro.locator('#cartContinue').click();
-  await gastro.getByRole('button',{name:'Personalizar Pizza QA'}).click();
+  await gastro.getByRole('button',{name:'Ver detalle de Pizza QA'}).click();
   await dialog.locator('input[value=familiar]').check();
   await dialog.locator('[data-pizza-flavor="1"]').selectOption('catupiry');
   await gastro.locator('#menuAdd').click();
