@@ -1,29 +1,94 @@
 <!doctype html>
-<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; img-src data:; base-uri 'none'"><title>MATTSYSTEM · Demostración</title><style>
-*{box-sizing:border-box}body{margin:0;background:#f3f6f7;color:#173244;font:15px system-ui,sans-serif}header{padding:24px;background:#153e4c;color:#fff}header small{display:block;color:#d4f4ef}main{max-width:1040px;margin:auto;padding:20px}.notice{background:#fff3d8;border:1px solid #dcc18b;padding:14px;border-radius:12px;margin-bottom:16px}h1,h2,h3,p{margin-top:0}h1{font-size:24px;margin-bottom:8px}h2{font-size:20px}h3{font-size:16px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}.card{background:#fff;border:1px solid #d8e3e7;border-radius:14px;padding:16px;min-width:0}.kpi{font-size:23px;font-weight:700;color:#145e59;margin:8px 0;overflow-wrap:anywhere}.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:12px 0}.row{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin:12px 0}label{display:grid;gap:6px;flex:1;min-width:130px;font-weight:600}input,select,button{font:inherit;min-height:44px;max-width:100%;border:1px solid #9eafb6;border-radius:8px;padding:9px;background:#fff;color:#173244}button{cursor:pointer;background:#176b65;color:white;font-weight:650}button.secondary{background:white;color:#176b65}button:disabled{opacity:.45;cursor:default}.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:9px;border-bottom:1px solid #e2e9eb}td:last-child,th:last-child{text-align:right}.muted{color:#526976;font-size:13px}footer{padding:20px;text-align:center;color:#526976}#message{min-height:1.5em}@media(max-width:650px){.grid,.two{grid-template-columns:1fr}main{padding:12px}.row>*{flex:1 1 100%}header{padding:18px}}</style></head>
-<body><header><small>MATTSYSTEM · ENTORNO DE DEMOSTRACIÓN</small><h1>Comercio Modelo</h1><div>Explorá una gestión de negocio de ejemplo.</div></header><main><div class="notice"><strong>Datos ficticios.</strong> Esta demostración funciona únicamente en la memoria de esta página. No es el sistema privado, no inicia sesión, no realiza cobros y no modifica ningún negocio real.</div>
-<div class="card"><div class="row"><label>Simular rol<select id="role"><option value="owner">Dueño</option><option value="supervisor">Supervisor</option><option value="employee">Empleado</option></select></label><button type="button" id="reset" class="secondary">Restablecer ejemplo</button></div><p class="muted" id="roleInfo"></p><p id="message" role="status"></p></div><div class="grid" style="margin-top:12px"><div class="card"><small>Ingresos</small><div class="kpi" id="income"></div></div><div class="card"><small>Gastos</small><div class="kpi" id="expense"></div></div><div class="card"><small>Balance</small><div class="kpi" id="balance"></div></div></div>
-<div class="two"><section class="card"><h2>Ventas y productos</h2><div class="row"><label>Producto<select id="product"></select></label><label>Cantidad<input id="qty" type="number" min="1" max="100" value="1"></label><button id="sale" type="button">Registrar venta de prueba</button></div><div class="scroll"><table><thead><tr><th>Producto</th><th>Precio</th><th>Stock</th></tr></thead><tbody id="products"></tbody></table></div></section><section class="card"><h2>Ingresos y gastos</h2><div class="row"><label>Tipo<select id="kind"><option value="income">Ingreso</option><option value="expense">Gasto</option></select></label><label>Importe (Gs.)<input id="amount" type="number" min="1" max="100000000" value="50000"></label><button id="movement" type="button">Agregar movimiento de prueba</button></div><div class="scroll"><table><thead><tr><th>Concepto</th><th>Importe</th></tr></thead><tbody id="movements"></tbody></table></div></section></div><section class="card"><h2>Equipo ficticio</h2><p class="muted">Vista según rol simulado; no son permisos ni sesiones reales.</p><div id="employees" class="scroll"></div></section></main><footer>Demostración ilustrativa de MATTSYSTEM · Sin conexión a datos de clientes.</footer>
+<html lang="es-PY">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; img-src data:; base-uri 'none'">
+<title>MATTSYSTEM · Demostración</title>
+<style>
+*{box-sizing:border-box} :root{color-scheme:light;--bg:#f5f5fa;--paper:#fff;--ink:#20223d;--muted:#62657a;--line:#e2e1ec;--primary:#5942af;--soft:#efebfd;--gold:#efcb77;--green:#076c50}
+html[data-theme=dark]{color-scheme:dark;--bg:#15172d;--paper:#232641;--ink:#f4f0ff;--muted:#c8c5dc;--line:#41435d;--primary:#7962c9;--soft:#3a3157;--green:#7fdab6}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:linear-gradient(110deg,#191b3a,#393478 70%,#5942af);color:white;border-bottom:2px solid var(--gold)}
+.topbar{display:flex;align-items:center;gap:12px;justify-content:space-between;max-width:1200px;margin:auto;padding:12px 20px}.brand{font-weight:850;letter-spacing:.035em;font-size:16px}.brand small{display:block;color:var(--gold);font-size:11px;font-weight:700;letter-spacing:.06em}
+main{max-width:1200px;margin:auto;padding:20px}.hero{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px;border-radius:15px;color:#fff;background:linear-gradient(115deg,#242449,#514098);border-left:4px solid var(--gold);margin-bottom:14px}.hero h1{margin:0 0 3px;font-size:clamp(23px,4vw,29px);line-height:1.2}.hero p{margin:0;color:#ece9fd}
+.notice{background:var(--soft);border:1px solid var(--line);padding:10px 13px;border-radius:10px;margin:0 0 14px;font-size:13px}.muted{color:var(--muted);font-size:13px}.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+h2,h3,p{margin-top:0}h2{font-size:18px;line-height:1.3;margin-bottom:12px}h3{font-size:15px;margin:0 0 6px}label{display:grid;gap:4px;font-weight:650;font-size:13px;min-width:0;flex:1}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:13px;padding:15px;min-width:0;box-shadow:0 2px 8px #17183808}.control-card{margin-bottom:12px;display:flex;align-items:end;gap:12px;flex-wrap:wrap}.control-card>label{flex:1;min-width:120px}.control-card p{flex:1 0 100%;margin:0}
+input,select,button{font:inherit;min-height:44px;max-width:100%;border:1px solid var(--line);border-radius:8px;padding:9px 11px;background:var(--paper);color:var(--ink);min-width:0}input,select{width:100%}button{cursor:pointer;background:var(--primary);color:#fff;border-color:var(--primary);font-weight:650}button.secondary{background:var(--paper);color:var(--ink);border-color:var(--line)}button:disabled{opacity:.45;cursor:default}button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid #a58ce5;outline-offset:2px}.theme{min-height:40px;background:#ffffff14;color:white;border-color:#ffffff55;padding:7px 12px}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:12px}.kpi{font-size:clamp(18px,3vw,26px);font-weight:780;margin-top:5px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.kpi.positive{color:var(--green)}.two{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.8fr);gap:12px;margin:12px 0}.side{display:grid;gap:12px;align-content:start}.two:has(#businessDetails[hidden]){grid-template-columns:minmax(0,1fr);max-width:760px;margin-inline:auto}.search-row{margin-bottom:12px}.results{display:grid;gap:6px;margin:0 0 12px}.pick,.cart-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;padding:10px;border:1px solid var(--line);border-radius:9px}.pick strong,.cart-row strong{display:block;overflow-wrap:anywhere}.pick b{font-variant-numeric:tabular-nums}.stepper{display:flex;align-items:center;gap:4px}.stepper button,.pick button{min-width:38px;min-height:40px;padding:5px 10px;font-size:18px}.stepper span{font-weight:750;min-width:22px;text-align:center}.quantity-price{display:block;color:var(--muted);font-size:12px;margin-top:2px}.cart{display:grid;gap:7px;margin:8px 0 13px}.checkout{padding:12px;background:var(--soft);border-radius:10px;display:grid;gap:8px;margin-top:12px}.total{display:flex;justify-content:space-between;gap:12px;font-size:20px;font-weight:800}.total strong{overflow-wrap:anywhere;text-align:right}.checkout button{width:100%}.empty{border:1px dashed var(--line);padding:14px;color:var(--muted);border-radius:9px;font-size:13px;text-align:center}.scroll{overflow-x:auto;max-width:100%}table{border-collapse:collapse;width:100%;text-align:left}td,th{padding:9px 7px;border-bottom:1px solid var(--line);overflow-wrap:anywhere}td:last-child,th:last-child{text-align:right}th{font-size:12px;color:var(--muted);background:var(--soft)}td{font-size:13px}.table-summary{margin:8px 0 10px;cursor:pointer;font-size:14px;font-weight:650}.message{padding:8px 0 0;min-height:24px;margin:0;color:var(--green);font-weight:650;font-size:13px}.team{margin-top:12px}footer{padding:16px;text-align:center;color:var(--muted);font-size:12px}[hidden]{display:none!important}
+@media(max-width:720px){main{padding:12px}.topbar{padding:10px 12px}.hero{padding:14px}.two{grid-template-columns:minmax(0,1fr)}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid>.card:last-child{grid-column:1/-1}.card{padding:12px}.row{gap:8px}.control-card>button{flex:none}.pick,.cart-row{padding:8px}.stepper button,.pick button{min-height:44px}.total{font-size:18px}}
+@media(max-width:360px){.cart-row{grid-template-columns:minmax(0,1fr)}.stepper{justify-content:flex-end}.grid .kpi{font-size:17px}.control-card>button{width:100%}.total{font-size:17px}}
+</style>
+</head>
+<body>
+<header><div class="topbar"><div class="brand">MATTSYSTEM <small>DEMOSTRACIÓN</small></div><button type="button" id="theme" class="theme" aria-label="Cambiar tema">Tema oscuro</button></div></header>
+<main>
+ <section class="hero"><div><h1>Comercio Modelo</h1><p>Probá las operaciones de un negocio.</p></div></section>
+ <p class="notice"><strong>Datos ficticios.</strong> No inicia sesión, no cobra dinero ni modifica negocios reales. Los cambios de este ejemplo se pierden al cerrar la página.</p>
+ <section class="card control-card"><label>Simular rol<select id="role"><option value="owner">Dueño</option><option value="supervisor">Supervisor</option><option value="employee">Empleado</option></select></label><button type="button" id="reset" class="secondary">Restablecer ejemplo</button><p id="roleInfo" class="muted"></p></section>
+ <div class="grid" id="dashboard"><article class="card"><small>Ingresos</small><div class="kpi positive" id="income"></div></article><article class="card"><small>Gastos</small><div class="kpi" id="expense"></div></article><article class="card"><small>Balance</small><div class="kpi" id="balance"></div></article></div>
+ <div class="two">
+  <section class="card" aria-labelledby="saleTitle"><h2 id="saleTitle">Nueva venta</h2>
+   <label class="search-row">Buscar producto<input id="search" type="search" placeholder="Ej. Café o pizza" autocomplete="off"></label>
+   <div id="results" class="results"></div>
+   <h3>Venta actual</h3><div class="cart" id="cart"></div>
+   <div class="checkout"><label>Consumidor final<input id="customer" maxlength="100" placeholder="Nombre (opcional)" autocomplete="off"></label><label>Método de pago<select id="payment"><option>Efectivo</option><option>Transferencia</option></select></label><div class="total"><span>Total</span><strong id="total">Gs. 0</strong></div><button id="sale" type="button" disabled>Registrar venta de prueba</button></div>
+   <p id="message" class="message" role="status" aria-live="polite"></p>
+  </section>
+  <div class="side" id="businessDetails">
+   <section class="card"><h2>Ingresos y gastos</h2><div class="row"><label>Tipo<select id="kind"><option value="income">Ingreso</option><option value="expense">Gasto</option></select></label><label>Importe (Gs.)<input id="amount" type="number" min="1" max="100000000" value="50000"></label></div><button id="movement" type="button" style="width:100%;margin-top:8px">Agregar movimiento de prueba</button><div class="scroll" style="margin-top:14px"><table><thead><tr><th>Concepto</th><th>Importe</th></tr></thead><tbody id="movements"></tbody></table></div></section>
+   <section class="card" id="inventory"><details><summary class="table-summary">Inventario de ejemplo</summary><div class="scroll"><table><thead><tr><th>Producto</th><th>Precio</th><th>Stock</th></tr></thead><tbody id="products"></tbody></table></div></details></section>
+   <section class="card" id="team"><h2>Equipo ficticio</h2><div id="employees" class="scroll"></div></section>
+  </div>
+ </div>
+</main><footer>MATTSYSTEM · Demostración ilustrativa, sin conexión a datos de clientes.</footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id),money=n=>'Gs. '+n.toLocaleString('es-PY');
-const initial=()=>({products:[{name:'Café',price:12000,stock:30},{name:'Pan artesanal',price:8000,stock:45},{name:'Jugo natural',price:15000,stock:20}],movements:[{label:'Venta de ejemplo',type:'income',amount:480000},{label:'Compra de insumos',type:'expense',amount:160000},{label:'Venta de ejemplo',type:'income',amount:320000}],employees:[['Ana (ficticia)','Dueña'],['Luis (ficticio)','Supervisor'],['Sofía (ficticia)','Empleada']]});
-let state=initial();
+const initial=()=>({products:[{name:'Café',price:12000,stock:30},{name:'Pan artesanal',price:8000,stock:45},{name:'Jugo natural',price:15000,stock:20},{name:'Hamburguesa clásica',price:18000,stock:24},{name:'Pizza mediana',price:35000,stock:15}],movements:[{label:'Venta de ejemplo',type:'income',amount:480000},{label:'Compra de insumos',type:'expense',amount:160000},{label:'Venta de ejemplo',type:'income',amount:320000}],employees:[['Ana (ficticia)','Dueña'],['Luis (ficticio)','Supervisor'],['Sofía (ficticia)','Empleada']]});
+let state=initial(),cart=new Map();
 const role=()=>$('role').value;
-function row(parent,values){const tr=document.createElement('tr');for(const value of values){const td=document.createElement('td');td.textContent=String(value);tr.append(td);}parent.append(tr);}
-function render(){
- const income=state.movements.filter(m=>m.type==='income').reduce((a,m)=>a+m.amount,0),expense=state.movements.filter(m=>m.type==='expense').reduce((a,m)=>a+m.amount,0);
- $('income').textContent=role()==='employee'?'Restringido':money(income);$('expense').textContent=role()==='employee'?'Restringido':money(expense);$('balance').textContent=role()==='employee'?'Restringido':money(income-expense);
- $('roleInfo').textContent=({owner:'Acceso de ejemplo a ventas, movimientos y equipo.',supervisor:'Puede registrar ventas y movimientos de ejemplo.',employee:'Solo puede registrar ventas de ejemplo; no consulta saldos, movimientos ni equipo.'})[role()];
- $('movement').disabled=role()==='employee';$('kind').disabled=$('amount').disabled=$('movement').disabled;
- const select=$('product'),previous=select.value;select.replaceChildren();$('products').replaceChildren();
- state.products.forEach((p,i)=>{const op=document.createElement('option');op.value=i;op.textContent=p.name;select.append(op);row($('products'),[p.name,money(p.price),p.stock]);});if(previous!=='')select.value=previous;
- $('movements').replaceChildren();if(role()==='employee')row($('movements'),['Vista restringida','—']);else state.movements.slice().reverse().slice(0,12).forEach(m=>row($('movements'),[m.label,(m.type==='expense'?'-':'+')+money(m.amount)]));
- const team=$('employees');team.replaceChildren();if(role()!=='owner'){team.textContent='Solo el dueño visualiza el equipo en esta simulación.';}else{const table=document.createElement('table'),body=document.createElement('tbody');state.employees.forEach(e=>row(body,e));table.append(body);team.append(table);}
+const node=(tag,text,cls)=>{const el=document.createElement(tag);if(text!==undefined)el.textContent=String(text);if(cls)el.className=cls;return el;};
+function row(parent,values){const tr=node('tr');for(const value of values)tr.append(node('td',value));parent.append(tr);}
+function action(text,label,handler,secondary=false){const b=node('button',text,secondary?'secondary':'');b.type='button';b.setAttribute('aria-label',label);b.addEventListener('click',handler);return b;}
+function message(value){$('message').textContent=value;}
+function changeProduct(index,delta){const product=state.products[index],qty=(cart.get(index)||0)+delta;if(!product||qty>product.stock||qty<0){message('Cantidad no disponible.');return;}if(qty===0)cart.delete(index);else cart.set(index,qty);message('');renderSale();}
+function saleTotal(){return [...cart].reduce((sum,[index,qty])=>sum+state.products[index].price*qty,0);}
+function renderSale(){
+ const term=$('search').value.trim().toLocaleLowerCase('es');const results=$('results');results.replaceChildren();
+ if(term){for(const [i,p] of state.products.entries()){
+  if(!p.name.toLocaleLowerCase('es').includes(term))continue;
+  const item=node('div',undefined,'pick'),copy=node('div');copy.append(node('strong',p.name),node('span',money(p.price),'quantity-price'));const add=action('+','Agregar '+p.name,()=>{changeProduct(i,1);$('search').value='';renderSale();$('search').focus();});add.disabled=(cart.get(i)||0)>=p.stock;item.append(copy,add);results.append(item);
+ }if(!results.childElementCount)results.append(node('p','No se encontraron productos.','empty'));}
+ const current=$('cart');current.replaceChildren();if(!cart.size)current.append(node('div','Sin productos agregados.','empty'));
+ for(const [index,qty] of cart){const p=state.products[index],item=node('div',undefined,'cart-row'),copy=node('div');copy.append(node('strong',p.name),node('span',money(p.price)+' · '+money(qty*p.price),'quantity-price'));const controls=node('div',undefined,'stepper'),minus=action('−','Quitar una unidad de '+p.name,()=>changeProduct(index,-1),true),plus=action('+','Agregar una unidad de '+p.name,()=>changeProduct(index,1));plus.disabled=qty>=p.stock;controls.append(minus,node('span',qty),plus);item.append(copy,controls);current.append(item);}
+ $('total').textContent=money(saleTotal());$('sale').disabled=!cart.size;
 }
-$('role').addEventListener('change',()=>{$('message').textContent='Rol de ejemplo cambiado.';render();});
-$('reset').addEventListener('click',()=>{state=initial();$('role').value='owner';$('qty').value=1;$('message').textContent='Datos de demostración restablecidos.';render();});
-$('sale').addEventListener('click',()=>{const p=state.products[Number($('product').value)],qty=Number($('qty').value);if(!p||!Number.isSafeInteger(qty)||qty<1||qty>p.stock){$('message').textContent='Cantidad inválida o stock insuficiente.';return;}p.stock-=qty;state.movements.push({label:'Venta · '+p.name,type:'income',amount:qty*p.price});$('message').textContent='Venta ficticia registrada.';render();});
-$('movement').addEventListener('click',()=>{if(role()==='employee')return;const amount=Number($('amount').value),kind=$('kind').value;if(!Number.isSafeInteger(amount)||amount<1||amount>100000000||!['income','expense'].includes(kind)){$('message').textContent='Importe inválido.';return;}state.movements.push({label:kind==='income'?'Ingreso de prueba':'Gasto de prueba',type:kind,amount});$('message').textContent='Movimiento ficticio registrado.';render();});
+function render(){
+ const income=state.movements.filter(m=>m.type==='income').reduce((a,m)=>a+m.amount,0),expense=state.movements.filter(m=>m.type==='expense').reduce((a,m)=>a+m.amount,0),employee=role()==='employee';
+ $('dashboard').hidden=employee;$('businessDetails').hidden=employee;$('team').hidden=role()!=='owner';
+ $('income').textContent=employee?'Restringido':money(income);$('expense').textContent=employee?'Restringido':money(expense);$('balance').textContent=employee?'Restringido':money(income-expense);
+ $('roleInfo').textContent=({owner:'Ventas, movimientos, inventario y equipo.',supervisor:'Ventas, movimientos e inventario.',employee:'Solo operaciones de venta de ejemplo.'})[role()];
+ $('movement').disabled=employee;$('kind').disabled=employee;$('amount').disabled=employee;
+ $('products').replaceChildren();$('movements').replaceChildren();$('employees').replaceChildren();
+ if(!employee){for(const p of state.products)row($('products'),[p.name,money(p.price),p.stock]);for(const m of state.movements.slice().reverse().slice(0,12))row($('movements'),[m.label,(m.type==='expense'?'-':'+')+money(m.amount)]);}
+ if(role()==='owner'){const table=node('table'),body=node('tbody');state.employees.forEach(e=>row(body,e));table.append(body);$('employees').append(table);}
+ renderSale();
+}
+$('search').addEventListener('input',renderSale);
+$('role').addEventListener('change',()=>{cart.clear();$('customer').value='';$('search').value='';message('');render();});
+$('reset').addEventListener('click',()=>{state=initial();cart.clear();$('role').value='owner';$('search').value='';$('customer').value='';$('payment').value='Efectivo';$('kind').value='income';$('amount').value=50000;message('Datos de demostración restablecidos.');render();});
+$('sale').addEventListener('click',()=>{
+ if(!cart.size)return;
+ const items=[...cart];if(items.some(([i,qty])=>!Number.isSafeInteger(qty)||qty<1||qty>state.products[i].stock)){message('Cantidad no disponible.');renderSale();return;}
+ const amount=saleTotal(),customer=$('customer').value.trim()||'Consumidor final',method=$('payment').value;
+ if(!['Efectivo','Transferencia'].includes(method))return;
+ for(const [i,qty] of items)state.products[i].stock-=qty;
+ state.movements.push({label:'Venta · '+customer+' · '+method,type:'income',amount});cart.clear();$('customer').value='';$('search').value='';message('Venta ficticia registrada.');render();
+});
+$('movement').addEventListener('click',()=>{if(role()==='employee')return;const amount=Number($('amount').value),kind=$('kind').value;if(!Number.isSafeInteger(amount)||amount<1||amount>100000000||!['income','expense'].includes(kind)){message('Importe inválido.');return;}state.movements.push({label:kind==='income'?'Ingreso de prueba':'Gasto de prueba',type:kind,amount});message('Movimiento ficticio registrado.');render();});
+$('theme').addEventListener('click',()=>{const dark=document.documentElement.dataset.theme!=='dark';document.documentElement.dataset.theme=dark?'dark':'light';$('theme').textContent=dark?'Tema claro':'Tema oscuro';});
 render();
-</script></body></html>
+</script>
+</body></html>

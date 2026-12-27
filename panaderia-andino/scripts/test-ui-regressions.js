@@ -1051,3 +1051,33 @@ test('La guía concentra instrucciones nuevas en secciones desplegables sin dupl
  assert.match(all,/vista previa del ticket/);
  assert.match(all,/tamaño, sabores y borde/);
 });
+
+test('La demo registra una venta de varios productos sin datos reales ni duplicar cobros',()=>{
+ const demo=fs.readFileSync(path.join(root,'demo.html'),'utf8'),script=demo.match(/<script>([\s\S]*?)<\/script>/)[1];
+ const nodes=new Map();
+ function fake(tag){
+  return {tag,children:[],listeners:{},dataset:{},value:'',textContent:'',hidden:false,disabled:false,append(...items){this.children.push(...items);},replaceChildren(...items){this.children=[...items];},addEventListener(event,fn){this.listeners[event]=fn;},setAttribute(){},focus(){},get childElementCount(){return this.children.length;}};
+ }
+ const get=id=>{if(!nodes.has(id))nodes.set(id,fake(id));return nodes.get(id);};
+ get('role').value='owner';get('payment').value='Efectivo';get('kind').value='income';get('amount').value='50000';
+ const ctx=vm.createContext({document:{getElementById:get,createElement:fake,documentElement:fake('html')}});
+ vm.runInContext(script,ctx);
+ const state=()=>JSON.parse(vm.runInContext('JSON.stringify({state,cart:[...cart]})',ctx));
+ const click=id=>get(id).listeners.click();
+ function search(value){get('search').value=value;get('search').listeners.input();}
+ assert.equal(get('results').childElementCount,0,'No catalogue by default');
+ search('Café');assert.equal(get('results').childElementCount,1);get('results').children[0].children[1].listeners.click();
+ assert.equal(get('results').childElementCount,0);assert.equal(state().cart[0][1],1);
+ get('cart').children[0].children[1].children[2].listeners.click();
+ search('Pizza');get('results').children[0].children[1].listeners.click();
+ assert.deepEqual(state().cart,[[0,2],[4,1]]);
+ assert.equal(vm.runInContext('saleTotal()',ctx),59000);
+ get('customer').value='Cliente ficticio';click('sale');click('sale');
+ let snapshot=state();assert.equal(snapshot.cart.length,0);assert.equal(snapshot.state.products[0].stock,28);assert.equal(snapshot.state.products[4].stock,14);
+ assert.equal(snapshot.state.movements.length,4);assert.equal(snapshot.state.movements[3].amount,59000);assert.match(snapshot.state.movements[3].label,/Cliente ficticio/);
+ get('role').value='employee';get('role').listeners.change();
+ assert.equal(get('dashboard').hidden,true);assert.equal(get('businessDetails').hidden,true);assert.equal(get('movements').childElementCount,0);assert.equal(get('employees').childElementCount,0);assert.equal(get('products').childElementCount,0);
+ click('movement');assert.equal(state().state.movements.length,4);
+ click('reset');snapshot=state();assert.equal(snapshot.state.movements.length,3);assert.equal(snapshot.state.products[0].stock,30);assert.equal(get('dashboard').hidden,false);
+ assert.match(demo,/connect-src 'none'/);assert.doesNotMatch(demo,/\b(?:fetch|XMLHttpRequest|localStorage|sessionStorage|PanaderiaAuth)\b/);
+});

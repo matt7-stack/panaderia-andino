@@ -496,5 +496,32 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    await page.close();
    console.log('PASS administrator reference layout '+id+': owner only, original controls, repeated navigation and four viewport sizes');
   }
+  // The demonstration is intentionally standalone, with no account or
+  // data-provider requests. Test the actual HTML and compact checkout.
+  const demo=await browser.newPage({viewport:{width:390,height:820}});
+  const demoErrors=[],demoRequests=[];demo.on('pageerror',e=>demoErrors.push(e.message));
+  await demo.route('**/*',r=>{demoRequests.push(r.request().url());return r.abort();});
+  await demo.setContent(fs.readFileSync(path.join(root,'demo.html'),'utf8'));
+  assert.equal(await demo.locator('#results .pick').count(),0);
+  await demo.locator('#search').fill('Café');await demo.getByRole('button',{name:'Agregar Café',exact:true}).click();
+  await demo.getByRole('button',{name:'Agregar una unidad de Café',exact:true}).click();
+  await demo.locator('#search').fill('pizza');await demo.getByRole('button',{name:'Agregar Pizza mediana',exact:true}).click();
+  assert.equal(await demo.locator('#cart .cart-row').count(),2);
+  assert.match(await demo.locator('#total').textContent(),/59[.,\s]000/);
+  for(const theme of ['light','dark']){
+   if(theme==='dark')await demo.locator('#theme').click();
+   for(const width of [320,390,768,1440]){
+    await demo.setViewportSize({width,height:820});
+    const size=await demo.evaluate(()=>({scroll:document.documentElement.scrollWidth,actions:[...document.querySelectorAll('#cart .stepper button,#sale')].map(n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,height:r.height};})}));
+    assert(size.scroll<=width+2,'Demo horizontal overflow at '+width+' '+theme);
+    assert(size.actions.every(a=>a.left>=-1&&a.right<=width+2&&a.height>=(width<=720?43:39)),'Demo controls clipped '+JSON.stringify(size));
+   }
+  }
+  await demo.locator('#customer').fill('Cliente ficticio');await demo.locator('#payment').selectOption('Transferencia');
+  await demo.locator('#sale').click();assert.equal(await demo.locator('#sale').isDisabled(),true);assert.match(await demo.locator('#message').textContent(),/Venta ficticia registrada/);
+  assert.equal(await demo.locator('#movements tr').count(),4);
+  await demo.locator('#role').selectOption('employee');assert.equal(await demo.locator('#dashboard').isVisible(),false);assert.equal(await demo.locator('#businessDetails').isVisible(),false);
+  await demo.locator('#reset').click();assert.equal(await demo.locator('#dashboard').isVisible(),true);assert.equal(await demo.locator('#movements tr').count(),3);
+  assert.deepEqual(demoRequests,[],'Demo must not make network requests');assert.deepEqual(demoErrors,[]);await demo.close();console.log('PASS standalone demo checkout, role presentation, theme, and four viewport sizes');
  }finally{await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
