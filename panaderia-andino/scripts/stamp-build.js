@@ -83,7 +83,12 @@ for(const size of [180,192,512]){
  if(image.readUInt32BE(16)!==size||image.readUInt32BE(20)!==size)throw Error('Invalid PWA icon dimensions');
  fs.writeFileSync(path.join(root,'icons','pwa-'+size+'.png'),image);
 }
-const versioned=versionPwaAssets(root,applyWorkspaceTheme(html).replace(markerPattern,build).replace('rel="apple-touch-icon" href="/icons/icon.svg?v=4"','rel="apple-touch-icon" href="/icons/pwa-180.png?v=1"'),sw);
+// Stamp the visible footer from the same build identifier as the metadata and PWA worker.
+const footerPattern=/<span id="msInstalledBuild">[^<]*<\/span>/g;
+const themedHtml=applyWorkspaceTheme(html).replace(markerPattern,build).replace('rel="apple-touch-icon" href="/icons/icon.svg?v=4"','rel="apple-touch-icon" href="/icons/pwa-180.png?v=1"');
+if([...themedHtml.matchAll(footerPattern)].length!==1)throw new Error('Expected exactly one visible build footer');
+const versioned=versionPwaAssets(root,themedHtml.replace(footerPattern,'<span id="msInstalledBuild">'+build+'</span>'),sw);
+if(!versioned.html.includes('<span id="msInstalledBuild">'+build+'</span>')||!versioned.html.includes('name="mattsystem-build" content="'+build+'"'))throw new Error('Visible and metadata build identifiers differ');
 const hardenedHtml=scriptCsp(versioned.html,sources[0]);
 const indexPath=path.join(root,'index.html');
 const hardenedIndex=scriptCsp(fs.readFileSync(indexPath,'utf8'),'index.html');
