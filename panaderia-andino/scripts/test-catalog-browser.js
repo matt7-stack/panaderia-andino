@@ -460,7 +460,7 @@ async function checkWaiterWorkspace(browser){
      const activeBranchId='branch-qa',currentModule='delivery',actor={role:'employee'},user=()=>actor,canModule=()=>true,canDeliveryOffice=()=>true,gastroBusiness=()=>true,erpScope=()=> 'qa-owner',gastroVisible=()=>true;
      const allowed=k=>k==='delivery.view'||k==='delivery.waiter'&&!state.cashier||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
      const menuSpec={sizes:[],groups:[{id:'extras',label:'Extras',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true}]}],allowNotes:true};
-     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Acompañamientos',sale_price:10000,stock_mode:'tracked',stock:0},{id:'dessert',name:'Postre QA',category:'Especialidades de la casa',sale_price:10000,stock_mode:'unlimited'},{id:'pizza',name:'Pizza QA',category:'Pizzas familiares',sale_price:20000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
+     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',requires_kitchen:false,sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Acompañamientos',sale_price:10000,stock_mode:'tracked',stock:0},{id:'dessert',name:'Postre QA',category:'Especialidades de la casa',sale_price:10000,stock_mode:'unlimited'},{id:'pizza',name:'Pizza QA',category:'Pizzas familiares',sale_price:20000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
      const own={branchId:activeBranchId,scope:'own',orders:[{id:'my-order',order_number:'PED-MIO',room_table:'2',status:'ready',items:[{quantity:1,description:'Hamburguesa QA'}]}],tables:[{table_no:2,count:1}],activity:{ready:1,pending:0,preparing:0}};
      const web={id:'web-qa',catalog_order:true,status:'pending',order_number:'WEB-QA',recipient_name:'Cliente web',total:25000,items:[{quantity:1,description:'Hamburguesa QA'}]};
      const office=()=>({orders:[state.webPending?web:{...web,status:'confirmed'}],kitchen:{enabled:true}});
@@ -522,6 +522,12 @@ async function checkWaiterWorkspace(browser){
   assert.match(await root.locator('[data-waiter-web-active]').textContent(),/WEB-QA.*Por preparar/s);
   await page.evaluate(()=>window.qaRenderWaiter(true));
   const cashier=page.locator('[data-pos-form]');
+  await cashier.locator('[data-pos-product="drink"]').click();await cashier.locator('[data-pos-review-open]').click();
+  assert.equal(await cashier.locator('[data-pos-submit-label]').textContent(),'Registrar pedido');
+  assert.match(await cashier.locator('[data-pos-route]').textContent(),/Sin envío a cocina/);
+  assert.equal(await cashier.locator('[name=recipientName]').evaluate(el=>el.required),false);
+  await page.evaluate(()=>window.qaRenderWaiter(true));
+
   await cashier.locator('[data-pos-mode="delivery"]').click();
   await cashier.locator('[data-pos-product="drink"]').click();
   await cashier.locator('[data-pos-review-open]').click();

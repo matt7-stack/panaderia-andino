@@ -4582,14 +4582,14 @@ module.exports = async function handler(req, res) {
               LEFT JOIN app_customers c ON c.business_id=o.business_id AND c.id=o.customer_id
               WHERE o.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY o.created_at DESC LIMIT 500`,
             sql`SELECT id,name,last_name,phone,address FROM app_customers WHERE business_id=${businessId} AND active=TRUE ORDER BY name,last_name LIMIT 1000`,
-            sql`SELECT p.id,p.name,CASE WHEN ${scannerEnabled}::boolean THEN p.sku ELSE NULL END AS sku,p.category,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,p.unit FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
+            sql`SELECT p.id,p.name,CASE WHEN ${scannerEnabled}::boolean THEN p.sku ELSE NULL END AS sku,p.category,p.sale_price,p.stock_mode,COALESCE(i.stock,0) AS stock,p.unit,p.preparation_area FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE ORDER BY p.name LIMIT 2000`,
             sql`SELECT id,code,name FROM app_branches WHERE business_id=${businessId} AND active=TRUE AND (${manager}::boolean OR id IN (SELECT branch_id FROM app_user_branch_access WHERE business_id=${businessId} AND user_id=${user.id} AND can_view=TRUE)) ORDER BY is_main DESC,name`,
             sql`SELECT e.id,e.order_id,e.event_type,e.details,e.created_at,e.actor_user_id,u.name AS actor_name,coalesce(o.daily_order_number,o.order_number) AS order_number
               FROM app_delivery_events e JOIN app_delivery_orders o ON o.business_id=e.business_id AND o.id=e.order_id
               LEFT JOIN app_users u ON u.id=e.actor_user_id
               WHERE e.business_id=${businessId} AND o.branch_id=${branchId} ORDER BY e.created_at DESC LIMIT 500`,
             user.is_platform_admin===true?Promise.resolve({enabled:false,canView:false}):kitchenResult('info'),
-            sql`SELECT CASE WHEN industry_key IN ('restaurantes','cafeterias_bares') THEN catalog_delivery ELSE true END AS delivery_enabled FROM app_business_config WHERE business_id=${businessId} LIMIT 1`
+            sql`SELECT CASE WHEN industry_key IN ('restaurantes','cafeterias_bares') THEN catalog_delivery ELSE true END AS delivery_enabled,CASE WHEN industry_key IN ('restaurantes','cafeterias_bares') THEN gastronomic_area_routing_enabled ELSE false END AS preparation_routing_enabled FROM app_business_config WHERE business_id=${businessId} LIMIT 1`
           ]);
           const counts=await sql`SELECT count(*)::int AS total,count(*) FILTER (WHERE created_at >= (date_trunc('day',now() AT TIME ZONE 'America/Asuncion') AT TIME ZONE 'America/Asuncion') AND created_at < ((date_trunc('day',now() AT TIME ZONE 'America/Asuncion')+interval '1 day') AT TIME ZONE 'America/Asuncion'))::int AS today FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId}`;
           const summary={
@@ -4609,8 +4609,9 @@ module.exports = async function handler(req, res) {
               if(!waiter)room.bookings=await sql`SELECT id,guest,phone,party,table_no,starts_at,ends_at,status FROM app_room_bookings WHERE business_id=${businessId} AND branch_id=${branchId} AND ends_at>now() AND status IN ('confirmed','seated') ORDER BY starts_at`;
             }
           }
-          if(waiter)return send(res,200,{room,products,scannerEnabled,orders:[],customers:[],branches:[],events:[],deliveryEnabled:false});
-          return send(res,200,{room,orders,customers,products,scannerEnabled,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
+          const routedProducts=products.map(p=>({...p,requires_kitchen:deliverySettings[0]?.preparation_routing_enabled!==true||!['bar','dispatch'].includes(p.preparation_area)}));
+          if(waiter)return send(res,200,{room,products:routedProducts,scannerEnabled,orders:[],customers:[],branches:[],events:[],deliveryEnabled:false});
+          return send(res,200,{room,orders,customers,products:routedProducts,scannerEnabled,branches,events,summary,orderCounts:counts[0],deliveryEnabled:deliverySettings[0]?.delivery_enabled!==false,kitchen:{enabled:kitchen?.enabled===true,canView:kitchen?.canView===true,canOperate:kitchen?.canOperate===true}});
         }
         if(module==='sales'&&url.searchParams.get('commissions')==='1'){
           if(user.role!=='admin'||user.is_platform_admin||!branchId)return send(res,403,{error:'Solo el dueño puede consultar las comisiones de una sucursal.'});
@@ -4657,7 +4658,7 @@ module.exports = async function handler(req, res) {
           const rows=await sql`SELECT s.*,CASE WHEN s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%' THEN
             (SELECT m.amount FROM app_cash_movements m WHERE m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number AND m.movement_type='income' AND m.category='Ventas' LIMIT 1) END AS cash_amount,
             concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total,'inventory_tracked',i.inventory_tracked) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.created_at DESC LIMIT 500`;
-          return send(res,200,{sales:rows});
+          return send(res,200,{sales:rows.map(require('../lib/sale-consumer').decorate)});
         }
         if (module === 'purchases') {
           const rows=await sql`SELECT p.*,s.name AS supplier_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_cost',i.unit_cost,'line_total',i.line_total) ORDER BY i.created_at) FROM app_purchase_items i WHERE i.business_id=p.business_id AND i.purchase_id=p.id),'[]'::json) AS items FROM app_purchases p LEFT JOIN app_suppliers s ON s.business_id=p.business_id AND s.id=p.supplier_id WHERE p.business_id=${businessId} AND p.branch_id=${branchId} ORDER BY p.created_at DESC LIMIT 500`;
@@ -4735,7 +4736,8 @@ module.exports = async function handler(req, res) {
           const roomTable=input.roomTable??null;
           if(roomTable!==null&&(!Number.isInteger(roomTable)||roomTable<1||roomTable>100||input.fulfillment!=='local'||user.is_platform_admin||!['restaurantes','cafeterias_bares'].includes(sector)))return send(res,400,{error:'Mesa inválida.'});
           if(!manager&&permissions['delivery.waiter']===true&&permissions['delivery.manage']!==true&&(!roomTable||input.paymentMethod||input.customerId||input.discount||input.deliveryFeeOverride||input.scheduledFor||raw.some(i=>!i?.productId)))return send(res,403,{error:'El mozo solo puede registrar productos de la carta en una mesa.'});
-          const recipientName=((roomTable?'Mesa '+roomTable+' · ':'')+String(input.recipientName||'').trim()).replace(/ · $/,'').slice(0,120);
+          const requestedName=String(input.recipientName||'').trim();
+          const recipientName=((roomTable?'Mesa '+roomTable+' · ':'')+(requestedName||(!roomTable&&input.fulfillment==='local'?'Consumidor final':''))).replace(/ · $/,'').slice(0,120);
           // Existing delivery clients can omit fulfillment; only explicit local/pickup
           // requests use the canonical address markers consumed by the order workflow.
           const fulfillment=input.fulfillment===undefined?'delivery':input.fulfillment;
@@ -5017,7 +5019,7 @@ module.exports = async function handler(req, res) {
           let quote=null;
           if(convert){
             if(!catalogOrders.UUID.test(String(input.quoteId||'')))return send(res,400,{error:'Presupuesto inválido.'});
-            const found=await sql`SELECT s.id,s.customer_id,s.discount,s.total,s.sale_number,
+            const found=await sql`SELECT s.id,s.customer_id,s.discount,s.total,s.sale_number,s.notes,
               (SELECT json_agg(json_build_object('productId',i.product_id,'description',i.description,'quantity',i.quantity,'unitPrice',i.unit_price) ORDER BY i.id)
                 FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id) AS items
               FROM app_sales s WHERE s.id=${input.quoteId} AND s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='draft' AND s.sale_number LIKE 'PRE-%'`;
@@ -5053,6 +5055,11 @@ module.exports = async function handler(req, res) {
           const required=new Map();for(const item of items)if(item.product_id)required.set(item.product_id,(required.get(item.product_id)||0)+item.quantity);
           if(!draft)for(const [id,qty] of required){if(byId.get(id).stock_mode!=='unlimited'&&Number(byId.get(id).stock||0)<qty)return send(res,409,{error:'Existencias insuficientes para '+byId.get(id).name+'.'});}
           const customerId=String((quote?quote.customer_id:input.customerId)||'')||null;
+          const consumer=require('../lib/sale-consumer');
+          let consumerName='';
+          try{consumerName=quote?consumer.unpack(quote.notes).name:consumer.normalizeName(input.consumerName);}catch(error){return send(res,400,{error:error.message});}
+          if(customerId&&consumerName)return send(res,400,{error:'Elegí una ficha de cliente o un nombre ocasional, no ambos.'});
+          const saleNotes=consumer.pack(consumerName,convert?'Presupuesto '+quote.sale_number:input.notes);
           if(customerId){const customer=await sql`SELECT id FROM app_customers WHERE id=${customerId} AND business_id=${businessId} AND active=TRUE LIMIT 1`;if(!customer.length)return send(res,400,{error:'El cliente no pertenece a este negocio o está inactivo.'});}
           const payload=items.map(item=>({...item,unit_cost:item.product_id?Number(byId.get(item.product_id).cost_price||0):0}));
           const subtotal=items.reduce((sum,item)=>sum+item.quantity*item.unit_price,0),discount=Number(source.discount??0);
@@ -5071,8 +5078,8 @@ module.exports = async function handler(req, res) {
           const saleId=quote?.id||queued?.id||crypto.randomUUID();
           if(draft){
             await sql.transaction([
-              sql`INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,actor_user_id)
-                VALUES(${saleId},${businessId},${branchId},${customerId},${saleNumber},'draft',${subtotal},${discount},${total},${user.id})`,
+              sql`INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,actor_user_id,notes)
+                VALUES(${saleId},${businessId},${branchId},${customerId},${saleNumber},'draft',${subtotal},${discount},${total},${user.id},${saleNotes})`,
               sql`INSERT INTO app_sale_items(business_id,sale_id,product_id,description,quantity,unit_price,unit_cost,line_total,inventory_tracked)
                 SELECT ${businessId},${saleId},x.product_id,x.description,x.quantity,x.unit_price,x.unit_cost,x.quantity*x.unit_price,false
                 FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id uuid,description text,quantity numeric,unit_price numeric,unit_cost numeric)`
@@ -5093,14 +5100,14 @@ module.exports = async function handler(req, res) {
               SELECT NOT EXISTS (SELECT 1 FROM (SELECT x.product_id::uuid AS product_id,SUM(x.quantity) AS quantity FROM jsonb_to_recordset(${payloadJson}::jsonb) AS x(product_id text,quantity numeric) WHERE x.product_id IS NOT NULL GROUP BY x.product_id) requested
                 LEFT JOIN locked_products lp ON lp.id=requested.product_id WHERE lp.id IS NULL OR lp.active IS DISTINCT FROM true OR (lp.stock_mode<>'unlimited' AND lp.stock<requested.quantity)) AS ok
             ), converted AS (
-              UPDATE app_sales SET status='completed',notes='Presupuesto '||sale_number,sale_number=${saleNumber},
+              UPDATE app_sales SET status='completed',notes=${saleNotes},sale_number=${saleNumber},
                 actor_user_id=${user.id},payment_method=${paymentMethod},created_at=NOW()
               WHERE ${convert}::boolean AND id=${saleId} AND business_id=${businessId} AND branch_id=${branchId}
                 AND status='draft' AND sale_number=${quote?.sale_number||null} AND (SELECT ok FROM stock_check)
               RETURNING id
             ), sale AS (
               INSERT INTO app_sales(id,business_id,branch_id,customer_id,sale_number,status,subtotal,discount,total,payment_method,notes,actor_user_id)
-              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${String(input.notes||'').slice(0,1000)||null},${user.id} FROM stock_check WHERE ok AND NOT ${convert}::boolean
+              SELECT ${saleId},${businessId},${branchId},${customerId},${saleNumber},'completed',${subtotal},${discount},${total},${paymentMethod},${saleNotes},${user.id} FROM stock_check WHERE ok AND NOT ${convert}::boolean
               AND (${queued?.session||null}::uuid IS NULL OR EXISTS(SELECT 1 FROM app_cash_sessions cs LEFT JOIN app_cash_timers t ON t.session_id=cs.id
                 WHERE cs.id=${queued?.session||null}::uuid AND cs.business_id=${businessId} AND cs.branch_id=${branchId} AND cs.status='open' AND (t.mode IS DISTINCT FROM 'auto' OR t.due_at>clock_timestamp()) FOR UPDATE OF cs)) RETURNING id
             ) SELECT COALESCE(sale.id,converted.id) AS id,stock_check.ok FROM stock_check LEFT JOIN sale ON TRUE LEFT JOIN converted ON TRUE`,

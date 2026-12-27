@@ -16,7 +16,19 @@ const USER_ID = '20000000-0000-4000-8000-000000000001';
 const BRANCH_ID = '30000000-0000-4000-8000-000000000001';
 const PRODUCT_ID = '40000000-0000-4000-8000-000000000001';
 const tests = [];
+// Anonymous or named counter consumers share the existing sale, including its notes.
+
 function test(name, run) { tests.push({name, run}); }
+test('consumer name is reversible without creating a customer record or changing legacy notes',()=>{
+  const c=require('../lib/sale-consumer');
+  assert.equal(c.pack('',''),null);
+  assert.deepEqual(c.unpack('Nota anterior'),{name:'',notes:'Nota anterior'});
+  const packed=c.pack('  María López  ','Entrega en mostrador');
+  assert.deepEqual(c.unpack(packed),{name:'María López',notes:'Entrega en mostrador'});
+  assert.equal(c.decorate({customer_id:null,customer_name:'',notes:packed}).customer_name,'María López');
+  assert.equal(c.decorate({customer_id:'existing',customer_name:'Cliente con ficha',notes:packed}).customer_name,'Cliente con ficha');
+  assert.throws(()=>c.normalizeName('x'.repeat(121)));assert.throws(()=>c.normalizeName('abc\nxyz'));
+});
 function section(start, end, offset = 0) {
   const begin = source.indexOf(start, offset);
   assert.ok(begin >= 0, 'Route start not found: ' + start);
@@ -34,6 +46,7 @@ function compileRoute(body, globals) {
     },
     body: req => req.body,
     orderIncome,
+    require: name=>{if(name==='../lib/sale-consumer')return require(name);throw Error('Unexpected require: '+name);},
     ...globals
   });
   return new vm.Script('(async function(req,res) {\n' + body + '\n})', {
@@ -328,7 +341,7 @@ function transactionalSql(stored, execute) {
   return sql;
 }
 function saleHarness(input, options = {}) {
-  const stored = {sales: 0, parents: [], cash: [], stock: 10};
+  const stored = {sales: 0, parents: [], cash: [], stock: 10, notes:null};
   const sql = transactionalSql(stored,(text,values,snapshot) => {
     if (text.startsWith('INSERT INTO app_branch_inventory')) return [];
     if (text.startsWith('SELECT p.id,p.name,COALESCE(i.stock,0)')) {
@@ -340,6 +353,7 @@ function saleHarness(input, options = {}) {
       if (stored.stock < input.items.reduce((sum,item)=>sum+item.quantity,0)) return [{id:null,ok:false}];
       id ||= 'synthetic-sale';
       stored.sales++; stored.parents.push(id);
+      stored.notes=values.find(v=>typeof v==='string'&&v.startsWith('MATTSYSTEM_CONSUMER_V1:'))||null;
       if (!text.includes('INSERT INTO app_sale_items')) return [{id,ok:true}];
     }
     if (text.includes('INSERT INTO app_sale_items')) {
@@ -380,6 +394,14 @@ function saleInput(overrides = {}) {
     discount: 0, paymentMethod: 'Efectivo', ...overrides
   };
 }
+test('named counter sale persists its optional name atomically without requiring a customer record', async()=>{
+  const h=saleHarness(saleInput({consumerName:'  María  ',notes:'Nota interna'}));
+  const r=await h.run();assert.equal(r.status,201);
+  assert.deepEqual(require('../lib/sale-consumer').unpack(h.stored.notes),{name:'María',notes:'Nota interna'});
+  assert.equal(h.stored.sales,1);assert.equal(h.stored.cash.length,1);
+  const invalid=saleHarness(saleInput({consumerName:'X'.repeat(121)}));
+  assert.equal((await invalid.run()).status,400);assert.equal(invalid.stored.sales,0);
+});
 test('a 100 percent discount saves the sale and stock without a zero cash entry', async () => {
   const h = saleHarness(saleInput({discount: 10000}));
   const result = await h.run();

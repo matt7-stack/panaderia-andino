@@ -73,15 +73,32 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   await compact.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui}button,select,input{font:inherit;max-width:100%}.row{display:flex;flex-wrap:wrap;gap:7px}.col-12{width:100%}.form-select,.form-control{width:100%}[hidden]{display:none!important}</style></head><body data-ms-client-session="true"><main class="page-content" id="qaSales"></main></body></html>');
   await compact.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
   const block=(a,b)=>{const i=erp.indexOf(a),j=erp.indexOf(b,i+1);assert(i>=0&&j>i);return erp.slice(i,j);};
-  const compactSource=block('  function operationalProducts(){','  function purchaseItemRow(){')+block('  function money(value){','  function renderProducts(data)')+block('  function salePaymentFields(){','  function quoteCards(')+block('  function renderSales(data){','  function renderInventory(data){');
+  const compactSource=block('  function operationalProducts(){','  function purchaseItemRow(){')+block('  function money(value){','  function renderProducts(data)')+block('  function salePaymentFields(){','  function quoteCards(')+block('  function saleHistoryCard(s,thermalEnabled=false){','  function renderInventory(data){');
   const change=block(`    const select=event.target.closest('.erp-line-item select[name="productId"]');`,'  });');
   await compact.addScriptTag({content:
-   `const cache={sales:{scannerEnabled:true,products:[{id:'p1',sku:'00123',name:'Bebida Nos',stock:10,sale_price:6000,active:true},{id:'p2',sku:'00555',name:'Otro producto con nombre largo',stock:20,sale_price:8000,active:true}],sales:[]}},currentModule='sales',canModule=()=>true,allowed=k=>k==='sales.create'||(k==='sales.price_override'&&window.qaPriceOverride===true),canRead=()=>true,user=()=>({role:'employee'}),esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),customerOptions=()=>'<option value="">Consumidor final</option>',quoteCards=()=>'',commissionPanel=()=>'';`+scanner+compactSource+
+   `const cache={sales:{scannerEnabled:true,products:[{id:'p1',sku:'00123',name:'Bebida Nos',stock:10,sale_price:6000,active:true},{id:'p2',sku:'00555',name:'Otro producto con nombre largo',stock:20,sale_price:8000,active:true}],sales:[]}},currentModule='sales',canModule=()=>true,allowed=k=>k==='sales.create'||(k==='sales.price_override'&&window.qaPriceOverride===true),canRead=()=>true,user=()=>({role:'employee'}),esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;'),customerOptions=()=>'<option value="">Consumidor final</option><option value="qa-client">Cliente con ficha</option>',quoteCards=()=>'',commissionPanel=()=>'';`+scanner+compactSource+
    "\ndocument.addEventListener('change',event=>{"+change+"});"+
    `document.getElementById('qaSales').innerHTML=renderSales(cache.sales);const form=document.querySelector('form[data-erp-form="sales"]');for(const ev of ['input','change','click'])form.addEventListener(ev,refreshSale);saleBreakdown(form);
    window.saleSubmits=0;form.addEventListener('submit',event=>{event.preventDefault();window.saleSubmits++;});`});
   const sale=compact.locator('form[data-erp-form="sales"]'),row=sale.locator('.erp-sale-item').first();
   assert.equal(await row.locator('[data-ms-sale-adjust="1"]').isEnabled(),false);
+  await sale.locator('[name=consumerName]').fill('Cliente ocasional');
+  assert.equal(await sale.locator('[name=consumerName]').inputValue(),'Cliente ocasional');
+  await sale.locator('.ms-sale-options summary').click();
+  await sale.locator('[name=customerId]').selectOption('qa-client');
+  assert.equal(await sale.locator('[name=consumerName]').isEnabled(),false);
+  assert.equal(await sale.locator('[name=consumerName]').inputValue(),'');
+  await sale.locator('[name=customerId]').selectOption('');
+  assert.equal(await sale.locator('[name=consumerName]').isEnabled(),true);
+  await sale.locator('.ms-sale-options summary').click();
+  await compact.evaluate(()=>{document.querySelector('.ms-history-list').innerHTML=saleHistoryCard({id:'saleqa',sale_number:'WEBVTA-EXAMPLE-LONG-REFERENCE-123456789',created_at:new Date().toISOString(),status:'completed',customer_name:'María de prueba',total:14000,payment_method:'Efectivo',items:[{quantity:2,description:'Bebida',unit_price:7000,line_total:14000}]});});
+  const history=compact.locator('[data-sale-history-card]');
+  assert.match(await history.locator('summary').textContent(),/María de prueba.*14[.,]000/);
+  assert.equal(await history.locator('.ms-history-reference').isVisible(),false);
+  await history.locator('summary').click();
+  assert.match(await history.locator('.ms-history-reference').textContent(),/WEBVTA-EXAMPLE-LONG/);
+  await history.locator('summary').click();
+
   assert.equal(await sale.locator('[data-ms-sale-pick]').count(),0,'No product list before typing');
   assert.equal(await sale.locator('[data-ms-sale-pick-list]').isVisible(),false);
   await sale.locator('[data-ms-sale-search]').fill('   ');
@@ -141,6 +158,19 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert.equal(await priceEditor.isVisible(),false);assert.equal(await priceEditor.inputValue(),'7500');
   assert.equal(await compact.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),true);
   await compact.close();console.log('Ventas compactas: lista solo durante búsqueda, selección directa y escáner, precio editable bajo permiso, total y cinco tamaños de pantalla');
+  const preview=await browser.newPage({viewport:{width:360,height:800}});
+  await preview.setContent('<!doctype html><html><body><main id="erpContent"></main></body></html>');
+  await preview.addStyleTag({content:fs.readFileSync(path.join(root,'workspace-theme.css'),'utf8')});
+  await preview.addScriptTag({content:`const cache={sales:{thermalPrinting:{enabled:true,canManage:true,whiteLabel:false,settings:{widthMm:80,marginMm:3,template:'standard',destination:'Caja',branding:{name:'Negocio QA',footer:'Gracias'}}}}};const currentModule='sales',canModule=()=>true,user=()=>({role:'admin',businessName:'Negocio QA'}),esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');`+thermal+draw+`document.querySelector('#erpContent').innerHTML=thermalPanel(cache.sales,'sales');`});
+  await preview.locator('.ms-thermal-panel summary').click();
+  const paper=preview.locator('.ms-ticket-paper');
+  await paper.waitFor();assert.match(await paper.textContent(),/Negocio QA.*17[.\s]000/s);assert.match(await paper.textContent(),/Generado con MATTSYSTEM/);
+  await preview.locator('[name=widthMm]').fill('58');await preview.locator('[name=template]').selectOption('compact');
+  assert.equal(await paper.evaluate(el=>el.style.getPropertyValue('--ms-paper-width')),'58mm');assert.equal(await paper.evaluate(el=>el.classList.contains('is-compact')),true);
+  await preview.locator('[name=marginMm]').fill('11');assert.equal(await paper.count(),0);
+  await preview.locator('[name=marginMm]').fill('2');await paper.waitFor();assert.equal(await paper.evaluate(el=>el.style.getPropertyValue('--ms-paper-margin')),'2mm');
+  for(const width of [320,390,1280]){await preview.setViewportSize({width,height:800});assert(await preview.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));}
+  await preview.close();console.log('Vista previa térmica integrada: ancho, margen, plantilla y firma en el mismo render de ticket');
   const camera=await browser.newPage({viewport:{width:360,height:740}});
   await secureContent(camera,'<form data-erp-form="sales"><div id="scan"></div><div id="erpSaleItems"><div class="erp-sale-item"><select name="productId"><option value="">Elegí</option><option value="p1">Producto cámara</option></select><input name="quantity" type="number" value="1"></div></div><button type="submit">Registrar venta</button></form>');
   await installCameraMock(camera);
