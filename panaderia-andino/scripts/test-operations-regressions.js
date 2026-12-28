@@ -768,6 +768,23 @@ test('all interpolated jsonb_build_object arguments have explicit PostgreSQL typ
   assert.deepEqual(missing, [], 'Uninferred PostgreSQL JSON parameter types: ' + JSON.stringify(missing));
 });
 
+test('catalog intake uses a single signed database call, preserves normalization and routes bakery times',async()=>{
+  const code=section('      let normalized;\n      try{normalized=catalogOrders.normalizeOrder(input);}',"    if (path === '/api/data' && req.method === 'GET'");
+  const route=code.slice(0,code.lastIndexOf('    }'));
+  const calls=[],contexts=[];
+  const valid={businessId:BUSINESS_ID,requestId:'10000000-0000-4000-8000-000000000099',items:[{productId:PRODUCT_ID,quantity:1,expectedPrice:10000}],method:'pickup',paymentPreference:'cash',expectedDeliveryFee:0,recipient:'QA',phone:'0000000001',notes:'',address:'',date:''};
+  const run=async(input,result)=>{
+    calls.length=contexts.length=0;
+    const handler=compileRoute(route,{catalogOrders:require('../lib/catalog-orders'),input,system:'Mattsystem',setRequestContext:ctx=>contexts.push(copy(ctx)),db:()=>async(strings,...args)=>{calls.push({sql:strings.join('?'),args});return [{result}]},catalogReply:value=>copy(value)});
+    const res={};const value=await handler({},res);return {res,value};
+  };
+  let r=await run({...valid,time:'12:30'},{orderNumber:'PED-0001'});
+  assert.equal(calls.length,1);assert.match(calls[0].sql,/app_catalog_submit_validated_order/);assert.equal(calls[0].args[3],'12:30');
+  assert.deepEqual(contexts,[{publicCatalogBusinessId:BUSINESS_ID}]);assert.equal(JSON.parse(calls[0].args[2]).time,undefined);assert.equal(r.value.orderNumber,'PED-0001');
+  r=await run({...valid,time:123},{error:'pickup_time'});assert.equal(calls[0].args[3],null);assert.equal(r.value.error,'pickup_time');
+  r=await run({...valid,method:'delivery',address:'Dirección ficticia',expectedDeliveryFee:2000},{error:'rate'});assert.equal(calls.length,1);assert.equal(JSON.parse(calls[0].args[2]).method,'delivery');assert.equal(r.value.error,'rate');
+  r=await run({...valid,phone:'abc'},{error:'invalid'});assert.equal(calls.length,0);assert.equal(contexts.length,0);assert.equal(r.res.status,400);
+});
 (async () => {
   let failures = 0;
   for (const item of tests) {

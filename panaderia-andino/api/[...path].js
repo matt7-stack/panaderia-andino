@@ -943,7 +943,8 @@ module.exports = async function handler(req, res) {
           '152_catalog_delivery_dispatch','153_catalog_order_stock_alias','154_catalog_delivery_switch','155_catalog_kitchen_routing',
           '20261220_business_automation','20261220_appointment_automation','20261220_preferences_backup',
           '20261224_employee_interface_settings','20261225_internal_catalog_intake_entitlement',
-          '20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label','20261226_retired_industry_validation'
+          '20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label','20261226_retired_industry_validation',
+          '20261228_trial_receivables_entitlement','20261228_catalog_shared_network_intake'
         ];
         const rows = await sql`SELECT public.app_context_is_valid() AS context_valid,
           current_user='mattsystem_app' AS application_role,
@@ -952,11 +953,12 @@ module.exports = async function handler(req, res) {
           EXISTS(SELECT 1 FROM pg_attribute WHERE attrelid=to_regclass('public.app_thermal_print_settings') AND attname='branding' AND NOT attisdropped AND atttypid='jsonb'::regtype)
             AND COALESCE(has_function_privilege(current_user,to_regprocedure('public.app_thermal_branding_valid(jsonb)'),'EXECUTE'),FALSE)
             AND EXISTS(SELECT 1 FROM public.app_module_catalog WHERE module_key='ticket_white_label' AND implemented AND commercial_mode='addon') AS ticket_schema,
+          COALESCE(has_function_privilege(current_user,to_regprocedure('public.app_catalog_submit_validated_order(uuid,text,jsonb,text)'),'EXECUTE'),FALSE) AS catalog_intake_schema,
           (SELECT COUNT(*)::int FROM jsonb_array_elements_text(${JSON.stringify(required)}::jsonb) AS required(version)
             WHERE NOT EXISTS(SELECT 1 FROM public.schema_migrations m WHERE m.version=required.version)) AS missing_migrations`;
         const row = rows[0] || {};
         const checks = { database: true, signedContext: row.context_valid === true,
-          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 && row.scoped_order_entitlement === true && row.ticket_schema === true };
+          applicationRole: row.application_role === true, schema: row.missing_migrations === 0 && row.scoped_order_entitlement === true && row.ticket_schema === true && row.catalog_intake_schema === true };
         const ok = Object.values(checks).every(value => value === true);
         return send(res,ok?200:503,{ok,checks,environment:process.env.VERCEL_ENV||'local',
           commit:process.env.VERCEL_GIT_COMMIT_SHA||null});
@@ -6090,15 +6092,10 @@ module.exports = async function handler(req, res) {
       let normalized;
       try{normalized=catalogOrders.normalizeOrder(input);}catch(err){return send(res,400,{error:err.message,code:err.code});}
       setRequestContext({publicCatalogBusinessId:normalized.businessId});
-      if(normalized.method==='pickup'){
-        const [info]=await db()`SELECT public.app_room_public(${normalized.businessId}::uuid,${system},'info','{}'::jsonb) AS result`;
-        if(info?.result?.bakery){
-          if(typeof input.time!=='string'||!input.time)return catalogReply({error:'pickup_time'});
-          const [row]=await db()`SELECT public.app_room_public(${normalized.businessId}::uuid,${system},'pickup',${JSON.stringify({...normalized,time:input.time})}::jsonb) AS result`;
-          return catalogReply(row?.result);
-        }
-      }
-      const rows=await db()`SELECT public.app_catalog_submit_order_v2(${normalized.businessId}::uuid,${system},${JSON.stringify(normalized)}::jsonb) AS result`;
+      // Resolve ordinary vs scheduled bakery pickup inside the same signed DB
+      // transaction; never accept an unvalidated raw payload.
+      const pickupTime=typeof input.time==='string'?input.time:null;
+      const rows=await db()`SELECT public.app_catalog_submit_validated_order(${normalized.businessId}::uuid,${system},${JSON.stringify(normalized)}::jsonb,${pickupTime}::text) AS result`;
       return catalogReply(rows[0]?.result);
     }
     if (path === '/api/data' && req.method === 'GET' && new URL(req.url, `https://${req.headers.host || 'localhost'}`).searchParams.has('catalogBusinessId')) {
