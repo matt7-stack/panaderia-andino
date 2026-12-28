@@ -1,0 +1,136 @@
+'use strict';
+// Loopback-only browser integration: real registration/subscription pages and
+// route modules, synthetic in-memory DB, intercepted mail. No provider access.
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const http=require('node:http'),crypto=require('node:crypto');
+const {chromium}=require('playwright');
+const signup=require('../lib/self-signup'),subscriptions=require('../lib/subscriptions');
+const {version}=require('../lib/legal-py');
+const root=path.resolve(__dirname,'..');
+const email='qa-owner@example.invalid',password='QA-local-only-not-a-real-password!';
+const bid='10000000-0000-4000-8000-000000000001',uid='10000000-0000-4000-8000-000000000002';
+const quote={kind:'activation',quoteId:'a'.repeat(64),plan:'basic',months:1,amount:1320000,setup:1200000,monthly:120000,expiresAt:'2027-01-12'};
+const catalog={enabled:true,days:15,plans:[{key:'basic',name:'Básico',monthly:120000,setup:1200000},{key:'professional',name:'Profesional',monthly:200000,setup:1500000}],addons:[{key:'branches',name:'Sucursales',monthly:40000,setup:250000}]};
+const assertChecks=[];const check=(label,condition)=>{assert.ok(condition,label);assertChecks.push(label);};
+let pending=null,created=false,mail=[],attempts=0,requests=[],payments=0,notices=0,businessNotice=0,failMail=false,login=false;
+const owner={id:uid,business_id:bid,role:'admin',name:'QA Owner',email,businessName:'QA Restaurante',is_platform_admin:false};
+const digest=s=>crypto.createHash('sha256').update(s).digest('hex');
+function sql(parts,...args){
+ const query=parts.join('?');
+ if(query.includes('app_self_signup_catalog'))return [{catalog}];
+ if(query.includes('app_self_signup_start_v2')){
+  const [em,ow,business,industry,plan,addons,token,ip,termsVersion]=args;
+  assert.equal(termsVersion,version);assert.match(token,/^[a-f0-9]{64}$/);
+  assert.match(ip,/^[a-f0-9]{64}$/);
+  if(em!==email||!catalog.plans.some(p=>p.key===plan))return [{result:'invalid_plan'}];
+  pending={em,ow,business,industry,plan,addons:JSON.parse(addons),token,termsVersion,used:false,expires:Date.now()+1800000};attempts++;
+  return [{result:'send'}];
+ }
+ if(query.includes('app_self_signup_confirm_v2')){
+  const [token,hash,system,termsVersion]=args;
+  assert.match(hash,/^scrypt\$/);assert.equal(system,'Mattsystem');
+  if(!pending||pending.token!==token||pending.used||pending.expires<=Date.now()||pending.termsVersion!==termsVersion)return [{result:null}];
+  pending.used=true;created=true;return [{result:{businessId:bid,days:15}}];
+ }
+ if(query.includes('app_subscription_overview'))return [{data:{quote:payments?null:quote,instructions:'QA — motivo ficticio; no transferir dinero',requests}}];
+ if(query.includes('app_subscription_submit')){
+  const [id,system,kind,quoteId,reference,message,mime,base64]=args;
+  const old=requests.find(r=>r.id===id);if(old)return [{data:{...old,replayed:true}}];
+  if(kind==='activation'&&quoteId!==quote.quoteId)return [{data:{error:'changed'}}];
+  if(kind==='activation'&&requests.some(r=>r.kind===kind&&r.status==='pending'))return [{data:{error:'pending'}}];
+  const r={id,kind,reference,message,mime,base64,amount:kind==='activation'?quote.amount:null,status:'pending',created_at:new Date().toISOString()};requests.push(r);return [{data:r}];
+ }
+ if(query.includes('app_subscription_review')){
+  const [id,system,action,note,confirmed]=args;const r=requests.find(r=>r.id===id);
+  if(!r)return [{data:{error:'not_found'}}];
+  if(r.status==='approved')return [{data:{...r,replayed:true,paymentId:r.id}}];
+  assert.equal(confirmed,true);assert.equal(action,'approve');r.status='approved';r.review_note=note;payments++;return [{data:{...r,paymentId:r.id}}];
+ }
+ throw Error('Unexpected SQL fixture call: '+query);
+}
+async function main(){
+ // Never inherit a production relay or database; every email is captured.
+ Object.assign(process.env,{MS_SELF_SIGNUP_ENABLED:'true',MS_SIGNUP_PROVIDER:'resend',MS_SIGNUP_PUBLIC_URL:'https://example.invalid',MS_SIGNUP_RESEND_API_KEY:'qa-fixture-not-real',MS_SIGNUP_FROM:'qa@example.invalid',LICENSE_SYSTEM_NAME:'Mattsystem'});
+ delete process.env.MS_QA_ISOLATED;
+ const oldFetch=global.fetch;
+ global.fetch=async(url,opts)=>{assert.equal(String(url),'https://api.resend.com/emails');const x=JSON.parse(opts.body);assert.deepEqual(x.to,[email]);if(failMail)return {ok:false};mail.push(x);return {ok:true};};
+ let origin,server,browser;
+ try {
+  server=http.createServer(async(req,res)=>{
+   const url=new URL(req.url,origin),p=url.pathname;
+   const send=(_res,status,data,headers={})=>{res.writeHead(status,{'Content-Type':'application/json',...headers});res.end(JSON.stringify(data));};
+   try {
+    if(/^\/(registro|suscripcion)\.(html|js)$/.test(p)||p==='/public-language.js'){
+     res.setHeader('Content-Type',p.endsWith('.js')?'application/javascript':'text/html; charset=utf-8');return res.end(fs.readFileSync(path.join(root,p.slice(1))));
+    }
+    if(p==='/favicon.ico'){res.writeHead(204);return res.end();}
+    let input={};if(req.method!=='GET'){let buf='';for await(const chunk of req)buf+=chunk;input=buf?JSON.parse(buf):{};}
+    const deps={send,sameOrigin:r=>r.headers.origin===origin||r.method==='GET',db:()=>sql,setRequestContext:c=>assert.equal(c.bootstrapMode,true),body:()=>input,validEmail:s=>/^[^@]+@[^@]+\.[^@]+$/.test(s),validPassword:s=>typeof s==='string'&&s.length>=12&&s.length<=200,hashPassword:async s=>'scrypt$32768$'+'b'.repeat(32)+'$'+digest(s).repeat(2),requestIp:()=> '127.0.0.1',notifyAdminEmail:async(k)=>{if(k==='business_created')businessNotice++;},notifyPlatformAdmins:async()=>{notices++;},url,
+      authenticated:async(_req,_res,platform)=>{if(platform&&req.headers['x-qa-admin']==='synthetic-only')return {...owner,is_platform_admin:true};if(!platform&&login)return owner;send(res,401,{error:'Sin sesión'});return null;}};
+    if(p.startsWith('/api/auth/signup/'))return await signup.route(p,req,res,deps);
+    if(p==='/api/auth/me')return send(res,200,{authenticated:login,user:login?owner:null});
+    if(p==='/api/auth/login'){
+     if(!created||input.email!==email||input.password!==password)return send(res,401,{error:'Acceso inválido'});
+     login=true;return send(res,200,{user:owner});
+    }
+    if(p==='/api/auth/logout'){login=false;return send(res,200,{ok:true});}
+    if(p==='/api/subscription'||p==='/api/admin/subscription-requests')return await subscriptions.route(p,req,res,deps);
+    return send(res,404,{error:'QA local route not found'});
+   }catch(e){console.error('Fixture request failed:',e.message);if(!res.headersSent)send(res,500,{error:'QA fixture error'});else res.end();}
+  });
+  await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
+  const configured=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+  const exe=configured||(!fs.existsSync(chromium.executablePath())&&fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
+  browser=await chromium.launch({headless:true,...(exe?{executablePath:exe}:{}),args:['--no-sandbox']});
+  const context=await browser.newContext({viewport:{width:390,height:844},locale:'es-PY'});
+  await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
+  const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(origin+'/registro.html');await page.locator('#start').waitFor({state:'visible'});
+  check('current document version shown',(await page.locator('#termsVersion').textContent())===version);
+  check('free trial 15 days and no auto-renewal',/15 días.*Sin renovación automática/.test(await page.locator('#price').innerText()));
+  await page.locator('[name=owner]').fill('QA Owner');await page.locator('[name=email]').fill(email);await page.locator('[name=business]').fill('QA Restaurante');await page.locator('#industry').selectOption('restaurantes');
+  await page.locator('#plan').selectOption('professional');await page.locator('#addons input[value=branches]').check();
+  check('plan-specific addon total',/240\.000.*1\.750\.000/.test(await page.locator('#price').innerText()));
+  await page.locator('#plan').selectOption('basic');await page.locator('#addons input[value=branches]').uncheck();
+  await page.locator('#start button').click();check('empty consent blocks submit',attempts===0&&mail.length===0);
+  const start={owner:'QA Owner',email,business:'QA Restaurante',industry:'restaurantes',plan:'basic',addons:[],trialConsent:true};
+  const stale=await page.evaluate(async p=>{const r=await fetch('/api/auth/signup/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});return r.status;},{...start,termsVersion:'old'});
+  check('old document rejected before DB',stale===409&&attempts===0);
+  await page.locator('[name=consent]').check();await page.locator('#start button').click();
+  await page.locator('#start').waitFor({state:'hidden'});
+  check('real route captured one confirmation message',mail.length===1&&attempts===1&&pending.termsVersion===version);
+  check('token not stored in plaintext',!mail[0].text.includes(pending.token));
+  const token=mail[0].text.match(/#verify=([A-Za-z0-9_-]{43})/)[1];
+  await page.goto(origin+'/registro.html#verify='+token);await page.locator('#confirm').waitFor({state:'visible'});
+  check('verification token removed from address bar',!page.url().includes('#verify='));
+  await page.locator('[name=password]').fill(password);await page.locator('[name=repeat]').fill('Different-local-password!');
+  await page.locator('#confirm button').click();check('different passwords blocked',/no coinciden/.test(await page.locator('#status').innerText())&&!created);
+  await page.locator('[name=repeat]').fill(password);await page.locator('#confirm button').click();await page.locator('#confirm').waitFor({state:'hidden'});
+  check('confirmation and trial displayed',created&&businessNotice===1&&/15 días/.test(await page.locator('#status').innerText()));
+  await page.goto(origin+'/registro.html#verify='+token);await page.locator('[name=password]').fill(password);await page.locator('[name=repeat]').fill(password);await page.locator('#confirm button').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('ya fue utilizado'));
+  check('single-use token rejected on replay',businessNotice===1);
+  await page.goto(origin+'/suscripcion.html');await page.locator('#loginForm').waitFor({state:'visible'});
+  await page.locator('#loginForm [name=email]').fill(email);await page.locator('#loginForm [name=password]').fill(password);await page.locator('#loginForm button').click();
+  await page.locator('#proofForm').waitFor({state:'visible'});
+  check('first subscription quote displayed',/1\.320\.000/.test(await page.locator('#amount').innerText()));
+  await page.locator('[name=reference]').fill('QA-ONLY');await page.locator('[name=proof]').setInputFiles({name:'qa-synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 synthetic QA receipt')});
+  await page.locator('#proofForm button').click();check('explicit payment declaration required',requests.length===0);
+  await page.locator('[name=confirmed]').check();await page.locator('#proofForm button').click();
+  await page.locator('#waiting').waitFor({state:'visible'});
+  check('receipt pending, no payment recorded',requests.length===1&&requests[0].status==='pending'&&payments===0&&notices===1);
+  check('transfer form hidden while pending',!(await page.locator('#transfer').isVisible()));
+  const id=requests[0].id;
+  const approve=await page.request.patch(origin+'/api/admin/subscription-requests',{headers:{'x-qa-admin':'synthetic-only'},data:{id,action:'approve',note:'QA confirmation simulated',confirmed:true}});
+  check('explicit mock administrator approval',approve.ok()&&payments===1);
+  const replay=await page.request.patch(origin+'/api/admin/subscription-requests',{headers:{'x-qa-admin':'synthetic-only'},data:{id,action:'approve',note:'QA duplicate',confirmed:true}});
+  check('approval replay not duplicated',replay.ok()&&payments===1);
+  await page.locator('#refresh').click();await page.locator('#history [data-status=approved]').waitFor({state:'visible'});
+  check('approval status shown to owner',/Pago aprobado/.test(await page.locator('#history').innerText()));
+  await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
+  check('logout hides private request data',!await page.locator('#dashboard').isVisible()&&(await page.locator('#history').innerText())==='');
+  check('no browser JS errors',errors.length===0);
+  console.log(JSON.stringify({approved:assertChecks.length,checks:assertChecks,realEmails:0,realDatabaseCalls:0,realPayments:0},null,2));
+ }finally{global.fetch=oldFetch;if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
+}
+main().catch(e=>{console.error(e);process.exitCode=1;});

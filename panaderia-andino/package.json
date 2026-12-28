@@ -17,7 +17,8 @@
     "test:browser": "node scripts/run-isolated-qa.js browser",
     "bootstrap:tenant-context-secret": "node scripts/bootstrap-tenant-context-secret.js",
     "pretest": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js",
-    "pretest:browser": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js"
+    "pretest:browser": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js",
+    "test:signup-browser:local": "node scripts/test-signup-subscription-browser.js"
   },
   "devDependencies": {
     "playwright": "1.62.1"
@@ -175,6 +176,10 @@
       [
         "--test",
         "scripts/test-loyalty-cards.js"
+      ],
+      [
+        "--test",
+        "scripts/test-versioned-signup.js"
       ]
     ],
     "browser": [
