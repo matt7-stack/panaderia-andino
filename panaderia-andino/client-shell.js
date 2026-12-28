@@ -777,7 +777,7 @@
  const put=(el,value)=>{value=String(value??'');if(el.textContent!==value)el.textContent=value;};
  const sum=(rows,key,from,to)=>rows.filter(r=>r.day>=from&&r.day<=to).reduce((a,r)=>a+Math.max(0,Number(r[key])||0),0);
  let boardKey='',boardData=null,boardAt=0,boardBusy=false,boardEpoch=0,boardSignature='',activityRoute='',boardSource='';
- function clearBoard(){boardEpoch++;boardKey='';boardData=null;boardAt=0;boardBusy=false;boardSignature='';boardSource='';period.value='today';chartSource.value='operational';chartSource.hidden=true;metrics.replaceChildren();chartBody.replaceChildren();chartLegend.replaceChildren();activityList.replaceChildren();heroCash.hidden=true;}
+ function clearBoard(){boardEpoch++;boardKey='';boardData=null;boardAt=0;boardBusy=false;boardSignature='';boardSource='';period.value='today';chartSource.value='operational';chartSource.hidden=true;metrics.replaceChildren();chartBody.replaceChildren();chartLegend.replaceChildren();chart.querySelector('.ms-home-zero-note')?.remove();activityList.replaceChildren();heroCash.hidden=true;}
  function buildBoard(items){
   if(!enabled()||window.PanaderiaAuth?.user?.role==='employee'||!home.classList.contains('active'))return;
   const u=window.PanaderiaAuth.user,branch=window.MattsystemClientBranchLabel?.()||'',day=localDay(),branchKey=window.MattsystemHomeBranchKey?.()||'';
@@ -820,14 +820,14 @@
   if(key===boardSignature)return;boardSignature=key;
   put(overviewTitle,title);overview.hidden=!fields.length;metrics.replaceChildren();
   for(const [label,value,route] of fields){const target=items.find(i=>i.key===route)||(route==='pedidos'?items.find(i=>i.key==='delivery'):null);const el=target?button(null,label):make('div');el.className='ms-home-metric';const a=make('span'),b=make('strong');a.textContent=label;b.textContent=value;el.append(a,b);if(target)el.addEventListener('click',()=>go(target.key));metrics.append(el);}
-  chart.hidden=!series.length&&!showGeneral;chartBody.replaceChildren();chartLegend.replaceChildren();put(chartPeriod,title);
+  chart.hidden=!series.length&&!showGeneral;chartBody.replaceChildren();chartLegend.replaceChildren();chart.querySelector('.ms-home-zero-note')?.remove();put(chartPeriod,title);
   if(series.length){
    put(chartTitle,generalChart?'Movimientos generales':series.map(v=>v[0]).join(' y '));const max=Math.max(0,...values.flat());const step=Math.max(1,10**Math.floor(Math.log10(max/4||1)));const ceiling=max?Math.max(4,Math.ceil(max/(step*4))*step*4):4000;
    {
    const axis=make('div',null,'ms-home-axis'),plot=make('div',null,'ms-home-plot');plot.style.setProperty('--ms-chart-columns',String(bins.length));axis.setAttribute('aria-label','Importes en guaraníes');
    for(let i=4;i>=0;i--){const label=make('span');label.textContent=new Intl.NumberFormat(locale(),{notation:'compact',maximumFractionDigits:1}).format(ceiling*i/4);axis.append(label);}
    for(let i=0;i<bins.length;i++){const group=make('div',null,'ms-home-bar-group'),bars=make('div',null,'ms-home-bars'),label=make('span',null,'ms-home-day');label.textContent=bins[i].label;for(let j=0;j<series.length;j++){const bar=make('div',null,'ms-home-bar '+(series[j][0]==='Gastos'?'expense':'income'));bar.style.height=(values[i][j]/ceiling*100)+'%';bar.classList.toggle('is-zero',values[i][j]===0);bar.title=series[j][0]+' · '+bins[i].start+(bins[i].end!==bins[i].start?' – '+bins[i].end:'')+': '+homeMoney(values[i][j]);bar.setAttribute('aria-label',bar.title);bars.append(bar);}group.append(bars,label);plot.append(group);}
-   chartBody.append(axis,plot);if(!max){const empty=make('div',null,'ms-home-zero-note');const label=make('span');label.textContent='Sin movimientos en este período';empty.append(label);if(period.value!=='month'){const more=button(null,'Ver este mes');more.textContent='Ver este mes';more.addEventListener('click',()=>{period.value='month';buildBoard(actual());});empty.append(more);}chartBody.append(empty);}}for(const [name] of series){const li=make('span'),dot=make('i',null,name==='Gastos'?'expense':'income');li.append(dot,document.createTextNode(name));chartLegend.append(li);}
+   chartBody.append(axis,plot);if(!max){const empty=make('div',null,'ms-home-zero-note');const label=make('span');label.textContent='Sin movimientos en este período';empty.append(label);if(period.value!=='month'){const more=button(null,'Ver este mes');more.textContent='Ver este mes';more.addEventListener('click',()=>{period.value='month';buildBoard(actual());});empty.append(more);}chartBody.after(empty);}}for(const [name] of series){const li=make('span'),dot=make('i',null,name==='Gastos'?'expense':'income');li.append(dot,document.createTextNode(name));chartLegend.append(li);}
   }else if(showGeneral){put(chartTitle,'Ventas y gastos');const empty=make('p',null,'ms-home-chart-empty');empty.textContent=boardBusy?'Cargando indicadores…':'Indicadores no disponibles';chartBody.append(empty);}
   activity.hidden=!src&&!wantsSales&&!wantsCash&&!wantsOrders;activityList.replaceChildren();activityRoute=src==='pedidos'?(has('pedidos')?'pedidos':'delivery'):src;activityButton.hidden=!activityRoute||!has(activityRoute);
   const states={pending:'Pendiente',confirmed:'Confirmado',preparing:'En preparación',ready:'Listo',out_for_delivery:'En camino',delivered:'Entregado',cancelled:'Cancelado',completed:'Completado',income:'Ingreso',expense:'Gasto'};
@@ -836,7 +836,7 @@
   if(!navigator.onLine||wantsSales&&!sales||wantsCash&&!cash||wantsOrders&&!orders){const notice=make('p',null,'ms-home-empty');notice.textContent=!navigator.onLine?'Sin conexión · datos no actualizados':boardBusy?'Actualizando indicadores…':'Algunos indicadores no están disponibles';metrics.append(notice);}
  }
  function refreshBoard(force=false){
-  if(!enabled()||window.PanaderiaAuth?.user?.role==='employee'||!home.classList.contains('active')||home.dataset.msHomeView!=='launch')return;
+  if(document.hidden||!enabled()||window.PanaderiaAuth?.user?.role==='employee'||!home.classList.contains('active')||home.dataset.msHomeView!=='launch')return;
   const items=actual();buildBoard(items);
   if(boardBusy||!navigator.onLine||(!force&&Date.now()-boardAt<45000)||!window.MattsystemHomeData)return;
   const epoch=boardEpoch,key=boardKey;boardBusy=true;boardAt=Date.now();buildBoard(items);
@@ -844,6 +844,7 @@
  }
  period.addEventListener('change',()=>buildBoard(actual()));chartSource.addEventListener('change',()=>buildBoard(actual()));activityButton.addEventListener('click',()=>{if(activityRoute)go(activityRoute);});
  window.addEventListener('online',()=>refreshBoard(true));window.addEventListener('offline',()=>{boardSignature='';buildBoard(actual());});
+ document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshBoard();});
  for(const ev of ['panaderia:pagenavigate','panaderia:branch-changed','mattsystem:client-branch-ready','panaderia:authenticated','mattsystem:operation-recorded','mattsystem:sale-changed'])window.addEventListener(ev,()=>{boardAt=0;requestAnimationFrame(()=>refreshBoard());});
  setInterval(()=>refreshBoard(),45000);
  let launchSignature='';
@@ -1494,6 +1495,8 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #msHomeChart #msHomeChartSource:not([hidden]){display:block;width:100%;max-width:230px;margin:4px 0 10px;min-height:38px;border:1px solid var(--v1-line);border-radius:7px;background:var(--v1-paper);color:var(--v1-ink);padding:5px 7px;font-size:12px}
  ${scope} #msHomeChart .ms-home-chart-body:has(.ms-home-chart-empty){height:auto!important;min-height:64px;align-items:center;justify-content:center}
  ${scope} #msHomeChart .ms-home-chart-empty{margin:0;text-align:center;color:var(--v1-muted);font-size:12px;padding:10px}
+ ${scope} #msHomeChart .ms-home-zero-note{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px;margin:8px 0 0;text-align:center;color:var(--v1-muted);font-size:12px}
+ ${scope} #msHomeChart .ms-home-zero-note button{min-height:34px;padding:4px 10px;border:1px solid var(--v1-line);border-radius:7px;color:var(--v1-ink);background:var(--v1-paper)}
  ${scope}[data-ms-experience=simple] #msHomeLaunch .ms-home-launch-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}
  ${scope}[data-ms-experience=simple] #msHomeLaunch button:not([data-ms-home-summary]){min-height:48px!important;flex-direction:row!important;gap:9px!important;justify-content:flex-start!important;padding:8px 10px!important;text-align:start!important}
  ${scope}[data-ms-experience=complete] #msHomeLaunch button:not([data-ms-home-summary]){min-height:72px!important}

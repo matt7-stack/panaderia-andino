@@ -69,3 +69,28 @@ test('repair email never falls back after ambiguous transport or quota',async()=
   assert.equal(await send('technical_repair_failed'),['quota','busy'].includes(mode)?mode:'unconfirmed');assert.equal(count,1);
  }
 });
+
+test('daily license expiry alerts select 7/3/0 Paraguay days and claim notification events once',async()=>{
+ const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
+ const start=api.indexOf('      const cfg=await sql`SELECT enabled,days_before,alert_days FROM app_platform_notification_settings');
+ const end=api.indexOf('      const [healthBackups,healthEvents,healthLicenses,healthSecurity]',start);
+ assert.ok(start>=0&&end>start);
+ const code=api.slice(start,end);
+ const claimed=new Set(),deliveries=[],pushes=[];
+ const candidates=[0,2,3,7].map(days=>({entity_type:'license',id:'license-'+days,business_id:'tenant-'+days,due_date:'2026-12-'+String(20+days),days_left:days,item_name:'Negocio QA',item_group:'basic'}));
+ const sql=async(parts,...args)=>{
+   const query=parts.join('?');
+   if(query.includes('FROM app_platform_notification_settings'))return [{enabled:true,days_before:7,alert_days:[7,3,0,7,'bad']}];
+   if(query.includes('WITH expiry_clock')){assert.match(query,/AT TIME ZONE 'America\/Asuncion'/);assert.match(query,/l.status='active'/);assert.match(query,/l.expires_at IS NOT NULL/);assert.deepEqual(args,[true,7,7]);return candidates;}
+   if(query.includes('WITH logged AS')){assert.match(query,/ON CONFLICT\(entity_type,entity_id,due_date,alert_days_before\) DO NOTHING RETURNING id/);assert.match(query,/FROM app_users u CROSS JOIN logged/);assert.match(query,/u.active=TRUE/);assert.match(query,/u.business_id=\?::uuid/);const key=args.slice(0,4).join('|');if(claimed.has(key))return [];claimed.add(key);deliveries.push({key,days:args[3]});return [{id:'fixture-admin',user_id:'admin',business_id:null},{id:'fixture-customer',user_id:'customer-'+args[1],business_id:args[4]}];}
+   throw Error('Unexpected SQL in expiry test');
+ };
+ const ctx=vm.createContext({sql,sendWebPush:async(_sql,ids,title,message,tag,options)=>{pushes.push({ids,title,tag,admin:!!options?.admin});},console});
+ const run=vm.runInContext('(async()=>{'+code+';return expiryAlertsCreated})',ctx);
+ assert.equal(await run(),6);assert.deepEqual(deliveries.map(x=>x.days),[0,3,7]);assert.equal(pushes.length,6);
+ assert.equal(pushes.filter(x=>x.admin).length,3);assert.equal(pushes.filter(x=>!x.admin).length,3);
+ assert.equal(new Set(pushes.map(x=>x.tag)).size,6);
+ assert.match(pushes.find(x=>!x.admin&&x.tag.endsWith('-0')).title,/vence hoy/);
+ assert.equal(await run(),0,'Repeated daily execution does not send duplicates');
+ assert.equal(pushes.length,6,'No additional push on second run');
+});

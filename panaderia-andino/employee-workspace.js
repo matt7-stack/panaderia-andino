@@ -146,7 +146,7 @@
 
   let policy = defaults(), currentScope = '', currentBranch = '', revision = 0, preferenceAt = 0, dataAt = 0;
   let preferenceBusy = false, saving = false, preferenceError = '', sources = {}, sourceBusy = false, sourceRequest = 0;
-  let root = null, queued = false, renderSignature = '', stateSignature = '', lastProfile = '', pendingNavigation = null;
+  let root = null, queued = false, queuedForce = false, renderSignature = '', stateSignature = '', lastProfile = '', pendingNavigation = null;
   function effectiveProfile() {
     const c = capabilities();
     const available = { waiter: c.waiter, cashier: c.cash || c.office, kitchen: c.kitchen, dispatch: c.dispatch,
@@ -317,6 +317,7 @@
     if (!install()) return getState();
     root.hidden = false; document.body.dataset.msEmployeeHome = 'true';
     render();
+    if (document.hidden || !navigator.onLine) return getState();
     if (!preferenceBusy && !saving && (force || !preferenceAt || Date.now() - preferenceAt >= 30000) && window.PanaderiaAuth?.api) {
       const token = revision, key = currentScope, selectedBranch = currentBranch;
       preferenceBusy = true; preferenceError = ''; emitState(); render();
@@ -579,9 +580,10 @@
     timer = setTimeout(stop, 12000); pendingNavigation = stop; focusTarget();
   }
   function schedule(force = false) {
+    queuedForce = queuedForce || force;
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; void sync(force); });
+    requestAnimationFrame(() => { queued = false; const forceNext = queuedForce; queuedForce = false; void sync(forceNext); });
   }
   window.MattsystemEmployeeWorkspace = Object.freeze({ getState, sync, setVersion, isEmployee });
   for (const event of ['panaderia:authenticated', 'panaderia:logout', 'panaderia:branch-changed', 'mattsystem:client-branch-ready', 'panaderia:business-addons-ready']) window.addEventListener(event, () => { ensureScope(); schedule(true); });

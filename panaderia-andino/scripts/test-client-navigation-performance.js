@@ -46,3 +46,23 @@ test('runtime redirects verify the current session and digest; hydration and ver
  assert.match(code,/actual!==String\(result\.sha256\)/);
  assert.match(code,/destination\.origin!==window\.location\.origin/);
 });
+
+test('owner home skips network reads while hidden and resumes with the existing TTL and single-flight',async()=>{
+ const shell=fs.readFileSync(require('node:path').join(__dirname,'..','client-shell.js'),'utf8');
+ const code=shell.slice(shell.indexOf(' function refreshBoard('),shell.indexOf(" period.addEventListener('change'"));
+ let now=100000,calls=0;
+ const local=vm.createContext({
+  document:{hidden:true},navigator:{onLine:true},Date:{now:()=>now},
+  home:{classList:{contains:()=>true},dataset:{msHomeView:'launch'}},
+  window:{PanaderiaAuth:{user:{role:'owner'}},MattsystemHomeData:async()=>{calls++;return {data:{}}}},
+  enabled:()=>true,actual:()=>[],buildBoard:()=>{},boardAt:0,boardBusy:false,boardEpoch:1,boardKey:'scope',boardData:null
+ });
+ vm.runInContext(code,local);
+ local.refreshBoard(true);assert.equal(calls,0,'Hidden tab must not fetch even when forced');
+ local.document.hidden=false;local.refreshBoard();local.refreshBoard();assert.equal(calls,1);
+ await new Promise(resolve=>setImmediate(resolve));assert.equal(local.boardBusy,false);
+ local.refreshBoard();assert.equal(calls,1,'Repeated visible refresh uses TTL');
+ now+=45001;local.refreshBoard();assert.equal(calls,2);
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.match(shell,/document\.addEventListener\('visibilitychange',\(\)=>\{if\(!document\.hidden\)refreshBoard\(\);\}\)/);
+});

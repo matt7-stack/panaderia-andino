@@ -16,3 +16,16 @@ test('Employees cannot change owner controls or write grants',async()=>{
  assert.equal(await route('/api/business/employees/interface',{method:'PUT'},null,user,deps),403);
  assert.equal(await route('/api/user/employee-interface',{method:'PUT'},null,user,deps),400);
 });
+
+test('employee workspace coalesces refreshes without losing a forced refresh',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ const source=fs.readFileSync(path.join(__dirname,'..','employee-workspace.js'),'utf8');
+ const code=source.slice(source.indexOf('  function schedule('),source.indexOf('  window.MattsystemEmployeeWorkspace'));
+ const callbacks=[],calls=[];
+ const ctx=vm.createContext({queued:false,queuedForce:false,requestAnimationFrame:fn=>callbacks.push(fn),sync:force=>calls.push(force)});
+ vm.runInContext(code,ctx);
+ ctx.schedule();ctx.schedule(true);ctx.schedule();assert.equal(callbacks.length,1);
+ callbacks.shift()();assert.deepEqual(calls,[true]);
+ ctx.schedule();callbacks.shift()();assert.deepEqual(calls,[true,false]);
+ assert.match(source,/if \(document\.hidden \|\| !navigator\.onLine\) return getState\(\);/);
+});
