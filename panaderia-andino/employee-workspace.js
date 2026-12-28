@@ -189,7 +189,7 @@
     currentScope = scope(); currentBranch = branch(); policy = defaults(); preferenceAt = 0; dataAt = 0;
     preferenceBusy = false; saving = false; preferenceError = ''; sources = {}; sourceBusy = false; lastProfile = '';
     renderSignature = ''; pendingNavigation?.(); pendingNavigation = null;
-    if (root) { root.replaceChildren(); root.hidden = true; }
+    if (root) { root.replaceChildren(); delete root.dataset.profile; delete root.dataset.version; root.hidden = true; }
     if (!isEmployee()) { delete document.body.dataset.msEmployeeHome; delete document.body.dataset.msEmployeeWorkspace; }
     emitState();
   }
@@ -205,6 +205,7 @@
     if (!root || !root.isConnected) {
       const home = $('#page-dashboard');
       if (!home) return false;
+      renderSignature = '';
       root = document.createElement('section'); root.id = 'msEmployeeWorkspace'; root.className = 'ms-employee-workspace';
       root.setAttribute('aria-labelledby', 'msEmployeeWorkspaceTitle'); home.appendChild(root);
       root.addEventListener('click', event => {
@@ -422,14 +423,15 @@
     }).join('');
   }
   function render() {
+    // Offline/language events may render directly, before the scheduled session refresh.
+    ensureScope();
     if (!isEmployee()) { if (root) root.hidden = true; return; }
     if (!install()) return;
     const c = capabilities(), p = effectiveProfile(), version = policy.version, full = version === 'complete', simple = version === 'simple';
     const key = JSON.stringify([currentScope, currentBranch, p, version, preferenceBusy, saving, preferenceError, sources, navigator.onLine, langIndex(), user()?.name, window.MattsystemClientBranchLabel?.()]);
-    document.body.dataset.msEmployeeWorkspace = p;
-    root.hidden = false; root.dataset.profile = p; root.dataset.version = version;
-    if (key === renderSignature) return;
-    renderSignature = key;
+    if (key === renderSignature) { root.hidden = false; return; }
+    // Publish the role/version marker only after its matching operational markup.
+    // If rendering fails or a new root was installed, do not cache a partial render.
     const max = simple ? 4 : full ? 8 : 6;
     const actions = [], sections = [];
     const addAction = (id, label, primary = false, icon = '') => actions.push(button(id, label, primary, icon));
@@ -532,6 +534,9 @@
       (preferenceError ? '<p class="ew-notice" role="status">' + esc(preferenceError) + '</p>' : '') +
       (actions.length ? '<div class="ew-actions">' + actions.join('') + '</div>' : '') +
       '<div class="ew-grid">' + sections.join('') + '</div>';
+    document.body.dataset.msEmployeeWorkspace = p;
+    root.dataset.profile = p; root.dataset.version = version;
+    root.hidden = false; renderSignature = key;
   }
 
   function targetFor(action) {

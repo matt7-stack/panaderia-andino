@@ -297,7 +297,15 @@ async function sectionVisibility(page, name) {
     for (const [profile, permissions, section] of roles) {
       const user = employee({ id: profile + '-employee', permissions, ...(profile === 'services' ? { businessConfig: { industry: 'barberias_peluquerias', modules } } : {}) });
       await login(page, user, { profile, allowChange: false });
-      await page.waitForFunction(profile => document.querySelector('#msEmployeeWorkspace')?.dataset.profile === profile, profile);
+      await page.waitForFunction(({ profile, id }) => {
+        const root = document.querySelector('#msEmployeeWorkspace');
+        const state = window.MattsystemEmployeeWorkspace.getState();
+        return root?.dataset.profile === profile && state.effectiveProfile === profile &&
+          !state.loading && JSON.parse(state.scope || '[]')[0] === id;
+      }, { profile, id: user.id });
+      // The profile marker is not a layout assertion; wait for the actual rendered
+      // section, and keep the existing explicit visibility/permission assertions.
+      await page.locator('#msEmployeeWorkspace [data-employee-section="' + section + '"]').waitFor({ state: 'visible' });
       assert.equal(await sectionVisibility(page, section), true, profile + ' has its operational section');
       assert.equal(await page.locator('#msEmployeeWorkspace [data-employee-action="new-order"]').count(), profile === 'cashier' ? 1 : 0, profile + ' does not gain waiter actions from its version');
       assert.equal(await sectionVisibility(page, 'web'), profile === 'cashier', profile + ' respects explicit web-review permission');
