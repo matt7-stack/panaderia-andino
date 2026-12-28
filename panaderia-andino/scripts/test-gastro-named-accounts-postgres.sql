@@ -6,7 +6,7 @@ DECLARE
  a uuid:=gen_random_uuid(); a2 uuid:=gen_random_uuid(); cancelled uuid:=gen_random_uuid();
  twin uuid:=gen_random_uuid(); insufficient uuid:=gen_random_uuid(); insufficient2 uuid:=gen_random_uuid(); late uuid:=gen_random_uuid();
  standalone uuid:=gen_random_uuid(); x uuid; r jsonb; req jsonb; sig text; owner_sig text; waiter_sig text; cook_sig text;
- checks int:=0; mods jsonb:='["products","delivery","sales","inventory","cash"]';
+ backupid uuid; before_open jsonb; before_paid jsonb; checks int:=0; mods jsonb:='["products","delivery","sales","inventory","cash"]';
 BEGIN
  BEGIN
   INSERT INTO public.businesses(id,name,slug) VALUES(b,'QA named account','qa-tab-'||b),(other,'QA foreign account','qa-tab-'||other);
@@ -112,7 +112,37 @@ BEGIN
   r:=public.app_order_payment_action(b,'Mattsystem',br,standalone,'order','collect','{"method":"Transferencia","confirmed":true,"total":10000}');
   IF r?'error' OR r->>'duplicate'<>'false' THEN RAISE EXCEPTION 'Standalone regression: %',r;END IF;checks:=checks+1;
   EXECUTE 'RESET ROLE';
-  IF checks<>33 THEN RAISE EXCEPTION 'Expected 33 checks, got %',checks;END IF;
+
+  -- Capture both open and paid named accounts through the real backup RPC.
+  EXECUTE 'SET LOCAL ROLE mattsystem_app';
+  before_open:=public.app_gastro_account_read(b,br,'Mattsystem',insufficient);
+  before_paid:=public.app_gastro_account_read(b,br,'Mattsystem',a);
+  r:=public.app_create_operational_backup(b,'QA named accounts','manual');
+  backupid:=(r->>'id')::uuid;
+  IF backupid IS NULL THEN RAISE EXCEPTION 'Backup creation failed: %',r; END IF;checks:=checks+1;
+  EXECUTE 'RESET ROLE';
+  IF (SELECT count(*) FROM public.app_business_backups WHERE business_id=b AND id=backupid
+    AND jsonb_array_length(payload->'tables'->'app_delivery_events')>0)<>1 THEN RAISE EXCEPTION 'Account events missing from backup';END IF;checks:=checks+1;
+  -- Change an open account after capture. This later consumption must disappear
+  -- from the restored synthetic snapshot, not from another tenant.
+  EXECUTE 'SET LOCAL ROLE mattsystem_app';
+  INSERT INTO public.app_delivery_orders(id,business_id,branch_id,order_number,recipient_name,address,status,idempotency_key,subtotal,total,delivery_fee,discount,cashier_collectable,created_by)
+    VALUES(late,b,br,'QA-RESTORE-'||late,'Juan','Consumo en el local','confirmed','qa-tab-restore-'||late,10000,10000,0,0,true,ownerid);
+  INSERT INTO public.app_delivery_order_items(business_id,order_id,product_id,description,quantity,unit_price,line_total) VALUES(b,late,p,'QA burger',1,10000,10000);
+  PERFORM public.app_gastro_account_link(b,br,'Mattsystem',late,insufficient,'Juan',repeat('c',64));
+  r:=public.app_gastro_account_read(b,br,'Mattsystem',insufficient);
+  IF (r->'account'->>'total')::numeric<>90000 OR jsonb_array_length(r->'rounds')<>3 THEN RAISE EXCEPTION 'Post-backup test change missing: %',r;END IF;checks:=checks+1;
+  r:=public.app_restore_operational_backup(b,backupid);
+  IF r->>'restored'<>'true' OR r->>'ok'<>'true' THEN RAISE EXCEPTION 'Restore failed: %',r;END IF;checks:=checks+1;
+  r:=public.app_gastro_account_read(b,br,'Mattsystem',insufficient);
+  IF r IS DISTINCT FROM before_open THEN RAISE EXCEPTION 'Restored open account differs: %',r;END IF;checks:=checks+1;
+  r:=public.app_gastro_account_read(b,br,'Mattsystem',a);
+  IF r IS DISTINCT FROM before_paid THEN RAISE EXCEPTION 'Restored paid account differs: %',r;END IF;checks:=checks+1;
+  r:=public.app_gastro_account_collect(b,br,'Mattsystem',a,req||'{"method":"Transferencia"}'::jsonb);
+  IF r->>'duplicate'<>'true' OR jsonb_array_length(r->'receipts')<>2 THEN RAISE EXCEPTION 'Restored payment lost idempotency: %',r;END IF;checks:=checks+1;
+  EXECUTE 'RESET ROLE';
+  IF EXISTS(SELECT 1 FROM public.app_delivery_orders WHERE id=late) OR (SELECT count(*) FROM public.app_sales WHERE business_id=b)<>4 OR (SELECT sum(total) FROM public.app_sales WHERE business_id=b)<>40000 OR (SELECT sum(amount) FROM public.app_cash_movements WHERE business_id=b)<>10000 OR (SELECT stock FROM public.app_branch_inventory WHERE business_id=b AND branch_id=br AND product_id=p)<>5 OR NOT EXISTS(SELECT 1 FROM public.businesses WHERE id=other) THEN RAISE EXCEPTION 'Restored finance/stock/tenant mismatch';END IF;checks:=checks+1;
+  IF checks<>41 THEN RAISE EXCEPTION 'Expected 41 checks, got %',checks;END IF;
   RAISE SQLSTATE 'P0002' USING MESSAGE='QA_NAMED_ACCOUNTS_PASSED_ROLLBACK';
  EXCEPTION WHEN SQLSTATE 'P0002' THEN IF SQLERRM<>'QA_NAMED_ACCOUNTS_PASSED_ROLLBACK' THEN RAISE; END IF;
  END;
