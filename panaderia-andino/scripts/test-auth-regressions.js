@@ -51,6 +51,12 @@ function load(options = {}) {
       const result = {...user};
       // Match the server's actual projection, so a missing limit is observable.
       if (selected.includes('lic.device_limit')) result.device_limit = options.deviceLimit === undefined ? 2 : options.deviceLimit;
+      if (text.includes('AS device_allowed')) {
+        assert.match(text,/dr\.business_id=u\.business_id AND dr\.revoked_at IS NULL/);
+        assert.match(text,/device_rank<=lic\.device_limit/);
+        assert.match(text,/ORDER BY dr\.last_seen_at DESC,dr\.first_seen_at ASC,dr\.id ASC/);
+        result.device_allowed=options.deviceDecisionMissing?undefined:(options.deviceValid===true && typeof query.values[0]==='string' && /^[a-f0-9]{64}$/.test(query.values[0]));
+      }
       return options.accountMissing||options.sessionRevoked&&text.includes('app_personal_session_touch') ? [] : [result];
     }
     if (text.includes('WITH recent_failed_sources AS')) {
@@ -86,7 +92,6 @@ function load(options = {}) {
       return [{allowed:licenseWritable && options.registrationAllowed !== false, active_devices:options.activeDevices || 0,
         device_limit:options.deviceLimit === undefined ? 2 : options.deviceLimit, was_revoked:options.revoked === true}];
     }
-    if (text.includes('active_devices') && text.includes('device_rank')) return options.deviceValid ? [{id:'synthetic-device'}] : [];
     if(text.includes('FROM app_device_registrations')&&text.includes('AS is_current')){
       assert.match(text,/WHERE business_id=\? AND user_id=\?/);
       assert.equal(query.values[1],BUSINESS_ID);assert.equal(query.values[2],USER_ID);
@@ -257,6 +262,21 @@ test('a revoked device cannot reuse an existing session',async()=>{
 test('an authorized device keeps its valid session',async()=>{
   const app=load({deviceValid:true}); const response=await request(app,'/api/auth/me','GET',{}, {cookie:sessionCookie()+'; pa_device='+'d'.repeat(43)});
   assert.equal(response.statusCode,200);assert.equal(response.body.authenticated,true);
+});
+test('device hash is bound in the same identity lookup, with no second device request',async()=>{
+  const app=load({deviceValid:true});
+  const response=await request(app,'/api/auth/me','GET',{}, {cookie:sessionCookie()+'; pa_device='+'d'.repeat(43)});
+  assert.equal(response.statusCode,200);
+  const indices=app.queries.map((q,i)=>q.includes('device_rank')?i:-1).filter(i=>i>=0);
+  assert.equal(indices.length,1);
+  assert.match(app.queries[indices[0]],/app_personal_session_touch/);
+  assert.equal(app.queryValues[indices[0]][0],crypto.createHash('sha256').update('d'.repeat(43)).digest('hex'));
+});
+test('limited-license sessions fail closed with malformed device cookie or missing decision',async()=>{
+  for(const [token,options] of [['short',{deviceValid:true}],['d'.repeat(43),{deviceValid:true,deviceDecisionMissing:true}]]){
+    const response=await request(load(options),'/api/auth/me','GET',{}, {cookie:sessionCookie()+'; pa_device='+token});
+    assert.equal(response.statusCode,401);
+  }
 });
 test('disabled catalog remains hidden without invalidating the client session',async()=>{
   const app=load({deviceLimit:null,catalogEnabled:false});
@@ -441,7 +461,9 @@ test('personal devices are isolated to the authenticated account in each busines
 test('personal devices do not enumerate businesses for platform admin and unlimited licenses are explicit',async()=>{
   const platform=load({deviceLimit:null,user:{is_platform_admin:true,business_id:null}});
   const p=await request(platform,'/api/auth/devices');assert.equal(p.statusCode,200);assert.equal(p.body.tracking,'platform');
-  assert.equal(p.body.devices.length,0);assert.equal(platform.queries.some(q=>q.includes('FROM app_device_registrations')),false);
+  assert.equal(p.body.devices.length,0);
+  assert.equal(platform.queries.some(q=>q.includes('FROM app_device_registrations')&&!q.includes('AS device_allowed')),false);
+  assert.match(platform.queries.find(q=>q.includes('AS device_allowed')),/CASE WHEN u\.is_platform_admin IS NOT TRUE AND lic\.is_valid IS TRUE AND lic\.device_limit > 0 THEN/);
   const unlimited=await request(load({deviceLimit:null}),'/api/auth/devices');assert.equal(unlimited.statusCode,200);assert.equal(unlimited.body.tracking,'unlimited');assert.equal(unlimited.body.limit,null);
 });
 test('personal devices reject unauthenticated and mutation requests',async()=>{

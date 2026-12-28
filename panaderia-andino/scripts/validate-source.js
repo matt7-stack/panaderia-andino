@@ -181,8 +181,10 @@ if (!commercialLicenseSource.includes('device_limit,modules,module_prices,annual
     commercialLicenseSource.includes("SELECT device_limit FROM app_license_settings WHERE setting_key='default'")) {
   throw new Error('La emisión de licencias debe heredar el límite de dispositivos del plan seleccionado; NULL representa ilimitado.');
 }
-if (!apiSource.includes('ROW_NUMBER() OVER(ORDER BY last_seen_at DESC,first_seen_at ASC,id ASC)') ||
-    !apiSource.includes('device_rank<=${Number(user.device_limit)}') ||
+if (!apiSource.includes('ROW_NUMBER() OVER(ORDER BY dr.last_seen_at DESC,dr.first_seen_at ASC,dr.id ASC)') ||
+    !apiSource.includes('device_rank<=lic.device_limit') ||
+    !apiSource.includes('dr.business_id=u.business_id AND dr.revoked_at IS NULL') ||
+    !apiSource.includes('user.device_allowed !== true') ||
     !apiSource.includes('Revalidar el dispositivo en cada petición')) {
   throw new Error('Las sesiones ya abiertas deben respetar revocaciones y reducciones del límite de dispositivos.');
 }

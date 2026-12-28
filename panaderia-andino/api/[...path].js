@@ -393,11 +393,22 @@ async function currentUser(req, phases) {
   if(!Number.isInteger(version)||version<0||version>2147483647||data.exp>Date.now()+30*24*60*60*1000+120000)return null;
   setRequestContext({ userId: String(data.sub) });
   const licenseSystem = String(process.env.LICENSE_SYSTEM_NAME || 'Mattsystem').trim() || 'Mattsystem';
+  // Verify the license and its device quota in the same signed-context query.
+  // All checks remain request-scoped; never cache device or license authorization.
+  const deviceToken = deviceTokenCookie(req);
+  const deviceHash = deviceToken && /^[A-Za-z0-9_-]{40,100}$/.test(deviceToken)
+    ? crypto.createHash('sha256').update(deviceToken).digest('hex') : null;
   const sessionStarted = Date.now();
   const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
       lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status, lic.plan AS license_plan,
       lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules, lic.is_trial AS license_is_trial,
-      bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules
+      bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules,
+      CASE WHEN u.is_platform_admin IS NOT TRUE AND lic.is_valid IS TRUE AND lic.device_limit > 0 THEN
+        EXISTS(SELECT 1 FROM (
+          SELECT dr.device_hash,ROW_NUMBER() OVER(ORDER BY dr.last_seen_at DESC,dr.first_seen_at ASC,dr.id ASC) AS device_rank
+          FROM app_device_registrations dr WHERE dr.business_id=u.business_id AND dr.revoked_at IS NULL
+        ) active_devices WHERE device_hash=${deviceHash} AND device_rank<=lic.device_limit)
+      ELSE TRUE END AS device_allowed
     FROM app_users u LEFT JOIN businesses b ON b.id=u.business_id
     LEFT JOIN app_business_config bc ON bc.business_id=u.business_id
     LEFT JOIN LATERAL (
@@ -417,18 +428,7 @@ async function currentUser(req, phases) {
   // sus sesiones ya abiertas y los límites nuevos obligan a reautenticar sesiones antiguas.
   if (user.is_platform_admin !== true && user.license_is_valid === true &&
       Number.isInteger(Number(user.device_limit)) && Number(user.device_limit) > 0) {
-    const token=deviceTokenCookie(req);
-    if (!token || !/^[A-Za-z0-9_-]{40,100}$/.test(token)) return null;
-    const hash=crypto.createHash('sha256').update(token).digest('hex');
-    const deviceStarted=Date.now();
-    const registered=await db()`SELECT id FROM (
-      SELECT id,device_hash,ROW_NUMBER() OVER(ORDER BY last_seen_at DESC,first_seen_at ASC,id ASC) AS device_rank
-      FROM app_device_registrations
-      WHERE business_id=${user.business_id} AND revoked_at IS NULL
-    ) active_devices
-    WHERE device_hash=${hash} AND device_rank<=${Number(user.device_limit)} LIMIT 1`;
-    if(phases)phases.device=Date.now()-deviceStarted;
-    if (!registered.length) return null;
+    if (!deviceHash || user.device_allowed !== true) return null;
   }
   setRequestContext({ userId: String(user.id), businessId: user.business_id || '', isPlatformAdmin: user.is_platform_admin === true });
   return user;
