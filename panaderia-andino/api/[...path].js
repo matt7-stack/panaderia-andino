@@ -4443,6 +4443,29 @@ module.exports = async function handler(req, res) {
           return rows[0]?.result||{error:'unavailable'};
         }catch(error){if(error.code==='42883')return op==='info'?{enabled:false,canView:false,canOperate:false}:{error:'unavailable'};throw error;}
       };
+      const namedAccountsAllowed=['restaurantes','cafeterias_bares'].includes(sector)&&!user.is_platform_admin&&(can('delivery.manage')||(can('delivery.waiter')&&can('delivery.view')));
+      const namedAccountRead=async(id=null)=>{
+        try{const rows=await sql`SELECT public.app_gastro_account_read(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${id}::uuid) AS result`;return rows[0]?.result||{error:'unavailable'};}
+        catch(error){if(error.code==='42883')return {error:'unavailable'};throw error;}
+      };
+      if(module==='delivery'&&url.searchParams.get('gastroAccounts')==='1'){
+        if(!namedAccountsAllowed||!activeBranch)return send(res,403,{error:'No tenés acceso a cuentas de esta sucursal.'});
+        const isGet=req.method==='GET',id=isGet?url.searchParams.get('id'):input.id;
+        if(!isGet&&req.method!=='PATCH')return send(res,405,{error:'Método no permitido.'});
+        if((id!==null||!isGet)&&(typeof id!=='string'||!catalogOrders.UUID.test(id)))return send(res,400,{error:'Cuenta inválida.'});
+        let result;
+        if(isGet)result=await namedAccountRead(id);
+        else{
+          if(!can('delivery.manage')||!can('sales.create')||!activeBranch.can_operate)return send(res,403,{error:'Acceso restringido a caja.'});
+          const {action,method,total,ids,confirmed}=input;
+          if(!['collect','cancel'].includes(action)||confirmed!==true||typeof total!=='number'||!Number.isFinite(total)||total<0||!Array.isArray(ids)||ids.length>100||ids.some(v=>typeof v!=='string'||!catalogOrders.UUID.test(v))||new Set(ids).size!==ids.length||(action==='collect'?!['Efectivo','Transferencia'].includes(method):method!=null))return send(res,400,{error:'Confirmación de cuenta inválida.'});
+          try{const rows=await sql`SELECT public.app_gastro_account_collect(${businessId}::uuid,${branchId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${id}::uuid,${JSON.stringify({action,method:method??null,total,ids,confirmed})}::jsonb) AS result`;result=rows[0]?.result;}
+          catch(error){if(error.code==='42883')result={error:'unavailable'};else throw error;}
+        }
+        const errors={forbidden:[403,'No tenés permiso para acceder a la cuenta.'],not_found:[404,'Cuenta no encontrada.'],invalid:[400,'Revisá la cuenta y el medio de pago.'],changed:[409,'La cuenta cambió. Actualizá y confirmá nuevamente.'],stock:[409,'Stock insuficiente. No se registró ningún cobro.'],cash_closed:[409,'Abrí la caja antes de cobrar.'],cash_previous_day:[409,'Cerrá la caja del día anterior.'],conflict:[409,'La cuenta cambió de estado.'],unavailable:[503,'Las cuentas abiertas todavía no están habilitadas.']};
+        if(!result||result.error){const [status,error]=errors[result?.error]||[409,'No se pudo cerrar la cuenta. No se confirmó el cobro.'];return send(res,status,{error,code:result?.error||'unavailable'});}
+        return send(res,200,result,{'Cache-Control':'private, no-store'});
+      }
       // Private payment actions: only scoped order/sale permissions; the database validates the tenant and branch again.
       if(['delivery','sales'].includes(module)&&url.searchParams.get('orderPayment')==='1'){
         const isGet=req.method==='GET',kind=module==='sales'?'sale':'order';
@@ -4462,7 +4485,7 @@ module.exports = async function handler(req, res) {
           const rows=await sql`SELECT public.app_order_payment_action(${businessId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${branchId}::uuid,${id}::uuid,${kind},${op},${JSON.stringify(parameters)}::jsonb) AS result`;
           result=rows[0]?.result;
         }catch(error){if(error.code==='42883')return send(res,503,{error:'La gestión de comprobantes requiere la migración 166.'});throw error;}
-        const errors={forbidden:[403,'No tenés permiso para acceder a este cobro.'],not_found:[404,'No se encontró el pedido o comprobante.'],invalid:[400,'Revisá el medio de pago o el formato del archivo.'],changed:[409,'Cambió el importe o el medio de cobro. Actualizá el pedido y confirmá de nuevo.'],conflict:[409,'La acción no corresponde al estado del pedido o al medio de cobro.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'La apertura manual está activada. Abrí la caja antes de registrar el cobro.'],cash_previous_day:[409,'Cerrá la caja del día anterior antes de registrar nuevos cobros.'],limit:[409,'Máximo cinco comprobantes por pedido.'],unavailable:[409,'La gestión de cobros no está habilitada.']};
+        const errors={account_collect:[409,'Cobrá la cuenta completa desde Cuentas abiertas.'],forbidden:[403,'No tenés permiso para acceder a este cobro.'],not_found:[404,'No se encontró el pedido o comprobante.'],invalid:[400,'Revisá el medio de pago o el formato del archivo.'],changed:[409,'Cambió el importe o el medio de cobro. Actualizá el pedido y confirmá de nuevo.'],conflict:[409,'La acción no corresponde al estado del pedido o al medio de cobro.'],stock:[409,'Stock insuficiente. No se registró la venta.'],cash_closed:[409,'La apertura manual está activada. Abrí la caja antes de registrar el cobro.'],cash_previous_day:[409,'Cerrá la caja del día anterior antes de registrar nuevos cobros.'],limit:[409,'Máximo cinco comprobantes por pedido.'],unavailable:[409,'La gestión de cobros no está habilitada.']};
         if(!result||result.error){const [status,error]=errors[result?.error]||[503,'No se pudo completar la acción.'];return send(res,status,{error,code:result?.error||'unavailable'});}
         if(linkedLoyalty)result.loyalty=await require('../lib/loyalty-cards').creditCompletedSale({sql,user,saleId:result.saleId,saleNumber:result.saleNumber,cardCode:input.loyaltyCode});
         if(op==='list'&&result.orderId){
@@ -4586,6 +4609,7 @@ module.exports = async function handler(req, res) {
         if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
         const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.cashier_payment_choice,o.cashier_collectable,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
           (SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,
+          (SELECT e.details->>'accountId' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='gastro_account_round' LIMIT 1) AS gastro_account_id,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
           public.app_catalog_order_requires_kitchen(o.business_id,o.id) AS requires_kitchen,
@@ -4624,7 +4648,7 @@ module.exports = async function handler(req, res) {
         if (module === 'delivery') {
           const scannerEnabled=user.is_platform_admin!==true&&canAny(['delivery.manage','delivery.waiter'])&&(await sql`SELECT 1 FROM app_business_addons a JOIN app_module_catalog m ON m.module_key=a.module_key WHERE a.business_id=${businessId} AND a.module_key='product_scanner' AND a.contracted=TRUE AND a.enabled=TRUE AND a.status='active' AND m.active=TRUE AND m.implemented=TRUE AND m.commercial_mode='addon' LIMIT 1`).length>0;
           const [orders,customers,products,branches,events,kitchen,deliverySettings]=await Promise.all([
-            sql`SELECT o.*,b.name AS branch_name,(SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,concat_ws(' ',c.name,c.last_name) AS customer_name,
+            sql`SELECT o.*,b.name AS branch_name,(SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,(SELECT e.details->>'accountId' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='gastro_account_round' LIMIT 1) AS gastro_account_id,concat_ws(' ',c.name,c.last_name) AS customer_name,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS catalog_paid,
               EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_reversed') AS catalog_reversed,
@@ -4658,6 +4682,10 @@ module.exports = async function handler(req, res) {
           if(['restaurantes','cafeterias_bares','panaderias'].includes(sector)&&!user.is_platform_admin&&(can('delivery.manage')||waiter)){
             const [settings]=await sql`SELECT tables_count,seats,duration,online,lead_minutes FROM app_room_settings WHERE business_id=${businessId} AND branch_id=${branchId}`;
             room={...settings,main:activeBranch.is_main,bakery:sector==='panaderias',owner,waiter};
+            if(namedAccountsAllowed){
+              const named=await namedAccountRead();
+              if(!named.error&&Array.isArray(named.accounts)){room.gastroAccountsEnabled=true;room.gastroAccounts=named.accounts;room.gastroCanCollect=named.canCollect===true&&activeBranch.can_operate;}
+            }
             if(settings?.tables_count&&!room.bakery){
               room.tickets=await sql`SELECT * FROM public.app_room_open(${businessId}::uuid,${branchId}::uuid)`;
               if(!waiter)room.bookings=await sql`SELECT id,guest,phone,party,table_no,starts_at,ends_at,status FROM app_room_bookings WHERE business_id=${businessId} AND branch_id=${branchId} AND ends_at>now() AND status IN ('confirmed','seated') ORDER BY starts_at`;
@@ -4713,7 +4741,7 @@ module.exports = async function handler(req, res) {
             SELECT 1 FROM app_delivery_events e JOIN app_delivery_orders o ON o.id=e.order_id AND o.business_id=e.business_id
             WHERE e.business_id=s.business_id AND o.branch_id=s.branch_id AND e.event_type='catalog_sale_created' AND e.details->>'saleId'=s.id::text
             AND o.status IN ('confirmed','preparing','ready','out_for_delivery','delivered')
-            AND NOT EXISTS(SELECT 1 FROM app_delivery_events t WHERE t.business_id=o.business_id AND t.order_id=o.id AND (t.event_type='catalog_sale_reversed' OR (t.event_type='created' AND t.details->>'roomTable' IS NOT NULL)))
+            AND NOT EXISTS(SELECT 1 FROM app_delivery_events t WHERE t.business_id=o.business_id AND t.order_id=o.id AND (t.event_type IN ('catalog_sale_reversed','gastro_account_round') OR (t.event_type='created' AND t.details->>'roomTable' IS NOT NULL)))
           ) ELSE false END AS order_reversible,CASE WHEN s.payment_method='Mixto' AND s.sale_number LIKE 'VTA-MX-%' THEN
             (SELECT m.amount FROM app_cash_movements m WHERE m.business_id=s.business_id AND m.branch_id=s.branch_id AND m.reference=s.sale_number AND m.movement_type='income' AND m.category='Ventas' LIMIT 1) END AS cash_amount,
             concat_ws(' ',c.name,c.last_name) AS customer_name,COALESCE((SELECT json_agg(json_build_object('id',i.id,'product_id',i.product_id,'description',i.description,'quantity',i.quantity,'unit_price',i.unit_price,'unit_cost',i.unit_cost,'line_total',i.line_total,'inventory_tracked',i.inventory_tracked) ORDER BY i.created_at) FROM app_sale_items i WHERE i.business_id=s.business_id AND i.sale_id=s.id),'[]'::json) AS items FROM app_sales s LEFT JOIN app_customers c ON c.business_id=s.business_id AND c.id=s.customer_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.created_at DESC LIMIT 500`;
@@ -4795,9 +4823,12 @@ module.exports = async function handler(req, res) {
         if (module === 'delivery') {
           const raw=Array.isArray(input.items)?input.items:[];
           const roomTable=input.roomTable??null;
+          const accountRequest=input.gastroAccountId==null||input.gastroAccountId===''?null:input.gastroAccountId;
+          if(accountRequest!==null&&(!namedAccountsAllowed||input.fulfillment!=='local'||roomTable!==null||typeof accountRequest!=='string'||(accountRequest!=='new'&&!catalogOrders.UUID.test(accountRequest))||input.paymentMethod||input.phone||input.customerId||input.scheduledFor||input.deliveryLocation))return send(res,400,{error:'La cuenta abierta solo admite consumo en el local, sin mesa ni cobro anticipado.'});
           if(roomTable!==null&&(!Number.isInteger(roomTable)||roomTable<1||roomTable>100||input.fulfillment!=='local'||user.is_platform_admin||!['restaurantes','cafeterias_bares'].includes(sector)))return send(res,400,{error:'Mesa inválida.'});
-          if(!manager&&permissions['delivery.waiter']===true&&permissions['delivery.manage']!==true&&(!roomTable||input.paymentMethod||input.customerId||input.discount||input.deliveryFeeOverride||input.scheduledFor||raw.some(i=>!i?.productId)))return send(res,403,{error:'El mozo solo puede registrar productos de la carta en una mesa.'});
+          if(!manager&&permissions['delivery.waiter']===true&&permissions['delivery.manage']!==true&&((!roomTable&&!accountRequest)||input.paymentMethod||input.customerId||input.discount||input.deliveryFeeOverride||input.scheduledFor||raw.some(i=>!i?.productId)))return send(res,403,{error:'El mozo solo puede registrar productos de la carta en una mesa o cuenta abierta.'});
           const requestedName=String(input.recipientName||'').trim();
+          if(accountRequest&&(requestedName.length<2||requestedName.length>90||/[\u0000-\u001f\u007f-\u009f]/.test(requestedName)))return send(res,400,{error:'Ingresá el nombre del cliente (2 a 90 caracteres).'});
           const recipientName=((roomTable?'Mesa '+roomTable+' · ':'')+(requestedName||(!roomTable&&input.fulfillment==='local'?'Consumidor final':''))).replace(/ · $/,'').slice(0,120);
           // Existing delivery clients can omit fulfillment; only explicit local/pickup
           // requests use the canonical address markers consumed by the order workflow.
@@ -4853,7 +4884,7 @@ module.exports = async function handler(req, res) {
             ? await sql`SELECT id FROM app_branches WHERE id=${requestedDeliveryBranchId} AND business_id=${businessId} AND active=TRUE LIMIT 1`
             : await sql`SELECT id FROM app_branches WHERE business_id=${businessId} AND is_main=TRUE AND active=TRUE LIMIT 1`;
           if(!branch.length)return send(res,400,{error:'Seleccioná una sucursal activa para preparar el pedido.'});
-          if(roomTable&&String(branch[0].id)!==String(branchId))return send(res,403,{error:'Sucursal incorrecta.'});
+          if((roomTable||accountRequest)&&String(branch[0].id)!==String(branchId))return send(res,403,{error:'Sucursal incorrecta.'});
           if(!manager&&!branchRows.some(item=>String(item.id)===String(branch[0].id)&&item.can_operate===true))return send(res,403,{error:'No tenés permiso para crear pedidos en esa sucursal.'});
           const productById=new Map(products.map(product=>[String(product.id),product]));
           // A POS selection is quoted using the same business/branch-scoped menu
@@ -4965,12 +4996,16 @@ module.exports = async function handler(req, res) {
           const orderNumber='PED-'+new Date().toISOString().slice(0,10).replace(/-/g,'')+'-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(4).toString('hex').toUpperCase();
           const itemJson=JSON.stringify(items);
           const orderId=crypto.randomUUID();
+          const accountId=accountRequest==='new'?orderId:accountRequest;
+          const accountFingerprint=accountRequest?crypto.createHash('sha256').update(JSON.stringify({accountRequest,recipientName,items,discount,notes:String(input.notes||'').trim().slice(0,1000)})).digest('hex'):null;
+          if(accountRequest&&total<=0)return send(res,400,{error:'La comanda debe tener un importe mayor que cero.'});
           // The authenticated cashier has already authorized counter orders.
           // The public catalog and manual delivery continue to require confirmation.
           const confirmAtCounter=fulfillment==='local'||fulfillment==='pickup';
           // Child RLS policies read the parent table. A separate statement in
           // the same transaction makes that parent visible without bypassing RLS.
-          const [rows]=await sql.transaction([
+          let rows,links;
+          try{[rows,,links]=await sql.transaction([
             sql`INSERT INTO app_delivery_orders(id,business_id,branch_id,customer_id,order_number,recipient_name,phone,address,
                 delivery_latitude,delivery_longitude,scheduled_for,status,subtotal,delivery_fee,discount,total,payment_method,notes,created_by,idempotency_key,cashier_collectable)
               SELECT ${orderId},${businessId},${branch[0].id},${customerId},${orderNumber},${recipientName},${phone},${address},
@@ -4997,17 +5032,26 @@ module.exports = async function handler(req, res) {
               INSERT INTO app_delivery_events(business_id,order_id,actor_user_id,event_type,details)
               SELECT business_id,id,${user.id},'status_confirmed',jsonb_build_object('to','confirmed','source','local_cashier','automatic',true)
               FROM created WHERE status='confirmed' RETURNING id
-            ) SELECT * FROM created`
-          ]);
+            ) SELECT * FROM created`,
+            ...(accountRequest?[sql`SELECT public.app_gastro_account_link(${businessId}::uuid,${branch[0].id}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},id,${accountId}::uuid,${recipientName},${accountFingerprint}) AS result FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branch[0].id} AND id=${orderId}::uuid`]:[])
+          ]);}catch(error){
+            if(accountRequest&&error.code==='MSGA1')return send(res,409,{error:'La cuenta cambió, se cerró o alcanzó su límite. Actualizá los pedidos.'});
+            if(accountRequest&&error.code==='42501')return send(res,403,{error:'No tenés permiso para agregar consumos en esa cuenta.'});
+            if(accountRequest&&error.code==='42883')return send(res,503,{error:'Las cuentas abiertas todavía no están habilitadas.'});
+            throw error;
+          }
           if(!rows.length){
-            const existing=await sql`SELECT * FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branch[0].id} AND idempotency_key=${idempotencyKey} LIMIT 1`;
+            const existing=await sql`SELECT *, (SELECT e.details FROM app_delivery_events e WHERE e.business_id=app_delivery_orders.business_id AND e.order_id=app_delivery_orders.id AND e.event_type='gastro_account_round' LIMIT 1) AS gastro_round FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branch[0].id} AND idempotency_key=${idempotencyKey} LIMIT 1`;
             if(!existing.length&&roomTable)return send(res,409,{error:'Mesa no disponible. Verificá el número o marcá la llegada de la reserva en Caja.'});
             if(!existing.length)return send(res,409,{error:'La modalidad no está disponible o el pedido no se pudo registrar. Actualizá la pantalla e intentá nuevamente.'});
             if(Number(existing[0].total)!==total||existing[0].recipient_name!==recipientName||existing[0].address!==address)
               return send(res,409,{error:'La clave de envío ya fue utilizada para otro pedido. Actualizá el formulario e intentá nuevamente.'});
-            return send(res,200,{order:existing[0],duplicate:true});
+            const linked=existing[0].gastro_round;
+            if(accountRequest?(!linked||linked.fingerprint!==accountFingerprint||linked.accountId!==(accountRequest==='new'?String(existing[0].id):accountRequest)):!!linked)return send(res,409,{error:'La clave de envío ya fue utilizada para otra cuenta.'});
+            const {gastro_round,...order}=existing[0];
+            return send(res,200,{order,duplicate:true,...(linked?{accountId:linked.accountId,round:linked.round}:{})});
           }
-          return send(res,201,{order:rows[0]});
+          return send(res,201,{order:rows[0],...(accountRequest?{accountId:links?.[0]?.result?.accountId,round:links?.[0]?.result?.round}:{})});
         }
         if (module === 'products') {
           const name=String(input.name||'').trim().slice(0,120),sku=String(input.sku||'').trim().slice(0,60)||null;

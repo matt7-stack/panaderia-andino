@@ -8,7 +8,7 @@ const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const messages={
  link:'No se pudo verificar el vínculo entre el pedido y su venta original.',
  state:'El pedido ya fue revertido o no está disponible para revertir.',
- room:'Revisá la cuenta completa de la mesa antes de revertir un cobro agrupado.',
+ room:'Revisá la cuenta completa antes de revertir un cobro agrupado.',
  changed:'Cambió el importe o medio de pago. Actualizá y revisá el cobro.',
  receipt:'El comprobante de caja original no coincide o ya existe una devolución.',
  stock:'No coincide el movimiento de inventario original. Revisá las existencias.',
@@ -36,7 +36,7 @@ async function reversePaidOrder({sql,businessId,branchId,actorId,kind,input}){
      (SELECT count(*) FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created') AS link_count,
      (SELECT e.details FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created' LIMIT 1) AS original,
      EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_reversed') AS reversed,
-     EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' AND e.details->>'roomTable' IS NOT NULL) AS room
+     EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND (e.event_type='gastro_account_round' OR (e.event_type='created' AND e.details->>'roomTable' IS NOT NULL))) AS room
    FROM app_delivery_orders o WHERE o.business_id=${businessId} AND o.branch_id=${branchId}
     AND (CASE WHEN ${saleKind}::boolean THEN EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_sale_created' AND e.details->>'saleId'=${id}::text) ELSE o.id=${id}::uuid END)
   ), linked_sale AS MATERIALIZED (

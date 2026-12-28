@@ -31,10 +31,11 @@ module.exports=async function checkOperationalScreens(browser){
    document.querySelector('#accountMenuPanel').hidden=true;
    document.querySelector('#readinessBusinessTitle').textContent='Negocio QA';
    window.MattsystemClientBranchLabel=()=> 'Sucursal QA';
-   const state=window.qaOps={writes:[],orders:[],sales:[],alerts:[],confirms:[],allowDiscard:true,closed:0};
+   const state=window.qaOps={writes:[],orders:[],sales:[],alerts:[],confirms:[],allowDiscard:true,closed:0,namedEnabled:false,accounts:[]};
    const products=[{id:'qa-product',name:'Sándwich de pollo',category:'Comidas',sale_price:18000,price:18000,cost_price:9000,stock:20,min_stock:3,unit:'unidad',active:true,available:true},{id:'qa-drink',name:'Agua mineral',category:'Bebidas',sale_price:5000,price:5000,stock:2,min_stock:4,active:true,available:true}];
    const details=products.map(p=>({id:p.id,menuSpec:null}));
    const base={products,customers:[{id:'qa-customer',name:'Cliente',last_name:'Ficticio',document:'QA-001',phone:'0000000',email:'cliente@example.invalid',active:true}],suppliers:[{id:'qa-supplier',name:'Proveedor ficticio',ruc:'QA-002',email:'proveedor@example.invalid',active:true}],branches:[{id:'qa-branch',name:'Sucursal QA',code:'QA-01',is_main:true,active:true,address:'Dirección ficticia',phone:'0000000',manager_name:'Encargado QA'}]};
+   const assertBrowser=(value,message)=>{if(!value)throw Error(message);};
    window.alert=m=>state.alerts.push(String(m));window.confirm=m=>{state.confirms.push(String(m));return state.allowDiscard;};
    window.PanaderiaAuthReady=new Promise(()=>{});
    window.PanaderiaAuth={user:{id:'qa-owner',name:'Dueño QA',role:'admin',businessId:'qa-business',businessName:'Negocio QA',license:{valid:true,modules},businessConfig:{industry:'restaurantes',modules,catalogEnabled:true}},api:async(endpoint,options={})=>{
@@ -42,7 +43,20 @@ module.exports=async function checkOperationalScreens(browser){
     if(method!=='GET'){
      state.writes.push({module,method,body});
      if(method==='POST'&&module==='delivery'){
-      const order={id:'qa-order-'+state.orders.length,daily_order_number:'PED-QA-001',order_number:'PED-QA-001',recipient_name:body.recipientName,created_at:'2026-12-20T12:00:00Z',status:'confirmed',catalog_paid:false,catalog_order:false,cashier_collectable:true,requires_kitchen:true,address:'LOCAL',notes:body.notes,total:body.items.reduce((sum,i)=>sum+i.quantity*i.unitPrice,0),items:body.items.map(i=>({description:i.description,quantity:i.quantity,unit_price:i.unitPrice}))};state.orders.push(order);return {order};
+      const order={id:'qa-order-'+state.orders.length,daily_order_number:'PED-QA-001',order_number:'PED-QA-001',recipient_name:body.recipientName,created_at:'2026-12-20T12:00:00Z',status:'confirmed',catalog_paid:false,catalog_order:false,cashier_collectable:true,requires_kitchen:true,address:'LOCAL',notes:body.notes,total:body.items.reduce((sum,i)=>sum+i.quantity*i.unitPrice,0),items:body.items.map(i=>({description:i.description,quantity:i.quantity,unit_price:i.unitPrice}))};state.orders.push(order);
+      if(body.gastroAccountId){
+        const accountId=body.gastroAccountId==='new'?crypto.randomUUID():body.gastroAccountId;
+        let account=state.accounts.find(a=>a.id===accountId);
+        if(!account){account={id:accountId,name:body.recipientName,status:'open',total:0,roundCount:0,ids:[],createdAt:order.created_at};state.accounts.push(account);}
+        assertBrowser(account.status==='open'&&account.name===body.recipientName,'Account must be open with matching guest');
+        order.gastro_account_id=accountId;order.round=++account.roundCount;account.total+=order.total;account.ids.push(order.id);
+        return {order,accountId,round:order.round};
+      }
+      return {order};
+     }
+     if(method==='PATCH'&&module==='delivery'&&u.searchParams.has('gastroAccounts')){
+       const a=state.accounts.find(a=>a.id===body.id);assertBrowser(a&&a.status==='open'&&body.confirmed===true&&body.total===a.total&&JSON.stringify(body.ids)===JSON.stringify(a.ids),'Grouped confirmation mismatch');
+       a.status='paid';a.method=body.method;a.closedAt='2026-12-20T12:10:00Z';state.orders.filter(o=>o.gastro_account_id===a.id).forEach(o=>{o.catalog_paid=true;o.payment_method=body.method;});return {ok:true,accountId:a.id,status:'paid'};
      }
      if(method==='POST'&&module==='sales'){
       if(state.deferSale)await new Promise(resolve=>state.releaseSale=resolve);
@@ -54,6 +68,11 @@ module.exports=async function checkOperationalScreens(browser){
     if(u.pathname.includes('catalog-settings'))return {available:true,enabled:false,accepting:false,ordersAvailable:true,productIds:[],products,profile:{}};
     if(u.pathname.includes('catalog-draft'))return {draft:null};
     if(u.pathname.includes('catalog-promotions'))return {promotions:[]};
+    if(u.searchParams.has('gastroAccounts')){
+      const a=state.accounts.find(a=>a.id===u.searchParams.get('id'));
+      if(!a)return {accounts:state.accounts,canCollect:true};
+      return {account:a,canCollect:true,rounds:state.orders.filter(o=>o.gastro_account_id===a.id).map(o=>({id:o.id,number:o.daily_order_number,round:o.round,status:o.status,total:o.total,notes:o.notes,createdAt:o.created_at,items:o.items.map(i=>({...i,line_total:i.quantity*i.unit_price}))}))};
+    }
     if(u.searchParams.has('carta'))return {products,details};
     if(u.searchParams.has('kitchen'))return {enabled:true,canOperate:true,orders:state.orders.map(o=>({id:o.id,orderNumber:o.daily_order_number,recipientName:o.recipient_name,createdAt:o.created_at,status:o.status,fulfillment:'local',items:o.items,notes:o.notes}))};
     if(u.searchParams.has('dispatch'))return {enabled:true,serviceEnabled:true,canManage:true,orders:[]};
@@ -68,7 +87,7 @@ module.exports=async function checkOperationalScreens(browser){
     if(module==='delivery'){
       const bakery=window.PanaderiaAuth.user.businessConfig.industry==='panaderias';
       const orders=bakery?[{id:'qa-bakery',daily_order_number:'ENC-QA-001',recipient_name:'Cliente ficticio',created_at:'2026-12-20T12:00:00Z',scheduled_for:'2026-12-21T12:00:00Z',address:'RETIRO',status:'pending',total:45000,items:[{description:'Pan casero',quantity:3,unit_price:15000}]}]:state.orders;
-      return {...base,orders,kitchen:{enabled:!bakery},deliveryEnabled:true,room:{bakery,owner:true,main:true,tables_count:3,seats:4,duration:90,lead_minutes:120,bookings:bakery?[]:[{id:'qa-booking',table_no:1,guest:'Reserva QA',party:3,starts_at:'2026-12-21T13:00:00Z',phone:'0000000',status:'confirmed'}],online:false}};
+      return {...base,orders,kitchen:{enabled:!bakery},deliveryEnabled:true,room:{bakery,owner:true,main:true,...(state.namedEnabled&&!bakery?{gastroAccountsEnabled:true,gastroAccounts:state.accounts,gastroCanCollect:true}:{}),tables_count:state.namedEnabled?0:3,seats:4,duration:90,lead_minutes:120,bookings:bakery?[]:[{id:'qa-booking',table_no:1,guest:'Reserva QA',party:3,starts_at:'2026-12-21T13:00:00Z',phone:'0000000',status:'confirmed'}],online:false}};
     }
     if(module==='production')return {...base,recipes:[{id:'qa-recipe',name:'Pan casero'}],batches:[{id:'qa-lot',recipe_name:'Pan casero',planned_quantity:24,status:'planned',notes:'[Turno 2026-12-21 Mañana]',created_at:'2026-12-20T12:00:00Z'}]};
     if(module==='sales')return {...base,sales:state.sales};
@@ -271,6 +290,32 @@ module.exports=async function checkOperationalScreens(browser){
   }
   await setSector('barberias_peluquerias','employee');await open('sales');await page.locator('.work-body [data-entry]').first().waitFor({state:'visible'});assert.equal(await page.locator('.work-body form[data-task=new]').count(),0);assert.equal(await page.locator('form[data-erp-form=sales]').count(),0);assert.equal(await page.locator('#msV1Dock [data-ms-v1-key=cash]').count(),0);await capture('21-barberia-empleado-limitado','.work-body [data-entry]');assert.equal(await page.locator('#msV1Dock [data-ms-v1-key=sales]').textContent(),'Agenda');
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST'],['sales','POST']]);
+  // Named local tabs: real DOM handlers, simulated scoped server. No live transactions.
+  await setSector('restaurantes');
+  await page.evaluate(()=>{window.qaOps.namedEnabled=true;window.qaOps.allowDiscard=true;});
+  await open('pedidos');
+  const board=page.locator('[data-gastro-board]'),pos=page.locator('[data-pos-form]');
+  await board.locator('[data-gastro-add=new]').click();
+  assert.equal(await pos.locator('[name=gastroAccountId]').inputValue(),'new');
+  await pos.locator('[data-pos-product=qa-product]').click();await pos.locator('[data-pos-review-open]').click();
+  await pos.locator('[name=recipientName]').fill('Mario QA');assert.equal(await pos.locator('[name=paymentMethod]').isDisabled(),true);
+  await pos.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaOps.accounts.length===1&&window.qaOps.alerts.some(a=>a.includes('Comanda 1 guardada')));
+  const id=await page.evaluate(()=>window.qaOps.accounts[0].id);
+  await board.locator('[data-gastro-add="'+id+'"]').click();await pos.locator('[data-pos-product=qa-drink]').click();await pos.locator('[data-pos-review-open]').click();
+  assert.equal(await pos.locator('[name=recipientName]').inputValue(),'Mario QA');assert.equal(await pos.locator('[name=recipientName]').evaluate(e=>e.readOnly),true);
+  await pos.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaOps.accounts[0].roundCount===2&&window.qaOps.alerts.some(a=>a.includes('Comanda 2 guardada')));
+  await board.locator('[data-gastro-detail="'+id+'"]').click();
+  const account=page.locator('#msNamedAccountDialog');await account.locator('[data-gastro-collect]').waitFor({state:'visible'});
+  assert.match(await account.innerText(),/23[.\s]?000/);assert.equal(await account.locator('[data-gastro-print-round]').count(),2);
+  const popupPromise=page.waitForEvent('popup');await account.locator('[data-gastro-print-round]').first().click();const comanda=await popupPromise;
+  await comanda.locator('main').waitFor({state:'visible'});assert.match(await comanda.locator('main').innerText(),/Comanda 1/);assert.match(await comanda.locator('main').innerText(),/Sándwich de pollo/);assert(!/Gs\.|Agua mineral|Total de la cuenta/.test(await comanda.locator('main').innerText()));await comanda.close();
+  await account.locator('[name=method]').selectOption('Transferencia');await account.locator('[data-gastro-collect] button').click();
+  await account.getByText('Cuenta cerrada correctamente. Podés imprimirla.').waitFor();
+  assert.equal(await account.locator('[data-gastro-collect]').count(),0);
+  const billPromise=page.waitForEvent('popup');await account.locator('[data-gastro-print]').click();const bill=await billPromise;await bill.locator('main').waitFor({state:'visible'});
+  const receipt=await bill.locator('main').innerText();assert.match(receipt,/Total de la cuenta/);assert.match(receipt,/23[.\s]?000/);assert.match(receipt,/Transferencia/);assert.match(receipt,/Sándwich de pollo/);assert.match(receipt,/Agua mineral/);await bill.close();
+  const accountWrites=await page.evaluate(()=>window.qaOps.writes.slice(2));assert.deepEqual(accountWrites.map(w=>w.method),['POST','POST','PATCH']);assert.equal(accountWrites[2].body.total,23000);assert.equal(accountWrites[2].body.ids.length,2);assert.equal(accountWrites[2].body.confirmed,true);
+  await account.locator('[data-gastro-close]').click();await board.getByText('Historial de cuentas').waitFor();
   await page.evaluate(()=>window.qaERP.stop());
   assert.deepEqual(errors,[]);console.log('PASS private ERP screens: 26 QA screens, 3 widths, light/dark heading and kitchen status contrast; original and redesigned form controls match; actual order and sales forms, synthetic transport; sector boards and limited employee; kitchen receives order without sale, commerce records one transfer sale.');
  }finally{await page.close();}

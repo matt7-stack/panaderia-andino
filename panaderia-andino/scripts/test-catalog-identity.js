@@ -482,7 +482,7 @@ test('owner can classify preparation areas directly in order cashier without pub
 test('cashier history is compact and exposes operational actions only after expansion',()=>{
  const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
  const start=ui.indexOf('  function orderTicketButton('),end=ui.indexOf('  function renderDelivery(',start);
- const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderCompactOrderHistory',{esc:v=>String(v??'').replace(/</g,'&lt;'),money:v=>'Gs. '+v,orderCanBeCollected:()=>true,fulfillmentLabel:()=> 'Local',localFulfillment:()=>true,orderPaymentControls:(o,can)=>can&&!o.catalog_paid?'<button data-catalog-collect>Registrar cobro</button>':''});
+ const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderCompactOrderHistory',{document:{addEventListener(){}},window:{addEventListener(){}},esc:v=>String(v??'').replace(/</g,'&lt;'),money:v=>'Gs. '+v,orderCanBeCollected:()=>true,fulfillmentLabel:()=> 'Local',localFulfillment:()=>true,orderPaymentControls:(o,can)=>can&&!o.catalog_paid?'<button data-catalog-collect>Registrar cobro</button>':''});
  const item={id:'qa',daily_order_number:'PED-0001',recipient_name:'QA',created_at:'2026-12-15T22:00:00Z',status:'confirmed',total:18000,items:[{quantity:1,description:'Hamburguesa <QA>',unit_price:18000}]};
  const active=render([item],true,{confirmed:'Confirmado'},()=>'<option>Confirmado</option>');
  assert.match(active,/ms-order-history-row/);assert.match(active,/ms-history-total">Gs. 18000/);assert.match(active,/Hamburguesa &lt;QA>/);assert.match(active,/data-delivery-update/);assert.match(active,/data-catalog-collect/);assert.doesNotMatch(active,/<table|<details[^>]* open/);
@@ -553,13 +553,15 @@ test('waiter order panel respects the employee permissions and contains only rel
  const a=source.indexOf('  function waiterWorkspaceAllowed('),b=source.indexOf('  function installWaiterStyles(',a);
  let manage=false,wait=true,role='employee';
  const ctx={window:{MattsystemEmployeeWorkspace:{getState:()=>({effectiveProfile:'waiter'})}},user:()=>({role}),canModule:()=>true,canDeliveryOffice:()=>true,gastroBusiness:()=>true,allowed:k=>k==='delivery.manage'?manage:k==='delivery.waiter'?wait:false,esc:v=>String(v??'').replace(/</g,'&lt;').replace(/"/g,'&quot;'),money:v=>'Gs. '+v,fulfillmentLabel:()=> 'Retiro',renderQuickOrder:()=>'<form data-pos-form></form>'};
- const {waiterTabs,waiterOrderCards,waiterWorkspaceAllowed}=vm.runInNewContext(source.slice(a,b)+'\n({waiterTabs,waiterOrderCards,waiterWorkspaceAllowed})',ctx);
+ const {waiterTabs,waiterOrderCards,waiterWorkspaceAllowed}=vm.runInNewContext(source.slice(source.indexOf('  function renderNamedAccounts('),source.indexOf('  function printNamedAccount('))+source.slice(a,b)+'\n({waiterTabs,waiterOrderCards,waiterWorkspaceAllowed})',ctx);
  const web={id:'test-web',catalog_order:true,status:'pending',order_number:'WEB-01',recipient_name:'QA web',total:25000,items:[{description:'Hamburguesa',quantity:1}]};
  const data={room:{waiter:true,tables_count:4},orders:[web]};
  assert.equal(waiterWorkspaceAllowed(data),true);let html=waiterTabs(data);
  assert.match(html,/Panel del mozo/);assert.match(html,/data-waiter-tab="mine"/);assert.match(html,/data-waiter-table="4"/);assert.doesNotMatch(html,/data-waiter-tab="web"|QA web|data-waiter-review/);
  manage=true;html=waiterTabs({...data,room:{waiter:false,tables_count:4}});assert.match(html,/data-waiter-tab="web"/);assert.match(html,/data-waiter-review="test-web"/);
  assert.doesNotMatch(waiterOrderCards([{...web,catalog_order:false}],true),/data-waiter-review/);
+ const noTables=waiterTabs({room:{waiter:true,tables_count:0,gastroAccountsEnabled:true,gastroAccounts:[{id:'qa',name:'Mario <QA>',status:'open',total:12000,roundCount:1}]}});
+ assert.match(noTables,/data-gastro-add="qa"/);assert.match(noTables,/Mario &lt;QA>/);assert.match(noTables,/data-pos-form/);assert.doesNotMatch(noTables,/El dueño debe configurar las mesas/);
  wait=false;assert.equal(waiterWorkspaceAllowed(data),false);
  assert.match(source,/form\.isConnected&&\(allowed\('delivery.manage'\)\|\|allowed\('delivery.waiter'\)\)/);
  assert.match(source,/scope==='own'.*branchId/);

@@ -2193,9 +2193,10 @@
   const orderPaymentKey=id=>JSON.stringify([erpScope(),activeBranchId,id]);
   const canOrderCollect=()=>allowed('delivery.manage')&&allowed('sales.create')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin;
   const orderPaymentMethod=o=>o.catalog_paid===true?o.payment_method:(o.cashier_payment_choice||(['Efectivo','Transferencia','Tarjeta','QR'].includes(o.payment_method)?o.payment_method:(o.catalog_payment_preference==='transfer'?'Transferencia':o.catalog_payment_preference==='cash'?'Efectivo':'')));
-  const orderCanBeCollected=o=>!o.room_table&&(o.catalog_order===true||o.cashier_collectable===true);
+  const orderCanBeCollected=o=>!o.room_table&&!o.gastro_account_id&&(o.catalog_order===true||o.cashier_collectable===true);
   function orderPaymentControls(o,canWrite){
     if(o.catalog_reversed===true)return '<p class="small text-muted mb-1 mt-2">Cobro revertido</p>';
+    if(o.gastro_account_id)return '<small class="d-block text-muted mt-2">Cuenta abierta · cobro agrupado</small>';
     if(!orderCanBeCollected(o))return '';
     const reverse=o.catalog_paid===true&&['confirmed','preparing','ready','out_for_delivery','delivered'].includes(o.status)&&canWrite&&allowed('sales.cancel')&&allowed('delivery.manage')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin
       ?'<button type="button" class="btn btn-sm btn-outline-danger mt-2" data-reverse-paid-order="'+esc(o.id)+'" data-reverse-module="delivery" data-reverse-total="'+esc(o.total)+'" data-reverse-method="'+esc(o.payment_method)+'">Revertir pedido</button>':'';
@@ -2522,24 +2523,41 @@
       @media(max-width:600px){body [data-pos-form][data-pos-step] .ms-pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body [data-pos-form][data-pos-step] .ms-pos-line{grid-template-columns:minmax(0,1fr)!important}.ms-pos-line .ms-pos-quantity{justify-content:start!important}#msPosOptionsDialog{width:calc(100vw - 20px)!important}}
     `;document.head.appendChild(style);
   }
+  function syncNamedAccount(form){
+    const field=form.elements.gastroAccountId;if(!field)return;
+    const local=form.elements.fulfillment.value==='local',name=form.elements.recipientName,table=form.elements.roomTable,method=form.elements.paymentMethod;
+    if(!local)field.value='';
+    field.disabled=!local;form.querySelector('[data-gastro-selector]').hidden=!local;
+    const selected=local&&!!field.value,existing=selected&&field.value!=='new';
+    if(table){table.disabled=!local||selected;if(selected)table.value='';form.querySelector('[data-seat-label]').hidden=!local||selected;}
+    if(method){method.disabled=selected||form.dataset.gastroWaiter==='true';if(selected)method.value='';method.closest('label').hidden=method.disabled;}
+    const previous=form.dataset.gastroSelected||'';
+    if(existing)name.value=field.selectedOptions[0]?.dataset.name||'';
+    else if(previous&&previous!=='new'&&previous!==field.value)name.value='';
+    name.readOnly=existing;name.required=selected||!local;name.maxLength=selected?90:120;
+    form.querySelector('[data-pos-customer-label]').textContent=name.required?'Nombre del cliente':'Nombre (opcional)';
+    form.dataset.gastroSelected=field.value;
+  }
   function showPosStep(form,step){
     if(!form||!['menu','review'].includes(step)||form.dataset.submitting==='true')return;
+    syncNamedAccount(form);
     const table=form.elements.roomTable;
     if(step==='review'&&(!form.querySelector('.erp-delivery-item')||table&&!table.disabled&&!table.reportValidity()))return;
     const review=step==='review',mode=form.elements.fulfillment.value;
     if(form.dataset.posStep===step)return;
-    const label=mode==='local'&&table?.value?'Mesa '+String(table.value).padStart(2,'0'):({local:'En el local',pickup:'Retiro',delivery:'Delivery'}[mode]||'Pedido');
+    const label=form.elements.gastroAccountId?.value?'Cuenta abierta':mode==='local'&&table?.value?'Mesa '+String(table.value).padStart(2,'0'):({local:'En el local',pickup:'Retiro',delivery:'Delivery'}[mode]||'Pedido');
     form.dataset.posStep=step;
     form.querySelector('[data-pos-menu]').hidden=review;form.querySelector('[data-pos-menu-footer]').hidden=review;
     form.querySelector('[data-pos-review]').hidden=!review;form.querySelector('[data-pos-review-footer]').hidden=!review;
     form.querySelector('[data-pos-order-mode]').textContent=label;
-    if(form.elements.recipientName){form.elements.recipientName.required=mode!=='local';form.querySelector('[data-pos-customer-label]').textContent=form.elements.recipientName.required?'Nombre del cliente':'Nombre (opcional)';}
+    if(form.elements.recipientName){form.elements.recipientName.required=mode!=='local'||!!form.elements.gastroAccountId?.value;form.querySelector('[data-pos-customer-label]').textContent=form.elements.recipientName.required?'Nombre del cliente':'Nombre (opcional)';}
     updateQuickOrder(form);
     form.scrollIntoView?.({block:'start',behavior:'auto'});
   }
   // Gastronomic POS: the same validated delivery payload is assembled from a short, touch-friendly cart.
   function renderQuickOrder(data){
     const waiterWorkspace=arguments[1]===true,room=data.room,waiter=!!room?.waiter;
+    const accountField=room?.gastroAccountsEnabled===true?'<label class="form-label w-100 mt-2" data-gastro-selector>Cuenta<select name="gastroAccountId" class="form-select"><option value="">'+(waiter?'Elegí mesa o cuenta':'Pedido normal')+'</option><option value="new">Abrir cuenta a nombre</option>'+((room.gastroAccounts||[]).filter(a=>a.status==='open').map(a=>'<option value="'+esc(a.id)+'" data-name="'+esc(a.name)+'">'+esc(a.name)+' · '+esc(String(a.id).slice(0,8))+' · '+money(a.total)+'</option>').join(''))+'</select></label>':'';
     const tableField=room?.tables_count?'<label class="ms-pos-seat" data-seat-label><i class="bi bi-grid" aria-hidden="true"></i><select class="form-select" aria-label="Mesa" name="roomTable" '+(waiter?'required':'')+'><option value="">'+(waiter?'Elegí una mesa':'Sin mesa')+'</option>'+Array.from({length:room.tables_count},(_,i)=>'<option value="'+(i+1)+'">Mesa '+String(i+1).padStart(2,'0')+'</option>').join('')+'</select></label>':'';
     if(data.posMenuReady!==true)return '<article class="panel settings-card mb-3 ms-pos-unavailable"><h3>Nuevo pedido manual</h3><p class="alert alert-warning mb-0" role="status">'+esc(data.posMenuNotice||'No se pudo verificar la carta. Actualizá la pantalla para registrar pedidos.')+'</p></article>';
     const products=(data.products||[]).filter(p=>p.active!==false),deliveryOff=data.deliveryEnabled===false;
@@ -2555,7 +2573,7 @@
     const customer='<label class="form-label w-100"><span data-pos-customer-label>Nombre (opcional)</span><input class="form-control" name="recipientName" minlength="2" maxlength="120" placeholder="Consumidor final" autocomplete="off"></label>';
     const delivery='<div data-pos-delivery-fields hidden><label class="form-label w-100">Teléfono<input class="form-control" name="phone" type="tel" maxlength="60" disabled></label><label class="form-label w-100">Dirección de entrega<input class="form-control" name="address" maxlength="250" disabled></label><details class="ms-pos-more mb-2"><summary>Ubicación GPS</summary><div class="row g-2 mt-1"><div class="col-6"><label class="form-label w-100">Latitud<input class="form-control" type="number" step="any" name="deliveryLatitude" disabled></label></div><div class="col-6"><label class="form-label w-100">Longitud<input class="form-control" type="number" step="any" name="deliveryLongitude" disabled></label></div></div></details><label class="form-label w-100">Costo de delivery (Gs.)<input class="form-control" type="number" name="deliveryFee" min="0" step="1" value="0" disabled readonly></label><small class="text-muted" data-pos-delivery-quote role="status">Agregá productos para calcular el envío.</small>'+(allowed('delivery.price_override')&&!waiter?'<label class="d-flex gap-2 align-items-center mt-2"><input class="form-check-input" type="checkbox" name="deliveryFeeOverride" value="true" disabled>Ajustar costo manualmente</label>':'')+'</div>';
     const extras='<details class="ms-pos-more mt-3"><summary><i class="bi bi-chat-left-text" aria-hidden="true"></i> '+(waiter?'Observaciones':'Pago y observaciones')+'</summary><div class="mt-2"><label '+(waiter?'hidden':'')+' class="form-label w-100">Método de pago<select class="form-select" name="paymentMethod" '+(waiter?'disabled':'')+'><option value="">A definir</option><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option><option value="Tarjeta">Tarjeta</option><option value="QR">QR</option></select></label><label class="form-label w-100">Observaciones<input class="form-control" name="notes" maxlength="1000" placeholder="Ej. Sin cebolla"></label>'+(allowed('delivery.discount')&&!waiter?'<label class="form-label w-100">Descuento (Gs.)<input class="form-control" type="number" min="0" step="1" name="discount" value="0"></label>':'')+'</div></details>';
-    return '<article class="ms-pos-panel mb-3"><details data-pos-panel '+(waiterWorkspace?'open':'')+'><summary class="ms-pos-primary"><span class="ms-pos-primary-icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span><span><strong>Nuevo pedido</strong></span><i class="bi bi-chevron-down ms-pos-chevron" aria-hidden="true"></i></summary><form data-erp-form="delivery" data-pos-form data-pos-step="menu" class="mt-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><input type="hidden" name="branchId" value="'+esc(activeBranchId)+'"><input type="hidden" name="customerId" value=""><input type="hidden" name="fulfillment" value="local"><fieldset data-pos-fields class="border-0 p-0 m-0" style="min-width:0"><section data-pos-menu><div class="ms-pos-modes" role="group" aria-label="Modalidad del pedido">'+modes.map(([key,label,icon])=>'<button type="button" class="btn '+(key==='local'?'btn-bakery':'btn-outline-secondary')+'" data-pos-mode="'+key+'" aria-pressed="'+String(key==='local')+'"><i class="bi bi-'+icon+'" aria-hidden="true"></i> '+label+'</button>').join('')+'</div>'+tableField+orderScannerPanel(data)+'<div class="ms-pos-search"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" type="search" data-pos-search placeholder="Buscar producto" aria-label="Buscar productos"></div><select class="form-select" data-pos-category aria-label="Categoría" hidden><option value="">Todos</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select><div class="ms-pos-chips" role="group" aria-label="Categorías">'+categoryButtons+'</div><div class="ms-pos-grid" data-pos-products>'+cards+'</div><p class="small text-muted mt-2" data-pos-empty '+(products.length?'hidden':'')+'>No hay productos que coincidan.</p></section><section data-pos-review hidden><div class="ms-pos-review-heading"><button type="button" class="btn btn-outline-secondary" data-pos-back aria-label="Volver a los productos"><i class="bi bi-arrow-left" aria-hidden="true"></i></button><h4>Revisar pedido</h4><span data-pos-order-mode class="ms-pos-mode-chip"></span></div><section data-pos-cart-panel><p class="small text-muted" data-pos-cart-empty>Agregá productos.</p><div data-pos-cart></div><button type="button" class="btn ms-pos-more-products w-100" data-pos-back><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto</button><div class="mt-3">'+customer+delivery+'</div>'+extras+'</section></section><div data-pos-menu-footer class="ms-pos-footer"><button type="button" class="btn btn-bakery ms-pos-main-action" data-pos-review-open disabled><span><i class="bi bi-bag" aria-hidden="true"></i> <span data-pos-show-cart-label>Ver pedido</span> · <span data-waiter-cart-count>0</span></span><strong data-waiter-cart-total>Gs. 0</strong></button></div><div data-pos-review-footer class="ms-pos-footer" hidden><div class="ms-pos-subtotal" data-pos-breakdown hidden><span>Subtotal</span><strong data-pos-subtotal>Gs. 0</strong></div><div class="ms-pos-subtotal" data-pos-fee-row hidden><span>Delivery</span><strong data-pos-fee-total>Gs. 0</strong></div><div class="ms-pos-subtotal" data-pos-discount-row hidden><span>Descuento</span><strong data-pos-discount-total>Gs. 0</strong></div><div class="ms-pos-grand-total"><span>Total <small data-pos-count>· 0</small></span><strong data-pos-total>Gs. 0</strong></div><p class="ms-pos-route" data-pos-route hidden></p><button class="btn btn-bakery ms-pos-main-action" type="submit" data-pos-submit disabled><i class="bi bi-send" aria-hidden="true"></i> <span data-pos-submit-label>'+(data.kitchen?.enabled===true||waiter?'Enviar a cocina':'Registrar pedido')+'</span></button></div></fieldset></form></details></article>';
+    return '<article class="ms-pos-panel mb-3"><details data-pos-panel '+(waiterWorkspace?'open':'')+'><summary class="ms-pos-primary"><span class="ms-pos-primary-icon"><i class="bi bi-plus-lg" aria-hidden="true"></i></span><span><strong>Nuevo pedido</strong></span><i class="bi bi-chevron-down ms-pos-chevron" aria-hidden="true"></i></summary><form data-erp-form="delivery" data-pos-form data-gastro-waiter="'+String(waiter)+'" data-pos-step="menu" class="mt-3"><input type="hidden" name="idempotencyKey" value="'+newIdempotencyKey()+'"><input type="hidden" name="branchId" value="'+esc(activeBranchId)+'"><input type="hidden" name="customerId" value=""><input type="hidden" name="fulfillment" value="local"><fieldset data-pos-fields class="border-0 p-0 m-0" style="min-width:0"><section data-pos-menu><div class="ms-pos-modes" role="group" aria-label="Modalidad del pedido">'+modes.map(([key,label,icon])=>'<button type="button" class="btn '+(key==='local'?'btn-bakery':'btn-outline-secondary')+'" data-pos-mode="'+key+'" aria-pressed="'+String(key==='local')+'"><i class="bi bi-'+icon+'" aria-hidden="true"></i> '+label+'</button>').join('')+'</div>'+accountField+tableField+orderScannerPanel(data)+'<div class="ms-pos-search"><i class="bi bi-search" aria-hidden="true"></i><input class="form-control" type="search" data-pos-search placeholder="Buscar producto" aria-label="Buscar productos"></div><select class="form-select" data-pos-category aria-label="Categoría" hidden><option value="">Todos</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select><div class="ms-pos-chips" role="group" aria-label="Categorías">'+categoryButtons+'</div><div class="ms-pos-grid" data-pos-products>'+cards+'</div><p class="small text-muted mt-2" data-pos-empty '+(products.length?'hidden':'')+'>No hay productos que coincidan.</p></section><section data-pos-review hidden><div class="ms-pos-review-heading"><button type="button" class="btn btn-outline-secondary" data-pos-back aria-label="Volver a los productos"><i class="bi bi-arrow-left" aria-hidden="true"></i></button><h4>Revisar pedido</h4><span data-pos-order-mode class="ms-pos-mode-chip"></span></div><section data-pos-cart-panel><p class="small text-muted" data-pos-cart-empty>Agregá productos.</p><div data-pos-cart></div><button type="button" class="btn ms-pos-more-products w-100" data-pos-back><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar producto</button><div class="mt-3">'+customer+delivery+'</div>'+extras+'</section></section><div data-pos-menu-footer class="ms-pos-footer"><button type="button" class="btn btn-bakery ms-pos-main-action" data-pos-review-open disabled><span><i class="bi bi-bag" aria-hidden="true"></i> <span data-pos-show-cart-label>Ver pedido</span> · <span data-waiter-cart-count>0</span></span><strong data-waiter-cart-total>Gs. 0</strong></button></div><div data-pos-review-footer class="ms-pos-footer" hidden><div class="ms-pos-subtotal" data-pos-breakdown hidden><span>Subtotal</span><strong data-pos-subtotal>Gs. 0</strong></div><div class="ms-pos-subtotal" data-pos-fee-row hidden><span>Delivery</span><strong data-pos-fee-total>Gs. 0</strong></div><div class="ms-pos-subtotal" data-pos-discount-row hidden><span>Descuento</span><strong data-pos-discount-total>Gs. 0</strong></div><div class="ms-pos-grand-total"><span>Total <small data-pos-count>· 0</small></span><strong data-pos-total>Gs. 0</strong></div><p class="ms-pos-route" data-pos-route hidden></p><button class="btn btn-bakery ms-pos-main-action" type="submit" data-pos-submit disabled><i class="bi bi-send" aria-hidden="true"></i> <span data-pos-submit-label>'+(data.kitchen?.enabled===true||waiter?'Enviar a cocina':'Registrar pedido')+'</span></button></div></fieldset></form></details></article>';
   }
   function filterQuickOrder(form){
     const q=String(form.querySelector('[data-pos-search]')?.value||'').toLocaleLowerCase('es').trim(),category=form.querySelector('[data-pos-category]')?.value||'';
@@ -2564,6 +2582,7 @@
     form.querySelectorAll('[data-pos-category-chip]').forEach(btn=>btn.setAttribute('aria-pressed',String(btn.dataset.posCategoryChip===category)));
   }
   function updateQuickOrder(form){
+    syncNamedAccount(form);
     const lines=[...form.querySelectorAll('.erp-delivery-item')];
     const quantity=lines.reduce((n,row)=>n+(Number(row.querySelector('[name="quantity"]').value)||0),0);
     const subtotal=lines.reduce((n,row)=>n+(Number(row.querySelector('[name="quantity"]').value)||0)*(Number(row.querySelector('[name="unitPrice"]').value)||0),0);
@@ -2577,8 +2596,8 @@
     form.querySelector('[data-pos-total]').textContent=money(Math.max(0,subtotal+fee-discount));
     form.querySelector('[data-pos-cart-empty]').hidden=lines.length>0;
     const cartCount=form.querySelector('[data-waiter-cart-count]'),cartTotal=form.querySelector('[data-waiter-cart-total]');if(cartCount)cartCount.textContent=String(quantity);if(cartTotal)cartTotal.textContent=money(Math.max(0,subtotal+fee-discount));
-    const table=form.elements.roomTable,tableReady=!table||table.disabled||!table.required||!!table.value;
-    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||!Number.isFinite(discount)||discount<0||discount>subtotal+fee||!quoteReady||!tableReady;
+    const table=form.elements.roomTable,account=form.elements.gastroAccountId?.value,tableReady=!!account||(!table||table.disabled||!table.required||!!table.value)&&!(form.dataset.gastroWaiter==='true'&&!table);
+    form.querySelector('[data-pos-submit]').disabled=!lines.length||!syncPosStock(form)||!Number.isFinite(discount)||discount<0||discount>subtotal+fee||!quoteReady||!tableReady||!!account&&(subtotal-discount<=0||form.elements.recipientName.value.trim().length<2);
     form.querySelector('[data-pos-review-open]').disabled=!lines.length;
     form.querySelector('[data-pos-breakdown]').hidden=!delivery&&!discount;
     form.querySelector('[data-pos-fee-row]').hidden=!delivery;form.querySelector('[data-pos-fee-total]').textContent=money(fee);
@@ -2674,6 +2693,7 @@
     const form=event.target.closest?.('[data-pos-form]');if(!form||form.dataset.submitting==='true')return;
     if(event.target.matches('[data-pos-search],[data-pos-category]')){filterQuickOrder(form);return;}
     form.dataset.posDirty='true';
+    if(event.target.name==='gastroAccountId'){syncNamedAccount(form);updateQuickOrder(form);return;}
     if(event.target.name==='roomTable'){
       form.elements.recipientName.required=form.elements.fulfillment.value!=='local';
       form.querySelector('[data-pos-customer-label]').textContent=form.elements.recipientName.required?'Nombre del cliente':'Nombre (opcional)';
@@ -2700,7 +2720,9 @@
 
   function drawOrderTicket(doc,ticket,settings,whiteLabel=false){
     const create=(tag,content,parent)=>{const n=doc.createElement(tag);if(content!==undefined)n.textContent=String(content);parent.appendChild(n);return n;};
-    const kind=ticket.kind==='sale'?'sale':'order',layout=settings?thermalLayout(settings,kind):null,kitchen=layout?.template==='kitchen';
+    const kind=ticket.kind==='sale'?'sale':'order',baseLayout=settings?thermalLayout(settings,kind):null;
+    const layout=baseLayout&&ticket.namedAccount?{...baseLayout,template:ticket.forceKitchen?'kitchen':baseLayout.template==='kitchen'?'standard':baseLayout.template,destination:ticket.forceKitchen?'Cocina':''}:baseLayout;
+    const kitchen=ticket.forceKitchen===true||(!ticket.namedAccount&&layout?.template==='kitchen');
     doc.title=(kind==='sale'?'Venta ':'Pedido ')+ticket.number;
     const viewport=create('meta',undefined,doc.head);viewport.name='viewport';viewport.content='width=device-width,initial-scale=1,viewport-fit=cover';
     const compact=layout?.template!=='standard'&&!!layout,paperWidth=layout?layout.width-2*layout.margin:80,margin=layout?layout.margin:8;
@@ -2736,10 +2758,11 @@
     if(!kitchen&&ticket.client)create('p',ticket.client,main);if(ticket.fulfillment)create('p',ticket.fulfillment,main);create('p',ticket.state,main);
     const items=create('ul',undefined,main);
     for(const item of ticket.items){const line=create('li',undefined,items);create('span',item.quantity+' × '+item.description,line);if(!kitchen)create('strong',item.total,line);}
-    if(!kitchen){const total=create('p',undefined,main);total.className='total';create('span',kind==='sale'?'Total de venta':'Total del pedido',total);create('strong',ticket.total,total);
+    if(ticket.observations)create('p','Observaciones: '+ticket.observations,main);
+    if(!kitchen){const total=create('p',undefined,main);total.className='total';create('span',ticket.namedAccount?'Total de la cuenta':kind==='sale'?'Total de venta':'Total del pedido',total);create('strong',ticket.total,total);
     if(!ticket.test)create('p',ticket.reversed?'Cobro revertido':ticket.paid?'Cobro registrado'+(ticket.method?' · '+ticket.method:''):'Sin cobro registrado',main);}
     if(brand.footer){const message=create('p',brand.footer,main);message.className='ticket-message';}
-    const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
+    const foot=create('p',(kind==='sale'?'Nota interna de venta':kitchen?'Comanda de cocina':ticket.namedAccount?'Cuenta de consumo':'Comanda del pedido')+' · No es comprobante fiscal',main);foot.className='foot';
     if(whiteLabel!==true){const signature=create('p','Generado con MATTSYSTEM',main);signature.className='platform-ticket-brand';}
   }
   // Recheck the commercial entitlement at every open. A stale cache or a
@@ -2900,6 +2923,73 @@
     }).join('');
     return '<details class="panel settings-card mb-3 ms-history-panel"><summary class="ms-history-heading"><span><i class="bi bi-clock-history me-2" aria-hidden="true"></i> Historial de pedidos</span><span class="badge bg-secondary">'+orders.length+'</span></summary><div class="ms-history-list">'+(rows||'<p class="text-muted small mb-0">Todavía no hay pedidos registrados.</p>')+'</div></details>';
   }
+  function renderNamedAccounts(room){
+    if(room?.gastroAccountsEnabled!==true)return '';
+    const open=(room.gastroAccounts||[]).filter(a=>a.status==='open'),closed=(room.gastroAccounts||[]).filter(a=>a.status!=='open');
+    const card=(a,active)=>'<div class="border rounded-3 p-2 mb-2"><div class="d-flex justify-content-between gap-2"><strong>'+esc(a.name)+'</strong><strong>'+money(a.total)+'</strong></div><small class="text-muted">'+esc(String(a.id).slice(0,8))+' · '+Number(a.roundCount)+' comanda(s)'+(active?'':' · '+(a.status==='paid'?'Cobrada':'Cancelada'))+'</small><div class="d-flex flex-wrap gap-2 mt-2">'+(active?'<button type="button" class="btn btn-sm btn-bakery" data-gastro-add="'+esc(a.id)+'">Agregar consumo</button>':'')+'<button type="button" class="btn btn-sm btn-outline-bakery" data-gastro-detail="'+esc(a.id)+'">Ver cuenta</button></div></div>';
+    return '<article class="panel settings-card mb-3" data-gastro-board><div class="d-flex justify-content-between align-items-center gap-2 mb-2"><h3 class="h5 mb-0">Cuentas abiertas</h3><div class="d-flex gap-1 flex-wrap"><button type="button" class="btn btn-sm btn-outline-secondary" data-gastro-refresh aria-label="Actualizar cuentas"><i class="bi bi-arrow-clockwise"></i></button><button type="button" class="btn btn-sm btn-outline-bakery" data-gastro-add="new">+ Nueva cuenta</button></div></div>'+(open.length?open.map(a=>card(a,true)).join(''):'<p class="text-muted small mb-2">No hay cuentas abiertas.</p>')+(closed.length?'<details><summary>Historial de cuentas</summary>'+closed.map(a=>card(a,false)).join('')+'</details>':'')+'</article>';
+  }
+  function printNamedAccount(detail,round){
+    const a=detail.account,u=user(),business=String(u?.businessName||u?.business?.name||u?.business_name||u?.businessConfig?.name||'MATTSYSTEM');
+    const rounds=round?[round]:detail.rounds.filter(r=>r.status!=='cancelled'),items=[];
+    for(const r of rounds){
+      for(const i of r.items||[]){if(round&&['bar','dispatch'].includes(i.preparation_area)&&cache.delivery?.products?.some(p=>p.requires_kitchen===false))continue;items.push({description:String(i.description||'Producto'),quantity:Number(i.quantity),total:money(i.line_total)});}
+      if(!round){const delta=Number(r.total)-(r.items||[]).reduce((n,i)=>n+Number(i.line_total),0);if(delta!==0)items.push({description:'Ajuste de comanda '+r.round,quantity:1,total:money(delta)});}
+    }
+    if(round&&!items.length){window.alert('Esta comanda no contiene productos de cocina.');return;}
+    const date=new Date(round?.createdAt||a.closedAt||a.createdAt);
+    const ticket={namedAccount:true,forceKitchen:!!round,businessName:business,number:round?'Comanda '+round.round+' · '+round.number:'Cuenta '+String(a.id).slice(0,8),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:a.name,fulfillment:round?'En el local · '+a.name:'Consumo en el local',state:round?(round.status==='cancelled'?'Cancelada':'Preparación'):a.status==='paid'?'Cuenta cerrada':a.status==='cancelled'?'Cuenta cancelada':'Cuenta abierta',paid:!round&&a.status==='paid',method:a.method||'',observations:round?.notes||'',items,total:money(a.total)};
+    const popup=window.open('','_blank','width=480,height=700');if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
+    popup.opener=null;void showTicketWithEntitlement(popup,ticket,cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
+  }
+  async function openNamedAccount(id){
+    if(currentModule!=='delivery'||!canModule('delivery')||!canDeliveryOffice()||!cache.delivery?.room?.gastroAccountsEnabled||$('#msNamedAccountDialog'))return;
+    const scope=erpScope(),branch=activeBranchId,dialog=document.createElement('dialog');
+    dialog.id='msNamedAccountDialog';dialog.style.cssText='width:min(520px,calc(100% - 24px));max-height:88vh;overflow:auto;background:var(--ms-surface,#fff);color:var(--ms-text,#23243c);border:1px solid var(--line,#d1d5db);border-radius:14px;padding:18px';
+    dialog.innerHTML='<div class="d-flex justify-content-between gap-2"><h3 class="h5">Cuenta del cliente</h3><button type="button" class="btn btn-sm btn-outline-secondary" data-gastro-close>Cerrar</button></div><div data-gastro-body></div><p data-gastro-status role="status" class="small text-muted">Cargando cuenta…</p>';
+    document.body.appendChild(dialog);dialog.showModal();dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+    const valid=()=>dialog.isConnected&&scope===erpScope()&&branch===activeBranchId&&currentModule==='delivery';
+    const body=dialog.querySelector('[data-gastro-body]'),notice=dialog.querySelector('[data-gastro-status]');let detail,busy=false;
+    const paint=()=>{
+      const a=detail.account,canCollect=detail.canCollect===true&&canOrderCollect()&&cache.delivery?.room?.gastroCanCollect===true,open=a.status==='open',empty=a.ids.length===0;
+      body.innerHTML='<h4 class="h5">'+esc(a.name)+'</h4><small class="text-muted">'+esc(String(a.id).slice(0,8))+' · '+(open?'Abierta':a.status==='paid'?'Cobrada':'Cancelada')+'</small>'+detail.rounds.map(r=>'<div class="border rounded p-2 mt-2"><div class="d-flex justify-content-between gap-2"><strong>Comanda '+Number(r.round)+'</strong>'+waiterStatusBadge(r.status)+'</div><small>'+esc(r.number)+'</small><ul class="mb-1">'+(r.items||[]).map(i=>'<li>'+esc(i.quantity)+' × '+esc(i.description)+'</li>').join('')+'</ul>'+(r.notes?'<small>'+esc(r.notes)+'</small>':'')+'<div class="d-flex justify-content-between align-items-center"><strong>'+money(r.total)+'</strong>'+(r.status!=='cancelled'?'<button type="button" class="btn btn-sm btn-outline-secondary" data-gastro-print-round="'+esc(r.id)+'">Imprimir comanda</button>':'')+'</div></div>').join('')+'<div class="d-flex justify-content-between mt-3"><strong>Total de la cuenta</strong><strong>'+money(a.total)+'</strong></div><button type="button" class="btn btn-outline-bakery w-100 mt-2" data-gastro-print>Imprimir cuenta</button>'+(open&&canCollect?'<form data-gastro-collect class="mt-3">'+(!empty?'<label class="form-label w-100">Medio de pago<select class="form-select" name="method"><option value="Efectivo">Efectivo</option><option value="Transferencia">Transferencia</option></select></label>':'')+'<button class="btn btn-bakery w-100" type="submit">'+(empty?'Cerrar cuenta sin consumo':'Cobrar y cerrar cuenta')+'</button></form>':'');
+    };
+    const refresh=async()=>{const d=await api('delivery','GET',undefined,'gastroAccounts=1&id='+encodeURIComponent(id));if(!valid())return;if(d.account?.id!==id||!Array.isArray(d.rounds)||!Array.isArray(d.account.ids))throw Error('Cuenta no disponible.');detail=d;paint();notice.textContent='';};
+    dialog.addEventListener('click',e=>{
+      if(e.target.closest('[data-gastro-close]')){if(!busy)dialog.close();return;}
+      if(!valid()||!detail||busy)return;
+      const round=e.target.closest('[data-gastro-print-round]');if(round){const row=detail.rounds.find(r=>r.id===round.dataset.gastroPrintRound);if(row&&row.status!=='cancelled')printNamedAccount(detail,row);return;}
+      if(e.target.closest('[data-gastro-print]'))printNamedAccount(detail,null);
+    });
+    dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+    dialog.addEventListener('submit',async e=>{
+      const form=e.target.closest('[data-gastro-collect]');if(!form)return;e.preventDefault();if(!valid()||busy||!detail||!canOrderCollect()||detail.account.status!=='open')return;
+      const a=detail.account,action=a.ids.length?'collect':'cancel',method=form.elements.method?.value||null;
+      if(!window.confirm(action==='collect'?'¿Confirmás cobrar '+money(a.total)+' por '+method+' y cerrar la cuenta de '+a.name+'?':'¿Cerrar esta cuenta sin consumo?')||!valid())return;
+      busy=true;form.querySelector('button').disabled=true;notice.textContent='Procesando…';
+      try{const result=await api('delivery','PATCH',{id,action,method,total:Number(a.total),ids:a.ids,confirmed:true},'gastroAccounts=1');if(!valid())return;if(result.ok!==true)throw Error('Sin confirmación del servidor.');await refresh();if(valid())notice.textContent='Cuenta cerrada correctamente. Podés imprimirla.';}
+      catch(error){if(valid()){notice.textContent=error.message||'No se pudo confirmar. Reintentá sin volver a cobrar.';if(form.isConnected)form.querySelector('button').disabled=false;}}
+      finally{busy=false;}
+    });
+    dialog.addEventListener('close',()=>{if(scope===erpScope()&&branch===activeBranchId&&detail&&detail.account.status!=='open'){cache={};void loadModule(currentModule);}}, {once:true});
+    try{await refresh();}catch(error){if(valid())notice.textContent=error.message||'No se pudo abrir la cuenta.';}
+  }
+  document.addEventListener('click',event=>{
+    if(event.target.closest('[data-gastro-refresh]')){
+      if($('#erpContent')?.querySelector('[data-pos-form] .erp-delivery-item')){window.alert('Guardá o vaciá la comanda actual antes de actualizar.');return;}
+      cache={};void loadModule(currentModule);return;
+    }
+    const add=event.target.closest('[data-gastro-add]'),detail=event.target.closest('[data-gastro-detail]');
+    if(detail){void openNamedAccount(detail.dataset.gastroDetail);return;}
+    if(!add||currentModule!=='delivery'||!cache.delivery?.room?.gastroAccountsEnabled)return;
+    const form=$('#erpContent')?.querySelector('[data-pos-form]'),field=form?.elements.gastroAccountId;if(!field||form.dataset.submitting==='true'||![...field.options].some(o=>o.value===add.dataset.gastroAdd))return;
+    if(form.querySelector('.erp-delivery-item')&&field.value!==add.dataset.gastroAdd){window.alert('Guardá o vaciá la comanda actual antes de cambiar de cuenta.');return;}
+    const waiter=form.closest('[data-waiter-workspace]');if(waiter)selectWaiterTab(waiter,'new');
+    if(form.elements.fulfillment.value!=='local')form.querySelector('[data-pos-mode="local"]')?.click();
+    form.closest('[data-pos-panel]').open=true;field.value=add.dataset.gastroAdd;field.dispatchEvent(new Event('change',{bubbles:true}));showPosStep(form,'menu');form.scrollIntoView?.({block:'start'});form.querySelector('[data-pos-search]')?.focus({preventScroll:true});
+  });
+  window.addEventListener('panaderia:branch-changed',()=>$('#msNamedAccountDialog')?.close());
+  window.addEventListener('panaderia:authenticated',()=>$('#msNamedAccountDialog')?.close());
   function renderRoom(room){
     if(!room||(room.bakery&&(!room.main||!room.owner)))return '';
     const number=(name,label,value,min,max)=>`<label class="col-sm-6">${label}<input class="form-control" type="number" required name="${name}" min="${min}" max="${max}" value="${Number(value)}"></label>`;
@@ -2940,8 +3030,8 @@
     const web=waiterReviewAllowed(),tables=Number(data.room?.tables_count)||0;
     const tabs=[['new','plus-circle','Nuevo pedido'],['mine','receipt','Mis pedidos'],['tables','grid','Mesas'],...(web?[['web','globe','Pedidos web']]:[])];
     const nav=tabs.map(([id,icon,label])=>'<button type="button" class="btn" data-waiter-tab="'+id+'" aria-pressed="'+String(id==='new')+'"><i class="bi bi-'+icon+'" aria-hidden="true"></i><span>'+label+'</span>'+(id==='web'?'<span class="badge bg-secondary" data-waiter-web-count>—</span>':'')+'</button>').join('');
-    const orderForm=data.room?.waiter&&!tables?'<p class="alert alert-warning mb-0">El dueño debe configurar las mesas antes de tomar pedidos.</p>':renderQuickOrder(data,true);
-    return '<div data-waiter-workspace class="ms-waiter-workspace"><div class="ms-waiter-header"><h3>Panel del mozo</h3><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-refresh aria-label="Actualizar pedidos"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button></div><nav class="ms-waiter-tabs" aria-label="Pedidos del mozo">'+nav+'</nav><div data-waiter-section="new">'+orderForm+'</div><section data-waiter-section="mine" hidden><div data-waiter-counts class="ms-waiter-counts"></div><div class="ms-waiter-filters" aria-label="Estado de mis pedidos"><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="all" aria-pressed="true">Todos</button><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="preparing" aria-pressed="false">Preparando</button><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="ready" aria-pressed="false">Listos</button></div><div class="ms-waiter-cards" data-waiter-mine><p role="status" class="small text-muted">Cargando pedidos…</p></div></section><section data-waiter-section="tables" hidden><div class="ms-waiter-tables" data-waiter-tables>'+Array.from({length:tables},(_,i)=>'<button class="btn btn-outline-secondary" type="button" data-waiter-table="'+(i+1)+'"><i class="bi bi-grid" aria-hidden="true"></i><strong>Mesa '+(i+1)+'</strong><small data-waiter-table-count>—</small></button>').join('')+'</div>'+(tables?'':'<p class="small text-muted">No hay mesas configuradas.</p>')+'</section>'+(web?'<section data-waiter-section="web" hidden><h4 class="h6 mb-2">Por revisar</h4><div class="ms-waiter-cards" data-waiter-web>'+waiterOrderCards((data.orders||[]).filter(o=>o.catalog_order===true&&o.status==='pending'),true)+'</div><h4 class="h6 mb-2">En curso</h4><div class="ms-waiter-cards" data-waiter-web-active>'+waiterOrderCards((data.orders||[]).filter(o=>o.catalog_order===true&&['confirmed','preparing','ready'].includes(o.status)),true,'No hay pedidos web en curso.')+'</div></section>':'')+'<p class="small text-muted mb-0" role="status" data-waiter-notice></p></div>';
+    const orderForm=data.room?.waiter&&!tables&&!data.room?.gastroAccountsEnabled?'<p class="alert alert-warning mb-0">El dueño debe configurar las mesas antes de tomar pedidos.</p>':renderQuickOrder(data,true);
+    return '<div data-waiter-workspace class="ms-waiter-workspace"><div class="ms-waiter-header"><h3>Panel del mozo</h3><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-refresh aria-label="Actualizar pedidos"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i></button></div><nav class="ms-waiter-tabs" aria-label="Pedidos del mozo">'+nav+'</nav><div data-waiter-section="new">'+renderNamedAccounts(data.room)+orderForm+'</div><section data-waiter-section="mine" hidden><div data-waiter-counts class="ms-waiter-counts"></div><div class="ms-waiter-filters" aria-label="Estado de mis pedidos"><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="all" aria-pressed="true">Todos</button><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="preparing" aria-pressed="false">Preparando</button><button type="button" class="btn btn-sm btn-outline-secondary" data-waiter-filter="ready" aria-pressed="false">Listos</button></div><div class="ms-waiter-cards" data-waiter-mine><p role="status" class="small text-muted">Cargando pedidos…</p></div></section><section data-waiter-section="tables" hidden><div class="ms-waiter-tables" data-waiter-tables>'+Array.from({length:tables},(_,i)=>'<button class="btn btn-outline-secondary" type="button" data-waiter-table="'+(i+1)+'"><i class="bi bi-grid" aria-hidden="true"></i><strong>Mesa '+(i+1)+'</strong><small data-waiter-table-count>—</small></button>').join('')+'</div>'+(tables?'':'<p class="small text-muted">No hay mesas configuradas.</p>')+'</section>'+(web?'<section data-waiter-section="web" hidden><h4 class="h6 mb-2">Por revisar</h4><div class="ms-waiter-cards" data-waiter-web>'+waiterOrderCards((data.orders||[]).filter(o=>o.catalog_order===true&&o.status==='pending'),true)+'</div><h4 class="h6 mb-2">En curso</h4><div class="ms-waiter-cards" data-waiter-web-active>'+waiterOrderCards((data.orders||[]).filter(o=>o.catalog_order===true&&['confirmed','preparing','ready'].includes(o.status)),true,'No hay pedidos web en curso.')+'</div></section>':'')+'<p class="small text-muted mb-0" role="status" data-waiter-notice></p></div>';
   }
   function selectWaiterTab(root,key){
     if(!root||!['new','mine','tables','web'].includes(key)||!root.querySelector('[data-waiter-tab="'+key+'"]'))return;
@@ -3033,6 +3123,7 @@
         const form=root.querySelector('[data-pos-form]'),field=form?.elements.roomTable;
         if(!field||![...field.options].some(o=>o.value===button.dataset.waiterTable))return;
         if(form.elements.fulfillment.value!=='local')form.querySelector('[data-pos-mode="local"]')?.click();
+        if(form.elements.gastroAccountId){form.elements.gastroAccountId.value='';syncNamedAccount(form);}
         field.value=button.dataset.waiterTable;field.dispatchEvent(new Event('change',{bubbles:true}));selectWaiterTab(root,'new');showPosStep(form,'menu');form.scrollIntoView?.({block:'start'});form.querySelector('[data-pos-search]')?.focus({preventScroll:true});return;
       }
       if(!button.hasAttribute('data-waiter-review')||!waiterReviewAllowed()||state.writing||state.refreshing)return;
@@ -3051,7 +3142,7 @@
   }
   function renderDelivery(data){
     if(waiterWorkspaceAllowed(data))return waiterTabs(data);
-    const salon=data.room?renderRoom(data.room):'';
+    const salon=data.room?renderNamedAccounts(data.room)+renderRoom(data.room):'';
     const deliveryOff=gastroBusiness()&&data.deliveryEnabled===false;
     const orders=data.orders||[],customers=data.customers||[],products=data.products||[],branches=data.branches||[],summary=data.summary||{},canManage=allowed('delivery.manage');
     const customerOptions='<option value="">Cliente ocasional</option>'+customers.map(c=>'<option value="'+esc(c.id)+'">'+esc([c.name,c.last_name].filter(Boolean).join(' '))+'</option>').join('');
@@ -3672,7 +3763,7 @@
       if(module==='cash')payload={module:'cash',action:'movement',movementType:value('movementType'),category:value('category'),description:value('description'),amount:parseGsAmount(value('amount')),paymentMethod:value('paymentMethod')};
       if(module==='branches')payload={code:value('code'),name:value('name'),address:value('address'),phone:value('phone'),managerName:value('managerName')};
       if(module==='delivery')payload={
-        roomTable:value('roomTable')?Number(value('roomTable')):null,customerId:value('customerId')||null,recipientName:value('recipientName'),phone:value('phone'),address:value('address'),...(form.elements.namedItem('fulfillment')?{fulfillment:value('fulfillment')}:{}),
+        ...(value('gastroAccountId')?{gastroAccountId:value('gastroAccountId')}:{}),roomTable:value('roomTable')?Number(value('roomTable')):null,customerId:value('customerId')||null,recipientName:value('recipientName'),phone:value('phone'),address:value('address'),...(form.elements.namedItem('fulfillment')?{fulfillment:value('fulfillment')}:{}),
         branchId:value('branchId'),scheduledFor:value('scheduledFor')?new Date(value('scheduledFor')).toISOString():null,
         deliveryFee:posFields&&value('fulfillment')==='delivery'&&fd.get('deliveryFeeOverride')!=='true'?0:Number(value('deliveryFee')||0),deliveryFeeOverride:fd.get('deliveryFeeOverride')==='true',deliveryLocation:value('deliveryLatitude')!==''&&value('deliveryLongitude')!==''?{latitude:Number(value('deliveryLatitude')),longitude:Number(value('deliveryLongitude'))}:undefined,discount:Number(value('discount')||0),paymentMethod:value('paymentMethod'),
         notes:value('notes'),idempotencyKey:value('idempotencyKey'),
@@ -3699,7 +3790,7 @@
       if(posFields){posOrderSaved=true;form.dataset.posDirty='false';}
       form.reset();cache={};if(typeof CustomEvent==='function')window.dispatchEvent?.(new CustomEvent('mattsystem:operation-recorded'));await loadModule(currentModule);
       const orderNumber=result?.order?.daily_order_number||result?.order?.order_number;
-      const orderMessage=module==='delivery'&&result?.order?'Pedido '+orderNumber+(result.order.status==='confirmed'?' confirmado correctamente.':' registrado correctamente.'):'Operación registrada correctamente.';
+      const orderMessage=result?.accountId?'Comanda '+result.round+' guardada en la cuenta. Podés imprimirla desde Cuentas abiertas.':module==='delivery'&&result?.order?'Pedido '+orderNumber+(result.order.status==='confirmed'?' confirmado correctamente.':' registrado correctamente.'):'Operación registrada correctamente.';
       const loyaltyMessage=module==='sales'&&result?.loyalty?(result.loyalty.ok?' Sello de fidelidad acreditado.':' Venta confirmada; sello pendiente. '+(result.loyalty.error||'Revisá la tarjeta.')+' Comprobante: '+result.saleNumber+'.'):'';
       window.alert(result?.quoteNumber?'Presupuesto '+result.quoteNumber+' guardado. No se descontó stock ni se registró un cobro.':orderMessage+loyaltyMessage);
     }catch(error){
