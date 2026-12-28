@@ -202,7 +202,11 @@ async function version(page, value) {
 }
 
 async function sectionVisibility(page, name) {
-  return page.locator('#msEmployeeWorkspace [data-employee-section="' + name + '"]').evaluateAll(nodes => nodes.some(node => !node.hidden && node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0));
+  // Resolve the live DOM and measure in the same browser task. A feed refresh
+  // can replace the entire workspace between locator resolution and evaluation.
+  return page.evaluate(name => [...document.querySelectorAll('#msEmployeeWorkspace [data-employee-section]')].some(node =>
+    node.dataset.employeeSection === name && node.isConnected && !node.hidden &&
+    node.getBoundingClientRect().width > 0 && node.getBoundingClientRect().height > 0), name);
 }
 
 (async () => {

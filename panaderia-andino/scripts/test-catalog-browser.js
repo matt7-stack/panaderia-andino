@@ -73,7 +73,8 @@ async function checkPublicTrackingBrowser(browser){
 
 async function checkCompactCashierBrowser(browser){
  const source=mapSource;
- const start=source.indexOf('  function orderTicketButton('),end=source.indexOf('  function renderDelivery(',start);
+ const start=source.indexOf('  function orderTicketButton('),end=source.indexOf('  function renderNamedAccounts(',start);
+ assert(start>=0&&end>start,'Extract only the existing order-ticket and compact-history helpers');
  const css=source.match(/style\.textContent\+='( \.ms-pos-primary[^\n]+)';document.head.appendChild/)[1];
  const render=new Function('esc','money','orderCanBeCollected','fulfillmentLabel','localFulfillment','orderPaymentControls',source.slice(start,end)+'\nreturn renderCompactOrderHistory;')(v=>String(v??''),v=>'Gs. '+v,()=>true,()=> 'Retiro en el local',()=>true,()=>'<button>Registrar cobro</button>');
  const page=await browser.newPage({viewport:{width:390,height:844}});
