@@ -79,7 +79,7 @@ async function main(){
    }catch(e){console.error('Fixture request failed:',e.message);if(!res.headersSent)send(res,500,{error:'QA fixture error'});else res.end();}
   });
   await new Promise(r=>server.listen(0,'127.0.0.1',r));origin='http://127.0.0.1:'+server.address().port;
-  const configured=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
+  const configured=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH||process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE;
   const exe=configured||(!fs.existsSync(chromium.executablePath())&&fs.existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined);
   browser=await chromium.launch({headless:true,...(exe?{executablePath:exe}:{}),args:['--no-sandbox']});
   const context=await browser.newContext({viewport:{width:390,height:844},locale:'es-PY'});

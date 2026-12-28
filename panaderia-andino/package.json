@@ -203,6 +203,9 @@
       ],
       [
         "scripts/test-loyalty-public-browser.js"
+      ],
+      [
+        "scripts/test-signup-subscription-browser.js"
       ]
     ]
   }

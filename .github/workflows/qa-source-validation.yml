@@ -46,6 +46,13 @@ jobs:
         working-directory: panaderia-andino
         run: node scripts/test-sale-cancel-postgres.js
 
+      - name: Verify versioned registration with signed context in disposable PostgreSQL
+        env:
+          MS_QA_ISOLATED: "1"
+          PG_CONTAINER: ${{ job.services.sale-cancel-postgres.id }}
+        working-directory: panaderia-andino
+        run: node scripts/test-versioned-signup-postgres.js
+
   browser-regressions:
     needs: source-validation
     env:
