@@ -248,10 +248,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
        assert(home.cards.every(c=>c.box.left>=-1&&c.box.right<=width+2&&c.overflow<=2),'Dashboard card overflow '+theme+' '+width+' '+JSON.stringify(home));
        assert(home.cards.every(c=>c.background===(theme==='dark'?'rgb(35, 38, 65)':'rgb(255, 255, 255)')),'Dashboard cards must follow theme');
        assert.equal(home.color,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)');
-       if(width<768){
-        assert.equal(home.columns,2,'Mobile dashboard must retain two columns even on narrow phones');
-        assert(home.actions.every(a=>a.height>=43&&a.left>=-1&&a.right<=width+2),'Dashboard actions clipped or too small '+theme+' '+width+' '+JSON.stringify(home.actions));
-       }
+       assert(home.actions.every(a=>a.height>=43&&a.left>=-1&&a.right<=width+2),'Dashboard actions clipped or too small '+theme+' '+width+' '+JSON.stringify(home.actions));
+       if(width<768)assert.equal(home.columns,2,'Mobile dashboard must retain two columns even on narrow phones');
       }
      }
     }

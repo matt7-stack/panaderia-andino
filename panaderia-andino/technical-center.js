@@ -369,10 +369,28 @@ function installStyle(){
  #msTechnicalMount .tech-organized .ms-tech-btn:focus-visible,#msTechnicalMount .tech-switch:focus-visible{outline:3px solid #9080ed;outline-offset:2px}
  #msTechnicalMount .tech-organized .ms-tech-box{border-radius:12px;border-color:#8b8bb44a}
  #msTechnicalMount .tech-organized .ms-tech-box h2{font-size:17px}
+ /* Match the authenticated MATTSYSTEM workspace palette without changing the team/public tools. */
+ #msTechnicalMount .tech-organized{--tech-surface:var(--ms-ui-surface,#fff);--tech-ink:var(--ms-ui-ink,#211d36);--tech-muted:var(--ms-ui-muted,#5e5a72);--tech-line:var(--ms-ui-border,#e3e0ee);--tech-soft:var(--ms-ui-accent-soft,#eee9ff);--tech-accent:var(--ms-ui-accent-ink,#4c3694);--tech-focus:var(--ms-ui-focus,#6246b9);--tech-button:var(--ms-brand-button,#6246b9);--tech-button-ink:var(--ms-brand-button-ink,#fff);--tech-ok:#17683c;--tech-error:#a22d2d;color:var(--tech-ink);color-scheme:light}
+ html[data-mattsystem-theme="dark"] #msTechnicalMount .tech-organized,body.dark #msTechnicalMount .tech-organized{--tech-surface:var(--ms-ui-surface,#29254a);--tech-ink:var(--ms-ui-ink,#f1f5f9);--tech-muted:var(--ms-ui-muted,#d3cee5);--tech-line:var(--ms-ui-border,#49445f);--tech-soft:var(--ms-ui-accent-soft,#3a315e);--tech-accent:var(--ms-ui-accent-ink,#dcd2ff);--tech-focus:var(--ms-ui-focus,#d3c9ff);--tech-button:var(--ms-brand-button,#b9aaff);--tech-button-ink:var(--ms-brand-button-ink,#19162f);--tech-ok:#9af5b2;--tech-error:#ffb5b0;color-scheme:dark}
+ #msTechnicalMount .tech-organized .ms-tech-hero{background:linear-gradient(115deg,#19162f,#44366c);padding:13px 18px 13px 27px;gap:4px}
+ #msTechnicalMount .tech-organized .ms-tech-hero:before{left:11px;top:13px;bottom:13px;background:#f5ca85}
+ #msTechnicalMount .tech-organized .ms-tech-hero>small{display:none}
+ #msTechnicalMount .tech-organized .ms-tech-hero p{color:#e3ddf5}
+ #msTechnicalMount .tech-organized :is(.tech-family,.ms-tech-box,.ms-tech-case,.ms-tech-report-row){background:var(--tech-surface);border-color:var(--tech-line)}
+ #msTechnicalMount .tech-organized .tech-caption{color:var(--tech-accent)}
+ #msTechnicalMount .tech-organized .tech-family .ms-tech-tab{min-height:44px;color:var(--tech-ink)}
+ #msTechnicalMount .tech-organized .tech-family .ms-tech-tab:is(:hover,:focus-visible):not([aria-pressed=true]){background:var(--tech-soft);color:var(--tech-accent)}
+ #msTechnicalMount .tech-organized .tech-family .ms-tech-tab[aria-pressed=true]{color:#fff;background:#44366c;box-shadow:inset 3px 0 #f5ca85}
+ #msTechnicalMount .tech-organized .ms-tech-btn:not(.primary):not([aria-pressed=true]){color:var(--tech-accent);background:var(--tech-soft);border-color:var(--tech-line)}
+ #msTechnicalMount .tech-organized .ms-tech-btn.primary{background:var(--tech-button);border-color:var(--tech-button);color:var(--tech-button-ink)}
+ #msTechnicalMount .tech-organized :is(.ms-tech-btn,.tech-switch,.ms-tech-tab,.ms-tech-search,summary):focus-visible{outline:2px solid var(--tech-focus);outline-offset:2px}
+ #msTechnicalMount .tech-organized .ms-tech-check strong[data-state=ok]{color:var(--tech-ok)}
+ #msTechnicalMount .tech-organized .ms-tech-check strong[data-state=error]{color:var(--tech-error)}
+ #msTechnicalMount .tech-organized :is(.ms-tech-note,.ms-tech-check>small){color:var(--tech-muted);opacity:1}
  @container(max-width:820px){
  #msTechnicalMount .tech-organized .ms-tech-nav{grid-template-columns:minmax(0,1fr)}
  #msTechnicalMount .tech-family{display:none}
- #msTechnicalMount .tech-switch{display:block;width:100%;font-size:16px;min-height:46px;border:1px solid #938bc6;border-radius:10px;padding:8px 11px;color:inherit;background:var(--bs-body-bg,#fff)}
+ #msTechnicalMount .tech-switch{display:block;width:100%;font-size:16px;min-height:46px;border:1px solid #938bc6;border-radius:10px;padding:8px 11px;color:var(--tech-ink);background:var(--tech-surface)}
  #msTechnicalMount .tech-organized .ms-tech-actions .ms-tech-btn{flex:1 1 145px}
  }
  `;document.head.append(s);

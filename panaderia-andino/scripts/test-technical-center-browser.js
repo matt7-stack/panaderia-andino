@@ -53,6 +53,19 @@ const pdf=Buffer.from(ui.operationPdf(report,true));
   };
   assert.equal(await pane('status').isVisible(),true);
   assert.equal(await pane('history').isVisible(),false);
+  assert.equal(await panel.locator('.ms-tech-hero>small').isVisible(),false,'Redundant banner removed only for primary administration');
+  const contrast=({fg,bg})=>{const lum=s=>{const v=s.match(/\d+/g).slice(0,3).map(Number).map(x=>{x/=255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return .2126*v[0]+.7152*v[1]+.0722*v[2];};const a=lum(fg),b=lum(bg);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+  for(const theme of ['light','dark']){
+   await page.evaluate(theme=>{document.documentElement.dataset.mattsystemTheme=theme;document.body.classList.toggle('dark',theme==='dark');},theme);
+   const buttons=await panel.evaluate(p=>{const box=p.querySelector('[data-tech-pane=status] .ms-tech-box'),targets=[...box.querySelectorAll('.ms-tech-btn')].filter(n=>n.getClientRects().length);return {surface:getComputedStyle(box).backgroundColor,text:getComputedStyle(box).color,buttons:targets.map(n=>({fg:getComputedStyle(n).color,bg:getComputedStyle(n).backgroundColor,height:n.getBoundingClientRect().height,disabled:n.disabled}))};});
+   assert.equal(buttons.surface,theme==='dark'?'rgb(41, 37, 74)':'rgb(255, 255, 255)');
+   assert(contrast({fg:buttons.text,bg:buttons.surface})>=4.5,'Readable technical center '+theme);
+   assert(buttons.buttons.length>0&&buttons.buttons.every(b=>b.height>=44&&(b.disabled||contrast(b)>=4.5)),'Readable technical actions '+theme+' '+width+' '+JSON.stringify(buttons));
+   const menu=panel.locator('select.tech-switch');
+   if(await menu.isVisible()){assert((await menu.boundingBox()).height>=44);assert.equal(await menu.locator('option').count(),12);}
+   else for(const t of await panel.locator('.ms-tech-tab:visible').all())assert((await t.boundingBox()).height>=44,'Desktop section target');
+  }
+  await page.evaluate(()=>{delete document.documentElement.dataset.mattsystemTheme;document.body.classList.remove('dark');});
   for(const key of ['repair','performance','database','infrastructure','tests','recovery','team','manual']){await choose(key);assert.equal(await pane(key).isVisible(),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),true,'Overflow '+key+' '+width);}
   assert.equal(await page.evaluate(()=>window.qa.caseCalls+window.qa.listCalls+window.qa.createCalls),0);
   await choose('repair');await pane('repair').getByRole('button',{name:'Ejecutar reparación segura'}).click();await page.waitForFunction(()=>window.qa.repairCalls===1);await pane('repair').getByText('Informe archivado.',{exact:false}).first().waitFor();assert.equal(await pane('repair').getByRole('button',{name:'Descargar evidencia local PDF'}).isVisible(),true);
