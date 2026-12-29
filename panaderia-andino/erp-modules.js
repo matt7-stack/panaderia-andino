@@ -1502,7 +1502,9 @@
     const kitchen=kind==='kitchen',content=kitchen?$('#erpContent'):null;
     if(kitchen?(!tvKitchenAllowed()||!content?.querySelector('[data-kitchen-board]')):(!cartaAllowed()||!cartaActive()||!activeBranchId||activeBranchId==='all'||user()?.license?.valid!==true||!cartaData||cartaDataScope!==erpScope()))return;
     closeCartaPresentation();installCartaLayout();installTvLayout();
-    const dialog=document.createElement('dialog');dialog.id='msTvDialog';dialog.dataset.tvMode=kind;dialog.setAttribute('aria-labelledby','msTvTitle');dialog.setAttribute('aria-modal','true');
+    const dialog=document.createElement('dialog');dialog.id='msTvDialog';
+    // The shared dialog shell reserves 16px for conventional dialogs. TV alone fills the viewport.
+    dialog.style.setProperty('max-height','none','important');dialog.style.setProperty('max-block-size','none','important');dialog.dataset.tvMode=kind;dialog.setAttribute('aria-labelledby','msTvTitle');dialog.setAttribute('aria-modal','true');
     const branch=branchChoices.find(b=>String(b.id)===activeBranchId)?.name||'Sucursal activa';
     const btn=(action,label,extra='')=>'<button type="button" class="ms-tv-button'+(action==='exit'?' ms-tv-exit':'')+'" data-tv-'+action+extra+'>'+label+'</button>';
     dialog.innerHTML='<header class="ms-tv-top"><div class="ms-tv-identity"><img class="ms-tv-logo" alt="" hidden><div><h1 class="ms-tv-title" id="msTvTitle">'+(kitchen?'Cocina':'Carta')+'</h1><span class="ms-tv-subtitle">'+(kitchen?esc(branch):'Carta · modo TV')+'</span></div></div><div class="ms-tv-controls">'+(kitchen?'':btn('slide','‹ Anterior','="-1" aria-label="Página anterior"')+btn('pause','Pausar',' aria-pressed="false"')+btn('slide','Siguiente ›','="1" aria-label="Página siguiente"'))+btn('refresh','Actualizar')+btn('exit','Salir ×',' aria-label="Salir del modo TV"')+'</div></header><main class="ms-tv-content" data-tv-content></main><footer class="ms-tv-footer"><span data-tv-status role="status"></span><span>'+ (kitchen?'Actualización automática':'Rotación automática · 12 s') +'</span></footer>';
