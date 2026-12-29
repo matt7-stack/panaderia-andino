@@ -60,7 +60,7 @@ async function main(){
    const url=new URL(req.url,origin),p=url.pathname;
    const send=(_res,status,data,headers={})=>{res.writeHead(status,{'Content-Type':'application/json',...headers});res.end(JSON.stringify(data));};
    try {
-    if(/^\/(registro|suscripcion)\.(html|js)$/.test(p)||p==='/public-language.js'){
+    if(/^\/(registro|suscripcion)\.(html|js)$/.test(p)||['/public-language.js','/comercial.html','/commercial-portal.js'].includes(p)){
      res.setHeader('Content-Type',p.endsWith('.js')?'application/javascript':'text/html; charset=utf-8');return res.end(fs.readFileSync(path.join(root,p.slice(1))));
     }
     if(p==='/favicon.ico'){res.writeHead(204);return res.end();}
@@ -68,6 +68,7 @@ async function main(){
     const deps={send,sameOrigin:r=>r.headers.origin===origin||r.method==='GET',db:()=>sql,setRequestContext:c=>assert.equal(c.bootstrapMode,true),body:()=>input,validEmail:s=>/^[^@]+@[^@]+\.[^@]+$/.test(s),validPassword:s=>typeof s==='string'&&s.length>=12&&s.length<=200,hashPassword:async s=>'scrypt$32768$'+'b'.repeat(32)+'$'+digest(s).repeat(2),requestIp:()=> '127.0.0.1',notifyAdminEmail:async(k)=>{if(k==='business_created')businessNotice++;},notifyPlatformAdmins:async()=>{notices++;},url,
       authenticated:async(_req,_res,platform)=>{if(platform&&req.headers['x-qa-admin']==='synthetic-only')return {...owner,is_platform_admin:true};if(!platform&&login)return owner;send(res,401,{error:'Sin sesión'});return null;}};
     if(p.startsWith('/api/auth/signup/'))return await signup.route(p,req,res,deps);
+    if(p==='/api/public/commercial-catalog')return send(res,200,{currency:'PYG',updatedAt:new Date().toISOString(),whatsapp:null,plans:[{key:'basic',name:'Básico',setup:1200000,monthly:120000,permanent:4800000,configuration:250000,annualDiscount:15,userLimit:10,deviceLimit:null,included:['dashboard','products','sales','inventory','cash','delivery'],extras:[{key:'users',setup:100000,monthly:15000},{key:'employees',setup:150000,monthly:25000}]}],modules:[{key:'users',name:'Usuarios y permisos'},{key:'employees',name:'Empleados y pagos'}]});
     if(p==='/api/auth/me')return send(res,200,{authenticated:login,user:login?owner:null});
     if(p==='/api/auth/login'){
      if(!created||input.email!==email||input.password!==password)return send(res,401,{error:'Acceso inválido'});
@@ -181,6 +182,13 @@ async function main(){
   check('approval status shown to owner',/Pago aprobado/.test(await page.locator('#history').innerText()));
   await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
   check('logout clears private requests, quote and bank details',!await page.locator('#dashboard').isVisible()&&(await page.locator('#history').innerText())===''&&await page.locator('#amount').textContent()===''&&await page.locator('#instructions').textContent()===''&&await page.locator('#quote').isHidden());
+  await page.goto(origin+'/comercial.html');await page.locator('#cotizar').waitFor({state:'visible'});
+  await page.locator('#mode').selectOption('monthly');
+  if(await page.locator('#configuration').isChecked())await page.locator('#configuration').uncheck();
+  const users=page.locator('#extras label').filter({hasText:'Usuarios y permisos'}).locator('input'),employees=page.locator('#extras label').filter({hasText:'Empleados y pagos'}).locator('input');
+  await users.check();check('public quote blocks incompatible selection without silently adding a paid module',await page.locator('#copy').isDisabled()&&!await employees.isChecked()&&/incluí también: Empleados y pagos/.test(await page.locator('#totals').innerText()));
+  await employees.check();check('compatible public quote preserves exact amount',await page.locator('#copy').isEnabled()&&/1[.\s]610[.\s]000/.test(await page.locator('#totals').innerText()));
+  await employees.uncheck();check('removing prerequisite blocks the estimate again',await page.locator('#copy').isDisabled());
   check('no browser JS errors',errors.length===0);
   console.log(JSON.stringify({approved:assertChecks.length,checks:assertChecks,realEmails:0,realDatabaseCalls:0,realPayments:0},null,2));
  }finally{global.fetch=oldFetch;if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
