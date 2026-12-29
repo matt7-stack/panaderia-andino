@@ -181,6 +181,9 @@ async function fixture(browser) {
     document.querySelector('#accountMenuPanel').hidden = true;
   }, { html, modules });
   await page.addScriptTag({ content: `(()=>{const $=s=>document.querySelector(s),setText=(s,v)=>{const e=$(s);if(e)e.textContent=v;},cloudReady=true;const msRenderClientDaily=()=>{};${experience}\nwindow.fixtureExperienceSync=msExperienceSync;})();` });
+  const profileScript = html.match(/<script id="ms-industry-profiles">([\s\S]*?)<\/script>/);
+  assert(profileScript, 'Actual rubro registry must be available');
+  await page.addScriptTag({ content: profileScript[1] });
   for (const content of scripts) await page.addScriptTag({ content });
   return { page, errors };
 }
@@ -222,6 +225,7 @@ async function sectionVisibility(page, name) {
     await login(page, waiter);
     await page.waitForFunction(() => document.querySelector('#msEmployeeWorkspace')?.dataset.version === 'simple');
     assert.equal(await page.locator('#msEmployeeWorkspace').getAttribute('data-profile'), 'waiter');
+    await page.waitForFunction(() => [...document.querySelectorAll('#msV1Dock button')][1]?.dataset.msV1Key === 'pedidos');
     assert.equal(await sectionVisibility(page, 'recent'), true, 'Default V3 shows recent own orders');
     assert.equal(await sectionVisibility(page, 'web'), false, 'Ordinary waiter does not get web review');
     assert.equal(await sectionVisibility(page, 'tables'), false, 'V3 omits tables from Home');
@@ -345,8 +349,37 @@ async function sectionVisibility(page, name) {
       assert.equal(await sectionVisibility(page, section), true, profile + ' has its operational section');
       assert.equal(await page.locator('#msEmployeeWorkspace [data-employee-action="new-order"]').count(), profile === 'cashier' ? 1 : 0, profile + ' does not gain waiter actions from its version');
       assert.equal(await sectionVisibility(page, 'web'), profile === 'cashier', profile + ' respects explicit web-review permission');
-      checks += 3;
+      const first = { kitchen:'cocina', dispatch:'repartos', cashier:'cash', sales:'sales', inventory:'inventory', services:'sales' }[profile];
+      await page.waitForFunction(first => [...document.querySelectorAll('#msV1Dock button')][1]?.dataset.msV1Key === first, first);
+      assert.equal(await page.locator('#msV1Dock button').first().getAttribute('data-ms-v1-key'), 'dashboard');
+      if(profile==='sales')assert.equal((await page.locator('#msV1Dock [data-ms-v1-key=productos]').textContent()).trim(),'Platos');
+      checks += 5+(profile==='sales'?1:0);
     }
+
+    // Reordering the dock uses only the original authorized destinations. A hidden navigation target
+    // cannot reappear through a profile or its still-present licensed module card.
+    const crossRole = employee({ id:'cross-role', permissions:{ 'sales.view':true,'sales.create':true,'inventory.view':true,'products.view':true,'cash.view':true } });
+    await login(page,crossRole,{profile:'inventory',allowChange:true});
+    await page.waitForFunction(() => [...document.querySelectorAll('#msV1Dock button')][1]?.dataset.msV1Key === 'inventory');
+    const drawerKeys = () => page.locator('#msV1DrawerNav [data-ms-v1-key]').evaluateAll(nodes=>nodes.map(n=>n.dataset.msV1Key).sort());
+    const originalKeys = await drawerKeys();
+    await page.evaluate(() => { const link=document.querySelector('#sidebar [data-client-module=inventory]');link.hidden=true;link.setAttribute('aria-hidden','true'); });
+    await page.waitForFunction(() => !document.querySelector('#msV1Dock [data-ms-v1-key=inventory]')&&!document.querySelector('#msV1DrawerNav [data-ms-v1-key=inventory]'));
+    assert.deepEqual(await drawerKeys(),originalKeys.filter(k=>k!=='inventory'),'Only the original hidden route is absent');
+    await page.evaluate(() => { const link=document.querySelector('#sidebar [data-client-module=inventory]');link.hidden=false;link.setAttribute('aria-hidden','false'); });
+    await page.waitForFunction(() => [...document.querySelectorAll('#msV1Dock button')][1]?.dataset.msV1Key === 'inventory');
+    assert.deepEqual(await drawerKeys(),originalKeys,'Profile ordering preserves the authorized drawer');
+    assert.deepEqual(await page.evaluate(()=>window.PanaderiaAuth.user.permissions),crossRole.permissions);
+    checks += 4;
+    // Use the real registry label instead of an internal identifier for each supported and compatibility rubro.
+    const profiles = await page.evaluate(()=>window.MattsystemIndustryProfiles.keys().map(key=>[key,window.MattsystemIndustryProfiles.get(key).label]));
+    await page.evaluate(()=>{window.qaOriginalBranchLabel=window.MattsystemClientBranchLabel;window.MattsystemClientBranchLabel=()=>'';});
+    for(const [industry,label] of profiles){
+      await login(page,employee({id:'rubro-'+industry,role:'admin',businessConfig:{industry,modules},permissions:{}}));
+      await page.waitForFunction(label=>document.querySelector('#msV1DrawerHeader .v1-drawer-id small')?.textContent===label+' · Dueño',label);
+      checks++;
+    }
+    await page.evaluate(()=>{window.MattsystemClientBranchLabel=window.qaOriginalBranchLabel;delete window.qaOriginalBranchLabel;});
 
     // Owner-assigned presentation never grants a missing operational permission.
     const manageOnly = employee({ id: 'manage-only', permissions: { 'delivery.manage': true } });

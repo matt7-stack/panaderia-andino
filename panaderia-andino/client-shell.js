@@ -924,14 +924,26 @@
  const shortLabel=(x)=>{const u=window.PanaderiaAuth?.user,industry=u?.businessConfig?.industry||'';
   // Sales already hosts the sector-work agenda and job board. These are shortcuts to Sales, not new modules.
   if(x.key==='sales'){if(workshopIndustries.has(industry))return 'Órdenes';if(agendaIndustries.has(industry))return 'Agenda';}
+  if(['productos','products'].includes(x.key)){if(isGastro())return 'Platos';if(agendaIndustries.has(industry))return 'Servicios';if(workshopIndustries.has(industry))return 'Repuestos';}
   if(industry==='panaderias'&&['pedidos','delivery'].includes(x.key))return 'Encargos';
   if(/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry)&&x.key==='cash')return 'Cobros';
   return ({pedidos:'Pedidos',productos:'Stock',movimientos:'Movimientos',notificaciones:'Alertas',modulos:'Módulos',configuracion:'Ajustes',receivables:'Cobros',catalogo:'Catálogo',inventory:'Inventario',cash:'Caja',sales:'Ventas',production:'Producir'}[x.key]||x.label.split(' y ')[0]);};
+ // Profile and industry only change shortcut order; actual() remains the single route/permission filter.
+ const employeeShortcutPriority={waiter:['pedidos','waiter','carta','sales','cash'],cashier:['cash','pedidos','sales','carta','productos'],kitchen:['cocina','production','recipes','productos','inventory'],dispatch:['repartos','delivery','pedidos','customers'],sales:['sales','productos','cash','customers','inventory','pedidos'],inventory:['inventory','productos','purchases','suppliers','production','recipes'],services:['sales','appointments','sector','orders','customers','cash','productos']};
+ function employeeShortcutProfile(u){
+  if(u?.role!=='employee')return null;
+  const state=window.MattsystemEmployeeWorkspace?.getState?.();
+  // The employee workspace owns the selected profile. Ignore a previous tenant/session snapshot.
+  const scope=JSON.stringify([u.id,u.businessId||u.business_id,u.permissions,u.license?.modules,u.businessConfig?.modules,u.businessConfig?.industry]);
+  return state?.scope===scope?state.effectiveProfile:null;
+ }
  function daily(items){
-  const industry=window.PanaderiaAuth?.user?.businessConfig?.industry||'',match=(rx)=>items.filter(x=>rx.test(x.label)).map(x=>x.key);
+  const u=window.PanaderiaAuth?.user,industry=u?.businessConfig?.industry||'',match=(rx)=>items.filter(x=>rx.test(x.label)).map(x=>x.key);
   const gastro=['restaurantes','cafeterias_bares'].includes(industry),bakery=/panader/i.test(industry),services=/barber|peluquer|estetic|servicio|taller|reparacion/i.test(industry),workshop=/taller|reparacion/i.test(industry);
   const tasks=gastro?['pedidos','cash',...match(/mesero/i),'cocina','repartos','carta','sales']:bakery?['production',...match(/encargo|retiro/i),'pedidos','delivery','sales','cash','inventory','productos']:workshop?[...match(/orden.*trabajo|taller/i),'sales','cash','customers','inventory']:services?[...match(/agenda|cita|turno/i),'sales','cash','receivables','customers','notas']:['sales','cash','inventory','productos','pedidos','movimientos','notas'];
-  const order=['dashboard',...tasks,...items.filter(x=>groups[1][1].includes(x.key)||groups[2][1].includes(x.key)).map(x=>x.key)];
+  const preferred=employeeShortcutPriority[employeeShortcutProfile(u)]||[];
+  const sector=window.MattsystemIndustryProfiles?.forUser?.(u)?.priority||[];
+  const order=['dashboard',...preferred,...tasks,...sector.flatMap(key=>[nativeRoutes[key]||key,key]),...items.filter(x=>groups[1][1].includes(x.key)||groups[2][1].includes(x.key)).map(x=>x.key)];
   return [...new Set(order)].map(key=>items.find(x=>x.key===key)).filter(Boolean).slice(0,5);
  }
  const isOpen=()=>side.classList.contains('open');
@@ -1014,7 +1026,7 @@
   const userName=String(u.name||'Mi cuenta');avatar.textContent=userName.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()||'').join('')||'M';
   $('#accountMenuToggle .avatar')?.setAttribute('data-v1-initials',avatar.textContent);
   const businessName=$('#readinessBusinessTitle')?.textContent?.trim()||u.businessName||'Mi negocio';
-  const roles={admin:'Dueño',supervisor:'Supervisor',employee:'Empleado'},industryLabel=isGastro()?'Gastronomía':String(u.businessConfig?.industry||'').replace(/_/g,' ');
+  const roles={admin:'Dueño',supervisor:'Supervisor',employee:'Empleado'},industryLabel=window.MattsystemIndustryProfiles?.forUser?.(u)?.label||(isGastro()?'Gastronomía':String(u.businessConfig?.industry||'').replace(/_/g,' '));
   business.textContent=[businessName,roles[u.role]||u.role].filter(Boolean).join(' · ');
   const setting=$('#msExperienceSetting'),experience=$('#msExperienceLevel');
   if(setting&&experience){const label=setting.querySelector('span');if(label&&label.lastChild?.nodeType===3)label.lastChild.textContent=' Versión de interfaz';for(const [i,opt] of Array.from(experience.options).entries())if(versionKeys.includes(opt.value)&&opt.textContent!=='Versión '+(versionKeys.indexOf(opt.value)+1))opt.textContent='Versión '+(versionKeys.indexOf(opt.value)+1);}
@@ -1123,7 +1135,7 @@
  const modulePanel=$('#licensedModulePanel');if(modulePanel)new MutationObserver(schedule).observe(modulePanel,{attributes:true,attributeFilter:['class','hidden']});
  const identity=$('#readinessBusinessTitle');if(identity)new MutationObserver(schedule).observe(identity,{childList:true,characterData:true,subtree:true});
  document.addEventListener('change',e=>{if(e.target.id==='erpBranchSelect')schedule();});
- for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:business-addons-ready','panaderia:branch-changed','mattsystem:erp-module-changed','mattsystem:client-branch-ready','mattsystem:experience-changed'])window.addEventListener(event,schedule);
+ for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','panaderia:business-addons-ready','panaderia:branch-changed','mattsystem:erp-module-changed','mattsystem:client-branch-ready','mattsystem:experience-changed','ms:employee-interface-changed'])window.addEventListener(event,schedule);
  Promise.resolve(window.PanaderiaAuthReady).then(schedule,schedule);schedule();
 })();
 
