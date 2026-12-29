@@ -399,6 +399,8 @@ async function checkPizzaPhotoConfigurator(browser){
    const geometry=await dialog.evaluate(el=>{const box=el.getBoundingClientRect(),footer=el.querySelector('.menu-dialog-footer').getBoundingClientRect(),button=el.querySelector('#menuAdd').getBoundingClientRect(),preview=el.querySelector('.menu-preview').getBoundingClientRect(),options=el.querySelector('.menu-options').getBoundingClientRect();return {footerVisible:footer.bottom<=innerHeight+1&&button.bottom<=box.bottom+1,split:preview.width>200&&options.left>preview.right+8};});
    assert(geometry.footerVisible,'Pizza footer must remain within viewport at '+width);
    if(width===1440)assert(geometry.split,'Desktop configurator must use two distinct columns');
+   assert(await dialog.locator('.menu-dialog-footer #pizzaQuantityRow').isVisible(),'Quantity beside total '+width);
+   if(width<=390){const rect=await dialog.boundingBox();assert(rect.x<=1&&rect.y<=1&&rect.width>=width-1&&rect.height>=843,'Mobile pizza should use full viewport');}
    if(process.env.MS_QA_SCREENSHOTS_DIR&&[390,1440].includes(width)){fs.mkdirSync(process.env.MS_QA_SCREENSHOTS_DIR,{recursive:true});await page.screenshot({path:path.join(process.env.MS_QA_SCREENSHOTS_DIR,'catalog-pizza-'+width+'.png'),animations:'disabled'});}
   }
   await dialog.locator('#menuAdd').click();
@@ -1344,6 +1346,7 @@ async function checkPrivateShell(browser){
    "window.PanaderiaAuth={user:null,api:async(url,options)=>{const q=window.qa;if(url==='/api/business/availability-stock'){if(options?.method==='PATCH'){const p=JSON.parse(options.body);if(window.PanaderiaAuth.user?.role!=='admin')throw Error('Forbidden');if(Object.hasOwn(p,'sku')){if(!q.scannerEnabled||!q.records.some(r=>r.id===p.productId))throw Error('Forbidden');if(Object.entries(q.codes).some(([id,sku])=>id!==p.productId&&sku!==null&&sku===p.sku))throw Error('Código duplicado');if((q.codes[p.productId]??null)!==p.expectedSku&&(q.codes[p.productId]??null)!==p.sku)throw Error('Código cambiado');q.calls.push({codeChange:p});q.codes[p.productId]=p.sku;return {sku:p.sku};}if(!q.records.some(r=>r.id===p.productId)||((q.policies[p.productId]??true)!==p.expectedAvailable))throw Error('Availability changed');if(q.failManual){q.failManual=false;throw Error('Availability changed');}q.calls.push({manualChange:p});q.policies[p.productId]=p.catalogAvailable;return {catalogAvailable:p.catalogAvailable};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.productId))throw Error('Stock product not synchronized');if((q.stocks[p.productId]??0)!==p.expectedStock)throw Error('Stock changed');q.calls.push({stockChange:p});q.stocks[p.productId]=p.quantity;return {stock:p.quantity};}return {canManage:window.PanaderiaAuth.user?.role==='admin',canManageAvailability:window.PanaderiaAuth.user?.role==='admin',branchName:'Sucursal QA',scannerEnabled:q.scannerEnabled&&window.PanaderiaAuth.user?.role==='admin',products:q.records.map(r=>({id:r.id,stock:q.stocks[r.id]??0,catalogAvailable:q.policies[r.id]??true,stockMode:'limited',sku:q.codes[r.id]??null}))};}if(options?.method==='POST'){const p=JSON.parse(options.body);if(!q.records.some(r=>r.id===p.key))throw Error('Product not synchronized');q.calls.push(p);if(q.failPhoto){q.failPhoto=false;throw Error('Límite alcanzado');}if(p.imageAction==='remove')delete q.stored[p.key];else q.stored[p.key]=p.image;return {hasImage:!!q.stored[p.key]};}const k=new URL(url,'https://qa.test').searchParams.get('key');return {hasImage:!!q.stored[k],image:q.stored[k],imageCount:Object.keys(q.stored).length,imageLimit:100};}};"
   ].join('\n');
   await photo.addScriptTag({content:harness+'\n'+app.slice(gateStart,gateEnd)+'\n'+erp.slice(compressionStart,compressionEnd)+'\n'+app.slice(formStart,formEnd)+'\nwindow.qaUser=(u)=>{window.PanaderiaAuth.user=u;window.dispatchEvent(new Event("panaderia:authenticated"));renderProducts();};window.qaState=()=>state.products;'});
+  await photo.addScriptTag({content:'const erpScope=()=>JSON.stringify(window.PanaderiaAuth.user||null);let activeBranchId="qa";'+erp.slice(erp.indexOf('  // PRODUCT_PHOTO_CAMERA_BEGIN'),erp.indexOf('  // PRODUCT_PHOTO_CAMERA_END'))});
   const owner={id:'owner-qa',businessId:bid,role:'admin',license:{valid:true,isTrial:true,plan:'basic',modules:['dashboard','products']},businessConfig:{modules:['dashboard','products']}};
   for(const plan of ['basic','professional','enterprise'])for(const isTrial of [true,false]){
    await photo.evaluate(u=>window.qaUser(u),{...owner,license:{...owner.license,plan,isTrial}});
@@ -1369,8 +1372,15 @@ async function checkPrivateShell(browser){
   await photo.locator('#productName').fill('Producto con foto');
   await photo.locator('#productPrice').fill('10000');
   await photo.locator('#productStock').fill('5');
-  await photo.locator('#msAvailabilityPhoto').setInputFiles(attachment);
+  const photoCapture=photo.locator('[data-ms-photo-capture]'),cameraButton=photo.locator('[data-ms-photo-camera]');
+  assert.equal(await photoCapture.getAttribute('capture'),'environment');
+  assert.equal(await cameraButton.isVisible(),true);
+  await photoCapture.evaluate(input=>{input.click=()=>{};});
+  await cameraButton.click();
+  await photoCapture.setInputFiles(attachment);
+  assert.equal(await photo.locator('#msAvailabilityPhoto').evaluate(input=>input.files.length),1);
   assert(await photo.locator('#msAvailabilityPhotoPreview').isVisible());
+  assert.match(await photo.locator('.ms-product-photo-camera [role=status]').textContent(),/Foto capturada/);
   await photo.locator('#saveProductButton').click();
   await photo.waitForFunction(()=>window.qa.lastNotice==='Producto y fotografía guardados.');
   const created=await photo.evaluate(()=>({records:window.qa.records,calls:window.qa.calls}));
@@ -1422,6 +1432,7 @@ async function checkPrivateShell(browser){
   for(const user of [{...owner,role:'employee',permissions:{'products.manage':true}},{...owner,role:'supervisor',permissions:{'products.manage':true}},{...owner,isPlatformAdmin:true},{...owner,license:{...owner.license,valid:false}},{...owner,license:{...owner.license,modules:['dashboard']}}]){
    await photo.evaluate(u=>window.qaUser(u),user);
    assert(!(await photo.locator('#msAvailabilityPhoto').isVisible()),'Unauthorized photo input visible');
+   assert(!(await photo.locator('[data-ms-photo-camera]').isVisible()),'Unauthorized capture button visible');
   }
   assert.deepEqual(photoErrors,[]);await photo.close();
   console.log('PASS manual availability: pause, paused filter, rejected update, enable, unchanged real stock with mocked transport.');

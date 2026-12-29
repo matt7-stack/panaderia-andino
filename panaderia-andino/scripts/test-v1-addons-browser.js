@@ -198,8 +198,11 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert(!/stock/i.test(await row.textContent()),'Checkout must not display real stock');
   await row.locator('[data-ms-sale-adjust="1"]').click();assert.equal(await row.locator('[name=quantity]').inputValue(),'2');
   assert.match(await sale.locator('[data-sale-total]').textContent(),/12[.,]000/);
+  assert.match(await row.locator('[data-ms-sale-line-total]').textContent(),/12[.,]000/);
+  assert.deepEqual(await sale.locator('[data-ms-sale-sheet-head] span').allTextContents(),['Cant.','Descripción','Precio','Total']);
   await sale.locator('#msScanProductCode').fill('00123');await sale.locator('#msScanProductCode').press('Enter');
   assert.equal(await row.locator('[name=quantity]').inputValue(),'3');
+  assert.match(await row.locator('[data-ms-sale-line-total]').textContent(),/18[.,]000/);
   await row.locator('[data-ms-sale-adjust="-1"]').click();assert.equal(await row.locator('[name=quantity]').inputValue(),'2');
   await sale.locator('[data-ms-sale-search]').fill('nombre largo');assert.equal(await sale.locator('[data-ms-sale-pick]').count(),1);await sale.locator('[data-ms-sale-pick="p2"]').click();
   assert.equal(await sale.locator('[data-ms-sale-pick-list]').isVisible(),false);assert.equal(await sale.locator('[data-ms-sale-search]').inputValue(),'');

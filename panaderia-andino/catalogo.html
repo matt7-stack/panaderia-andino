@@ -1387,6 +1387,59 @@ body[data-catalog-template="restaurant"] #menuDialog #menuError:not(:empty){colo
  #menuDialog #menuGroups .menu-option small{white-space:normal;text-align:left}
 }
 @media(prefers-reduced-motion:reduce){#catalogGrid .product-tappable{transition:none!important}}
+/* Pizza checkout: spacious controls, compact preview and a fixed quantity/total bar. */
+#menuDialog[data-pizza="true"]{--pizza-panel:#fff;--pizza-line:#e5e1db;--pizza-ink:#262c29;--pizza-muted:#706d66;--pizza-soft:#f8f6f1;background:var(--pizza-soft);color:var(--pizza-ink)}
+body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-panel:#252525;--pizza-line:#474747;--pizza-ink:#f7f6f3;--pizza-muted:#d0cec8;--pizza-soft:#191919}
+#menuDialog[data-pizza="true"] .menu-dialog-header{padding:12px 18px!important;gap:12px;border-bottom:1px solid var(--pizza-line)!important}
+#menuDialog[data-pizza="true"] #menuKicker{font-size:10px;letter-spacing:.11em;font-weight:700}
+#menuDialog[data-pizza="true"] #menuDishName{font-size:clamp(18px,3.5vw,24px);line-height:1.2}
+#menuDialog[data-pizza="true"] #pizzaBrand{font-size:11px;padding:0;margin:0 0 4px;background:none}
+#menuDialog[data-pizza="true"] #pizzaHero{border:1px solid var(--pizza-line);box-shadow:none;margin:0 0 10px!important;border-radius:13px;overflow:hidden}
+#menuDialog[data-pizza="true"] #pizzaHero .pizza-disc{box-shadow:0 4px 14px #0004}
+#menuDialog[data-pizza="true"] #pizzaCountLabel{letter-spacing:0;text-transform:none;font-size:13px;font-weight:750;color:inherit}
+#menuDialog[data-pizza="true"] #pizzaPhotoLabels span{border-radius:5px;padding:3px 6px;font-size:11px;box-shadow:none}
+#menuDialog[data-pizza="true"] #menuDishPhoto:not([hidden]){width:100%;height:auto;max-height:92px;object-fit:contain;margin:0 0 8px;border-radius:10px}
+#menuDialog[data-pizza="true"] #menuDishDescription{padding:0 2px;border:0!important;background:transparent!important;font-size:12px;line-height:1.4;color:var(--pizza-muted);margin:0 0 10px}
+#menuDialog[data-pizza="true"] .menu-group{padding:11px 0 13px;margin:0 0 12px;border:0!important;border-bottom:1px solid var(--pizza-line)!important;border-radius:0;background:transparent!important}
+#menuDialog[data-pizza="true"] .menu-group legend{padding:0;font-size:15px;color:var(--pizza-ink);line-height:1.25}
+#menuDialog[data-pizza="true"] #menuSizes .menu-group{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#menuDialog[data-pizza="true"] .menu-option{min-height:46px;padding:9px;border-radius:9px;gap:6px;box-shadow:none}
+#menuDialog[data-pizza="true"] .menu-option:has(input:checked){box-shadow:inset 0 0 0 1px var(--accent)}
+#menuDialog[data-pizza="true"] .menu-option strong{font-size:13px;line-height:1.3}
+#menuDialog[data-pizza="true"] .menu-option small{font-size:11px;line-height:1.3}
+#menuDialog[data-pizza="true"] #menuGroups [data-menu-count]{font-size:11px;line-height:1.35;margin:3px 0 8px}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers{gap:7px}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers label{padding:0;background:transparent!important;border:0!important;min-width:0}
+#menuDialog[data-pizza="true"] .pizza-flavor-pickers select{min-height:42px;width:100%;border-radius:8px;padding:8px 9px;font-size:14px}
+#menuDialog[data-pizza="true"] #menuNotesField{padding:0!important;border:0!important;background:transparent!important;margin:0 0 8px}
+#menuDialog[data-pizza="true"] #menuNotes{min-height:56px}
+#menuDialog[data-pizza="true"] #pizzaPricing:not([hidden]){font-size:12px;padding:9px 11px;margin:8px 0 0;background:var(--pizza-panel)}
+#menuDialog[data-pizza="true"] .menu-dialog-footer{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"total qty" "error error" "add add";align-items:center;gap:7px 10px!important;padding:11px 16px max(11px,env(safe-area-inset-bottom))!important;border-top:1px solid var(--pizza-line)!important;background:var(--pizza-panel)}
+#menuDialog[data-pizza="true"] .menu-dialog-footer .total{grid-area:total;display:block!important;margin:0!important;background:none!important;padding:0!important;border:0!important}
+#menuDialog[data-pizza="true"] .menu-dialog-footer .total span{display:block;font-size:11px;font-weight:600}
+#menuDialog[data-pizza="true"] #menuPrice{display:block;font-size:clamp(19px,4vw,25px);line-height:1.1}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #pizzaQuantityRow{grid-area:qty;margin:0!important;padding:0!important;background:none!important;border:0!important;box-shadow:none;gap:6px}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #pizzaQuantityRow>strong{font-size:11px}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #pizzaQuantityRow .quantity{gap:4px}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #pizzaQuantityRow .quantity button{width:36px;min-width:36px;min-height:38px;height:38px;border-radius:8px;padding:0}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #menuError{grid-area:error;margin:0!important;font-size:11px}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #menuError:empty{display:none}
+#menuDialog[data-pizza="true"] .menu-dialog-footer #menuAdd{grid-area:add;margin:0!important;min-height:46px;border-radius:9px;font-size:15px;font-weight:800}
+@media(max-width:600px){
+ #menuDialog[data-pizza="true"][open]{width:100%!important;max-width:100%!important;height:100dvh;max-height:100dvh!important;margin:0;border-radius:0!important;border:0}
+ #menuDialog[data-pizza="true"] .menu-dialog-header{padding:10px 13px!important}
+ #menuDialog[data-pizza="true"] .menu-dialog-body{padding:10px 13px 16px!important}
+ #menuDialog[data-pizza="true"] #pizzaHero{grid-template-columns:90px minmax(0,1fr);gap:4px 10px;padding:9px 11px}
+ #menuDialog[data-pizza="true"] #pizzaHero .pizza-disc{width:90px;max-width:90px;border-width:5px}
+ #menuDialog[data-pizza="true"] #pizzaHero .pizza-disc[data-crust="true"]{border-width:8px}
+ #menuDialog[data-pizza="true"] .menu-dialog-footer{padding:10px 13px max(10px,env(safe-area-inset-bottom))!important}
+ #menuDialog[data-pizza="true"] .menu-dialog-footer #pizzaQuantityRow>strong{display:none}
+}
+@media(min-width:900px){
+ #menuDialog[data-pizza="true"] .menu-dialog-body{grid-template-columns:minmax(230px,.37fr) minmax(0,.63fr);gap:24px}
+ #menuDialog[data-pizza="true"] .menu-dialog-footer{grid-template-columns:minmax(160px,1fr) auto minmax(190px,.7fr);grid-template-areas:"total qty add" "error error add"}
+}
+
 
 </style>
 </head>
@@ -1786,7 +1839,7 @@ body[data-catalog-template="restaurant"] #menuDialog #menuError:not(:empty){colo
    $('pizzaDisc').dataset.crust=String(crust);$('pizzaDisc').replaceChildren();$('pizzaPhotoLabels').replaceChildren();
    const sources=selections.map(o=>o?pizzaPhotoFor(p,o.label):'');
    const base=productAsset(p),allPhotos=selections.every(Boolean)&&sources.every(Boolean);
-   $('pizzaPhotoNote').textContent=allPhotos?'Vista de referencia con las fotos del negocio.':base?(count===2?'Foto del producto como referencia; las mitades se ilustran si falta la foto de un sabor.':'Foto de referencia del producto. El sabor seleccionado se indica arriba.'):'Vista ilustrativa; el negocio todavía no publicó una foto de este sabor.';
+   $('pizzaPhotoNote').textContent=allPhotos?'Fotos de referencia del negocio.':base?(count===2?'Mitades ilustrativas si faltan fotos.':'Foto de referencia del producto.'):'Vista ilustrativa de tu selección.';
    for(let i=0;i<count;i++){
      const o=selections[i],part=node('div',undefined,'pizza-part');part.dataset.side=count===1?'full':i===0?'left':'right';part.dataset.tone=String(i%3);
      const src=sources[i]||(count===1?base:'');
@@ -1845,10 +1898,12 @@ body[data-catalog-template="restaurant"] #menuDialog #menuError:not(:empty){colo
    menuProduct=p;const spec=p.menuSpec||{sizes:[],groups:[],allowNotes:false};
    pizzaQuantity=1;pizzaPreviewKey='';$('menuDialog').dataset.pizza=String(pizza);$('menuDialog').dataset.configurable=String(!!(p.menuSpec&&(spec.sizes.length||spec.groups.length)&&(pizza||productAsset(p))));
    $('pizzaHero').hidden=!pizza;$('pizzaQuantityRow').hidden=false;$('pizzaPricing').hidden=!p.menuSpec;$('pizzaBrand').hidden=!pizza;
+   const quantity=$('pizzaQuantityRow'),footer=$('menuDialog').querySelector('.menu-dialog-footer');
+   if(pizza)footer.insertBefore(quantity,$('menuError'));else $('menuDialog').querySelector('.menu-options').insertBefore(quantity,$('pizzaPricing'));
    $('pizzaBrand').replaceChildren();
    if(pizza){const logo=$('brandLogo');if(!logo.hidden&&logo.getAttribute('src')){const img=node('img');img.alt='';img.src=logo.src;$('pizzaBrand').append(img);}$('pizzaBrand').append(node('span',business?.name||'Catálogo del negocio'));}
 
-   $('menuKicker').textContent=pizza?'Armá tu pizza':'Personalizá tu pedido';
+   $('menuKicker').textContent=pizza?'PERSONALIZÁ TU PIZZA':'Personalizá tu pedido';
    $('menuPriceLabel').textContent='Total';$('pizzaLess').setAttribute('aria-label','Quitar una unidad');$('pizzaMore').setAttribute('aria-label','Agregar una unidad');
    $('menuDishName').textContent=p.name;$('menuDishDescription').textContent=p.description;$('menuDishDescription').hidden=!p.description;
    const components=$('menuDishComponents');components.replaceChildren(...(p.comboComponents||[]).map(c=>node('li',c.quantity+' × '+c.name)));components.hidden=!components.childElementCount;

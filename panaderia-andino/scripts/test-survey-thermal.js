@@ -170,3 +170,5 @@ test('release health refuses ready before the ticket and recovery migrations and
  for(const migr of ['20261226_preserve_daily_order_numbers_on_restore','20261226_thermal_ticket_branding','20261226_ticket_white_label'])assert.ok(r.includes("'"+migr+"'"));
  assert.match(r,/attname='branding'.*atttypid='jsonb'/);assert.match(r,/app_thermal_branding_valid/);assert.match(r,/module_key='ticket_white_label'/);assert.match(r,/row\.missing_migrations === 0.*row\.ticket_schema === true/);
 });
+
+test('compact printed ticket retains date, branch, customer, items, payment and legal disclaimer',()=>{const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,branch:'Casa central',observations:'Sin cebolla'},thermal.defaults('order'));assert.match(h.body(),/hoy · Casa central/);assert.match(h.body(),/Local · Confirmado/);assert.match(h.body(),/Cliente privado/);assert.match(h.body(),/2 × Hamburguesa/);assert.match(h.body(),/Cobro registrado · Efectivo/);assert.match(h.body(),/Sin cebolla/);assert.match(h.body(),/No es comprobante fiscal/);assert.match(h.style(),/li\{padding:2px 0\}/);assert.match(h.style(),/max-height:16mm/);});

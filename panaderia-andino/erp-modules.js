@@ -30,6 +30,60 @@
   let erpLoadRevision=0,erpActivationRevision=0,erpSessionScope=null;
   function erpScope(){const u=user();return u?JSON.stringify([String(u.id||''),String(u.businessId||u.business_id||''),String(window.PanaderiaAuth?.selectedBusinessId||''),u.role||'',u.license?.code||'',u.license?.valid===true,u.license?.isTrial===true,u.license?.modules||[]]):null;}
   function user(){return window.PanaderiaAuth?.user||null;}
+  // PRODUCT_PHOTO_CAMERA_BEGIN
+  // The native capture picker returns a local File. The existing image field
+  // remains the sole source of form validation, compression, and persistence.
+  const productPhotoSelector='#msAvailabilityPhoto,#catalogMediaImage,input[type="file"][name="quickImage"]';
+  function photoDraftKey(input){
+    const form=input.form||input.closest('form');
+    const field=name=>form?.querySelector(name)?.value||'';
+    return JSON.stringify([erpScope(),activeBranchId,form?.dataset.erpForm||'',field('#productId'),field('#catalogMediaKey'),field('[name="quickExisting"]'),field('[name="quickType"]'),field('#productName'),field('[name="quickName"]')]);
+  }
+  function installProductPhotoCamera(input){
+    if(!input?.matches?.(productPhotoSelector)||input.dataset.msCameraInstalled)return;
+    input.dataset.msCameraInstalled='true';
+    const holder=document.createElement('div');holder.className='ms-product-photo-camera';
+    const button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-outline-bakery';button.setAttribute('data-ms-photo-camera','');
+    button.innerHTML='<i class="bi bi-camera" aria-hidden="true"></i> Tomar foto';
+    const capture=document.createElement('input');capture.type='file';capture.accept=input.accept||'image/jpeg,image/png,image/webp';capture.setAttribute('capture','environment');capture.hidden=true;capture.tabIndex=-1;capture.setAttribute('data-ms-photo-capture','');capture.setAttribute('aria-label','Tomar fotografía del producto');
+    const status=document.createElement('span');status.className='small text-muted';status.setAttribute('role','status');
+    holder.append(button,capture,status);(input.closest('label')||input).after(holder);
+    let pending=null;
+    const available=()=>input.isConnected&&!input.disabled&&!!erpScope()&&input.getClientRects().length>0&&!input.closest('[hidden]');
+    const sync=()=>{button.disabled=input.disabled;};
+    button.addEventListener('click',()=>{
+      if(!available())return;
+      pending={key:photoDraftKey(input),form:input.form};status.textContent='';capture.value='';
+      capture.click();
+    });
+    capture.addEventListener('cancel',()=>{pending=null;capture.value='';});
+    capture.addEventListener('change',()=>{
+      const selection=pending;pending=null;const file=capture.files?.[0];
+      if(!file){capture.value='';return;}
+      if(!selection||!available()||selection.form!==input.form||selection.key!==photoDraftKey(input)){capture.value='';status.textContent='La ficha cambió. Volvé a tomar la foto.';return;}
+      if(!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>15*1024*1024){capture.value='';status.textContent='Usá JPG, PNG o WebP de hasta 15 MB.';return;}
+      try{
+        if(typeof DataTransfer==='function'){const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;}else input.files=capture.files;
+        if(!input.files?.length)throw Error('file');
+        input.dispatchEvent(new Event('change',{bubbles:true}));
+        status.textContent=input.files?.length?'Foto capturada. Guardá el producto para confirmar.':'Revisá el formato de la foto.';
+      }catch{status.textContent='El navegador no pudo transferir la captura. Elegí la foto desde archivos.';}
+      finally{capture.value='';}
+    });
+    sync();
+    new MutationObserver(sync).observe(input,{attributes:true,attributeFilter:['disabled']});
+  }
+  function mountProductPhotoCameras(root=document){
+    if(root.matches?.(productPhotoSelector))installProductPhotoCamera(root);
+    root.querySelectorAll?.(productPhotoSelector).forEach(installProductPhotoCamera);
+  }
+  function startProductPhotoCameras(){
+    mountProductPhotoCameras();
+    // Only inspect inserted subtrees, not the full page on every ERP update.
+    new MutationObserver(records=>{for(const record of records)for(const added of record.addedNodes)if(added.nodeType===1)mountProductPhotoCameras(added);}).observe(document.body,{childList:true,subtree:true});
+  }
+  if(typeof document!=='undefined'&&typeof MutationObserver!=='undefined'){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',startProductPhotoCameras,{once:true});else startProductPhotoCameras();}
+  // PRODUCT_PHOTO_CAMERA_END
   // Display names come from the current tenant profile; requests still use stable keys.
   function moduleTitle(key,fallback=labels[key]?.title||'Gestión operativa'){return window.MattsystemIndustryProfiles?.title(user(),key,fallback)||fallback;}
   function catalogPageTitle(){return window.MattsystemIndustryProfiles?.pageTitle(user(),'catalogo','Mi catálogo online')||'Mi catálogo online';}
@@ -572,7 +626,7 @@
   function saleItemRow(){
     const products=operationalProducts().filter(p=>p.active!==false),canOverride=allowed('sales.price_override');
     const options='<option value="">Elegí un producto</option>'+products.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.name)+'</option>').join('');
-    return '<div class="erp-line-item erp-sale-item ms-sale-line" data-ms-sale-line><div class="ms-sale-line-main"><strong class="ms-sale-product-name" data-ms-sale-name></strong><select class="form-select ms-sale-product" name="productId" aria-label="Producto" hidden tabindex="-1">'+options+'</select><div class="ms-sale-price">'+(canOverride?'<button type="button" class="ms-sale-price-toggle" data-ms-sale-price-toggle aria-label="Editar precio unitario" aria-expanded="false"><strong data-ms-sale-price>—</strong><i class="bi bi-pencil" aria-hidden="true"></i></button><input class="form-control" name="unitPrice" aria-label="Precio unitario en guaraníes" type="number" value="0" min="0" step="1" inputmode="numeric" data-ms-sale-price-input hidden required>':'<strong data-ms-sale-price>—</strong><input name="unitPrice" type="hidden" value="0" readonly>')+'</div></div><div class="ms-sale-quantity" role="group" aria-label="Cantidad"><button class="btn btn-outline-secondary" type="button" data-ms-sale-adjust="-1" aria-label="Restar o quitar producto" disabled>−</button><input class="form-control" name="quantity" aria-label="Cantidad" type="number" inputmode="decimal" value="1" min="0.01" max="1000000" step="0.01" required><button class="btn btn-bakery" type="button" data-ms-sale-adjust="1" aria-label="Agregar una unidad" disabled>+</button></div></div>';
+    return '<div class="erp-line-item erp-sale-item ms-sale-line" data-ms-sale-line><div class="ms-sale-line-main"><strong class="ms-sale-product-name" data-ms-sale-name></strong><select class="form-select ms-sale-product" name="productId" aria-label="Producto" hidden tabindex="-1">'+options+'</select></div><div class="ms-sale-price">'+(canOverride?'<button type="button" class="ms-sale-price-toggle" data-ms-sale-price-toggle aria-label="Editar precio unitario" aria-expanded="false"><strong data-ms-sale-price>—</strong><i class="bi bi-pencil" aria-hidden="true"></i></button><input class="form-control" name="unitPrice" aria-label="Precio unitario en guaraníes" type="number" value="0" min="0" step="1" inputmode="numeric" data-ms-sale-price-input hidden required>':'<strong data-ms-sale-price>—</strong><input name="unitPrice" type="hidden" value="0" readonly>')+'</div><strong class="ms-sale-line-total" data-ms-sale-line-total>—</strong><div class="ms-sale-quantity" role="group" aria-label="Cantidad"><button class="btn btn-outline-secondary" type="button" data-ms-sale-adjust="-1" aria-label="Restar o quitar producto" disabled>−</button><input class="form-control" name="quantity" aria-label="Cantidad" type="number" inputmode="decimal" value="1" min="0.01" max="1000000" step="0.01" required><button class="btn btn-bakery" type="button" data-ms-sale-adjust="1" aria-label="Agregar una unidad" disabled>+</button></div></div>';
   }
   function adjustSaleQuantity(form,row,delta){
     if(!form?.isConnected||form.dataset.submitting==='true'||form.dataset.quoteId||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create')||!row||![1,-1].includes(delta))return false;
@@ -710,7 +764,8 @@
         const selected=!!row.querySelector('[name=productId]').value,price=Number(row.querySelector('[name=unitPrice]').value);
         if(selected)total+=Number(row.querySelector('[name=quantity]').value)*price;
         const name=row.querySelector('[data-ms-sale-name]'),select=row.querySelector('[name=productId]');
-        if(name)name.textContent=selected?select.selectedOptions?.[0]?.textContent||'':'';
+        if(name){name.textContent=selected?select.selectedOptions?.[0]?.textContent||'':'';name.title=name.textContent;}
+        const lineTotal=row.querySelector('[data-ms-sale-line-total]');if(lineTotal)lineTotal.textContent=selected?money(Number(row.querySelector('[name=quantity]').value)*price):'—';
         if(form.querySelector('[data-ms-sale-picker]'))row.hidden=!selected;
         const editor=row.querySelector('[data-ms-sale-price-input]'),priceButton=row.querySelector('[data-ms-sale-price-toggle]');
         if(!selected&&editor&&priceButton){editor.hidden=true;priceButton.hidden=false;priceButton.setAttribute('aria-expanded','false');delete editor.dataset.originalPrice;}
@@ -719,7 +774,7 @@
       }
     }
     const counter=form.querySelector('[data-ms-sale-item-count]');
-    if(counter&&!form.dataset.quoteId){const count=[...form.querySelectorAll('.erp-sale-item')].filter(row=>row.querySelector('[name=productId]').value).length;counter.textContent=count?count+' '+(count===1?'producto':'productos'):'';const empty=form.querySelector('[data-ms-sale-empty]');if(empty)empty.hidden=count>0;form.querySelectorAll('.ms-sale-submit,.ms-sale-quote').forEach(button=>{button.disabled=!count||form.dataset.submitting==='true';});}
+    if(counter&&!form.dataset.quoteId){const count=[...form.querySelectorAll('.erp-sale-item')].filter(row=>row.querySelector('[name=productId]').value).length;counter.textContent=count?count+' '+(count===1?'producto':'productos'):'';const empty=form.querySelector('[data-ms-sale-empty]');if(empty)empty.hidden=count>0;const sheetHead=form.querySelector('[data-ms-sale-sheet-head]');if(sheetHead)sheetHead.hidden=!count;form.querySelectorAll('.ms-sale-submit,.ms-sale-quote').forEach(button=>{button.disabled=!count||form.dataset.submitting==='true';});}
     const method=field('paymentMethod').value,mixed=method==='Mixto',other=method==='Otro';
     form.querySelector('[data-split]').hidden=!mixed;
     form.querySelector('[data-other-method]').hidden=!other;
@@ -766,7 +821,7 @@
     const canSell=allowed('sales.create');
     const customer='<div class="ms-sale-consumer col-12"><label class="form-label" for="msSaleConsumer">Cliente (opcional)</label><input id="msSaleConsumer" class="form-control" type="text" name="consumerName" maxlength="120" autocomplete="off" placeholder="Consumidor final"></div>';
     const options='<details class="ms-sale-options col-12"><summary><i class="bi bi-sliders" aria-hidden="true"></i> Más opciones</summary><div class="row g-2 mt-2"><div class="col-12 col-md-6"><label class="form-label">Cliente con ficha</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+'</div></details>';
-    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div id="erpSaleItems">'+saleItemRow()+'</div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+'<div class="col-12" data-loyalty-sale-slot '+(window.MattsystemLoyalty?.canLinkSale?.()?'':'hidden')+'>'+(window.MattsystemLoyalty?.saleField?.()||'')+'</div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div class="ms-sale-sheet" role="region" aria-label="Planilla de venta"><div class="ms-sale-sheet-head" data-ms-sale-sheet-head hidden><span>Cant.</span><span>Descripción</span><span>Precio</span><span>Total</span></div><div id="erpSaleItems">'+saleItemRow()+'</div></div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+'<div class="col-12" data-loyalty-sale-slot '+(window.MattsystemLoyalty?.canLinkSale?.()?'':'hidden')+'>'+(window.MattsystemLoyalty?.saleField?.()||'')+'</div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
 
   }
   function renderInventory(data){
@@ -2884,7 +2939,7 @@
     const viewport=create('meta',undefined,doc.head);viewport.name='viewport';viewport.content='width=device-width,initial-scale=1,viewport-fit=cover';
     const compact=layout?.template!=='standard'&&!!layout,paperWidth=layout?layout.width-2*layout.margin:80,margin=layout?layout.margin:8;
     // Screen scale follows the phone viewport; only print uses physical millimetres.
-    const style=create('style','@page{margin:'+margin+'mm}*{box-sizing:border-box}html{background:#f2f3f7;color:#111}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:16px;width:100%;max-width:480px}main{background:#fff;padding:18px 14px;overflow-wrap:anywhere}.ticket-logo{display:block;max-width:70%;max-height:104px;width:auto;height:auto;object-fit:contain;margin:0 auto 8px}.ticket-identity,.ticket-message{text-align:center}.ticket-message{margin-top:12px;font-weight:600}h1{font-size:22px;margin:0 0 6px;text-align:center}h2{font-size:19px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:20px;font-weight:800;flex-wrap:wrap}.foot{font-size:12px;text-align:center;margin:12px 0 4px}.platform-ticket-brand{font-size:11px;text-align:center;margin:6px 0 0;color:#444}.print-tools{margin:0 0 12px}.print-tools button{padding:12px 14px;width:100%;min-height:44px;background:#35266e;color:white;border:0;border-radius:8px;font:600 16px system-ui,sans-serif}.print-tools .ticket-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ticket-export-actions button{background:white;color:#35266e;border:1px solid #35266e}.print-tools p{font-size:13px;margin:8px 0;text-align:center;color:#555}@media print{html{background:#fff}body{width:'+paperWidth+'mm;max-width:100%;margin:0 auto;padding:0;font-size:'+(compact?12:14)+'px;line-height:1.4}main{padding:0}.ticket-logo{max-height:24mm;max-width:70%;margin-bottom:2mm}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0}.total{font-size:'+(compact?15:18)+'px}.foot{font-size:11px}.platform-ticket-brand{font-size:10px;color:#222}.print-tools{display:none!important}}'+(kitchen?'li{display:block}':''),doc.head);
+    const style=create('style','@page{margin:'+margin+'mm}*{box-sizing:border-box}html{background:#f2f3f7;color:#111}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:16px;width:100%;max-width:480px}main{background:#fff;padding:18px 14px;overflow-wrap:anywhere}.ticket-logo{display:block;max-width:70%;max-height:104px;width:auto;height:auto;object-fit:contain;margin:0 auto 8px}.ticket-identity,.ticket-message{text-align:center}.ticket-message{margin-top:12px;font-weight:600}h1{font-size:22px;margin:0 0 6px;text-align:center}h2{font-size:19px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:20px;font-weight:800;flex-wrap:wrap}.foot{font-size:12px;text-align:center;margin:12px 0 4px}.platform-ticket-brand{font-size:11px;text-align:center;margin:6px 0 0;color:#444}.print-tools{margin:0 0 12px}.print-tools button{padding:12px 14px;width:100%;min-height:44px;background:#35266e;color:white;border:0;border-radius:8px;font:600 16px system-ui,sans-serif}.print-tools .ticket-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ticket-export-actions button{background:white;color:#35266e;border:1px solid #35266e}.print-tools p{font-size:13px;margin:8px 0;text-align:center;color:#555}@media print{html{background:#fff}body{width:'+paperWidth+'mm;max-width:100%;margin:0 auto;padding:0;font-size:'+(compact?12:14)+'px;line-height:1.4}main{padding:0}.ticket-logo{max-height:24mm;max-width:70%;margin-bottom:2mm}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0}.total{font-size:'+(compact?15:18)+'px}.foot{font-size:11px}.platform-ticket-brand{font-size:10px;color:#222}.print-tools{display:none!important}}'+(kitchen?'li{display:block}':'')+'main{padding:12px 10px}h1{margin:0 0 3px}h2{margin:4px 0;text-align:left}p{margin:2px 0}ul{margin:7px 0}li{padding:4px 0;gap:5px}.ticket-message{margin-top:5px}.foot{margin:6px 0 1px}.platform-ticket-brand{margin:2px 0 0}.ticket-logo{max-height:68px;margin-bottom:3px}@media print{body{line-height:1.2;font-size:'+(compact?11:12)+'px}main{padding:0}h1{font-size:'+(compact?14:16)+'px}h2{font-size:'+(compact?13:14)+'px;margin:3px 0}p{margin:1px 0}ul{margin:5px 0}li{padding:2px 0}.total{font-size:15px}.ticket-logo{max-height:16mm;margin-bottom:1mm}.foot{font-size:10px}.platform-ticket-brand{font-size:9px}}',doc.head);
     style.id='ms-order-ticket-style';
     const tools=create('div',undefined,doc.body);tools.className='print-tools';
     const printButton=create('button','Imprimir',tools);printButton.type='button';printButton.addEventListener('click',()=>doc.defaultView.print());
@@ -2909,10 +2964,9 @@
       if(brand[key]){const line=create('p',prefix+brand[key],main);line.className='ticket-identity';}
     }
     if(layout?.destination)create('p','Destino: '+layout.destination,main);
-    if(ticket.branch)create('p',ticket.branch,main);
     create('h2',ticket.number,main);
-    if(ticket.date)create('p',ticket.date,main);
-    if(!kitchen&&ticket.client)create('p',ticket.client,main);if(ticket.fulfillment)create('p',ticket.fulfillment,main);create('p',ticket.state,main);
+    if(ticket.date||ticket.branch)create('p',[ticket.date,ticket.branch].filter(Boolean).join(' · '),main);
+    if(!kitchen&&ticket.client)create('p',ticket.client,main);if(ticket.fulfillment||ticket.state)create('p',[ticket.fulfillment,ticket.state].filter(Boolean).join(' · '),main);
     const items=create('ul',undefined,main);
     for(const item of ticket.items){const line=create('li',undefined,items);create('span',item.quantity+' × '+item.description,line);if(!kitchen)create('strong',item.total,line);}
     if(ticket.observations)create('p','Observaciones: '+ticket.observations,main);
@@ -2945,7 +2999,7 @@
     const canvas=doc.createElement('canvas'),ctx=canvas.getContext('2d');
     if(!ctx)throw Error('No se pudo generar el ticket.');
     const paper=layout?.width||80,width=Math.round(paper*96/25.4),pad=Math.max(6,Math.round((layout?.margin??3)*96/25.4));
-    const inner=width-2*pad,compact=!!layout&&layout.template!=='standard',fontSize=compact?12:14;
+    const inner=width-2*pad,compact=!!layout&&layout.template!=='standard',fontSize=compact?11:12;
     const ops=[];let y=pad;
     const font=(size,bold)=> (bold?'700 ':'400 ')+size+'px Arial, sans-serif';
     function wrap(value,size,bold,max){
@@ -2968,11 +3022,11 @@
       return result;
     }
     function text(value,{size=fontSize,bold=false,align='left',x=pad,max=inner,top=y}={}){
-      const lines=wrap(value,size,bold,max),lineHeight=Math.ceil(size*1.4);
+      const lines=wrap(value,size,bold,max),lineHeight=Math.ceil(size*1.25);
       lines.forEach((line,i)=>ops.push({type:'text',line,x,y:top+i*lineHeight,size,bold,align}));
       return top+lines.length*lineHeight;
     }
-    function rule(){y+=5;ops.push({type:'rule',y});y+=7;}
+    function rule(){y+=3;ops.push({type:'rule',y});y+=4;}
     function pair(left,right,bold=false){
       const size=bold?fontSize+2:fontSize;
       if(!right){y=text(left,{size,bold});return;}
@@ -2988,11 +3042,11 @@
     for(const node of main.children){
       if(node.tagName==='IMG'){
         if(node.complete&&node.naturalWidth&&node.naturalHeight){
-          const ratio=Math.min(inner*.7/node.naturalWidth,(24*96/25.4)/node.naturalHeight),w=node.naturalWidth*ratio,h=node.naturalHeight*ratio;
+          const ratio=Math.min(inner*.7/node.naturalWidth,(16*96/25.4)/node.naturalHeight),w=node.naturalWidth*ratio,h=node.naturalHeight*ratio;
           ops.push({type:'image',node,x:(width-w)/2,y,w,h});y+=h+5;
         }
       }else if(node.tagName==='UL'){
-        rule();for(const row of node.children){pair(row.children[0].textContent,row.children[1]?.textContent);y+=4;}rule();
+        rule();for(const row of node.children){pair(row.children[0].textContent,row.children[1]?.textContent);y+=2;}rule();
       }else if(node.classList.contains('total')){pair(node.children[0].textContent,node.children[1].textContent,true);y+=4;}
       else if(node.tagName==='H1'){y=text(node.textContent,{size:fontSize+5,bold:true,align:'center',x:width/2})+5;}
       else if(node.tagName==='H2'){y=text(node.textContent,{size:fontSize+2,bold:true})+4;}
