@@ -103,7 +103,7 @@ ALTER TABLE app_license_plan_settings ADD COLUMN user_limit integer,ADD COLUMN d
 UPDATE app_license_plan_settings SET user_limit=10,device_limit=5;
 CREATE TABLE app_trash(entity_type text,entity_id text,restored_at timestamptz);
 CREATE TABLE app_quotations(business_id uuid REFERENCES businesses(id),is_module_expansion boolean DEFAULT false);
-CREATE TABLE app_business_addons(business_id uuid REFERENCES businesses(id),module_key text REFERENCES app_module_catalog(module_key),contracted boolean NOT NULL,enabled boolean NOT NULL,status text NOT NULL,contracted_at timestamptz,activated_at timestamptz,deactivated_at timestamptz,updated_by uuid REFERENCES app_users(id),PRIMARY KEY(business_id,module_key));
+CREATE TABLE app_business_addons(business_id uuid REFERENCES businesses(id),module_key text REFERENCES app_module_catalog(module_key),contracted boolean NOT NULL,enabled boolean NOT NULL,status text NOT NULL,contracted_at timestamptz,activated_at timestamptz,deactivated_at timestamptz,updated_by uuid REFERENCES app_users(id),updated_at timestamptz NOT NULL DEFAULT now(),PRIMARY KEY(business_id,module_key));
 CREATE TABLE app_license_payments(id uuid PRIMARY KEY,license_id uuid NOT NULL REFERENCES app_licenses(id),amount numeric NOT NULL CHECK(amount>0),payment_type text NOT NULL CHECK(payment_type IN ('setup','monthly','extra')),period_start date,period_end date,reference text,notes text,created_by uuid REFERENCES app_users(id),paid_at timestamptz DEFAULT now());
 `);
 run(read('027_admin_private_finance_notes.sql'));
