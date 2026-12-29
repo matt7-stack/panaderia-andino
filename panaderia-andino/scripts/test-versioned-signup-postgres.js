@@ -91,4 +91,92 @@ run("UPDATE app_private.self_signup_attempt SET requested_at=now()-interval '2 m
 check('old start remains rollback compatible',call(oldStart('replace@example.invalid','f','3')),'send');
 check('old client does not silently retain consent',run("SELECT terms_version IS NULL FROM app_private.self_signup WHERE email='replace@example.invalid'"),'t');
 check('replacement token without version blocked in v2',call(confirm('f')),'NULL');
-console.log(JSON.stringify({approved:checks.length,checks,disposableDatabase:db,externalDatabaseCalls:0,realEmails:0,realPayments:0},null,2));
+// Exercise the deployed subscription SQL in the same disposable database.
+// Extend only the synthetic schema required by the actual migration functions.
+run(`
+ALTER TABLE app_licenses ADD COLUMN created_at timestamptz NOT NULL DEFAULT now(),
+ ADD COLUMN updated_at timestamptz NOT NULL DEFAULT now(),ADD COLUMN annual_amount numeric DEFAULT 0,
+ ADD COLUMN billing_cycle text,ADD COLUMN billing_term_years integer DEFAULT 1,
+ ADD COLUMN configuration_amount numeric DEFAULT 0,ADD COLUMN configuration_plan text;
+ALTER TABLE app_business_config ADD COLUMN updated_at timestamptz DEFAULT now();
+ALTER TABLE app_license_plan_settings ADD COLUMN user_limit integer,ADD COLUMN device_limit integer;
+UPDATE app_license_plan_settings SET user_limit=10,device_limit=5;
+CREATE TABLE app_trash(entity_type text,entity_id text,restored_at timestamptz);
+CREATE TABLE app_quotations(business_id uuid REFERENCES businesses(id),is_module_expansion boolean DEFAULT false);
+CREATE TABLE app_business_addons(business_id uuid REFERENCES businesses(id),module_key text REFERENCES app_module_catalog(module_key),contracted boolean NOT NULL,enabled boolean NOT NULL,status text NOT NULL,contracted_at timestamptz,activated_at timestamptz,deactivated_at timestamptz,updated_by uuid REFERENCES app_users(id),PRIMARY KEY(business_id,module_key));
+CREATE TABLE app_license_payments(id uuid PRIMARY KEY,license_id uuid NOT NULL REFERENCES app_licenses(id),amount numeric NOT NULL CHECK(amount>0),payment_type text NOT NULL CHECK(payment_type IN ('setup','monthly','extra')),period_start date,period_end date,reference text,notes text,created_by uuid REFERENCES app_users(id),paid_at timestamptz DEFAULT now());
+`);
+run(read('027_admin_private_finance_notes.sql'));
+run(read('058_pending_business_module_selections.sql'));
+run(read('20261217_license_payment_integrity.sql'));
+run(read('20261221_subscription_transfer_requests.sql'));
+const beforeBilling=checks.length;
+const billingEmail='billing@example.invalid';
+const billingStart=start(billingEmail,'7',version,'4').replace("'[]'","'[\"branches\"]'");
+check('subscription fixture registers with a real addon',call(billingStart),'send');
+const billing=JSON.parse(call(confirm('7'))),b=billing.businessId;
+const owner=run(`SELECT id FROM app_users WHERE business_id=${q(b)} AND email=${q(billingEmail)}`);
+const otherOwner=run(`SELECT id FROM app_users WHERE business_id=${q(created.businessId)}`);
+const admin='90000000-0000-4000-8000-000000000001',employee='90000000-0000-4000-8000-000000000002';
+run(`INSERT INTO app_users(id,name,email,password_hash,role,active,business_id,is_platform_admin,password_setup_pending) VALUES
+(${q(admin)},'QA Platform','platform@example.invalid','synthetic','admin',true,NULL,true,false),
+(${q(employee)},'QA Employee','employee@example.invalid','synthetic','employee',true,${q(b)},false,false);`);
+function actorContext(uid,bid='',platform=false){
+ const parts=[bid,uid,String(platform),'','','false',''];
+ const signature=crypto.createHmac('sha256',key).update(parts.join('|')).digest('hex');
+ return `SET ROLE mattsystem_app;
+`+['business_id','user_id','is_platform_admin','login_email','ip_hash','bootstrap_mode','public_catalog_business_id','context_signature'].map((name,i)=>`SELECT set_config('app.${name}',${q([...parts,signature][i])},false);`).join('\n');
+}
+const ownerCtx=actorContext(owner,b),otherCtx=actorContext(otherOwner,created.businessId),adminCtx=actorContext(admin,'',true),employeeCtx=actorContext(employee,b);
+const invoke=(ctx,statement)=>run(ctx+'\n'+statement).split('\n').at(-1);
+const overview=ctx=>JSON.parse(invoke(ctx,`SELECT app_subscription_overview('Mattsystem',${ctx===adminCtx});`));
+const reqId=n=>'91000000-0000-4000-8000-'+String(n).padStart(12,'0');
+const proof=Buffer.from('%PDF-1.7 synthetic receipt, no transfer').toString('base64');
+const submit=(id,quote,ref='QA-REF',base64=proof)=>`SELECT app_subscription_submit(${q(id)}::uuid,'Mattsystem',${q(quote.kind)},${q(quote.quoteId)},${q(ref)},'','application/pdf',${q(base64)});`;
+const review=(id,action='approve',confirmed=true)=>`SELECT app_subscription_review(${q(id)}::uuid,'Mattsystem',${q(action)},'QA fictitious approval',${confirmed});`;
+const submitAs=(ctx,...args)=>JSON.parse(invoke(ctx,submit(...args)));
+const reviewAs=(ctx,...args)=>JSON.parse(invoke(ctx,review(...args)));
+const paymentState=()=>JSON.parse(run(`SELECT json_build_object('payments',(SELECT count(*) FROM app_license_payments),'income',(SELECT count(*) FROM app_admin_finance_entries),'total',(SELECT COALESCE(sum(amount),0) FROM app_admin_finance_entries));`));
+let offer=overview(ownerCtx).quote;
+check('trial conversion quote calculates addon and first month', [offer.kind,offer.setup,offer.monthly,offer.amount,offer.extras],['activation',1450000,160000,1610000,['branches']]);
+check('bank instructions are disabled initially',overview(ownerCtx).instructions,'');
+check('no transfer instructions prevents request',submitAs(ownerCtx,reqId(1),offer).error,'no_instructions');
+assert.match(run(ownerCtx+"\nSELECT app_subscription_set_instructions('QA');",{fail:true}),/Subscription access denied/);checks.push('owner cannot change bank instructions');
+check('administrator activates synthetic instructions',invoke(adminCtx,"SELECT app_subscription_set_instructions('QA ONLY - do not transfer');"),'t');
+assert.match(run(employeeCtx+"\nSELECT app_subscription_overview('Mattsystem',false);",{fail:true}),/Subscription access denied/);checks.push('employee subscription access denied');
+assert.match(run(actorContext(owner,created.businessId)+"\nSELECT app_subscription_overview('Mattsystem',false);",{fail:true}),/Subscription access denied/);checks.push('signed mismatched tenant rejected');
+check('request pending with exact amount',submitAs(ownerCtx,reqId(1),offer).status,'pending');
+check('same request replay is idempotent',submitAs(ownerCtx,reqId(1),offer).replayed,true);
+check('second payment is blocked while pending',submitAs(ownerCtx,reqId(2),offer).error,'pending');
+check('pending receipt creates no income or payment',paymentState(),{payments:0,income:0,total:0});
+check('another owner cannot see private request',overview(otherCtx).requests.length,0);
+assert.match(run(ownerCtx+`\nSELECT app_subscription_proof(${q(reqId(1))}::uuid);`,{fail:true}),/Subscription access denied/);checks.push('owner cannot download private administrative proof');
+check('administrator can verify file contents',JSON.parse(invoke(adminCtx,`SELECT app_subscription_proof(${q(reqId(1))}::uuid);`)).base64.replace(/\s/g,''),proof);
+check('approval without bank confirmation rejected',reviewAs(adminCtx,reqId(1),'approve',false).error,'invalid');
+assert.match(run(ownerCtx+'\n'+review(reqId(1)),{fail:true}),/Subscription access denied/);checks.push('owner cannot approve own payment');
+check('explicit approval returns payment id',reviewAs(adminCtx,reqId(1)).paymentId,reqId(1));
+check('one payment and one matching income',paymentState(),{payments:1,income:1,total:1610000});
+check('same approval cannot duplicate payment',reviewAs(adminCtx,reqId(1)).replayed,true);
+check('replay still has exactly one income',paymentState(),{payments:1,income:1,total:1610000});
+check('trial history and addon survive conversion',run(`SELECT count(*) FROM app_trial_claims c JOIN app_licenses l ON c.license_id=l.id JOIN app_business_addons a ON a.business_id=l.business_id JOIN app_business_config bc ON bc.business_id=l.business_id WHERE l.business_id=${q(b)}::uuid AND NOT l.is_trial AND l.status='active' AND l.setup_amount=1450000 AND l.monthly_amount=160000 AND l.expires_at=(CURRENT_DATE+interval '1 month')::date AND a.module_key='branches' AND a.status='active' AND a.contracted AND a.enabled AND bc.modules ? 'branches';`),'1');
+offer=overview(ownerCtx).quote;
+check('subsequent renewal charges only contracted monthly amount',[offer.kind,offer.amount,offer.months],['renewal',160000,1]);
+check('reused approved proof rejected',submitAs(ownerCtx,reqId(2),offer,'QA-DUP').error,'duplicate');
+const proof2=Buffer.from('%PDF-1.7 synthetic renewal only').toString('base64');
+check('renewal submission pending',submitAs(ownerCtx,reqId(2),offer,'QA-RENEW',proof2).status,'pending');
+run(`UPDATE app_licenses SET updated_at=updated_at+interval '1 second' WHERE business_id=${q(b)}::uuid;`);
+check('stale offer cannot be approved',reviewAs(adminCtx,reqId(2)).error,'changed');
+check('stale approval creates no additional income',paymentState(),{payments:1,income:1,total:1610000});
+check('admin can reject stale receipt',reviewAs(adminCtx,reqId(2),'reject').status,'rejected');
+offer=overview(ownerCtx).quote;
+check('new renewal requested with fresh quote',submitAs(ownerCtx,reqId(3),offer,'QA-RENEW',proof2).status,'pending');
+check('renewal approval records distinct payment',reviewAs(adminCtx,reqId(3)).paymentId,reqId(3));
+check('renewal has a distinct income without duplicating setup',paymentState(),{payments:2,income:2,total:1770000});
+check('renewal extends original expiration',run(`SELECT expires_at=((CURRENT_DATE+interval '1 month')::date+interval '1 month')::date FROM app_licenses WHERE business_id=${q(b)}::uuid;`),'t');
+check('payment links original successor and matching finance entry',run(`SELECT count(*) FROM app_license_payments p JOIN app_admin_finance_entries f ON p.id=f.id WHERE p.id=${q(reqId(3))}::uuid AND p.payment_after=${q(reqId(1))}::uuid AND p.amount=f.amount AND f.entry_type='income' AND f.payment_method='transferencia';`),'1');
+run(`UPDATE app_licenses SET billing_cycle='annual',billing_term_years=1,annual_amount=1632000,updated_at=now() WHERE business_id=${q(b)}::uuid;`);
+offer=overview(ownerCtx).quote;
+check('annual renewal respects contracted annual amount',[offer.kind,offer.amount,offer.months],['renewal',1632000,12]);
+run(`UPDATE app_licenses SET expires_at=NULL,billing_cycle='permanent',updated_at=now() WHERE business_id=${q(b)}::uuid;`);
+check('permanent license requires manual commercial handling',overview(ownerCtx).quote,null);
+console.log(JSON.stringify({approved:checks.length,subscriptionPostgresChecks:checks.length-beforeBilling,checks,disposableDatabase:db,externalDatabaseCalls:0,realEmails:0,realPayments:0},null,2));

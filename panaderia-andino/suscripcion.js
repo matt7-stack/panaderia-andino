@@ -5,21 +5,118 @@ const fmt=v=>'Gs. '+Number(v||0).toLocaleString('es-PY',{maximumFractionDigits:0
 const el=(tag,txt,cls)=>{const node=document.createElement(tag);if(txt!==undefined)node.textContent=String(txt);if(cls)node.className=cls;return node;};
 const translatable=node=>{node.dataset.msI18n='true';return node;};
 const show=(id,yes)=>{$(id).hidden=!yes;};
-let quote=null,actor=null,proofId=null,noteId=null,generation=0;
+let quote=null,actor=null,proofAttempt=null,noteAttempt=null,generation=0,loading=false,sending=false;
 const msg=text=>status.textContent=text||'';
-async function api(path,method='GET',data){const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const json=await res.json().catch(()=>({}));if(!res.ok){let e=Error(json.error||'No se pudo completar la solicitud.');e.status=res.status;e.code=json.code;throw e;}return json;}
+async function api(path,method='GET',data){const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',...(method==='GET'?{signal:typeof AbortSignal.timeout==='function'?AbortSignal.timeout(10000):undefined}:{}),...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const json=await res.json().catch(()=>({}));if(!res.ok){let e=Error(json.error||'No se pudo completar la solicitud.');e.status=res.status;e.code=json.code;throw e;}return json;}
 function drawHistory(items){const root=$('history');root.replaceChildren();if(!items.length){root.append(translatable(el('p','Todavía no hay solicitudes.')));return;}for(const r of items){const item=el('div',undefined,'item'),row=el('div',undefined,'row'),badge=translatable(el('span',labels[r.status]||r.status,'badge'));badge.dataset.status=r.status;row.append(translatable(el('strong',labels[r.kind]||r.kind)),badge);item.append(row,el('p',new Date(r.created_at).toLocaleString('es-PY')));if(r.amount!=null)item.append(el('p',fmt(r.amount)+' · Ref. '+r.reference));if(r.message)item.append(el('p',r.message));if(r.review_note)item.append(el('p','Administrador: '+r.review_note));if(r.status==='approved')item.append(translatable(el('p','El ingreso y la suscripción fueron registrados. Volvé a iniciar sesión si tu acceso estaba vencido.')));root.append(item);}}
-function resetDashboard(){generation++;actor=null;quote=null;proofId=null;noteId=null;$('history').replaceChildren();$('instructions').textContent='';$('identity').textContent='';$('proofForm').reset();$('requestForm').reset();show('dashboard',false);}
-function render(data){quote=data.quote;const pending=data.requests.some(r=>r.status==='pending'&&['activation','renewal'].includes(r.kind));show('quote',!!quote);show('noQuote',!quote);show('waiting',pending);show('transfer',!!quote&&!!data.instructions&&!pending);show('noInstructions',!!quote&&!data.instructions&&!pending);show('paymentKind',!!quote);$('paymentTitle').textContent=quote?.kind==='activation'?'Contratar mi plan':'Renovar suscripción';if(quote){$('paymentKind').textContent=quote.kind==='activation'?'Primer pago':'Renovación';$('plan').textContent=labels[quote.plan]||quote.plan;$('period').textContent=quote.months===1?'Mensual':quote.months===12?'Anual':quote.months+' meses';$('amount').textContent=fmt(quote.amount);$('breakdown').textContent=quote.kind==='activation'?'Activación: '+fmt(quote.setup)+' · Primer mes: '+fmt(quote.monthly):'Cargo por el período contratado.';$('expires').textContent=quote.expiresAt?'Vencimiento actual: '+quote.expiresAt:'';}$('instructions').textContent=data.instructions||'';drawHistory(data.requests||[]);}
-async function refresh(){const seq=++generation,who=actor?.id;const data=await api('/api/subscription');if(seq!==generation||who!==actor?.id)return;render(data);}
-async function enter(user){resetDashboard();if(!user||user.role!=='admin'||user.isPlatformAdmin||user.is_platform_admin){show('login',true);msg('Ingresá con una cuenta de dueño de negocio.');return;}actor=user;show('login',false);show('dashboard',true);$('business').textContent=user.businessName||'Tu negocio';$('identity').textContent=user.name||user.email||'';try{await refresh();msg('');}catch(e){msg(e.message);if(e.status===401){resetDashboard();show('login',true);}}}
+// A quote is private to the authenticated account and usable only after a fresh
+// successful read. Do not leave old bank details visible when loading fails.
+function clearQuote(){
+ quote=null;
+ for(const id of ['quote','noQuote','waiting','transfer','noInstructions','paymentKind'])show(id,false);
+ for(const id of ['paymentKind','plan','period','amount','breakdown','expires','instructions'])$(id).textContent='';
+ $('paymentTitle').textContent='Pago de suscripción';
+}
+function syncControls(){
+ $('refresh').disabled=loading||sending;
+ for(const id of ['proofForm','requestForm'])for(const b of $(id).querySelectorAll('button'))b.disabled=loading||sending;
+}
+function resetDashboard(){
+ generation++;actor=null;proofAttempt=null;noteAttempt=null;loading=false;sending=false;clearQuote();
+ $('history').replaceChildren();$('business').textContent='Tu negocio';$('identity').textContent='';
+ $('proofForm').reset();$('requestForm').reset();changeKind();syncControls();show('dashboard',false);
+}
+function validQuote(q){
+ return !!q&&['activation','renewal'].includes(q.kind)&&typeof q.plan==='string'&&
+  /^[a-f0-9]{64}$/.test(q.quoteId||'')&&Number.isSafeInteger(q.amount)&&q.amount>0&&
+  Number.isInteger(q.months)&&q.months>=1&&q.months<=60&&
+  (q.kind!=='activation'||(q.months===1&&Number.isSafeInteger(q.setup)&&q.setup>=0&&Number.isSafeInteger(q.monthly)&&q.monthly>0&&q.amount===q.setup+q.monthly));
+}
+function render(data){
+ if(!data||!Array.isArray(data.requests)||typeof data.instructions!=='string'||(data.quote!=null&&!validQuote(data.quote)))throw Error('No se pudo verificar la cotización. Actualizá antes de transferir.');
+ quote=data.quote||null;
+ // A previously ambiguous submission may already be in the server history.
+ if(proofAttempt&&data.requests.some(r=>r.id===proofAttempt.id)){proofAttempt=null;$('proofForm').reset();}
+ if(noteAttempt&&data.requests.some(r=>r.id===noteAttempt.id)){noteAttempt=null;$('requestForm').reset();changeKind();}
+ const pending=data.requests.some(r=>r.status==='pending'&&['activation','renewal'].includes(r.kind));
+ show('quote',!!quote);show('noQuote',!quote&&!pending);show('waiting',pending);
+ show('transfer',!!quote&&!!data.instructions&&!pending);show('noInstructions',!!quote&&!data.instructions&&!pending);show('paymentKind',!!quote);
+ $('paymentTitle').textContent=quote?.kind==='activation'?'Contratar mi plan':quote?'Renovar suscripción':'Pago de suscripción';
+ if(quote){
+  $('paymentKind').textContent=quote.kind==='activation'?'Primer pago':'Renovación';$('plan').textContent=labels[quote.plan]||quote.plan;
+  $('period').textContent=quote.months===1?'Mensual':quote.months===12?'Anual':quote.months+' meses';$('amount').textContent=fmt(quote.amount);
+  $('breakdown').textContent=quote.kind==='activation'?'Activación: '+fmt(quote.setup)+' · Primer mes: '+fmt(quote.monthly):'Cargo por el período contratado.';
+  $('expires').textContent=quote.expiresAt?'Vencimiento actual: '+quote.expiresAt:'';
+ }
+ $('instructions').textContent=quote&&!pending?data.instructions:'';drawHistory(data.requests);
+}
+function sessionExpired(){resetDashboard();show('login',true);msg('Ingresá con una cuenta de dueño de negocio.');}
+async function refresh(){
+ if(!actor)return false;
+ const who=actor,seq=++generation;loading=true;clearQuote();syncControls();
+ const current=()=>seq===generation&&actor===who;
+ try{
+  const data=await api('/api/subscription');if(!current())return false;render(data);return true;
+ }catch(e){
+  if(!current())return false;
+  if(e.status===401){sessionExpired();return false;}
+  clearQuote();throw e;
+ }finally{if(current()){loading=false;syncControls();}}
+}
+async function enter(user){
+ resetDashboard();if(!user||user.role!=='admin'||user.isPlatformAdmin||user.is_platform_admin){show('login',true);msg('Ingresá con una cuenta de dueño de negocio.');return;}
+ actor=user;show('login',false);show('dashboard',true);$('business').textContent=user.businessName||'Tu negocio';$('identity').textContent=user.name||user.email||'';
+ try{if(await refresh()&&actor===user)msg('');}catch(e){if(actor===user)msg(e.message);}
+}
 async function init(){try{const r=await api('/api/auth/me');if(r.authenticated&&r.user){await enter(r.user);return;}}catch(e){if(e.status!==401){msg(e.message);show('login',true);return;}}show('login',true);msg('');}
 const busy=(form,value)=>{for(const b of form.querySelectorAll('button'))b.disabled=value;};
-$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);busy(f,true);msg('Ingresando…');try{const r=await api('/api/auth/login','POST',{email:d.get('email'),password:d.get('password')});f.reset();await enter(r.user);}catch(e){msg(e.message);}finally{busy(f,false);}});
-$('logout').addEventListener('click',async()=>{try{await api('/api/auth/logout','POST',{});resetDashboard();show('login',true);msg('Sesión cerrada.');}catch(e){msg(e.message);}});
-$('refresh').addEventListener('click',async()=>{try{await refresh();msg('Solicitudes actualizadas.');}catch(e){msg(e.message);}});
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(f.querySelector('button').disabled)return;busy(f,true);msg('Ingresando…');try{const r=await api('/api/auth/login','POST',{email:d.get('email'),password:d.get('password')});f.reset();await enter(r.user);}catch(e){msg(e.message);}finally{busy(f,false);}});
+$('logout').addEventListener('click',async()=>{const who=actor;if(!who||$('logout').disabled)return;$('logout').disabled=true;try{await api('/api/auth/logout','POST',{});if(actor===who){resetDashboard();show('login',true);msg('Sesión cerrada.');}}catch(e){if(actor===who)msg(e.message);}finally{$('logout').disabled=false;}});
+$('refresh').addEventListener('click',async()=>{if(loading||sending||!actor)return;const who=actor;msg('Consultando suscripción…');try{if(await refresh()&&actor===who)msg('Solicitudes actualizadas.');}catch(e){if(actor===who)msg(e.message);}});
 function encodeFile(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.onerror=()=>reject(Error('No pudimos leer el archivo.'));reader.readAsDataURL(file);});}
-$('proofForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,who=actor?.id,q=quote,seq=generation,d=new FormData(f),file=d.get('proof');if(!q||!who||!file||file.size>1100000||file.size<8||!['image/jpeg','image/png','application/pdf'].includes(file.type)){msg('Seleccioná una imagen JPEG o PNG o un PDF de hasta 1,1 MB.');return;}busy(f,true);msg('Enviando comprobante…');try{const base64=await encodeFile(file);if(who!==actor?.id||seq!==generation)return;proofId=proofId||crypto.randomUUID();await api('/api/subscription','POST',{id:proofId,kind:q.kind,quoteId:q.quoteId,reference:d.get('reference'),message:'',mime:file.type,base64,confirmed:d.has('confirmed')});if(who!==actor?.id)return;proofId=null;f.reset();await refresh();msg('Comprobante enviado. Esperá la verificación del administrador.');}catch(e){if(who!==actor?.id)return;msg(e.message);if(e.status===409){proofId=null;try{await refresh();}catch{}}}finally{busy(f,false);}});
+const samePayload=(attempt,payload)=>Object.keys(payload).every(key=>attempt[key]===payload[key]);
+const uncertain='No se pudo confirmar el envío. No vuelvas a transferir. Actualizá el estado o reintentá con los mismos datos.';
+const changed='Hay un envío sin confirmar. Actualizá el estado antes de cambiar los datos.';
+const definitive=e=>[400,403,409,422].includes(e.status);
+$('proofForm').addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.currentTarget,who=actor,q=quote,seq=generation,d=new FormData(f),file=d.get('proof');
+ if(sending||loading||!who||!q||$('transfer').hidden)return;
+ if(!file||file.size>1100000||file.size<8||!['image/jpeg','image/png','application/pdf'].includes(file.type)){msg('Seleccioná una imagen JPEG o PNG o un PDF de hasta 1,1 MB.');return;}
+ if(!d.has('confirmed')||!String(d.get('reference')||'').trim())return;
+ sending=true;syncControls();msg('Enviando comprobante…');
+ try{
+  const base64=await encodeFile(file);if(who!==actor||seq!==generation)return;
+  const payload={kind:q.kind,quoteId:q.quoteId,reference:d.get('reference'),message:'',mime:file.type,base64,confirmed:true};
+  if(proofAttempt&&!samePayload(proofAttempt,payload)){msg(changed);return;}
+  proofAttempt=proofAttempt||{id:crypto.randomUUID(),...payload};
+  const result=await api('/api/subscription','POST',proofAttempt);if(who!==actor)return;
+  if(result.id!==proofAttempt.id||!['pending','approved','rejected','withdrawn'].includes(result.status))throw Error(uncertain);
+  proofAttempt=null;f.reset();
+  if(await refresh()&&actor===who)msg(result.status==='pending'?'Comprobante enviado. Esperá la verificación del administrador.':'Solicitudes actualizadas.');
+ }catch(e){
+  if(who!==actor)return;
+  if(e.status===401){sessionExpired();return;}
+  if(definitive(e)){proofAttempt=null;if(e.status===409)try{await refresh();}catch{}}
+  if(actor===who)msg(proofAttempt?uncertain:e.message);
+ }finally{if(actor===who){sending=false;syncControls();}}
+});
 const kind=$('kind');function changeKind(){show('cancelNote',kind.value==='cancel');show('planChoice',kind.value==='plan_change');}kind.addEventListener('change',changeKind);changeKind();
-$('requestForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f),who=actor?.id;if(!who)return;let message=String(d.get('message')||'').trim();if(d.get('kind')==='plan_change')message='Plan solicitado: '+d.get('requestedPlan')+'\n'+message;busy(f,true);msg('Enviando solicitud…');try{noteId=noteId||crypto.randomUUID();await api('/api/subscription','POST',{id:noteId,kind:d.get('kind'),message});if(who!==actor?.id)return;noteId=null;f.reset();changeKind();await refresh();msg('Solicitud enviada al administrador.');}catch(e){if(who===actor?.id){msg(e.message);if(e.status===409)noteId=null;}}finally{busy(f,false);}});
+$('requestForm').addEventListener('submit',async e=>{
+ e.preventDefault();const f=e.currentTarget,d=new FormData(f),who=actor;if(!who||sending||loading)return;
+ let message=String(d.get('message')||'').trim();if(d.get('kind')==='plan_change')message='Plan solicitado: '+d.get('requestedPlan')+'\n'+message;
+ const payload={kind:d.get('kind'),message};
+ if(noteAttempt&&!samePayload(noteAttempt,payload)){msg(changed);return;}
+ sending=true;syncControls();msg('Enviando solicitud…');
+ try{
+  noteAttempt=noteAttempt||{id:crypto.randomUUID(),...payload};
+  const result=await api('/api/subscription','POST',noteAttempt);if(who!==actor)return;
+  if(result.id!==noteAttempt.id||!['pending','resolved','rejected','withdrawn'].includes(result.status))throw Error(uncertain);
+  noteAttempt=null;f.reset();changeKind();if(await refresh()&&who===actor)msg('Solicitud enviada al administrador.');
+ }catch(e){
+  if(who!==actor)return;
+  if(e.status===401){sessionExpired();return;}
+  if(definitive(e))noteAttempt=null;
+  msg(noteAttempt?uncertain:e.message);
+ }finally{if(actor===who){sending=false;syncControls();}}
+});
 init();

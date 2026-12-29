@@ -129,9 +129,46 @@ async function main(){
   await page.locator('#loginForm [name=email]').fill(email);await page.locator('#loginForm [name=password]').fill(password);await page.locator('#loginForm button').click();
   await page.locator('#proofForm').waitFor({state:'visible'});
   check('first subscription quote displayed',/1\.320\.000/.test(await page.locator('#amount').innerText()));
+  // A failed or malformed refresh must never leave old payment instructions visible.
+  let failOverview=true;
+  await page.route('**/api/subscription',route=>{
+   if(route.request().method()==='GET'&&failOverview){failOverview=false;return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'QA temporalmente indisponible'})});}
+   return route.continue();
+  });
+  await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('QA temporalmente'));
+  check('failed refresh clears old quote and bank instructions',await page.locator('#quote').isHidden()&&await page.locator('#transfer').isHidden()&&await page.locator('#amount').textContent()===''&&await page.locator('#instructions').textContent()==='');
+  await page.locator('#refresh').click();await page.locator('#proofForm').waitFor({state:'visible'});
+  check('fresh response restores quoted payment',/1\.320\.000/.test(await page.locator('#amount').innerText()));
+  await page.unroute('**/api/subscription');
+  let malformed=true;
+  await page.route('**/api/subscription',route=>route.request().method()==='GET'&&malformed?(malformed=false,route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({quote:{...quote,amount:0},instructions:'QA invalid quote',requests:[]})})):route.continue());
+  await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('No se pudo verificar la cotización'));
+  check('invalid quote never exposes transfer controls',await page.locator('#transfer').isHidden()&&await page.locator('#quote').isHidden());
+  await page.locator('#refresh').click();await page.locator('#proofForm').waitFor({state:'visible'});
+  await page.unroute('**/api/subscription');
+
   await page.locator('[name=reference]').fill('QA-ONLY');await page.locator('[name=proof]').setInputFiles({name:'qa-synthetic.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.7 synthetic QA receipt')});
   await page.locator('#proofForm button').click();check('explicit payment declaration required',requests.length===0);
-  await page.locator('[name=confirmed]').check();await page.locator('#proofForm button').click();
+  await page.locator('[name=confirmed]').check();
+  const submissions=[];
+  await page.route('**/api/subscription',route=>{
+   if(route.request().method()!=='POST')return route.continue();
+   submissions.push(route.request().postDataJSON());
+   if(submissions.length===1)return route.abort('failed');
+   return route.continue();
+  });
+  await page.locator('#proofForm button').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('No se pudo confirmar el envío'));
+  check('uncertain transfer warns against duplicate payment',requests.length===0&&submissions.length===1&&/No vuelvas a transferir/.test(await page.locator('#status').innerText()));
+  await page.locator('[name=reference]').fill('QA-CHANGED');await page.locator('#proofForm button').click();
+  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('Hay un envío sin confirmar'));
+  check('changed proof cannot reuse the previous attempt id',submissions.length===1&&requests.length===0);
+  await page.locator('[name=reference]').fill('QA-ONLY');
+  await page.evaluate(()=>{const f=document.querySelector('#proofForm');f.requestSubmit();f.requestSubmit();});
+  await page.locator('#waiting').waitFor({state:'visible'});
+  check('retry uses identical id and payload; double submit coalesced',submissions.length===2&&JSON.stringify(submissions[0])===JSON.stringify(submissions[1]));
+  await page.unroute('**/api/subscription');
+
   await page.locator('#waiting').waitFor({state:'visible'});
   check('receipt pending, no payment recorded',requests.length===1&&requests[0].status==='pending'&&payments===0&&notices===1);
   check('transfer form hidden while pending',!(await page.locator('#transfer').isVisible()));
@@ -143,7 +180,7 @@ async function main(){
   await page.locator('#refresh').click();await page.locator('#history [data-status=approved]').waitFor({state:'visible'});
   check('approval status shown to owner',/Pago aprobado/.test(await page.locator('#history').innerText()));
   await page.locator('#logout').click();await page.locator('#login').waitFor({state:'visible'});
-  check('logout hides private request data',!await page.locator('#dashboard').isVisible()&&(await page.locator('#history').innerText())==='');
+  check('logout clears private requests, quote and bank details',!await page.locator('#dashboard').isVisible()&&(await page.locator('#history').innerText())===''&&await page.locator('#amount').textContent()===''&&await page.locator('#instructions').textContent()===''&&await page.locator('#quote').isHidden());
   check('no browser JS errors',errors.length===0);
   console.log(JSON.stringify({approved:assertChecks.length,checks:assertChecks,realEmails:0,realDatabaseCalls:0,realPayments:0},null,2));
  }finally{global.fetch=oldFetch;if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
