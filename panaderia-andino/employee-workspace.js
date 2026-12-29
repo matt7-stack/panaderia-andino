@@ -144,7 +144,7 @@
     };
   }
 
-  let policy = defaults(), currentScope = '', currentBranch = '', revision = 0, preferenceAt = 0, dataAt = 0;
+  let policy = defaults(), currentScope = '', currentBranch = '', revision = 0, scopeRevision = 0, preferenceAt = 0, dataAt = 0;
   let preferenceBusy = false, saving = false, preferenceError = '', sources = {}, sourceBusy = false, sourceRequest = 0;
   let root = null, queued = false, queuedForce = false, renderSignature = '', stateSignature = '', lastProfile = '', pendingNavigation = null;
   function effectiveProfile() {
@@ -185,7 +185,7 @@
     };
   }
   function clear() {
-    revision++;
+    revision++; scopeRevision++;
     currentScope = scope(); currentBranch = branch(); policy = defaults(); preferenceAt = 0; dataAt = 0;
     preferenceBusy = false; saving = false; preferenceError = ''; sources = {}; sourceBusy = false; lastProfile = '';
     renderSignature = ''; pendingNavigation?.(); pendingNavigation = null;
@@ -221,7 +221,7 @@
         body[data-ms-employee-home] #page-dashboard#page-dashboard > #readinessBusinessIdentity:not([hidden]){display:block!important;order:-90!important;margin:0 0 10px!important}
         body[data-ms-employee-home] #page-dashboard#page-dashboard > #msEmployeeWorkspace:not([hidden]){display:block!important;order:-80!important;width:100%;min-width:0;margin:0!important}
         #msEmployeeWorkspace[hidden],#msEmployeeWorkspace [hidden]{display:none!important}
-        #msEmployeeWorkspace{--ew-paper:var(--v1-paper,#fff);--ew-bg:var(--v1-bg,#f6f5fa);--ew-ink:var(--v1-ink,#242039);--ew-muted:var(--v1-muted,#656176);--ew-line:var(--v1-line,#dedbe8);--ew-purple:var(--v1-purple,#6342ad);color:var(--ew-ink);font:500 14px/1.4 system-ui;overflow-wrap:anywhere}
+        #msEmployeeWorkspace{--ew-paper:var(--ms-ui-surface,var(--v1-paper,#fff));--ew-bg:var(--ms-ui-bg,var(--v1-bg,#f6f5fa));--ew-ink:var(--ms-ui-ink,var(--v1-ink,#242039));--ew-muted:var(--ms-ui-muted,var(--v1-muted,#656176));--ew-line:var(--ms-ui-border,var(--v1-line,#dedbe8));--ew-purple:var(--ms-ui-accent,var(--v1-purple,#6342ad));--ew-action:var(--ms-brand-button,#6342ad);--ew-action-ink:var(--ms-brand-button-ink,#fff);color:var(--ew-ink);font:500 14px/1.4 system-ui;overflow-wrap:anywhere}
         #msEmployeeWorkspace *,#msEmployeeWorkspace *::before,#msEmployeeWorkspace *::after{box-sizing:border-box;min-width:0}
         #msEmployeeWorkspace .ew-header{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;margin-bottom:12px}
         #msEmployeeWorkspace h2,#msEmployeeWorkspace h3,#msEmployeeWorkspace p{margin:0!important;text-align:start!important}
@@ -231,7 +231,7 @@
         #msEmployeeWorkspace button,#msEmployeeWorkspace a.ew-button{font:700 12px/1.25 system-ui;min-height:44px!important;min-width:44px;border:1px solid var(--ew-line);border-radius:9px;background:var(--ew-paper);color:var(--ew-ink);padding:8px 11px;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;white-space:normal;text-align:center}
         #msEmployeeWorkspace button:disabled{opacity:.6;cursor:wait}
         #msEmployeeWorkspace button:focus-visible,#msEmployeeWorkspace a:focus-visible{outline:3px solid var(--ew-purple);outline-offset:3px}
-        #msEmployeeWorkspace .ew-primary{background:var(--ew-purple);border-color:var(--ew-purple);color:white;font-size:15px;min-height:49px!important;justify-content:flex-start;padding:11px 14px}
+        #msEmployeeWorkspace .ew-primary{background:var(--ew-action);border-color:var(--ew-action);color:var(--ew-action-ink);font-size:15px;min-height:49px!important;justify-content:flex-start;padding:11px 14px}
         #msEmployeeWorkspace .ew-primary i{font-size:20px}
         #msEmployeeWorkspace .ew-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
         #msEmployeeWorkspace .ew-actions>.ew-primary{flex:1 1 210px}
@@ -340,20 +340,23 @@
     ensureScope();
     if (!isEmployee() || !levels.includes(version) || preferenceBusy || saving || preferenceError || !policy.allowChange) return false;
     if (version === policy.version) return true;
-    const token = revision, key = currentScope, selectedBranch = currentBranch;
+    // A version belongs to this employee and business, independent of the selected branch.
+    // A branch change must not leave saving locked, nor allow a previous user response to win.
+    const token = scopeRevision, key = currentScope;
+    const currentPreference = () => token === scopeRevision && key === scope() && isEmployee();
     saving = true; preferenceError = ''; emitState(); render();
     let saved = false;
     try {
       const response = await window.PanaderiaAuth.api('/api/user/employee-interface', { method: 'PUT', body: JSON.stringify({ version }) });
-      if (!current(token, key, selectedBranch)) return false;
+      if (!currentPreference()) return false;
       policy = normalizePolicy(response); preferenceAt = Date.now(); dataAt = 0; sources = {}; lastProfile = ''; saved = true;
     } catch (_) {
-      if (current(token, key, selectedBranch)) { preferenceError = t('saveFailed'); preferenceAt = 0; }
+      if (currentPreference()) { preferenceError = t('saveFailed'); preferenceAt = 0; }
     } finally {
-      if (current(token, key, selectedBranch)) { saving = false; emitState(); render(); }
+      if (currentPreference()) { saving = false; emitState(); render(); }
     }
     if (saved) await loadData(true);
-    else if (current(token, key, selectedBranch) && navigator.onLine) await sync(true);
+    else if (currentPreference() && navigator.onLine) await sync(true);
     return saved;
   }
 
@@ -595,7 +598,7 @@
   window.addEventListener('panaderia:pagenavigate', () => schedule());
   window.addEventListener('online', () => schedule(true));
   window.addEventListener('offline', render);
-  window.addEventListener('focus', () => schedule(true));
+  window.addEventListener('focus', () => schedule());
   document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(); });
   new MutationObserver(() => schedule()).observe(document.body, { attributes: true, attributeFilter: ['class', 'data-ms-client-session'] });
   new MutationObserver(render).observe(document.documentElement, { attributes: true, attributeFilter: ['lang'] });

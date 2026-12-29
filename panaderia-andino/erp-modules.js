@@ -692,13 +692,25 @@
     if(form?.isConnected&&currentModule==='sales'&&canModule('sales')&&allowed('sales.create'))updateManualSaleSearch(form);
   });
   document.addEventListener('keydown',event=>{
-    const field=event.target.closest?.('[data-ms-sale-search]');if(!field)return;
-    const form=field.closest('form[data-erp-form="sales"]');
-    if(event.key==='Escape'){event.preventDefault();clearManualSaleSearch(form);return;}
+    const field=event.target.closest?.('[data-ms-sale-search]'),pick=event.target.closest?.('[data-ms-sale-pick]');
+    if((!field&&!pick)||event.isComposing)return;
+    const form=(field||pick).closest('form[data-erp-form="sales"]');
+    if(!form?.isConnected||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create'))return;
+    const search=form.querySelector('[data-ms-sale-search]'),list=form.querySelector('[data-ms-sale-pick-list]');
+    if(event.key==='Escape'){
+      event.preventDefault();clearManualSaleSearch(form);search?.focus();return;
+    }
+    const results=list&&!list.hidden?[...list.querySelectorAll('[data-ms-sale-pick]')]:[];
+    if((event.key==='ArrowDown'||event.key==='ArrowUp')&&results.length){
+      event.preventDefault();const index=results.indexOf(pick);
+      if(index===-1){results[event.key==='ArrowDown'?0:results.length-1].focus();return;}
+      const next=index+(event.key==='ArrowDown'?1:-1);
+      if(next<0||next>=results.length)search?.focus();else results[next].focus();
+      return;
+    }
     if(event.key==='Enter'){
       event.preventDefault();event.stopPropagation();
-      const results=form?.querySelectorAll('[data-ms-sale-pick]')||[];
-      if(!event.repeat&&!event.isComposing&&results.length===1)results[0].click();
+      if(!event.repeat){const target=pick&&results.includes(pick)?pick:field&&results.length===1?results[0]:null;if(target){target.click();search?.focus({preventScroll:true});}}
     }
   });
   document.addEventListener('click',event=>{

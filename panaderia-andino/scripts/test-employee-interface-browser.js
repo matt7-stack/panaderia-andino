@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '..');
-const html = fs.readFileSync(path.join(root, 'app.bundle.html'), 'utf8');
+const html = require('../lib/workspace-theme').applyWorkspaceTheme(fs.readFileSync(path.join(root, 'app.bundle.html'), 'utf8'));
 const experienceStart = html.indexOf('  const msExperienceLevels={');
 const experienceEnd = html.indexOf('  function msRenderClientDaily(){', experienceStart);
 assert(experienceStart >= 0 && experienceEnd > experienceStart, 'Actual account preference implementation is present');
@@ -107,6 +107,10 @@ async function fixture(browser) {
           }
           const current = policy(user);
           if (!current.allowChange) { const error = new Error('La versión fue definida por el dueño.'); error.status = 403; throw error; }
+          if (window.fixturePauseVersionWrite) {
+            window.fixturePauseVersionWrite = false;
+            return new Promise(resolve => { window.fixtureReleaseVersionWrite = () => resolve(window.fixturePolicy(user, { ...current, personalVersion: body.version })); });
+          }
           return window.fixturePolicy(user, { ...current, personalVersion: body.version });
         }
         if (url.pathname === '/api/user/experience') {
@@ -252,6 +256,34 @@ async function sectionVisibility(page, name) {
     assert.equal(await page.evaluate(() => window.fixtureCalls.some(call => call.userId === 'employee-a' && call.path === '/api/user/experience')), false, 'Employee preferences never use the owner endpoint');
     checks += 2;
 
+    // Switching branches while a user-scoped preference is being saved must not
+    // strand the selector in a permanent saving state or start another write.
+    await page.evaluate(() => {
+      window.fixturePauseVersionWrite = true;
+      window.fixturePendingVersion = window.MattsystemEmployeeWorkspace.setVersion('complete');
+    });
+    await page.waitForFunction(() => typeof window.fixtureReleaseVersionWrite === 'function');
+    await page.evaluate(() => {
+      window.fixtureBranch = 'branch-b';
+      window.dispatchEvent(new Event('mattsystem:client-branch-ready'));
+    });
+    await page.waitForFunction(() => document.querySelector('#msEmployeeWorkspace').textContent.includes('employee-a-branch-b'));
+    assert(await page.evaluate(() => window.MattsystemEmployeeWorkspace.getState().saving), 'Branch change waits for the pending version write');
+    assert.equal(await page.evaluate(() => window.MattsystemEmployeeWorkspace.setVersion('simple')), false, 'Concurrent version writes are blocked');
+    await page.evaluate(() => window.fixtureReleaseVersionWrite());
+    assert.equal(await page.evaluate(() => window.fixturePendingVersion), true, 'Same-account write finishes after branch switch');
+    await page.waitForFunction(() => !window.MattsystemEmployeeWorkspace.getState().saving && document.querySelector('#msEmployeeWorkspace').dataset.version === 'complete');
+    assert.equal(await page.locator('#msExperienceLevel').isDisabled(), false, 'Version selector unlocks after the save');
+    await version(page, 'intermediate');
+    await page.evaluate(() => {window.fixtureBranch='branch-a';window.dispatchEvent(new Event('mattsystem:client-branch-ready'));});
+    await page.waitForFunction(() => document.querySelector('#msEmployeeWorkspace').textContent.includes('employee-a-branch-a') && !window.MattsystemEmployeeWorkspace.getState().loading);
+    // Focus churn within the current TTL should not hit the employee preference or ERP endpoints.
+    const countReads=()=>page.evaluate(()=>window.fixtureCalls.filter(call=>call.method==='GET'&&['/api/user/employee-interface','/api/business/erp'].includes(call.path)).length);
+    const beforeFocus=await countReads();
+    await page.evaluate(async()=>{for(let i=0;i<5;i++){window.dispatchEvent(new Event('focus'));await new Promise(r=>requestAnimationFrame(r));await new Promise(r=>requestAnimationFrame(r));}});
+    assert.equal(await countReads(),beforeFocus,'Repeated focus respects the existing TTL');
+    checks += 5;
+
     // Owner assignment has a separate save action and must not touch permissions.
     const owner = employee({ id: 'owner-a', role: 'admin', permissions: {} });
     await page.evaluate(() => { window.fixtureOwnerVersion = 'intermediate'; });
@@ -348,8 +380,15 @@ async function sectionVisibility(page, name) {
           });
           assert(layout.left >= -1 && layout.right <= width + 1 && layout.overflow <= 1, 'Employee Home fits viewport ' + JSON.stringify({ width, theme, level, layout }));
           assert(layout.buttons.every(height => height >= 40), 'Employee controls remain usable by touch ' + JSON.stringify({ width, theme, level, buttons: layout.buttons }));
+          const contrast=await page.locator('#msEmployeeWorkspace .ew-primary').first().evaluate(el=>{
+            const rgb=s=>s.match(/[\d.]+/g).slice(0,3).map(Number);
+            const luminance=s=>rgb(s).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);
+            const css=getComputedStyle(el),a=luminance(css.color),b=luminance(css.backgroundColor);
+            return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+          });
+          assert(contrast>=4.5,'Primary action text contrast insufficient '+JSON.stringify({theme,width,level,contrast}));
           if (layout.dockTop != null) assert(layout.mainBottom <= layout.dockTop + 1, 'Fixed footer does not cover workspace content');
-          checks += 3;
+          checks += 4;
         }
       }
     }

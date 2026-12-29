@@ -85,7 +85,15 @@ async function main(){
   const context=await browser.newContext({viewport:{width:390,height:844},locale:'es-PY'});
   await context.route('**/*',route=>route.request().url().startsWith(origin+'/')?route.continue():route.abort());
   const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(origin+'/registro.html');await page.locator('#start').waitFor({state:'visible'});
+  // Simulate a transient response failure, then retry without reloading the page.
+  let catalogFailures=0;
+  await page.route('**/api/auth/signup/catalog',route=>{if(catalogFailures++===0)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Catálogo temporalmente indisponible'})});return route.continue();});
+  await page.goto(origin+'/registro.html');await page.locator('#retryCatalog').waitFor({state:'visible'});
+  check('unavailable catalog leaves the signup form hidden',await page.locator('#start').isHidden());
+  await page.locator('#retryCatalog').click();await page.locator('#start').waitFor({state:'visible'});
+  check('retry loads exactly one set of options',catalogFailures===2&&await page.locator('#plan option').count()===2&&await page.locator('#addons input').count()===1&&await page.locator('#retryCatalog').isHidden());
+  for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});await page.setViewportSize({width:320,height:740});check('signup fits 320px '+theme,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
+  await page.setViewportSize({width:390,height:844});
   check('current document version shown',(await page.locator('#termsVersion').textContent())===version);
   check('free trial 15 days and no auto-renewal',/15 días.*Sin renovación automática/.test(await page.locator('#price').innerText()));
   await page.locator('[name=owner]').fill('QA Owner');await page.locator('[name=email]').fill(email);await page.locator('[name=business]').fill('QA Restaurante');await page.locator('#industry').selectOption('restaurantes');
@@ -96,7 +104,9 @@ async function main(){
   const start={owner:'QA Owner',email,business:'QA Restaurante',industry:'restaurantes',plan:'basic',addons:[],trialConsent:true};
   const stale=await page.evaluate(async p=>{const r=await fetch('/api/auth/signup/start',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});return r.status;},{...start,termsVersion:'old'});
   check('old document rejected before DB',stale===409&&attempts===0);
-  await page.locator('[name=consent]').check();await page.locator('#start button').click();
+  await page.locator('[name=consent]').check();
+  await page.evaluate(()=>{const form=document.querySelector('#start');form.requestSubmit();form.requestSubmit();});
+
   await page.locator('#start').waitFor({state:'hidden'});
   check('real route captured one confirmation message',mail.length===1&&attempts===1&&pending.termsVersion===version);
   check('token not stored in plaintext',!mail[0].text.includes(pending.token));
