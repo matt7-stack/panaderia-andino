@@ -11564,6 +11564,23 @@ html body.platform-admin:not(.admin-support-mode) .page-content #page-admin-equi
 #msTeamNative #msTeam-invitationLink{font-size:16px;min-width:0;width:100%;box-sizing:border-box}
 #msTeamNative #msTeam-linkStatus:empty{display:none}
 </style>
+<style id="ms-team-permission-groups">
+/* Compact permission editor: grouping/search never changes existing access. */
+.team-permission-tools{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:7px;align-items:center;margin:7px 0}
+.team-permission-tools input,.team-permission-tools select{min-width:0;width:100%;font-size:13px}
+.ms-module-view-grid.team-permission-groups{display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:10px!important}
+.team-permission-group{display:grid;gap:5px;min-width:0;border:1px solid var(--tw-line,var(--line,#dce6ef));border-radius:10px;padding:8px}
+.team-permission-head{display:flex;align-items:center;justify-content:space-between;gap:7px;min-width:0;padding:3px 2px}
+.team-permission-head strong{font-size:12px;font-weight:800}.team-permission-head small{font-weight:800;font-size:11px;padding:3px 7px;border-radius:99px;background:var(--team-soft,var(--soft,#e7edf6));color:inherit}
+.team-permission-cards{display:grid;gap:6px;min-width:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))}
+.team-permission-cards .ms-module-view-card{border-left:3px solid #8494a9!important}
+.team-permission-cards .ms-module-view-card[data-access="read"]{border-left-color:#347dcd!important}
+.team-permission-cards .ms-module-view-card[data-access="request"]{border-left-color:#d79b25!important}
+.team-permission-cards .ms-module-view-card[data-access="direct"]{border-left-color:#16926c!important}
+.team-permission-cards .ms-module-view-card[hidden],.team-permission-group[hidden]{display:none!important}
+.team-permission-counts{font-size:12px!important;background:var(--team-soft,var(--soft,#eef2f8));border-radius:9px;padding:9px;line-height:1.45;margin:0!important;font-weight:650}
+@media(max-width:360px){.team-permission-tools{grid-template-columns:minmax(0,1fr)}}
+</style>
 <script id="ms-platform-team-native">
 (()=>{'use strict';
 const $=id=>document.getElementById('msTeam-'+id);
@@ -11643,7 +11660,36 @@ async function load(){const epoch=viewEpoch;const next=await api('list');const [
 async function perform(fn,source){if(busy)return;busy=true;if(source)source.disabled=true;info('');try{await fn()}catch(e){info(e.message,true);if(e.status===401&&!owner)showLogin()}finally{busy=false;if(source)source.disabled=false}}
 function renderNav(){const link=document.querySelector('.nav-menu [data-page-link="admin-equipo-autorizaciones"] span');if(link){const pending=(data?.requests||[]).filter(r=>r.status==='pending'&&Date.parse(r.expires_at)>Date.now()).length;link.textContent='Autorizaciones'+(pending?' ('+pending+')':'')}}
 async function teamOps(command,params={}){if(window.PanaderiaAuth?.user?.isPlatformAdmin!==true)throw Error('Acceso reservado al administrador principal.');return window.PanaderiaAuth.api('/api/admin/operations',{method:'POST',body:JSON.stringify({command,...params})});}
-function permissionEditor(member){const form=el('form','stack');const current=member?.permissions||{};let name,email;if(!member){name=el('input');name.required=true;name.maxLength=100;email=el('input');email.type='email';email.required=true;email.maxLength=254;add(form,add(el('div','grid'),field('Nombre completo',name),field('Correo electrónico',email)))}const role=select(roleNames,member?.role||'administrator');add(form,field('Tipo de administrador',role));const grid=el('div','grid ms-module-view-grid'),inputs={},views={};
+const permissionGroups=[['Plataforma',['businesses','users','addons','security','team']],['Comercial',['licenses','quotes','prices','commercial','contracts','finance']],['Operaciones',['analytics','technical','health','cloud','backups']],['Soporte y comunicación',['support','notifications','ai']]];
+function permissionSections(grid){
+ const groups=new Map(),cards=new Map();
+ for(const [label,keys] of permissionGroups){
+  const group=el('section','team-permission-group'),head=el('div','team-permission-head'),count=el('small','');count.dataset.permissionCount='true';head.append(el('strong','',label),count);
+  const content=el('div','team-permission-cards');group.append(head,content);grid.append(group);
+  const entry={group,content,count,keys};for(const key of keys)groups.set(key,entry);
+ }
+ const search=el('input');search.type='search';search.placeholder='Buscar módulo';search.setAttribute('aria-label','Buscar módulo de permisos');search.dataset.permissionSearch='true';
+ const filter=select({all:'Todos',enabled:'Con acceso',none:'Sin acceso'},'all');filter.setAttribute('aria-label','Filtrar módulos por acceso');
+ const tools=add(el('div','team-permission-tools'),search,filter),empty=el('p','muted','No hay módulos que coincidan.');empty.hidden=true;empty.setAttribute('role','status');
+
+ const normalize=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ function update(){
+  const q=normalize(search.value);let shown=0;
+  for(const [key,item] of cards){
+   const enabled=item.input.value!=='none', match=(!q||normalize(sections[key]).includes(q))&&(filter.value==='all'||(filter.value==='enabled'?enabled:!enabled));
+   item.cell.hidden=!match;item.cell.dataset.access=item.input.value;if(match)shown++;
+  }
+  for(const group of new Set(groups.values())){const members=group.keys.map(k=>cards.get(k)).filter(Boolean);group.group.hidden=!members.some(x=>!x.cell.hidden);group.count.textContent=members.filter(x=>x.input.value!=='none').length+'/'+members.length;}
+  empty.hidden=shown>0;
+ }
+ search.addEventListener('input',update);filter.addEventListener('change',update);
+ return {tools,empty,add(key,cell,input){groups.get(key).content.append(cell);cards.set(key,{cell,input});input.addEventListener('change',update);},update};
+}
+function permissionCounts(inputs){
+ const counts={none:0,read:0,request:0,direct:0};for(const v of Object.values(inputs))counts[v.value]++;
+ return (counts.read+counts.request+counts.direct)+' módulos habilitados · '+counts.read+' lectura · '+counts.request+' autorización · '+counts.direct+' completos';
+}
+function permissionEditor(member){const form=el('form','stack');const current=member?.permissions||{};let name,email;if(!member){name=el('input');name.required=true;name.maxLength=100;email=el('input');email.type='email';email.required=true;email.maxLength=254;add(form,add(el('div','grid'),field('Nombre completo',name),field('Correo electrónico',email)))}const role=select(roleNames,member?.role||'administrator');add(form,field('Tipo de administrador',role));const grid=el('div','grid ms-module-view-grid team-permission-groups'),inputs={},views={},organized=permissionSections(grid);
 for(const [key,label] of Object.entries(sections)){
  const choice=select({none:'Sin acceso',read:'Solo lectura',request:'Con autorización',direct:'Acceso completo'},current[key]||'none');choice.dataset.teamModule=key;choice.setAttribute('aria-label','Acceso a '+label);
  inputs[key]=choice;const cell=el('div','ms-module-view-card');cell.append(el('strong','',label),field('Nivel de acceso',choice));
@@ -11651,15 +11697,15 @@ for(const [key,label] of Object.entries(sections)){
   const view=select({simple:'Vista simplificada',full:'Módulo completo'},member?.moduleViews?.[key]==='full'?'full':'simple');views[key]=view;
   const refreshView=()=>{view.disabled=choice.value==='none';if(view.disabled)view.value='simple';};choice.addEventListener('change',refreshView);refreshView();cell.append(field('Presentación del módulo',view));
  }
- grid.append(cell);
+ organized.add(key,cell,choice);
 }
-const accessSummary=el('p','muted');accessSummary.setAttribute('role','status');
- const summarize=()=>{accessSummary.textContent=Object.values(inputs).filter(v=>v.value!=='none').length+' de '+Object.keys(sections).length+' módulos habilitados.';};
+const accessSummary=el('p','team-permission-counts');accessSummary.setAttribute('role','status');
+ const summarize=()=>{accessSummary.textContent=permissionCounts(inputs);organized.update();};
  const applyRole=()=>{const preset=teamTemplate(role.value);for(const [key,v] of Object.entries(inputs)){v.value=preset[key];v.dispatchEvent(new Event('change'));if(views[key])views[key].value=v.value==='none'?'simple':'full';}summarize();};
  for(const input of Object.values(inputs))input.addEventListener('change',summarize);
  if(!member){role.addEventListener('change',applyRole);form.append(el('p','muted','Ventas, soporte y técnico tienen plantillas editables. El administrador secundario se configura manualmente.'));const apply=button('Aplicar plantilla del puesto',()=>{if(role.value!=='administrator')applyRole();});apply.hidden=role.value==='administrator';role.addEventListener('change',()=>{apply.hidden=role.value==='administrator';});form.append(apply);}
  form.append(accessSummary);summarize();
-const advanced=el('details','tw-advanced');advanced.open=!!member;const bulk=el('div','tw-bulk');const setAll=(enable)=>{for(const [key,v] of Object.entries(inputs)){v.value=enable?'direct':'none';v.dispatchEvent(new Event('change'));if(views[key]&&enable)views[key].value='full';}};bulk.append(button('Habilitar todos',()=>{if(confirm('¿Dar acceso completo a los 19 módulos? Las acciones críticas siguen reservadas al propietario.'))setAll(true)}),button('Quitar todos',()=>setAll(false)));add(advanced,el('summary','','Acceso a módulos · '+Object.keys(sections).length+' áreas'),bulk,grid,el('p','muted','Acceso completo permite las operaciones directas implementadas por el servidor. Las operaciones especiales requieren autorización.'));const protection=panel('Protección del administrador principal','La titularidad, las autorizaciones críticas y la administración del equipo permanecen bajo control del propietario.');protection.classList.add('tw-protection');const submit=el('button','primary',member?'Guardar permisos':'Crear integrante');submit.type='submit';form.append(advanced,protection,submit);form.addEventListener('submit',e=>{e.preventDefault();const source=submit;if(member&&!confirm('¿Guardar permisos? Se cerrarán las sesiones y se revocarán las solicitudes pendientes del integrante.'))return;perform(async()=>{const permissions=Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.value]));const moduleViews=Object.fromEntries(Object.entries(views).filter(([key,v])=>permissions[key]!=='none'&&v.value==='full').map(([key])=>[key,'full']));const params={role:role.value,permissions,moduleViews};
+const advanced=el('details','tw-advanced');advanced.open=!!member;const bulk=el('div','tw-bulk');const setAll=(enable)=>{for(const [key,v] of Object.entries(inputs)){v.value=enable?'direct':'none';v.dispatchEvent(new Event('change'));if(views[key]&&enable)views[key].value='full';}};bulk.append(button('Habilitar todos',()=>{if(confirm('¿Dar acceso completo a los 19 módulos? Las acciones críticas siguen reservadas al propietario.'))setAll(true)}),button('Quitar todos',()=>setAll(false)));add(advanced,el('summary','','Acceso a módulos · '+Object.keys(sections).length+' áreas'),bulk,organized.tools,grid,organized.empty,el('p','muted','Acceso completo permite las operaciones directas implementadas por el servidor. Las operaciones especiales requieren autorización.'));const protection=panel('Protección del administrador principal','La titularidad, las autorizaciones críticas y la administración del equipo permanecen bajo control del propietario.');protection.classList.add('tw-protection');const submit=el('button','primary',member?'Guardar permisos':'Crear integrante');submit.type='submit';form.append(advanced,protection,submit);form.addEventListener('submit',e=>{e.preventDefault();const source=submit;if(member&&!confirm('¿Guardar permisos? Se cerrarán las sesiones y se revocarán las solicitudes pendientes del integrante.'))return;perform(async()=>{const permissions=Object.fromEntries(Object.entries(inputs).map(([key,v])=>[key,v.value]));const moduleViews=Object.fromEntries(Object.entries(views).filter(([key,v])=>permissions[key]!=='none'&&v.value==='full').map(([key])=>[key,'full']));const params={role:role.value,permissions,moduleViews};
 if(!member)return issueInvitation('invite',{...params,name:name.value.trim(),email:email.value.trim()},name.value.trim());
 await api('update',{...params,memberId:member.id});await load();info('Permisos guardados.')},source)});return form}
 function invitePanel(){if(createDraft)return[createDraft];const p=panel('Crear integrante','Agregá un integrante y definí su rol y permisos. La cuenta quedará pendiente hasta activar su invitación.');p.classList.add('tw-create');p.querySelector('h2').prepend(el('i','bi bi-person-plus'));p.append(permissionEditor(null));createDraft=p;return[p]}

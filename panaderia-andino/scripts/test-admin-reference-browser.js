@@ -372,12 +372,27 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
      await page.locator('#msTeamNative .team-invite > summary').click();
      await page.locator('#msTeamNative .tw-create summary').click();
      assert.equal(await page.locator('#msTeamNative .tw-create .ms-module-view-card').count(),19);
+     assert.equal(await page.locator('.tw-create .team-permission-group').count(),4);
+     const permissionSearch=page.locator('.tw-create [data-permission-search]');
+     await permissionSearch.fill('licencias');
+     assert.equal(await page.locator('.tw-create .ms-module-view-card:visible').count(),1);
+     assert.equal(await page.locator('.tw-create [data-team-module="licenses"]').isVisible(),true);
+     await permissionSearch.fill('');
+     assert.equal(await page.locator('.tw-create .ms-module-view-card:visible').count(),19);
+
      const levels=await page.locator('.tw-create [data-team-module]').evaluateAll(nodes=>nodes.map(n=>Array.from(n.options,x=>x.value)));
      assert(levels.every(x=>JSON.stringify(x)===JSON.stringify(['none','read','request','direct'])),'All modules must expose four levels');
      const role=page.locator('.tw-create select').filter({has:page.locator('option[value="commercial"]')});
      await role.selectOption('commercial');
      assert.equal(await page.locator('.tw-create [data-team-module="commercial"]').inputValue(),'direct');
      assert.equal(await page.locator('.tw-create [data-team-module="health"]').inputValue(),'none');
+     const permissionFilter=page.locator('.tw-create select[aria-label="Filtrar módulos por acceso"]');
+     await permissionFilter.selectOption('enabled');
+     assert.equal(await page.locator('.tw-create .ms-module-view-card:visible').count(),7);
+     assert.equal(await page.locator('.tw-create [data-team-module="health"]').inputValue(),'none');
+     await permissionFilter.selectOption('all');
+     assert.match(await page.locator('.tw-create .team-permission-counts').textContent(),/7 módulos habilitados/);
+
      await role.selectOption('technical');
      assert.equal(await page.locator('.tw-create [data-team-module="health"]').inputValue(),'direct');
      assert.equal(await page.locator('.tw-create [data-team-module="finance"]').inputValue(),'none');

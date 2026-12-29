@@ -188,6 +188,9 @@
         "scripts/test-admin-reference-browser.js"
       ],
       [
+        "scripts/test-platform-team-home-browser.js"
+      ],
+      [
         "scripts/test-expense-browser.js"
       ],
       [
