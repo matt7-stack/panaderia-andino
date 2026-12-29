@@ -288,7 +288,10 @@ module.exports=async function checkOperationalScreens(browser){
   await legacyPage('notificaciones');await capture('29-notificaciones','#notificationsList article');
   await open('mesas');await capture('12-mesas-y-reservas','#erpContent');
   assert.equal(await page.locator('[data-erp-form=room_booking][data-id=qa-booking] button').count(),2);
-  await open('catalogo');await capture('13-mi-catalogo-online','[data-catalog-step="overview"]');
+  await open('catalogo');
+  // An empty catalog intentionally starts with the product-creation pane; open the overview explicitly.
+  await page.locator('[data-catalog-step="overview"]').click();
+  await capture('13-mi-catalogo-online','[data-catalog-pane="overview"]');
   assert.equal(await page.getByText('CONFIGURACIÓN COMERCIAL',{exact:true}).count(),0);
   const liveState=page.locator('[data-catalog-live-state]');assert.equal(await liveState.textContent(),'Pausado');assert(await liveState.evaluate(e=>e.classList.contains('bg-secondary')));
   for(const width of [320,390,1440]){
