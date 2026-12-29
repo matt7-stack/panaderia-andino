@@ -581,3 +581,33 @@ test('unchanged delivery quote survives input blur and still invalidates on a ch
  schedule(form);assert.equal(calls.scheduled,1,'Duplicate blur must not debounce the same pending quote');
  number.value='2';schedule(form);assert.equal(calls.scheduled,2);assert.equal(calls.cleared,1);assert.equal(calls.updated,2);
 });
+
+test('reusable menu templates require real owner prices and labels and preserve the authoritative quote rules',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8'),start=source.indexOf('  function menuReusableTemplate('),end=source.indexOf('  function editMenuStructure(',start);
+ assert(start>=0&&end>start);
+ const template=new Function(source.slice(start,end)+'\nreturn menuReusableTemplate;')();
+ const {normalizeSpec,quoteMenuSelection}=require('../lib/catalog-menu');
+ for(const [kind,expectedSizes,expectedGroups] of [['drink-template',3,1],['dessert-template',2,2],['meal-template',0,3]]){
+  let i=0;const draft=template(kind,()=>('qa-'+(++i)));
+  assert.equal(draft.sizes.length,expectedSizes);assert.equal(draft.groups.length,expectedGroups);assert.equal(draft.allowNotes,true);
+  assert(draft.sizes.every(s=>s.price===''));assert(draft.groups.every(g=>g.options.every(o=>o.label==='')));
+  assert.throws(()=>normalizeSpec(draft),'Incomplete template cannot be published');
+  const filled={...draft,sizes:draft.sizes.map((s,j)=>({...s,price:15000+j*5000,maxFlavors:Number(s.maxFlavors)})),groups:draft.groups.map(g=>({...g,min:Number(g.min),max:Number(g.max),options:g.options.map((o,j)=>({...o,label:'QA opción '+j,extra:j*2000}))}))};
+  const normalized=normalizeSpec(filled),size=normalized.sizes.at(-1)||null;
+  const choices=Object.fromEntries(normalized.groups.map(g=>[g.id,g.options.slice(0,Math.min(g.max,g.kind==='flavors'&&size?size.maxFlavors:g.max)).map(o=>o.id)]));
+  const result=quoteMenuSelection(normalized,{sizeId:size?.id||null,choices,notes:'Sin azúcar'},12000);
+  const expected=(size?.price||12000)+normalized.groups.reduce((sum,g)=>sum+g.options.filter(o=>choices[g.id].includes(o.id)).reduce((a,o)=>a+o.extra,0),0);
+  assert.equal(result.unitPrice,expected);assert.equal(result.notes,'Sin azúcar');
+ }
+ assert.equal(template('unexpected',()=>{throw Error('unexpected ID allocation');}),null);
+});
+
+test('specialized pizza preview never hides configured third and fourth flavors',()=>{
+ const source=fs.readFileSync(path.join(__dirname,'../catalogo.html'),'utf8'),start=source.indexOf(' const pizzaBorderIds='),end=source.indexOf(' const pizzaExtra=',start);
+ assert(start>=0&&end>start);
+ const shape=new Function('foodCategoryKind',source.slice(start,end)+'\nreturn pizzaFlavorGroup;')(()=> 'pizza');
+ for(const max of [1,2,3,4]){
+  const g={kind:'flavors',min:1,max},product={name:'Pizza QA',category:'Pizzas',menuSpec:{sizes:[{maxFlavors:max}],groups:[g]}};
+  assert.equal(shape(product),max<=2?g:null);
+ }
+});
