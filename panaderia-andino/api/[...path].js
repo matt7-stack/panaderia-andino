@@ -382,7 +382,7 @@ async function registerIssuedSession(req,user,issuedCookie){
  const rows=await db()`SELECT public.app_personal_session_touch(${user.id}::uuid,${personalSessionHash(token)},${Number(user.session_version||0)}::integer,to_timestamp(${claims.exp}::double precision/1000.0),${personalSessionLabel(req)}) AS allowed`;
  if(rows[0]?.allowed!==true)throw new Error('No se pudo registrar la sesión personal.');
 }
-async function currentUser(req, phases) {
+async function currentUser(req, phases, includeMaintenance = false) {
   const token = cookie(req); if (!token) return null;
   const [payload, sig, extra] = token.split('.'); if (!payload || !sig || extra) return null;
   const expected = crypto.createHmac('sha256', secret('SESSION_SECRET')).update(payload).digest('base64url');
@@ -399,7 +399,8 @@ async function currentUser(req, phases) {
   const deviceHash = deviceToken && /^[A-Za-z0-9_-]{40,100}$/.test(deviceToken)
     ? crypto.createHash('sha256').update(deviceToken).digest('hex') : null;
   const sessionStarted = Date.now();
-  const rows = await db()`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
+  const sql = db();
+  const userQuery = sql`SELECT u.id, u.name, u.email, u.role, u.active, u.business_id, u.is_platform_admin, u.session_version, u.permissions, u.password_setup_pending,
       lic.license_code, lic.system_name AS license_system_name, lic.status AS license_status, lic.plan AS license_plan,
       lic.expires_at AS license_expires_at, lic.is_valid AS license_is_valid, lic.device_limit, lic.modules AS license_modules, lic.is_trial AS license_is_trial,
       bc.industry_key AS business_industry, bc.config_mode AS business_config_mode, bc.modules AS business_modules,
@@ -421,6 +422,13 @@ async function currentUser(req, phases) {
     ) lic ON TRUE
     WHERE u.id = ${data.sub} AND (u.is_platform_admin=TRUE OR b.active=TRUE)
       AND public.app_personal_session_touch(u.id,${personalSessionHash(token)},${version}::integer,to_timestamp(${data.exp}::double precision/1000.0),${personalSessionLabel(req)}) LIMIT 1`;
+  // The maintenance flag is publicly readable under RLS. Batch both reads
+  // using the original signed user scope; no cross-request authorization cache.
+  const [rows, maintenanceRows] = includeMaintenance
+    ? await sql.transaction([userQuery, sql`SELECT enabled,reason,message,starts_at,ends_at,
+      (enabled AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())) AS active
+      FROM app_platform_maintenance WHERE id=1 LIMIT 1`])
+    : [await userQuery, []];
   if(phases)phases.session=Date.now()-sessionStarted;
   const user = rows[0];
   if (!user || !user.active || user.password_setup_pending === true || Number(user.session_version || 0) !== Number(data.sv || 0)) return null;
@@ -430,22 +438,22 @@ async function currentUser(req, phases) {
       Number.isInteger(Number(user.device_limit)) && Number(user.device_limit) > 0) {
     if (!deviceHash || user.device_allowed !== true) return null;
   }
+  if (includeMaintenance) Object.defineProperty(user, 'requestMaintenance', {value:maintenanceRows[0] || null});
   setRequestContext({ userId: String(user.id), businessId: user.business_id || '', isPlatformAdmin: user.is_platform_admin === true });
   return user;
 }
 async function authenticated(req, res, adminOnly = false, allowInactiveLicense = false) {
   if (!sameOrigin(req)) { send(res, 403, { error: 'Solicitud no permitida.' }); return null; }
   await ensureSchema();
-  const user = await currentUser(req);
+  // The preview guard already validated this very request. Restore its
+  // verified identity only here, never on a public catalog handler.
+  const user = requestContext.getStore()?.qaVerifiedUser || await currentUser(req, undefined, true);
   if (!user) { send(res, 401, { error: 'Iniciá sesión para continuar.' }); return null; }
-  if (user.is_platform_admin !== true) {
-    const maintenance = await db()`SELECT enabled,reason,message,starts_at,ends_at,
-      (enabled AND (starts_at IS NULL OR starts_at<=NOW()) AND (ends_at IS NULL OR ends_at>NOW())) AS active
-      FROM app_platform_maintenance WHERE id=1 LIMIT 1`;
-    if (maintenance[0]?.active === true) {
-      send(res,503,{code:'PLATFORM_MAINTENANCE',error:maintenance[0].message||'MATTSYSTEM está temporalmente en mantenimiento.',maintenance:{reason:maintenance[0].reason,startsAt:maintenance[0].starts_at,endsAt:maintenance[0].ends_at}});
-      return null;
-    }
+  setRequestContext({userId:String(user.id),businessId:user.business_id||'',isPlatformAdmin:user.is_platform_admin===true});
+  const maintenance = user.requestMaintenance;
+  if (user.is_platform_admin !== true && maintenance?.active === true) {
+    send(res,503,{code:'PLATFORM_MAINTENANCE',error:maintenance.message||'MATTSYSTEM está temporalmente en mantenimiento.',maintenance:{reason:maintenance.reason,startsAt:maintenance.starts_at,endsAt:maintenance.ends_at}});
+    return null;
   }
   if (!allowInactiveLicense && user.is_platform_admin !== true && user.license_is_valid !== true) {
     const status = !user.license_status ? 'missing' : (user.license_status === 'active' ? 'expired' : user.license_status);
@@ -648,8 +656,11 @@ module.exports = async function handler(req, res) {
     if(qaNeedsSession){
       // Validate active QA session and device. Use a separate request scope so
       // public catalog routes cannot inherit an elevated platform-admin context.
-      const qaUser=await requestContext.run({ipHash:requestContext.getStore()?.ipHash||''},()=>currentUser(req));
+      const qaUser=await requestContext.run({ipHash:requestContext.getStore()?.ipHash||''},()=>currentUser(req,undefined,true));
       if(!qaUser)return send(res,401,{error:'Iniciá sesión en MATTSYSTEM Pruebas para continuar.',code:'QA_SIGN_IN_REQUIRED'});
+      // Keep the verified object request-local without granting its privileges
+      // to catalog routes or other public handlers.
+      setRequestContext({qaVerifiedUser:qaUser});
     }
 
     if(path==='/api/admin/operations'){

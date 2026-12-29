@@ -484,11 +484,11 @@ if (!securityApi.includes("if (!email || email.length > 254 || !password || pass
 const diagnosticStart=securityApi.indexOf("if (path === '/api/admin/database-info'");
 const diagnosticEnd=securityApi.indexOf("if (path === '/api/admin/health')",diagnosticStart);
 const diagnosticBlock=securityApi.slice(diagnosticStart,diagnosticEnd);
-const currentUserStart=securityApi.indexOf('async function currentUser(req, phases)');
+const currentUserStart=securityApi.indexOf('async function currentUser(req, phases');
 const currentUserEnd=securityApi.indexOf('async function authenticated(',currentUserStart);
 const currentUserBlock=securityApi.slice(currentUserStart,currentUserEnd);
 const personalSessionsMigration=fs.readFileSync(path.join(root,'migrations/101_personal_login_sessions.sql'),'utf8');
-if(diagnosticStart<0||diagnosticEnd<0||
+if(diagnosticStart<0||diagnosticEnd<0||currentUserStart<0||currentUserEnd<0||
  !diagnosticBlock.includes('await authenticated(req,res,true);if(!admin)return;')||
  !currentUserBlock.includes('Number(user.session_version || 0) !== Number(data.sv || 0)')||
  !currentUserBlock.includes('AND public.app_personal_session_touch(u.id,')||

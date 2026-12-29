@@ -85,7 +85,8 @@ function load(options = {}) {
       assert.equal(query.values[2],0);
       return options.passwordChanged?[]:[{id:USER_ID,session_version:1}];
     }
-    if (text.includes('app_platform_maintenance')) return [{active:false}];
+    if (text.includes('app_platform_maintenance')) return [options.maintenance || {active:false}];
+    if (text.includes('public.app_catalog_public_profile(')) return [{result:{acceptingOrders:false,synthetic:true}}];
     if (text.includes('AS allowed') && text.includes('app_device_registrations')) {
       // Fixture reflects deployed RLS: a tenant may read, but may not lock a license FOR UPDATE.
       const licenseWritable = !/FROM app_licenses[\s\S]*?LIMIT 1 FOR UPDATE/.test(text);
@@ -165,10 +166,13 @@ function load(options = {}) {
     return raw;
   }
   const module = {exports:{}};
+  const env={DATABASE_URL_RUNTIME:'postgres://synthetic-only',VERCEL_ENV:options.production?'production':'preview',SESSION_SECRET,TENANT_CONTEXT_SECRET:'ab'.repeat(32)};
+  if(options.qa)Object.assign(env,{VERCEL_GIT_COMMIT_REF:'qa/estabilidad-respaldos-2612',MS_QA_RUNTIME_GUARD:'1',MS_QA_ISOLATED:'1',MS_QA_CREDENTIALS_READY:'1',DATABASE_URL_RUNTIME_SET_ROLE:'true',MS_QA_DATABASE_HOST:'synthetic.invalid',MS_QA_DATABASE_NAME:'qa',DATABASE_URL_RUNTIME:'postgres://synthetic:synthetic@synthetic.invalid/qa'});
+  const guard=require('../lib/qa-preview-guard');
   const context = {
     module,exports:module.exports,Buffer,URL,console:{error:()=>{},warn:()=>{}},setTimeout,clearTimeout,
-    process:{env:{DATABASE_URL_RUNTIME:'postgres://synthetic-only',VERCEL_ENV:'preview',SESSION_SECRET,TENANT_CONTEXT_SECRET:'ab'.repeat(32)}},
-    require:name=>name==='@neondatabase/serverless'?{neon}:name==='node:crypto'?{...crypto,scrypt:(...args)=>{passwordChecks++;return crypto.scrypt(...args);}}:require(name)
+    process:{env},
+    require:name=>name==='@neondatabase/serverless'?{neon}:name==='../lib/qa-preview-guard'?{...guard,ready:()=>guard.ready(env),assertReady:()=>guard.assertReady(env)}:name==='node:crypto'?{...crypto,scrypt:(...args)=>{passwordChecks++;return crypto.scrypt(...args);}}:require(name)
   };
   vm.runInNewContext(source + '\nmodule.exports.__audit = {currentUser};', context, {filename:sourcePath});
   return {handler:module.exports,queries,transactions,queryValues,passwordChecks:()=>passwordChecks};
@@ -180,6 +184,53 @@ async function request(instance, route, method='GET', input={}, extra={}) {
 }
 const cases=[];
 function test(name,run){cases.push({name,run});}
+test('authenticated production and QA requests batch session and maintenance in one database transaction',async()=>{
+  for(const env of [{production:true},{qa:true}]){
+    const app=load({...env,deviceLimit:null});
+    const res=await request(app,'/api/auth/sessions');
+    assert.equal(res.statusCode,200);
+    const sessionQueries=app.queries.filter(q=>q.includes('FROM app_users u')&&q.includes('app_personal_session_touch'));
+    assert.equal(sessionQueries.length,1,'one validation per request');
+    const batch=app.transactions.find(items=>items.includes(sessionQueries[0]));
+    assert.ok(batch?.some(q=>q.includes('FROM app_platform_maintenance')));
+    assert.equal(app.transactions.length,3,'one rate limit, one auth/maintenance, one operation');
+    assert(!JSON.stringify(res.body).includes('requestMaintenance'));
+    const again=await request(app,'/api/auth/sessions','GET',{}, {cookie:'invalid'});
+    assert.equal(again.statusCode,401,'no authentication reuse between requests');
+    assert.equal(app.queries.filter(q=>q.includes('app_personal_session_list')).length,1);
+  }
+});
+test('batched authorization keeps maintenance, revocation, device, license and admin restrictions',async()=>{
+  for(const env of [{production:true},{qa:true}]){
+    const maintenance={active:true,message:'Synthetic maintenance',reason:'Test'};
+    for(const [options,route,status,code] of [
+      [{maintenance,deviceLimit:null},'/api/auth/devices',503,'PLATFORM_MAINTENANCE'],
+      [{sessionRevoked:true,deviceLimit:null},'/api/auth/devices',401],
+      [{deviceValid:false},'/api/auth/devices',401],
+      [{deviceLimit:null,user:{license_is_valid:false,license_status:'suspended'}},'/api/auth/devices',403,'LICENSE_INACTIVE'],
+      [{deviceLimit:null,user:{role:'employee'}},'/api/admin/operations',403]
+    ]){
+      const app=load({...env,...options});
+      const res=await request(app,route,route.includes('/admin/')?'POST':'GET');
+      assert.equal(res.statusCode,status);
+      if(code)assert.equal(res.body.code,code);
+      assert(!app.queries.some(q=>q.includes('AS is_current')||q.includes('public.app_admin_ops(')));
+    }
+    const admin=load({...env,maintenance,user:{is_platform_admin:true,business_id:null}});
+    assert.equal((await request(admin,'/api/auth/devices')).statusCode,200);
+  }
+});
+test('QA public catalog keeps signed context unprivileged even for a platform administrator',async()=>{
+  const app=load({qa:true,user:{is_platform_admin:true,business_id:null}});
+  const res=await request(app,'/api/catalog/public?slug=synthetic');
+  assert.equal(res.statusCode,200);
+  const index=app.queries.findIndex(q=>q.includes('public.app_catalog_public_profile('));
+  assert.ok(index>0);
+  assert.match(app.queries[index-1],/set_config\('app.user_id'/);
+  assert.deepEqual(app.queryValues[index-1].slice(0,3),['','','false']);
+  assert.equal((await request(app,'/api/catalog/public?slug=synthetic','GET',{}, {cookie:''})).statusCode,401);
+  assert.equal(app.queries.filter(q=>q.includes('public.app_catalog_public_profile(')).length,1);
+});
 test('closing other sessions requires current credentials and rotates only the authenticated account',async()=>{
   for(const user of [{role:'admin'},{role:'supervisor'},{role:'employee'},{role:'admin',is_platform_admin:true,business_id:null}]){
     const app=load({deviceLimit:null,user});
