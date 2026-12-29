@@ -90,6 +90,11 @@ async function main(){
   await page.route('**/api/auth/signup/catalog',route=>{if(catalogFailures++===0)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Catálogo temporalmente indisponible'})});return route.continue();});
   await page.goto(origin+'/registro.html');await page.locator('#retryCatalog').waitFor({state:'visible'});
   check('unavailable catalog leaves the signup form hidden',await page.locator('#start').isHidden());
+  for(const [code,label] of [['en','Try again'],['gn','Eha’ã jey'],['pt','Tentar novamente'],['es','Volver a intentar']]){
+   await page.locator('#msPublicLanguage').selectOption(code);
+   await page.waitForFunction(expected=>document.querySelector('#retryCatalog').textContent===expected,label);
+   check('retry action translated '+code,await page.locator('#retryCatalog').textContent()===label);
+  }
   await page.locator('#retryCatalog').click();await page.locator('#start').waitFor({state:'visible'});
   check('retry loads exactly one set of options',catalogFailures===2&&await page.locator('#plan option').count()===2&&await page.locator('#addons input').count()===1&&await page.locator('#retryCatalog').isHidden());
   for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});await page.setViewportSize({width:320,height:740});check('signup fits 320px '+theme,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}

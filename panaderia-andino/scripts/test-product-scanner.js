@@ -158,3 +158,26 @@ test('manual sales search requires non-empty text and never renders a permanent 
  assert.equal(ctx.manual(''),'');assert.equal(ctx.manual('   '),'');assert.match(ctx.picker(),/data-ms-sale-pick-list[^>]*hidden><\/div>/);
  const result=ctx.manual('sandwich');assert.match(result,/Sándwich/);assert.doesNotMatch(result,/Café|viejo|Stock|stock/);assert.match(ctx.manual('inexistente'),/No se encontraron/);
 });
+
+test('keyboard sales search navigates only visible results without accidentally submitting a sale',()=>{
+ const start=erp.indexOf("  document.addEventListener('keydown',event=>{\n    const field=event.target.closest?.('[data-ms-sale-search]')"),end=erp.indexOf("  document.addEventListener('click',event=>{",start);
+ assert(start>=0&&end>start);
+ let handle,focused=null,clears=0,clicks=[];
+ const list={hidden:false,querySelectorAll:()=>picks};
+ const form={isConnected:true,querySelector:s=>s==='[data-ms-sale-search]'?search:list};
+ const node=(name,isSearch)=>({closest:s=>s==='form[data-erp-form="sales"]'?form:s===(isSearch?'[data-ms-sale-search]':'[data-ms-sale-pick]')?selfs[name]:null,focus:()=>{focused=name},click:()=>clicks.push(name)});
+ const selfs={},search=selfs.search=node('search',true),picks=[selfs.a=node('a',false),selfs.b=node('b',false)];
+ const ctx=vm.createContext({document:{addEventListener:(name,fn,capture)=>{assert.equal(name,'keydown');assert.equal(capture,true);handle=fn;}},currentModule:'sales',canModule:()=>true,allowed:()=>true,clearManualSaleSearch:()=>{clears++;list.hidden=true;}});
+ vm.runInContext(erp.slice(start,end),ctx);
+ const key=(target,key,options={})=>{let prevented=0,stopped=0;handle({target,key,preventDefault:()=>prevented++,stopPropagation:()=>stopped++,stopImmediatePropagation:()=>stopped++,...options});return {prevented,stopped};};
+ assert.equal(key(search,'Enter').prevented,1);assert.deepEqual(clicks,[]);
+ assert.equal(key(search,'ArrowDown').prevented,1);assert.equal(focused,'a');
+ key(picks[0],'ArrowDown');assert.equal(focused,'b');key(picks[1],'ArrowUp');assert.equal(focused,'a');
+ key(picks[0],'ArrowUp');assert.equal(focused,'search');
+ key(picks[1],'Enter',{repeat:true});assert.deepEqual(clicks,[]);
+ key(picks[1],'Enter',{isComposing:true});assert.deepEqual(clicks,[]);
+ key(picks[1],'Enter');assert.deepEqual(clicks,['b']);assert.equal(focused,'search');
+ assert.deepEqual(key(picks[0],'Escape'),{prevented:1,stopped:1});assert.equal(clears,1);assert.equal(focused,'search');
+ key(picks[0],'Enter');assert.deepEqual(clicks,['b'],'Hidden results never selected');
+ ctx.allowed=()=>false;list.hidden=false;assert.equal(key(search,'Enter').prevented,0);assert.deepEqual(clicks,['b']);
+});

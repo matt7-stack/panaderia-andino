@@ -698,7 +698,9 @@
     if(!form?.isConnected||currentModule!=='sales'||!canModule('sales')||!allowed('sales.create'))return;
     const search=form.querySelector('[data-ms-sale-search]'),list=form.querySelector('[data-ms-sale-pick-list]');
     if(event.key==='Escape'){
-      event.preventDefault();clearManualSaleSearch(form);search?.focus();return;
+      // Consume this before the shared Escape handler can close the licensed module.
+      if(!pick&&!search?.value&&(!list||list.hidden))return;
+      event.preventDefault();event.stopImmediatePropagation();clearManualSaleSearch(form);search?.focus();return;
     }
     const results=list&&!list.hidden?[...list.querySelectorAll('[data-ms-sale-pick]')]:[];
     if((event.key==='ArrowDown'||event.key==='ArrowUp')&&results.length){
@@ -709,10 +711,10 @@
       return;
     }
     if(event.key==='Enter'){
-      event.preventDefault();event.stopPropagation();
+      event.preventDefault();event.stopImmediatePropagation();
       if(!event.repeat){const target=pick&&results.includes(pick)?pick:field&&results.length===1?results[0]:null;if(target){target.click();search?.focus({preventScroll:true});}}
     }
-  });
+  },true);
   document.addEventListener('click',event=>{
     const button=event.target.closest?.('[data-ms-sale-pick]');if(!button)return;
     event.preventDefault();
@@ -825,7 +827,7 @@
       }
     }
     const counter=form.querySelector('[data-ms-sale-item-count]');
-    if(counter&&!form.dataset.quoteId){const count=[...form.querySelectorAll('.erp-sale-item')].filter(row=>row.querySelector('[name=productId]').value).length;counter.textContent=count?count+' '+(count===1?'producto':'productos'):'';const empty=form.querySelector('[data-ms-sale-empty]');if(empty)empty.hidden=count>0;const sheetHead=form.querySelector('[data-ms-sale-sheet-head]');if(sheetHead)sheetHead.hidden=!count;form.querySelectorAll('.ms-sale-submit,.ms-sale-quote').forEach(button=>{button.disabled=!count||form.dataset.submitting==='true';});}
+    if(counter&&!form.dataset.quoteId){const count=[...form.querySelectorAll('.erp-sale-item')].filter(row=>row.querySelector('[name=productId]').value).length;counter.textContent=count?count+' '+(count===1?'producto':'productos'):'';const empty=form.querySelector('[data-ms-sale-empty]');if(empty)empty.hidden=count>0;const sheetHead=form.querySelector('[data-ms-sale-sheet-head]');if(sheetHead)sheetHead.hidden=!count;const sheet=form.querySelector('.ms-sale-sheet');if(sheet)sheet.hidden=!count;form.querySelectorAll('.ms-sale-submit,.ms-sale-quote').forEach(button=>{button.disabled=!count||form.dataset.submitting==='true';});}
     const method=field('paymentMethod').value,mixed=method==='Mixto',other=method==='Otro';
     form.querySelector('[data-split]').hidden=!mixed;
     form.querySelector('[data-other-method]').hidden=!other;
@@ -872,7 +874,7 @@
     const canSell=allowed('sales.create');
     const customer='<div class="ms-sale-consumer col-12"><label class="form-label" for="msSaleConsumer">Cliente (opcional)</label><input id="msSaleConsumer" class="form-control" type="text" name="consumerName" maxlength="120" autocomplete="off" placeholder="Consumidor final"></div>';
     const options='<details class="ms-sale-options col-12"><summary><i class="bi bi-sliders" aria-hidden="true"></i> Más opciones</summary><div class="row g-2 mt-2"><div class="col-12 col-md-6"><label class="form-label">Cliente con ficha</label><select class="form-select" name="customerId">'+customerOptions()+'</select></div>'+(allowed('sales.discount')?formField('Descuento total (Gs.)','discount','number','0','min="0" step="1"'):'')+'</div></details>';
-    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div class="ms-sale-sheet" role="region" aria-label="Planilla de venta"><div class="ms-sale-sheet-head" data-ms-sale-sheet-head hidden><span>Cant.</span><span>Descripción</span><span>Precio</span><span>Total</span></div><div id="erpSaleItems">'+saleItemRow()+'</div></div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+'<div class="col-12" data-loyalty-sale-slot '+(window.MattsystemLoyalty?.canLinkSale?.()?'':'hidden')+'>'+(window.MattsystemLoyalty?.saleField?.()||'')+'</div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
+    return (canSell?'<article class="panel settings-card ms-sales-panel"><h3 class="ms-sales-title"><i class="bi bi-cart-check" aria-hidden="true"></i> Nueva venta</h3><div class="alert alert-warning" data-pending-sales hidden role="status"></div><div class="alert alert-warning" data-online-sale-pending hidden role="status"></div><form data-erp-form="sales" class="ms-sale-form row g-2">'+manualSalePicker()+scannerPanel(data)+'<div class="col-12 ms-sale-items"><div class="ms-sale-items-heading"><strong>Venta actual</strong><span data-ms-sale-item-count aria-live="polite"></span></div><div class="ms-sale-sheet" role="region" aria-label="Planilla de venta" hidden><div class="ms-sale-sheet-head" data-ms-sale-sheet-head hidden><span>Cant.</span><span>Descripción</span><span>Precio</span><span>Total</span></div><div id="erpSaleItems">'+saleItemRow()+'</div></div><p class="small text-muted mb-0" data-ms-sale-empty>Sin productos agregados.</p></div>'+customer+'<div class="col-12" data-loyalty-sale-slot '+(window.MattsystemLoyalty?.canLinkSale?.()?'':'hidden')+'>'+(window.MattsystemLoyalty?.saleField?.()||'')+'</div>'+options+'<div class="col-12 ms-sale-payment"><div class="row g-2">'+salePaymentFields()+'</div><button class="btn btn-bakery ms-sale-submit" type="submit"><i class="bi bi-check-circle" aria-hidden="true"></i> Registrar venta</button>'+(canRead('sales')?'<button class="btn btn-link ms-sale-quote" type="submit" data-save-quote>Guardar presupuesto</button>':'')+'</div></form></article>':'')+(canRead('sales')?quoteCards(data.sales||[])+commissionPanel()+'<article class="panel settings-card mt-3 ms-sales-history"><h3>Historial de ventas</h3>'+'<div class="ms-history-list">'+(rows||'<p class="small text-muted mb-0">Todavía no hay ventas registradas.</p>')+'</div>'+'</article>':'<p class="text-muted" data-ms-erp-label>Tu cuenta puede registrar ventas, pero no tiene permiso para consultar el historial.</p>');
 
   }
   function renderInventory(data){
