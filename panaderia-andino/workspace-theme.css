@@ -293,3 +293,32 @@ html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form 
  html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-sheet .ms-sale-quantity button:not([hidden]){grid-row:2;width:30px!important;min-width:30px!important;max-width:30px!important;min-height:32px!important;height:32px!important;font-size:16px!important}
  html body .ms-sale-form .ms-sale-sheet-head>span{font-size:10px;overflow-wrap:anywhere}
 }
+
+
+/* One live sheet of the existing order draft; the review form remains editable. */
+html body .ms-order-scan-sheet{margin-top:8px;min-width:0;max-width:100%;border:1px solid var(--ms-ui-border,var(--bs-border-color,#d8d9e3));border-radius:9px;overflow:hidden;background:var(--ms-ui-surface,var(--bs-body-bg,#fff));color:var(--ms-ui-ink,var(--bs-body-color,#19233c))}
+html body .ms-order-scan-sheet[hidden]{display:none!important}
+html body .ms-order-scan-sheet .ms-order-sheet-scroll{overflow-x:auto;max-width:100%;overscroll-behavior-x:contain}
+html body .ms-order-scan-sheet table{border-collapse:collapse;table-layout:fixed;width:100%;min-width:244px;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}
+html body .ms-order-scan-sheet th{font-size:11px;color:var(--ms-ui-muted,var(--bs-secondary-color,#616976));font-weight:700;background:var(--ms-ui-subtle,var(--bs-tertiary-bg,#f3f4f8))}
+html body .ms-order-scan-sheet :is(th,td){padding:7px 5px!important;border-bottom:1px solid var(--ms-ui-border,var(--bs-border-color,#d8d9e3));overflow-wrap:anywhere;text-align:left;vertical-align:top}
+html body .ms-order-scan-sheet :is(th,td):first-child{width:13%;text-align:center}
+html body .ms-order-scan-sheet :is(th,td):nth-child(2){width:43%}
+html body .ms-order-scan-sheet :is(th,td):nth-child(n+3){width:22%;text-align:right}
+html body .ms-order-scan-sheet td:last-child{font-weight:700}
+html body .ms-order-scan-sheet .ms-order-sheet-foot{display:flex;justify-content:space-between;align-items:baseline;gap:6px;padding:7px 8px;font-size:12px}
+@media(max-width:390px){html body .ms-order-scan-sheet table{font-size:11px}html body .ms-order-scan-sheet :is(th,td){padding:6px 3px!important}html body .ms-order-scan-sheet th{font-size:10px}}
+/* Keep the owner's paper preview aligned with the shorter real print/export. */
+html body .ms-ticket-paper{font-size:12px!important;line-height:1.2!important}
+html body .ms-ticket-paper h1{font-size:16px!important;margin:0 0 3px!important}
+html body .ms-ticket-paper h2{font-size:14px!important;margin:3px 0!important}
+html body .ms-ticket-paper p{line-height:1.2!important;margin:1px 0!important}
+html body .ms-ticket-paper ul{margin:5px 0!important}
+html body .ms-ticket-paper li{padding:2px 0!important;gap:5px}
+html body .ms-ticket-paper .ticket-logo{max-height:16mm!important;margin:0 auto 1mm!important}
+html body .ms-ticket-paper p.total{font-size:15px!important}
+html body .ms-ticket-paper p.foot{font-size:10px!important;margin:6px 0 1px!important}
+html body .ms-ticket-paper p.platform-ticket-brand{font-size:9px!important;margin:2px 0 0!important}
+html body .ms-ticket-paper.is-compact{font-size:11px!important}
+html body .ms-ticket-paper.is-compact h1{font-size:14px!important}
+html body .ms-ticket-paper.is-compact h2{font-size:13px!important}

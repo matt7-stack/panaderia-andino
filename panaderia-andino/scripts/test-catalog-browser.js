@@ -514,7 +514,8 @@ async function checkWaiterWorkspace(browser){
      const activeBranchId='branch-qa',currentModule='delivery',actor={role:'employee'},user=()=>actor,canModule=()=>true,canDeliveryOffice=()=>true,gastroBusiness=()=>true,erpScope=()=> 'qa-owner',gastroVisible=()=>true;
      const allowed=k=>k==='delivery.view'||k==='delivery.waiter'&&!state.cashier||k==='delivery.manage'&&state.review,money=n=>'Gs. '+n,newIdempotencyKey=()=> 'qa-id',fulfillmentLabel=()=> 'Retiro';
      const menuSpec={sizes:[],groups:[{id:'extras',label:'Extras',kind:'options',min:0,max:1,pricing:'sum',options:[{id:'queso',label:'Queso extra',extra:5000,bySize:{},available:true}]}],allowNotes:true};
-     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',requires_kitchen:false,sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Acompañamientos',sale_price:10000,stock_mode:'tracked',stock:0},{id:'dessert',name:'Postre QA',category:'Especialidades de la casa',sale_price:10000,stock_mode:'unlimited'},{id:'pizza',name:'Pizza QA',category:'Pizzas familiares',sale_price:20000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null}];
+     const pizzaSpec={sizes:[{id:'personal',label:'Personal',price:20000,maxFlavors:1,available:true},{id:'mediana',label:'Mediana',price:30000,maxFlavors:2,available:true}],groups:[{id:'sabores',label:'Sabores',kind:'flavors',min:1,max:2,pricing:'max',options:[{id:'muzza',label:'Muzzarella',extra:0,bySize:{},available:true},{id:'pepperoni',label:'Pepperoni',extra:0,bySize:{mediana:5000},available:true}]},{id:'borde',label:'Borde',kind:'options',min:1,max:1,pricing:'sum',options:[{id:'sin',label:'Sin borde',extra:0,bySize:{},available:true},{id:'con',label:'Con borde',extra:5000,bySize:{},available:true}]}],allowNotes:true};
+     const products=[{id:pid,sku:'00123',name:'Hamburguesa QA',category:'Comidas',sale_price:25000,stock_mode:'tracked',stock:3},{id:'drink',requires_kitchen:false,sku:'00456',name:'Bebida QA',category:'Bebidas',sale_price:8000,stock_mode:'unlimited'},{id:'sold',name:'Agotado QA',category:'Acompañamientos',sale_price:10000,stock_mode:'tracked',stock:0},{id:'dessert',name:'Postre QA',category:'Especialidades de la casa',sale_price:10000,stock_mode:'unlimited'},{id:'pizza',name:'Pizza QA',category:'Pizzas familiares',sale_price:20000,stock_mode:'unlimited'}],details=[{id:pid,description:'Carne y tomate',hasImage:false,menuSpec},{id:'drink',menuSpec:null},{id:'sold',menuSpec:null},{id:'pizza',description:'Elegí uno o dos sabores',hasImage:false,menuSpec:pizzaSpec}];
      const own={branchId:activeBranchId,scope:'own',orders:[{id:'my-order',order_number:'PED-MIO',room_table:'2',status:'ready',items:[{quantity:1,description:'Hamburguesa QA'}]}],tables:[{table_no:2,count:1}],activity:{ready:1,pending:0,preparing:0}};
      const web={id:'web-qa',catalog_order:true,status:'pending',order_number:'WEB-QA',recipient_name:'Cliente web',total:25000,items:[{quantity:1,description:'Hamburguesa QA'}]};
      const office=()=>({orders:[state.webPending?web:{...web,status:'confirmed'}],kitchen:{enabled:true}});
@@ -552,7 +553,19 @@ async function checkWaiterWorkspace(browser){
   await dialog.locator('[data-pos-option-add]').click();await dialog.waitFor({state:'hidden'});
   assert.match(await root.locator('[data-waiter-cart-total]').textContent(),/30000/);
   await root.locator('[data-pos-category-chip="Bebidas"]').click();assert.equal(await root.locator('[data-pos-product="'+pid+'"]').isVisible(),false);
-  await root.locator('#msOrderScanCode').fill('00456');await root.locator('[data-ms-order-scan]').click();await root.locator('[data-pos-review-open]').click();
+  await root.locator('#msOrderScanCode').fill('00456');await root.locator('[data-ms-order-scan]').click();
+  const sheet=root.locator('[data-ms-order-sheet]');
+  assert.equal(await sheet.isVisible(),true);
+  assert.deepEqual(await sheet.locator('th').allTextContents(),['Cant.','Descripción','Precio','Total']);
+  assert.equal(await sheet.locator('tbody tr').count(),2);
+  await root.locator('#msOrderScanCode').fill('00456');await root.locator('[data-ms-order-scan]').click();
+  assert.deepEqual(await sheet.locator('tbody tr').last().locator('td').allTextContents(),['2','Bebida QA','Gs. 8000','Gs. 16000']);
+  assert.equal(await sheet.locator('[data-ms-order-sheet-total]').textContent(),'Gs. 46000');
+  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Order scanner sheet overflow '+width);}
+  await page.setViewportSize({width:390,height:844});
+  await root.locator('[data-pos-review-open]').click();
+  await root.locator('.erp-delivery-item[data-product-id="drink"] [data-pos-adjust="-1"]').click();
+  assert.equal(await sheet.locator('[data-ms-order-sheet-total]').textContent(),'Gs. 38000');
   assert.equal(await root.locator('[data-pos-menu]').isVisible(),false);assert.equal(await root.locator('[data-pos-review]').isVisible(),true);
   assert.match(await root.locator('[data-pos-total]').textContent(),/38000/);
   assert.equal(await root.locator('[data-pos-submit]').isEnabled(),true);
@@ -576,6 +589,26 @@ async function checkWaiterWorkspace(browser){
   assert.match(await root.locator('[data-waiter-web-active]').textContent(),/WEB-QA.*Por preparar/s);
   await page.evaluate(()=>window.qaRenderWaiter(true));
   const cashier=page.locator('[data-pos-form]');
+  await cashier.locator('[data-pos-product="pizza"]').click();await dialog.waitFor({state:'visible'});
+  assert.equal(await dialog.locator('[data-pos-option-add]').isDisabled(),true);
+  await dialog.locator('[data-pos-size]').selectOption('mediana');
+  await dialog.locator('[data-pos-option="muzza"]').check();await dialog.locator('[data-pos-option="pepperoni"]').check();
+  assert.match(await dialog.locator('[data-pos-group="sabores"] [data-pos-group-hint]').textContent(),/2\/2/);
+  assert.equal(await dialog.locator('[data-pos-option="con"]').getAttribute('type'),'radio');
+  await dialog.locator('[data-pos-option="sin"]').check();await dialog.locator('[data-pos-option="con"]').check();
+  assert.equal(await dialog.locator('[data-pos-option="sin"]').isChecked(),false);
+  assert.equal(await dialog.locator('[data-pos-option-price]').textContent(),'Gs. 40000');
+  await dialog.locator('[data-pos-option-adjust="1"]').click();assert.equal(await dialog.locator('[data-pos-option-price]').textContent(),'Gs. 80000');
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:844});
+   const geometry=await dialog.evaluate(el=>{const bounds=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect(),preview=el.querySelector('.ms-pos-options-preview').getBoundingClientRect(),fields=el.querySelector('.ms-pos-options-fields').getBoundingClientRect();return {visible:footer.bottom<=innerHeight+1&&footer.bottom<=bounds.bottom+1,overflow:el.scrollWidth>el.clientWidth+2,full:bounds.width>=innerWidth-1&&bounds.height>=innerHeight-1,split:fields.left>preview.right+5};});
+   assert(geometry.visible&&!geometry.overflow,'Internal configurator layout '+width+' '+JSON.stringify(geometry));
+   if(width<=390)assert(geometry.full,'Internal mobile pizza fills the screen');
+   if(width===1440)assert(geometry.split,'Internal desktop modal splits photo and options');
+  }
+  await dialog.locator('[data-pos-option-cancel]').click();await dialog.waitFor({state:'hidden'});
+  assert.equal(await cashier.locator('.erp-delivery-item').count(),0,'Cancel must not add a line');
+  await page.setViewportSize({width:390,height:844});
   await cashier.locator('[data-pos-product="drink"]').click();await cashier.locator('[data-pos-review-open]').click();
   assert.equal(await cashier.locator('[data-pos-submit-label]').textContent(),'Registrar pedido');
   assert.match(await cashier.locator('[data-pos-route]').textContent(),/Sin envío a cocina/);
@@ -595,6 +628,50 @@ async function checkWaiterWorkspace(browser){
   assert.deepEqual(errors,[]);
  }finally{await page.close();}
  console.log('PASS waiter: direct order entry, own-order isolation, table selection, extras without cashier rights, responsive layout, actual saved POS payloads, automatic delivery tariff, and authorized web review.');
+}
+
+async function checkDeliveryScannerSheet(browser){
+ const src=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const block=(a,b)=>{const from=src.indexOf(a),to=src.indexOf(b,from+1);assert(from>=0&&to>from);return src.slice(from,to);};
+ const source=block('  // PRODUCT_SCANNER_BEGIN','  // DEVICES_WORKSPACE_BEGIN')+block('  function deliveryItemRow(){','  function recipeIngredientRow(){')+
+  "document.addEventListener('change',event=>{\n"+block("    const select=event.target.closest('.erp-line-item select", "  document.addEventListener('change',async event=>{")+
+  "document.addEventListener('click',event=>{\n"+block("    const removeRow=event.target.closest('[data-erp-remove-row]');","    const tab=event.target.closest('[data-erp-tab]');")+"});";
+ const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
+ try{
+  await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{width:100%;max-width:100%}button{max-width:100%;white-space:normal}</style></head><body><form data-erp-form="delivery"><div id="scan"></div><div id="erpDeliveryItems"></div></form></body></html>');
+  await page.addStyleTag({content:fs.readFileSync(path.join(__dirname,'../workspace-theme.css'),'utf8')});
+  await page.evaluate(source=>{
+   const esc=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+   new Function('esc',`
+     const activeBranchId='qa',currentModule='delivery',canModule=()=>true,allowed=k=>k==='delivery.manage'||k==='delivery.price_override',user=()=>({role:'admin'}),money=n=>'Gs. '+n,erpScope=()=> 'qa';
+     const cache={delivery:{scannerEnabled:true,products:[{id:'a',sku:'00123',name:'Artículo A',sale_price:6000,stock_mode:'tracked',stock:2},{id:'b',sku:'00555',name:'Artículo B',sale_price:8000,stock_mode:'unlimited'}]}};
+     const operationalProducts=()=>cache.delivery.products;
+     `+source+`
+     document.querySelector('#scan').innerHTML=orderScannerPanel(cache.delivery);
+     document.querySelector('#erpDeliveryItems').innerHTML=deliveryItemRow();
+     document.querySelector('form').addEventListener('submit',e=>{e.preventDefault();window.qaSubmitted=true;});
+   `)(esc);
+  },source);
+  const scan=async code=>{await page.locator('#msOrderScanCode').fill(code);await page.locator('#msOrderScanCode').press('Enter');};
+  const sheet=page.locator('[data-ms-order-sheet]'),total=sheet.locator('[data-ms-order-sheet-total]');
+  assert.equal(await sheet.isVisible(),false);
+  await scan('00123');await scan('00123');
+  assert.deepEqual(await sheet.locator('tbody tr').first().locator('td').allTextContents(),['2','Artículo A','Gs. 6000','Gs. 12000']);
+  await scan('00123');assert.match(await page.locator('[data-ms-order-scan-status]').textContent(),/stock/i);
+  assert.equal(await total.textContent(),'Gs. 12000');
+  await scan('00555');assert.equal(await total.textContent(),'Gs. 20000');
+  assert.equal(await sheet.locator('tbody tr').count(),2);
+  await scan('desconocido');assert.equal(await sheet.locator('tbody tr').count(),2);
+  const second=page.locator('.erp-delivery-item').last();
+  await second.locator('[name=quantity]').fill('');assert.equal(await total.textContent(),'Revisá los artículos');
+  await second.locator('[name=quantity]').fill('3');assert.equal(await total.textContent(),'Gs. 36000');
+  await second.locator('[name=unitPrice]').fill('9000');assert.equal(await total.textContent(),'Gs. 39000');
+  await second.locator('[data-erp-remove-row]').click();assert.equal(await total.textContent(),'Gs. 12000');
+  assert.equal(await sheet.locator('tbody tr').count(),1);
+  for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Delivery scanner sheet overflow '+width);}
+  assert.equal(await page.evaluate(()=>window.qaSubmitted===true),false);assert.deepEqual(errors,[]);
+ }finally{await page.close();}
+ console.log('PASS non-POS order scanner sheet: leading zero, stock limit, merging, manual quantity and price, removal, invalid input, no write, responsive layout.');
 }
 
 async function checkQuickCatalogProduct(browser){
@@ -944,6 +1021,7 @@ async function checkPrivateShell(browser){
   await checkCatalogWorkspace(browser);
   await checkQuickCatalogProduct(browser);
   await checkWaiterWorkspace(browser);
+  await checkDeliveryScannerSheet(browser);
   await checkCartaScrollStability(browser);
   await checkPizzaPhotoConfigurator(browser);
   await checkOrderPaymentBrowser(browser);

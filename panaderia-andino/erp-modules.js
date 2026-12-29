@@ -414,9 +414,47 @@
   function orderScannerAllowed(data){return data?.scannerEnabled===true&&(allowed('delivery.manage')||allowed('delivery.waiter'))&&user()?.isPlatformAdmin!==true&&user()?.is_platform_admin!==true;}
   function orderScannerPanel(data){
     if(!orderScannerAllowed(data))return '';
-    return '<details class="ms-compact-scanner"'+scannerOpenAttribute()+'><summary><i class="bi bi-upc-scan" aria-hidden="true"></i> Escáner de productos</summary><label class="visually-hidden" for="msOrderScanCode">Código de barras</label><div class="ms-scan-controls"><input class="form-control" id="msOrderScanCode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="Escanear o ingresar"><button type="button" class="btn btn-outline-bakery" data-ms-order-scan aria-label="Agregar por código" title="Agregar por código"><i class="bi bi-plus-lg" aria-hidden="true"></i></button><button type="button" class="btn btn-outline-bakery" data-ms-order-camera aria-label="Escanear con cámara" title="Escanear con cámara"><i class="bi bi-camera" aria-hidden="true"></i></button></div><p class="small mb-0" data-ms-order-scan-status role="status"></p></details>';
+    return '<details class="ms-compact-scanner"'+scannerOpenAttribute()+'><summary><i class="bi bi-upc-scan" aria-hidden="true"></i> Escáner de productos</summary><label class="visually-hidden" for="msOrderScanCode">Código de barras</label><div class="ms-scan-controls"><input class="form-control" id="msOrderScanCode" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" placeholder="Escanear o ingresar"><button type="button" class="btn btn-outline-bakery" data-ms-order-scan aria-label="Agregar por código" title="Agregar por código"><i class="bi bi-plus-lg" aria-hidden="true"></i></button><button type="button" class="btn btn-outline-bakery" data-ms-order-camera aria-label="Escanear con cámara" title="Escanear con cámara"><i class="bi bi-camera" aria-hidden="true"></i></button></div><p class="small mb-0" data-ms-order-scan-status role="status"></p><section class="ms-order-scan-sheet" data-ms-order-sheet hidden aria-label="Planilla del pedido"><div class="ms-order-sheet-scroll" tabindex="0" role="region" aria-label="Artículos del pedido"><table><thead><tr><th scope="col">Cant.</th><th scope="col">Descripción</th><th scope="col">Precio</th><th scope="col">Total</th></tr></thead><tbody data-ms-order-sheet-body></tbody></table></div><div class="ms-order-sheet-foot"><span>Subtotal de artículos</span><strong data-ms-order-sheet-total aria-live="polite">Gs. 0</strong></div></section></details>';
+  }
+  function orderDraftSheetRows(form){
+    return [...form.querySelectorAll('.erp-delivery-item')].map(row=>{
+      const description=String(row.querySelector('[name="description"]')?.value||'').trim();
+      const product=row.querySelector('[name="productId"]');
+      if(!description&&!product?.value)return null;
+      const name=description||product.selectedOptions?.[0]?.textContent||'Producto';
+      const quantity=String(row.querySelector('[name="quantity"]')?.value??'').trim();
+      const price=String(row.querySelector('[name="unitPrice"]')?.value??'').trim();
+      const q=Number(quantity),p=Number(price);
+      const validQuantity=quantity!==''&&Number.isFinite(q)&&q>0&&q<=1000000;
+      const validPrice=price!==''&&Number.isSafeInteger(p)&&p>=0&&p<=1000000000;
+      return {name,quantity:validQuantity?q:null,price:validPrice?p:null,total:validQuantity&&validPrice&&Number.isFinite(q*p)?q*p:null};
+    }).filter(Boolean);
+  }
+  function refreshOrderScanSheet(form){
+    if(!form?.isConnected)return;
+    const sheet=form.querySelector('[data-ms-order-sheet]');if(!sheet)return;
+    if(currentModule!=='delivery'||!canModule('delivery')||!orderScannerAllowed(cache.delivery)){sheet.hidden=true;return;}
+    const rows=orderDraftSheetRows(form),body=sheet.querySelector('[data-ms-order-sheet-body]');
+    const fragment=document.createDocumentFragment();
+    for(const item of rows){
+      const tr=document.createElement('tr');
+      for(const value of [item.quantity===null?'—':item.quantity.toLocaleString('es-PY',{maximumFractionDigits:2}),item.name,item.price===null?'—':money(item.price),item.total===null?'—':money(item.total)]){
+        const td=document.createElement('td');td.textContent=value;tr.append(td);
+      }
+      fragment.append(tr);
+    }
+    body.replaceChildren(fragment);sheet.hidden=!rows.length;
+    const total=rows.reduce((sum,row)=>sum+(row.total??0),0),node=sheet.querySelector('[data-ms-order-sheet-total]');
+    const label=rows.some(row=>row.total===null)?'Revisá los artículos':money(total);
+    if(node.textContent!==label)node.textContent=label;
+  }
+  function scheduleOrderScanSheet(event){
+    const form=event.target.closest?.('form[data-erp-form="delivery"]');
+    if(!form||event.type!=='reset'&&!event.target.closest?.('.erp-delivery-item,[data-erp-add-row],[data-erp-remove-row]'))return;
+    queueMicrotask(()=>refreshOrderScanSheet(form));
   }
   function orderScannerCurrent(form){return !!form?.isConnected&&form.dataset.submitting!=='true'&&currentModule==='delivery'&&canModule('delivery')&&orderScannerAllowed(cache.delivery)&&!form.querySelector('[data-pos-menu]')?.hidden;}
+  for(const type of ['input','change','click','reset'])document.addEventListener(type,scheduleOrderScanSheet);
   function addScannedOrderProduct(form,{code,format,focus=true}={}){
     if(!orderScannerCurrent(form))return;
     const input=form.querySelector('#msOrderScanCode'),status=form.querySelector('[data-ms-order-scan-status]');if(!input||!status)return;
@@ -446,7 +484,7 @@
         row.querySelector('[name="quantity"]').value='1';select.dispatchEvent(new Event('change',{bubbles:true}));
       }
     }
-    feedback(p.name+' agregado al pedido.',true);input.value='';if(focus)input.focus();
+    refreshOrderScanSheet(form);feedback(p.name+' agregado al pedido.',true);input.value='';if(focus)input.focus();
   }
   document.addEventListener('keydown',event=>{
     const field=event.target.closest?.('#msOrderScanCode');if(!field||event.key!=='Enter')return;
@@ -2607,7 +2645,7 @@
     closePosOptions();installQuickOrderStyles();
     const scope=erpScope(),branch=activeBranchId,actor=user(),dialog=document.createElement('dialog');
     dialog.id='msPosOptionsDialog';dialog.className='panel settings-card rounded-3 shadow';
-    dialog.style.cssText='width:min(540px,calc(100vw - 24px));max-height:85dvh;overflow:auto;padding:16px;box-sizing:border-box;margin:auto';
+    dialog.style.cssText='width:min(780px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:hidden;padding:0;box-sizing:border-box;margin:auto';
     dialog.setAttribute('aria-labelledby','msPosOptionsTitle');
     const sizes=Array.isArray(spec.sizes)?spec.sizes:[],groups=Array.isArray(spec.groups)?spec.groups:[];
     const detail=cache.delivery?.posMenuDetails?.find(d=>String(d.id)===String(p.id)),card=[...form.querySelectorAll('[data-pos-product]')].find(btn=>btn.dataset.posProduct===String(p.id));
@@ -2615,11 +2653,12 @@
     const available=Math.max(0,posStockLimit(p)-posProductRows(form,p.id).reduce((n,row)=>n+posRowQuantity(row),0));
     let quantity=1;
     const photo=detail?.hasImage?'<span class="ms-pos-photo">'+(cachedPhoto?'<img src="'+esc(cachedPhoto)+'" alt="" width="480" height="270">':'<img data-carta-asset="'+esc(p.id)+'" width="480" height="270" alt="" hidden><i class="bi bi-image" aria-hidden="true"></i>')+'</span>':'';
-    dialog.innerHTML='<div class="ms-pos-options-heading"><h3 class="h5 mb-0" id="msPosOptionsTitle">'+esc(p.name)+'</h3><button type="button" class="btn btn-outline-secondary" data-pos-option-cancel aria-label="Cerrar opciones"><i class="bi bi-x-lg" aria-hidden="true"></i></button></div>'+photo+(detail?.description?'<p class="small text-muted mb-3">'+esc(detail.description)+'</p>':'')+
-      (sizes.length?'<label class="form-label w-100">Tamaño<select class="form-select" data-pos-size>'+sizes.map(size=>'<option value="'+esc(size.id)+'" '+(size.available!==true?'disabled':'')+'>'+esc(size.label)+' · '+money(size.price)+(size.available!==true?' (No disponible)':'')+'</option>').join('')+'</select></label>':'')+
-      groups.map(group=>'<fieldset class="border rounded-3 p-2 mb-2"><legend class="float-none w-auto px-1 fs-6 fw-semibold">'+esc(group.label)+'</legend><div data-pos-group="'+esc(group.id)+'"><small class="text-muted d-block" data-pos-group-hint></small>'+group.options.map(option=>'<label class="ms-pos-option-row"><input class="form-check-input flex-shrink-0" type="checkbox" data-pos-option="'+esc(option.id)+'" '+(option.available!==true?'disabled':'')+'><span>'+esc(option.label)+'</span><span data-pos-extra></span></label>').join('')+'</div></fieldset>').join('')+
-      (spec.allowNotes?'<label class="form-label w-100">Indicaciones (opcional)<textarea class="form-control" rows="1" maxlength="160" data-pos-notes placeholder="Ej. sin cebolla"></textarea></label>':'')+
-      '<div class="ms-pos-options-footer"><div class="ms-pos-options-qty"><strong>Cantidad</strong><div class="d-flex gap-2 align-items-center"><button class="btn btn-outline-secondary" type="button" data-pos-option-adjust="-1" aria-label="Reducir cantidad">−</button><output data-pos-option-qty>1</output><button class="btn btn-outline-secondary" type="button" data-pos-option-adjust="1" aria-label="Aumentar cantidad">+</button></div></div><p class="small text-muted mb-2" role="status" data-pos-option-status></p><button type="button" class="btn btn-bakery" data-pos-option-add disabled><i class="bi bi-plus-lg" aria-hidden="true"></i> Agregar · <strong data-pos-option-price>—</strong></button></div>';
+    const description=String(detail?.description||'').trim(),preview=photo||description?'<aside class="ms-pos-options-preview">'+photo+(description?'<p>'+esc(description)+'</p>':'')+'</aside>':'';
+    dialog.innerHTML='<header class="ms-pos-options-heading"><div><small>Personalizá tu pedido</small><h3 id="msPosOptionsTitle">'+esc(p.name)+'</h3></div><button type="button" class="btn btn-outline-secondary" data-pos-option-cancel aria-label="Cerrar opciones">×</button></header><div class="ms-pos-options-body"'+(preview?' data-has-preview':'')+'>'+preview+'<div class="ms-pos-options-fields">'+
+      (sizes.length?'<label class="ms-pos-size-label">Tamaño<select class="form-select" data-pos-size>'+sizes.map(size=>'<option value="'+esc(size.id)+'" '+(size.available!==true?'disabled':'')+'>'+esc(size.label)+' · '+money(size.price)+(size.available!==true?' (No disponible)':'')+'</option>').join('')+'</select></label>':'')+
+      groups.map(group=>'<fieldset class="ms-pos-option-group"><legend>'+esc(group.label)+'</legend><div data-pos-group="'+esc(group.id)+'"><small data-pos-group-hint></small><div class="ms-pos-option-list">'+group.options.map(option=>'<label class="ms-pos-option-row"><input class="form-check-input flex-shrink-0" type="'+(group.kind!=='flavors'&&group.min===1&&group.max===1?'radio':'checkbox')+'" '+(group.kind!=='flavors'&&group.min===1&&group.max===1?'name="pos-option-'+esc(group.id)+'" ':'')+'data-pos-option="'+esc(option.id)+'" '+(option.available!==true?'disabled':'')+'><span>'+esc(option.label)+'</span><span data-pos-extra></span></label>').join('')+'</div></div></fieldset>').join('')+
+      (spec.allowNotes?'<label class="ms-pos-notes-label">Indicaciones (opcional)<textarea class="form-control" rows="2" maxlength="160" data-pos-notes placeholder="Ej. sin cebolla"></textarea></label>':'')+
+      '</div></div><footer class="ms-pos-options-footer"><div class="ms-pos-options-total"><small>Total</small><strong data-pos-option-price aria-live="polite">—</strong></div><div class="ms-pos-options-qty"><span>Cantidad</span><div class="d-flex gap-1 align-items-center"><button class="btn btn-outline-secondary" type="button" data-pos-option-adjust="-1" aria-label="Reducir cantidad">−</button><output data-pos-option-qty>1</output><button class="btn btn-outline-secondary" type="button" data-pos-option-adjust="1" aria-label="Aumentar cantidad">+</button></div></div><p class="small text-muted mb-0" role="status" data-pos-option-status></p><button type="button" class="btn btn-bakery" data-pos-option-add disabled>Agregar al pedido</button></footer>';
     const select=dialog.querySelector('[data-pos-size]');if(select)select.value=sizes.find(size=>size.available===true)?.id||'';
     const current=()=>scope===erpScope()&&branch===activeBranchId&&actor===user()&&form.isConnected&&(allowed('delivery.manage')||allowed('delivery.waiter'))&&form.dataset.submitting!=='true';
     function selection(){
@@ -2630,7 +2669,10 @@
       const chosen=selection(),size=sizes.find(row=>row.id===chosen.sizeId);
       for(const groupEl of dialog.querySelectorAll('[data-pos-group]')){
         const group=groups.find(row=>row.id===groupEl.dataset.posGroup),max=group.kind==='flavors'&&size?Math.min(group.max,size.maxFlavors):group.max;
-        groupEl.querySelector('[data-pos-group-hint]').textContent=group.min===0?'':('Elegí '+(group.min===max?String(max):group.min+' a '+max));
+        const count=(chosen.choices[group.id]||[]).length;
+        const range=group.min===0?'Opcional · hasta '+max:group.min===max?'Elegí '+max:'Elegí '+group.min+' a '+max;
+        groupEl.querySelector('[data-pos-group-hint]').textContent=range+' · '+count+'/'+max;
+        groupEl.dataset.invalid=String(count<group.min||count>max);
         for(const input of groupEl.querySelectorAll('[data-pos-option]')){
           const option=group.options.find(row=>row.id===input.dataset.posOption),extra=Number(size&&Object.hasOwn(option.bySize||{},size.id)?option.bySize[size.id]:option.extra);
           input.closest('label').querySelector('[data-pos-extra]').textContent=option.available!==true?'No disponible':extra>0?'+'+money(extra):'Incluido';
@@ -2710,23 +2752,47 @@
       [data-pos-form] .ms-pos-grand-total{font-size:18px;font-weight:750;background:var(--pos-soft);border-radius:9px;padding:10px;margin-bottom:8px}
       [data-pos-form] .ms-pos-grand-total small{font-weight:500;font-size:12px}
       [data-pos-form] .ms-pos-subtotal{font-size:12px;padding:4px 2px}
-      #msPosOptionsDialog{background:var(--v1-bg,var(--bs-body-bg,#fff));color:var(--v1-ink,var(--bs-body-color,#17203b));border:1px solid var(--v1-line,var(--bs-border-color,#d8d9e3));border-radius:15px!important;overscroll-behavior:contain}
-      #msPosOptionsDialog::backdrop{background:rgba(12,14,31,.55)}
-      #msPosOptionsDialog .ms-pos-photo{aspect-ratio:16/9;margin-bottom:10px}
-      #msPosOptionsDialog .ms-pos-options-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-      #msPosOptionsDialog .ms-pos-options-heading button{min-width:42px;min-height:42px}
-      #msPosOptionsDialog [data-pos-group-hint]:empty{display:none!important}
+      #msPosOptionsDialog{--po-bg:var(--v1-bg,var(--bs-body-bg,#fff));--po-ink:var(--v1-ink,var(--bs-body-color,#17203b));--po-line:var(--v1-line,var(--bs-border-color,#d8d9e3));--po-soft:var(--v1-soft,var(--bs-tertiary-bg,#f0edf8));background:var(--po-bg);color:var(--po-ink);border:1px solid var(--po-line);border-radius:15px!important;overscroll-behavior:contain}
+      #msPosOptionsDialog[open]{display:flex;flex-direction:column;min-width:0}
+      #msPosOptionsDialog::backdrop{background:rgba(12,14,31,.62)}
+      #msPosOptionsDialog .ms-pos-options-heading{flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1px solid var(--po-line)}
+      #msPosOptionsDialog .ms-pos-options-heading>div{min-width:0}
+      #msPosOptionsDialog .ms-pos-options-heading small{font-size:11px;color:var(--po-ink);opacity:.75}
+      #msPosOptionsDialog .ms-pos-options-heading h3{font-size:clamp(18px,3.3vw,24px);line-height:1.25;margin:2px 0 0;overflow-wrap:anywhere}
+      #msPosOptionsDialog .ms-pos-options-heading button{flex:none!important;width:42px;height:42px;min-width:42px;min-height:42px;padding:0;font-size:26px;line-height:1}
+      #msPosOptionsDialog .ms-pos-options-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 18px;display:grid;gap:14px;align-content:start}
+      #msPosOptionsDialog .ms-pos-options-preview{min-width:0;display:grid;gap:8px;align-content:start}
+      #msPosOptionsDialog .ms-pos-options-preview p{font-size:13px;line-height:1.4;margin:0;overflow-wrap:anywhere}
+      #msPosOptionsDialog .ms-pos-photo{aspect-ratio:4/3;border-radius:12px;margin:0}
+      #msPosOptionsDialog .ms-pos-options-fields{min-width:0;display:grid;gap:14px;align-content:start}
+      #msPosOptionsDialog :is(.ms-pos-size-label,.ms-pos-notes-label){display:grid;gap:6px;font-size:13px;font-weight:650}
+      #msPosOptionsDialog .ms-pos-size-label select{min-height:44px;border-radius:9px;font-size:14px}
+      #msPosOptionsDialog .ms-pos-notes-label textarea{min-height:56px;resize:vertical;font-size:14px}
+      #msPosOptionsDialog .ms-pos-option-group{min-width:0;width:100%;padding:0 0 12px;border:0;border-bottom:1px solid var(--po-line);margin:0}
+      #msPosOptionsDialog .ms-pos-option-group legend{font-size:15px;font-weight:700;width:auto;margin:0 0 4px;line-height:1.3;float:none;padding:0}
+      #msPosOptionsDialog [data-pos-group-hint]{display:block;font-size:11px;color:var(--po-ink);opacity:.75;margin:0 0 5px}
+      #msPosOptionsDialog .ms-pos-option-list{display:grid;gap:5px}
       #msPosOptionsDialog [data-pos-option-status]:empty{display:none!important}
-      #msPosOptionsDialog .ms-pos-option-row{display:flex;align-items:center;gap:10px;padding:10px 4px;min-height:44px;border-bottom:1px solid var(--bs-border-color,#d8d9e3);cursor:pointer}
-      #msPosOptionsDialog .ms-pos-option-row:last-child{border-bottom:0}
-      #msPosOptionsDialog .ms-pos-option-row [data-pos-extra]{margin-left:auto;text-align:right;font-size:12px;flex-shrink:0}
-      #msPosOptionsDialog .ms-pos-option-row input{width:19px;height:19px;accent-color:#5942af}
-      #msPosOptionsDialog .ms-pos-options-footer{position:sticky;bottom:0;padding-top:10px;background:inherit}
-      #msPosOptionsDialog .ms-pos-options-qty{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-      #msPosOptionsDialog .ms-pos-options-qty button{min-height:42px;min-width:42px}
+      #msPosOptionsDialog .ms-pos-option-row{display:flex;align-items:center;gap:7px;padding:8px 9px;min-height:44px;border:1px solid var(--po-line);border-radius:9px;cursor:pointer;font-size:13px;line-height:1.35;min-width:0}
+      #msPosOptionsDialog .ms-pos-option-row:has(input:checked){background:var(--po-soft);border-color:#8068d6;box-shadow:inset 0 0 0 1px #8068d6}
+      #msPosOptionsDialog .ms-pos-option-row:has(input:disabled){opacity:.55;cursor:not-allowed}
+      #msPosOptionsDialog .ms-pos-option-row:focus-within{outline:2px solid #8068d6;outline-offset:1px}
+      #msPosOptionsDialog .ms-pos-option-row>span{min-width:0;overflow-wrap:anywhere}
+      #msPosOptionsDialog .ms-pos-option-row [data-pos-extra]{margin-left:auto;text-align:right;font-size:11px;font-weight:650;flex-shrink:0}
+      #msPosOptionsDialog .ms-pos-option-row input{width:19px;height:19px;accent-color:#5942af;flex:none;margin:0}
+      #msPosOptionsDialog .ms-pos-options-footer{flex:none;background:var(--po-bg);border-top:1px solid var(--po-line);display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"total qty" "status status" "add add";align-items:center;gap:7px 10px;padding:10px 18px max(10px,env(safe-area-inset-bottom))}
+      #msPosOptionsDialog .ms-pos-options-total{grid-area:total;min-width:0;display:grid;gap:2px}
+      #msPosOptionsDialog .ms-pos-options-total small{font-size:11px}
+      #msPosOptionsDialog [data-pos-option-price]{font-size:clamp(19px,4vw,24px);font-weight:750;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+      #msPosOptionsDialog .ms-pos-options-qty{grid-area:qty;display:flex;align-items:center;gap:6px}
+      #msPosOptionsDialog .ms-pos-options-qty>span{font-size:11px}
+      #msPosOptionsDialog .ms-pos-options-qty button{flex:none!important;width:40px;height:42px;min-height:42px;min-width:40px;padding:0}
       #msPosOptionsDialog .ms-pos-options-qty output{min-width:22px;text-align:center;font-weight:700}
-      #msPosOptionsDialog [data-pos-option-add]{background:#5942af;color:#fff;border-color:#5942af;min-height:49px;font-weight:750;width:100%}
-      @media(max-width:600px){body [data-pos-form][data-pos-step] .ms-pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body [data-pos-form][data-pos-step] .ms-pos-line{grid-template-columns:minmax(0,1fr)!important}.ms-pos-line .ms-pos-quantity{justify-content:start!important}#msPosOptionsDialog{width:calc(100vw - 20px)!important}}
+      #msPosOptionsDialog [data-pos-option-status]{grid-area:status;font-size:11px;line-height:1.35;color:var(--po-ink)!important}
+      #msPosOptionsDialog [data-pos-option-add]{grid-area:add;background:#5942af;color:#fff;border-color:#5942af;min-height:46px;border-radius:9px;font-weight:750;width:100%}
+      #msPosOptionsDialog [data-pos-option-add]:disabled{opacity:.6}
+      @media(min-width:761px){#msPosOptionsDialog .ms-pos-options-body[data-has-preview]{grid-template-columns:minmax(180px,.36fr) minmax(0,.64fr);gap:20px}#msPosOptionsDialog .ms-pos-options-preview{position:sticky;top:0}#msPosOptionsDialog .ms-pos-options-footer{grid-template-columns:minmax(140px,1fr) auto minmax(160px,.75fr);grid-template-areas:"total qty add" "status status add"}}
+      @media(max-width:600px){body [data-pos-form][data-pos-step] .ms-pos-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}body [data-pos-form][data-pos-step] .ms-pos-line{grid-template-columns:minmax(0,1fr)!important}.ms-pos-line .ms-pos-quantity{justify-content:start!important}#msPosOptionsDialog[open]{width:100vw!important;max-width:100vw!important;height:100dvh!important;max-height:100dvh!important;margin:0!important;border:0!important;border-radius:0!important}#msPosOptionsDialog .ms-pos-options-heading{padding:10px 13px}#msPosOptionsDialog .ms-pos-options-body{padding:10px 13px;gap:10px}#msPosOptionsDialog .ms-pos-options-preview:has(.ms-pos-photo){grid-template-columns:88px minmax(0,1fr);align-items:center}#msPosOptionsDialog .ms-pos-photo{aspect-ratio:1}#msPosOptionsDialog .ms-pos-options-footer{padding:10px 13px max(10px,env(safe-area-inset-bottom))}#msPosOptionsDialog .ms-pos-options-qty>span{display:none}}
     `;document.head.appendChild(style);
   }
   function syncNamedAccount(form){
@@ -2821,6 +2887,7 @@
     const route=form.querySelector('[data-pos-route]');if(route){route.hidden=!lines.length;route.textContent=delivery?'':kitchen?'Preparación en cocina':'Sin envío a cocina';route.hidden=delivery||!lines.length;}
 
     for(const row of lines){row.querySelector('[data-pos-line-total]').textContent=money(Number(row.querySelector('[name="quantity"]').value)*Number(row.querySelector('[name="unitPrice"]').value));}
+    refreshOrderScanSheet(form);
   }
   function quickOrderAction(event){
     const control=event.target.closest('[data-pos-mode],[data-pos-product],[data-pos-adjust],[data-pos-remove],[data-pos-review-open],[data-pos-back],[data-pos-category-chip]'),form=control?.closest('[data-pos-form]');

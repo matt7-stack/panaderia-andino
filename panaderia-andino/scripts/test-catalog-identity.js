@@ -611,3 +611,19 @@ test('specialized pizza preview never hides configured third and fourth flavors'
   assert.equal(shape(product),max<=2?g:null);
  }
 });
+
+
+test('order planilla reads one current draft, including manual and configured lines, and flags invalid inputs',()=>{
+ const ui=fs.readFileSync(path.join(__dirname,'../erp-modules.js'),'utf8');
+ const from=ui.indexOf('  function orderDraftSheetRows('),to=ui.indexOf('  function refreshOrderScanSheet(',from);
+ const read=vm.runInNewContext(ui.slice(from,to)+'\norderDraftSheetRows');
+ const row=(description,quantity,price,productId='p1')=>({querySelector(sel){const names={'[name="description"]':description,'[name="quantity"]':quantity,'[name="unitPrice"]':price,'[name="productId"]':productId};return {value:names[sel],selectedOptions:[{textContent:'Producto'}]};}});
+ const result=read({querySelectorAll:()=>[row('Pizza · Mediana',2,35000),row('Pizza · Familiar',1,45000),row('Servicio manual',0.5,10000,''),row('',1,0,''),row('Precio inválido',1,''),row('Cantidad inválida',-1,1000)]});
+ assert.deepEqual(JSON.parse(JSON.stringify(result)),[
+  {name:'Pizza · Mediana',quantity:2,price:35000,total:70000},
+  {name:'Pizza · Familiar',quantity:1,price:45000,total:45000},
+  {name:'Servicio manual',quantity:0.5,price:10000,total:5000},
+  {name:'Precio inválido',quantity:1,price:null,total:null},
+  {name:'Cantidad inválida',quantity:null,price:1000,total:null}
+ ]);
+});
