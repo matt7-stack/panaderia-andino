@@ -427,6 +427,8 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       assert.equal(await link.getAttribute('target'),'_blank');
       assert.match(await link.getAttribute('rel'),/noopener/);
     }
+    assert.equal(await page.locator('#accountRefundsLink').getAttribute('href'),'/reembolsos');
+    assert(await page.locator('#accountStorageSettings[data-storage-settings]').isVisible());
     const geometry=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();const d=r('topbarCurrentDate'),p=r('accountMenuPanel'),a=r('accountMenuToggle'),title=r('breadcrumbCurrent');return{date:d.width>0&&d.left>=0&&d.right<=innerWidth+1,panel:p.left>=0&&p.right<=innerWidth+1&&p.bottom<=innerHeight,trigger:a.width>=43&&a.height>=43,dateTitleOverlap:title.right>d.left+1,overflow:document.documentElement.scrollWidth-innerWidth};});
     assert(geometry.date&&geometry.panel&&geometry.trigger&&!geometry.dateTitleOverlap&&geometry.overflow<=2,'Header geometry '+width+' '+JSON.stringify(geometry));
     await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
@@ -552,13 +554,17 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   const noticeScript=fs.readFileSync(path.join(__dirname,'..','storage-choice.js'),'utf8');
   assert(html.includes('/storage-choice.js'));
   assert(gate&&noticeScript,'Missing legal notice markup or script');
+  const pageFooter=html.match(/<footer class="page-footer">[\s\S]*?<\/footer>/)?.[0];
+  assert(pageFooter&&pageFooter.includes('msInstalledBuild'),'Keep the installed build indicator');
+  assert(!/mattsystem-legal-links|data-storage-settings|href=/.test(pageFooter),'Workspace footer must not repeat legal controls');
   const fixture='<!doctype html><html lang="es" class="auth-locked"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="auth-locked"><div id="authGate" class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script>'+legalDialog+legalTemplates+legalScript+'</body></html>';
   const context=await browser.newContext({viewport:{width:320,height:640}});
   await context.route('https://legal.example.invalid/**',route=>route.fulfill({status:200,contentType:'text/html',body:legalDocs[new URL(route.request().url()).pathname]||fixture}));
   const page=await context.newPage();
   await page.goto('https://legal.example.invalid/');
   assert.equal(await page.locator('#msStorageBox #no').isVisible(),true);
-  assert.equal(await page.locator('.auth-legal-links a').count(),3);
+  assert.equal(await page.locator('.auth-legal-links a').count(),4);
+  assert.equal(await page.locator('.auth-legal-links a[href="/reembolsos"]').count(),1);
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
   await page.locator('#msStorageBox #no').click();
   assert.equal(await page.locator('#msStorageBox #no').isVisible(),false);
@@ -577,6 +583,17 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   await page.locator('#msStorageBox input').uncheck();
   await page.locator('#msStorageBox #save').click();
   assert.equal(await page.evaluate(()=>localStorage.getItem('ms_storage_py_v1')),'no');
+  const accountStorage=html.match(/<button[^>]*id="accountStorageSettings"[^>]*>[\s\S]*?<\/button>/)?.[0];
+  assert(accountStorage,'Cookie preferences must be directly reachable from Mi cuenta');
+  await secondTab.bringToFront();
+  await secondTab.evaluate(markup=>{document.getElementById('authGate').remove();document.documentElement.classList.remove('auth-locked');document.body.classList.remove('auth-locked');document.documentElement.dataset.msAuthenticated='true';document.body.insertAdjacentHTML('beforeend',markup)},accountStorage);
+  await secondTab.locator('#accountStorageSettings').click();
+  await secondTab.locator('#msStorageBox #yes').click();
+  assert.equal(await secondTab.evaluate(()=>localStorage.getItem('ms_storage_py_v1')),'yes');
+  await secondTab.locator('#accountStorageSettings').click();
+  await secondTab.locator('#msStorageBox #no').click();
+  assert.equal(await secondTab.evaluate(()=>localStorage.getItem('ms_storage_py_v1')),'no');
+  await page.bringToFront();
   const originalUrl=page.url();
   for(const key of ['terminos','privacidad','cookies']){
    await page.locator('.auth-legal-links [data-legal-document="'+key+'"]').click();
@@ -700,7 +717,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   await page.locator('#authEmail').waitFor();
   const actual=await page.evaluate(()=>{const card=document.querySelector('.auth-card'),field=document.querySelector('#authEmail'),submit=document.querySelector('#authLoginButton'),appearance=document.querySelector('.auth-card .mattsystem-appearance'),r=card.getBoundingClientRect();return {left:r.left,right:r.right,viewport:innerWidth,fieldHeight:field.getBoundingClientRect().height,font:parseFloat(getComputedStyle(field).fontSize),buttonHeight:submit.getBoundingClientRect().height,appearanceOverflow:appearance.scrollWidth-appearance.clientWidth,legal:document.querySelectorAll('.auth-legal-links a').length};});
   assert(actual.left>=-1&&actual.right<=actual.viewport+1,JSON.stringify(actual));
-  assert(actual.fieldHeight>=44&&actual.font>=16&&actual.buttonHeight>=44&&actual.appearanceOverflow<=1&&actual.legal===3,JSON.stringify(actual));
+  assert(actual.fieldHeight>=44&&actual.font>=16&&actual.buttonHeight>=44&&actual.appearanceOverflow<=1&&actual.legal===4,JSON.stringify(actual));
   await page.locator('#authEmail').fill('synthetic@example.invalid');
   await page.locator('#authPassword').fill('synthetic-password');
   assert.equal(await page.locator('#authPassword').getAttribute('type'),'password');
