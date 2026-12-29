@@ -52,3 +52,25 @@ test('Mobile license workbook separates recurring extras from permanent license 
   assert.match(nav,/autoFilter ref="A1:I/);
   assert.match(ui,/data-license-addon=/);
 });
+
+test('License PDF wraps at words and preserves complete guarani amounts, even for large values',()=>{
+  const nav=read('admin-nav.js');
+  const code=nav.slice(nav.indexOf('function licensePdfWrap'),nav.indexOf('// Store the small workbook'));
+  const {wrap,pdf}=vm.runInNewContext(code+';({wrap:licensePdfWrap,pdf:licensePdf})',{TextEncoder});
+  const price='Gs. 1.200.000 · pago único + Gs. 35.000 / mes';
+  const result=wrap(price,94);
+  assert.ok(result.lines.some(line=>line.includes('Gs. 1.200.000')));
+  assert.ok(result.lines.some(line=>line.includes('Gs. 35.000')));
+  assert.equal(result.lines.join(' '),price);
+  const max='Gs. 999.999.999.999';
+  const large=wrap(max,94);
+  assert.deepEqual([...large.lines],[max]);
+  assert.ok(large.size<=10&&large.size>=8);
+  assert.equal(wrap('W'.repeat(120),194).lines.join(''),'W'.repeat(120));
+  assert.ok(wrap('W'.repeat(120),194).lines.length>1);
+  const bytes=Buffer.from(pdf([['Negocio','Plan y modalidad','Estado','Vencimiento','Precio','Pagado'],['QA','Empresa','Activa','2027-01-12',price,max]],'2026-12-29'));
+  const lines=Array.from(bytes.toString('ascii').matchAll(/<([0-9a-f]+)> Tj ET/g),m=>Buffer.from(m[1],'hex').toString('latin1'));
+  assert.ok(lines.some(line=>line.includes('Gs. 1.200.000')));
+  assert.ok(lines.some(line=>line.includes('Gs. 35.000')));
+  assert.ok(lines.includes(max));
+});

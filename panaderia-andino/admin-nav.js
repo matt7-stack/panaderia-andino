@@ -2382,6 +2382,26 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  names.forEach((name,i)=>tabs.append(button(name,()=>{mode=i;render();})));
  for(const b of root.querySelectorAll('.ms-lic-table-tools button')){const text=b.id==='msLicenseExport'?'Exportar licencias comerciales':b.textContent.trim();b.setAttribute('aria-label',text);b.title=text;}
  q('.ms-lic-commercial>.panel-heading').prepend(heading);filters.before(tabs);
+ // Wrap at word boundaries and keep a guarani amount (including its currency) together.
+ function licensePdfWrap(value,width){
+  const measure=text=>Array.from(text).reduce((sum,c)=>sum+(/[MW@%]/.test(c)?10:/[A-ZÁÉÍÓÚÑ]/.test(c)?8:/[ .,:il]/.test(c)?3:6),0);
+  const words=String(value).normalize('NFC').trim().match(/Gs\.[\t \u00a0]*\d+(?:[.,]\d+)*|\S+/gi)||[];
+  const isMoney=word=>/^Gs\.[\t \u00a0]*\d+(?:[.,]\d+)*$/i.test(word);
+  const widest=Math.max(1,...words.filter(isMoney).map(measure));
+  const size=Math.min(10,Math.max(8,Math.floor(width*10/widest)));
+  const limit=width*10/size,lines=[];
+  let line='';
+  const flush=()=>{if(line){lines.push(line);line='';}};
+  for(const word of words){
+   if(measure(line+(line?' ':'')+word)<=limit){line+=(line?' ':'')+word;continue;}
+   flush();
+   if(measure(word)<=limit||isMoney(word)){line=word;continue;}
+   // An uninterrupted long business name still needs a bounded line.
+   for(const c of word){if(measure(line+c)>limit)flush();line+=c;}
+  }
+  flush();
+  return {lines:lines.length?lines:[''],size};
+ }
  function licensePdf(rows,date){
   const pages=[],xs=[32,234,389,499,598,700],widths=[194,148,100,91,94,115];
   const hex=v=>Array.from(String(v).normalize('NFC'),c=>(c==='—'?151:c.charCodeAt(0)>255?63:c.charCodeAt(0)).toString(16).padStart(2,'0')).join('');
@@ -2398,16 +2418,11 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   function end(){line(32,20,'MATTSYSTEM   /   Administración',9);line(743,20,'Pág. '+(pages.length+1),9);pages.push(page);}
   start();
   rows.slice(1).forEach((row,index)=>{
-   const cells=row.map((s,i)=>{
-    const lines=[''];let w=0;
-    for(const c of String(s)){const cw=/[MW@%]/.test(c)?10:/[A-ZÁÉÍÓÚÑ]/.test(c)?8:/[ .,:il]/.test(c)?3:6;
-     if(w+cw>widths[i]){lines.push('');w=0;}lines[lines.length-1]+=c;w+=cw;}
-    return lines;
-   });
-   const h=14+Math.max(...cells.map(a=>a.length))*13;
+   const cells=row.map((s,i)=>licensePdfWrap(s,widths[i]));
+   const h=14+Math.max(...cells.map(cell=>cell.lines.length))*13;
    if(y-h<26){end();start();}
    if(index%2)page+='0.97 0.97 0.99 rg 26 '+(y-h+15)+' 790 '+h+' re f\n';
-   cells.forEach((lines,i)=>lines.forEach((s,j)=>line(xs[i],y-j*13,s,10,i?1:2)));y-=h;
+   cells.forEach((cell,i)=>cell.lines.forEach((s,j)=>line(xs[i],y-j*13,s,cell.size,i?1:2)));y-=h;
   });
   end();
  const objects=[null,'<< /Type /Catalog /Pages 2 0 R >>',null,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>'];
