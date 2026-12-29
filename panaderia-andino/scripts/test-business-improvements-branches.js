@@ -93,7 +93,7 @@ function harness({ branchId = secondaryBranch, role = 'admin', permissions = {},
       let activeBranchId=testBranch,currentModule=testModule,branchChoices=[{id:testMainBranch}],cache={};
       const labels={reports:{},inventory:{},sales:{}};
       const manager=()=>window.PanaderiaAuth.user.role==='admin';
-      const canModule=()=>true,renderTabs=()=>{},syncNavigation=()=>{};
+      const canModule=()=>true,renderTabs=()=>{},syncNavigation=()=>{},closeTvMode=()=>{};
       const clientV1=()=>true;
       const loadModule=module=>moduleLoads.push({module,branchId:activeBranchId});
     ` + helper + '\n' +

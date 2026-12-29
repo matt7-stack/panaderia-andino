@@ -54,6 +54,9 @@ module.exports=async function checkOperationalScreens(browser){
       }
       return {order};
      }
+     if(method==='PATCH'&&module==='delivery'&&u.searchParams.has('kitchen')){
+       const o=state.orders.find(x=>x.id===body.id);assertBrowser(o&&body.action==='kitchen_status'&&((o.status==='confirmed'&&body.status==='preparing')||(o.status==='preparing'&&body.status==='ready')),'Kitchen status transition');o.status=body.status;return {ok:true};
+     }
      if(method==='PATCH'&&module==='delivery'&&u.searchParams.has('gastroAccounts')){
        const a=state.accounts.find(a=>a.id===body.id);assertBrowser(a&&body.confirmed===true&&body.total===a.total&&JSON.stringify(body.ids)===JSON.stringify(a.ids),'Grouped confirmation mismatch');
        if(body.action==='reverse'){
@@ -78,7 +81,12 @@ module.exports=async function checkOperationalScreens(browser){
       if(!a)return {accounts:state.accounts,canCollect:true,canReverse:true};
       return {account:a,canCollect:true,canReverse:true,rounds:state.orders.filter(o=>o.gastro_account_id===a.id).map(o=>({id:o.id,number:o.daily_order_number,round:o.round,status:o.status,total:o.total,notes:o.notes,createdAt:o.created_at,items:o.items.map(i=>({...i,line_total:i.quantity*i.unit_price}))}))};
     }
-    if(u.searchParams.has('carta'))return {products,details};
+    if(u.searchParams.has('cartaAsset')){state.tvImageReads=(state.tvImageReads||0)+1;return {image:'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X/b0AAAAASUVORK5CYII='};}
+    if(u.searchParams.has('carta')){
+      state.tvCartaReads=(state.tvCartaReads||0)+1;if(state.tvCartaError)throw Object.assign(Error('Imposible actualizar'),{status:state.tvCartaError});
+      if(state.tvCartaFixture)return {brand:{name:'Restaurante QA'},products:[{...products[0],sale_price:state.tvPrice||18000},products[1],{id:'qa-pizza',name:'Pizza QA',category:'Pizzas',sale_price:25000,stock:3,active:true},{id:'qa-zero',name:'Jugo agotado',category:'Bebidas',sale_price:9000,stock:0,active:true}],details:[{id:products[0].id,hasImage:true,description:'Pollo con vegetales'},details[1],{id:'qa-pizza',menuSpec:{sizes:[{label:'Mediana',price:25000,available:true},{label:'Grande',price:35000,available:true}],groups:[]}}]};
+      return {products,details};
+    }
     if(u.searchParams.has('kitchen'))return {enabled:true,canOperate:true,orders:state.orders.map(o=>({id:o.id,orderNumber:o.daily_order_number,recipientName:o.recipient_name,createdAt:o.created_at,status:o.status,fulfillment:'local',items:o.items,notes:o.notes}))};
     if(u.searchParams.has('dispatch'))return {enabled:true,serviceEnabled:true,canManage:true,orders:[]};
     if(u.searchParams.has('sector')){
@@ -332,6 +340,46 @@ module.exports=async function checkOperationalScreens(browser){
   const reversedText=await reversedBill.locator('main').innerText();assert.match(reversedText,/Cuenta anulada/);assert.match(reversedText,/Cobro revertido/);assert.match(reversedText,/Sándwich de pollo/);assert.match(reversedText,/Agua mineral/);await reversedBill.close();
   const reverseWrite=await page.evaluate(()=>window.qaOps.writes.at(-1));assert.equal(reverseWrite.body.action,'reverse');assert.equal(reverseWrite.body.total,23000);assert.equal(reverseWrite.body.restock,false);
   await account.locator('[data-gastro-close]').click();await board.getByText('Historial de cuentas').waitFor();
+  // Mode TV: actual browser dialogs, full viewport fallback, shared kitchen updates
+  // and server-scoped menu data. Accelerate only presentation/poll intervals in QA.
+  await page.evaluate(()=>{
+   const nativeTimeout=window.setTimeout,nativeInterval=window.setInterval;
+   window.qaTvRestore=()=>{window.setTimeout=nativeTimeout;window.setInterval=nativeInterval;delete document.documentElement.requestFullscreen;};
+   window.setTimeout=(fn,ms,...args)=>nativeTimeout(fn,ms===30000?700:ms,...args);
+   window.setInterval=(fn,ms,...args)=>nativeInterval(fn,ms===12000?1200:ms===120000?6000:ms,...args);
+   document.documentElement.requestFullscreen=()=>Promise.reject(Error('Fullscreen unavailable in test TV'));
+  });
+  await page.setViewportSize({width:1920,height:1080});await open('cocina');
+  const kitchenTvButton=page.locator('#erpContent [data-kitchen-tv]');await kitchenTvButton.click();
+  const tv=page.locator('#msTvDialog');await tv.waitFor({state:'visible'});assert.equal(await tv.getAttribute('data-tv-mode'),'kitchen');
+  assert.equal(await tv.locator('#erpContent').count(),1);assert.equal(await page.locator('#erpContent').count(),1);
+  assert.match(await tv.innerText(),/Sándwich de pollo/);assert(!/Gs\.|Registrar cobro|0000000/.test(await tv.innerText()));
+  const tvGeometry=await tv.evaluate(el=>({width:el.clientWidth,height:el.clientHeight,viewport:[innerWidth,innerHeight],font:parseFloat(getComputedStyle(el.querySelector('.ms-kitchen-order li')).fontSize),columns:getComputedStyle(el.querySelector('[data-kitchen-board]>.row')).gridTemplateColumns.split(' ').length}));
+  assert.equal(tvGeometry.width,tvGeometry.viewport[0]);assert.equal(tvGeometry.height,tvGeometry.viewport[1]);assert(tvGeometry.font>=24&&tvGeometry.columns===3,JSON.stringify(tvGeometry));
+  await tv.locator('[data-kitchen-order="qa-order-0"][data-kitchen-status=preparing]').click();await tv.locator('[data-kitchen-order="qa-order-0"][data-kitchen-status=ready]').waitFor({state:'visible'});
+  await tv.locator('[data-kitchen-order="qa-order-0"][data-kitchen-status=ready]').click();await page.waitForFunction(()=>window.qaOps.orders[0].status==='ready');
+  await page.evaluate(()=>window.qaOps.orders.push({id:'qa-tv-new',daily_order_number:'PED-TV-202',recipient_name:'TV nuevo',created_at:'2026-12-20T12:05:00Z',status:'confirmed',notes:'Sin cebolla',items:[{quantity:2,description:'Comanda nueva',unit_price:6000}]}));
+  await tv.getByText('Comanda nueva').waitFor({state:'visible'});assert.match(await tv.innerText(),/Sin cebolla/);assert(!/Gs\.|6000/.test(await tv.innerText()));
+  await tv.locator('[data-tv-exit]').click();await tv.waitFor({state:'detached'});assert.equal(await page.locator('#page-erp #erpContent').count(),1);
+  // A read-only carta automatically rotates categories and remains read-only for a manager.
+  await page.evaluate(()=>window.qaOps.tvCartaFixture=true);await open('carta');
+  await page.locator('#cartaPageContent [data-carta-tv]').click();await tv.waitFor({state:'visible'});assert.equal(await tv.getAttribute('data-tv-mode'),'carta');
+  assert.match(await tv.innerText(),/Restaurante QA/);assert.match(await tv.innerText(),/18[.\s]?000/);assert.equal(await tv.locator('[data-carta-order-product],[data-carta-create-order]').count(),0);
+  await tv.getByText('Jugo agotado').waitFor({state:'visible',timeout:5000});assert.match(await tv.innerText(),/Sin stock/);
+  await tv.locator('[data-tv-pause]').click();const paused=await tv.locator('.ms-tv-menu-heading').innerText();await page.waitForTimeout(1500);assert.equal(await tv.locator('.ms-tv-menu-heading').innerText(),paused);
+  await tv.locator('[data-tv-slide="1"]').click();assert.match(await tv.innerText(),/Pizza QA/);assert.match(await tv.innerText(),/25[.\s]?000/);assert.match(await tv.innerText(),/35[.\s]?000/);
+  await page.keyboard.press('ArrowRight');assert.match(await tv.innerText(),/Sándwich de pollo/);
+  await page.evaluate(()=>window.qaOps.tvPrice=21000);await tv.locator('[data-tv-refresh]').click();await tv.getByText(/21[.\s]?000/).waitFor();
+  const writesBefore=await page.evaluate(()=>window.qaOps.writes.length);await page.setViewportSize({width:390,height:820});
+  assert.equal(await tv.evaluate(el=>el.scrollWidth<=el.clientWidth+1),true);assert.equal(await tv.locator('[data-carta-order-product]').count(),0);
+  await page.evaluate(()=>window.dispatchEvent(new Event('offline')));assert.match(await tv.locator('[data-tv-status]').innerText(),/Sin conexión/);
+  await page.evaluate(()=>{window.qaOps.tvCartaError=503;});await tv.locator('[data-tv-refresh]').click();await tv.getByText('Carta sin actualizar · reintentando').waitFor();
+  await page.evaluate(()=>{window.qaOps.tvCartaError=403;});await tv.locator('[data-tv-refresh]').click();await tv.waitFor({state:'detached'});
+  assert.equal(await page.evaluate(()=>window.qaOps.writes.length),writesBefore,'TV carta must not make writes');
+  await page.evaluate(()=>{window.qaOps.tvCartaError=0;});await open('carta');await page.locator('#cartaPageContent [data-carta-tv]').click();await tv.waitFor({state:'visible'});await page.keyboard.press('Escape');await tv.waitFor({state:'detached'});
+  await open('carta');await page.locator('#cartaPageContent [data-carta-tv]').click();await tv.waitFor({state:'visible'});await page.evaluate(()=>window.dispatchEvent(new Event('panaderia:logout')));await tv.waitFor({state:'detached'});
+  await page.evaluate(()=>{window.qaTvRestore();window.qaOps.tvCartaFixture=false;});
+  console.log('PASS TV mode: 1920×1080 kitchen full viewport, status actions and polling; carta rotation, pause, keyboard, prices, stock, mobile, network errors and logout.');
   await page.evaluate(()=>window.qaERP.stop());
   assert.deepEqual(errors,[]);console.log('PASS private ERP screens: 26 QA screens, 3 widths, light/dark heading and kitchen status contrast; original and redesigned form controls match; actual order and sales forms, synthetic transport; sector boards and limited employee; kitchen receives order without sale, commerce records one transfer sale.');
  }finally{await page.close();}

@@ -1304,7 +1304,7 @@
       @media(max-width:340px){#cartaPageContent .ms-carta-grid,#msCartaCustomerDialog .ms-carta-grid{grid-template-columns:minmax(0,1fr)!important}}
     `;document.head.append(style);
   }
-  function cartaProductCards(data){
+  function cartaProductCards(data,displayOnly=false){
     const products=Array.isArray(data.products)?data.products:[],published=new Map((data.published?.products||[]).map(p=>[String(p.id),p])),details=new Map((data.details||[]).map(p=>[String(p.id),p]));
     return products.map(p=>{
       const d=details.get(String(p.id)),live=published.get(String(p.id)),category=String(p.category||'Sin categoría'),spec=d?.menuSpec||live?.menuSpec;
@@ -1317,7 +1317,7 @@
       const variants=sizes.map(v=>'<p class="small mb-1">'+esc(v.label)+' · '+money(v.price)+'</p>').join('');
       const detail=variants||choices?'<details class="small"><summary>Opciones disponibles</summary>'+variants+choices+'</details>':'';
 
-      return '<article class="ms-carta-card" data-carta-product data-name="'+esc(p.name+' '+description)+'" data-category="'+esc(category)+'">'+(d?.hasImage?'<div class="ms-carta-photo"><img data-carta-asset="'+esc(p.id)+'" width="480" height="360" alt="'+esc(p.name)+'" decoding="async" hidden></div>':'')+'<h3>'+esc(p.name)+'</h3>'+(description?'<p class="ms-carta-description">'+esc(description)+'</p>':'')+detail+'<div class="ms-carta-actions"><strong class="ms-carta-price">'+price+'</strong>'+(cartaCanOrder()&&available?'<button class="btn btn-sm btn-bakery" type="button" data-carta-order-product="'+esc(p.id)+'">'+(options?'Elegir':'Agregar')+'</button>':!available?'<small class="text-muted">Sin stock</small>':'')+'</div></article>';
+      return '<article class="ms-carta-card" data-carta-product data-name="'+esc(p.name+' '+description)+'" data-category="'+esc(category)+'">'+(d?.hasImage?'<div class="ms-carta-photo"><img data-carta-asset="'+esc(p.id)+'" width="480" height="360" alt="'+esc(p.name)+'" decoding="async" hidden></div>':'')+'<h3>'+esc(p.name)+'</h3>'+(description?'<p class="ms-carta-description">'+esc(description)+'</p>':'')+(displayOnly?(variants?'<div class="ms-tv-variants">'+variants+'</div>':''):detail)+'<div class="ms-carta-actions"><strong class="ms-carta-price">'+price+'</strong>'+(!displayOnly&&cartaCanOrder()&&available?'<button class="btn btn-sm btn-bakery" type="button" data-carta-order-product="'+esc(p.id)+'">'+(options?'Elegir':'Agregar')+'</button>':!available?'<small class="text-muted">Sin stock</small>':'')+'</div></article>';
     }).join('');
   }
   function cartaPresentationHTML(data,customer=false){
@@ -1326,9 +1326,11 @@
     return '<div class="ms-carta-view"><header class="ms-carta-hero">'+(logo?'<img class="ms-carta-logo" src="'+esc(logo)+'" alt="Logo de '+esc(name)+'">':'<span class="ms-carta-initials" aria-hidden="true">'+esc(name.split(/\s+/).slice(0,2).map(s=>s[0]||'').join('').toUpperCase())+'</span>')+'<h1'+(customer?' id="msCartaTitle"':'')+'>'+esc(name)+'</h1></header><div class="ms-carta-filters"><input class="form-control" type="search" data-carta-search placeholder="Buscar en la carta" aria-label="Buscar en la carta"><select class="form-select" data-carta-category aria-label="Categoría"><option value="">Todas</option>'+categories.map(c=>'<option value="'+esc(c)+'">'+esc(c)+'</option>').join('')+'</select></div>'+categories.map(c=>'<section class="ms-carta-group" data-carta-group><h2 class="ms-carta-group-title">'+esc(c)+'</h2><div class="ms-carta-grid">'+cartaProductCards({...data,products:(data.products||[]).filter(p=>String(p.category||'Sin categoría')===c)})+'</div></section>').join('')+'<p data-carta-empty '+((data.products||[]).length?'hidden':'')+'>No hay productos para mostrar.</p></div>';
   }
   let cartaPageObserver=null;
-  function loadCartaImages(panel,valid,root=null){
+  function loadCartaImages(panel,valid,root=null,imageCache=null){
     const images=[...panel.querySelectorAll('[data-carta-asset]')];let pending=[],running=0;const requested=new Set();
-    const pump=()=>{while(valid()&&running<3&&pending.length){const image=pending.shift();running++;api('delivery','GET',undefined,'cartaAsset='+encodeURIComponent(image.dataset.cartaAsset)).then(result=>{const src=safeCartaImage(result?.image);if(valid()&&src){image.onload=()=>{if(valid())image.hidden=false;};image.src=src;}}).catch(()=>{}).finally(()=>{running--;pump();});}};
+    const apply=(image,src)=>{if(!valid()||!src)return;image.onload=()=>{if(valid())image.hidden=false;};image.src=src;if(image.complete&&image.naturalWidth>0&&valid())image.hidden=false;};
+    const remember=(key,src)=>{if(!imageCache||!src)return;imageCache.delete(key);imageCache.set(key,{src,at:Date.now()});let size=[...imageCache.values()].reduce((n,e)=>n+e.src.length,0);while(imageCache.size>40||size>8000000){const key=imageCache.keys().next().value,entry=imageCache.get(key);size-=entry.src.length;imageCache.delete(key);}};
+    const pump=()=>{while(valid()&&running<3&&pending.length){const image=pending.shift(),key=image.dataset.cartaAsset,cached=imageCache?.get(key);if(cached&&Date.now()-cached.at<300000){apply(image,cached.src);continue;}running++;api('delivery','GET',undefined,'cartaAsset='+encodeURIComponent(key)).then(result=>{const src=safeCartaImage(result?.image);if(valid()&&src){remember(key,src);apply(image,src);}}).catch(()=>{}).finally(()=>{running--;pump();});}};
     const request=image=>{if(requested.has(image))return;requested.add(image);pending.push(image);pump();};
     if(typeof IntersectionObserver==='function'){
       const observer=new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);const image=entry.target.querySelector('[data-carta-asset]');if(image)request(image);}},{root,rootMargin:'200px'});
@@ -1370,7 +1372,7 @@
       cartaData=data;cartaDataScope=scope;
       const products=Array.isArray(data.products)?data.products:[],link=data.published?.slug?catalogLink('/catalogo/'+data.published.slug):'';
       installCartaLayout();
-      content.innerHTML='<div class="d-flex flex-wrap align-items-center gap-2 mb-2">'+(cartaCanOrder()?'<button class="btn btn-bakery" type="button" data-carta-create-order><i class="bi bi-plus-lg"></i> Nuevo pedido</button>':'')+'<button class="btn btn-outline-bakery" type="button" data-carta-open>Vista cliente</button><button type="button" class="btn btn-outline-secondary btn-sm" data-carta-refresh aria-label="Actualizar carta"><i class="bi bi-arrow-clockwise"></i></button>'+(link?'<a class="btn btn-outline-bakery btn-sm" href="'+esc(link+'#productos')+'" target="_blank" rel="noopener noreferrer">Catálogo online</a>':catalogOwner()?'<button class="btn btn-outline-bakery btn-sm" type="button" data-carta-publish>Configurar catálogo</button>':'')+'</div>'+cartaPresentationHTML(data);
+      content.innerHTML='<div class="d-flex flex-wrap align-items-center gap-2 mb-2">'+(cartaCanOrder()?'<button class="btn btn-bakery" type="button" data-carta-create-order><i class="bi bi-plus-lg"></i> Nuevo pedido</button>':'')+'<button class="btn btn-outline-bakery" type="button" data-carta-open>Vista cliente</button><button type="button" class="btn btn-outline-bakery" data-carta-tv><i class="bi bi-tv" aria-hidden="true"></i> Modo TV</button><button type="button" class="btn btn-outline-secondary btn-sm" data-carta-refresh aria-label="Actualizar carta"><i class="bi bi-arrow-clockwise"></i></button>'+(link?'<a class="btn btn-outline-bakery btn-sm" href="'+esc(link+'#productos')+'" target="_blank" rel="noopener noreferrer">Catálogo online</a>':catalogOwner()?'<button class="btn btn-outline-bakery btn-sm" type="button" data-carta-publish>Configurar catálogo</button>':'')+'</div>'+cartaPresentationHTML(data);
       cartaPageObserver=loadCartaImages(content,valid);
 
     }catch(error){if(valid())content.innerHTML='<p class="alert alert-warning">'+esc(error.message||'No se pudo cargar la carta.')+'</p><button class="btn btn-outline-bakery" type="button" data-carta-refresh>Reintentar</button>';}
@@ -1395,6 +1397,134 @@
   function cartaSearchChanged(event){if(event.target.matches?.('[data-carta-search],[data-carta-category]'))filterCarta(event.target.closest('#msCartaCustomerDialog,#cartaPageContent'));}
   document.addEventListener('input',cartaSearchChanged);
   document.addEventListener('change',cartaSearchChanged);
+  // TV is an ephemeral presentation of the current tenant/branch, never a new login or public endpoint.
+  let tvMode=null;
+  const tvKitchenAllowed=()=>user()?.license?.valid===true&&gastroBusiness()&&canModule('delivery')&&allowed('delivery.kitchen')&&!user()?.isPlatformAdmin&&!user()?.is_platform_admin&&!!activeBranchId&&activeBranchId!=='all'&&currentModule==='delivery'&&(directKitchenPage||deliveryKitchenView||kitchenOnly());
+  function tvValid(state=tvMode){return !!state&&state===tvMode&&state.scope===erpScope()&&state.branch===activeBranchId&&!!activeBranchId&&activeBranchId!=='all'&&user()?.license?.valid===true&&(state.kind==='kitchen'?tvKitchenAllowed():cartaAllowed()&&cartaActive());}
+  function tvVisible(){return document.visibilityState==='visible'&&navigator.onLine!==false;}
+  function installTvLayout(){
+    if($('#msTvLayout'))return;
+    const style=document.createElement('style');style.id='msTvLayout';style.textContent=`
+      #msTvDialog[open]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-sizing:border-box;display:grid!important;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;z-index:2147483000;background:#101825!important;color:#f5f7fc!important;font-family:inherit;overscroll-behavior:contain;--tv-accent:#d6ad69;--tv-panel:#202d3d;--tv-line:#3a485b;color-scheme:dark}
+      #msTvDialog::backdrop{background:#101825}
+      #msTvDialog .ms-tv-top,#msTvDialog .ms-tv-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:clamp(8px,1.2vw,18px) clamp(12px,2.2vw,36px);background:#151f2d;border-bottom:1px solid var(--tv-line)}
+      #msTvDialog .ms-tv-footer{border-top:1px solid var(--tv-line);border-bottom:0;font-size:clamp(12px,1.2vw,18px);color:#c6d2e3}
+      #msTvDialog .ms-tv-identity{display:flex;align-items:center;gap:12px;min-width:0;flex:1 1 230px}
+      #msTvDialog .ms-tv-logo{flex:none;width:clamp(34px,3.4vw,62px);height:clamp(34px,3.4vw,62px);object-fit:contain;border-radius:10px;background:#fff}
+      #msTvDialog .ms-tv-title{margin:0;font-size:clamp(21px,2.5vw,42px)!important;line-height:1.1;font-weight:750;color:#f5f7fc!important;overflow-wrap:anywhere}
+      #msTvDialog .ms-tv-subtitle{font-size:clamp(12px,1.25vw,19px);color:#c6d2e3;display:block;overflow-wrap:anywhere}
+      #msTvDialog .ms-tv-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+      #msTvDialog button{font:inherit;cursor:pointer}
+      #msTvDialog .ms-tv-button{border:1px solid #60738c;border-radius:10px;background:#25354a;color:#fff;min-height:44px;min-width:44px;padding:8px 14px;font-size:clamp(12px,1.2vw,18px);font-weight:650;white-space:nowrap}
+      #msTvDialog .ms-tv-button:focus-visible,#msTvDialog button:focus-visible{outline:3px solid #f4c875!important;outline-offset:3px}
+      #msTvDialog .ms-tv-button:disabled{opacity:.55;cursor:default}
+      #msTvDialog .ms-tv-exit{background:#f1e9d7;color:#202532;border-color:#f1e9d7}
+      #msTvDialog .ms-tv-content{min-width:0;min-height:0;overflow:auto;padding:clamp(10px,1.8vw,28px);overscroll-behavior:contain;scrollbar-color:#556b86 #101825}
+      #msTvDialog [data-tv-status]{font-weight:600;color:#c6d2e3}
+      #msTvDialog [data-tv-status][data-warning]{color:#ffd494}
+      #msTvDialog [data-kitchen-board]{padding:0!important;margin:0!important;background:transparent!important;color:#f5f7fc!important;border:0!important;box-shadow:none!important}
+      #msTvDialog #erpContent{margin:0!important;padding:0!important;max-width:none!important;color:#f5f7fc!important}
+      #msTvDialog [data-kitchen-board]>div:first-child{margin-bottom:12px!important;justify-content:flex-end!important}
+      #msTvDialog [data-kitchen-board]>div:first-child>div:first-child,#msTvDialog [data-kitchen-tv],#msTvDialog [data-kitchen-return],#msTvDialog [data-kitchen-refresh]{display:none!important}
+      #msTvDialog [data-kitchen-board]>.row{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1.4vw,24px)!important;margin:0!important}
+      #msTvDialog [data-kitchen-board]>.row>section{width:auto!important;max-width:none!important;min-width:0!important;padding:0!important}
+      #msTvDialog [data-kitchen-board]>.row>section>.border{background:#152131!important;border:1px solid var(--tv-line)!important;border-radius:16px!important;padding:clamp(8px,1vw,18px)!important}
+      #msTvDialog [data-kitchen-board]>.row>section>.border>div:first-child{border-inline-start:5px solid #8097bc;padding-inline-start:9px;min-height:38px}
+      #msTvDialog [data-kitchen-board]>.row>section:nth-child(2)>.border>div:first-child{border-color:#f3c66d}
+      #msTvDialog [data-kitchen-board]>.row>section:nth-child(3)>.border>div:first-child{border-color:#70d9a4}
+      #msTvDialog [data-kitchen-board] h4{font-size:clamp(17px,1.8vw,30px)!important;color:#f5f7fc!important;font-weight:750}
+      #msTvDialog [data-kitchen-board] .badge{font-size:clamp(14px,1.3vw,21px)!important;padding:.35em .65em}
+      #msTvDialog .ms-kitchen-order{min-height:0!important;background:var(--tv-panel)!important;color:#f5f7fc!important;border:1px solid var(--tv-line)!important;border-radius:12px!important;box-shadow:none!important;padding:clamp(10px,1vw,18px)!important;margin:10px 0!important;overflow-wrap:anywhere;font-size:clamp(16px,1.6vw,27px)!important}
+      #msTvDialog .ms-kitchen-order>div:first-child>strong{font-size:clamp(19px,2.05vw,34px)!important;line-height:1.15;color:white!important}
+      #msTvDialog [data-kitchen-board] .text-muted,#msTvDialog #erpContent .text-muted{color:#c6d2e3!important;font-size:clamp(13px,1.1vw,19px)!important}
+      #msTvDialog .ms-kitchen-order li{font-size:clamp(17px,1.65vw,27px)!important;line-height:1.35;border-color:var(--tv-line)!important}
+      #msTvDialog .ms-kitchen-order .btn,#msTvDialog [data-gastro-sound]{font-size:clamp(14px,1.2vw,21px)!important;min-height:48px;border-color:#7892b0;color:#fff;background:#385373}
+      #msTvDialog .ms-kitchen-order .btn-success{background:#237449!important;border-color:#7ce1ad!important}
+      #msTvDialog .ms-tv-menu-heading{display:flex;align-items:baseline;justify-content:space-between;gap:14px;margin:0 0 clamp(12px,1.5vw,24px)}
+      #msTvDialog .ms-tv-menu-heading h2{font-size:clamp(23px,3vw,52px)!important;color:#f5f7fc!important;margin:0;overflow-wrap:anywhere;font-weight:800}
+      #msTvDialog .ms-tv-menu-heading span{font-size:clamp(13px,1.25vw,20px);color:#c6d2e3;flex:none}
+      #msTvDialog .ms-tv-menu-grid{display:grid;grid-template-columns:repeat(var(--tv-columns,3),minmax(0,1fr));gap:clamp(10px,1.5vw,24px)}
+      #msTvDialog .ms-carta-card{display:flex;flex-direction:column;min-width:0;gap:clamp(6px,.7vw,12px);background:var(--tv-panel)!important;color:#fff!important;padding:clamp(12px,1.4vw,24px)!important;border:1px solid var(--tv-line)!important;border-radius:16px;overflow:hidden;overflow-wrap:anywhere;min-height:0}
+      #msTvDialog .ms-carta-photo{height:clamp(86px,16vh,220px);aspect-ratio:auto;border-radius:10px;background:#303d4d}
+      #msTvDialog .ms-carta-photo img{width:100%;height:100%;object-fit:cover;display:block}
+      #msTvDialog .ms-carta-photo img[hidden]{display:none!important}
+      #msTvDialog .ms-carta-card h3{font-size:clamp(19px,2vw,34px)!important;margin:0!important;color:#fff!important;line-height:1.18}
+      #msTvDialog .ms-carta-description{font-size:clamp(13px,1.15vw,19px)!important;color:#d5dfeb!important;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+      #msTvDialog .ms-tv-variants{color:#d5dfeb;font-size:clamp(12px,1.1vw,18px);line-height:1.35}
+      #msTvDialog .ms-tv-variants p{margin:0!important;font-size:inherit!important}
+      #msTvDialog .ms-carta-actions{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+      #msTvDialog .ms-carta-actions small{color:#ffcf9d!important;font-size:clamp(13px,1.2vw,20px)}
+      #msTvDialog .ms-carta-price{color:var(--tv-accent)!important;font-size:clamp(23px,2.5vw,42px)!important;font-weight:850!important;line-height:1.1}
+      @media(max-width:899px){#msTvDialog [data-kitchen-board]>.row{grid-template-columns:1fr}#msTvDialog .ms-tv-identity{flex-basis:100%}}
+      @media(max-width:480px){#msTvDialog .ms-tv-button{padding:7px 10px}#msTvDialog .ms-tv-top{gap:8px}#msTvDialog .ms-tv-footer{padding-block:9px}}
+    `;document.head.appendChild(style);
+  }
+  function tvStatus(state,label,warning=false){if(!tvValid(state))return;const status=state.dialog.querySelector('[data-tv-status]');if(status){status.textContent=label;status.toggleAttribute('data-warning',warning);}}
+  function tvUpdated(state){if(!tvValid(state))return;state.lastUpdate=Date.now();tvStatus(state,'Actualizado '+new Date().toLocaleTimeString('es-PY',{hour:'2-digit',minute:'2-digit'}));}
+  function tvKitchenUpdate(error){const s=tvMode;if(s?.kind!=='kitchen')return;if(!tvValid(s)||[401,403].includes(Number(error?.status))){closeTvMode();return;}if(error)tvStatus(s,'Sin actualización · reintentando',true);else tvUpdated(s);}
+  function restoreTvFocus(state){if(state.trigger?.isConnected)state.trigger.focus({preventScroll:true});else if(state.kind==='kitchen')$('#erpContent [data-kitchen-tv]')?.focus({preventScroll:true});else $('#cartaPageContent [data-carta-tv]')?.focus({preventScroll:true});}
+  function closeTvMode(){
+    const s=tvMode;if(!s)return;tvMode=null;clearInterval(s.guardTimer);clearInterval(s.slideTimer);clearInterval(s.refreshTimer);s.observer?.disconnect();s.imageCache?.clear();
+    if(s.wakeLock)Promise.resolve(s.wakeLock.release()).catch(()=>{});
+    if(s.content){if(s.marker?.isConnected)s.marker.replaceWith(s.content);else{const home=s.home?.isConnected?s.home:$('#page-erp');if(home)home.appendChild(s.content);else s.content.remove();}if(s.scope!==erpScope()||s.branch!==activeBranchId||!tvKitchenAllowed())s.content.replaceChildren();}
+    if(s.dialog.open&&typeof s.dialog.close==='function')s.dialog.close();s.dialog.remove();for(const el of s.inert||[])el.removeAttribute('inert');
+    if(s.ownsFullscreen&&document.fullscreenElement===document.documentElement&&typeof document.exitFullscreen==='function')Promise.resolve(document.exitFullscreen()).catch(()=>{});
+    restoreTvFocus(s);
+  }
+  function requestTvWake(state){
+    if(!tvValid(state)||!tvVisible()||state.wakePending||state.wakeLock&&!state.wakeLock.released||!navigator.wakeLock?.request)return;
+    state.wakePending=true;Promise.resolve(navigator.wakeLock.request('screen')).then(lock=>{if(!tvValid(state)||!tvVisible())return lock.release();state.wakeLock=lock;}).catch(()=>{}).finally(()=>{state.wakePending=false;});
+  }
+  function requestTvFullscreen(state){
+    if(document.fullscreenElement||typeof document.documentElement.requestFullscreen!=='function')return;
+    try{Promise.resolve(document.documentElement.requestFullscreen()).then(()=>{if(document.fullscreenElement!==document.documentElement)return;if(tvValid(state))state.ownsFullscreen=true;else if(!tvMode&&typeof document.exitFullscreen==='function')return document.exitFullscreen();}).catch(()=>{});}catch(_){}
+  }
+  function tvMenuPageSize(){const w=innerWidth,h=innerHeight;return w>=1500&&h>=850?{cols:3,count:6}:w>=900?{cols:3,count:3}:w>=560?{cols:2,count:2}:{cols:1,count:1};}
+  function tvMenuSlides(data){const spec=tvMenuPageSize(),groups=new Map();for(const p of Array.isArray(data?.products)?data.products:[]){const category=String(p.category||'Sin categoría');if(!groups.has(category))groups.set(category,[]);groups.get(category).push(p);}const pages=[];for(const [category,products] of groups)for(let i=0;i<products.length;i+=spec.count)pages.push({category,products:products.slice(i,i+spec.count)});return {pages,cols:spec.cols};}
+  function renderTvMenu(state){
+    if(!tvValid(state))return;const {pages,cols}=tvMenuSlides(state.data),area=state.dialog.querySelector('[data-tv-content]'),count=pages.length;state.index=count?((state.index%count)+count)%count:0;state.pageCount=count;state.observer?.disconnect();const revision=++state.renderRevision;
+    const current=pages[state.index],brand=state.data?.brand||{},name=String(brand.name||user()?.businessName||'Mi negocio'),logo=safeCartaImage(brand.logo);state.dialog.querySelector('.ms-tv-title').textContent=name;const image=state.dialog.querySelector('.ms-tv-logo');if(logo){if(image.getAttribute('src')!==logo)image.src=logo;image.hidden=false;}else{image.hidden=true;image.removeAttribute('src');}
+    area.style.setProperty('--tv-columns',String(cols));area.innerHTML=current?'<div class="ms-tv-menu-heading"><h2>'+esc(current.category)+'</h2><span>'+String(state.index+1)+' / '+count+'</span></div><div class="ms-tv-menu-grid">'+cartaProductCards({...state.data,products:current.products},true)+'</div>':'<p class="ms-tv-title">No hay productos para mostrar.</p>';
+    area.scrollTop=0;state.observer=loadCartaImages(area,()=>tvValid(state)&&revision===state.renderRevision,area,state.imageCache);
+    for(const b of state.dialog.querySelectorAll('[data-tv-slide]'))b.disabled=count<2;
+  }
+  function tvNext(state,step){if(tvValid(state)&&state.kind==='carta'&&state.pageCount>1){state.index+=step;renderTvMenu(state);}}
+  function tvTogglePause(state){if(!tvValid(state)||state.kind!=='carta')return;state.paused=!state.paused;const b=state.dialog.querySelector('[data-tv-pause]');b.textContent=state.paused?'Reanudar':'Pausar';b.setAttribute('aria-pressed',String(state.paused));}
+  async function refreshTvCarta(state){
+    if(!tvValid(state)||state.kind!=='carta'||state.refreshBusy||!tvVisible())return;state.refreshBusy=true;const b=state.dialog.querySelector('[data-tv-refresh]');if(b)b.disabled=true;
+    try{const data=await api('delivery','GET',undefined,'carta=1');if(!tvValid(state))return;if(!Array.isArray(data?.products))throw Error('Carta no disponible');const signature=JSON.stringify(data);if(signature!==state.signature){state.signature=signature;state.data=data;state.imageCache.clear();renderTvMenu(state);}tvUpdated(state);}
+    catch(error){if(!tvValid(state))return;if([401,403].includes(Number(error?.status))){closeTvMode();return;}tvStatus(state,'Carta sin actualizar · reintentando',true);}
+    finally{state.refreshBusy=false;if(b)b.disabled=false;}
+  }
+  function openTvMode(kind,trigger){
+    if(tvMode||!['kitchen','carta'].includes(kind))return;
+    const kitchen=kind==='kitchen',content=kitchen?$('#erpContent'):null;
+    if(kitchen?(!tvKitchenAllowed()||!content?.querySelector('[data-kitchen-board]')):(!cartaAllowed()||!cartaActive()||!activeBranchId||activeBranchId==='all'||user()?.license?.valid!==true||!cartaData||cartaDataScope!==erpScope()))return;
+    closeCartaPresentation();installCartaLayout();installTvLayout();
+    const dialog=document.createElement('dialog');dialog.id='msTvDialog';dialog.dataset.tvMode=kind;dialog.setAttribute('aria-labelledby','msTvTitle');dialog.setAttribute('aria-modal','true');
+    const branch=branchChoices.find(b=>String(b.id)===activeBranchId)?.name||'Sucursal activa';
+    const btn=(action,label,extra='')=>'<button type="button" class="ms-tv-button'+(action==='exit'?' ms-tv-exit':'')+'" data-tv-'+action+extra+'>'+label+'</button>';
+    dialog.innerHTML='<header class="ms-tv-top"><div class="ms-tv-identity"><img class="ms-tv-logo" alt="" hidden><div><h1 class="ms-tv-title" id="msTvTitle">'+(kitchen?'Cocina':'Carta')+'</h1><span class="ms-tv-subtitle">'+(kitchen?esc(branch):'Carta · modo TV')+'</span></div></div><div class="ms-tv-controls">'+(kitchen?'':btn('slide','‹ Anterior','="-1" aria-label="Página anterior"')+btn('pause','Pausar',' aria-pressed="false"')+btn('slide','Siguiente ›','="1" aria-label="Página siguiente"'))+btn('refresh','Actualizar')+btn('exit','Salir ×',' aria-label="Salir del modo TV"')+'</div></header><main class="ms-tv-content" data-tv-content></main><footer class="ms-tv-footer"><span data-tv-status role="status"></span><span>'+ (kitchen?'Actualización automática':'Rotación automática · 12 s') +'</span></footer>';
+    const state={kind,scope:erpScope(),branch:activeBranchId,dialog,trigger,content,index:0,pageCount:0,paused:false,renderRevision:0,data:kitchen?null:cartaData,signature:kitchen?'':JSON.stringify(cartaData),imageCache:new Map(),lastUpdate:Date.now()};tvMode=state;
+    if(content){state.home=content.parentNode;state.marker=document.createComment('MATTSYSTEM TV kitchen return');content.before(state.marker);dialog.querySelector('[data-tv-content]').appendChild(content);}
+    document.body.appendChild(dialog);
+    try{if(typeof dialog.showModal==='function')dialog.showModal();else{state.inert=[...document.body.children].filter(el=>el!==dialog&&!el.hasAttribute('inert'));state.inert.forEach(el=>el.setAttribute('inert',''));dialog.setAttribute('open','');}}catch(_){closeTvMode();return;}
+    dialog.addEventListener('cancel',event=>{event.preventDefault();closeTvMode();});dialog.addEventListener('close',()=>{if(tvMode===state)closeTvMode();});
+    dialog.addEventListener('click',event=>{const control=event.target.closest('button');if(!control||!tvValid(state)||control.disabled)return;if(control.hasAttribute('data-tv-exit'))closeTvMode();else if(control.hasAttribute('data-tv-refresh')){if(kitchen)void loadModule('delivery');else void refreshTvCarta(state);}else if(control.hasAttribute('data-tv-slide'))tvNext(state,Number(control.dataset.tvSlide));else if(control.hasAttribute('data-tv-pause'))tvTogglePause(state);});
+    if(!kitchen){renderTvMenu(state);state.slideTimer=setInterval(()=>{if(!state.paused&&tvVisible())tvNext(state,1);},12000);state.refreshTimer=setInterval(()=>{void refreshTvCarta(state);},120000);}
+    if(!tvVisible())tvStatus(state,'Sin conexión · datos de la última actualización',true);else if(kitchen)tvStatus(state,'Cocina · en actualización automática');else{tvStatus(state,'Actualizando carta…');void refreshTvCarta(state);}
+    state.guardTimer=setInterval(()=>{if(!tvValid(state)||!dialog.isConnected)closeTvMode();},1000);dialog.querySelector('[data-tv-exit]')?.focus({preventScroll:true});requestTvFullscreen(state);requestTvWake(state);
+  }
+  document.addEventListener('click',event=>{const b=event.target.closest('[data-kitchen-tv],[data-carta-tv]');if(b){event.preventDefault();openTvMode(b.hasAttribute('data-kitchen-tv')?'kitchen':'carta',b);}});
+  document.addEventListener('keydown',event=>{const s=tvMode;if(!s)return;if(event.key==='Escape'){event.preventDefault();event.stopImmediatePropagation();closeTvMode();return;}if(s.kind==='carta'&&['ArrowLeft','ArrowRight'].includes(event.key)){event.preventDefault();event.stopImmediatePropagation();tvNext(s,event.key==='ArrowLeft'?-1:1);}},true);
+  document.addEventListener('fullscreenchange',()=>{if(tvMode?.ownsFullscreen&&!document.fullscreenElement)closeTvMode();});
+  document.addEventListener('visibilitychange',()=>{const s=tvMode;if(!tvValid(s)){if(s)closeTvMode();return;}if(tvVisible()){requestTvWake(s);if(s.kind==='carta'&&Date.now()-s.lastUpdate>=120000)void refreshTvCarta(s);}});
+  window.addEventListener('resize',()=>{const s=tvMode;if(s?.kind==='carta'&&tvValid(s))renderTvMenu(s);});
+  window.addEventListener('offline',()=>{const s=tvMode;if(tvValid(s))tvStatus(s,'Sin conexión · datos de la última actualización',true);});
+  window.addEventListener('online',()=>{const s=tvMode;if(!tvValid(s))return;if(s.kind==='carta')void refreshTvCarta(s);else void loadModule('delivery');});
+  for(const event of ['panaderia:logout','panaderia:pagenavigate','panaderia:branch-changed'])window.addEventListener(event,closeTvMode);
+  for(const event of ['panaderia:authenticated','mattsystem:erp-module-changed'])window.addEventListener(event,()=>{if(tvMode&&!tvValid())closeTvMode();});
+
   function syncCatalogNavigation(){
     const permitted=canConfigureCatalog();
     for(const el of document.querySelectorAll('[data-catalog-navigation]')){el.hidden=!permitted;el.setAttribute('aria-hidden',String(!permitted));}
@@ -2155,7 +2285,8 @@
       try{
         const data=await api('delivery','GET',undefined,kitchen?'kitchen=1':'officePulse=1');
         if(!valid()||orderPaymentBusy.size||$('#msOrderProofDialog')||!gastroVisible(before)||before.querySelector('[data-pos-panel][open]')||$('#erpContent')?.querySelector(selector)!==before)return;
-        if(kitchen?data.enabled!==true:data.kitchen?.enabled!==true){stopGastroPulse();await loadModule('delivery');return;}
+        if(kitchen?data.enabled!==true:data.kitchen?.enabled!==true){if(kitchen&&tvMode?.kind==='kitchen')closeTvMode();stopGastroPulse();await loadModule('delivery');return;}
+        if(kitchen)tvKitchenUpdate();
         const current=gastroSnapshot(data,kitchen),changes=gastroChanges(gastroKnown,current,kitchen);
         const nextOrders=JSON.stringify([gastroPulseOrders(data,kitchen),data.orderCounts||null]),changed=nextOrders!==lastOrders||JSON.stringify([...current])!==JSON.stringify([...gastroKnown]);
         lastOrders=nextOrders;
@@ -2165,7 +2296,7 @@
           const next=wrapper.firstElementChild;
           if(next){if(!kitchen){const pos=before.querySelector('.ms-pos-panel,.ms-pos-unavailable');if(pos)next.firstElementChild?.after(pos);}before.replaceWith(next);if(changes.length){const notice=next.querySelector('[data-kitchen-notice],[data-gastro-notice]');if(notice)notice.textContent=changes.length+' '+(kitchen?'orden(es) nueva(s) para preparar.':'pedido(s) nuevo(s) o listo(s).');playGastroSound();}}
         }
-      }catch(_){delay=60000;const notice=before.querySelector('[data-kitchen-notice],[data-gastro-notice]');if(valid()&&notice)notice.textContent='No se pudo actualizar. Reintentando al recuperar la conexión.';}
+      }catch(error){delay=60000;if(kitchen&&valid())tvKitchenUpdate(error);const notice=before.querySelector('[data-kitchen-notice],[data-gastro-notice]');if(valid()&&notice)notice.textContent='No se pudo actualizar. Reintentando al recuperar la conexión.';}
       finally{if(valid()){gastroPulseBusy=false;schedule(delay);}}
     }
     schedule(30000);
@@ -2184,7 +2315,7 @@
         return '<article class="panel settings-card mb-2 ms-kitchen-order"><div class="d-flex flex-wrap justify-content-between align-items-start gap-2"><strong style="font-size:1rem">#'+esc(String(o.orderNumber||''))+'</strong><small class="text-muted">'+esc(date(o.createdAt))+'</small></div>'+(o.recipientName?'<div class="mt-2"><small class="text-muted d-block">Nombre</small><strong>'+esc(o.recipientName)+'</strong></div>':'')+(o.fulfillment?'<small class="d-block text-muted">'+esc(({local:'Consumo en el local',pickup:'Retiro en el local',delivery:'Delivery'})[o.fulfillment]||'')+'</small>':'')+(o.scheduledFor?'<p class="small text-muted mt-1 mb-0">Programado: '+esc(date(o.scheduledFor))+'</p>':'')+'<small class="text-muted d-block mt-2">Preparar</small><ul class="list-unstyled mt-1 mb-2">'+items.map(i=>'<li class="border-bottom py-2" style="white-space:pre-line"><strong>'+esc(i.quantity)+' × </strong>'+esc(i.description)+'</li>').join('')+'</ul>'+(o.notes?'<p class="small text-muted border rounded p-2 mb-2" style="white-space:pre-line"><strong>Indicaciones:</strong> '+esc(o.notes)+'</p>':'')+(next&&data.canOperate?'<button type="button" class="btn '+(next==='ready'?'btn-success':'btn-bakery')+' w-100" data-kitchen-order="'+esc(o.id)+'" data-kitchen-status="'+next+'">'+(next==='ready'?'Listo':'Iniciar preparación')+'</button>':'')+'</article>';
       }).join('')+(rows.length?'':'<p class="small text-muted mb-1">Sin órdenes.</p>')+'</div></section>';
     }).join('');
-    return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Pedidos para preparar</h3><p class="small text-muted mb-0">Solo los alimentos e indicaciones de los pedidos confirmados de esta sucursal.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+gastroSoundButton()+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
+    return '<article class="panel settings-card mb-3" data-kitchen-board><div class="d-flex flex-wrap justify-content-between align-items-start gap-2 mb-3"><div><small class="text-muted">MATTSYSTEM · GASTRONOMÍA</small><h3 class="mb-1">Pedidos para preparar</h3><p class="small text-muted mb-0">Solo los alimentos e indicaciones de los pedidos confirmados de esta sucursal.</p></div><div class="d-flex flex-wrap gap-2"><button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-refresh>Actualizar</button>'+(data.enabled===true&&tvKitchenAllowed()?'<button type="button" class="btn btn-sm btn-outline-bakery" data-kitchen-tv><i class="bi bi-tv" aria-hidden="true"></i> Modo TV</button>':'')+gastroSoundButton()+(canDeliveryOffice()?'<button type="button" class="btn btn-sm btn-outline-secondary" data-kitchen-return>Volver a pedidos</button>':'')+'</div></div>'+(!data.canOperate?'<p class="alert alert-info py-2">Acceso de consulta.</p>':'')+(data.truncated?'<p class="alert alert-warning py-2">Se muestran las primeras 200 órdenes activas. Priorizá las pendientes de preparación.</p>':'')+'<div class="row g-2">'+cards+'</div><p class="small text-muted mt-2 mb-0" data-kitchen-notice role="status"></p></article>';
   }
 
   // Order payment selection is server-side. Busy state prevents a polling response from resetting an in-flight choice.
@@ -3368,6 +3499,7 @@
   }
   window.addEventListener('mattsystem:experience-changed',()=>applyExperience());
   async function loadModule(module){
+    if(tvMode?.kind==='kitchen'&&(module!=='delivery'||!tvValid()))closeTvMode();
     const activePos=$('#erpContent [data-pos-form]');
     if(module==='delivery'&&activePos?.isConnected&&activePos.dataset.posDirty==='true'&&activePos.dataset.submitting!=='true'&&String(activePos.elements?.branchId?.value||'')===String(activeBranchId))return;
     window.MattsystemBarcodeCamera?.close();closePosOptions();stopGastroPulse();stopWaiterWorkspace();
@@ -3385,7 +3517,8 @@
       }
       if(module==='delivery'&&(kitchenOnly()||deliveryKitchenView)){
         const data=await api('delivery','GET',undefined,'kitchen=1');if(!fresh()||!canModule('delivery'))return;
-        content.innerHTML=renderKitchenBoard(data);startGastroPulse(data,true);return;
+        if(tvMode?.kind==='kitchen'&&data.enabled!==true)closeTvMode();
+        content.innerHTML=renderKitchenBoard(data);if(data.enabled===true)tvKitchenUpdate();startGastroPulse(data,true);return;
       }
       const fetchModule=key=>jobs.push(api(key).then(result=>{next[key]={...(next[key]||{}),...result};}));
       if(canRead(module)&&!(module==='receivables'&&next.receivables))fetchModule(module);
@@ -3427,13 +3560,13 @@
         }
       }
       if(module==='delivery'){if(cartaOrderShortcut){const shortcut=cartaOrderShortcut;cartaOrderShortcut=null;if(shortcut.scope===erpScope()&&shortcut.branch===activeBranchId&&directOrdersPage&&!directKitchenPage&&!directDispatchPage&&cartaCanOrder()){const panel=content.querySelector('[data-pos-panel]');if(panel){selectWaiterTab(content.querySelector('[data-waiter-workspace]'),'new');panel.open=true;const form=panel.querySelector('[data-pos-form]');if(form)showPosStep(form,'menu');panel.scrollIntoView?.({block:'start'});if(shortcut.product){const product=[...panel.querySelectorAll('[data-pos-product]')].find(btn=>btn.dataset.posProduct===shortcut.product);if(product&&!product.disabled)product.click();else window.alert('El producto ya no está disponible.');}else panel.querySelector('[name="recipientName"]')?.focus({preventScroll:true});}}}refreshCatalogDesignPreview(content.querySelector('[data-erp-form="catalog-settings"]'));if(next.delivery?.kitchen?.enabled&&!content.querySelector('[data-waiter-workspace]'))startGastroPulse(next.delivery,false);}
-    }catch(error){if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>'+(module==='delivery'&&deliveryKitchenView&&canDeliveryOffice()?'<button type="button" class="btn btn-outline-bakery" data-kitchen-return>Volver a pedidos</button>':'');}
+    }catch(error){if(fresh()&&tvMode?.kind==='kitchen')tvKitchenUpdate(error);if(fresh())content.innerHTML='<div class="alert alert-danger">'+esc(error.message||'No se pudo cargar el módulo.')+'</div>'+(module==='delivery'&&deliveryKitchenView&&canDeliveryOffice()?'<button type="button" class="btn btn-outline-bakery" data-kitchen-return>Volver a pedidos</button>':'');}
   }
   async function activate(user){
     if(!ensureUi())return;
     const scope=erpScope(),activation=++erpActivationRevision;
     const fresh=()=>activation===erpActivationRevision&&scope===erpScope();
-    if(scope!==erpSessionScope){stopWaiterWorkspace();clearShift();cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
+    if(scope!==erpSessionScope){if(tvMode&&!tvValid())closeTvMode();stopWaiterWorkspace();clearShift();cartaRevision++;cartaData=null;cartaDataScope=null;closeCartaPresentation();$('#cartaPageContent')?.replaceChildren();stopGastroPulse();gastroSound=false;deliveryKitchenView=directKitchenPage;erpSessionScope=scope;erpLoadRevision++;cache={};activeBranchId='';branchChoices=[];const content=$('#erpContent');if(content)content.replaceChildren();const select=$('#erpBranchSelect');if(select)select.replaceChildren();}
     receivablesEnabled=false;
     if(user){
       try{
@@ -3837,7 +3970,7 @@
         window.alert('El consolidado de todas las sucursales está disponible solo para el dueño en Informes.');
         event.target.value=activeBranchId;return;
       }
-      activeBranchId=next;cache={};clearShift();if(shiftAvailable())void refreshShift();
+      closeTvMode();activeBranchId=next;cache={};clearShift();if(shiftAvailable())void refreshShift();
       if(activeBranchId){if($('#page-carta')?.classList.contains('active'))void loadCartaPage();else loadModule(currentModule);}
       return;
     }
