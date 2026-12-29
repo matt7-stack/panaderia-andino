@@ -776,7 +776,7 @@
  const locale=()=>({es:'es-PY',en:'en-US',pt:'pt-BR',gn:'gn-PY'}[document.documentElement.lang.split('-')[0]]||'es-PY');
  const put=(el,value)=>{value=String(value??'');if(el.textContent!==value)el.textContent=value;};
  const sum=(rows,key,from,to)=>rows.filter(r=>r.day>=from&&r.day<=to).reduce((a,r)=>a+Math.max(0,Number(r[key])||0),0);
- let boardKey='',boardData=null,boardAt=0,boardBusy=false,boardEpoch=0,boardSignature='',activityRoute='',boardSource='';
+ let boardKey='',boardData=null,boardAt=0,boardBusy=false,boardEpoch=0,boardRevision=0,boardQueued=false,boardSignature='',activityRoute='',boardSource='';
  function clearBoard(){boardEpoch++;boardKey='';boardData=null;boardAt=0;boardBusy=false;boardSignature='';boardSource='';period.value='today';chartSource.value='operational';chartSource.hidden=true;metrics.replaceChildren();chartBody.replaceChildren();chartLegend.replaceChildren();chart.querySelector('.ms-home-zero-note')?.remove();activityList.replaceChildren();heroCash.hidden=true;}
  function buildBoard(items){
   if(!enabled()||window.PanaderiaAuth?.user?.role==='employee'||!home.classList.contains('active'))return;
@@ -835,17 +835,29 @@
   if(!recent.length&&!activity.hidden){const empty=make('p',null,'ms-home-empty');empty.textContent=boardBusy?'Cargando actividad…':!navigator.onLine?'Sin conexión':'Sin actividad reciente disponible';activityList.append(empty);}
   if(!navigator.onLine||wantsSales&&!sales||wantsCash&&!cash||wantsOrders&&!orders){const notice=make('p',null,'ms-home-empty');notice.textContent=!navigator.onLine?'Sin conexión · datos no actualizados':boardBusy?'Actualizando indicadores…':'Algunos indicadores no están disponibles';metrics.append(notice);}
  }
+ // Reuse the latest scoped dashboard during ordinary navigation. Real operations
+ // and branch/session events invalidate it, even if a request is already in flight.
+ function queueBoardRefresh(){
+  if(boardQueued)return;boardQueued=true;
+  requestAnimationFrame(()=>{boardQueued=false;refreshBoard();});
+ }
+ function invalidateBoard(){boardRevision++;boardAt=0;queueBoardRefresh();}
  function refreshBoard(force=false){
   if(document.hidden||!enabled()||window.PanaderiaAuth?.user?.role==='employee'||!home.classList.contains('active')||home.dataset.msHomeView!=='launch')return;
   const items=actual();buildBoard(items);
   if(boardBusy||!navigator.onLine||(!force&&Date.now()-boardAt<45000)||!window.MattsystemHomeData)return;
-  const epoch=boardEpoch,key=boardKey;boardBusy=true;boardAt=Date.now();buildBoard(items);
-  Promise.resolve(window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{if(epoch!==boardEpoch||key!==boardKey)return;boardBusy=false;buildBoard(actual());});
+  const epoch=boardEpoch,key=boardKey,revision=boardRevision;boardBusy=true;boardAt=Date.now();buildBoard(items);
+  Promise.resolve(window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||revision!==boardRevision||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{
+   if(epoch!==boardEpoch||key!==boardKey)return;
+   boardBusy=false;buildBoard(actual());
+   if(revision!==boardRevision)queueBoardRefresh();
+  });
  }
  period.addEventListener('change',()=>buildBoard(actual()));chartSource.addEventListener('change',()=>buildBoard(actual()));activityButton.addEventListener('click',()=>{if(activityRoute)go(activityRoute);});
- window.addEventListener('online',()=>refreshBoard(true));window.addEventListener('offline',()=>{boardSignature='';buildBoard(actual());});
+ window.addEventListener('online',invalidateBoard);window.addEventListener('offline',()=>{boardSignature='';buildBoard(actual());});
  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshBoard();});
- for(const ev of ['panaderia:pagenavigate','panaderia:branch-changed','mattsystem:client-branch-ready','panaderia:authenticated','mattsystem:operation-recorded','mattsystem:sale-changed'])window.addEventListener(ev,()=>{boardAt=0;requestAnimationFrame(()=>refreshBoard());});
+ window.addEventListener('panaderia:pagenavigate',queueBoardRefresh);
+ for(const ev of ['panaderia:branch-changed','mattsystem:client-branch-ready','panaderia:authenticated','mattsystem:operation-recorded','mattsystem:sale-changed','mattsystem:home-data-changed','panaderia:expenses-saved'])window.addEventListener(ev,invalidateBoard);
  setInterval(()=>refreshBoard(),45000);
  let launchSignature='';
  function homeView(view){

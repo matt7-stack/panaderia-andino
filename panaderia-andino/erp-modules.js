@@ -115,7 +115,14 @@
     let endpoint=module==='receivables'?'/api/business/receivables':'/api/business/erp?module='+encodeURIComponent(module);
     if(module!=='branches'&&activeBranchId)endpoint+=(endpoint.includes('?')?'&':'?')+'branchId='+encodeURIComponent(activeBranchId);
     if(query)endpoint+=(endpoint.includes('?')?'&':'?')+query;
-    return window.PanaderiaAuth.api(endpoint,options);
+    // Some cash/order/sale actions (including offline sync and status changes)
+    // bypass the generic form handler. Invalidate Home only after a successful write.
+    const affectsHome=options.method!=='GET'&&['sales','cash','delivery'].includes(module);
+    const scope=affectsHome?erpScope():null,branch=activeBranchId;
+    const result=await window.PanaderiaAuth.api(endpoint,options);
+    if(affectsHome&&scope&&scope===erpScope()&&branch===activeBranchId&&result?.ok!==false&&typeof CustomEvent==='function')
+      window.dispatchEvent?.(new CustomEvent('mattsystem:home-data-changed'));
+    return result;
   }
   function ensureUi(){
     const nav=$('.nav-menu'),main=$('.main-content'),pageContent=main?.querySelector('.page-content');
