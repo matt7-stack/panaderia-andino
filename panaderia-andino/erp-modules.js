@@ -1405,7 +1405,8 @@
   function installTvLayout(){
     if($('#msTvLayout'))return;
     const style=document.createElement('style');style.id='msTvLayout';style.textContent=`
-      #msTvDialog[open]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-sizing:border-box;display:grid!important;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden;z-index:2147483000;background:#101825!important;color:#f5f7fc!important;font-family:inherit;overscroll-behavior:contain;--tv-accent:#d6ad69;--tv-panel:#202d3d;--tv-line:#3a485b;color-scheme:dark}
+      html.ms-tv-active,html.ms-tv-active body{overflow:hidden!important;scrollbar-gutter:auto!important;scrollbar-width:none!important}
+      #msTvDialog[open]{position:fixed!important;inset:0!important;width:100vw!important;height:100vh!important;height:100dvh!important;max-width:none!important;max-height:none!important;max-inline-size:none!important;max-block-size:none!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;box-sizing:border-box;display:grid!important;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden!important;scrollbar-gutter:auto!important;scrollbar-width:none!important;z-index:2147483000;background:#101825!important;color:#f5f7fc!important;font-family:inherit;overscroll-behavior:contain;--tv-accent:#d6ad69;--tv-panel:#202d3d;--tv-line:#3a485b;color-scheme:dark}
       #msTvDialog::backdrop{background:#101825}
       #msTvDialog .ms-tv-top,#msTvDialog .ms-tv-footer{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:clamp(8px,1.2vw,18px) clamp(12px,2.2vw,36px);background:#151f2d;border-bottom:1px solid var(--tv-line)}
       #msTvDialog .ms-tv-footer{border-top:1px solid var(--tv-line);border-bottom:0;font-size:clamp(12px,1.2vw,18px);color:#c6d2e3}
@@ -1467,7 +1468,7 @@
     const s=tvMode;if(!s)return;tvMode=null;clearInterval(s.guardTimer);clearInterval(s.slideTimer);clearInterval(s.refreshTimer);s.observer?.disconnect();s.imageCache?.clear();
     if(s.wakeLock)Promise.resolve(s.wakeLock.release()).catch(()=>{});
     if(s.content){if(s.marker?.isConnected)s.marker.replaceWith(s.content);else{const home=s.home?.isConnected?s.home:$('#page-erp');if(home)home.appendChild(s.content);else s.content.remove();}if(s.scope!==erpScope()||s.branch!==activeBranchId||!tvKitchenAllowed())s.content.replaceChildren();}
-    if(s.dialog.open&&typeof s.dialog.close==='function')s.dialog.close();s.dialog.remove();for(const el of s.inert||[])el.removeAttribute('inert');
+    if(s.dialog.open&&typeof s.dialog.close==='function')s.dialog.close();s.dialog.remove();document.documentElement.classList.remove('ms-tv-active');for(const el of s.inert||[])el.removeAttribute('inert');
     if(s.ownsFullscreen&&document.fullscreenElement===document.documentElement&&typeof document.exitFullscreen==='function')Promise.resolve(document.exitFullscreen()).catch(()=>{});
     restoreTvFocus(s);
   }
@@ -1507,7 +1508,7 @@
     dialog.innerHTML='<header class="ms-tv-top"><div class="ms-tv-identity"><img class="ms-tv-logo" alt="" hidden><div><h1 class="ms-tv-title" id="msTvTitle">'+(kitchen?'Cocina':'Carta')+'</h1><span class="ms-tv-subtitle">'+(kitchen?esc(branch):'Carta · modo TV')+'</span></div></div><div class="ms-tv-controls">'+(kitchen?'':btn('slide','‹ Anterior','="-1" aria-label="Página anterior"')+btn('pause','Pausar',' aria-pressed="false"')+btn('slide','Siguiente ›','="1" aria-label="Página siguiente"'))+btn('refresh','Actualizar')+btn('exit','Salir ×',' aria-label="Salir del modo TV"')+'</div></header><main class="ms-tv-content" data-tv-content></main><footer class="ms-tv-footer"><span data-tv-status role="status"></span><span>'+ (kitchen?'Actualización automática':'Rotación automática · 12 s') +'</span></footer>';
     const state={kind,scope:erpScope(),branch:activeBranchId,dialog,trigger,content,index:0,pageCount:0,paused:false,renderRevision:0,data:kitchen?null:cartaData,signature:kitchen?'':JSON.stringify(cartaData),imageCache:new Map(),lastUpdate:Date.now()};tvMode=state;
     if(content){state.home=content.parentNode;state.marker=document.createComment('MATTSYSTEM TV kitchen return');content.before(state.marker);dialog.querySelector('[data-tv-content]').appendChild(content);}
-    document.body.appendChild(dialog);
+    document.documentElement.classList.add('ms-tv-active');document.body.appendChild(dialog);
     try{if(typeof dialog.showModal==='function')dialog.showModal();else{state.inert=[...document.body.children].filter(el=>el!==dialog&&!el.hasAttribute('inert'));state.inert.forEach(el=>el.setAttribute('inert',''));dialog.setAttribute('open','');}}catch(_){closeTvMode();return;}
     dialog.addEventListener('cancel',event=>{event.preventDefault();closeTvMode();});dialog.addEventListener('close',()=>{if(tvMode===state)closeTvMode();});
     dialog.addEventListener('click',event=>{const control=event.target.closest('button');if(!control||!tvValid(state)||control.disabled)return;if(control.hasAttribute('data-tv-exit'))closeTvMode();else if(control.hasAttribute('data-tv-refresh')){if(kitchen)void loadModule('delivery');else void refreshTvCarta(state);}else if(control.hasAttribute('data-tv-slide'))tvNext(state,Number(control.dataset.tvSlide));else if(control.hasAttribute('data-tv-pause'))tvTogglePause(state);});

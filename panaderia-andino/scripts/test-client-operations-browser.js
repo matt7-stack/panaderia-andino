@@ -354,8 +354,9 @@ module.exports=async function checkOperationalScreens(browser){
   const tv=page.locator('#msTvDialog');await tv.waitFor({state:'visible'});assert.equal(await tv.getAttribute('data-tv-mode'),'kitchen');
   assert.equal(await tv.locator('#erpContent').count(),1);assert.equal(await page.locator('#erpContent').count(),1);
   assert.match(await tv.innerText(),/Sándwich de pollo/);assert(!/Gs\.|Registrar cobro|0000000/.test(await tv.innerText()));
-  const tvGeometry=await tv.evaluate(el=>({width:el.clientWidth,height:el.clientHeight,viewport:[innerWidth,innerHeight],font:parseFloat(getComputedStyle(el.querySelector('.ms-kitchen-order li')).fontSize),columns:getComputedStyle(el.querySelector('[data-kitchen-board]>.row')).gridTemplateColumns.split(' ').length}));
-  assert.equal(tvGeometry.width,tvGeometry.viewport[0]);assert.equal(tvGeometry.height,tvGeometry.viewport[1]);assert(tvGeometry.font>=24&&tvGeometry.columns===3,JSON.stringify(tvGeometry));
+  const tvGeometry=await tv.evaluate(el=>{const rect=el.getBoundingClientRect(),style=getComputedStyle(el);return {width:rect.width,height:rect.height,x:rect.x,y:rect.y,client:[el.clientWidth,el.clientHeight],viewport:[innerWidth,innerHeight],visual:[visualViewport.width,visualViewport.height],computed:[style.width,style.height,style.maxHeight,style.overflow,style.borderWidth,style.padding],font:parseFloat(getComputedStyle(el.querySelector('.ms-kitchen-order li')).fontSize),columns:getComputedStyle(el.querySelector('[data-kitchen-board]>.row')).gridTemplateColumns.split(' ').length};});
+  assert(tvGeometry.x===0&&tvGeometry.y===0&&tvGeometry.width===tvGeometry.viewport[0]&&tvGeometry.height===tvGeometry.viewport[1],JSON.stringify(tvGeometry));assert.deepEqual(tvGeometry.client,tvGeometry.viewport,JSON.stringify(tvGeometry));assert(tvGeometry.font>=24&&tvGeometry.columns===3,JSON.stringify(tvGeometry));
+  if(photos)await page.screenshot({path:path.join(photos,'27-cocina-modo-tv.png')});
   await tv.locator('[data-kitchen-order="qa-order-0"][data-kitchen-status=preparing]').click();await tv.locator('[data-kitchen-order="qa-order-0"][data-kitchen-status=ready]').waitFor({state:'visible'});
   await tv.locator('[data-kitchen-order="qa-order-0"][data-kitchen-status=ready]').click();await page.waitForFunction(()=>window.qaOps.orders[0].status==='ready');
   await page.evaluate(()=>window.qaOps.orders.push({id:'qa-tv-new',daily_order_number:'PED-TV-202',recipient_name:'TV nuevo',created_at:'2026-12-20T12:05:00Z',status:'confirmed',notes:'Sin cebolla',items:[{quantity:2,description:'Comanda nueva',unit_price:6000}]}));
@@ -365,6 +366,7 @@ module.exports=async function checkOperationalScreens(browser){
   await page.evaluate(()=>window.qaOps.tvCartaFixture=true);await open('carta');
   await page.locator('#cartaPageContent [data-carta-tv]').click();await tv.waitFor({state:'visible'});assert.equal(await tv.getAttribute('data-tv-mode'),'carta');
   assert.match(await tv.innerText(),/Restaurante QA/);assert.match(await tv.innerText(),/18[.\s]?000/);assert.equal(await tv.locator('[data-carta-order-product],[data-carta-create-order]').count(),0);
+  if(photos)await page.screenshot({path:path.join(photos,'28-carta-modo-tv.png')});
   await tv.getByText('Jugo agotado').waitFor({state:'visible',timeout:5000});assert.match(await tv.innerText(),/Sin stock/);
   await tv.locator('[data-tv-pause]').click();const paused=await tv.locator('.ms-tv-menu-heading').innerText();await page.waitForTimeout(1500);assert.equal(await tv.locator('.ms-tv-menu-heading').innerText(),paused);
   await tv.locator('[data-tv-slide="1"]').click();assert.match(await tv.innerText(),/Pizza QA/);assert.match(await tv.innerText(),/25[.\s]?000/);assert.match(await tv.innerText(),/35[.\s]?000/);
