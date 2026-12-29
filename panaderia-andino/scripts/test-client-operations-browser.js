@@ -193,6 +193,15 @@ module.exports=async function checkOperationalScreens(browser){
   }
   await page.evaluate(()=>{document.body.dataset.msExperience='intermediate';window.dispatchEvent(new CustomEvent('mattsystem:experience-changed',{detail:{level:'intermediate'}}));});
   await capture('04-ventas','form[data-erp-form="sales"]');
+  for(const width of [320,390,1440]){
+   await page.setViewportSize({width,height:820});
+   assert.equal(await page.locator('#licensedModulePanel .licensed-module-panel-heading .eyebrow').isVisible(),false,'Decorative label is removed');
+   assert(await page.locator('#licensedModuleTitle').isVisible());
+   assert(await page.locator('#licensedModuleDescription').isVisible());
+   const close=page.getByRole('button',{name:'Cerrar apartado',exact:true});
+   assert(await close.isVisible());assert((await close.boundingBox()).height>=44,'Close retains a touch target');
+  }
+  await page.setViewportSize({width:390,height:820});
   await open('cash');await capture('05-caja','form[data-erp-form="cash"]');await checkRecords('expenses',/Gasto ficticio/);await checkRecords('cash-movements',/Movimiento ficticio/);
   const cash=page.locator('form[data-erp-form=cash]');
   await cash.locator('[name=description]').fill('Borrador de movimiento');
@@ -280,6 +289,14 @@ module.exports=async function checkOperationalScreens(browser){
   await open('mesas');await capture('12-mesas-y-reservas','#erpContent');
   assert.equal(await page.locator('[data-erp-form=room_booking][data-id=qa-booking] button').count(),2);
   await open('catalogo');await capture('13-mi-catalogo-online','[data-catalog-step="overview"]');
+  assert.equal(await page.getByText('CONFIGURACIÓN COMERCIAL',{exact:true}).count(),0);
+  const liveState=page.locator('[data-catalog-live-state]');assert.equal(await liveState.textContent(),'Pausado');assert(await liveState.evaluate(e=>e.classList.contains('bg-secondary')));
+  for(const width of [320,390,1440]){
+   await page.setViewportSize({width,height:820});
+   const actions=page.locator('.ms-catalog-overview-actions .btn:visible');assert(await actions.count());
+   for(const action of await actions.all())assert((await action.boundingBox()).height>=44,'Catalog actions retain touch targets');
+  }
+  await page.setViewportSize({width:390,height:820});
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='comercios_generales';for(const link of document.querySelectorAll('#sidebar [data-page-link]'))if(['cocina','pedidos','repartos','carta'].includes(link.dataset.pageLink)){link.hidden=true;link.setAttribute('aria-hidden','true');}});
   await open('sales');const sale=page.locator('form[data-erp-form="sales"]').first();assert.equal(await sale.locator('[data-ms-sale-pick-list]').isVisible(),false);assert(await sale.locator('.ms-sale-sheet').isHidden(),'No empty row or border before selecting a product');assert(await sale.locator('[data-ms-sale-empty]').isVisible());const search=sale.locator('[data-ms-sale-search]');await search.fill('a');assert.equal(await sale.locator('[data-ms-sale-pick]').count(),2);await search.press('ArrowDown');assert(await sale.locator('[data-ms-sale-pick]').first().evaluate(el=>el===document.activeElement));await page.keyboard.press('ArrowDown');assert(await sale.locator('[data-ms-sale-pick]').nth(1).evaluate(el=>el===document.activeElement));await page.keyboard.press('Escape');assert(await search.evaluate(el=>el===document.activeElement));assert.equal(await search.inputValue(),'');assert.equal(await sale.locator('[data-ms-sale-pick-list]').isVisible(),false);await search.fill('sandwich');await search.press('ArrowDown');assert(await sale.locator('[data-ms-sale-pick="qa-product"]').evaluate(el=>el===document.activeElement));const searchTheme=await page.evaluate(()=>document.documentElement.dataset.mattsystemTheme||'light');for(const theme of ['light','dark']){await page.evaluate(t=>document.documentElement.dataset.mattsystemTheme=t,theme);const colors=await sale.locator('.ms-sale-pick-plus').evaluate(el=>{const css=getComputedStyle(el),lum=s=>s.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0),a=lum(css.color),b=lum(css.backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);});assert(colors>=4.5,'Search add icon contrast '+theme);}await page.evaluate(t=>document.documentElement.dataset.mattsystemTheme=t,searchTheme);await page.keyboard.press('Enter');assert(await search.evaluate(el=>el===document.activeElement));assert.equal(await sale.locator('[data-ms-sale-pick-list]').isVisible(),false);assert(await sale.locator('.ms-sale-sheet').isVisible());assert(await sale.locator('[data-ms-sale-empty]').isHidden());await sale.locator('[data-ms-sale-adjust="-1"]').click();assert(await sale.locator('.ms-sale-sheet').isHidden(),'Removing last selected product hides empty sheet');await search.fill('sandwich');await search.press('Enter');assert(await sale.locator('.ms-sale-sheet').isVisible());await sale.locator('[name=quantity]').fill('2');await sale.locator('[name=paymentMethod]').selectOption('Transferencia');
   assert.match(await sale.locator('[data-sale-total]').textContent(),/36[.\s]?000/);await capture('14-comercio-venta','form[data-erp-form="sales"]');await sale.locator('[data-sale-total]').scrollIntoViewIfNeeded();if(photos)await page.screenshot({path:path.join(photos,'15-comercio-total-y-pago.png')});

@@ -325,3 +325,14 @@ html body .ms-ticket-paper.is-compact h2{font-size:13px!important}
 
 /* Keyboard-operated product results retain a visible selection in both themes. */
 html body .ms-sale-form .ms-sale-pick:focus-visible{outline:2px solid var(--ms-ui-focus);outline-offset:-2px;background:var(--ms-ui-accent-soft)!important;color:var(--ms-ui-ink)!important}
+
+/* Daily client modules: preserve titles, guidance and closing controls without decorative labels. */
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading>.eyebrow,
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading>div>.eyebrow{display:none!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #licensedModulePanel .licensed-module-panel-heading #closeLicensedModule{min-height:44px!important;min-width:44px!important;padding:7px 10px!important}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-catalogo .ms-catalog-overview-actions .btn{min-height:44px!important;display:inline-flex;align-items:center;justify-content:center;text-align:center;white-space:normal}
+html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-catalogo [data-catalog-live-state]{max-width:100%;white-space:normal;text-align:left;line-height:1.3}
+@media(max-width:600px){
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-catalogo .ms-catalog-overview-actions{width:100%;gap:6px}
+ html body[data-ms-client-session]:not(.platform-admin):not(.auth-locked) #page-catalogo .ms-catalog-overview-actions .btn{flex:1 1 auto;min-width:0;padding:7px 9px}
+}

@@ -854,9 +854,9 @@ async function checkCatalogWorkspace(browser){
     const content=document.querySelector('#catalogPageContent'),esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const user=()=>window.PanaderiaAuth.user,catalogOwner=()=>user().role==='admin',canModule=key=>key==='delivery'&&window.qaOrders;
     const setup=new Function('content','esc','user','catalogOwner','canModule','money','catalogLink','catalogPageActive',gate+'\n'+menuAccess+'\n'+design+'\n'+preparation+'\n'+
-      'let catalogWorkspaceStep="overview";function catalogPageTitle(){return "Mi catálogo online";}function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,appearance(){const form=content.querySelector("[data-erp-form=catalog-settings]");refreshCatalogDesignPreview(form);return catalogAppearanceValues(form);},render(c){catalogWorkspaceStep="overview";content.innerHTML=renderCatalogSettings({catalogSettings:c});organizeCatalogWorkspace(content);}};');
+      'let catalogWorkspaceStep="overview";function catalogPageTitle(){return "Mi catálogo online";}function canConfigureCatalog(){return false;}function renderMenuDraft(c){return menuDraftAccess()&&c.available?"<article data-menu-draft>Menú gastronómico</article>":"";}\n'+source+'\nreturn {guide:catalogWorkspaceGuide,appearance(){const form=content.querySelector("[data-erp-form=catalog-settings]");refreshCatalogDesignPreview(form);return catalogAppearanceValues(form);},render(c,draft){catalogWorkspaceStep="overview";content.innerHTML=renderCatalogSettings({catalogSettings:c,catalogDraft:draft});organizeCatalogWorkspace(content);}};');
     const api=setup(content,esc,user,catalogOwner,canModule,n=>'Gs. '+n,()=>'/catalogo/qa',()=>true);
-    window.qaWorkspace={guide:api.guide,appearance:api.appearance,render(industry,orders,role='admin',settings={}){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{},...settings});}};
+    window.qaWorkspace={guide:api.guide,appearance:api.appearance,render(industry,orders,role='admin',settings={},draft){window.PanaderiaAuth.user={role,businessConfig:{industry}};window.qaOrders=orders;api.render({available:true,enabled:false,accepting:false,ordersAvailable:orders,productIds:[],products:[{id:'a',name:'Producto QA',price:1000,available:true},{id:'b',name:'Otro QA',price:2000,available:false}],profile:{},...settings},draft);}};
     window.confirm=()=>true;
   },{group,source:src.slice(begin,end),design:src.slice(designStart,designEnd),gate,menuAccess,preparation:src.slice(prepStart,prepEnd)});
   await page.waitForFunction(()=>document.querySelector('[data-page-link="productos"]').nextElementSibling?.dataset.pageLink==='catalogo'&&document.querySelector('[data-page-link="catalogo"]').parentElement.dataset.clientNavGroup);
@@ -871,6 +871,15 @@ async function checkCatalogWorkspace(browser){
       assert.equal(await page.locator('[data-catalog-pane]:not([hidden])').count(),1);
       assert.equal(await page.locator('.ms-catalog-industry').textContent(),await page.evaluate(k=>window.qaWorkspace.guide(k).join(' · ').replace(' · '+window.qaWorkspace.guide(k)[1],'') ,industry));
     }
+  }
+  // A private draft must not turn a paused or schedule-closed live catalog into a green status.
+  for(const [settings,draft,expected,tone] of [
+    [{accepting:false},{settings:{accepting:true}},'Pausado','bg-secondary'],
+    [{accepting:true,enabled:true,scheduleOpen:false},{settings:{accepting:true}},'Cerrado por horario','bg-secondary'],
+    [{accepting:true,enabled:true,scheduleOpen:true},{settings:{accepting:false}},'Publicado','bg-success']
+  ]){
+    await page.evaluate(({settings,draft})=>window.qaWorkspace.render('empresas_servicios',true,'admin',settings,draft),{settings,draft});
+    const status=page.locator('[data-catalog-live-state]');assert.equal(await status.textContent(),expected);assert(await status.evaluate((e,tone)=>e.classList.contains(tone),tone));
   }
   await page.evaluate(()=>window.qaWorkspace.render('empresas_servicios',true));
   assert.equal(await page.locator('[data-catalog-metric="box-seam"]').textContent(),'0');
