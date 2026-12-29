@@ -212,6 +212,24 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
    const layout=await sale.evaluate(f=>({overflow:document.documentElement.scrollWidth,heights:[...f.querySelectorAll('.ms-sale-line')].map(r=>r.getBoundingClientRect().height),scanner:[...f.querySelectorAll('.ms-scan-controls>*')].map(e=>e.getBoundingClientRect().top),overflowElements:[...document.querySelectorAll('body *')].filter(el=>el.getBoundingClientRect().right>innerWidth+2&&!el.closest('.table-responsive')).slice(0,8).map(el=>[el.tagName,el.className,Math.round(el.getBoundingClientRect().right)])}));
    assert(layout.overflow<=width+2&&layout.heights.every(h=>h<=100),'Compact checkout overflow or excessive row height '+width+' '+JSON.stringify(layout));
    assert(Math.max(...layout.scanner)-Math.min(...layout.scanner)<=3,'Scanner should fit one row '+width);
+   for(const theme of ['light','dark']){
+    await compact.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+    const quantities=await sale.locator('.ms-sale-quantity').evaluateAll(groups=>groups.filter(g=>g.getBoundingClientRect().width>0).map(g=>{
+     const [minus,input,plus]=Array.from(g.children).map(el=>el.getBoundingClientRect());
+     const box=g.getBoundingClientRect(),row=g.closest('.ms-sale-line').getBoundingClientRect();
+     return {centers:[minus,input,plus].map(r=>r.top+r.height/2),heights:[minus,input,plus].map(r=>r.height),ordered:minus.right<=input.left+1&&input.right<=plus.left+1,inside:minus.left>=box.left-1&&plus.right<=box.right+1&&box.right<=row.right+1};
+    }));
+    assert(quantities.length===2,'Expected two visible steppers');
+    const contrast=await sale.locator('.ms-sale-product-name').first().evaluate(el=>{
+     const lum=c=>c.match(/[\d.]+/g).slice(0,3).map(Number).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;}).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+     const a=lum(getComputedStyle(el).color),b=lum(getComputedStyle(el.closest('.ms-sale-line')).backgroundColor);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);
+    });
+    assert(contrast>=4.5,'Readable product name '+theme+' '+width);
+    for(const q of quantities){
+     assert(Math.max(...q.centers)-Math.min(...q.centers)<=2&&q.ordered&&q.inside,'Horizontal quantity control '+width+' '+theme+' '+JSON.stringify(q));
+     assert(q.heights.every(h=>h>=40),'Quantity targets must remain usable '+width+' '+theme);
+    }
+   }
   }
   await sale.locator('.erp-sale-item').last().locator('[data-ms-sale-adjust="-1"]').click();assert.equal(await sale.locator('.erp-sale-item').count(),1);
   await row.locator('[data-ms-sale-adjust="-1"]').click();await row.locator('[data-ms-sale-adjust="-1"]').click();assert.equal(await row.locator('[name=productId]').inputValue(),'');

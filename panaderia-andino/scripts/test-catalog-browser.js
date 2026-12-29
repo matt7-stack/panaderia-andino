@@ -504,7 +504,7 @@ async function checkWaiterWorkspace(browser){
  const source=block('  // PRODUCT_SCANNER_BEGIN','  // DEVICES_WORKSPACE_BEGIN')+block('  function safeCartaImage(','  function closeCartaPresentation(')+block('  function posHasOptions(','  function orderTicketButton(')+block('  function renderNamedAccounts(','  function printNamedAccount(')+block('  function waiterWorkspaceAllowed(','  function renderDelivery(')+block('  async function submitForm(',"  document.addEventListener('change',event=>{");
  const page=await browser.newPage({viewport:{width:390,height:844}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  try{
-  await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{max-width:100%;width:100%}.ms-pos-grid{display:grid}.btn{font:inherit;cursor:pointer;max-width:100%;white-space:normal}.ms-pos-product{display:flex;flex-direction:column;min-width:0}.ms-pos-line{display:flex;flex-wrap:wrap;gap:5px}.ms-pos-line input[name=quantity]{max-width:52px}.border{border:1px solid #ddd}[hidden]{display:none!important}dialog{max-width:95vw}input,select,textarea{max-width:100%}</style></head><body><main id="qa"></main></body></html>');
+  await page.setContent('<!doctype html><html><head><style>*{box-sizing:border-box}body{margin:0;padding:10px;font:15px system-ui;--bs-body-color:#162339;--bs-body-bg:#fff;--bs-border-color:#ccd2d9}.form-control,.form-select{max-width:100%;width:100%}.ms-pos-grid{display:grid}.btn{font:inherit;cursor:pointer;max-width:100%;white-space:normal}.ms-pos-product{display:flex;flex-direction:column;min-width:0}.ms-pos-line{display:flex;flex-wrap:wrap;gap:5px}.ms-pos-line input[name=quantity]{max-width:52px}.border{border:1px solid #ddd}[hidden]{display:none!important}dialog{max-width:95vw}input,select,textarea{max-width:100%}</style></head><body><section id="erpContent"><main id="qa"></main></section></body></html>');
   await page.addStyleTag({content:fs.readFileSync(path.join(__dirname,'../workspace-theme.css'),'utf8')+'\nbody button{flex:1;white-space:normal;overflow-wrap:anywhere;word-break:break-word}'});
   await page.evaluate(({source,pid})=>{
    const state={review:false,cashier:false,calls:[],webPending:true,writes:[],quotes:[],alerts:[]};
@@ -577,6 +577,15 @@ async function checkWaiterWorkspace(browser){
   for(const width of [320,390,768,1440]){
    await page.setViewportSize({width,height:844});
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Waiter order workspace overflows '+width);
+   for(const theme of ['light','dark']){
+    await page.evaluate(t=>document.documentElement.dataset.mattsystemTheme=t,theme);
+    const controls=await root.locator('.ms-pos-quantity').evaluateAll(groups=>groups.filter(g=>g.getBoundingClientRect().width>0).map(g=>{
+     const [minus,input,plus,remove]=Array.from(g.children).map(el=>el.getBoundingClientRect());
+     return {y:[minus,input,plus,remove].map(r=>r.top+r.height/2),height:[minus,input,plus].map(r=>r.height),ordered:minus.right<=input.left+1&&input.right<=plus.left+1&&plus.right<remove.left};
+    }));
+    assert(controls.length===2,'Two visible order rows');
+    assert(controls.every(q=>Math.max(...q.y)-Math.min(...q.y)<=2&&q.ordered&&q.height.every(h=>h>=44)),'Order quantity geometry '+width+' '+theme+' '+JSON.stringify(controls));
+   }
   }
   await root.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaWaiter.writes.length===1);
   const waiterWrite=await page.evaluate(()=>window.qaWaiter.writes[0]);assert.equal(waiterWrite.roomTable,2);assert.equal(waiterWrite.fulfillment,'local');assert.equal(waiterWrite.paymentMethod,'');assert.equal(waiterWrite.items.length,2);assert.equal(waiterWrite.items[0].unitPrice,30000);assert.deepEqual(waiterWrite.items[0].selection.choices,{extras:['queso']});
@@ -603,6 +612,14 @@ async function checkWaiterWorkspace(browser){
    await page.setViewportSize({width,height:844});
    const geometry=await dialog.evaluate(el=>{const bounds=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect(),preview=el.querySelector('.ms-pos-options-preview').getBoundingClientRect(),fields=el.querySelector('.ms-pos-options-fields').getBoundingClientRect();return {visible:footer.bottom<=innerHeight+1&&footer.bottom<=bounds.bottom+1,overflow:el.scrollWidth>el.clientWidth+2,full:bounds.width>=innerWidth-1&&bounds.height>=innerHeight-1,split:fields.left>preview.right+5};});
    assert(geometry.visible&&!geometry.overflow,'Internal configurator layout '+width+' '+JSON.stringify(geometry));
+   for(const theme of ['light','dark']){
+    await page.evaluate(t=>document.documentElement.dataset.mattsystemTheme=t,theme);
+    const controls=await dialog.locator('.ms-pos-options-qty>.d-flex').evaluate(g=>{
+     const [minus,value,plus]=Array.from(g.children).map(el=>el.getBoundingClientRect());
+     return {y:[minus,value,plus].map(r=>r.top+r.height/2),heights:[minus,value,plus].map(r=>r.height),ordered:minus.right<=value.left+1&&value.right<=plus.left+1};
+    });
+    assert(Math.max(...controls.y)-Math.min(...controls.y)<=2&&controls.ordered&&controls.heights.every(h=>h>=44),'Options quantity geometry '+width+' '+theme+' '+JSON.stringify(controls));
+   }
    if(width<=390)assert(geometry.full,'Internal mobile pizza fills the screen');
    if(width===1440)assert(geometry.split,'Internal desktop modal splits photo and options');
   }
