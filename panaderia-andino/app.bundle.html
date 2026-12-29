@@ -6368,6 +6368,12 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
   // BEGIN DAILY_SIMPLIFY_HELPERS
   function msDailySearchText(value){return String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('es').trim();}
   function msDailyMatches(query,...values){const text=values.map(msDailySearchText).join(' ');return msDailySearchText(query).split(/\s+/).filter(Boolean).every(word=>text.includes(word));}
+  // Protect user-controlled text when a CSV is opened in a spreadsheet; keep typed amounts numeric.
+  function msCsvCell(value){
+    const text=String(value??'');
+    const unsafe=typeof value!=='number'&&(/^[\s\u0000-\u001f]*[=+\-@＝＋－＠]/.test(text)||/^[\t\r\n]/.test(text));
+    return '"'+(unsafe?"'"+text:text).replace(/"/g,'""')+'"';
+  }
   function msDailyPreferences(value){
     if(!value||!['all','income','expense'].includes(value.type)||!['today','week','month','all'].includes(value.period))return null;
     return {type:value.type,period:value.period};
@@ -8186,7 +8192,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
     const from = $('#movementStartDate').value; const to = $('#movementEndDate').value;
     const filtered = state.movements.filter((item) => msDailyMatches(search,item.description,item.category,item.note,item.payment) && (type === 'all' || item.type === type) && (category === 'all' || item.category === category) && (!from || item.date >= from) && (!to || item.date <= to));
     const csv = [['Fecha', 'Descripción', 'Categoría', 'Tipo', 'Método de pago', 'Importe', 'Observación'], ...filtered.map((item) => [item.date, item.description, item.category, item.type === 'income' ? 'Ingreso' : 'Gasto', item.payment, item.amount, item.note || ''])]
-      .map((line) => line.map((value) => `"${String(value ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+      .map((line) => line.map(msCsvCell).join(';')).join('\r\n');
     const blob = new Blob(['\ufeff' + csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = `movimientos-mattsystem-${todayISO()}.csv`; link.click(); URL.revokeObjectURL(url); notify('Archivo CSV generado.');
   });
@@ -8834,7 +8840,7 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
   function exportAdminTableCSV(tableId,fileBase){
     const table=document.getElementById(tableId);
     if(!table)throw new Error('No se encontró la tabla para exportar.');
-    const rows=[...table.querySelectorAll('tr')].map(row=>[...row.querySelectorAll('th,td')].map(cell=>{const value=(cell.innerText||cell.textContent||'').replace(/\s+/g,' ').trim();return '"'+value.replace(/"/g,'""')+'"';}).join(';')).filter(row=>row.length>0);
+    const rows=[...table.querySelectorAll('tr')].map(row=>[...row.querySelectorAll('th,td')].map(cell=>{const value=(cell.innerText||cell.textContent||'').replace(/\s+/g,' ').trim();return msCsvCell(value);}).join(';')).filter(row=>row.length>0);
     if(!rows.length)throw new Error('No hay datos disponibles para exportar.');
     const csv='\uFEFF'+rows.join('\r\n');
     const blob=new Blob([csv],{type:'text/csv;charset=utf-8;'});

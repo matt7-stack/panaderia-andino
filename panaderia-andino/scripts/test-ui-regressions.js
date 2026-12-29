@@ -1129,3 +1129,32 @@ test('La fidelidad de demostración es optativa, acredita una vez por venta y co
  click('reset');assert.equal(snapshot().loyalty.config.enabled,true);assert.equal(snapshot().loyalty.cards.length,1);
  assert.equal(snapshot().loyalty.cards[0].stamps,2);
 });
+
+
+test('CSV export trata fórmulas de texto como texto y conserva importes numéricos',()=>{
+ const code=sourceBetween(html,'  function msCsvCell(value){','  function msDailyPreferences(value){');
+ const csv=vm.runInNewContext(code+'\nmsCsvCell;');
+ for(const text of ['=1+1','  +1+1','-1+1','@QA','\ttexto','\rtexto','\ntexto','＝1+1','＋1','－1','＠QA','\u0001=1+1']){
+   assert.equal(csv(text),"\"'"+text.replace(/"/g,'""')+'"');
+ }
+ for(const value of [120000,-8000,0])assert.equal(csv(value),'"'+value+'"');
+ assert.equal(csv('Café; "Ñandutí"\nSegunda línea'),'"Café; ""Ñandutí""\nSegunda línea"');
+ assert.equal(csv(null),'""');
+});
+
+test('Movimientos y reportes administrativos utilizan celdas CSV seguras',async()=>{
+ const helper=sourceBetween(html,'  function msCsvCell(value){','  function msDailyPreferences(value){');
+ const movement=sourceBetween(html,"  $('#exportMovements')?.addEventListener('click', () => {",'  // Notas');
+ const admin=sourceBetween(html,'  function exportAdminTableCSV(tableId,fileBase){',"  document.addEventListener('click',(event)=>{");
+ let content,click;
+ const fields={exportMovements:{addEventListener:(_,fn)=>{click=fn;}},movementsTableBody:{querySelectorAll:()=>[{}]},movementSearch:{value:''},movementTypeFilter:{value:'all'},movementCategoryFilter:{value:'all'},movementStartDate:{value:''},movementEndDate:{value:''}};
+ const rows=[{date:'2026-12-29',description:'=1+1',category:'Caja',type:'income',payment:'Efectivo',amount:120000,note:'  @QA'}];
+ const table={querySelectorAll:()=>[{querySelectorAll:()=>[{innerText:'+1+1'},{innerText:'123000'}]}]};
+ const context=vm.createContext({Blob,URL:{createObjectURL:b=>(content=b,'blob:qa'),revokeObjectURL(){}},document:{getElementById:()=>table,createElement:()=>({click(){},remove(){}}),body:{appendChild(){}}},$:id=>fields[id.slice(1)],state:{movements:rows},msDailyMatches:()=>true,todayISO:()=> '2026-12-29',notify(){},setTimeout(){}});
+ vm.runInContext(helper+'\n'+movement+'\n'+admin,context);
+ click();
+ const exported=await content.text();
+ assert.match(exported,/"2026-12-29";"'=1\+1";"Caja";"Ingreso";"Efectivo";"120000";"'  @QA"/);
+ vm.runInContext("exportAdminTableCSV('qa','qa');",context);
+ assert.equal(await content.text(),"\"'+1+1\";\"123000\"");
+});
