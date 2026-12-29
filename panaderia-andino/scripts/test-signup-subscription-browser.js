@@ -189,6 +189,28 @@ async function main(){
   await users.check();check('public quote blocks incompatible selection without silently adding a paid module',await page.locator('#copy').isDisabled()&&!await employees.isChecked()&&/incluí también: Empleados y pagos/.test(await page.locator('#totals').innerText()));
   await employees.check();check('compatible public quote preserves exact amount',await page.locator('#copy').isEnabled()&&/1[.\s]610[.\s]000/.test(await page.locator('#totals').innerText()));
   await employees.uncheck();check('removing prerequisite blocks the estimate again',await page.locator('#copy').isDisabled());
+  // Exercise the real copy button against an isolated clipboard; no messages leave loopback.
+  await users.uncheck();
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.qaCopiedQuote=text;}}}));
+  check('WhatsApp stays unavailable without a configured contact',await page.locator('#contact').isDisabled()&&await page.locator('#copy').isEnabled());
+  const fmt=n=>'Gs. '+new Intl.NumberFormat('es-PY',{maximumFractionDigits:0}).format(n);
+  const copiedQuote=async(mode,extras,configuration,expected)=>{
+   await page.locator('#mode').selectOption(mode);
+   await users.setChecked(extras);await employees.setChecked(extras);
+   await page.locator('#configuration').setChecked(configuration);
+   await page.evaluate(()=>{window.qaCopiedQuote='';});
+   await page.locator('#copy').click();
+   await page.waitForFunction(()=>!!window.qaCopiedQuote);
+   const message=await page.evaluate(()=>window.qaCopiedQuote);
+   const rows=await page.locator('#totals .total-row').evaluateAll(nodes=>nodes.map(n=>[n.querySelector('span').textContent,n.querySelector('strong').textContent]));
+   check('copied '+mode+' '+(extras?'with extras':'without extras')+' uses the exact displayed breakdown',JSON.stringify(rows.map(([,value])=>value))===JSON.stringify(expected.map(fmt))&&rows.every(([label,value])=>message.split('\n').includes(label+': '+value)));
+   if(mode==='annual')check('annual copy distinguishes the reference from payment',message.includes('solo referencia, no es otro cobro')&&message.includes('Pago anual (15% de descuento)'));
+   if(mode==='permanent')check('permanent copy identifies recurring extras only',message.includes('Mensualidad de módulos adicionales'));
+  };
+  await copiedQuote('monthly',false,false,[1200000,120000,1320000]);
+  await copiedQuote('annual',false,false,[1200000,1224000,120000,2424000]);
+  await copiedQuote('annual',true,true,[1700000,1632000,160000,3332000]);
+  await copiedQuote('permanent',true,false,[5050000,40000,5090000]);
   check('no browser JS errors',errors.length===0);
   console.log(JSON.stringify({approved:assertChecks.length,checks:assertChecks,realEmails:0,realDatabaseCalls:0,realPayments:0},null,2));
  }finally{global.fetch=oldFetch;if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
