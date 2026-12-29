@@ -668,7 +668,11 @@ async function checkDeliveryScannerSheet(browser){
   await second.locator('[name=unitPrice]').fill('9000');assert.equal(await total.textContent(),'Gs. 39000');
   await second.locator('[data-erp-remove-row]').click();assert.equal(await total.textContent(),'Gs. 12000');
   assert.equal(await sheet.locator('tbody tr').count(),1);
+  const remaining=page.locator('.erp-delivery-item').first();
+  await remaining.locator('[name=productId]').selectOption('b');
+  assert.deepEqual(await sheet.locator('tbody tr').first().locator('td').allTextContents(),['2','Artículo B','Gs. 8000','Gs. 16000']);
   for(const width of [320,390,768,1440]){await page.setViewportSize({width,height:844});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2),'Delivery scanner sheet overflow '+width);}
+  await page.locator('form').evaluate(form=>form.reset());await sheet.waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>window.qaSubmitted===true),false);assert.deepEqual(errors,[]);
  }finally{await page.close();}
  console.log('PASS non-POS order scanner sheet: leading zero, stock limit, merging, manual quantity and price, removal, invalid input, no write, responsive layout.');

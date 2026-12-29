@@ -450,11 +450,12 @@
   }
   function scheduleOrderScanSheet(event){
     const form=event.target.closest?.('form[data-erp-form="delivery"]');
-    if(!form||event.type!=='reset'&&!event.target.closest?.('.erp-delivery-item,[data-erp-add-row],[data-erp-remove-row]'))return;
-    queueMicrotask(()=>refreshOrderScanSheet(form));
+    if(!form)return;
+    if(event.type==='reset'){setTimeout(()=>refreshOrderScanSheet(form),0);return;}
+    if(event.target.closest?.('.erp-delivery-item'))refreshOrderScanSheet(form);
   }
   function orderScannerCurrent(form){return !!form?.isConnected&&form.dataset.submitting!=='true'&&currentModule==='delivery'&&canModule('delivery')&&orderScannerAllowed(cache.delivery)&&!form.querySelector('[data-pos-menu]')?.hidden;}
-  for(const type of ['input','change','click','reset'])document.addEventListener(type,scheduleOrderScanSheet);
+  for(const type of ['input','change','reset'])document.addEventListener(type,scheduleOrderScanSheet);
   function addScannedOrderProduct(form,{code,format,focus=true}={}){
     if(!orderScannerCurrent(form))return;
     const input=form.querySelector('#msOrderScanCode'),status=form.querySelector('[data-ms-order-scan-status]');if(!input||!status)return;
@@ -4124,7 +4125,7 @@
     if(!product){if(row.classList.contains('erp-sale-item')&&price)price.value='0';return;}
     if(price)price.value=Number(product.sale_price)||0;
     if(cost)cost.value=product.cost_price||0;
-    const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item'))description.value=product.name||description.value;
+    const description=row.querySelector('[name="description"]');if(description&&row.classList.contains('erp-delivery-item')){description.value=product.name||description.value;refreshOrderScanSheet(row.closest('form[data-erp-form="delivery"]'));}
   });
   document.addEventListener('change',async event=>{
     const paymentSelect=event.target?.closest?.('[data-catalog-payment]');
@@ -4329,9 +4330,9 @@
       return;
     }
     const add=event.target.closest('[data-erp-add-row]');
-    if(add){const kind=add.dataset.erpAddRow,container=$(kind==='sale'?'#erpSaleItems':kind==='purchase'?'#erpPurchaseItems':kind==='delivery'?'#erpDeliveryItems':'#erpRecipeIngredients');if(container)container.insertAdjacentHTML('beforeend',kind==='sale'?saleItemRow():kind==='purchase'?purchaseItemRow():kind==='delivery'?deliveryItemRow():recipeIngredientRow());return;}
+    if(add){const kind=add.dataset.erpAddRow,container=$(kind==='sale'?'#erpSaleItems':kind==='purchase'?'#erpPurchaseItems':kind==='delivery'?'#erpDeliveryItems':'#erpRecipeIngredients');if(container){container.insertAdjacentHTML('beforeend',kind==='sale'?saleItemRow():kind==='purchase'?purchaseItemRow():kind==='delivery'?deliveryItemRow():recipeIngredientRow());if(kind==='delivery')refreshOrderScanSheet(container.closest('form[data-erp-form="delivery"]'));}return;}
     const removeRow=event.target.closest('[data-erp-remove-row]');
-    if(removeRow){const row=removeRow.closest('.erp-line-item'),parent=row?.parentElement;if(parent?.querySelectorAll('.erp-line-item').length>1)row.remove();return;}
+    if(removeRow){const row=removeRow.closest('.erp-line-item'),parent=row?.parentElement;if(parent?.querySelectorAll('.erp-line-item').length>1){const form=row.closest('form[data-erp-form="delivery"]');row.remove();refreshOrderScanSheet(form);}return;}
     const tab=event.target.closest('[data-erp-tab]');
     if(tab){
       if(clientV1()&&(tab.dataset.erpTab===currentModule||window.MattsystemClientNavigationGuard?.()===false))return;
