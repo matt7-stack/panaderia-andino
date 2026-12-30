@@ -203,6 +203,18 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   await sale.locator('#msScanProductCode').fill('00123');await sale.locator('#msScanProductCode').press('Enter');
   assert.equal(await row.locator('[name=quantity]').inputValue(),'3');
   assert.match(await row.locator('[data-ms-sale-line-total]').textContent(),/18[.,]000/);
+  const quantity=row.locator('[name=quantity]');
+  await quantity.fill('1.234');
+  assert.equal(await quantity.evaluate(el=>el.validity.stepMismatch),true);
+  await row.locator('[data-ms-sale-adjust="1"]').click();assert.equal(await quantity.inputValue(),'1.234');
+  await sale.locator('#msScanProductCode').fill('00123');await sale.locator('#msScanProductCode').press('Enter');
+  assert.match(await sale.locator('[data-ms-scan-status]').textContent(),/cantidad/i);
+  assert.equal(await quantity.inputValue(),'1.234');
+  await sale.locator('[data-ms-sale-search]').fill('Bebida');await sale.locator('[data-ms-sale-pick="p1"]').click();
+  assert.match(await sale.locator('[data-ms-sale-pick-status]').textContent(),/cantidad/i);assert.equal(await quantity.inputValue(),'1.234');
+  await sale.locator('[data-ms-sale-search]').press('Escape');
+  await quantity.fill('1.25');await row.locator('[data-ms-sale-adjust="1"]').click();assert.equal(await quantity.inputValue(),'2.25');
+  await quantity.fill('3');
   await row.locator('[data-ms-sale-adjust="-1"]').click();assert.equal(await row.locator('[name=quantity]').inputValue(),'2');
   await sale.locator('[data-ms-sale-search]').fill('nombre largo');assert.equal(await sale.locator('[data-ms-sale-pick]').count(),1);await sale.locator('[data-ms-sale-pick="p2"]').click();
   assert.equal(await sale.locator('[data-ms-sale-pick-list]').isVisible(),false);assert.equal(await sale.locator('[data-ms-sale-search]').inputValue(),'');

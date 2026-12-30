@@ -29,6 +29,27 @@ test('scan uses existing blank sale row, normal change and calculation, does not
 test('another scan increments the same product via normal input event',()=>{
  const h=harness();h.rows.push(h.makeRow('p1','2'));h.ctx.add(h.form);assert.equal(h.rows[0].quantity.value,'3');assert.deepEqual(h.events,['input']);assert.equal(h.rows.length,1);
 });
+test('scanner and manual selection preserve invalid quantities instead of rounding them silently',()=>{
+ for(const value of ['', '0', '1.234', '999999.5']){
+  const h=harness();h.rows.push(h.makeRow('p1',value));h.rows[0].quantity.validity={valid:value==='999999.5'};
+  h.ctx.add(h.form);assert.equal(h.rows[0].quantity.value,value);assert.match(h.status.textContent,/cantidad/i);assert.equal(h.events.length,0);
+  assert.match(h.ctx.manual(h.form,h.p),/cantidad/i);assert.equal(h.rows[0].quantity.value,value);
+ }
+ const h=harness();h.rows.push(h.makeRow('p1','1.25'));h.rows[0].quantity.validity={valid:true};h.ctx.add(h.form);assert.equal(h.rows[0].quantity.value,'2.25');
+});
+test('non-POS scanner never replaces a missing or invalid quantity and honors fractional stock',()=>{
+ const start=erp.indexOf('  function addScannedOrderProduct('),end=erp.indexOf("  document.addEventListener('keydown',event=>{",start);
+ const product={id:'p1',name:'Producto QA',sale_price:1000,stock_mode:'tracked',stock:2.25};
+ for(const [value,valid,expected,stock] of [['',false,'',2.25],['0',false,'0',2.25],['1.234',false,'1.234',2.25],['1.25',true,'2.25',2.25],['1.25',true,'1.25',2],['999999.5',true,'999999.5',2000000]]){
+  let changes=0;const qty={value,validity:{valid},dispatchEvent(){changes++}},fields={productId:{value:'p1'},quantity:qty,unitPrice:{value:'1000'},description:{value:product.name}};
+  const row={querySelector:s=>fields[s.match(/name="([^"]+)"/)[1]]},container={querySelectorAll:()=>[row]},input={value:'00123',focus(){},select(){}},status={};
+  const form={elements:{},hasAttribute:()=>false,querySelector:s=>s==='#msOrderScanCode'?input:s==='#erpDeliveryItems'?container:status};
+  const ctx=vm.createContext({orderScannerCurrent:()=>true,cache:{delivery:{products:[{...product,stock}]}},matchScannedProduct:products=>({product:products[0]}),refreshOrderScanSheet:()=>{},Event:class{}});
+  const scan=vm.runInContext(erp.slice(start,end)+'addScannedOrderProduct',ctx);scan(form);
+  assert.equal(qty.value,expected);assert.equal(changes,expected===value?0:1);
+  assert.match(status.textContent,expected===value?/cantidad|stock/i:/agregado/i);
+ }
+});
 test('unlicensed, permission denied, administrator and disconnected forms cannot scan',()=>{
  for(const opt of [{enabled:false},{allowed:false},{admin:true},{module:false}]){
   const h=harness(opt);h.rows.push(h.makeRow());h.ctx.add(h.form);assert.equal(h.rows[0].select.value,'');assert.equal(h.breakdowns,0);
@@ -139,7 +160,10 @@ test('compact plus/minus uses normal quantity change events, clears the last row
  assert.equal(adjust(form,row,-1),true);assert.equal(qty.value,'1');
  assert.equal(adjust(form,row,-1),true);assert.equal(select.value,'');assert.equal(price.value,'0');assert.equal(qty.value,'1');assert.equal(calls,3);
  select.value='p';qty.value='1';ctx.allowed=()=>false;assert.equal(adjust(form,row,1),false);assert.equal(qty.value,'1');
- ctx.allowed=()=>true;form.dataset.submitting='true';assert.equal(adjust(form,row,1),false);
+ ctx.allowed=()=>true;select.value='p';qty.value='1.234';qty.validity={valid:false};
+ assert.equal(adjust(form,row,1),false);assert.equal(qty.value,'1.234');assert.equal(adjust(form,row,-1),false);assert.equal(qty.value,'1.234');
+ qty.value='1.25';qty.validity={valid:true};assert.equal(adjust(form,row,1),true);assert.equal(qty.value,'2.25');
+ form.dataset.submitting='true';assert.equal(adjust(form,row,1),false);
 });
 
 test('manual selection is independent of scanner entitlement and shares quantities with scanning',()=>{

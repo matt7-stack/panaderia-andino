@@ -370,7 +370,7 @@
     let row=rows.find(r=>r.querySelector('[name="productId"]')?.value===String(product.id));
     if(row){
       const qty=row.querySelector('[name="quantity"]'),n=Number(qty.value);
-      if(!Number.isFinite(n)||n<=0||n+1>1000000){return 'Revisá la cantidad de este artículo.';}
+      if(qty.validity?.valid===false||!Number.isFinite(n)||n<0.01||n+1>1000000){return 'Revisá la cantidad de este artículo.';}
       qty.value=String(Math.round((n+1)*100)/100);qty.dispatchEvent(new Event('input',{bubbles:true}));
     }else{
       row=rows.find(r=>!r.querySelector('[name="productId"]')?.value);
@@ -429,10 +429,11 @@
       const product=row.querySelector('[name="productId"]');
       if(!description&&!product?.value)return null;
       const name=description||product.selectedOptions?.[0]?.textContent||'Producto';
-      const quantity=String(row.querySelector('[name="quantity"]')?.value??'').trim();
+      const quantityField=row.querySelector('[name="quantity"]');
+      const quantity=String(quantityField?.value??'').trim();
       const price=String(row.querySelector('[name="unitPrice"]')?.value??'').trim();
       const q=Number(quantity),p=Number(price);
-      const validQuantity=quantity!==''&&Number.isFinite(q)&&q>0&&q<=1000000;
+      const validQuantity=quantity!==''&&quantityField?.validity?.valid!==false&&Number.isFinite(q)&&q>=0.01&&q<=1000000;
       const validPrice=price!==''&&Number.isSafeInteger(p)&&p>=0&&p<=1000000000;
       return {name,quantity:validQuantity?q:null,price:validPrice?p:null,total:validQuantity&&validPrice&&Number.isFinite(q*p)?q*p:null};
     }).filter(Boolean);
@@ -481,10 +482,12 @@
     }else{
       const container=form.querySelector('#erpDeliveryItems');if(!container)return;
       const rows=[...container.querySelectorAll('.erp-delivery-item')],same=rows.filter(row=>row.querySelector('[name="productId"]')?.value===String(p.id));
-      const used=same.reduce((sum,row)=>sum+Number(row.querySelector('[name="quantity"]').value||0),0);
+      const quantities=same.map(row=>row.querySelector('[name="quantity"]'));
+      if(quantities.some(q=>!q||q.validity?.valid===false||!Number.isFinite(Number(q.value))||Number(q.value)<0.01||Number(q.value)>1000000)){feedback('Revisá la cantidad de este artículo.');return;}
+      const used=quantities.reduce((sum,q)=>sum+Number(q.value),0);
       if(p.stock_mode!=='unlimited'&&(!Number.isFinite(used)||used+1>Number(p.stock||0))){feedback('No hay más stock disponible de este producto.');return;}
       const existing=same.find(row=>Number(row.querySelector('[name="unitPrice"]').value)===Number(p.sale_price||0)&&row.querySelector('[name="description"]').value===String(p.name||''));
-      if(existing){const qty=existing.querySelector('[name="quantity"]'),n=Number(qty.value);if(!Number.isFinite(n)||n<0||n>=1000000){feedback('Revisá la cantidad.');return;}qty.value=String(Math.round((n+1)*100)/100);qty.dispatchEvent(new Event('input',{bubbles:true}));}
+      if(existing){const qty=existing.querySelector('[name="quantity"]'),n=Number(qty.value);if(n+1>1000000){feedback('Revisá la cantidad.');return;}qty.value=String(Math.round((n+1)*100)/100);qty.dispatchEvent(new Event('input',{bubbles:true}));}
       else{
         let row=rows.find(r=>!r.querySelector('[name="productId"]')?.value&&!r.querySelector('[name="description"]')?.value);
         if(!row){if(rows.length>=40){feedback('El pedido admite hasta 40 líneas.');return;}container.insertAdjacentHTML('beforeend',deliveryItemRow());row=container.lastElementChild;}
@@ -679,7 +682,7 @@
     const select=row.querySelector('[name="productId"]'),qty=row.querySelector('[name="quantity"]'),price=row.querySelector('[name="unitPrice"]');
     if(!select?.value||!qty||!price)return false;
     const current=Number(qty.value);
-    if(!Number.isFinite(current)||current<0.01||current>1000000){qty.focus();return false;}
+    if(qty.validity?.valid===false||!Number.isFinite(current)||current<0.01||current>1000000){qty.focus();qty.reportValidity?.();return false;}
     const next=Math.round((current+delta)*100)/100;
     if(next>1000000)return false;
     if(next<=0){

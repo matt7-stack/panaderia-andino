@@ -681,6 +681,12 @@ async function checkDeliveryScannerSheet(browser){
   await scan('desconocido');assert.equal(await sheet.locator('tbody tr').count(),2);
   const second=page.locator('.erp-delivery-item').last();
   await second.locator('[name=quantity]').fill('');assert.equal(await total.textContent(),'Revisá los artículos');
+  await scan('00555');assert.match(await page.locator('[data-ms-order-scan-status]').textContent(),/cantidad/i);
+  assert.equal(await second.locator('[name=quantity]').inputValue(),'');assert.equal(await total.textContent(),'Revisá los artículos');
+  await second.locator('[name=quantity]').fill('1.234');assert.equal(await total.textContent(),'Revisá los artículos');
+  await scan('00555');assert.match(await page.locator('[data-ms-order-scan-status]').textContent(),/cantidad/i);
+  assert.equal(await second.locator('[name=quantity]').inputValue(),'1.234');
+  await second.locator('[name=quantity]').fill('1.25');await scan('00555');assert.equal(await second.locator('[name=quantity]').inputValue(),'2.25');
   await second.locator('[name=quantity]').fill('3');assert.equal(await total.textContent(),'Gs. 36000');
   await second.locator('[name=unitPrice]').fill('9000');assert.equal(await total.textContent(),'Gs. 39000');
   await second.locator('[data-erp-remove-row]').click();assert.equal(await total.textContent(),'Gs. 12000');
