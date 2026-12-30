@@ -58,7 +58,7 @@ test('branded startup matches the root redirect, installed PWA and secure first 
  }
  assert.ok(html.indexOf('id="msAuthBoot"')<html.indexOf('<div class="app-shell"'));
  assert.match(html,/window\.PanaderiaAuthReady\.then\(\(\)=>window\.MattsystemStartup\?\.authReady\(\)/);
- assert.match(html,/html\[data-ms-startup-pending\] :is\(#authGate,\.app-shell\)\{visibility:hidden!important/);
+ assert.match(html,/html\[data-ms-startup-pending\]:not\(\[data-ms-startup-pending="leaving"\]\) :is\(#authGate,\.app-shell\)\{visibility:hidden!important/);
  assert.match(index, /const destination = '\/app.bundle.html' \+ window.location.search \+ window.location.hash;/);
  assert.match(index,/window.location.replace\(destination\);/);
  assert.match(index,/id="continueLink" href="\/app.bundle.html"/);
@@ -68,23 +68,24 @@ test('branded startup matches the root redirect, installed PWA and secure first 
 
 test('startup only releases prepared access or the verified role-specific workspace',()=>{
  const source=html.split('<script id="ms-auth-boot-watchdog">')[1].split('</script>')[0];
- function fixture(){
-  const attrs=new Set(),frames=[],events={},timers=new Map();let seq=0,reload=0,skip=0;
+ function fixture(reducedMotion=true){
+  const attrs=new Set(),values=new Map(),frames=[],events={},timers=new Map();let seq=0,reload=0,skip=0,dispatches=0;
   const button=()=>({hidden:true,addEventListener(type,fn){assert.equal(type,'click');this.click=fn;}});
-  const boot={hidden:false,isConnected:true,dataset:{}},message={textContent:''},retry=button(),access=button();
-  const root={dataset:{},setAttribute:k=>attrs.add(k),removeAttribute:k=>attrs.delete(k)},body={hasAttribute:k=>attrs.has(k)};
+  const boot={hidden:false,isConnected:true,dataset:{},addEventListener(type,fn){events[type]=fn;}},message={textContent:''},retry=button(),access=button();
+  const root={dataset:{},setAttribute:(k,v)=>{attrs.add(k);values.set(k,v);},removeAttribute:k=>{attrs.delete(k);values.delete(k);}},body={hasAttribute:k=>attrs.has(k)};
   const elements={msAuthBoot:boot,msAuthBootMessage:message,msAuthBootRetry:retry,msAuthBootAccess:access,authGate:{isConnected:true,classList:{contains:()=>false},dataset:{}},loginForm:{dataset:{}}};
-  const page={id:'page-dashboard'},window={PanaderiaAuth:{user:null},addEventListener:(name,fn)=>events[name]=fn,dispatchEvent(){}};
+  const page={id:'page-dashboard'},window={PanaderiaAuth:{user:null},addEventListener:(name,fn)=>events[name]=fn,dispatchEvent(){dispatches++;},matchMedia:()=>({matches:reducedMotion})};
   const document={documentElement:root,body,getElementById:id=>elements[id],querySelector:selector=>selector==='.page-view.active'?page:null,addEventListener:(name,fn)=>events[name]=fn};
-  vm.runInNewContext(source,{document,window,Event:class{},location:{reload(){reload++;}},setTimeout(fn,ms){assert.equal(ms,12000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},requestAnimationFrame(fn){frames.push(fn);return frames.length;}});
+  vm.runInNewContext(source,{document,window,Event:class{},location:{reload(){reload++;}},setTimeout(fn,ms){assert.ok([12000,320,240].includes(ms));timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},requestAnimationFrame(fn){frames.push(fn);return frames.length;}});
   const startup=window.MattsystemStartup;
   const frame=()=>{while(frames.length)frames.shift()()};
   const polish=()=>{elements.authGate.dataset.msLoginLayout='v1';elements['ms-v1-login-reference']={};elements.loginForm.dataset.msLoginPolished='true';elements.msLoginLanguage={};startup.check();};
   const ready=()=>events.DOMContentLoaded();
-  const time=()=>{const pending=[...timers.values()];for(const t of pending)t();frame();};
+  const time=()=>{const pending=[...timers.entries()];for(const [id,t] of pending){if(timers.delete(id))t();}frame();};
+  const animate=name=>{events.animationend({animationName:name,target:name==='msBootExit'?boot:{classList:{contains:x=>x==='ms-boot-progress'}},pseudoElement:name==='msBootFinish'?'::before':''});frame();};
   const client=role=>{const u={id:'qa',role};window.PanaderiaAuth.user=u;startup.beginWorkspace(u);root.dataset.msAuthenticated='true';return u};
   startup.setAccessFallback(()=>{skip++});
-  return {boot,message,retry,access,attrs,elements,page,window,startup,frame,polish,ready,time,client,state:()=>({reload,skip,timers:timers.size})};
+  return {boot,message,retry,access,attrs,values,elements,page,window,startup,frame,polish,ready,time,animate,client,state:()=>({reload,skip,dispatches,timers:timers.size})};
  }
  const guest=fixture();guest.ready();guest.startup.authReady();guest.frame();assert.equal(guest.boot.hidden,false,'legacy login must stay covered');
  guest.polish();guest.frame();assert.equal(guest.boot.hidden,true);assert.equal(guest.attrs.has('data-ms-startup-pending'),false);assert.equal(guest.state().timers,0);
@@ -98,6 +99,14 @@ test('startup only releases prepared access or the verified role-specific worksp
  employee.client('employee');employee.attrs.add('data-ms-v1-shell');employee.startup.check();employee.frame();assert.equal(employee.boot.hidden,false,'manual login must cover legacy dashboard');
  employee.elements.msEmployeeWorkspace={hidden:false,dataset:{profile:'cashier'}};employee.window.MattsystemEmployeeWorkspace={getState:()=>({loading:true})};employee.startup.check();employee.frame();assert.equal(employee.boot.hidden,false);
  employee.window.MattsystemEmployeeWorkspace.getState=()=>({loading:false});employee.startup.check();employee.frame();assert.equal(employee.boot.hidden,true);
+ const animated=fixture(false);animated.ready();animated.polish();animated.startup.authReady();animated.frame();
+ assert.equal(animated.boot.dataset.msBootState,'completing');assert.equal(animated.boot.hidden,false);assert.equal(animated.values.get('data-ms-startup-pending'),'');assert.equal(animated.state().dispatches,0);
+ animated.startup.check();animated.frame();assert.equal(animated.boot.dataset.msBootState,'completing');
+ animated.animate('msBootExit');assert.equal(animated.boot.dataset.msBootState,'completing','wrong animation event cannot reveal the screen');
+ animated.animate('msBootFinish');assert.equal(animated.boot.dataset.msBootState,'leaving');assert.equal(animated.values.get('data-ms-startup-pending'),'leaving');assert.equal(animated.boot.hidden,false);assert.equal(animated.state().dispatches,0);
+ animated.animate('msBootExit');assert.equal(animated.boot.hidden,true);assert.equal(animated.attrs.has('data-ms-startup-pending'),false);assert.equal(animated.state().dispatches,1);assert.equal(animated.state().timers,0);
+ const fallback=fixture(false);fallback.ready();fallback.polish();fallback.startup.authReady();fallback.frame();fallback.time();assert.equal(fallback.boot.dataset.msBootState,'leaving');fallback.time();assert.equal(fallback.boot.hidden,true);
+ const interrupted=fixture(false);interrupted.ready();interrupted.polish();interrupted.startup.authReady();interrupted.frame();interrupted.startup.accessError();interrupted.animate('msBootFinish');assert.equal(interrupted.boot.dataset.msBootState,'error');assert.equal(interrupted.boot.hidden,false);assert.equal(interrupted.values.get('data-ms-startup-pending'),'');assert.equal(interrupted.state().dispatches,0);
  const broken=fixture();broken.time();assert.equal(broken.retry.hidden,false);assert.equal(broken.access.hidden,true);broken.retry.click();assert.equal(broken.state().reload,1);
  assert.match(html,/window\.MattsystemStartup\?\.beginWorkspace\(user\);\s*shell.hidden=false/);
  assert.match(html,/window\.MattsystemStartup\?\.accessError\(\)/);

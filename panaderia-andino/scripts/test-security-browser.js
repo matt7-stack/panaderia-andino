@@ -117,8 +117,27 @@ async function main(){
    assert.equal(await p.locator('#authEmail').isVisible(),false);
    assert.equal(await p.locator('#msAuthBoot').isVisible(),true);
    assert.equal(await p.locator('.app-shell').isVisible(),false);
+   await p.emulateMedia({reducedMotion:'no-preference'});
+   await p.evaluate(()=>{
+    window.__qaBootTransitions=[];
+    document.addEventListener('animationend',event=>{
+     if(!['msBootFinish','msBootExit'].includes(event.animationName))return;
+     const boot=document.getElementById('msAuthBoot');
+     window.__qaBootTransitions.push({name:event.animationName,pending:document.documentElement.getAttribute('data-ms-startup-pending'),hidden:boot.hidden,shellVisibility:getComputedStyle(document.querySelector('.app-shell')).visibility,fill:getComputedStyle(boot.querySelector('.ms-boot-progress'),'::before').transform});
+    },true);
+   });
    unblockSession();
    await p.locator('#msAuthBoot').waitFor({state:'hidden'});
+   const transition=await p.evaluate(()=>window.__qaBootTransitions);
+   assert.deepEqual(transition.map(event=>event.name),['msBootFinish','msBootExit']);
+   assert.equal(transition[0].pending,'');
+   assert.equal(transition[0].shellVisibility,'hidden');
+   assert.equal(transition[0].fill,'matrix(1, 0, 0, 1, 0, 0)');
+   assert.equal(transition[0].hidden,false);
+   assert.equal(transition[1].pending,'leaving');
+   assert.equal(transition[1].shellVisibility,'visible');
+   assert.equal(transition[1].hidden,false);
+   pass('normal-motion startup finishes its progress bar before the prepared dashboard fades in');
    assert.equal(await p.locator('#authEmail').isVisible(),false);
    assert.equal(await p.locator('.app-shell').isVisible(),true);
    assert.equal(await p.locator('body').getAttribute('data-ms-v1-shell'),'');

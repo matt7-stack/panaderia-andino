@@ -4,7 +4,8 @@
 <head>
   <style id="ms-auth-first-paint">html:not([data-ms-authenticated="true"]) body .app-shell,html.auth-locked body .app-shell,html body.auth-locked .app-shell{display:none!important;visibility:hidden!important;pointer-events:none!important}
 html.auth-locked{background-color:#101829}
-html[data-ms-startup-pending] :is(#authGate,.app-shell){visibility:hidden!important;pointer-events:none!important}
+html[data-ms-startup-pending]:not([data-ms-startup-pending="leaving"]) :is(#authGate,.app-shell){visibility:hidden!important}
+html[data-ms-startup-pending] :is(#authGate,.app-shell){pointer-events:none!important}
 html[data-ms-startup-pending] body{overflow:hidden!important}
 /* MATTSYSTEM_STARTUP_BEGIN */
 #msAuthBoot{position:fixed;inset:0;z-index:2147483000;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:24px;background:radial-gradient(ellipse at 50% 35%,#362a62 0%,transparent 65%),linear-gradient(145deg,#101829,#201b3d);color:#f8fafc;text-align:center;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}
@@ -15,7 +16,10 @@ html[data-ms-startup-pending] body{overflow:hidden!important}
 #msAuthBoot .ms-boot-message{display:block;color:#d5d9eb;font-size:14px;line-height:1.5;max-width:280px}
 #msAuthBoot .ms-boot-progress{position:relative;width:154px;max-width:72%;height:4px;margin:10px auto 2px;overflow:hidden;border-radius:10px;background:#ffffff25}
 #msAuthBoot .ms-boot-progress::after{content:"";display:block;width:44%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#aa92ff,#f3cc79)}
-#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-progress::after{animation:msBootSweep 1.35s ease-in-out infinite}
+#msAuthBoot:is([data-ms-boot-state="loading"],[data-ms-boot-state="completing"]) .ms-boot-progress::after{animation:msBootSweep 1.35s ease-in-out infinite}
+#msAuthBoot[data-ms-boot-state="completing"] .ms-boot-progress::after{animation-play-state:paused;opacity:.6}
+#msAuthBoot:is([data-ms-boot-state="completing"],[data-ms-boot-state="leaving"]) .ms-boot-progress::before{content:"";position:absolute;inset:0;z-index:1;border-radius:inherit;background:linear-gradient(90deg,#aa92ff,#f3cc79);transform-origin:left;animation:msBootFinish .20s ease-out both}
+#msAuthBoot[data-ms-boot-state="leaving"]{animation:msBootExit .14s ease-out both}
 #msAuthBoot[data-ms-boot-state="loading"] .ms-boot-logo{animation:msBootReveal .35s ease-out both}
 #msAuthBoot[data-ms-boot-state="error"] .ms-boot-progress{display:none}
 #msAuthBoot .ms-boot-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 20px;border:1px solid #d5b779;border-radius:11px;background:#ffffff12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;text-decoration:none;cursor:pointer}
@@ -23,7 +27,9 @@ html[data-ms-startup-pending] body{overflow:hidden!important}
 #msAuthBoot noscript{font-size:14px;color:#d5d9eb}
 @keyframes msBootSweep{0%{transform:translateX(-105%)}100%{transform:translateX(330%)}}
 @keyframes msBootReveal{from{opacity:.4;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
-@media(prefers-reduced-motion:reduce){#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-logo,#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-progress::after{animation:none;transform:none}}
+@keyframes msBootFinish{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+@keyframes msBootExit{from{opacity:1}to{opacity:0}}
+@media(prefers-reduced-motion:reduce){#msAuthBoot,#msAuthBoot .ms-boot-logo,#msAuthBoot .ms-boot-progress::before,#msAuthBoot .ms-boot-progress::after{animation:none!important;transform:none!important}}
 /* MATTSYSTEM_STARTUP_END */
 /* MATTSYSTEM CATALOG DESIGN REFRESH - shared storefronts */
 #page-catalogo>.page-heading{margin:0 0 16px!important;padding:0 0 12px!important;border-bottom:1px solid var(--ms-ui-border,#dbe3e8)}
@@ -3643,20 +3649,46 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
     return true;
   };
   function stopTimer(){if(timer!==null){clearTimeout(timer);timer=null;}}
+  const prepared=()=>workspace?workspacePrepared():initialSettled&&accessPrepared();
   function finish(){
-    stopTimer();boot.hidden=true;root.removeAttribute('data-ms-startup-pending');
+    stopTimer();
+    if(!prepared()){begin();check();return;}
+    boot.hidden=true;boot.dataset.msBootState='ready';root.removeAttribute('data-ms-startup-pending');
     window.dispatchEvent(new Event('mattsystem:startup-ready'));
     if(!workspace){
       const input=document.querySelector('#authContent form input:not([type=hidden])');
       input?.focus({preventScroll:true});
     }
   }
+  // The readiness gate stays closed until the visual progress indicator is full.
+  // The fade then reveals the already prepared screen; neither stage delays requests.
+  function reveal(){
+    if(boot.hidden||boot.dataset.msBootState!=='completing')return;
+    stopTimer();
+    if(!prepared()){begin();check();return;}
+    boot.dataset.msBootState='leaving';
+    root.setAttribute('data-ms-startup-pending','leaving');
+    timer=setTimeout(()=>{if(boot.dataset.msBootState==='leaving')finish();},240);
+  }
+  function complete(){
+    stopTimer();
+    retry.hidden=true;access.hidden=true;
+    if(window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches){finish();return;}
+    boot.dataset.msBootState='completing';
+    message.textContent='Listo';
+    timer=setTimeout(reveal,320);
+  }
+  boot.addEventListener('animationend',event=>{
+    if(event.animationName==='msBootFinish'&&event.target.classList?.contains('ms-boot-progress')&&event.pseudoElement==='::before')reveal();
+    else if(event.animationName==='msBootExit'&&event.target===boot&&boot.dataset.msBootState==='leaving')finish();
+  });
+  const transitioning=()=>['completing','leaving'].includes(boot.dataset.msBootState);
   function check(){
-    if(boot.hidden||!boot.isConnected||frame)return;
+    if(boot.hidden||!boot.isConnected||frame||transitioning())return;
     frame=requestAnimationFrame(()=>{
-      frame=0;if(boot.hidden||!boot.isConnected)return;
+      frame=0;if(boot.hidden||!boot.isConnected||transitioning())return;
       if(boot.dataset.msBootState==='error')access.hidden=!!workspace||!skipProbe||!accessPrepared()||!!window.PanaderiaAuth?.user;
-      if(workspace?workspacePrepared():initialSettled&&accessPrepared())finish();
+      if(prepared())complete();
     });
   }
   function begin(){
