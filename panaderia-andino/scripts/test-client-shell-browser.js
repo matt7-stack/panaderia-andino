@@ -58,7 +58,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.evaluate(()=>window.fixtureExperienceSync(true));await page.waitForFunction(()=>document.body.dataset.msExperience==='intermediate'&&!document.querySelector('#msExperienceLevel').disabled);
   await page.addScriptTag({content:shell});
   assert.deepEqual(errors,[],'Client shell must initialize without exceptions');
-  await page.waitForSelector('#msV1Dock',{state:'visible'});await page.waitForSelector('#msHomeChart',{state:'visible'});assert.match(await page.locator('#msHomeOverview').textContent(),/486[.\s]000/);assert.match(await page.locator('#msHomeOverview').textContent(),/128[.\s]000/);assert.match(await page.locator('#msClientHomeActivity').textContent(),/PED-0001/);assert.match(await page.locator('#msHomeHero').textContent(),/Negocio de prueba/);assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),2);await page.locator('#msHomePeriod').selectOption('week');assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),14);assert.match(await page.locator('#msHomeChart .ms-home-period-label').textContent(),/Últimos 7 días/);await page.locator('#msHomePeriod').selectOption('month');assert.match(await page.locator('#msHomeChart .ms-home-period-label').textContent(),/Este mes/);assert(await page.locator('#msHomeChart .ms-home-bar.income').evaluateAll(bars=>bars.some(b=>parseFloat(b.style.height)>0)));await page.locator('#msHomePeriod').selectOption('today');checks+=9;
+  await page.waitForSelector('#msV1Dock',{state:'visible'});await page.waitForSelector('#msHomeChart[data-chart-state=data]',{state:'visible'});assert.match(await page.locator('#msHomeOverview').textContent(),/486[.\s]000/);assert.match(await page.locator('#msHomeOverview').textContent(),/128[.\s]000/);assert.match(await page.locator('#msClientHomeActivity').textContent(),/PED-0001/);assert.match(await page.locator('#msHomeHero').textContent(),/Negocio de prueba/);assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),2);await page.locator('#msHomePeriod').selectOption('week');assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),14);assert.match(await page.locator('#msHomeChart .ms-home-period-label').textContent(),/Últimos 7 días/);await page.locator('#msHomePeriod').selectOption('month');assert.match(await page.locator('#msHomeChart .ms-home-period-label').textContent(),/Este mes/);assert(await page.locator('#msHomeChart .ms-home-bar.income').evaluateAll(bars=>bars.some(b=>parseFloat(b.style.height)>0)));await page.locator('#msHomePeriod').selectOption('today');checks+=9;
   // Actual navigation events and dashboard remounts within its TTL must not start new reads.
   const visits=await page.evaluate(async()=>{
    const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
@@ -72,14 +72,38 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   });
   assert.equal(visits.after,visits.before,'Ten returns to Home must reuse indicators during their TTL');checks++;
   const beforeMutation=await page.evaluate(()=>window.qaHomeReads);
-  await page.evaluate(()=>{window.qaZeroHome=true;window.dispatchEvent(new CustomEvent('mattsystem:operation-recorded'));window.dispatchEvent(new CustomEvent('mattsystem:home-data-changed'));});
-  await page.locator('#msHomeChart .ms-home-zero-note').waitFor();assert.equal(await page.locator('#msHomeChart .ms-home-bar.is-zero').count(),2);assert.equal(await page.evaluate(()=>window.qaHomeReads),beforeMutation+1,'Two change notifications coalesce into one refresh');checks++;
-  // Empty state must not consume horizontal space reserved for the plotted values.
-  const zeroLayout=await page.locator('#msHomeChart').evaluate(el=>{const body=el.querySelector('.ms-home-chart-body'),note=el.querySelector('.ms-home-zero-note'),plot=el.querySelector('.ms-home-plot'),axis=el.querySelector('.ms-home-axis');const b=body.getBoundingClientRect(),n=note.getBoundingClientRect(),p=plot.getBoundingClientRect(),a=axis.getBoundingClientRect();return {separate:!body.contains(note),below:n.top>=b.bottom-1,wide:p.width>=b.width-a.width-8};});
-  assert.deepEqual(zeroLayout,{separate:true,below:true,wide:true},'Empty period keeps the graph full width and the note underneath');checks++;
-
-  await page.getByRole('button',{name:'Ver este mes',exact:true}).click();assert.equal(await page.locator('#msHomePeriod').inputValue(),'month');
-  await page.evaluate(()=>{window.qaZeroHome=false;window.dispatchEvent(new CustomEvent('mattsystem:operation-recorded'));});await page.locator('#msHomeChart .ms-home-zero-note').waitFor({state:'hidden'});await page.locator('#msHomePeriod').selectOption('today');
+  await page.evaluate(()=>{window.qaZeroHome=true;const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date()),day=['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');window.MattsystemHomeGeneralData=()=>({days:[{day,income:900000,expense:300000}],recent:[]});window.dispatchEvent(new CustomEvent('mattsystem:operation-recorded'));window.dispatchEvent(new CustomEvent('mattsystem:home-data-changed'));});
+  await page.locator('#msHomeChart .ms-home-zero-note').waitFor();assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),0);assert.equal(await page.locator('#msHomeChart .ms-home-axis').count(),0);assert.equal(await page.locator('#msHomeChart .ms-home-chart-legend').isVisible(),false);assert.equal(await page.evaluate(()=>window.qaHomeReads),beforeMutation+1,'Two change notifications coalesce into one refresh');checks+=4;
+  // Empty periods should not draw invented tick values. Verify real geometry on both themes.
+  for(const theme of ['light','dark'])for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:820});await page.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+   const layout=await page.locator('#msHomeChart').evaluate(el=>{const body=el.querySelector('.ms-home-chart-body'),head=el.querySelector('.ms-home-section-head'),note=el.querySelector('.ms-home-zero-note'),button=note.querySelector('button');const b=body.getBoundingClientRect(),n=note.getBoundingClientRect(),h=head.getBoundingClientRect(),r=el.getBoundingClientRect(),action=button.getBoundingClientRect(),source=el.querySelector('#msHomeChartSource').getBoundingClientRect();return {inside:body.contains(note)&&n.left>=r.left-1&&n.right<=r.right+1&&n.bottom<=r.bottom+1,below:b.top>=h.bottom-1&&n.top>=b.top-1,source:source.height>0&&source.top>=h.bottom-1&&b.top>=source.bottom-1,action:action.top>=n.top&&action.bottom<=n.bottom+1,compact:r.height<300};});
+   assert.deepEqual(layout,{inside:true,below:true,source:true,action:true,compact:true},'Empty financial card is contained without overlapping controls at '+width+' '+theme);checks++;
+  }
+  await page.setViewportSize({width:390,height:820});await page.evaluate(()=>document.documentElement.dataset.mattsystemTheme='light');
+  await page.getByRole('button',{name:'Ver este mes',exact:true}).click();assert.equal(await page.locator('#msHomePeriod').inputValue(),'month');assert.equal(await page.locator('#msHomeChart .ms-home-zero-note button').count(),0);
+  await page.locator('#msHomeChartSource').selectOption('general');await page.locator('#msHomeChart[data-chart-state=data]').waitFor({state:'visible'});
+  assert.match(await page.locator('#msHomeChart .ms-home-chart-legend').textContent(),/900[.\s]000/);assert.match(await page.locator('#msHomeChart .ms-home-chart-legend').textContent(),/300[.\s]000/);
+  await page.locator('#msHomeChartSource').selectOption('operational');await page.locator('#msHomeChart .ms-home-zero-note').waitFor();
+  await page.evaluate(()=>{window.qaZeroHome=false;delete window.MattsystemHomeGeneralData;window.dispatchEvent(new CustomEvent('mattsystem:operation-recorded'));});await page.locator('#msHomeChart[data-chart-state=data]').waitFor({state:'visible'});await page.locator('#msHomePeriod').selectOption('today');
+  assert.match(await page.locator('#msHomeChart .ms-home-chart-legend').textContent(),/486[.\s]000/);assert.match(await page.locator('#msHomeChart .ms-home-chart-legend').textContent(),/128[.\s]000/);
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:820});
+   const graph=await page.locator('#msHomeChart').evaluate(el=>{const head=el.querySelector('.ms-home-section-head').getBoundingClientRect(),axis=el.querySelector('.ms-home-axis').getBoundingClientRect(),plot=el.querySelector('.ms-home-plot').getBoundingClientRect(),legend=el.querySelector('.ms-home-chart-legend').getBoundingClientRect(),card=el.getBoundingClientRect();return {separate:axis.left>=card.left&&plot.left>=axis.right-1&&plot.right<=card.right+1&&axis.top>=head.bottom-1&&legend.top>=plot.bottom-1,wide:plot.width>=card.width-90,series:el.querySelectorAll('.ms-home-bar').length};});assert.deepEqual(graph,{separate:true,wide:true,series:2},'Populated graph preserves proportions at '+width);checks++;
+  }
+  await page.setViewportSize({width:390,height:820});
+  // The profile, security, settings and legal actions remain the original controls.
+  await page.evaluate(()=>document.querySelector('#accountMenuPanel').hidden=false);
+  const config=page.locator('#msAccountSettings'),security=page.locator('#msAccountSecurity'),legal=page.locator('#msAccountLegal');
+  assert.equal(await page.locator('#accountProfileButton').isVisible(),true);assert.equal(await page.locator('#logoutTopButton').isVisible(),true);
+  for(const selector of ['#accountPasswordButton','#accountDevicesButton','#msAccountLanguage','#accountMenuPanel [data-mattsystem-appearance]','#accountPrivacyLink','#msCheckUpdate'])assert.equal(await page.locator(selector).isVisible(),false,selector+' must start collapsed');
+  await config.locator('summary').click();
+  assert.equal(await page.locator('#msAccountSettingsBody #msAccountLanguage').isVisible(),true);
+  assert.equal(await page.locator('#msAccountSettingsBody [data-mattsystem-appearance]').isVisible(),true);
+  assert.equal(await page.locator('#msAccountSettingsBody #msExperienceLevel').isVisible(),true);
+  await security.locator('summary').click();assert.equal(await config.getAttribute('open'),null);assert.equal(await page.locator('#accountDevicesButton').isVisible(),true);assert.equal(await page.locator('#accountPasswordButton').isVisible(),true);
+  await legal.locator('summary').click();assert.equal(await security.getAttribute('open'),null);assert.equal(await page.locator('#accountPrivacyLink').isVisible(),true);await legal.locator('summary').click();
+  await page.evaluate(()=>document.querySelector('#accountMenuPanel').hidden=true);checks+=12;
   // Regression: the current V1 Home and account preference controls must be translated in the actual DOM.
   // Do not translate user/business names, order identifiers, amounts or select values.
   const homeLangs=[
@@ -99,6 +123,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.match(await page.locator('#msHomeOverview .ms-home-metric strong').first().textContent(),/486[.\s]000/);
    assert.equal(await page.locator('#msHomePeriod').inputValue(),'today');
    assert.equal(await page.locator('#msWorkModeSelect option').first().getAttribute('value'),'admin');
+   assert.equal(await page.locator('#msAccountSettings>summary>span').textContent(),({en:'Settings',gn:'Configuración',pt:'Configurações',es:'Configuración'})[lang]);
    checks+=5;
   }
   const keys=()=>page.locator('#msV1Dock button').evaluateAll(n=>n.map(x=>x.dataset.msV1Key));

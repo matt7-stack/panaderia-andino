@@ -2459,7 +2459,7 @@ input::placeholder,textarea::placeholder{font-size:10px!important;color:#98a5b4!
 (()=>{const init=()=>{
  const root=document.getElementById('accountMenu'),toggle=document.getElementById('accountMenuToggle'),panel=document.getElementById('accountMenuPanel');
  if(!root||!toggle||!panel)return;
- const setOpen=(open,restoreFocus=false)=>{panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(restoreFocus)toggle.focus();};
+ const setOpen=(open,restoreFocus=false)=>{panel.querySelectorAll('.account-section[open]').forEach(section=>{section.open=false;});panel.hidden=!open;toggle.setAttribute('aria-expanded',String(open));if(open)panel.scrollTop=0;if(restoreFocus)toggle.focus();};
  toggle.addEventListener('click',()=>setOpen(panel.hidden));
  document.addEventListener('click',event=>{if(!panel.hidden&&!root.contains(event.target))setOpen(false);});
  root.addEventListener('focusout',event=>{if(!panel.hidden&&event.relatedTarget&&!root.contains(event.relatedTarget))setOpen(false);});
@@ -3361,6 +3361,22 @@ html #accountMenuPanel .mattsystem-appearance{margin:3px 0 2px!important;padding
 html #accountMenuPanel .mattsystem-appearance select{width:104px;min-height:36px;font-size:12px!important;padding:4px 6px}
 #accountMenuPanel #msBuildStatus{margin:-1px 0 3px;padding:0 4px 0 38px!important;color:var(--access-muted)!important;font-size:10px!important;line-height:1.3;overflow-wrap:anywhere}
 #accountMenuPanel #msBuildStatus[data-update-state="current"]{color:var(--access-accent)!important}
+/* Account: compact roots with native, exclusive expandable groups. */
+#accountMenuPanel .account-section{margin:0;padding:0;border:0;min-width:0}
+#accountMenuPanel .account-section>.account-section-toggle{list-style:none;cursor:pointer;width:100%;box-sizing:border-box;text-align:left;position:relative;margin:0;min-height:44px!important}
+#accountMenuPanel .account-section-toggle::-webkit-details-marker{display:none}
+#accountMenuPanel .account-section-toggle::marker{content:""}
+#accountMenuPanel .account-section-toggle .account-section-chevron{width:18px!important;flex:0 0 18px!important;height:auto!important;background:transparent!important;font-size:11px!important;transition:transform .16s ease}
+#accountMenuPanel .account-section[open]>.account-section-toggle .account-section-chevron{transform:rotate(180deg)}
+#accountMenuPanel .account-section-content{padding:2px 0 6px 10px;margin:0 0 4px 9px;border-inline-start:1px solid var(--access-border);min-width:0}
+#accountMenuPanel .account-section:not([open])>.account-section-content{display:none!important}
+#accountMenuPanel .account-section-content .account-action{min-height:44px!important;margin:0}
+#accountMenuPanel .account-section-content :is(.ms-experience-setting,.mattsystem-appearance){min-width:0;max-width:100%;margin:4px 0!important}
+#accountMenuPanel #msAccountSettingsBody .mattsystem-appearance select{min-height:44px!important;max-width:62%;width:118px}
+#accountMenuPanel #msAccountSettingsBody select{max-width:100%;min-width:0}
+#accountMenuPanel #msAccountSettingsBody #msBuildStatus{padding-inline:5px!important}
+@media(prefers-reduced-motion:reduce){#accountMenuPanel .account-section-chevron{transition:none!important}}
+
 html .account-topbar #accountMenuPanel #logoutTopButton{margin-top:4px!important;min-height:40px!important;padding:5px 8px!important;border:1px solid var(--access-border)!important;background:var(--access-danger-bg)!important;color:var(--access-danger)!important;border-radius:8px!important;font-size:12px!important}
 html #accountDetailsDialog{padding:20px;border-radius:18px;background:var(--access-bg)!important;color:var(--access-text)!important;border-color:var(--access-border)!important}
 #accountDetailsDialog .account-dialog-head{padding-bottom:12px;border-bottom:1px solid var(--access-border)}
@@ -3845,28 +3861,39 @@ body:not(.platform-admin) #mattAiButton{display:none!important}
             <button class="account-menu-toggle" id="accountMenuToggle" type="button" aria-label="Mi cuenta" aria-expanded="false" aria-controls="accountMenuPanel"><span class="avatar"><i class="bi bi-person-fill" aria-hidden="true"></i></span><span class="account-trigger-label">Mi cuenta</span><i class="bi bi-chevron-down user-chevron" aria-hidden="true"></i></button>
             <div id="accountMenuPanel" class="account-menu-panel" hidden>
               <div class="account-menu-heading">MI CUENTA</div><div class="user-meta account-menu-identity"><span class="account-identity-avatar" aria-hidden="true"><i class="bi bi-person-fill"></i></span><div class="account-identity-copy"><strong id="topUserName">Administrador</strong><small>Cuenta principal</small></div></div>
-              <p class="account-group-label">Cuenta y seguridad</p>
               <button class="account-action" type="button" id="accountProfileButton"><i class="bi bi-person" aria-hidden="true"></i><span>Mi perfil</span></button>
-              <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
-              <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
-              <p class="account-group-label">Preferencias y herramientas</p>
-              <label class="ms-experience-setting" id="msWorkModeSetting" hidden><span>Modo de trabajo</span><select id="msWorkModeSelect" aria-label="Modo de trabajo"><option value="admin">Administrador</option><option value="cashier">Cajero</option><option value="kitchen">Cocinero</option><option value="dispatch">Repartidor</option></select></label>
-              <p id="msWorkModeHint" class="small text-muted px-2 mb-2" hidden>Preferencia de este dispositivo. No cambia tus permisos.</p>
-              <button class="account-action" type="button" id="msOwnerAccountNotifications" hidden><i class="bi bi-bell" aria-hidden="true"></i><span>Mis notificaciones y dispositivo</span></button>
-              <label class="ms-experience-setting" id="msExperienceSetting" hidden><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
-              <p id="msExperienceLevelHint" hidden class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
-              <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Apariencia</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
-              <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
+              <details id="msAccountSecurity" class="account-section" name="msAccountGroup">
+                <summary class="account-action account-section-toggle"><i class="bi bi-shield-lock" aria-hidden="true"></i><span>Seguridad</span><i class="bi bi-chevron-down account-section-chevron" aria-hidden="true"></i></summary>
+                <div class="account-section-content" id="msAccountSecurityBody">
+                  <button class="account-action" type="button" id="accountPasswordButton"><i class="bi bi-key" aria-hidden="true"></i><span>Cambiar contraseña</span></button>
+                  <button class="account-action" type="button" id="accountDevicesButton"><i class="bi bi-phone" aria-hidden="true"></i><span>Mis dispositivos</span></button>
+                </div>
+              </details>
+              <details id="msAccountSettings" class="account-section" name="msAccountGroup">
+                <summary class="account-action account-section-toggle"><i class="bi bi-gear" aria-hidden="true"></i><span>Configuración</span><i class="bi bi-chevron-down account-section-chevron" aria-hidden="true"></i></summary>
+                <div class="account-section-content" id="msAccountSettingsBody">
+                  <label class="ms-experience-setting" id="msWorkModeSetting" hidden><span>Modo de trabajo</span><select id="msWorkModeSelect" aria-label="Modo de trabajo"><option value="admin">Administrador</option><option value="cashier">Cajero</option><option value="kitchen">Cocinero</option><option value="dispatch">Repartidor</option></select></label>
+                  <p id="msWorkModeHint" class="small text-muted px-2 mb-2" hidden>Preferencia de este dispositivo. No cambia tus permisos.</p>
+                  <button class="account-action" type="button" id="msOwnerAccountNotifications" hidden><i class="bi bi-bell" aria-hidden="true"></i><span>Mis notificaciones y dispositivo</span></button>
+                  <label class="ms-experience-setting" id="msExperienceSetting" hidden><span><i class="bi bi-layout-text-window-reverse" aria-hidden="true"></i> Nivel de experiencia</span><select id="msExperienceLevel" aria-label="Elegir nivel de experiencia"><option value="simple">Simple · Esencial</option><option value="intermediate">Intermedio · Más herramientas</option><option value="complete">Completo · Todo lo habilitado</option></select></label>
+                  <p id="msExperienceLevelHint" hidden class="small text-muted px-2 mb-2" aria-live="polite">Podés cambiarlo cuando quieras. No modifica permisos ni licencia.</p>
+                  <label class="mattsystem-appearance"><span><i class="bi bi-circle-half" aria-hidden="true"></i> Tema</span><select data-mattsystem-appearance aria-label="Apariencia del sistema"><option value="light">Claro</option><option value="dark">Oscuro</option><option value="auto">Automático</option></select></label>
+                  <button class="account-action" type="button" id="msCheckUpdate"><i class="bi bi-arrow-clockwise" aria-hidden="true"></i><span>Comprobar actualización</span></button><div id="msBuildStatus" role="status" aria-live="polite" aria-atomic="true" class="small text-muted px-2" title="Compilación 2026.12.05-r7">Comprobá si hay novedades</div>
+                </div>
+              </details>
               <button class="account-action" type="button" id="mattsystemGuideButton"><i class="bi bi-search" aria-hidden="true"></i><span>Buscar apartados y guía</span></button>
               <button class="account-action" type="button" id="mattAiButton" hidden><i class="bi bi-stars" aria-hidden="true"></i><span id="mattAiAccountLabel">MATT AI</span></button>
-              <div class="account-legal-divider" aria-hidden="true"></div>
-              <p class="account-group-label">Información legal</p>
-              <a class="account-action account-legal-link" id="accountTermsLink" href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Términos y condiciones</span></a>
-              <a class="account-action account-legal-link" id="accountPrivacyLink" href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer"><i class="bi bi-shield-check" aria-hidden="true"></i><span>Política de privacidad</span></a>
-              <button type="button" class="account-action" id="msLegalAccount"><i class="bi bi-receipt" aria-hidden="true"></i><span>Solicitudes y reembolsos</span></button>
-              <a class="account-action account-legal-link" id="accountRefundsLink" href="/reembolsos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Política de reembolsos</span></a>
-              <a class="account-action account-legal-link" id="accountCookiesLink" href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Cookies</span></a>
-              <button type="button" class="account-action" id="accountStorageSettings" data-storage-settings><i class="bi bi-sliders" aria-hidden="true"></i><span>Preferencias de cookies</span></button>
+              <details id="msAccountLegal" class="account-section" name="msAccountGroup">
+                <summary class="account-action account-section-toggle"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Información legal</span><i class="bi bi-chevron-down account-section-chevron" aria-hidden="true"></i></summary>
+                <div class="account-section-content" id="msAccountLegalBody">
+                  <a class="account-action account-legal-link" id="accountTermsLink" href="/legal-terminos.html" data-legal-document="terminos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Términos y condiciones</span></a>
+                  <a class="account-action account-legal-link" id="accountPrivacyLink" href="/legal-privacidad.html" data-legal-document="privacidad" target="_blank" rel="noopener noreferrer"><i class="bi bi-shield-check" aria-hidden="true"></i><span>Política de privacidad</span></a>
+                  <button type="button" class="account-action" id="msLegalAccount"><i class="bi bi-receipt" aria-hidden="true"></i><span>Solicitudes y reembolsos</span></button>
+                  <a class="account-action account-legal-link" id="accountRefundsLink" href="/reembolsos" target="_blank" rel="noopener noreferrer"><i class="bi bi-file-earmark-text" aria-hidden="true"></i><span>Política de reembolsos</span></a>
+                  <a class="account-action account-legal-link" id="accountCookiesLink" href="/legal-cookies.html" data-legal-document="cookies" target="_blank" rel="noopener noreferrer"><i class="bi bi-info-circle" aria-hidden="true"></i><span>Cookies</span></a>
+                  <button type="button" class="account-action" id="accountStorageSettings" data-storage-settings><i class="bi bi-sliders" aria-hidden="true"></i><span>Preferencias de cookies</span></button>
+                </div>
+              </details>
               <button class="btn" type="button" id="logoutTopButton"><i class="bi bi-box-arrow-right" aria-hidden="true"></i><span>Cerrar sesión</span></button>
             </div>
           </div>

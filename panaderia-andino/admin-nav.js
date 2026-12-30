@@ -1771,7 +1771,8 @@
    if(!panel.hidden)id('accountMenuToggle').click();
    id('msOwnerCustomize')?.click();
  });
- id('accountDevicesButton')?.after(custom);
+ const accountSettings=id('msAccountSettingsBody');
+ if(accountSettings)accountSettings.append(custom);else id('accountDevicesButton')?.after(custom);
  const prefs=button('Configuración','bi-gear','account-action ms-eight-owner',()=>{
    if(!owner())return;
    const field=panel.querySelector('[data-mattsystem-appearance]');
@@ -1785,7 +1786,7 @@
    if(!panel.hidden)id('accountMenuToggle').click();
    document.body.append(dialog);dialog.showModal();
  });
- id('accountProfileButton')?.after(prefs);
+ if(!accountSettings)id('accountProfileButton')?.after(prefs);
  const labels=[['accountPasswordButton','Seguridad y contraseña'],['accountDevicesButton','Dispositivos y sesiones']].map(([k,v])=>{const el=id(k)?.querySelector('span');return [el,v,el?.textContent]});
  const fold=id('msOwnerSidebar')?.querySelector('i');if(fold)fold.className='bi bi-list';
  function refresh(){
@@ -2640,7 +2641,8 @@ filters.after(list,caption);root.append(sheet);
  icon.setAttribute('aria-hidden','true');button.append(icon,label);
  hint.id='msScreenMessage';hint.hidden=true;hint.setAttribute('role','status');
  hint.style.cssText='font-size:13px;line-height:1.4;margin:0 8px 8px;overflow-wrap:anywhere';
- anchor.after(button,hint);
+ const settings=document.getElementById('msAccountSettingsBody');
+ if(settings)settings.append(button,hint);else anchor.after(button,hint);
  const native=()=>document.fullscreenElement||document.webkitFullscreenElement;
  const installed=window.matchMedia?.('(display-mode: fullscreen)');
  let timer;

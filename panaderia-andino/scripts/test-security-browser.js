@@ -112,6 +112,8 @@ async function main(){
   try{
    const p=restored.page,paused=new Promise(resolve=>{unblockSession=resolve;});
    await p.route(origin+'/api/auth/me',async route=>{await paused;await route.fallback();});
+   await p.route(origin+'/api/user/experience',route=>route.fulfill({json:{level:'complete'}}));
+   const actor=user('owner');await p.addInitScript(key=>{localStorage.setItem(key,'done');},'mattsystem_tour_v1:'+encodeURIComponent(actor.businessId+':'+actor.id));
    await p.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
    await p.locator('#loginForm[data-ms-login-polished=true]').waitFor({state:'attached'});
    assert.equal(await p.locator('#authEmail').isVisible(),false);
@@ -142,6 +144,23 @@ async function main(){
    assert.equal(await p.locator('.app-shell').isVisible(),true);
    assert.equal(await p.locator('body').getAttribute('data-ms-v1-shell'),'');
    pass('restored owner session transitions straight from splash to the current dashboard, without flashing login');
+   await p.locator('#accountMenuToggle').click();await p.locator('#accountMenuPanel').waitFor({state:'visible'});
+   assert.equal(await p.locator('#msAccountSettings').getAttribute('open'),null);
+   assert.equal(await p.locator('#msAccountLanguage').isVisible(),false);
+   await p.locator('#msAccountSettings>summary').click();
+   assert.equal(await p.locator('#msAccountSettingsBody #msAccountLanguage').isVisible(),true);
+   assert.equal(await p.locator('#msAccountSettingsBody [data-mattsystem-appearance]').isVisible(),true);
+   await p.locator('#msAccountSettingsBody [data-mattsystem-appearance]').selectOption('dark');await p.waitForFunction(()=>document.documentElement.dataset.mattsystemTheme==='dark');
+   await p.locator('#msAccountSettingsBody #msAccountLanguage').selectOption('pt');await p.waitForFunction(()=>document.documentElement.lang==='pt');
+   await p.locator('#msAccountSettingsBody #msAccountLanguage').selectOption('es');await p.waitForFunction(()=>document.documentElement.lang==='es-PY');
+   await p.locator('#msAccountSettingsBody [data-mattsystem-appearance]').selectOption('auto');
+   await p.locator('#msAccountSecurity>summary').click();assert.equal(await p.locator('#msAccountSettings').getAttribute('open'),null);
+   assert.equal(await p.locator('#accountPasswordButton').isVisible(),true);
+   await p.keyboard.press('Escape');assert.equal(await p.locator('#accountMenuPanel').isVisible(),false);
+   await p.locator('#accountMenuToggle').click();assert.equal(await p.locator('#msAccountSecurity').getAttribute('open'),null);
+   await p.keyboard.press('Escape');
+   pass('compact authenticated account preserves settings, security, keyboard dismissal and reset');
+
   }finally{unblockSession?.();await restored.context.close();}
   // Manual employee login: hold the role's interface preference after credentials are accepted.
   const manual=await fixture(browser,null);let unblockPreference;
