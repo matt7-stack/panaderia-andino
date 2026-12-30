@@ -345,13 +345,18 @@ module.exports=async function checkOperationalScreens(browser){
   await board.locator('[data-gastro-detail="'+id+'"]').click();
   const account=page.locator('#msNamedAccountDialog');await account.locator('[data-gastro-collect]').waitFor({state:'visible'});
   assert.match(await account.innerText(),/23[.\s]?000/);assert.match(await account.innerText(),/Mario QA · Mesa 3/);assert.equal(await account.locator('[data-gastro-print-round]').count(),2);
-  const popupPromise=page.waitForEvent('popup');await account.locator('[data-gastro-print-round]').first().click();const comanda=await popupPromise;
-  await comanda.locator('main').waitFor({state:'visible'});assert.match(await comanda.locator('main').innerText(),/Comanda 1/);assert.match(await comanda.locator('main').innerText(),/Mesa 3/);assert.match(await comanda.locator('main').innerText(),/Sándwich de pollo/);assert(!/Gs\.|Agua mineral|Total de la cuenta/.test(await comanda.locator('main').innerText()));await comanda.close();
+  // Ticket previews must stay inside the active account instead of opening another tab.
+  const ticketDialog=page.locator('#msTicketDialog'),ticketFrame=page.frameLocator('#msTicketDialog iframe'),accountUrl=page.url();
+  let ticketPopups=0;const countTicketPopup=()=>ticketPopups++;page.on('popup',countTicketPopup);
+  const openTicket=async button=>{await button.click();await ticketDialog.waitFor({state:'visible'});await ticketFrame.locator('main').waitFor({state:'visible'});return ticketFrame;};
+  const closeTicket=async()=>{await ticketDialog.getByRole('button',{name:'Cerrar'}).click();await ticketDialog.waitFor({state:'detached'});assert.ok(await account.isVisible(),'Account must remain open after ticket');assert.equal(page.url(),accountUrl);assert.equal(ticketPopups,0);};
+  const comanda=await openTicket(account.locator('[data-gastro-print-round]').first());
+  await comanda.locator('main').waitFor({state:'visible'});assert.match(await comanda.locator('main').innerText(),/Comanda 1/);assert.match(await comanda.locator('main').innerText(),/Mesa 3/);assert.match(await comanda.locator('main').innerText(),/Sándwich de pollo/);assert(!/Gs\.|Agua mineral|Total de la cuenta/.test(await comanda.locator('main').innerText()));await closeTicket();
   await account.locator('[name=method]').selectOption('Transferencia');await account.locator('[data-gastro-collect] button').click();
   await account.getByText('Cuenta cerrada correctamente. Podés imprimirla.').waitFor();
   assert.equal(await account.locator('[data-gastro-collect]').count(),0);
-  const billPromise=page.waitForEvent('popup');await account.locator('[data-gastro-print]').click();const bill=await billPromise;await bill.locator('main').waitFor({state:'visible'});
-  const receipt=await bill.locator('main').innerText();assert.match(receipt,/Total de la cuenta/);assert.match(receipt,/23[.\s]?000/);assert.match(receipt,/Transferencia/);assert.match(receipt,/Sándwich de pollo/);assert.match(receipt,/Agua mineral/);await bill.close();
+  const bill=await openTicket(account.locator('[data-gastro-print]'));
+  const receipt=await bill.locator('main').innerText();assert.match(receipt,/Total de la cuenta/);assert.match(receipt,/23[.\s]?000/);assert.match(receipt,/Transferencia/);assert.match(receipt,/Sándwich de pollo/);assert.match(receipt,/Agua mineral/);await closeTicket();
   const accountWrites=await page.evaluate(()=>window.qaOps.writes.slice(2));assert.deepEqual(accountWrites.map(w=>w.method),['POST','POST','PATCH']);assert.equal(accountWrites[2].body.total,23000);assert.equal(accountWrites[2].body.ids.length,2);assert.equal(accountWrites[2].body.confirmed,true);assert.equal(accountWrites[0].body.roomTable,3);assert.equal(accountWrites[1].body.roomTable,3);
   await account.getByText('Anular cobro completo').click();
   await account.locator('[data-gastro-reverse] [name=reason]').fill('QA cancelación completa');
@@ -359,8 +364,8 @@ module.exports=async function checkOperationalScreens(browser){
   await account.locator('[data-gastro-reverse] button').click();
   await account.getByText('Cuenta anulada correctamente.').waitFor();
   assert.equal(await account.locator('[data-gastro-reverse]').count(),0);
-  const reversedPromise=page.waitForEvent('popup');await account.locator('[data-gastro-print]').click();const reversedBill=await reversedPromise;await reversedBill.locator('main').waitFor({state:'visible'});
-  const reversedText=await reversedBill.locator('main').innerText();assert.match(reversedText,/Cuenta anulada/);assert.match(reversedText,/Cobro revertido/);assert.match(reversedText,/Sándwich de pollo/);assert.match(reversedText,/Agua mineral/);await reversedBill.close();
+  const reversedBill=await openTicket(account.locator('[data-gastro-print]'));
+  const reversedText=await reversedBill.locator('main').innerText();assert.match(reversedText,/Cuenta anulada/);assert.match(reversedText,/Cobro revertido/);assert.match(reversedText,/Sándwich de pollo/);assert.match(reversedText,/Agua mineral/);await closeTicket();page.off('popup',countTicketPopup);
   const reverseWrite=await page.evaluate(()=>window.qaOps.writes.at(-1));assert.equal(reverseWrite.body.action,'reverse');assert.equal(reverseWrite.body.total,23000);assert.equal(reverseWrite.body.restock,false);
   await account.locator('[data-gastro-close]').click();await board.getByText('Historial de cuentas').waitFor();
   // Mode TV: actual browser dialogs, full viewport fallback, shared kitchen updates
