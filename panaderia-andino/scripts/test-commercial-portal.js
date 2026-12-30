@@ -1,7 +1,7 @@
 'use strict';
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const {publicCatalog}=require('../lib/commercial-portal');
-const {calculate,missingPrerequisites,quoteBreakdown}=require('../commercial-portal');
+const {calculate,missingPrerequisites,quoteBreakdown,reconcileSelection}=require('../commercial-portal');
 const plans=[{plan_key:'basic',display_name:'Básico',setup_amount:'1200000',monthly_amount:'120000',configuration_amount:'250000',permanent_price:'4800000',annual_discount_percent:'15',user_limit:10,modules:['dashboard'],module_prices:{reports:{monthly:20000,setup:100000},secret:{monthly:1}},private_note:'not public'}];
 const modules=[{module_key:'dashboard',title:'Inicio',commercial_mode:'core',active:true,implemented:true,setup_price:0,monthly_price:0},{module_key:'reports',title:'Informes',commercial_mode:'core',active:true,implemented:true,setup_price:150000,monthly_price:25000},{module_key:'delivery',title:'Entregas',commercial_mode:'addon',active:true,implemented:true,setup_price:150000,monthly_price:25000},{module_key:'secret',title:'Inactivo',commercial_mode:'core',active:false,implemented:true,setup_price:1,monthly_price:1}];
 test('public projection excludes private and inactive data and applies plan-specific prices',()=>{const c=publicCatalog(plans,modules,{enabled:true,whatsapp_phone:'595981000000',internal:'private'});assert.equal(c.whatsapp,'595981000000');assert.deepEqual(c.plans[0].included,['dashboard']);assert.equal(c.modules.length,3);assert.deepEqual(c.plans[0].extras.find(x=>x.key==='reports'),{key:'reports',setup:100000,monthly:20000});assert(!JSON.stringify(c).includes('private'));assert(!JSON.stringify(c).includes('secret'));});
@@ -64,4 +64,56 @@ test('shared quote breakdown separates amounts due from reference in all modalit
    assert.equal(rows[0][1]+rows[1][1],rows.at(-1)[1]);
   }
  }
+});
+
+
+test('catalog refresh only preserves explicitly selected, still available extras on the same plan',()=>{
+ const basic=publicCatalog(plans,modules,null).plans[0],other={...basic,key:'professional'};
+ const initial=['reports','delivery','reports','unknown'];
+ assert.deepEqual(reconcileSelection([basic,other],basic.key,['reports']),{plan:basic,selected:['reports'],replaced:false,removed:false});
+ assert.deepEqual(reconcileSelection([other,basic],basic.key,initial),{plan:basic,selected:['reports','delivery'],replaced:false,removed:true});
+ assert.deepEqual(reconcileSelection([other],basic.key,initial),{plan:other,selected:[],replaced:true,removed:false});
+ assert.deepEqual(reconcileSelection([basic],'',[]),{plan:basic,selected:[],replaced:false,removed:false});
+ const modified={...basic,included:[...basic.included,'delivery'],extras:[{key:'reports',setup:null,monthly:20000},{key:'delivery',setup:1,monthly:1}]};
+ assert.deepEqual(reconcileSelection([modified],basic.key,['reports','delivery']),{plan:modified,selected:[],replaced:false,removed:true});
+});
+
+test('actual quote UI hides old estimates during refresh and recovers without inheriting extra charges',async()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+ class MockElement{
+  constructor(tag){this.tagName=tag;this.value='';this.hidden=false;this.disabled=false;this.checked=false;this.children=[];this.listeners={};this.style={};this._text='';}
+  set textContent(v){this._text=String(v);this.children=[];}
+  get textContent(){return this._text+this.children.map(n=>n.textContent).join('');}
+  append(...nodes){this.children.push(...nodes);}
+  replaceChildren(...nodes){this._text='';this.children=nodes;if(this.tagName==='plan')this.value=nodes[0]?.value||'';}
+  addEventListener(event,fn){this.listeners[event]=fn;}
+  click(){return this.listeners.click?.();}
+  change(){return this.listeners.change?.();}
+  scrollIntoView(){}
+ }
+ const ids=['plan','configurationPrice','planCards','extras','totals','mode','configuration','contact','copy','copyStatus','catalogStatus','reload','cotizar','prospect'];
+ const dom=Object.fromEntries(ids.map(k=>[k,new MockElement(k)]));
+ dom.mode.value='monthly';dom.cotizar.hidden=true;
+ const requests=[];
+ const context=vm.createContext({document:{getElementById:id=>dom[id],createElement:tag=>new MockElement(tag)},fetch:()=>new Promise(resolve=>requests.push(resolve)),AbortSignal,Intl,Date,window:{}});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'../commercial-portal.js'),'utf8'),context);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ const send=async(payload,ok=true)=>{assert.equal(requests.length,1);requests.shift()({ok,json:async()=>payload});await tick();};
+ const initial=publicCatalog(plans,modules,{enabled:true,whatsapp_phone:'595981000000'});
+ const basic=initial.plans[0];
+ assert.equal(dom.cotizar.hidden,true);assert.equal(dom.copy.disabled,true);
+ await send(initial);assert.equal(dom.plan.value,basic.key);assert.equal(dom.cotizar.hidden,false);assert.equal(dom.copy.disabled,false);
+ const extra=()=>dom.extras.children.find(n=>n.textContent.includes('Informes')).children[0];
+ extra().checked=true;extra().change();dom.configuration.checked=true;dom.configuration.change();dom.mode.value='annual';dom.mode.change();dom.prospect.value='QA ficticio';
+ const refresh=dom.reload.click();
+ assert.equal(dom.cotizar.hidden,true);assert.equal(dom.planCards.hidden,true);assert.equal(dom.copy.disabled,true);assert.equal(dom.contact.disabled,true);
+ await send(initial);await refresh;
+ assert.equal(extra().checked,true);assert.equal(dom.configuration.checked,true);assert.equal(dom.mode.value,'annual');
+ const replacement={...basic,key:'replacement',name:'Plan QA de reemplazo'};
+ const broken=dom.reload.click();await send(null,false);await broken;
+ assert.equal(dom.cotizar.hidden,true);assert.equal(dom.totals.textContent,'');assert.equal(dom.copy.disabled,true);
+ const recovery=dom.reload.click();await send({...initial,plans:[replacement]});await recovery;
+ assert.equal(dom.plan.value,'replacement');assert.equal(extra().checked,false);assert.equal(dom.configuration.checked,false);assert.equal(dom.mode.value,'monthly');
+ assert.equal(dom.prospect.value,'QA ficticio');assert.match(dom.catalogStatus.textContent,/licencia anterior ya no está disponible/);
+ assert.equal(dom.cotizar.hidden,false);assert.equal(dom.planCards.hidden,false);assert.equal(dom.reload.disabled,false);
 });

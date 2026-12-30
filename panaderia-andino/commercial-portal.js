@@ -39,7 +39,14 @@ function quoteBreakdown(plan,mode,quote){
  rows.push(['Total inicial estimado',quote.payable]);
  return rows;
 }
-if(typeof module==='object'&&module.exports){module.exports={calculate,missingPrerequisites,quoteBreakdown};return;}
+// A different plan must not inherit optional purchases from the previous plan.
+function reconcileSelection(plans,previousKey,extras){
+ const retained=plans.find(p=>p.key===previousKey);
+ const plan=retained||plans[0];
+ const selected=retained?[...new Set(extras)].filter(key=>!plan.included.includes(key)&&plan.extras.some(e=>e.key===key&&amount(e.setup)!==null&&amount(e.monthly)!==null)):[];
+ return {plan,selected,replaced:!!previousKey&&!retained,removed:!!retained&&selected.length!==new Set(extras).size};
+}
+if(typeof module==='object'&&module.exports){module.exports={calculate,missingPrerequisites,quoteBreakdown,reconcileSelection};return;}
 const $=id=>document.getElementById(id),money=v=>amount(v)===null?'A confirmar':'Gs. '+new Intl.NumberFormat('es-PY',{maximumFractionDigits:0}).format(v);
 const element=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 let data=null,selection=new Set(),generation=0,last=null,refreshing=false;
@@ -50,7 +57,35 @@ function drawCards(){const cards=$('planCards');cards.replaceChildren();for(cons
 function drawExtras(){const plan=currentPlan();if(!plan)return;const container=$('extras');container.replaceChildren();$('configurationPrice').textContent=money(plan.configuration);for(const extra of plan.extras){const m=data.modules.find(x=>x.key===extra.key);if(!m)continue;const label=element('label',undefined,'check'),input=element('input');input.type='checkbox';input.checked=selection.has(extra.key);input.disabled=amount(extra.setup)===null||amount(extra.monthly)===null;input.addEventListener('change',()=>{if(input.checked)selection.add(extra.key);else selection.delete(extra.key);drawTotals();});const desc=element('span');desc.append(element('strong',m.name),element('small',money(extra.setup)+' de alta · '+money(extra.monthly)+'/mes'));if(m.description)desc.append(element('small',m.description));label.append(input,desc);container.append(label);}drawTotals();}
 function drawTotals(){const p=currentPlan(),mode=$('mode').value,summary=$('totals');summary.replaceChildren();last=calculate(p,[...selection],mode,$('configuration').checked);if(!last){const missing=missingPrerequisites(p,[...selection]);summary.append(element('p',missing.length?'Para cotizar esta selección, incluí también: '+missing.map(moduleName).join(', ')+'.':'Esta combinación requiere confirmación de precios por el administrador.','notice'));}else{for(const [label,value] of quoteBreakdown(p,mode,last))appendRow(summary,label,money(value));} $('contact').disabled=refreshing||!data?.whatsapp||!last;$('copy').disabled=refreshing||!last;if(!data?.whatsapp)$('copyStatus').textContent='El contacto comercial por WhatsApp no está configurado. Podés copiar la solicitud.';else $('copyStatus').textContent='';}
 function request(){if(refreshing||!last||!data)return '';const p=currentPlan();return ['Hola MATTSYSTEM. Quiero solicitar una cotización.', 'Negocio: '+($('prospect').value.trim()||'Por definir'),'Licencia: '+p.name,'Modalidad: '+$('mode').selectedOptions[0].textContent,'Configuración inicial: '+($('configuration').checked?'Sí':'No'),'Módulos extra: '+(last.items.map(m=>moduleName(m.key)).join(', ')||'Ninguno'),...quoteBreakdown(p,$('mode').value,last).map(([label,value])=>label+': '+money(value)),'Solicito confirmación de los precios y una demostración.'].join('\n');}
-async function load(){const id=++generation;refreshing=true;$('contact').disabled=true;$('copy').disabled=true;$('reload').disabled=true;$('catalogStatus').className='muted';$('catalogStatus').textContent='Consultando catálogo vigente…';try{const response=await fetch('/api/public/commercial-catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('Catálogo no disponible');const payload=await response.json();if(!Array.isArray(payload.plans)||!payload.plans.length||!Array.isArray(payload.modules)||payload.currency!=='PYG')throw Error('Catálogo incompleto');if(id!==generation)return;refreshing=false;const old=$('plan').value;data=payload;$('plan').replaceChildren(...data.plans.map(p=>{const o=element('option',p.name);o.value=p.key;return o;}));if(data.plans.some(p=>p.key===old))$('plan').value=old;selection=new Set([...selection].filter(k=>currentPlan().extras.some(e=>e.key===k)));drawCards();drawExtras();$('cotizar').hidden=false;$('catalogStatus').textContent='Precios consultados: '+new Date(data.updatedAt).toLocaleString('es-PY',{timeZone:'America/Asuncion'}); }catch(e){if(id!==generation)return;data=null;last=null;$('planCards').replaceChildren();$('cotizar').hidden=true;$('catalogStatus').className='notice error';$('catalogStatus').textContent='No se pudo consultar el catálogo vigente. Probá Actualizar precios. No se mostrarán importes desactualizados.';}finally{if(id===generation){refreshing=false;$('reload').disabled=false;}}}
+async function load(){
+ const id=++generation;
+ refreshing=true;last=null;
+ $('contact').disabled=true;$('copy').disabled=true;$('reload').disabled=true;
+ $('planCards').hidden=true;$('cotizar').hidden=true;$('copyStatus').textContent='';
+ $('catalogStatus').className='muted';$('catalogStatus').textContent='Consultando catálogo vigente…';
+ try{
+  const response=await fetch('/api/public/commercial-catalog',{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Catálogo no disponible');
+  const payload=await response.json();
+  if(!Array.isArray(payload.plans)||!payload.plans.length||!Array.isArray(payload.modules)||payload.currency!=='PYG'||
+     payload.plans.some(p=>!p||typeof p.key!=='string'||!Array.isArray(p.included)||!Array.isArray(p.extras))||
+     new Set(payload.plans.map(p=>p.key)).size!==payload.plans.length)throw Error('Catálogo incompleto');
+  if(id!==generation)return;
+  const next=reconcileSelection(payload.plans,$('plan').value,[...selection]);
+  data=payload;selection=new Set(next.selected);
+  $('plan').replaceChildren(...data.plans.map(p=>{const o=element('option',p.name);o.value=p.key;return o;}));
+  $('plan').value=next.plan.key;
+  if(next.replaced){$('configuration').checked=false;$('mode').value='monthly';}
+  refreshing=false;drawCards();drawExtras();$('planCards').hidden=false;$('cotizar').hidden=false;
+  const notice=next.replaced?' La licencia anterior ya no está disponible. Revisá la nueva selección antes de solicitar una cotización.':next.removed?' Algunos complementos ya no están disponibles por separado. Revisá tu selección.':'';
+  $('catalogStatus').textContent='Precios consultados: '+new Date(data.updatedAt).toLocaleString('es-PY',{timeZone:'America/Asuncion'})+notice;
+ }catch(e){
+  if(id!==generation)return;
+  data=null;last=null;$('planCards').replaceChildren();$('totals').replaceChildren();
+  $('planCards').hidden=true;$('cotizar').hidden=true;$('contact').disabled=true;$('copy').disabled=true;
+  $('catalogStatus').className='notice error';$('catalogStatus').textContent='No se pudo consultar el catálogo vigente. Probá Actualizar precios. No se mostrarán importes desactualizados.';
+ }finally{if(id===generation){refreshing=false;$('reload').disabled=false;}}
+}
 $('reload').addEventListener('click',load);$('plan').addEventListener('change',()=>{selection.clear();drawExtras();});$('mode').addEventListener('change',drawTotals);$('configuration').addEventListener('change',drawTotals);
 $('contact').addEventListener('click',()=>{const message=request();if(message&&data?.whatsapp)window.open('https://wa.me/'+data.whatsapp+'?text='+encodeURIComponent(message),'_blank','noopener,noreferrer');});
 $('copy').addEventListener('click',async()=>{const message=request();if(!message)return;try{await navigator.clipboard.writeText(message);$('copyStatus').textContent='Solicitud copiada.';}catch(_){const area=element('textarea');area.value=message;area.rows=8;area.style.width='100%';$('copyStatus').replaceChildren(element('span','Copiá el texto de la solicitud:'),area);area.focus();area.select();}});

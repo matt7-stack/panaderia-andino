@@ -211,6 +211,36 @@ async function main(){
   await copiedQuote('annual',false,false,[1200000,1224000,120000,2424000]);
   await copiedQuote('annual',true,true,[1700000,1632000,160000,3332000]);
   await copiedQuote('permanent',true,false,[5050000,40000,5090000]);
+  // Refresh must not expose a stale quote or transfer paid choices to another plan.
+  const original=await (await page.request.get(origin+'/api/public/commercial-catalog')).json();
+  const revised={...original,plans:[{...original.plans[0],key:'replacement',name:'Plan QA alternativo'}]};
+  await page.locator('#prospect').fill('Negocio QA ficticio');
+  let releaseRefresh;
+  const blockedRefresh=new Promise(resolve=>releaseRefresh=resolve);
+  await page.route('**/api/public/commercial-catalog',async route=>{
+   await blockedRefresh;
+   return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(revised)});
+  });
+  await page.locator('#reload').click();
+  const hiddenDuringRefresh=await page.locator('#planCards').isHidden()&&await page.locator('#cotizar').isHidden()&&await page.locator('#copy').isDisabled()&&await page.locator('#contact').isDisabled();
+  releaseRefresh();
+  check('pending catalog refresh hides stale selectable plans and estimate',hiddenDuringRefresh);
+  await page.locator('#cotizar').waitFor({state:'visible'});
+  check('replacement plan does not inherit paid selections',await page.locator('#plan').inputValue()==='replacement'&&!await users.isChecked()&&!await employees.isChecked()&&!await page.locator('#configuration').isChecked()&&await page.locator('#mode').inputValue()==='monthly');
+  check('prospect text is preserved and changed plan is explained',await page.locator('#prospect').inputValue()==='Negocio QA ficticio'&&/licencia anterior ya no está disponible/i.test(await page.locator('#catalogStatus').innerText()));
+  await page.unroute('**/api/public/commercial-catalog');
+  // Reloading the same plan preserves the prospect's explicit paid selections.
+  await page.locator('#reload').click();await page.locator('#cotizar').waitFor({state:'visible'});
+  await users.check();await employees.check();await page.locator('#configuration').check();
+  await page.locator('#reload').click();await page.locator('#cotizar').waitFor({state:'visible'});
+  check('same plan retains explicit extras and configuration',await users.isChecked()&&await employees.isChecked()&&await page.locator('#configuration').isChecked());
+  for(const theme of ['light','dark']){
+   await page.emulateMedia({colorScheme:theme});
+   for(const width of [320,390,768,1440]){
+    await page.setViewportSize({width,height:840});
+    check('commercial quote remains responsive '+theme+' '+width,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
+   }
+  }
   check('no browser JS errors',errors.length===0);
   console.log(JSON.stringify({approved:assertChecks.length,checks:assertChecks,realEmails:0,realDatabaseCalls:0,realPayments:0},null,2));
  }finally{global.fetch=oldFetch;if(browser)await browser.close();if(server)await new Promise(r=>server.close(r));}
