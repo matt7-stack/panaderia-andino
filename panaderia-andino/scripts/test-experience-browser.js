@@ -110,6 +110,8 @@ assert(welcome&&settings&&start>=0&&end>start);
   const shell=fs.readFileSync(path.join(__dirname,'..','client-shell.js'),'utf8'),from=shell.indexOf('/* MATTSYSTEM interface language preference:'),to=shell.indexOf('// Experimental client-only flat design.',from);
   assert(from>=0&&to>from);
   await localized.addScriptTag({content:shell.slice(from,to)});
+  assert.equal(await localized.locator('#msAccountLanguage').isVisible(),false);
+  await localized.locator('#msAccountSettings>summary').click();
   const cases=[
    ['en','Home','Quick shortcuts','Sales','Today','Sales and expenses','Recent activity','Cash register open','Work mode','Light','Sign out','Orders','No transactions in this period','Ready','General transactions'],
    ['gn','Ñepyrũ','Jeike pya’e','Ñemu','Ko árape','Ñemu ha gasto','Tembiapo ipyahúva','Káha ojepe’a','Mba’apo modo','Hesakã','Esẽ ne kuentágui','Pedido','Ndaipóri movimiento ko árape','Oĩmbáma','Movimiento opavave'],
@@ -150,6 +152,8 @@ assert(welcome&&settings&&start>=0&&end>start);
   await adminLocalized.addScriptTag({content:adminNav.slice(0,adminNav.indexOf('/* Owner-only experience:'))});
   await adminLocalized.waitForFunction(()=>document.querySelector('.nav-menu').dataset.adminGrouped==='true');
   await adminLocalized.addScriptTag({content:shell.slice(from,to)});
+  assert.equal(await adminLocalized.locator('#msAccountLanguage').isVisible(),false);
+  await adminLocalized.locator('#msAccountSettings>summary').click();
   const adminCases=[
    ['en',['Platform management','Sales management','Analytics and control','Support and communication'],['Home','Administrator','Management center','Businesses','Users and permissions','Work team','Subscriptions','Sales quote calculator','Sales tracking','Contracts','Price list','Statistics','MATT AI','Control center','Technical center','Notifications','Support','Cloud','Legal center']],
    ['gn',['Plataforma ñangareko','Ñemu ñangareko','Análisis ha ñangareko','Pytyvõ ha ñe’ẽmondo'],['Ñepyrũ','Ñangarekoha','Ñangareko renda','Negociokuéra','Poruhára ha ñemoneĩ','Mba’apoha equipo','Licencia','Ñemu repy papaha','Ñemu rapykuere','Contrato','Precio catálogo','Estadística','MATT AI','Control renda','Técnico renda','Marandu','Pytyvõ','Araí','Tekojoja renda']],

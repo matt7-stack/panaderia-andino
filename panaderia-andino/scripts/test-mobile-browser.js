@@ -419,6 +419,9 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.match(await date.textContent(),/^\d{2}\/\d{2}\/\d{4}$/);
     assert.equal(await logout.isVisible(),false);
     await toggle.click();assert.equal(await panel.isVisible(),true);assert.equal(await toggle.getAttribute('aria-expanded'),'true');
+    assert.equal(await page.locator('#accountPrivacyLink').isVisible(),false);
+    assert.equal(await page.locator('#msAccountSettings').getAttribute('open'),null);
+    await page.locator('#msAccountLegal>summary').click();
     for(const [id,fragment] of [['accountTermsLink','terminos'],['accountPrivacyLink','privacidad'],['accountCookiesLink','cookies']]){
       const link=page.locator('#'+id);
       assert.equal(await link.isVisible(),true);
@@ -429,6 +432,8 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     }
     assert.equal(await page.locator('#accountRefundsLink').getAttribute('href'),'/reembolsos');
     assert(await page.locator('#accountStorageSettings[data-storage-settings]').isVisible());
+    await page.locator('#msAccountLegal>summary').click();
+    assert.equal(await page.locator('#accountPrivacyLink').isVisible(),false);
     const geometry=await page.evaluate(()=>{const r=id=>document.getElementById(id).getBoundingClientRect();const d=r('topbarCurrentDate'),p=r('accountMenuPanel'),a=r('accountMenuToggle'),title=r('breadcrumbCurrent');return{date:d.width>0&&d.left>=0&&d.right<=innerWidth+1,panel:p.left>=0&&p.right<=innerWidth+1&&p.bottom<=innerHeight,trigger:a.width>=43&&a.height>=43,dateTitleOverlap:title.right>d.left+1,overflow:document.documentElement.scrollWidth-innerWidth};});
     assert(geometry.date&&geometry.panel&&geometry.trigger&&!geometry.dateTitleOverlap&&geometry.overflow<=2,'Header geometry '+width+' '+JSON.stringify(geometry));
     await page.keyboard.press('Escape');assert.equal(await panel.isVisible(),false);assert.equal(await toggle.getAttribute('aria-expanded'),'false');
@@ -446,7 +451,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     assert.equal(await page.locator('#accountProfileBusiness').textContent(),admin?'MATTSYSTEM · Plataforma':'Negocio de pruebas');
     assert(await dialog.evaluate(el=>{const r=el.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1;}));
     await page.locator('#accountDetailsClose').click();
-    await toggle.click();await page.locator('#accountPasswordButton').click();
+    await toggle.click();await page.locator('#msAccountSecurity>summary').click();await page.locator('#accountPasswordButton').click();
     assert.equal(await page.locator('#accountPasswordForm').isVisible(),true);
     if(width===320||width===1024){
       await page.locator('#accountCurrentPassword').fill('wrong-synthetic-password');
@@ -467,7 +472,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
       assert.equal(await page.evaluate(()=>window.PanaderiaAuth.user.permissions['cash.view']),true);
     }
     await page.locator('#accountDetailsClose').click();assert.equal(await dialog.isVisible(),false);
-    await toggle.click();await page.locator('#accountDevicesButton').click();
+    await toggle.click();await page.locator('#msAccountSecurity>summary').click();await page.locator('#accountDevicesButton').click();
     await page.locator('#accountDevicesList .account-device-current').waitFor();
     assert.equal(await page.locator('#accountDetailsTitle').textContent(),'Mis dispositivos');
     assert.equal(await page.locator('#accountPasswordForm').isVisible(),false);
@@ -481,7 +486,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.locator('#accountDetailsClose').click();
     if(width===320){
       await page.evaluate(()=>{window.qaDevicesFail=true;});
-      await toggle.click();await page.locator('#accountDevicesButton').click();
+      await toggle.click();await page.locator('#msAccountSecurity>summary').click();await page.locator('#accountDevicesButton').click();
       await page.locator('#accountDevicesRetry').waitFor();
       await page.evaluate(()=>{window.qaDevicesFail=false;});
       await page.locator('#accountDevicesRetry').click();
@@ -668,7 +673,8 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'light');
   const light=await page.locator('#themePanel').evaluate(el=>getComputedStyle(el).backgroundColor);
   await page.locator('#accountMenuToggle').click();
-  const select=page.locator('#accountMenuPanel select[data-mattsystem-appearance]');
+  const select=page.locator('#msAccountSettingsBody select[data-mattsystem-appearance]');
+  assert.equal(await select.isVisible(),false);await page.locator('#msAccountSettings>summary').click();
   await select.selectOption('dark');
   assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'dark');
   assert.equal(await page.locator('html').getAttribute('data-bs-theme'),'dark');
@@ -681,7 +687,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   for(const id of ['themeField','themeModal']){const pair=await page.locator('#'+id).evaluate(el=>({background:getComputedStyle(el).backgroundColor,color:getComputedStyle(el).color}));assert(luminance(pair.background)<.14&&contrast(pair.background,pair.color)>=4.5,JSON.stringify(pair));}
   await page.reload();
   assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'dark');
-  await page.locator('#accountMenuToggle').click();assert.equal(await select.inputValue(),'dark');
+  await page.locator('#accountMenuToggle').click();assert.equal(await select.isVisible(),false);await page.locator('#msAccountSettings>summary').click();assert.equal(await select.inputValue(),'dark');
   await page.emulateMedia({colorScheme:'light'});await select.selectOption('auto');
   assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'light');
   await page.emulateMedia({colorScheme:'dark'});
@@ -692,7 +698,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   assert.equal(await page.locator('#themePanel').evaluate(el=>getComputedStyle(el).backgroundColor),light);
   await page.route('https://theme-test.invalid/client',route=>route.fulfill({status:200,contentType:'text/html',body:fixture(false)}));
   await page.goto('https://theme-test.invalid/client');
-  await page.locator('#accountMenuToggle').click();await select.selectOption('dark');
+  await page.locator('#accountMenuToggle').click();await page.locator('#msAccountSettings>summary').click();await select.selectOption('dark');
   assert.equal(await page.locator('html').getAttribute('data-mattsystem-theme'),'dark');
   await page.evaluate(()=>{document.querySelector('#themeLogin').hidden=false;});
   const login=page.locator('#themeLogin select[data-mattsystem-appearance]');
