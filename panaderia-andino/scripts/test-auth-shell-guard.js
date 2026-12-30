@@ -57,7 +57,8 @@ test('branded startup matches the root redirect, installed PWA and secure first 
   assert.match(startupCss(source),/#msAuthBoot\[hidden\]/);
  }
  assert.ok(html.indexOf('id="msAuthBoot"')<html.indexOf('<div class="app-shell"'));
- assert.match(html,/else showLogin\('',true\);\s*document.getElementById\('msAuthBoot'\).hidden=true;/);
+ assert.match(html,/window\.PanaderiaAuthReady\.then\(\(\)=>window\.MattsystemStartup\?\.authReady\(\)/);
+ assert.match(html,/html\[data-ms-startup-pending\] :is\(#authGate,\.app-shell\)\{visibility:hidden!important/);
  assert.match(index, /const destination = '\/app.bundle.html' \+ window.location.search \+ window.location.hash;/);
  assert.match(index,/window.location.replace\(destination\);/);
  assert.match(index,/id="continueLink" href="\/app.bundle.html"/);
@@ -65,19 +66,39 @@ test('branded startup matches the root redirect, installed PWA and secure first 
  assert.equal(manifest.start_url,'/app.bundle.html');
 });
 
-test('startup watchdog is nonblocking, cancellable and offers retry only on a stalled start',()=>{
+test('startup only releases prepared access or the verified role-specific workspace',()=>{
  const source=html.split('<script id="ms-auth-boot-watchdog">')[1].split('</script>')[0];
  function fixture(){
-  let tick,changed,reload=0,cleared=false,disconnected=false;
-  const boot={hidden:false,dataset:{}},message={textContent:'Preparando'},retry={hidden:true,addEventListener(type,fn){assert.equal(type,'click');this.click=fn;}};
-  const elements={msAuthBoot:boot,msAuthBootMessage:message,msAuthBootRetry:retry};
-  vm.runInNewContext(source,{document:{getElementById:id=>elements[id]},location:{reload(){reload++;}},setTimeout(fn,ms){assert.equal(ms,12000);tick=fn;return 1;},clearTimeout(id){assert.equal(id,1);cleared=true;},MutationObserver:class{constructor(fn){changed=fn;}observe(){}disconnect(){disconnected=true;}}});
-  return {boot,message,retry,tick:()=>tick(),changed:()=>changed(),state:()=>({reload,cleared,disconnected})};
+  const attrs=new Set(),frames=[],events={},timers=new Map();let seq=0,reload=0,skip=0;
+  const button=()=>({hidden:true,addEventListener(type,fn){assert.equal(type,'click');this.click=fn;}});
+  const boot={hidden:false,isConnected:true,dataset:{}},message={textContent:''},retry=button(),access=button();
+  const root={dataset:{},setAttribute:k=>attrs.add(k),removeAttribute:k=>attrs.delete(k)},body={hasAttribute:k=>attrs.has(k)};
+  const elements={msAuthBoot:boot,msAuthBootMessage:message,msAuthBootRetry:retry,msAuthBootAccess:access,authGate:{isConnected:true,classList:{contains:()=>false},dataset:{}},loginForm:{dataset:{}}};
+  const page={id:'page-dashboard'},window={PanaderiaAuth:{user:null},addEventListener:(name,fn)=>events[name]=fn,dispatchEvent(){}};
+  const document={documentElement:root,body,getElementById:id=>elements[id],querySelector:selector=>selector==='.page-view.active'?page:null,addEventListener:(name,fn)=>events[name]=fn};
+  vm.runInNewContext(source,{document,window,Event:class{},location:{reload(){reload++;}},setTimeout(fn,ms){assert.equal(ms,12000);timers.set(++seq,fn);return seq;},clearTimeout(id){timers.delete(id);},requestAnimationFrame(fn){frames.push(fn);return frames.length;}});
+  const startup=window.MattsystemStartup;
+  const frame=()=>{while(frames.length)frames.shift()()};
+  const polish=()=>{elements.authGate.dataset.msLoginLayout='v1';elements['ms-v1-login-reference']={};elements.loginForm.dataset.msLoginPolished='true';elements.msLoginLanguage={};startup.check();};
+  const ready=()=>events.DOMContentLoaded();
+  const time=()=>{const pending=[...timers.values()];for(const t of pending)t();frame();};
+  const client=role=>{const u={id:'qa',role};window.PanaderiaAuth.user=u;startup.beginWorkspace(u);root.dataset.msAuthenticated='true';return u};
+  startup.setAccessFallback(()=>{skip++});
+  return {boot,message,retry,access,attrs,elements,page,window,startup,frame,polish,ready,time,client,state:()=>({reload,skip,timers:timers.size})};
  }
- const slow=fixture();assert.equal(slow.boot.dataset.msBootState,'loading');assert.equal(slow.retry.hidden,true);
- slow.tick();assert.equal(slow.boot.dataset.msBootState,'error');assert.equal(slow.retry.hidden,false);assert.match(slow.message.textContent,/reintentar/);assert.equal(slow.state().reload,0);
- slow.retry.click();assert.equal(slow.state().reload,1);
- const fast=fixture();fast.boot.hidden=true;fast.changed();fast.tick();
- assert.deepEqual(fast.state(),{reload:0,cleared:true,disconnected:true});assert.equal(fast.retry.hidden,true);
- assert.match(html,/boot.dataset.msBootState='error';boot.querySelector\('#msAuthBootMessage'\)/);
+ const guest=fixture();guest.ready();guest.startup.authReady();guest.frame();assert.equal(guest.boot.hidden,false,'legacy login must stay covered');
+ guest.polish();guest.frame();assert.equal(guest.boot.hidden,true);assert.equal(guest.attrs.has('data-ms-startup-pending'),false);assert.equal(guest.state().timers,0);
+ const slow=fixture();slow.ready();slow.polish();slow.frame();assert.equal(slow.boot.hidden,false,'valid auto-session must not flash login');
+ slow.time();assert.equal(slow.retry.hidden,false);assert.equal(slow.access.hidden,false);assert.match(slow.message.textContent,/reintentar/);
+ slow.access.click();slow.frame();assert.equal(slow.boot.hidden,true);assert.equal(slow.state().skip,1);assert.equal(slow.state().reload,0);
+ const restored=fixture();restored.ready();restored.polish();const u=restored.client('admin');restored.startup.authReady();restored.frame();
+ restored.attrs.add('data-ms-v1-shell');restored.startup.check();restored.frame();assert.equal(restored.boot.hidden,false,'wait for selected route');
+ restored.startup.routeReady(u);restored.frame();assert.equal(restored.boot.hidden,true);
+ const employee=fixture();employee.ready();employee.polish();employee.startup.authReady();employee.frame();
+ employee.client('employee');employee.attrs.add('data-ms-v1-shell');employee.startup.check();employee.frame();assert.equal(employee.boot.hidden,false,'manual login must cover legacy dashboard');
+ employee.elements.msEmployeeWorkspace={hidden:false,dataset:{profile:'cashier'}};employee.window.MattsystemEmployeeWorkspace={getState:()=>({loading:true})};employee.startup.check();employee.frame();assert.equal(employee.boot.hidden,false);
+ employee.window.MattsystemEmployeeWorkspace.getState=()=>({loading:false});employee.startup.check();employee.frame();assert.equal(employee.boot.hidden,true);
+ const broken=fixture();broken.time();assert.equal(broken.retry.hidden,false);assert.equal(broken.access.hidden,true);broken.retry.click();assert.equal(broken.state().reload,1);
+ assert.match(html,/window\.MattsystemStartup\?\.beginWorkspace\(user\);\s*shell.hidden=false/);
+ assert.match(html,/window\.MattsystemStartup\?\.accessError\(\)/);
 });

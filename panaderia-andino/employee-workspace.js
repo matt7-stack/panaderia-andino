@@ -540,6 +540,7 @@
     document.body.dataset.msEmployeeWorkspace = p;
     root.dataset.profile = p; root.dataset.version = version;
     root.hidden = false; renderSignature = key;
+    window.MattsystemStartup?.check();
   }
 
   function targetFor(action) {

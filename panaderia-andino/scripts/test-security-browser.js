@@ -68,11 +68,13 @@ async function main(){
   // Pause an optional CDN script before the actual auth gate is constructed.
   // The shipped boot layer must be visible without waiting for that dependency.
   const startup=await fixture(browser,null);
-  let unblockStartup;
+  let unblockStartup,unblockLayout;
   try{
    const p=startup.page;
    const pause=new Promise(resolve=>{unblockStartup=resolve;});
    await p.route('https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',async route=>{await pause;await route.abort();});
+   const layoutPause=new Promise(resolve=>{unblockLayout=resolve;});
+   await p.route('**/client-shell.js*',async route=>{await layoutPause;await route.fallback();});
    await p.goto(origin+'/app.bundle.html',{waitUntil:'commit'});
    const boot=p.locator('#msAuthBoot');
    await boot.waitFor({state:'visible'});
@@ -92,12 +94,54 @@ async function main(){
    await p.setViewportSize({width:1366,height:768});
    assert.equal((await visual()).fits,true);
    unblockStartup();
+   await p.locator('#authEmail').waitFor({state:'attached'});
+   assert.equal(await p.locator('#authEmail').isVisible(),false,'old access markup must not paint while the design is delayed');
+   assert.equal(await boot.isVisible(),true);
+   unblockLayout();
    await p.locator('#authEmail').waitFor({state:'visible'});
+   assert.equal(await p.locator('#authGate').getAttribute('data-ms-login-layout'),'v1');
+   assert.equal(await p.locator('#loginForm').getAttribute('data-ms-login-polished'),'true');
+   assert.equal(await p.locator('#msLoginLanguage').isVisible(),true);
    assert.equal(await boot.isVisible(),false);
    assert.equal(await p.locator('.app-shell').isVisible(),false);
    assert.deepEqual(await p.evaluate(()=>window.__qaCsp.filter(v=>v.directive.startsWith('script-src')&&v.blocked==='inline')),[]);
-   pass('branded mobile and desktop startup respects reduced motion and releases immediately to protected login');
-  }finally{unblockStartup?.();await startup.context.close();}
+   pass('branded startup respects reduced motion and never exposes unpolished login while the design is delayed');
+  }finally{unblockStartup?.();unblockLayout?.();await startup.context.close();}
+  // A restored session must not flash any login screen while awaiting its actual decision.
+  const restored=await fixture(browser,'owner');let unblockSession;
+  try{
+   const p=restored.page,paused=new Promise(resolve=>{unblockSession=resolve;});
+   await p.route(origin+'/api/auth/me',async route=>{await paused;await route.fallback();});
+   await p.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
+   await p.locator('#loginForm[data-ms-login-polished=true]').waitFor({state:'attached'});
+   assert.equal(await p.locator('#authEmail').isVisible(),false);
+   assert.equal(await p.locator('#msAuthBoot').isVisible(),true);
+   assert.equal(await p.locator('.app-shell').isVisible(),false);
+   unblockSession();
+   await p.locator('#msAuthBoot').waitFor({state:'hidden'});
+   assert.equal(await p.locator('#authEmail').isVisible(),false);
+   assert.equal(await p.locator('.app-shell').isVisible(),true);
+   assert.equal(await p.locator('body').getAttribute('data-ms-v1-shell'),'');
+   pass('restored owner session transitions straight from splash to the current dashboard, without flashing login');
+  }finally{unblockSession?.();await restored.context.close();}
+  // Manual employee login: hold the role's interface preference after credentials are accepted.
+  const manual=await fixture(browser,null);let unblockPreference;
+  try{
+   const p=manual.page,paused=new Promise(resolve=>{unblockPreference=resolve;});
+   await p.route(origin+'/api/auth/login',route=>route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({user:user('employee')})}));
+   await p.route(origin+'/api/user/employee-interface',async route=>{await paused;await route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({assignedVersion:'complete',version:'complete',allowChange:false,profile:'auto'})});});
+   await p.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
+   await p.locator('#authEmail').fill('employee@example.invalid');await p.locator('#authPassword').fill('synthetic-password');
+   await p.locator('#authLoginButton').click();
+   await p.waitForFunction(()=>document.documentElement.dataset.msAuthenticated==='true'&&!!document.querySelector('#msEmployeeWorkspace[data-profile]'));
+   assert.equal(await p.locator('#msAuthBoot').isVisible(),true);
+   assert.equal(await p.locator('.app-shell').isVisible(),false,'legacy dashboard must stay covered while employee layout preference is pending');
+   unblockPreference();
+   await p.locator('#msAuthBoot').waitFor({state:'hidden'});
+   assert.equal(await p.locator('.app-shell').isVisible(),true);
+   assert.equal(await p.locator('#msEmployeeWorkspace').getAttribute('data-version'),'complete');
+   pass('manual employee login reveals only the role-specific assigned-version dashboard');
+  }finally{unblockPreference?.();await manual.context.close();}
   const guest=await fixture(browser,null);
   try{
    const p=guest.page;
