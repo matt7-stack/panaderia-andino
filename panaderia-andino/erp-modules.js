@@ -3881,25 +3881,46 @@
   async function pendingSales(auto=false){
     const prefix=pendingPrefix(),panel=document.querySelector('[data-pending-sales]');
     if(!prefix||syncingSales||!panel||currentModule!=='sales'||!allowed('sales.create'))return;
-    const valid=()=>panel.isConnected&&prefix===pendingPrefix()&&currentModule==='sales';
+    const valid=()=>panel.isConnected&&prefix===pendingPrefix()&&currentModule==='sales'&&allowed('sales.create');
     syncingSales=true;
-    let saved=0;const loyaltyPending=[];
+    let saved=0,unreadable=0,retry=null;const loyaltyPending=[];
     try{
-      const records=Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>[k,JSON.parse(localStorage.getItem(k))]).sort((a,b)=>a[1].offline.time-b[1].offline.time);
-      panel.replaceChildren();panel.hidden=!records.length;
-      if(!records.length)return;
-      const label=document.createElement('strong'),retry=document.createElement('button');
-      label.textContent=records.length+' ventas pendientes en este dispositivo · ';
-      retry.type='button';retry.className='btn btn-outline-primary btn-sm';retry.textContent='Sincronizar';retry.onclick=()=>pendingSales(true);
-      panel.append(label,retry);
-      for(const [key,p] of records){
-        if(!valid())break;
-        const line=document.createElement('p');
-        line.textContent=new Date(p.offline.time).toLocaleString('es-PY')+' · '+money(p.items.reduce((n,i)=>n+i.unitPrice*i.quantity,-p.discount))+' · '+p.paymentMethod;
-        panel.append(line);
-        if(!auto||!navigator.onLine)continue;
+      const records=[];
+      for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix))){
         try{
-          if(prefix+p.offline.id!==key)throw Error('Registro local inválido.');
+          const raw=localStorage.getItem(key);if(raw==null)continue;
+          const p=JSON.parse(raw);
+          if(!p?.offline||prefix+p.offline.id!==key||!Number.isSafeInteger(p.offline.time)||!Array.isArray(p.items)||!p.items.length||typeof p.paymentMethod!=='string'||!p.items.every(i=>i&&Number.isFinite(Number(i.quantity))&&Number(i.quantity)>0&&Number.isFinite(Number(i.unitPrice))&&Number(i.unitPrice)>=0))throw Error('Registro local inválido.');
+          const total=p.items.reduce((n,i)=>n+Number(i.unitPrice)*Number(i.quantity),-Number(p.discount??0));
+          if(!Number.isFinite(total))throw Error('Importe local inválido.');
+          records.push({key,p,total});
+        }catch{unreadable++;}
+      }
+      records.sort((a,b)=>a.p.offline.time-b.p.offline.time);
+      const count=records.length+unreadable;
+      panel.replaceChildren();panel.hidden=!count;
+      if(!count)return;
+      const label=document.createElement('strong');retry=document.createElement('button');
+      label.textContent=count+(count===1?' venta pendiente':' ventas pendientes')+' en este dispositivo · ';
+      retry.type='button';retry.className='btn btn-outline-primary btn-sm';retry.textContent='Sincronizar';retry.disabled=unreadable>0;retry.onclick=()=>pendingSales(true);
+      panel.append(label,retry);
+      // Render the complete queue before attempting any request. A failure must
+      // stop transmission in chronological order, not hide later receipts.
+      for(const record of records){
+        const line=document.createElement('p'),p=record.p;
+        line.textContent=new Date(p.offline.time).toLocaleString('es-PY')+' · '+money(record.total)+' · '+p.paymentMethod;
+        panel.append(line);record.line=line;
+      }
+      if(unreadable){
+        const warning=document.createElement('p');
+        warning.textContent=unreadable+(unreadable===1?' venta no se puede leer.':' ventas no se pueden leer.')+' No se modificó ningún comprobante. Contactá a soporte antes de sincronizar o borrar el almacenamiento.';
+        panel.append(warning);return;
+      }
+      if(!auto||!navigator.onLine)return;
+      retry.disabled=true;
+      for(const {key,p,line} of records){
+        if(!valid()||!navigator.onLine)break;
+        try{
           const r=await api('sales','POST',p);
           if(r?.saleId!==p.offline.id)throw Error('Sin confirmación del servidor.');
           localStorage.removeItem(key);line.remove();saved++;
@@ -3909,10 +3930,16 @@
       if(saved&&valid()){
         label.textContent=saved+' sincronizadas · '+(records.length-saved)+' pendientes. ';
         if(loyaltyPending.length)window.alert('Ventas confirmadas. Sellos pendientes (no repitas los cobros):\n'+loyaltyPending.join('\n'));
-        if(records.length===saved){retry.remove();if(!loyaltyPending.length)window.alert('Ventas sincronizadas.');await loadModule('sales');}
+        if(records.length===saved){
+          retry.remove();
+          const forms=panel.closest?.('#erpContent')?.querySelectorAll('form[data-erp-form="sales"]')||[panel.parentElement?.querySelector('form[data-erp-form="sales"]')].filter(Boolean);
+          const dirty=[...forms].some(form=>form.dataset.submitting==='true'||clientDrafts.has(form)||[...form.querySelectorAll('[name="productId"]')].some(field=>field.value));
+          if(dirty){label.textContent+='Se conservó la venta en curso. El historial y el stock se actualizarán al volver a abrir Ventas.';}
+          else{if(!loyaltyPending.length)window.alert('Ventas sincronizadas.');await loadModule('sales');}
+        }
       }
-    }catch(err){panel.hidden=false;panel.textContent='No se pudo leer el almacenamiento del dispositivo.';}
-    finally{syncingSales=false;}
+    }catch(err){if(valid()){panel.hidden=false;panel.textContent='No se pudo leer el almacenamiento del dispositivo.';}}
+    finally{if(retry&&!unreadable&&valid())retry.disabled=false;syncingSales=false;}
   }
   window.addEventListener?.('online',()=>pendingSales(true));
   async function submitForm(event){

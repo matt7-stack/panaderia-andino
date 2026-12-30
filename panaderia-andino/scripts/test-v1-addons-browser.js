@@ -113,6 +113,39 @@ const markup='<main><section id="page-dashboard" class="active"><section id="msS
   assert.equal(await retryPage.locator('[data-online-sale-pending]').isVisible(),false);
   assert.equal(await retryPage.evaluate(()=>window.calls.every(c=>c.action==='verify_sale')),true);
   await retryPage.close();console.log('Ventas: respuesta perdida, mismo UUID al reintentar, distinta venta tras confirmación, verificación tras recarga sin nuevo cobro');
+  const offlinePage=await browser.newPage({viewport:{width:390,height:844}}),offlineErrors=[];
+  offlinePage.on('pageerror',error=>offlineErrors.push(error.message));
+  await secureContent(offlinePage,'<!doctype html><main id="erpContent"><article><div data-pending-sales hidden></div><form data-erp-form="sales"><input name="productId" value="qa-product"><input name="quantity" value="2"></form></article></main>');
+  await offlinePage.addScriptTag({content:`
+    let currentModule='sales',activeBranchId='qa-branch';
+    const user=()=>({id:'qa-user',businessId:'qa-shop'}),erpScope=()=> 'qa-scope',allowed=()=>true,
+      shiftClock={scope:'qa-scope',branchId:'qa-branch',open:{id:'qa-cash'}},clientDrafts=new WeakSet(),money=n=>'Gs. '+n;
+    window.qaCalls=[];window.qaLoads=0;window.qaMode='fail';window.alert=()=>{};window.confirm=()=>true;
+    const loadModule=async()=>{window.qaLoads++;};
+    const api=async(module,method,p)=>{window.qaCalls.push(p.offline.id);if(window.qaMode==='fail')await new Promise((_,reject)=>{window.qaReject=()=>reject(Error('Conexión de prueba interrumpida'));});return {saleId:p.offline.id};};
+    `+extract('  function pendingPrefix(){',"  window.addEventListener?.('online',()=>pendingSales")+`
+    window.qaAdd=(price,time)=>{const before=new Set(Object.keys(localStorage));bufferSale({items:[{productId:'qa-product',description:'QA',quantity:1,unitPrice:price}],discount:0,paymentMethod:'Efectivo'});const key=Object.keys(localStorage).find(k=>!before.has(k)),p=JSON.parse(localStorage.getItem(key));p.offline.time=time;localStorage.setItem(key,JSON.stringify(p));return p.offline.id;};
+    window.qaPrefix=pendingPrefix();window.qaSync=()=>pendingSales(true);
+  `});
+  const queuedIds=await offlinePage.evaluate(()=>[window.qaAdd(1000,1700000000000),window.qaAdd(2000,1700000001000),window.qaAdd(3000,1700000002000)]);
+  await offlinePage.evaluate(()=>{window.qaRun=window.qaSync();});
+  await offlinePage.waitForFunction(()=>typeof window.qaReject==='function');
+  const queuePanel=offlinePage.locator('[data-pending-sales]'),queueRetry=queuePanel.getByRole('button',{name:'Sincronizar'});
+  assert.equal(await queuePanel.locator('p').count(),3);assert.equal(await queueRetry.isDisabled(),true);
+  await offlinePage.evaluate(async()=>{window.qaReject();await window.qaRun;});
+  assert.equal(await queuePanel.locator('p').count(),3);assert.equal(await queueRetry.isEnabled(),true);
+  assert.match(await queuePanel.locator('p').first().textContent(),/Conexión de prueba interrumpida/);
+  assert.deepEqual(await offlinePage.evaluate(()=>window.qaCalls),[queuedIds[0]]);
+  await offlinePage.evaluate(async()=>{window.qaMode='ok';await window.qaSync();});
+  assert.match(await queuePanel.textContent(),/Se conservó la venta en curso/);
+  assert.equal(await offlinePage.locator('[name=quantity]').inputValue(),'2');assert.equal(await offlinePage.evaluate(()=>window.qaLoads),0);
+  assert.deepEqual(await offlinePage.evaluate(()=>window.qaCalls),[queuedIds[0],...queuedIds]);
+  await offlinePage.evaluate(async()=>{window.qaAdd(4000,1700000003000);localStorage.setItem(window.qaPrefix+'damaged','{bad');await window.qaSync();});
+  assert.match(await queuePanel.textContent(),/2 ventas pendientes/);assert.match(await queuePanel.textContent(),/1 venta no se puede leer/);
+  assert.match(await queuePanel.textContent(),/Gs. 4000/);assert.equal(await queueRetry.isDisabled(),true);
+  assert.equal(await offlinePage.evaluate(()=>Object.keys(localStorage).filter(k=>k.startsWith(window.qaPrefix)).length),2);
+  assert.deepEqual(await offlinePage.evaluate(()=>window.qaCalls),[queuedIds[0],...queuedIds]);assert.deepEqual(offlineErrors,[]);
+  await offlinePage.close();console.log('PASS offline sales queue: complete list, chronological retry, current draft retained, unreadable record preserved without writes');
   const reversalPage=await browser.newPage({viewport:{width:390,height:844}});
   await secureContent(reversalPage,'<main id="history"></main>');
   await reversalPage.addScriptTag({content:`
