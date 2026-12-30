@@ -65,6 +65,39 @@ async function main(){
  const browser=await chromium.launch({headless:true,...(executable?{executablePath:executable}:{}),args:['--no-sandbox']});
  const pass=s=>console.log('PASS '+s);
  try{
+  // Pause an optional CDN script before the actual auth gate is constructed.
+  // The shipped boot layer must be visible without waiting for that dependency.
+  const startup=await fixture(browser,null);
+  let unblockStartup;
+  try{
+   const p=startup.page;
+   const pause=new Promise(resolve=>{unblockStartup=resolve;});
+   await p.route('https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js',async route=>{await pause;await route.abort();});
+   await p.goto(origin+'/app.bundle.html',{waitUntil:'commit'});
+   const boot=p.locator('#msAuthBoot');
+   await boot.waitFor({state:'visible'});
+   await p.waitForFunction(()=>{const img=document.querySelector('#msAuthBoot .ms-boot-logo');return img?.complete&&img.naturalWidth>0;});
+   assert.equal(await p.locator('.app-shell').isVisible(),false);
+   assert.match(await boot.innerText(),/Preparando tu espacio de trabajo/);
+   assert.equal(await boot.locator('#msAuthBootRetry').isVisible(),false);
+   const visual=()=>boot.evaluate(el=>{
+    const r=el.getBoundingClientRect(),style=getComputedStyle(el);
+    return {fits:r.x===0&&r.y===0&&r.width===innerWidth&&r.height===innerHeight,background:style.backgroundImage,animation:getComputedStyle(el.querySelector('.ms-boot-progress'),'::after').animationName};
+   });
+   assert.equal((await visual()).fits,true);
+   assert.match((await visual()).background,/linear-gradient/);
+   assert.equal((await visual()).animation,'msBootSweep');
+   await p.emulateMedia({reducedMotion:'reduce'});
+   assert.equal((await visual()).animation,'none');
+   await p.setViewportSize({width:1366,height:768});
+   assert.equal((await visual()).fits,true);
+   unblockStartup();
+   await p.locator('#authEmail').waitFor({state:'visible'});
+   assert.equal(await boot.isVisible(),false);
+   assert.equal(await p.locator('.app-shell').isVisible(),false);
+   assert.deepEqual(await p.evaluate(()=>window.__qaCsp.filter(v=>v.directive.startsWith('script-src')&&v.blocked==='inline')),[]);
+   pass('branded mobile and desktop startup respects reduced motion and releases immediately to protected login');
+  }finally{unblockStartup?.();await startup.context.close();}
   const guest=await fixture(browser,null);
   try{
    const p=guest.page;

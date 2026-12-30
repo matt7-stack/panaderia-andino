@@ -4,10 +4,40 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="referrer" content="no-referrer">
-  <title>Gestión de Negocio</title>
+  <meta name="theme-color" content="#101829">
+  <title>MATTSYSTEM</title>
+  <style>html{background:#101829}
+/* MATTSYSTEM_STARTUP_BEGIN */
+#msAuthBoot{position:fixed;inset:0;z-index:2999;display:grid;place-items:center;overflow:auto;box-sizing:border-box;padding:24px;background:radial-gradient(ellipse at 50% 35%,#362a62 0%,transparent 65%),linear-gradient(145deg,#101829,#201b3d);color:#f8fafc;text-align:center;font:16px/1.5 system-ui,sans-serif;color-scheme:dark}
+#msAuthBoot[hidden],#msAuthBoot [hidden]{display:none!important}
+#msAuthBoot .ms-boot-content{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(100%,320px);padding:16px 0}
+#msAuthBoot .ms-boot-logo{display:block;width:88px;height:88px;border-radius:20px;box-shadow:0 0 0 1px #ffffff19,0 10px 36px #090d2466}
+#msAuthBoot .ms-boot-brand{display:block;margin:4px 0 0;color:#fff;font-size:clamp(24px,6vw,30px);font-weight:750;letter-spacing:.075em;line-height:1.2}
+#msAuthBoot .ms-boot-message{display:block;color:#d5d9eb;font-size:14px;line-height:1.5;max-width:280px}
+#msAuthBoot .ms-boot-progress{position:relative;width:154px;max-width:72%;height:4px;margin:10px auto 2px;overflow:hidden;border-radius:10px;background:#ffffff25}
+#msAuthBoot .ms-boot-progress::after{content:"";display:block;width:44%;height:100%;border-radius:inherit;background:linear-gradient(90deg,#aa92ff,#f3cc79)}
+#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-progress::after{animation:msBootSweep 1.35s ease-in-out infinite}
+#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-logo{animation:msBootReveal .35s ease-out both}
+#msAuthBoot[data-ms-boot-state="error"] .ms-boot-progress{display:none}
+#msAuthBoot .ms-boot-action{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 20px;border:1px solid #d5b779;border-radius:11px;background:#ffffff12;color:#fff;font:600 14px/1.4 system-ui,sans-serif;text-decoration:none;cursor:pointer}
+#msAuthBoot .ms-boot-action:focus-visible{outline:2px solid #f3cc79;outline-offset:3px}
+#msAuthBoot noscript{font-size:14px;color:#d5d9eb}
+@keyframes msBootSweep{0%{transform:translateX(-105%)}100%{transform:translateX(330%)}}
+@keyframes msBootReveal{from{opacity:.4;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
+@media(prefers-reduced-motion:reduce){#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-logo,#msAuthBoot[data-ms-boot-state="loading"] .ms-boot-progress::after{animation:none;transform:none}}
+/* MATTSYSTEM_STARTUP_END */
+  </style>
 </head>
 <body>
-  <p>Abriendo Gestión de Negocio… <a id="continueLink" href="/app.bundle.html">Continuar</a></p>
+  <div id="msAuthBoot" data-ms-boot-state="loading">
+    <div class="ms-boot-content">
+      <img class="ms-boot-logo" src="/icons/icon.svg?v=4" width="88" height="88" alt="">
+      <strong class="ms-boot-brand">MATTSYSTEM</strong>
+      <div class="ms-boot-progress" aria-hidden="true"></div>
+      <span class="ms-boot-message" role="status">Preparando tu espacio de trabajo…</span>
+      <a class="ms-boot-action" id="continueLink" href="/app.bundle.html">Continuar</a>
+    </div>
+  </div>
   <script>
     const destination = '/app.bundle.html' + window.location.search + window.location.hash;
     document.getElementById('continueLink').href = destination;

@@ -44,3 +44,40 @@ test('V1 client AI route requires platform administrator, and team calls use sco
  assert.match(api,/if\(cmd==='ai_ask'\)\{[\s\S]*?app_platform_team_member_command[\s\S]*?'read'/);
  assert.match(html,/id="mattAiButton" hidden/);
 });
+
+test('branded startup matches the root redirect, installed PWA and secure first paint',()=>{
+ const index=fs.readFileSync(path.join(__dirname,'../index.html'),'utf8');
+ const manifest=JSON.parse(fs.readFileSync(path.join(__dirname,'../manifest.webmanifest'),'utf8'));
+ const startupCss=source=>source.split('/* MATTSYSTEM_STARTUP_BEGIN */')[1].split('/* MATTSYSTEM_STARTUP_END */')[0];
+ assert.equal(startupCss(index),startupCss(html));
+ for(const source of [html,index]){
+  assert.match(source,/class="ms-boot-logo" src="\/icons\/icon\.svg\?v=4"/);
+  assert.match(source,/class="ms-boot-message" role="status">Preparando tu espacio de trabajo…/);
+  assert.match(startupCss(source),/@media\(prefers-reduced-motion:reduce\)/);
+  assert.match(startupCss(source),/#msAuthBoot\[hidden\]/);
+ }
+ assert.ok(html.indexOf('id="msAuthBoot"')<html.indexOf('<div class="app-shell"'));
+ assert.match(html,/else showLogin\('',true\);\s*document.getElementById\('msAuthBoot'\).hidden=true;/);
+ assert.match(index, /const destination = '\/app.bundle.html' \+ window.location.search \+ window.location.hash;/);
+ assert.match(index,/window.location.replace\(destination\);/);
+ assert.match(index,/id="continueLink" href="\/app.bundle.html"/);
+ assert.equal(manifest.background_color,'#101829');
+ assert.equal(manifest.start_url,'/app.bundle.html');
+});
+
+test('startup watchdog is nonblocking, cancellable and offers retry only on a stalled start',()=>{
+ const source=html.split('<script id="ms-auth-boot-watchdog">')[1].split('</script>')[0];
+ function fixture(){
+  let tick,changed,reload=0,cleared=false,disconnected=false;
+  const boot={hidden:false,dataset:{}},message={textContent:'Preparando'},retry={hidden:true,addEventListener(type,fn){assert.equal(type,'click');this.click=fn;}};
+  const elements={msAuthBoot:boot,msAuthBootMessage:message,msAuthBootRetry:retry};
+  vm.runInNewContext(source,{document:{getElementById:id=>elements[id]},location:{reload(){reload++;}},setTimeout(fn,ms){assert.equal(ms,12000);tick=fn;return 1;},clearTimeout(id){assert.equal(id,1);cleared=true;},MutationObserver:class{constructor(fn){changed=fn;}observe(){}disconnect(){disconnected=true;}}});
+  return {boot,message,retry,tick:()=>tick(),changed:()=>changed(),state:()=>({reload,cleared,disconnected})};
+ }
+ const slow=fixture();assert.equal(slow.boot.dataset.msBootState,'loading');assert.equal(slow.retry.hidden,true);
+ slow.tick();assert.equal(slow.boot.dataset.msBootState,'error');assert.equal(slow.retry.hidden,false);assert.match(slow.message.textContent,/reintentar/);assert.equal(slow.state().reload,0);
+ slow.retry.click();assert.equal(slow.state().reload,1);
+ const fast=fixture();fast.boot.hidden=true;fast.changed();fast.tick();
+ assert.deepEqual(fast.state(),{reload:0,cleared:true,disconnected:true});assert.equal(fast.retry.hidden,true);
+ assert.match(html,/boot.dataset.msBootState='error';boot.querySelector\('#msAuthBootMessage'\)/);
+});
