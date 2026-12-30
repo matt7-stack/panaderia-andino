@@ -446,7 +446,14 @@ body[data-food-menu="true"] .food-menu-variants strong{color:var(--accent);white
 @media(max-width:360px){#menuDialog[data-pizza="true"] .menu-dialog-header{padding:10px 12px}#menuDialog[data-pizza="true"] .menu-option{font-size:12px}#menuDialog[data-pizza="true"] .menu-option small{font-size:11px}}
 
 #deliveryMap{width:100%;height:260px;min-height:220px;border:1px solid var(--border);border-radius:12px;z-index:1;background:#e8eef0;overflow:hidden}
-#deliveryMap .leaflet-control-attribution{font-size:10px}
+#deliveryMap .leaflet-control-attribution{font-size:10px;color:#222;background:rgba(255,255,255,.93)}
+#deliveryMap .leaflet-control-attribution a{color:#185888}
+#deliveryMapStatus{margin:0;font-size:.84rem}
+#deliveryMap[hidden],#deliveryMapStatus[hidden],#retryDeliveryMap[hidden]{display:none!important}
+#deliveryManual{padding:7px 0;border-top:1px solid var(--border)}
+#deliveryManual summary{cursor:pointer;font-weight:600;font-size:.86rem}
+#deliveryManual label{margin-top:8px;font-size:.84rem}
+#deliveryManual button{margin-top:6px;min-height:44px;width:100%}
 @media(max-width:520px){#deliveryMap{height:230px}}
 #cartPanel[data-receipt-only="true"] > :not(#summary){display:none!important}
 
@@ -1464,7 +1471,7 @@ body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-
 <label for="recipient">Nombre</label><input id="recipient" autocomplete="name" minlength="2" maxlength="100" required>
 <label for="phone">Teléfono</label><input id="phone" type="tel" autocomplete="tel" maxlength="30" required>
 <label for="method">Modalidad</label><select id="method"><option value="pickup">Retiro en el local</option></select>
-<div id="addressField" hidden><label for="address">Dirección o indicaciones</label><input id="address" maxlength="200" autocomplete="street-address"><div id="deliveryGpsControls" class="d-grid gap-2 mt-2" hidden><strong>Ubicación exacta de entrega</strong><div class="delivery-map-actions"><button id="useDeliveryLocation" type="button" class="secondary">Usar mi ubicación actual</button></div><div id="deliveryMap" role="application" aria-label="Mapa para elegir el punto exacto de entrega"></div><p id="deliveryLocationStatus" class="muted" role="status">Marcá el punto de entrega.</p><input id="deliveryPin" type="hidden"><a id="deliveryLocationMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Verificar punto exacto en Google Maps ↗</a></div></div>
+<div id="addressField" hidden><label for="address">Dirección o indicaciones</label><input id="address" maxlength="200" autocomplete="street-address"><div id="deliveryGpsControls" class="d-grid gap-2 mt-2" hidden><strong>Ubicación exacta de entrega</strong><div class="delivery-map-actions"><button id="useDeliveryLocation" type="button" class="secondary">Usar mi ubicación actual</button></div><p id="deliveryMapStatus" class="muted" role="status">Cargando mapa…</p><div id="deliveryMap" role="application" aria-label="Mapa para elegir el punto exacto de entrega"></div><button id="retryDeliveryMap" type="button" class="secondary" hidden>Reintentar mapa</button><details id="deliveryManual"><summary>Ingresar ubicación manualmente</summary><label for="deliveryManualPoint">Coordenadas o enlace completo de Google Maps</label><input id="deliveryManualPoint" maxlength="1500" placeholder="-25.5, -54.6"><button id="confirmDeliveryManual" type="button" class="secondary">Confirmar ubicación</button></details><p id="deliveryLocationStatus" class="muted" role="status">Marcá el punto de entrega.</p><input id="deliveryPin" type="hidden"><a id="deliveryLocationMap" class="info-link" target="_blank" rel="noopener noreferrer" hidden>Verificar punto exacto en Google Maps ↗</a></div></div>
 <label for="payment">Forma de pago</label><select id="payment"><option value="cash">Efectivo al recibir o retirar</option><option value="transfer" disabled>Transferencia coordinada por WhatsApp</option></select><p id="paymentHint" class="muted">No se cobra dinero en esta página.</p>
 <label id="orderDateLabel" for="date">Fecha solicitada (opcional)</label><input id="date" type="date"><div id="pickupSlot" hidden><label for="pickupTime">Hora de retiro</label><input id="pickupTime" type="time"><small id="pickupHint"></small></div>
 <label for="notes">Observaciones (opcional)</label><textarea id="notes" maxlength="300" rows="3"></textarea>
@@ -2016,16 +2023,53 @@ body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-
    if(!Number.isFinite(latitude)||!Number.isFinite(longitude)||Math.abs(latitude)>90||Math.abs(longitude)>180)return null;
    return {latitude:Math.round(latitude*1e6)/1e6,longitude:Math.round(longitude*1e6)/1e6};
  }
- let deliveryMapInstance=null,deliveryMapMarker=null,deliveryMapReady=false;
+ let deliveryMapInstance=null,deliveryMapMarker=null,deliveryMapTiles=null,deliveryMapTimer=null,deliveryMapLoaded=false,deliveryMapLoading=false;
+ function deliveryMapFailure(){
+   if(deliveryMapLoaded)return;
+   $('deliveryMapStatus').hidden=false;$('deliveryMapStatus').textContent='No se pudo cargar el mapa. Usá tu GPS o ingresá las coordenadas.';
+   $('deliveryMap').hidden=true;$('retryDeliveryMap').hidden=false;$('deliveryManual').open=true;
+ }
+ function deliveryMapStart(){
+   deliveryMapLoaded=false;$('deliveryMap').hidden=false;$('deliveryMapStatus').hidden=false;$('deliveryMapStatus').textContent='Cargando mapa…';$('retryDeliveryMap').hidden=true;
+   clearTimeout(deliveryMapTimer);deliveryMapTimer=setTimeout(deliveryMapFailure,8000);
+ }
  function ensureDeliveryMap(){
-   const host=$('deliveryMap');if(deliveryMapReady||!host||!window.L)return !!deliveryMapReady;
-   const origin=business?.deliveryOrigin;
-   const center=origin&&Number.isFinite(origin.latitude)&&Number.isFinite(origin.longitude)?[origin.latitude,origin.longitude]:[-25.5,-54.6];
-   deliveryMapInstance=window.L.map(host,{zoomControl:true,scrollWheelZoom:false}).setView(center,origin?15:12);
-   window.L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(deliveryMapInstance);
-   deliveryMapInstance.on('click',event=>{if(pendingSubmission||submitting||preparing)return;const point={latitude:Math.round(event.latlng.lat*1e6)/1e6,longitude:Math.round(event.latlng.lng*1e6)/1e6};setDeliveryPoint(point);});
-   if(deliveryLocation)placeDeliveryMarker(deliveryLocation,false);
-   deliveryMapReady=true;setTimeout(()=>deliveryMapInstance.invalidateSize(),0);return true;
+   const host=$('deliveryMap'),controls=$('deliveryGpsControls');
+   if(!host||!controls||controls.hidden||!controls.getClientRects().length||$('method').value!=='delivery')return false;
+   if(deliveryMapInstance){if(!host.hidden)requestAnimationFrame(()=>deliveryMapInstance?.invalidateSize());return true;}
+   if(!window.L){deliveryMapFailure();return false;}
+   deliveryMapStart();
+   try{
+     const origin=business?.deliveryOrigin;
+     const center=deliveryLocation?[deliveryLocation.latitude,deliveryLocation.longitude]:origin&&Number.isFinite(origin.latitude)&&Number.isFinite(origin.longitude)?[origin.latitude,origin.longitude]:[-25.5,-54.6];
+     deliveryMapInstance=window.L.map(host,{zoomControl:true,scrollWheelZoom:false}).setView(center,deliveryLocation?16:origin?15:12);
+     deliveryMapTiles=window.L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> contributors'});
+     deliveryMapTiles.on('tileload',()=>{deliveryMapLoaded=true;clearTimeout(deliveryMapTimer);$('deliveryMapStatus').hidden=true;$('retryDeliveryMap').hidden=true;if(host.hidden){host.hidden=false;requestAnimationFrame(()=>deliveryMapInstance?.invalidateSize());}});
+     deliveryMapTiles.on('loading',()=>{deliveryMapLoaded=false;clearTimeout(deliveryMapTimer);deliveryMapTimer=setTimeout(deliveryMapFailure,8000);});
+     deliveryMapTiles.on('load',()=>{if(!deliveryMapLoaded)deliveryMapFailure();});
+     deliveryMapTiles.addTo(deliveryMapInstance);
+     deliveryMapInstance.on('click',event=>{if(pendingSubmission||submitting||preparing)return;const point={latitude:Math.round(event.latlng.lat*1e6)/1e6,longitude:Math.round(event.latlng.lng*1e6)/1e6};setDeliveryPoint(point);});
+     if(deliveryLocation)placeDeliveryMarker(deliveryLocation,false);
+     requestAnimationFrame(()=>deliveryMapInstance?.invalidateSize());return true;
+   }catch(_){deliveryMapInstance?.remove?.();deliveryMapInstance=null;deliveryMapMarker=null;deliveryMapTiles=null;clearTimeout(deliveryMapTimer);deliveryMapFailure();return false;}
+ }
+ function refreshDeliveryMap(){
+   if(business?.delivery===true&&$('method').value==='delivery')requestAnimationFrame(ensureDeliveryMap);
+ }
+ function retryDeliveryMap(){
+   if(pendingSubmission||submitting||preparing||deliveryMapLoading||$('method').value!=='delivery')return;
+   if(deliveryMapInstance){deliveryMapStart();deliveryMapInstance.invalidateSize();deliveryMapTiles.redraw();return;}
+   if(window.L){ensureDeliveryMap();return;}
+   deliveryMapLoading=true;$('retryDeliveryMap').disabled=true;$('deliveryMapStatus').textContent='Reintentando mapa…';
+   const original=document.querySelector('script[src="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js"]');
+   const script=document.createElement('script');script.src='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';script.integrity=original?.integrity||'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=';script.crossOrigin='anonymous';
+   const finish=()=>{deliveryMapLoading=false;$('retryDeliveryMap').disabled=false;script.remove();if(window.L)refreshDeliveryMap();else deliveryMapFailure();};
+   script.onload=finish;script.onerror=finish;document.head.append(script);
+ }
+ function confirmManualDelivery(){
+   const point=parseDeliveryMapPoint($('deliveryManualPoint').value);
+   if(!point){$('deliveryLocationStatus').textContent='Ingresá latitud y longitud válidas o un enlace completo con coordenadas.';return;}
+   if(setDeliveryPoint(point))$('deliveryManual').open=false;
  }
  function placeDeliveryMarker(point,moveMap=true){
    if(!deliveryMapInstance||!point)return;
@@ -2189,10 +2233,11 @@ body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-
    }
    const tab=$('restaurantBottomNav').querySelector('a[href="#'+page+'"] span');
    document.title=(tab?.textContent||'Catálogo')+' · '+$('businessName').textContent;
+   if(page==='carrito')refreshDeliveryMap();
    if(navigating&&!scheduleClosed){
      const target=$({inicio:'businessName',productos:'productos',carrito:'cartHeading',informacion:'comercio'}[page]);
      target.tabIndex=-1;target.focus({preventScroll:true});window.scrollTo({top:0,behavior:'instant'});
-     if(page==='carrito'&&deliveryMapInstance)requestAnimationFrame(()=>deliveryMapInstance.invalidateSize());
+
    }
  }
  function configureStore(b){
@@ -2508,9 +2553,7 @@ body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-
      if(active)$('restaurantCategories').scrollLeft=Math.max(0,active.offsetLeft-24);
    }
    renderCart();
-   if(page==='carrito'&&$('method').value==='delivery'&&deliveryMapInstance){
-     requestAnimationFrame(()=>deliveryMapInstance.invalidateSize());
-   }
+   if(page==='carrito')refreshDeliveryMap();
    if(navigating&&!scheduleClosed){
      productLinkStatus('');
      const heading={inicio:$('businessName'),carrito:$('cartPanel').dataset.receiptOnly==='true'?$('summary'):$('cartHeading'),informacion:$('comercio')}[page];
@@ -2668,8 +2711,11 @@ body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-
  $('refreshCatalog').addEventListener('click',()=>{if(!pendingSubmission&&!submitting)loadCatalog();});
  for(const id of ['search','category','availability'])$(id).addEventListener(id==='search'?'input':'change',renderProducts);
  $('orderForm').addEventListener('input',invalidate);
- $('method').addEventListener('change',()=>{syncOrderDate();const delivery=business?.delivery===true&&$('method').value==='delivery';$('addressField').hidden=!delivery;$('deliveryGpsControls').hidden=!delivery;$('address').required=delivery&&!needsDeliveryGps(business);if(!delivery){$('address').value='';$('deliveryPin').value='';deliveryLocation=null;$('deliveryLocationMap').removeAttribute('href');$('deliveryLocationStatus').textContent='Mové el mapa o arrastrá el marcador hasta el domicilio.';$('deliveryLocationMap').hidden=true;}else if(ensureDeliveryMap())setTimeout(()=>deliveryMapInstance.invalidateSize(),0);invalidate();renderCart();});
- $('useDeliveryLocation').addEventListener('click',()=>{if(!('geolocation' in navigator)){ $('deliveryLocationStatus').textContent='Este dispositivo no permite obtener GPS. Podés elegir el punto directamente en el mapa.';return;}const button=$('useDeliveryLocation');button.disabled=true;$('deliveryLocationStatus').textContent='Obteniendo ubicación exacta…';navigator.geolocation.getCurrentPosition(position=>{if(business?.delivery!==true||$('method').value!=='delivery'||pendingSubmission||submitting||preparing){button.disabled=false;return;}button.disabled=false;setDeliveryPoint({latitude:position.coords.latitude,longitude:position.coords.longitude});},error=>{$('deliveryLocationStatus').textContent=error.code===1?'Permiso de ubicación denegado. Marcá el punto directamente en el mapa.':'No se pudo obtener el GPS. Podés elegir el punto en el mapa.';button.disabled=false;},{enableHighAccuracy:true,timeout:12000,maximumAge:0});});
+ $('retryDeliveryMap').addEventListener('click',retryDeliveryMap);
+ $('confirmDeliveryManual').addEventListener('click',confirmManualDelivery);
+ $('deliveryManualPoint').addEventListener('keydown',event=>{if(event.key==='Enter'){event.preventDefault();confirmManualDelivery();}});
+ $('method').addEventListener('change',()=>{syncOrderDate();const delivery=business?.delivery===true&&$('method').value==='delivery';$('addressField').hidden=!delivery;$('deliveryGpsControls').hidden=!delivery;$('address').required=delivery&&!needsDeliveryGps(business);if(!delivery){$('address').value='';$('deliveryPin').value='';deliveryLocation=null;deliveryMapMarker?.remove?.();deliveryMapMarker=null;$('deliveryManualPoint').value='';$('deliveryLocationMap').removeAttribute('href');$('deliveryLocationStatus').textContent='Tocá el mapa o arrastrá el marcador hasta el domicilio.';$('deliveryLocationMap').hidden=true;}else refreshDeliveryMap();invalidate();renderCart();});
+ $('useDeliveryLocation').addEventListener('click',()=>{if(!('geolocation' in navigator)){ $('deliveryLocationStatus').textContent='Este dispositivo no permite obtener GPS. Elegí el punto en el mapa o ingresá las coordenadas.';return;}const button=$('useDeliveryLocation');button.disabled=true;$('deliveryLocationStatus').textContent='Obteniendo ubicación exacta…';navigator.geolocation.getCurrentPosition(position=>{if(business?.delivery!==true||$('method').value!=='delivery'||pendingSubmission||submitting||preparing){button.disabled=false;return;}button.disabled=false;setDeliveryPoint({latitude:position.coords.latitude,longitude:position.coords.longitude});},error=>{$('deliveryLocationStatus').textContent=error.code===1?'Permiso de ubicación denegado. Marcá el punto en el mapa o ingresá las coordenadas.':'No se pudo obtener el GPS. Elegí el punto en el mapa o ingresá las coordenadas.';button.disabled=false;},{enableHighAccuracy:true,timeout:12000,maximumAge:0});});
 
  function showOrderReview(payload,selected,changed=false){
    const rows=selected.map(([,line])=>({name:line.name,count:line.count,price:line.price,details:line.details||'',components:line.comboComponents?.map(c=>(c.quantity*line.count)+' × '+c.name).join(', ')||'',total:cartQuote(line).total,free:cartQuote(line).free}));

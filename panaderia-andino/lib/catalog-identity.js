@@ -1,4 +1,6 @@
 'use strict';
+const crypto=require('node:crypto');
+const LEAFLET='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
 const SLUG=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const validSlug=v=>typeof v==='string'&&v.length<=80&&SLUG.test(v);
 const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27,4 +29,11 @@ function renderPage(template,result,base){
  const meta=tags.map(([key,value])=>'<meta property="'+key+'" content="'+escapeHtml(value)+'">').join('\n')+'\n<link rel="canonical" href="'+escapeHtml(link)+'">\n<meta name="twitter:card" content="summary">'+(b.hasLogo?'\n<link rel="icon" href="'+escapeHtml(link+'/logo')+'">':'');
  return template.replace('<title>Catálogo del negocio</title>',()=>'<title>'+escapeHtml(title)+'</title>\n'+meta).replace('content="Consultá los productos y su disponibilidad."',()=> 'content="'+escapeHtml(description)+'"').replace('id="businessName">Cargando…',()=> 'id="businessName">'+escapeHtml(name));
 }
-module.exports={validSlug,escapeHtml,origin,catalogPath,decodeLogo,renderPage};
+// The catalog is served by an API response, not the static Vercel HTML policy.
+// Authorize only the existing pinned map assets, never arbitrary CDN scripts.
+function pageCsp(html){
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1]||'';
+ const hash=crypto.createHash('sha256').update(script).digest('base64');
+ return "default-src 'none'; script-src 'sha256-"+hash+"' "+LEAFLET+"leaflet.js; style-src 'unsafe-inline' "+LEAFLET+"leaflet.css; img-src 'self' https://tile.openstreetmap.org "+LEAFLET+"images/; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
+}
+module.exports={validSlug,escapeHtml,origin,catalogPath,decodeLogo,renderPage,pageCsp};

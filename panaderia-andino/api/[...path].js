@@ -5989,12 +5989,11 @@ module.exports = async function handler(req, res) {
         return res.end(requestMethod==='HEAD'?undefined:image.bytes);
       }
       const html=catalogIdentity.renderPage(fs.readFileSync(nodePath.join(__dirname,'../catalogo.html'),'utf8'),result,catalogIdentity.origin());
-      const script=html.match(/<script>([\s\S]*?)<\/script>/)?.[1]||'';
-      const hash=crypto.createHash('sha256').update(script).digest('base64');
       res.statusCode=200;res.setHeader('Content-Type','text/html; charset=utf-8');
       res.setHeader('Cache-Control','no-store, max-age=0');res.setHeader('X-Content-Type-Options','nosniff');
-      res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'sha256-"+hash+"'; style-src 'unsafe-inline'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'");
-      res.setHeader('X-Robots-Tag','noindex, noarchive');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','no-referrer');
+      res.setHeader('Content-Security-Policy',catalogIdentity.pageCsp(html));
+      // Tile servers require the site referrer; send only the origin, never the catalog path or query.
+      res.setHeader('X-Robots-Tag','noindex, noarchive');res.setHeader('X-Frame-Options','DENY');res.setHeader('Referrer-Policy','strict-origin');
       // The public storefront may request location after an explicit customer action.
       // JSON endpoints retain their restrictive geolocation=() policy.
       res.setHeader('Permissions-Policy','camera=(), microphone=(), geolocation=(self)');

@@ -91,22 +91,25 @@ async function checkCompactCashierBrowser(browser){
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Expanded history overflows '+width);
    await page.locator('.ms-order-history-row>summary').click();
   }
-  const result=await page.evaluate(({helpers,order})=>{
+  const result=await page.evaluate(async({helpers,order})=>{
    const run=new Function('esc','money','fulfillmentLabel','orderPaymentMethod','currentModule','canModule','canDeliveryOffice','cache','user','window',helpers+'\nreturn {openOrderTicket};');
-   let opened=0,focused=0,alerts=0,popup;
-   const proxy={alert(){alerts++;},open(){opened++;popup={document:document.implementation.createHTMLDocument(''),opener:window,focus(){focused++;}};return popup;}};
+   let opened=0,alerts=0;
+   const proxy={alert(){alerts++;},open(){opened++;throw Error('Ticket must not use popup');},addEventListener:window.addEventListener.bind(window),removeEventListener:window.removeEventListener.bind(window)};
    const mock={...order,catalog_paid:true,payment_method:'Transferencia',recipient_name:'<img src=x onerror=alert(1)>',phone:'999-PRIVATE',address:'private-address'};
    const args=[v=>String(v??''),v=>'Gs. '+v,()=> 'Retiro en el local',o=>o.payment_method,'delivery',()=>true];
    run(...args,()=>false,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
-   const denied=opened===0;
+   const denied=!document.getElementById('msTicketDialog');
    run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket('missing');
-   const missing=opened===0&&alerts===1;
+   const missing=!document.getElementById('msTicketDialog')&&alerts===1;
    run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
-   const paidText=popup.document.body.textContent,unsafe=popup.document.querySelector('img,script')!==null,isolated=popup.opener===null;
+   const dialog=document.getElementById('msTicketDialog'),doc=dialog.querySelector('iframe').contentDocument;
+   const paidText=doc.querySelector('main').textContent,unsafe=doc.querySelector('img,script')!==null,inside=dialog.open&&doc.querySelector('main').nextElementSibling.classList.contains('print-tools');
+   dialog.close();await new Promise(resolve=>setTimeout(resolve,10));
    run(...args,()=>true,{delivery:{orders:[{...mock,catalog_paid:false}]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
-   return {denied,missing,opened,focused,paidText,unsafe,isolated,unpaidText:popup.document.body.textContent};
+   const second=document.getElementById('msTicketDialog'),unpaidText=second.querySelector('iframe').contentDocument.querySelector('main').textContent;
+   second.close();return {denied,missing,opened,paidText,unsafe,inside,unpaidText};
   },{helpers:source.slice(source.indexOf('  function thermalLayout('),source.indexOf('  function thermalPanel('))+source.slice(start,end),order:orders[0]});
-  assert(result.denied&&result.missing&&result.opened===2&&result.focused===2&&result.isolated&&!result.unsafe);
+  assert(result.denied&&result.missing&&result.opened===0&&result.inside&&!result.unsafe);
   assert.match(result.paidText,/Negocio QA.*PED-0001.*Pizza personalizada.*Gs\. 18000.*Cobro registrado · Transferencia/s);
   assert(!result.paidText.includes('999-PRIVATE')&&!result.paidText.includes('private-address'));
   assert.match(result.unpaidText,/Sin cobro registrado/);assert.match(result.paidText,/Generado con MATTSYSTEM/);assert(!result.unpaidText.includes('Transferencia'));
@@ -1067,12 +1070,14 @@ async function checkPrivateShell(browser){
   page.on('pageerror',e=>errors.push(e.message));
   let business={id:bid,slug,name:'Tienda QA',address:'Ciudad del Este',phone:'',hasLogo:true,hasCover:true,coverDescription:'Portada QA',promotion:'Especial de temporada',color:'#176b65',whatsapp:'595981123456',pickup:true,delivery:true,deliveryFee:5000,headline:'Bienvenidos a nuestra tienda',description:'Tu catálogo profesional',city:'Ciudad del Este, Paraguay',hours:'Lun a sáb, 08:00 a 19:00',deliveryInfo:'Consultar zonas de entrega',instagram:'tienda.qa',latitude:-25.5,longitude:-54.6,contacts:[{label:'Atención al cliente',number:'595982123456'},{label:'Sucursal Centro',number:'595983123456'}]},failOnce=true,accepting=true;
   const products=[{id:pid,name:'Torta QA',price:12000,category:'Pastelería',available:true,hasImage:true,featured:true,promotion:'Más vendido'},{id:'33333333-3333-4333-8333-333333333333',name:'Producto agotado',price:8000,category:'Otros',available:false}];
+  let mapTileFails=true,tileRequests=0;
   await page.route('**/*',async route=>{
    const req=route.request(),url=new URL(req.url());
-   if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.css'))return route.fulfill({status:200,contentType:'text/css',body:'.leaflet-container{position:relative}.leaflet-control-attribution{font-size:10px}'});
-   if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.js'))return route.fulfill({status:200,contentType:'application/javascript',body:`(()=>{const L={map(el){const m={el,handlers:{},setView(point,zoom){this.center=point;this.zoom=zoom;return this;},on(name,fn){this.handlers[name]=fn;return this;},invalidateSize(){return this;},fire(name,event){this.handlers[name]?.(event);return this;}};window.__qaLeafletMap=m;return m;},tileLayer(){return {addTo(){return this;}};},marker(point){const m={point,handlers:{},addTo(){return this;},on(name,fn){this.handlers[name]=fn;return this;},setLatLng(p){this.point=p;return this;},getLatLng(){return {lat:this.point[0],lng:this.point[1]};},fire(name){this.handlers[name]?.();return this;}};window.__qaLeafletMarker=m;return m;}};window.L=L;})();`});
+   if(url.hostname==='tile.openstreetmap.org'){tileRequests++;return mapTileFails?route.abort('failed'):route.fulfill({status:200,contentType:'image/png',body:png});}
+   if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.css'))return route.fulfill({status:200,contentType:'text/css',headers:{'access-control-allow-origin':'*'},body:'.leaflet-container{position:relative}.leaflet-control-attribution{font-size:10px}'});
+   if(url.hostname==='cdn.jsdelivr.net'&&url.pathname.endsWith('/leaflet.js'))return route.fulfill({status:200,contentType:'application/javascript',headers:{'access-control-allow-origin':'*'},body:`(()=>{const L={map(el){const m={el,handlers:{},setView(point,zoom){this.center=point;this.zoom=zoom;return this;},on(name,fn){this.handlers[name]=fn;return this;},invalidateSize(){this.invalidated=true;return this;},fire(name,event){this.handlers[name]?.(event);return this;}};window.__qaLeafletMap=m;return m;},tileLayer(url){return {handlers:{},on(name,fn){this.handlers[name]=fn;return this;},addTo(map){this.map=map;return this.redraw();},redraw(){this.map.el.replaceChildren();const tile=document.createElement('img');tile.width=256;tile.height=256;tile.onload=()=>{this.handlers.tileload?.();this.handlers.load?.()};tile.onerror=()=>this.handlers.load?.();this.map.el.append(tile);tile.src=url.replace('{z}','15').replace('{x}','11413').replace('{y}','18788');return this;}};},marker(point){const m={point,handlers:{},addTo(){return this;},on(name,fn){this.handlers[name]=fn;return this;},setLatLng(p){this.point=p;return this;},getLatLng(){return {lat:this.point[0],lng:this.point[1]};},fire(name){this.handlers[name]?.();return this;},remove(){}};window.__qaLeafletMarker=m;return m;}};window.L=L;})();`});
    if(url.origin!==origin)return route.abort();
-   if(url.pathname==='/catalogo/'+slug){const testHtml=html.replace(/ integrity="sha256-[^"]+"/g,'');return route.fulfill({contentType:'text/html; charset=utf-8',body:identity.renderPage(testHtml,{business},origin)});}
+   if(url.pathname==='/catalogo/'+slug){const testHtml=html.replace(/ integrity="sha256-[^"]+"/g,'');const body=identity.renderPage(testHtml,{business},origin);return route.fulfill({contentType:'text/html; charset=utf-8',headers:{'content-security-policy':identity.pageCsp(body),'referrer-policy':'strict-origin'},body});}
    if(url.pathname==='/catalogo/'+slug+'/logo')return route.fulfill({contentType:'image/png',body:png});
    if(url.pathname==='/api/catalog/asset')return route.fulfill({contentType:'image/png',body:png});
    if(url.pathname==='/api/catalog/public')return route.fulfill({json:{business,products,acceptingOrders:accepting}});
@@ -1183,8 +1188,21 @@ async function checkPrivateShell(browser){
   await page.locator('#phone').fill('0981123456');
   await page.locator('#method').selectOption('delivery');
   await page.locator('#address').fill('Calle QA 123');
+  await page.getByRole('button',{name:'Reintentar mapa'}).waitFor();
+  assert.equal(await page.locator('#deliveryMap').isVisible(),false);
+  assert.match(await page.locator('#deliveryMapStatus').textContent(),/No se pudo cargar el mapa/);
+  await page.locator('#deliveryManualPoint').fill('-25.51, -54.61');
+  await page.getByRole('button',{name:'Confirmar ubicación'}).click();
+  assert.equal(await page.locator('#deliveryPin').inputValue(),'-25.51,-54.61');
+  mapTileFails=false;
+  await page.getByRole('button',{name:'Reintentar mapa'}).click();
   await page.locator('#deliveryMap').waitFor({state:'visible'});
-  await page.waitForFunction(()=>!!window.__qaLeafletMap);
+  await page.waitForFunction(()=>!!window.__qaLeafletMap&&document.querySelector('#deliveryMap img')?.naturalWidth>0);
+  assert.ok(tileRequests>0,'Production catalog CSP must allow tile images');
+  assert.equal(await page.locator('#deliveryMapStatus').isVisible(),false);
+  assert.ok(await page.evaluate(()=>window.__qaLeafletMap.invalidated),'Map size must be refreshed when cart is visible');
+  // Force a provider failure on a fresh delivery map, then use the existing manual parser.
+
   await page.evaluate(()=>{Object.defineProperty(navigator,'geolocation',{configurable:true,value:{getCurrentPosition(_ok,fail){fail({code:1});}}});document.querySelector('#useDeliveryLocation').click();});
   await page.waitForFunction(()=>document.querySelector('#deliveryLocationStatus').textContent.includes('Permiso de ubicación denegado'));
   assert.equal(await page.locator('#deliveryMap').isVisible(),true,'Map remains available when GPS permission is denied');

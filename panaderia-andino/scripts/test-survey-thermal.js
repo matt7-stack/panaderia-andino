@@ -154,7 +154,8 @@ test('MATTSYSTEM signature is the last line by default, not removable through a 
  for(const kind of ['sale','order'])for(const whiteLabel of [undefined,false,true,'true']){
   const h=ticketHarness();h.ctx.draw(h.doc,{...ticket,kind},kind==='sale'?{...thermal.defaults(kind),branding:{name:'Negocio',footer:'Gracias',whiteLabel:true}}:null,whiteLabel);
   assert.match(h.body(),/No es comprobante fiscal/);
-  if(whiteLabel===true)assert.doesNotMatch(h.body(),/Generado con MATTSYSTEM/);else assert.match(h.body(),/Generado con MATTSYSTEM$/);
+  if(whiteLabel===true)assert.doesNotMatch(h.body(),/Generado con MATTSYSTEM/);else assert.match(h.flatten(h.doc.body.children.find(n=>n.tag==='main')).map(n=>n.textContent).join('|'),/Generado con MATTSYSTEM$/);
+  assert.deepEqual(h.doc.body.children.map(n=>n.tag),['main','div']);
  }
 });
 test('white-label catalog starts inactive and with no invented price; only platform administrator can contract it',()=>{

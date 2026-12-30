@@ -454,24 +454,36 @@ document.querySelector('#scan').innerHTML=scannerPanel(cache.sales);window.camer
    await saleForm.locator('[data-ticket-logo-file]').setInputFiles({name:'logo.png',mimeType:'image/png',buffer:Buffer.from(image64,'base64')});
    await saleForm.getByText('Logo listo.',{exact:false}).waitFor();const logo=await saleForm.locator('[name=brand_logo]').inputValue();assert.ok(logo.startsWith('data:image/'));
    await saleForm.getByRole('button',{name:'Guardar formato'}).click();await saleForm.getByText('Formato guardado.').waitFor();
-   const salePopupWaiting=devices.waitForEvent('popup');await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();const salePopup=await salePopupWaiting;
+   const originalUrl=devices.url(),dialog=devices.locator('#msTicketDialog'),ticketFrame=devices.frameLocator('#msTicketDialog iframe');
+   let popups=0;const countPopup=()=>popups++;devices.on('popup',countPopup);
+   await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();await dialog.waitFor({state:'visible'});const salePopup=ticketFrame;
    await salePopup.getByText('RUC: 1234567-0',{exact:true}).waitFor();assert.equal(await salePopup.getByText('Negocio personalizado QA',{exact:true}).count(),1);assert.equal(await salePopup.getByText('qa@example.invalid').count(),0);
-   await salePopup.getByText('Gracias por tu compra',{exact:true}).waitFor();await salePopup.locator('.ticket-logo').waitFor();await salePopup.waitForFunction(()=>document.querySelector('.ticket-logo').naturalWidth>0);assert.equal(await salePopup.locator('.platform-ticket-brand').textContent(),'Generado con MATTSYSTEM');await salePopup.close();
+   await salePopup.getByText('Gracias por tu compra',{exact:true}).waitFor();await salePopup.locator('.ticket-logo').waitFor();await salePopup.locator('.ticket-logo').evaluate(e=>e.decode());assert.equal(await salePopup.locator('.platform-ticket-brand').textContent(),'Generado con MATTSYSTEM');assert.equal(await salePopup.locator('main + .print-tools').count(),1);
+   const geometry=await salePopup.locator('body').evaluate(el=>{const r=el.querySelector('main').getBoundingClientRect(),f=el.querySelector('.print-tools').getBoundingClientRect(),win=el.ownerDocument.defaultView;return {receipt:r.top,actions:f.top,bottom:f.bottom,height:win.innerHeight,overflow:el.scrollWidth-win.innerWidth};});
+   assert.ok(geometry.actions>geometry.receipt&&geometry.bottom<=geometry.height+1&&geometry.overflow<=1,'Ticket actions sit below receipt without overflow');
+   await salePopup.locator('body').evaluate(e=>{const win=e.ownerDocument.defaultView;win.qaPrintCalls=0;win.print=()=>win.qaPrintCalls++;});
+   await salePopup.getByRole('button',{name:'Imprimir',exact:true}).click();
+   assert.equal(await salePopup.locator('body').evaluate(e=>e.ownerDocument.defaultView.qaPrintCalls),1);
+   if(width===360){
+    const waiting=devices.waitForEvent('download');await salePopup.getByRole('button',{name:'Compartir o guardar PDF'}).click();const saved=await waiting;
+    assert.match(saved.suggestedFilename(),/^MATTSYSTEM-.*\.pdf$/);assert.equal(fs.readFileSync(await saved.path()).subarray(0,8).toString(),'%PDF-1.4');
+   }
+   await dialog.getByRole('button',{name:'Cerrar'}).click();await dialog.waitFor({state:'detached'});assert.equal(devices.url(),originalUrl);assert.equal(popups,0);
    if(width===360){
     for(const [paid,networkError,expected] of [[true,false,0],[false,false,1],[true,true,1]]){
      await devices.evaluate(([paid,networkError])=>{window.activeWhiteLabel=paid;window.whiteLabelError=networkError},[paid,networkError]);
-     const waiting=devices.waitForEvent('popup');await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();const check=await waiting;
+     await saleForm.getByRole('button',{name:'Imprimir prueba'}).click();const check=ticketFrame;
      await check.getByText('PRUEBA — SIN VALOR COMERCIAL',{exact:true}).waitFor();
      assert.equal(await check.locator('.platform-ticket-brand').count(),expected);
-     assert.equal(await check.getByText('Nota interna de venta · No es comprobante fiscal').count(),1);await check.close();
+     assert.equal(await check.getByText('Nota interna de venta · No es comprobante fiscal').count(),1);await dialog.getByRole('button',{name:'Cerrar'}).click();await dialog.waitFor({state:'detached'});
     }
     await devices.evaluate(()=>{window.activeWhiteLabel=false;window.whiteLabelError=false});
    }
    assert.equal(await orderForm.locator('[name=widthMm]').inputValue(),'80');
    await orderForm.locator('[name=template]').selectOption('kitchen');
-   const popupPromise=devices.waitForEvent('popup');await orderForm.getByRole('button',{name:'Imprimir prueba'}).click();const popup=await popupPromise;
+   await orderForm.getByRole('button',{name:'Imprimir prueba'}).click();const popup=ticketFrame;
    await popup.getByText('PRUEBA — SIN VALOR COMERCIAL',{exact:true}).waitFor();
-   assert.equal(await popup.getByText('Gs. 1.000',{exact:true}).count(),0);assert.equal(await popup.getByText('1 × Artículo de prueba',{exact:true}).count(),1);await popup.close();
+   assert.equal(await popup.getByText('Gs. 1.000',{exact:true}).count(),0);assert.equal(await popup.getByText('1 × Artículo de prueba',{exact:true}).count(),1);await devices.evaluate(()=>window.dispatchEvent(new Event('panaderia:branch-changed')));await dialog.waitFor({state:'detached'});assert.equal(popups,0);assert.equal(devices.url(),originalUrl);devices.off('popup',countPopup);
    const calls=await devices.evaluate(()=>window.calls);assert.equal(calls.filter(c=>c.method==='POST').length,0);assert.deepEqual(calls.filter(c=>c.method==='PUT').map(c=>JSON.parse(c.body)),[{documentKind:'sale',widthMm:58,marginMm:3,template:'compact',destination:'Caja',branding:{showName:true,logo,name:'Negocio personalizado QA',ruc:'1234567-0',phone:'0981 123 456',address:'Ciudad del Este',email:'',footer:'Gracias por tu compra'}}]);
    assert.ok(await devices.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),'devices horizontal overflow at '+width);
    await devices.evaluate(()=>{window.PanaderiaAuth.user.role='employee';window.dispatchEvent(new CustomEvent('panaderia:authenticated'))});

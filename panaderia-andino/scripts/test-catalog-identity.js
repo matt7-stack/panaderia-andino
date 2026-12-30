@@ -11,6 +11,20 @@ test('checkout preference is explicit; no trusted payment claim',()=>{assert.dee
 test('owner settings enforce real selection and optional WhatsApp',()=>{assert.deepEqual(orders.normalizeSettings(settings),settings);assert.equal(orders.normalizeSettings({...settings,whatsapp:''}).whatsapp,'');for(const invalid of [{productIds:[]},{productIds:[pid,pid]},{whatsapp:'https://wa.me/1'},{pickup:false,delivery:false},{dailyLimit:201}])assert.throws(()=>orders.normalizeSettings({...settings,...invalid}));});
 test('catalog scripts compile and metadata anchor matches actual page',()=>{const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'catalogo.html'),'utf8');const script=html.match(/<script>([\s\S]*?)<\/script>/);assert.ok(script);new vm.Script(script[1]);const rendered=identity.renderPage(html,{business:{name:'En lo de Feli',slug:'en-lo-de-feli',hasLogo:true}},'https://mattsystem.vercel.app');assert.match(rendered,/<title>En lo de Feli \| Catálogo online<\/title>/);assert.match(rendered,/og:image/);new vm.Script(fs.readFileSync(path.join(root,'erp-modules.js'),'utf8'));});
 
+test('catalog response CSP permits only pinned map resources and its hashed inline script',()=>{
+ const html=fs.readFileSync(path.join(__dirname,'../catalogo.html'),'utf8'),policy=identity.pageCsp(html);
+ const directives=Object.fromEntries(policy.split('; ').map(entry=>{const [name,...values]=entry.split(' ');return [name,values]}));
+ const base='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
+ assert.deepEqual(directives['script-src'],["'sha256-"+require('node:crypto').createHash('sha256').update(html.match(/<script>([\s\S]*?)<\/script>/)[1]).digest('base64')+"'",base+'leaflet.js']);
+ assert.deepEqual(directives['style-src'],["'unsafe-inline'",base+'leaflet.css']);
+ assert.deepEqual(directives['img-src'],["'self'",'https://tile.openstreetmap.org',base+'images/']);
+ for(const name of ['default-src','base-uri','frame-ancestors'])assert.deepEqual(directives[name],["'none'"]);
+ assert.deepEqual(directives['connect-src'],["'self'"]);assert.deepEqual(directives['form-action'],["'self'"]);
+ assert.match(html,/leaflet\.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2\/Z9VM\+kNiyxNV1lvTlZBo="/);
+ const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
+ assert.match(api,/setHeader\('Content-Security-Policy',catalogIdentity.pageCsp\(html\)\)/);
+ assert.match(api,/setHeader\('Referrer-Policy','strict-origin'\)/);
+});
 test('delivery fee is nonnegative, bounded and cannot be added to pickup',()=>{assert.equal(orders.normalizeOrder({...req,method:'delivery',address:'Calle 123',expectedDeliveryFee:5000}).expectedDeliveryFee,5000);assert.throws(()=>orders.normalizeOrder({...req,expectedDeliveryFee:5000}));for(const deliveryFee of [-1,1.2,1000001,'5000'])assert.throws(()=>orders.normalizeSettings({...settings,deliveryFee}));});
 
 const {normalizeProfile}=require('../lib/catalog-profile');

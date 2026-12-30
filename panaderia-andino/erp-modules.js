@@ -143,7 +143,7 @@
     if(!$('#erpModuleStyles')){
       const style=document.createElement('style');style.id='erpModuleStyles';
       style.textContent='#page-erp,#page-erp .page-heading,#page-erp .page-heading>div,#page-erp .page-heading .eyebrow,#page-erp .page-heading h1,#page-erp .page-heading .page-subtitle,#page-erp .panel,#page-erp .panel h3,#page-erp .panel p,#page-erp label,#page-erp small,#page-erp .text-muted,#page-erp th,#page-erp td{text-align:left}#page-erp .page-heading{align-items:flex-start;justify-content:flex-start}#page-erp .page-heading>div{margin:0}#erpTabs{display:flex;flex-wrap:wrap;gap:.5rem}#erpTabs .btn{min-height:38px;white-space:nowrap}.erp-line-item .btn{min-height:38px}@media(max-width:768px){#erpTabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:.5rem}#erpTabs .btn{flex:0 0 auto}#page-erp .settings-card{padding:1rem}#page-erp .table-responsive{font-size:.86rem}}@media print{body *{visibility:hidden!important}#page-erp,#page-erp *{visibility:visible!important}#page-erp{position:absolute;inset:0;width:100%}#page-erp button,#erpTabs{display:none!important}}';
-      style.textContent+=' .ms-pos-primary{list-style:none;display:flex;align-items:center;gap:12px;min-height:60px;padding:12px 16px;border:1px solid #16746e;border-radius:12px;background:#12766d;color:#fff;cursor:pointer;box-shadow:0 3px 9px #126b6b22}.ms-pos-primary::-webkit-details-marker,.ms-order-history-row>summary::-webkit-details-marker,.ms-history-heading::-webkit-details-marker{display:none}.ms-pos-primary strong,.ms-pos-primary small{display:block;color:#fff!important}.ms-pos-primary strong{font-size:1.06rem}.ms-pos-primary small{font-size:.78rem;opacity:.92}.ms-pos-primary-icon{display:grid;place-items:center;background:#ffffff24;width:38px;height:38px;border-radius:10px;font-size:1.25rem;flex:none}.ms-pos-chevron{margin-left:auto}.ms-pos-panel details[open]>.ms-pos-primary .ms-pos-chevron,.ms-order-history-row[open] .ms-history-chevron{transform:rotate(180deg)}.ms-pos-panel details[open] form{border:1px solid var(--line,#dce5e5);border-radius:12px;padding:14px}.ms-history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-weight:700;list-style:none;min-height:36px}.ms-history-list{margin-top:10px}.ms-order-history-row{border-top:1px solid var(--line,#dce5e5)}.ms-order-history-row>summary{list-style:none;display:grid;grid-template-columns:minmax(105px,1fr) minmax(100px,1.25fr) minmax(105px,1fr) max-content 16px;gap:12px;align-items:center;cursor:pointer;padding:10px 4px;font-size:.86rem}.ms-order-history-row>summary small{display:block;font-size:.72rem;line-height:1.35;color:var(--muted,#60707a)}.ms-history-ident,.ms-history-client,.ms-history-state{min-width:0;overflow-wrap:anywhere}.ms-history-total{white-space:nowrap;text-align:right}.ms-history-detail{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:12px;border-radius:10px;background:var(--ms-accent-soft,#f2f8f7);font-size:.85rem;margin-bottom:9px}.ms-history-items{list-style:none;padding:0;margin:6px 0}.ms-history-items li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#dce5e5)}.ms-history-items li strong{white-space:nowrap}.ms-history-action{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.ms-history-action select{max-width:175px}.ms-history-action .btn{white-space:nowrap}@media(max-width:640px){.ms-order-history-row>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 16px;gap:6px 10px;padding:10px 2px}.ms-history-ident{grid-column:1;grid-row:1}.ms-history-client{grid-column:1;grid-row:2}.ms-history-state{grid-column:2;grid-row:2}.ms-history-total{grid-column:2;grid-row:1}.ms-history-chevron{grid-column:3;grid-row:1/3}.ms-history-detail{grid-template-columns:1fr}.ms-pos-primary{padding:10px 12px}}';document.head.appendChild(style);
+      style.textContent+=' .ms-pos-primary{list-style:none;display:flex;align-items:center;gap:12px;min-height:60px;padding:12px 16px;border:1px solid #16746e;border-radius:12px;background:#12766d;color:#fff;cursor:pointer;box-shadow:0 3px 9px #126b6b22}.ms-pos-primary::-webkit-details-marker,.ms-order-history-row>summary::-webkit-details-marker,.ms-history-heading::-webkit-details-marker{display:none}.ms-pos-primary strong,.ms-pos-primary small{display:block;color:#fff!important}.ms-pos-primary strong{font-size:1.06rem}.ms-pos-primary small{font-size:.78rem;opacity:.92}.ms-pos-primary-icon{display:grid;place-items:center;background:#ffffff24;width:38px;height:38px;border-radius:10px;font-size:1.25rem;flex:none}.ms-pos-chevron{margin-left:auto}.ms-pos-panel details[open]>.ms-pos-primary .ms-pos-chevron,.ms-order-history-row[open] .ms-history-chevron{transform:rotate(180deg)}.ms-pos-panel details[open] form{border:1px solid var(--line,#dce5e5);border-radius:12px;padding:14px}.ms-history-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;font-weight:700;list-style:none;min-height:36px}.ms-history-list{margin-top:10px}.ms-order-history-row{border-top:1px solid var(--line,#dce5e5)}.ms-order-history-row>summary{list-style:none;display:grid;grid-template-columns:minmax(105px,1fr) minmax(100px,1.25fr) minmax(105px,1fr) max-content 16px;gap:12px;align-items:center;cursor:pointer;padding:10px 4px;font-size:.86rem}.ms-order-history-row>summary small{display:block;font-size:.72rem;line-height:1.35;color:var(--muted,#60707a)}.ms-history-ident,.ms-history-client,.ms-history-state{min-width:0;overflow-wrap:anywhere}.ms-history-total{white-space:nowrap;text-align:right}.ms-history-detail{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:16px;padding:12px;border-radius:10px;background:var(--ms-accent-soft,#f2f8f7);font-size:.85rem;margin-bottom:9px}.ms-history-items{list-style:none;padding:0;margin:6px 0}.ms-history-items li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line,#dce5e5)}.ms-history-items li strong{white-space:nowrap}.ms-history-action{display:flex;align-items:center;flex-wrap:wrap;gap:6px}.ms-history-action select{max-width:175px}.ms-history-action .btn{white-space:nowrap}@media(max-width:640px){.ms-order-history-row>summary{grid-template-columns:minmax(0,1fr) minmax(0,1fr) 16px;gap:6px 10px;padding:10px 2px}.ms-history-ident{grid-column:1;grid-row:1}.ms-history-client{grid-column:1;grid-row:2}.ms-history-state{grid-column:2;grid-row:2}.ms-history-total{grid-column:2;grid-row:1}.ms-history-chevron{grid-column:3;grid-row:1/3}.ms-history-detail{grid-template-columns:1fr}.ms-pos-primary{padding:10px 12px}}@media screen and (max-height:440px){.print-tools{position:static}}';document.head.appendChild(style);
     }
     return true;
   }
@@ -292,8 +292,7 @@
   document.addEventListener('click',event=>{
     const button=event.target.closest?.('[data-ms-thermal-test]');if(!button)return;
     const form=button.closest('[data-ms-thermal-settings]'),value=thermalPreviewSettings(form);if(!value){form.reportValidity();return;}
-    const popup=window.open('','_blank','width=480,height=700');if(!popup){const status=form.querySelector('[data-ms-thermal-status]');status.textContent='Permití las ventanas emergentes para imprimir la prueba.';return;}
-    popup.opener=null;void showTicketWithEntitlement(popup,thermalSampleTicket(value.kind),value.settings,true);
+    void showTicketWithEntitlement(thermalSampleTicket(value.kind),value.settings,true);
   });
   document.addEventListener('submit',async event=>{
     const form=event.target.closest?.('[data-ms-thermal-settings]');if(!form)return;event.preventDefault();event.stopPropagation();
@@ -319,9 +318,8 @@
     const sale=(cache.sales.sales||[]).find(s=>String(s.id)===String(id)&&s.status==='completed');
     if(!sale){window.alert('La venta ya no está disponible. Actualizá el historial.');return;}
     const settings=cache.sales.thermalPrinting.settings;if(!thermalLayout(settings,'sale'))return;
-    const u=user(),popup=window.open('','_blank','width=480,height=700');
-    if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
-    popup.opener=null;void showTicketWithEntitlement(popup,saleTicketData(sale,u?.businessName||u?.business_name||u?.business?.name||u?.businessConfig?.name),settings);
+    const u=user();
+    void showTicketWithEntitlement(saleTicketData(sale,u?.businessName||u?.business_name||u?.business?.name||u?.businessConfig?.name),settings);
   }
   // THERMAL_PRINT_END
   // PRODUCT_SCANNER_BEGIN: use the same branch-scoped options and submit pipeline as manual sales.
@@ -635,8 +633,7 @@
     const kind=form.dataset.devicePrintKind,config=devicesView[kind],status=form.querySelector('[data-device-status]');
     if(!['sale','order'].includes(kind)||config?.enabled!==true||config.canManage!==true)return;
     const settings=devicesReadFormat(form);if(!settings){devicesStatus(status,'Revisá las medidas y la plantilla.',false);form.reportValidity();return;}
-    const popup=window.open('','_blank','width=480,height=700');if(!popup){devicesStatus(status,'Permití las ventanas emergentes para imprimir.',false);return;}
-    popup.opener=null;void showTicketWithEntitlement(popup,{kind,businessName:String(user()?.businessName||user()?.business_name||user()?.business?.name||user()?.businessConfig?.name||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings,true);
+    void showTicketWithEntitlement({kind,businessName:String(user()?.businessName||user()?.business_name||user()?.business?.name||user()?.businessConfig?.name||'MATTSYSTEM'),number:'PRUEBA — SIN VALOR COMERCIAL',date:'',client:'',fulfillment:'',state:'Prueba de impresión · No registra una operación',items:[{quantity:1,description:'Artículo de prueba',total:'Gs. 1.000'}],total:'Gs. 1.000',paid:false,method:'',test:true},settings,true);
     devicesStatus(status,'Vista de prueba abierta. Usá Imprimir para seleccionar la impresora.',true);
   });
   window.MattsystemDevices={canAccess:devicesAccess};
@@ -3033,12 +3030,13 @@
     // Screen scale follows the phone viewport; only print uses physical millimetres.
     const style=create('style','@page{margin:'+margin+'mm}*{box-sizing:border-box}html{background:#f2f3f7;color:#111}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;padding:16px;width:100%;max-width:480px}main{background:#fff;padding:18px 14px;overflow-wrap:anywhere}.ticket-logo{display:block;max-width:70%;max-height:104px;width:auto;height:auto;object-fit:contain;margin:0 auto 8px}.ticket-identity,.ticket-message{text-align:center}.ticket-message{margin-top:12px;font-weight:600}h1{font-size:22px;margin:0 0 6px;text-align:center}h2{font-size:19px;margin:8px 0}p{margin:4px 0;overflow-wrap:anywhere}ul{list-style:none;padding:0;margin:12px 0;border-top:1px dashed #333;border-bottom:1px dashed #333}li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;overflow-wrap:anywhere}li strong{white-space:nowrap}.total{display:flex;justify-content:space-between;gap:8px;font-size:20px;font-weight:800;flex-wrap:wrap}.foot{font-size:12px;text-align:center;margin:12px 0 4px}.platform-ticket-brand{font-size:11px;text-align:center;margin:6px 0 0;color:#444}.print-tools{margin:0 0 12px}.print-tools button{padding:12px 14px;width:100%;min-height:44px;background:#35266e;color:white;border:0;border-radius:8px;font:600 16px system-ui,sans-serif}.print-tools .ticket-export-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}.ticket-export-actions button{background:white;color:#35266e;border:1px solid #35266e}.print-tools p{font-size:13px;margin:8px 0;text-align:center;color:#555}@media print{html{background:#fff}body{width:'+paperWidth+'mm;max-width:100%;margin:0 auto;padding:0;font-size:'+(compact?12:14)+'px;line-height:1.4}main{padding:0}.ticket-logo{max-height:24mm;max-width:70%;margin-bottom:2mm}h1{font-size:'+(compact?15:19)+'px}h2{font-size:'+(compact?14:17)+'px}li{padding:'+(compact?3:8)+'px 0}.total{font-size:'+(compact?15:18)+'px}.foot{font-size:11px}.platform-ticket-brand{font-size:10px;color:#222}.print-tools{display:none!important}}'+(kitchen?'li{display:block}':'')+'main{padding:12px 10px}h1{margin:0 0 3px}h2{margin:4px 0;text-align:left}p{margin:2px 0}ul{margin:7px 0}li{padding:4px 0;gap:5px}.ticket-message{margin-top:5px}.foot{margin:6px 0 1px}.platform-ticket-brand{margin:2px 0 0}.ticket-logo{max-height:68px;margin-bottom:3px}@media print{body{line-height:1.2;font-size:'+(compact?11:12)+'px}main{padding:0}h1{font-size:'+(compact?14:16)+'px}h2{font-size:'+(compact?13:14)+'px;margin:3px 0}p{margin:1px 0}ul{margin:5px 0}li{padding:2px 0}.total{font-size:15px}.ticket-logo{max-height:16mm;margin-bottom:1mm}.foot{font-size:10px}.platform-ticket-brand{font-size:9px}}',doc.head);
     style.id='ms-order-ticket-style';
+    style.textContent+='@media screen{html{background:#f1f3f6}body{display:flex;flex-direction:column;min-height:100vh;padding:12px 16px 8px;gap:14px}main{border:1px solid #e1e5eb;border-radius:10px;box-shadow:0 2px 8px #17203312;padding:16px 14px}h1{font-size:20px;letter-spacing:.02em}h2{font-size:16px;line-height:1.25}li{padding:6px 0}.total{font-size:18px;padding-top:3px}.print-tools{position:sticky;bottom:0;margin:auto -8px 0;padding:10px 8px 4px;background:#f1f3f6;box-shadow:0 -5px 15px #f1f3f6;z-index:2}.print-tools p{font-size:12px;margin:4px 0;color:#4f5360}.print-tools .ticket-export-actions{margin-top:6px}.print-tools button{min-height:44px;font-size:14px;padding:10px 12px}}';
+    const main=create('main',undefined,doc.body);
     const tools=create('div',undefined,doc.body);tools.className='print-tools';
     const printButton=create('button','Imprimir',tools);printButton.type='button';printButton.addEventListener('click',()=>doc.defaultView.print());
-    create('p',layout?'Vista previa · Papel '+layout.width+' mm. En la impresora, elegí ese tamaño y escala 100% si está disponible.':'Vista previa · Seleccioná la impresora y el tamaño del papel.',tools);
+    create('p',layout?'Papel '+layout.width+' mm · Escala 100% al imprimir':'Seleccioná el tamaño de papel al imprimir',tools);
     const actions=create('div',undefined,tools);actions.className='ticket-export-actions';
-    const main=create('main',undefined,doc.body);
-    const exportStatus=create('p','Sin impresora: compartí o guardá el ticket.',tools);exportStatus.setAttribute?.('role','status');
+    const exportStatus=create('p','Compartí o guardá el ticket en PNG o PDF.',tools);exportStatus.setAttribute?.('role','status');
     for(const format of ['PNG','PDF']){
       const button=create('button',format,actions);button.type='button';button.setAttribute?.('aria-label','Compartir o guardar '+format);
       button.addEventListener('click',()=>exportTicket(doc,main,ticket,layout,format,exportStatus,button));
@@ -3070,19 +3068,37 @@
   }
   // Recheck the commercial entitlement at every open. A stale cache or a
   // network error must never grant a paid feature; keep the standard signature.
-  function showTicketWithEntitlement(popup,ticket,settings,preview=false){
-    const kind=ticket.kind==='sale'?'sale':'order';
-    const scope=typeof erpScope==='function'?erpScope():null;
-    const fresh=()=>!popup.closed&&(scope===null||scope===erpScope());
-    const render=(result)=>{
-      if(!fresh()){if(!popup.closed)popup.close?.();return;}
+  function showTicketWithEntitlement(ticket,settings,preview=false){
+    const previous=document.getElementById('msTicketDialog');if(previous){previous.close();previous.remove();}
+    const kind=ticket.kind==='sale'?'sale':'order',scope=typeof erpScope==='function'?erpScope():null;
+    const trigger=document.activeElement,dialog=document.createElement('dialog'),heading=document.createElement('h2'),close=document.createElement('button'),header=document.createElement('div'),frame=document.createElement('iframe');
+    dialog.id='msTicketDialog';dialog.setAttribute('aria-labelledby','msTicketDialogTitle');
+    dialog.style.cssText='width:min(520px,calc(100% - 20px));height:min(720px,calc(100dvh - 28px));max-height:calc(100vh - 24px);max-width:calc(100% - 20px);padding:0;border:1px solid var(--line,#cbd5e1);border-radius:16px;overflow:hidden;background:var(--ms-surface,#fff);color:var(--ms-text,#202039);box-shadow:0 16px 52px #0005';
+    header.style.cssText='display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border-bottom:1px solid var(--line,#d1d5db);height:58px;box-sizing:border-box';
+    heading.id='msTicketDialogTitle';heading.textContent='Vista previa del ticket';heading.style.cssText='font-size:16px;font-weight:700;margin:0;color:inherit';
+    close.type='button';close.className='btn btn-sm btn-outline-secondary';close.style.cssText='min-height:36px;min-width:64px';close.textContent='Cerrar';close.addEventListener('click',()=>dialog.close());
+    header.append(heading,close);frame.title='Ticket para imprimir o guardar';frame.style.cssText='display:block;border:0;width:100%;height:calc(100% - 58px);background:#f1f3f6';
+    dialog.append(header,frame);document.body.append(dialog);
+    const events=['panaderia:logout','panaderia:authenticated','panaderia:branch-changed','panaderia:pagenavigate','mattsystem:erp-module-changed'];
+    const dismiss=()=>{if(dialog.open)dialog.close();dialog.remove();};
+    const cleanup=()=>{events.forEach(event=>window.removeEventListener(event,dismiss));dialog.remove();if(trigger?.isConnected)trigger.focus?.({preventScroll:true});};
+    dialog.addEventListener('close',cleanup,{once:true});
+    if(typeof dialog.showModal!=='function'){dialog.remove();window.alert('Este navegador no permite abrir la vista previa interna. Actualizá el navegador.');return;}
+    dialog.showModal();
+    events.forEach(event=>window.addEventListener(event,dismiss));
+    const doc=frame.contentDocument;
+    if(!doc){dismiss();return;}
+    const loading=doc.createElement('p');loading.textContent='Preparando ticket…';loading.style.cssText='font:15px system-ui;padding:18px;color:#444';doc.body.append(loading);
+    const fresh=()=>dialog.isConnected&&dialog.open&&(scope===null||scope===erpScope());
+    const render=result=>{
+      if(!fresh()){dismiss();return;}
+      loading.remove();
       const current=preview?settings:result?.enabled===true&&thermalLayout(result.settings,kind)?result.settings:result?.enabled===false?null:settings;
-      drawOrderTicket(popup.document,ticket,current,result?.whiteLabel===true);
-      popup.focus();
+      drawOrderTicket(doc,ticket,current,result?.whiteLabel===true);
+      doc.addEventListener('keydown',event=>{if(event.key==='Escape'){event.preventDefault();dialog.close();}});
     };
     const api=window.PanaderiaAuth?.api;
     if(typeof api!=='function'){render(null);return;}
-    // Open synchronously to respect popup blockers; await only the server check.
     return Promise.resolve().then(()=>window.PanaderiaAuth.api('/api/business/thermal-print?kind='+kind,{method:'GET'})).then(render,()=>render(null));
   }
   // Digital exports render only the actual printable receipt, never the
@@ -3209,10 +3225,7 @@
     const order=(cache.delivery?.orders||[]).find(o=>String(o.id)===String(id));
     if(!order){window.alert('Actualizá los pedidos antes de imprimir.');return;}
     const u=user();const business=String(u?.businessName||u?.business?.name||u?.business_name||u?.businessConfig?.name||'MATTSYSTEM');
-    const popup=window.open('','_blank','width=480,height=700');
-    if(!popup){window.alert('Permití las ventanas emergentes para imprimir el pedido.');return;}
-    popup.opener=null;
-    void showTicketWithEntitlement(popup,orderTicketData(order,business),cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
+    void showTicketWithEntitlement(orderTicketData(order,business),cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
   }
   function renderCompactOrderHistory(orders,canManage,statusLabels,statusOptions){
     const date=value=>{const d=new Date(value);return Number.isNaN(d.getTime())?'—':d.toLocaleString('es-PY',{timeZone:'America/Asuncion',day:'2-digit',month:'2-digit',year:'2-digit',hour:'2-digit',minute:'2-digit'});};
@@ -3242,8 +3255,7 @@
     if(round&&!items.length){window.alert('Esta comanda no contiene productos de cocina.');return;}
     const date=new Date(round?.createdAt||a.closedAt||a.createdAt);
     const ticket={namedAccount:true,forceKitchen:!!round,businessName:business,number:round?'Comanda '+round.round+' · '+round.number:'Cuenta '+String(a.id).slice(0,8),date:Number.isNaN(date.getTime())?'':date.toLocaleString('es-PY',{timeZone:'America/Asuncion'}),client:a.name,fulfillment:(round?'En el local · '+a.name:'Consumo en el local')+(a.table?' · Mesa '+a.table:''),state:round?(round.status==='cancelled'?'Cancelada':'Preparación'):a.status==='paid'?'Cuenta cerrada':a.status==='cancelled'?'Cuenta cancelada':a.status==='reversed'?'Cuenta anulada':'Cuenta abierta',reversed:!round&&a.status==='reversed',paid:!round&&a.status==='paid',method:a.method||'',observations:round?.notes||'',items,total:money(a.total)};
-    const popup=window.open('','_blank','width=480,height=700');if(!popup){window.alert('Permití las ventanas emergentes para imprimir.');return;}
-    popup.opener=null;void showTicketWithEntitlement(popup,ticket,cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
+    void showTicketWithEntitlement(ticket,cache.delivery?.thermalPrinting?.enabled===true?cache.delivery.thermalPrinting.settings:null);
   }
   async function openNamedAccount(id){
     if(currentModule!=='delivery'||!canModule('delivery')||!canDeliveryOffice()||!cache.delivery?.room?.gastroAccountsEnabled||$('#msNamedAccountDialog'))return;
