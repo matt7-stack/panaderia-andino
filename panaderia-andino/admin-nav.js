@@ -462,7 +462,7 @@
     #msOwnerCustomizeDialog .ms-owner-order-row>.ms-owner-preference{font-weight:700}
     #msOwnerCustomizeDialog input{flex:0 0 20px;width:20px;height:20px;accent-color:#7054c5}
     #msOwnerCustomizeDialog .ms-owner-order-actions{display:flex;gap:6px;margin:0;justify-content:flex-start}
-    #msOwnerCustomizeDialog .ms-owner-order-actions button{min-width:44px;padding:4px!important;background:transparent;color:inherit;border-color:#9690b4}
+    #msOwnerCustomizeDialog .ms-owner-order-actions button{min-width:44px!important;padding:4px!important;background:transparent;color:inherit;border-color:#9690b4}
     #msOwnerCustomizeDialog .ms-owner-order-actions button:disabled{opacity:.35}
     #msOwnerCustomizeDialog .ms-owner-pref-details{margin-top:5px;border-top:1px solid #8882aa33}
     #msOwnerCustomizeDialog .ms-owner-pref-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;list-style:none}
@@ -472,7 +472,7 @@
     #msOwnerCustomizeDialog .ms-owner-health-fixed{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px}
     #msOwnerCustomizeDialog .ms-owner-health-fixed span{margin-inline-start:auto;font-size:11px}
     #msOwnerCustomizeDialog .ms-owner-pref-footer{position:sticky;bottom:-14px;background:inherit;padding:8px 0 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;z-index:2}
-    #msOwnerCustomizeDialog button{min-height:44px;max-width:100%;padding:8px 12px;background:#5942af;color:#fff;border-color:#5942af}
+    html body #msOwnerCustomizeDialog button{height:auto!important;min-height:44px!important;max-width:100%;padding:8px 12px;background:#5942af;color:#fff;border-color:#5942af}
     #msOwnerCustomizeDialog .ms-owner-apply{background:#eac575;color:#211a37;border-color:#eac575;font-weight:800}
     html body.platform-admin:not(.admin-support-mode) #page-admin-inicio #msOwnerOrderedSections:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
     html body.platform-admin #page-admin-inicio :is(#msOwnerOrderedSections,.ms-home-panels)[hidden],html body.platform-admin #page-admin-inicio #msOwnerOrderedSections>#msEightQuick:empty{display:none!important}

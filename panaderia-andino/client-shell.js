@@ -1733,10 +1733,10 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #msHomeHero h2{font-weight:750!important;line-height:1.2!important}
  ${scope} #msHomeHero p{font-weight:500!important;color:#f1edf9!important}
  ${scope}[data-ms-v1-shell][data-ms-v1-shell] #page-dashboard[data-ms-home-view=launch]>#msHomePrimaryActions:not([hidden]){display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;order:-59!important;margin:3px 0 6px!important;min-width:0}
- ${scope} #msHomePrimaryActions button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;min-height:48px;padding:8px 10px;border:1px solid var(--v1-line);border-radius:10px;background:var(--v1-paper);color:var(--v1-ink);font:700 13px/1.25 system-ui;text-align:center;cursor:pointer}
+ ${scope} #msHomePrimaryActions button{display:flex;align-items:center;justify-content:center;gap:8px;min-width:0;height:auto!important;min-height:48px!important;padding:8px 10px;border:1px solid var(--v1-line);border-radius:10px;background:var(--v1-paper);color:var(--v1-ink);font:700 13px/1.25 system-ui;text-align:center;cursor:pointer}
  ${scope} #msHomePrimaryActions button span{min-width:0;overflow-wrap:anywhere}
  ${scope} #msHomePrimaryActions .v1-icon{flex:none;width:22px;height:22px;color:var(--v1-purple)}
- ${scope} #msHomePrimaryActions button[data-ms-home-primary=true]{grid-column:1/-1;min-height:52px;background:#edc576;border-color:#edc576;color:#261d38;font-size:16px;font-weight:800}
+ ${scope} #msHomePrimaryActions button[data-ms-home-primary=true]{grid-column:1/-1;min-height:52px!important;background:#edc576;border-color:#edc576;color:#261d38;font-size:16px;font-weight:800}
  ${scope} #msHomePrimaryActions button[data-ms-home-primary=true] .v1-icon{color:#261d38}
  ${scope} #msHomePrimaryActions button:focus-visible{outline:2px solid var(--v1-purple);outline-offset:2px}
  ${scope} #msHomePrimaryActions button:nth-child(2):last-child{grid-column:1/-1}
