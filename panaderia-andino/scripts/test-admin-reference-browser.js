@@ -242,6 +242,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await headerLogo.textContent(),'MATTSYSTEM');
   assert.equal(await headerLogo.locator('img').getAttribute('src'),'/icons/icon.svg?v=4');
   await headerLogo.click();assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-inicio');
+  const quickLicenses=shell.locator('#msEightQuick [data-ms-owner-shortcut="adminLicensesNav"]');
+  await quickLicenses.waitFor({state:'visible'});
+  assert.equal(await quickLicenses.count(),1,'Default preferences must show authorized subscriptions shortcut');
+  assert.deepEqual(shellErrors,[],'All shell scripts must initialize without exceptions');
   await shell.locator('#msOwnerCustomize').click();
   const prefs=shell.locator('#msOwnerCustomizeDialog');await prefs.waitFor({state:'visible'});
   assert.equal(await prefs.locator('input[data-home-panel]').count(),15);
@@ -253,13 +257,15 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await prefs.getByRole('button',{name:'Cerrar',exact:true}).click();
   assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),false);
   assert.equal(await shell.locator('#msHomeCompareUsers').isVisible(),false);
-  assert.equal(await shell.locator('#msEightQuick button').filter({hasText:'Suscripciones'}).count(),0);
+  await quickLicenses.waitFor({state:'detached'});
+  assert.equal(await quickLicenses.count(),0);
   assert.equal(await shell.locator('.ms-home-activity').isVisible(),false);
   assert.equal(await shell.locator('.ms-home-health').isVisible(),true);
   assert.equal(await shell.locator('#page-admin-inicio').evaluate(e=>e.classList.contains('ms-owner-compact')),true);
   await shell.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-admin-other',isPlatformAdmin:true};window.dispatchEvent(new Event('panaderia:authenticated'));});
   assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),true,'Preferences must not leak to another administrator');
-  assert.equal(await shell.locator('#msEightQuick button').filter({hasText:'Suscripciones'}).count(),1);
+  await quickLicenses.waitFor({state:'visible'});
+  assert.equal(await quickLicenses.count(),1);
   await shell.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-admin',isPlatformAdmin:true};window.dispatchEvent(new Event('panaderia:authenticated'));});
   assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),false,'Preferences recovered for original administrator');
   await shell.locator('#msOwnerCustomize').click();assert.equal(await prefs.locator('[data-home-panel=compact]').isChecked(),true);
@@ -267,7 +273,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await prefs.locator('[data-home-panel=compact]').isChecked(),false);
   await prefs.getByRole('button',{name:'Cerrar',exact:true}).click();
   assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),true);
-  assert.equal(await shell.locator('#msEightQuick button').filter({hasText:'Suscripciones'}).count(),1);
+  await quickLicenses.waitFor({state:'visible'});
+  assert.equal(await quickLicenses.count(),1);
   assert.equal(await shell.locator('.ms-home-health').isVisible(),true);
   await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').click();
   await shell.waitForFunction(()=>document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').getAttribute('aria-current')==='page');

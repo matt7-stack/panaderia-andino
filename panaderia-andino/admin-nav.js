@@ -1833,7 +1833,11 @@
   const signature=list.map(x=>x[0]).join(',');
   if(quick.dataset.links!==signature){
     quick.dataset.links=signature;
-    quick.replaceChildren(...list.map(([key,label,icon])=>button(label,icon,'',()=>{if(owner()&&available(id(key)))id(key).click()})));
+    quick.replaceChildren(...list.map(([key,label,icon])=>{
+      const control=button(label,icon,'',()=>{if(owner()&&available(id(key)))id(key).click()});
+      control.dataset.msOwnerShortcut=key;
+      return control;
+    }));
   }
  }
  const grid=id('licensedModulesGrid'),entry=id('businessToolsNav');
