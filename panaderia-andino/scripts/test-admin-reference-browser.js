@@ -122,16 +122,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
     const link=source.querySelector('.nav-menu [data-page-link="'+key+'"]');if(!link)throw Error('Missing nav '+key);link.hidden=false;document.querySelector('.nav-menu').append(link);
    }
    const section=source.getElementById('page-admin-panaderias');section.classList.add('active');document.querySelector('main').append(section);
-   window.qaAgendaCalls=[];
-   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true},api:async(url,options={})=>{
-    const command=options.body?JSON.parse(options.body).command:'';
-    window.qaAgendaCalls.push([url,command]);
-    if(url==='/api/admin/licenses')return {licenses:[{status:'active',business_name:'Comercio QA licencia',expires_at:'2027-01-07',plan:'basic'}]};
-    if(url==='/api/admin/sales-pipeline')return {items:[{stage:'new',business_name:'Prospecto QA',next_follow_up_at:'2027-01-08'}]};
-    if(command==='billing')return {items:[{state:'upcoming',business:'Cobro QA',due_date:'2027-01-09',expected:120000,allocated:0}]};
-    if(command==='team')return {tasks:[{id:'qa-task',revision:1,status:'open',title:'Recordatorio QA',priority:'normal',due_date:'2027-01-10'}]};
-    throw Error('Unexpected agenda API '+url+' '+command);
-   }};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
+   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
   },html);
   await menu.addScriptTag({content:nav.slice(0,nav.indexOf('/* Owner-only experience:'))});
   await menu.addScriptTag({content:script});
@@ -163,7 +154,16 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    const allowed=['admin-inicio','admin-panaderias','admin-licencias','admin-usuarios','admin-tecnico','admin-control','admin-centro','administracion','admin-precios','admin-cotizador','admin-commercial','admin-contracts','reportes-globales','admin-matt-ai','admin-equipo','admin-notificaciones','admin-support','admin-version-published'];
    for(const link of sidebar.querySelectorAll('.nav-menu [data-page-link]')){link.hidden=!allowed.includes(link.dataset.pageLink);link.classList.toggle('active',link.dataset.pageLink==='admin-inicio');link.setAttribute('aria-hidden',String(link.hidden));link.removeAttribute('aria-current');}
    document.querySelector('#msOwnerToolbar').hidden=false;document.querySelector('#accountMenuPanel').hidden=true;
-   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
+   window.qaAgendaCalls=[];
+   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true},api:async(url,options={})=>{
+    const command=options.body?JSON.parse(options.body).command:'';
+    window.qaAgendaCalls.push([url,command]);
+    if(url==='/api/admin/licenses')return {licenses:[{status:'active',business_name:'Comercio QA licencia',expires_at:'2027-01-07',plan:'basic'}]};
+    if(url==='/api/admin/sales-pipeline')return {items:[{stage:'new',business_name:'Prospecto QA',next_follow_up_at:'2027-01-08'}]};
+    if(command==='billing')return {items:[{state:'upcoming',business:'Cobro QA',due_date:'2027-01-09',expected:120000,allocated:0}]};
+    if(command==='team')return {tasks:[{id:'qa-task',revision:1,status:'open',title:'Recordatorio QA',priority:'normal',due_date:'2027-01-10'}]};
+    throw Error('Unexpected agenda API '+url+' '+command);
+   }};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
    window.qaRoute='admin-inicio';sidebar.querySelector('.nav-menu').addEventListener('click',e=>{const a=e.target.closest('[data-page-link]');if(!a)return;e.preventDefault();window.qaRoute=a.dataset.pageLink;for(const l of sidebar.querySelectorAll('.nav-menu [data-page-link]'))l.classList.toggle('active',l===a);sidebar.classList.remove('open');document.querySelector('#sidebarBackdrop').classList.remove('show');document.querySelector('#menuToggle').setAttribute('aria-expanded','false');window.dispatchEvent(new Event('panaderia:pagenavigate'));});
    document.querySelector('#menuToggle').addEventListener('click',()=>{const open=sidebar.classList.toggle('open');document.querySelector('#sidebarBackdrop').classList.toggle('show',open);document.querySelector('#menuToggle').setAttribute('aria-expanded',String(open));});
   },html);
