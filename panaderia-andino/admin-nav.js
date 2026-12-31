@@ -2837,6 +2837,20 @@ filters.after(list,caption);root.append(sheet);
  scope+' .app-shell>.main-content>.topbar.account-topbar{position:fixed!important;inset:0 var(--av1-main-right,0px) auto var(--av1-main-left,0px)!important;width:auto!important;box-sizing:border-box!important;margin:0!important;z-index:1010!important;background:linear-gradient(110deg,#191b3a,#393478 65%,#5942af)!important;border-bottom:2px solid var(--av1-gold)!important;color:#fff!important;box-shadow:0 3px 10px #181a3830!important}',
  scope+' .topbar.account-topbar :is(#breadcrumbCurrent,#topbarCurrentDate){color:#fff!important}',
  scope+' .topbar.account-topbar #topbarCurrentDate{background:transparent!important;border-color:#ffffff30!important}',
+ scope+' .topbar.account-topbar #globalMonthPicker{display:none!important}',
+ '@media(min-width:768px){'+
+ scope+' .topbar.account-topbar{display:flex!important;flex-wrap:nowrap!important;gap:8px!important;padding-inline:12px!important}'+
+ scope+' .topbar.account-topbar .breadcrumb-label{flex:1 1 auto!important;min-width:max-content!important;margin:0!important}'+
+ scope+' .topbar.account-topbar .topbar-actions{display:flex!important;flex:0 0 auto!important;flex-wrap:nowrap!important;gap:6px!important;margin-left:auto!important}'+
+ scope+' #msAdminV1Home{flex:0 0 auto;max-width:none}'+
+ scope+' #msAdminV1Home span{flex:none}'+
+ '}',
+ '@media(min-width:768px) and (max-width:1199px){'+
+ scope+' .topbar.account-topbar #topbarCurrentDate{display:none!important}'+
+ scope+' .topbar.account-topbar #accountMenuToggle :is(.account-trigger-label,.user-chevron){display:none!important}'+
+ scope+' .topbar.account-topbar #accountMenuToggle{width:44px!important;min-width:44px!important;padding:0!important;justify-content:center!important}'+
+ '}',
+
  scope+' .topbar.account-topbar :is(#menuToggle,#msOwnerSearch,#msOwnerSidebar,#msOwnerBell,#accountMenuToggle){color:white!important;background:#ffffff13!important;border:1px solid #ffffff40!important;border-radius:9px!important}',
  scope+' .topbar.account-topbar #accountMenuToggle .avatar{background:#5b49a9!important;border:1px solid var(--av1-gold)!important;color:white!important}',
  scope+' #accountMenuPanel{background:var(--av1-paper)!important;color:var(--av1-ink)!important;border:1px solid var(--av1-line)!important;border-radius:12px!important;max-height:calc(100dvh - 76px)!important;overflow-y:auto!important}',

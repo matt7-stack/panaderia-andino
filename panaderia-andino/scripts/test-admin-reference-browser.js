@@ -191,7 +191,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   for(const key of ['administracion','admin-centro','admin-licencias','admin-cotizador','admin-commercial','admin-contracts','admin-notificaciones','admin-support','admin-tecnico'])assert.equal(await shell.locator('.nav-menu [data-page-link="'+key+'"]').isVisible(),true,'Missing direct link '+key);
   assert.equal(await shell.locator('.nav-menu [data-page-link="dashboard"]').isVisible(),false);
   assert.equal(await shell.locator('.nav-menu [data-page-link^="admin-equipo-"]:visible').count(),0);
-  for(const width of [320,390,520,768,1440]){
+  for(const width of [320,390,520,768,900,1024,1200,1440]){
    await shell.setViewportSize({width,height:740});
    // Exercise the actual header on a long page rather than only its colors.
    await shell.evaluate(()=>window.scrollTo(0,0));
@@ -200,8 +200,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    const contentAtTop=await shell.locator('.page-content').boundingBox();
    const workspaceAtTop=await shell.locator('.main-content').boundingBox();
    assert(headerAtTop&&workspaceAtTop&&Math.abs(headerAtTop.x-workspaceAtTop.x)<=1&&Math.abs(headerAtTop.width-workspaceAtTop.width)<=1,'Header must align with the workspace at '+width);
-   const brand=await shell.locator('#msAdminV1Home').evaluate(e=>{const box=e.getBoundingClientRect(),text=e.querySelector('span').getBoundingClientRect(),actions=[...document.querySelectorAll('#msOwnerSearch,#msOwnerBell,#accountMenuToggle,#msOwnerSidebar')].map(x=>x.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);return {height:box.height,left:box.left,right:box.right,textWidth:text.width,textRight:text.right,actionsLeft:Math.min(...actions.map(r=>r.left))};});
-   assert(brand.height>=43.99&&brand.textWidth>50&&brand.left>=headerAtTop.x-1&&brand.textRight<=brand.actionsLeft+2&&brand.right<=brand.actionsLeft+2,'Header brand overlaps actions '+width+' '+JSON.stringify(brand));
+   const brand=await shell.locator('#msAdminV1Home').evaluate(e=>{const box=e.getBoundingClientRect(),text=e.querySelector('span').getBoundingClientRect(),logo=e.querySelector('img').getBoundingClientRect(),actions=[...document.querySelectorAll('#msOwnerSearch,#msOwnerBell,#accountMenuToggle,#msOwnerSidebar')].map(x=>x.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);return {height:box.height,left:box.left,right:box.right,textWidth:text.width,textRight:text.right,logoWidth:logo.width,logoRight:logo.right,textLeft:text.left,actionsLeft:Math.min(...actions.map(r=>r.left))};});
+   assert(brand.height>=43.99&&brand.textWidth>50&&brand.logoWidth>=25&&brand.logoRight<=brand.textLeft+1&&brand.left>=headerAtTop.x-1&&brand.textRight<=brand.actionsLeft+2&&brand.right<=brand.actionsLeft+2,'Header brand overlaps actions '+width+' '+JSON.stringify(brand));
    assert(headerAtTop&&contentAtTop&&contentAtTop.y>=headerAtTop.y+headerAtTop.height-1,'Header overlaps the beginning of the workspace at '+width);
    await shell.evaluate(()=>window.scrollTo(0,420));
    await shell.waitForFunction(()=>window.scrollY>200);
