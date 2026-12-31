@@ -191,6 +191,11 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
      await page.setViewportSize({width,height:820});
      const layout=await page.evaluate(id=>{const p=document.querySelector('#page-'+id),content=document.querySelector('.page-content');const h=p.querySelector('.page-heading');return {overflow:document.documentElement.scrollWidth-innerWidth,heading:h.getBoundingClientRect().width,height:h.getBoundingClientRect().height,content:content.clientWidth,dock:document.querySelector('#msV1Dock').getBoundingClientRect().top,contentBottom:content.getBoundingClientRect().bottom};},id);
      assert(layout.overflow<=1&&layout.heading<=layout.content+1&&layout.contentBottom<=layout.dock+1,'Legacy layout '+id+' '+theme+' '+width);if(['movimientos','notas','configuracion'].includes(id))assert(layout.height<240,'Oversized header '+id+' '+theme+' '+width+' '+layout.height);checks++;
+     if(id==='productos'){
+      const share=await page.evaluate(()=>{const el=document.querySelector('#page-productos .page-heading .ms-experience-details>summary');if(!el)return null;const css=getComputedStyle(el);const lum=s=>{const rgb=s.match(/\d+(?:\.\d+)?/g).slice(0,3).map(v=>{const n=Number(v)/255;return n<=.04045?n/12.92:((n+.055)/1.055)**2.4;});return .2126*rgb[0]+.7152*rgb[1]+.0722*rgb[2];};return {contrast:(Math.max(lum(css.color),lum(css.backgroundColor))+.05)/(Math.min(lum(css.color),lum(css.backgroundColor))+.05),text:el.textContent.trim(),width:el.getBoundingClientRect().width};});
+      assert.ok(share&&share.contrast>=4.5&&share.width>0&&share.text==='Compartir catálogo','Catalog share action must be readable at '+width+' '+theme+' '+JSON.stringify(share));checks++;
+     }
+
     }
     if(process.env.MS_QA_SCREENSHOTS_DIR&&['movimientos','notas','productos','empleados','configuracion','notificaciones','info','contacto-soporte','guia-uso'].includes(id)){
      const out=process.env.MS_QA_SCREENSHOTS_DIR;fs.mkdirSync(out,{recursive:true});await page.setViewportSize({width:390,height:820});await page.locator('.page-content').evaluate(e=>e.scrollTop=0);await page.waitForTimeout(300);await page.screenshot({path:path.join(out,'cliente-'+id+'-'+theme+'.png')});
