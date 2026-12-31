@@ -817,7 +817,10 @@
   if(level==='complete'&&useGeneral)fields.push(['Saldo',homeMoney(sum(financeRows,'income',from,day)-sum(financeRows,'expense',from,day)),'movimientos']);
   const recent=(orders?.recent||sales?.recent||cash?.recent||(useGeneral?general?.recent:null)||[]).slice(0,level==='simple'?1:3);
   const chartHasSources=wantsSales||wantsCash||showGeneral||useGeneral,chartIncomplete=!generalChart&&(wantsSales&&!sales||wantsCash&&!cash);
-  const key=JSON.stringify([access,title,fields,series.map(v=>v[0]),bins,values,recent,src,level,generalChart,showGeneral,chartHasSources,chartIncomplete,!!boardData,boardBusy,navigator.onLine,locale()]);
+  // A new scope has not finished its first read, even before the request is marked busy.
+  // Keep loading distinct from a completed failed read and from a confirmed zero period.
+  const boardPending=boardBusy||(boardAt===0&&typeof window.MattsystemHomeData==='function'),chartPending=!generalChart&&boardPending;
+  const key=JSON.stringify([access,title,fields,series.map(v=>v[0]),bins,values,recent,src,level,generalChart,showGeneral,chartHasSources,chartIncomplete,!!boardData,boardPending,chartPending,navigator.onLine,locale()]);
   if(key===boardSignature)return;boardSignature=key;
   put(overviewTitle,title);overview.hidden=!fields.length;metrics.replaceChildren();
   for(const [label,value,route] of fields){const target=items.find(i=>i.key===route)||(route==='pedidos'?items.find(i=>i.key==='delivery'):null);const el=target?button(null,label):make('div');el.className='ms-home-metric';const a=make('span'),b=make('strong');a.textContent=label;b.textContent=value;el.append(a,b);if(target)el.addEventListener('click',()=>go(target.key));metrics.append(el);}
@@ -834,19 +837,19 @@
    chartBody.append(axis,plot);
    for(const [name,rows,key] of series){const li=make('div',null,'ms-home-legend-item'),dot=make('i',null,name==='Gastos'?'expense':'income'),label=make('span'),amount=make('strong');label.textContent=name;amount.textContent=homeMoney(sum(rows,key,from,day));li.append(dot,label,amount);chartLegend.append(li);}
   }else{
-   const hasConfirmedEmpty=series.length>0&&!chartIncomplete&&!boardBusy&&navigator.onLine;
-   chart.dataset.chartState=hasConfirmedEmpty?'empty':'unavailable';
+   const hasConfirmedEmpty=series.length>0&&!chartIncomplete&&!chartPending&&navigator.onLine;
+   chart.dataset.chartState=hasConfirmedEmpty?'empty':!navigator.onLine?'offline':chartPending?'loading':'unavailable';
    const empty=make('div',null,hasConfirmedEmpty?'ms-home-zero-note':'ms-home-chart-empty');
    const icon=make('div',null,'ms-home-empty-icon');icon.append(drawIcon('reports'));icon.setAttribute('aria-hidden','true');
-   const label=make('span');label.textContent=hasConfirmedEmpty?'Sin movimientos en este período':!navigator.onLine?'Sin conexión':boardBusy?'Cargando indicadores…':'Indicadores no disponibles';empty.append(icon,label);
+   const label=make('span');label.textContent=hasConfirmedEmpty?'Sin movimientos en este período':!navigator.onLine?'Sin conexión':chartPending?'Cargando indicadores…':'Indicadores no disponibles';empty.append(icon,label);
    if(hasConfirmedEmpty&&period.value!=='month'){const more=button(null,'Ver este mes');more.textContent='Ver este mes';more.addEventListener('click',()=>{period.value='month';buildBoard(actual());});empty.append(more);}
    chartBody.append(empty);
   }
   activity.hidden=!src&&!wantsSales&&!wantsCash&&!wantsOrders;activityList.replaceChildren();activityRoute=src==='pedidos'?(has('pedidos')?'pedidos':'delivery'):src;activityButton.hidden=!activityRoute||!has(activityRoute);
   const states={pending:'Pendiente',confirmed:'Confirmado',preparing:'En preparación',ready:'Listo',out_for_delivery:'En camino',delivered:'Entregado',cancelled:'Cancelado',completed:'Completado',income:'Ingreso',expense:'Gasto'};
   for(const r of recent){const row=make('div',null,'ms-home-activity-row'),icon=make('div',null,'ms-home-activity-icon'),label=make('div',null,'ms-home-activity-label'),name=make('strong'),time=make('small'),status=make('span',null,'ms-home-status'),amount=make('strong',null,'ms-home-activity-amount');icon.append(drawIcon(src==='pedidos'?'bi-bag-check':src==='sales'?'sales':'cash'));name.textContent=String(r.number||'—');const dt=new Date(r.created_at);time.textContent=Number.isFinite(dt.getTime())?new Intl.DateTimeFormat(locale(),String(r.created_at).length===10?{dateStyle:'short',timeZone:'UTC'}:{dateStyle:'short',timeStyle:'short',timeZone:'America/Asuncion'}).format(dt):'';label.append(name,time);status.textContent=states[r.status]||'—';status.classList.toggle('good',['ready','delivered','completed','income'].includes(r.status));status.classList.toggle('wait',['pending','confirmed','preparing'].includes(r.status));amount.textContent=homeMoney(r.amount);row.append(icon,label,status,amount);activityList.append(row);}
-  if(!recent.length&&!activity.hidden){const empty=make('p',null,'ms-home-empty');empty.textContent=boardBusy?'Cargando actividad…':!navigator.onLine?'Sin conexión':'Sin actividad reciente disponible';activityList.append(empty);}
-  if(!navigator.onLine||wantsSales&&!sales||wantsCash&&!cash||wantsOrders&&!orders){const notice=make('p',null,'ms-home-empty');notice.textContent=!navigator.onLine?'Sin conexión · datos no actualizados':boardBusy?'Actualizando indicadores…':'Algunos indicadores no están disponibles';metrics.append(notice);}
+  if(!recent.length&&!activity.hidden){const empty=make('p',null,'ms-home-empty');empty.textContent=!navigator.onLine?'Sin conexión':boardPending?'Cargando actividad…':'Sin actividad reciente disponible';activityList.append(empty);}
+  if(!navigator.onLine||wantsSales&&!sales||wantsCash&&!cash||wantsOrders&&!orders){const notice=make('p',null,'ms-home-empty');notice.textContent=!navigator.onLine?'Sin conexión · datos no actualizados':boardPending?(boardData?'Actualizando indicadores…':'Cargando indicadores…'):'Algunos indicadores no están disponibles';metrics.append(notice);}
  }
  // Reuse the latest scoped dashboard during ordinary navigation. Real operations
  // and branch/session events invalidate it, even if a request is already in flight.
@@ -860,7 +863,7 @@
   const items=actual();buildBoard(items);
   if(boardBusy||!navigator.onLine||(!force&&Date.now()-boardAt<45000)||!window.MattsystemHomeData)return;
   const epoch=boardEpoch,key=boardKey,revision=boardRevision;boardBusy=true;boardAt=Date.now();buildBoard(items);
-  Promise.resolve(window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||revision!==boardRevision||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{
+  Promise.resolve().then(()=>window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||revision!==boardRevision||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{
    if(epoch!==boardEpoch||key!==boardKey)return;
    boardBusy=false;buildBoard(actual());
    if(revision!==boardRevision)queueBoardRefresh();

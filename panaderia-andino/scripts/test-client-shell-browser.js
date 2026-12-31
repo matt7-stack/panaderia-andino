@@ -56,9 +56,32 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   // Exercise the actual saved preference implementation, not a fake select change listener.
   await page.addScriptTag({content:`(()=>{const $=s=>document.querySelector(s),setText=(s,v)=>{const e=$(s);if(e)e.textContent=v;},cloudReady=true;const msRenderClientDaily=()=>{};${experienceSource}window.fixtureExperienceSync=msExperienceSync;})();`});
   await page.evaluate(()=>window.fixtureExperienceSync(true));await page.waitForFunction(()=>document.body.dataset.msExperience==='intermediate'&&!document.querySelector('#msExperienceLevel').disabled);
+  await page.evaluate(()=>{
+   window.qaHomeOriginal=window.MattsystemHomeData;
+   const firstRead=new Promise(resolve=>{window.qaReleaseFirstRead=resolve;});
+   window.MattsystemHomeData=async()=>{await firstRead;return window.qaHomeOriginal();};
+   window.qaHomeStates=[];
+   const observer=new MutationObserver(()=>{const chart=document.getElementById('msHomeChart');if(chart?.dataset.chartState)window.qaHomeStates.push(chart.dataset.chartState);});
+   observer.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-chart-state']});
+   window.qaObserveHome=observer;
+  });
   await page.addScriptTag({content:shell});
   assert.deepEqual(errors,[],'Client shell must initialize without exceptions');
+  await page.locator('#msHomeChart[data-chart-state=loading]').waitFor({state:'visible'});
+  assert.match(await page.locator('#msHomeChart').textContent(),/Cargando indicadores/);
+  assert.match(await page.locator('#msHomeOverview').textContent(),/Cargando indicadores/);
+  assert.match(await page.locator('#msClientHomeActivity').textContent(),/Cargando actividad/);
+  assert.equal(await page.locator('#msHomeChart .ms-home-axis').count(),0);
+  assert.equal(await page.evaluate(()=>window.qaHomeStates.includes('unavailable')),false,'Initial pending request must not flash unavailable');
+  await page.evaluate(()=>{window.qaObserveHome.disconnect();window.qaReleaseFirstRead();window.MattsystemHomeData=window.qaHomeOriginal;});checks+=5;
   await page.waitForSelector('#msV1Dock',{state:'visible'});await page.waitForSelector('#msHomeChart[data-chart-state=data]',{state:'visible'});assert.match(await page.locator('#msHomeOverview').textContent(),/486[.\s]000/);assert.match(await page.locator('#msHomeOverview').textContent(),/128[.\s]000/);assert.match(await page.locator('#msClientHomeActivity').textContent(),/PED-0001/);assert.match(await page.locator('#msHomeHero').textContent(),/Negocio de prueba/);assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),2);await page.locator('#msHomePeriod').selectOption('week');assert.equal(await page.locator('#msHomeChart .ms-home-bar').count(),14);assert.match(await page.locator('#msHomeChart .ms-home-period-label').textContent(),/Últimos 7 días/);await page.locator('#msHomePeriod').selectOption('month');assert.match(await page.locator('#msHomeChart .ms-home-period-label').textContent(),/Este mes/);assert(await page.locator('#msHomeChart .ms-home-bar.income').evaluateAll(bars=>bars.some(b=>parseFloat(b.style.height)>0)));await page.locator('#msHomePeriod').selectOption('today');checks+=9;
+  // A failed read in a newly selected scope must report unavailable, not a fake zero or perpetual loading.
+  await page.evaluate(()=>{window.MattsystemHomeBranchKey=()=> 'branch-failure-qa';window.MattsystemHomeData=()=>Promise.reject(new Error('Synthetic indicators failure'));window.dispatchEvent(new CustomEvent('panaderia:branch-changed'));});
+  await page.locator('#msHomeChart[data-chart-state=unavailable]').waitFor({state:'visible'});
+  assert.match(await page.locator('#msHomeChart').textContent(),/Indicadores no disponibles/);
+  assert.equal(await page.locator('#msHomeChart .ms-home-axis').count(),0);
+  await page.evaluate(()=>{window.MattsystemHomeBranchKey=()=> 'branch-qa';window.MattsystemHomeData=window.qaHomeOriginal;window.dispatchEvent(new CustomEvent('panaderia:branch-changed'));});
+  await page.locator('#msHomeChart[data-chart-state=data]').waitFor({state:'visible'});assert.match(await page.locator('#msHomeChart .ms-home-chart-legend').textContent(),/486[.\\s]000/);checks+=3;
   // Actual navigation events and dashboard remounts within its TTL must not start new reads.
   const visits=await page.evaluate(async()=>{
    const frame=()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
