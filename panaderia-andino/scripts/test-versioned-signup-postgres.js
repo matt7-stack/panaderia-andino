@@ -256,4 +256,18 @@ run(`UPDATE app_licenses SET expires_at=((now() AT TIME ZONE 'America/Asuncion')
 const overdue=v2(otherCtx).quote;
 check('overdue renewal restarts on today in Paraguay',run(`SELECT ${q(overdue.startsAt)}::date=(now() AT TIME ZONE 'America/Asuncion')::date`),'t');
 check('overdue amount contains no setup',overdue.amount,120000);
+// Manual direct contracting without imposing a fictitious trial on a newly created business.
+const directBid='98000000-0000-4000-8000-000000000001';
+run(`INSERT INTO businesses(id,name,slug,active) VALUES('${directBid}','QA direct business','qa-direct-no-trial',true);
+ INSERT INTO app_business_config(business_id,industry_key,config_mode,modules) VALUES('${directBid}','comercios_generales','template','["products","sales","inventory","cash"]')`);
+const directChoice={plan:'enterprise',cycle:'monthly',timing:'immediate',addons:[]};
+const directOffer=JSON.parse(invoke(adminCtx,`SELECT app_subscription_admin_quote_v2('${directBid}'::uuid,'Mattsystem',${q(JSON.stringify(directChoice))}::jsonb)`));
+check('direct admin quote creates no license before paid',[directOffer.newLicense,directOffer.amount,run(`SELECT count(*) FROM app_licenses WHERE business_id='${directBid}'`)],[true,2000000,'0']);
+const directProof=Buffer.from('%PDF-1.7 QA direct enterprise receipt').toString('base64');
+const directManual=`SELECT app_subscription_manual_v2('${reqId(9)}'::uuid,'${directBid}'::uuid,'Mattsystem',${q(JSON.stringify(directOffer.selection))}::jsonb,${q(directOffer.quoteId)},'QA-DIRECT','application/pdf',${q(directProof)},true,'transferencia')`;
+const directState=paymentState();
+check('direct admin activation creates real license and exactly one fictitious payment',JSON.parse(invoke(adminCtx,directManual)).status,'approved');
+check('direct first charge exactly enterprise setup',paymentState().total-directState.total,2000000);
+check('direct activation creates no free trial claim',run(`SELECT count(*) FROM app_trial_claims WHERE business_id='${directBid}'`),'0');
+check('direct license active and renewal contracted',run(`SELECT count(*) FROM app_licenses WHERE business_id='${directBid}' AND status='active' AND monthly_amount=320000 AND NOT is_trial`),'1');
 console.log(JSON.stringify({approved:checks.length,subscriptionPostgresChecks:checks.length-beforeBilling,checks,disposableDatabase:db,externalDatabaseCalls:0,realEmails:0,realPayments:0},null,2));

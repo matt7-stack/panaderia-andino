@@ -14,11 +14,19 @@ $$;
 CREATE OR REPLACE FUNCTION app_private.subscription_quote_v2(p_business uuid,p_system text,p_selection jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,app_private AS $$
 DECLARE l public.app_licenses%ROWTYPE; p public.app_license_plan_settings%ROWTYPE; q jsonb; selected jsonb; extras jsonb;
-  setup numeric:=0; monthly numeric:=0; annual numeric:=0; amount numeric; months integer; ul integer; dl integer; kind text; today date:=(now() AT TIME ZONE 'America/Asuncion')::date; starts date; due date; anchor integer; cycle text; timing text; chosen_plan text; first_recurring numeric:=0; extra_monthly numeric:=0; selection jsonb;
+  setup numeric:=0; monthly numeric:=0; annual numeric:=0; amount numeric; months integer; ul integer; dl integer; kind text; today date:=(now() AT TIME ZONE 'America/Asuncion')::date; starts date; due date; anchor integer; cycle text; timing text; chosen_plan text; first_recurring numeric:=0; extra_monthly numeric:=0; selection jsonb; new_license boolean:=false;
 BEGIN
   SELECT * INTO l FROM public.app_licenses WHERE business_id=p_business AND lower(btrim(system_name))=lower(btrim(p_system))
     ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=today)) DESC,created_at DESC,id DESC LIMIT 1;
-  IF NOT FOUND OR l.status NOT IN ('active','expired') THEN RETURN NULL; END IF;
+  IF NOT FOUND THEN
+    -- A business may be created before it contracts. No fictitious trial or license is persisted.
+    new_license:=true;
+    SELECT bc.updated_at,COALESCE(bc.modules,'[]') INTO l.updated_at,l.modules FROM public.app_business_config bc WHERE bc.business_id=p_business;
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    l.id:=md5('mattsystem-subscription:'||p_business::text||':'||lower(btrim(p_system)))::uuid;
+    l.business_id:=p_business;l.system_name:=p_system;l.status:='active';l.plan:='basic';l.is_trial:=true;
+    IF EXISTS(SELECT 1 FROM public.app_licenses x WHERE x.id=l.id) THEN RETURN NULL; END IF;
+  ELSIF l.status NOT IN ('active','expired') THEN RETURN NULL; END IF;
   IF NOT EXISTS(SELECT 1 FROM public.businesses b WHERE b.id=p_business AND b.active AND NOT EXISTS(SELECT 1 FROM public.app_trash t WHERE t.entity_type='business' AND t.entity_id=b.id::text AND t.restored_at IS NULL))
     OR NOT EXISTS(SELECT 1 FROM public.app_business_config WHERE business_id=p_business)
     OR EXISTS(SELECT 1 FROM public.app_licenses o WHERE o.business_id=p_business AND o.id<>l.id AND lower(btrim(o.system_name))=lower(btrim(l.system_name)) AND o.status='active' AND (o.expires_at IS NULL OR o.expires_at>=today)) THEN RETURN NULL; END IF;
@@ -27,7 +35,7 @@ BEGIN
     IF EXISTS(SELECT 1 FROM public.app_quotations WHERE business_id=p_business AND is_module_expansion=false) THEN RETURN NULL; END IF;
     chosen_plan:=COALESCE(p_selection->>'plan',l.plan);
     cycle:=COALESCE(p_selection->>'cycle','monthly');
-    timing:=COALESCE(p_selection->>'timing','preserve');
+    timing:=CASE WHEN new_license THEN 'immediate' ELSE COALESCE(p_selection->>'timing','preserve') END;
     IF chosen_plan NOT IN ('basic','professional','enterprise') OR cycle NOT IN ('monthly','annual') OR timing NOT IN ('preserve','immediate') THEN RETURN NULL; END IF;
     SELECT * INTO p FROM public.app_license_plan_settings ps WHERE ps.plan_key=chosen_plan;
     IF NOT FOUND OR jsonb_typeof(p.modules)<>'array' OR jsonb_array_length(p.modules)=0 THEN RETURN NULL; END IF;
@@ -77,7 +85,7 @@ BEGIN
   IF (kind='activation' OR l.expires_at<today) AND starts=(date_trunc('month',starts)+interval '1 month - 1 day')::date THEN anchor:=31; END IF;
   IF anchor IS NULL OR anchor NOT BETWEEN 1 AND 31 THEN RETURN NULL; END IF;
   due:=app_private.subscription_due(starts,months,anchor);
-  q:=jsonb_build_object('model','first_month_included','selection',selection,'startsAt',starts,'nextDue',due,'anchor',anchor,
+  q:=jsonb_build_object('model','first_month_included','newLicense',new_license,'selection',selection,'startsAt',starts,'nextDue',due,'anchor',anchor,
     'firstRecurring',first_recurring,'kind',kind,'licenseId',l.id,'plan',chosen_plan,'amount',amount,'setup',setup,'monthly',monthly,'annual',annual,
     'months',months,'cycle',CASE WHEN months=1 THEN 'monthly' ELSE 'annual' END,'modules',selected,'extras',extras,'userLimit',ul,'deviceLimit',dl,
     'expiresAt',l.expires_at,'revision',l.updated_at::text,
@@ -98,13 +106,16 @@ BEGIN
       'activatedAt',l.sold_at,'paidFrom',l.subscription_paid_from,'monthly',l.monthly_amount,'annual',l.annual_amount,'modules',l.modules)
     INTO license FROM public.app_licenses l WHERE l.business_id=bid AND lower(btrim(l.system_name))=lower(btrim(p_system))
       ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=(now() AT TIME ZONE 'America/Asuncion')::date)) DESC,l.created_at DESC,l.id DESC LIMIT 1;
+    IF license IS NULL AND (q->>'newLicense')::boolean THEN
+      license:=jsonb_build_object('plan',q->>'plan','status','pending','trial',false,'unlicensed',true,'modules','[]'::jsonb);
+    END IF;
     SELECT bc.industry_key INTO industry FROM public.app_business_config bc WHERE bc.business_id=bid;
     SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC),'[]') INTO payments FROM (
       SELECT p.id,p.amount,p.payment_type,p.period_start,p.period_end,p.paid_at,p.reference,p.voided_at,
       p.subscription_model,p.covered_monthly_amount FROM public.app_license_payments p JOIN public.app_licenses l ON l.id=p.license_id WHERE l.business_id=bid ORDER BY p.paid_at DESC LIMIT 100
     ) x;
     SELECT COALESCE(jsonb_agg(jsonb_build_object('key',c.module_key,'name',c.title) ORDER BY c.sort_order),'[]') INTO catalog_modules FROM public.app_module_catalog c WHERE c.active AND c.implemented AND c.commercial_mode IN ('core','addon');
-    IF (license->>'trial')::boolean THEN
+    IF (license->>'trial')::boolean OR (license->>'unlicensed')::boolean THEN
       SELECT COALESCE(jsonb_agg(jsonb_build_object('key',p.plan_key,'name',p.display_name,'setup',p.setup_amount,'monthly',p.monthly_amount,'modules',p.modules,'userLimit',p.user_limit,'deviceLimit',p.device_limit) ORDER BY p.monthly_amount),'[]') INTO plans
         FROM public.app_license_plan_settings p WHERE p.plan_key IN ('basic','professional','enterprise');
       SELECT COALESCE(jsonb_agg(jsonb_build_object('key',c.module_key,'name',c.title) ORDER BY c.sort_order),'[]') INTO addons FROM public.app_module_catalog c WHERE c.active AND c.implemented AND c.commercial_mode='addon';
@@ -176,12 +187,22 @@ BEGIN
     q:=app_private.subscription_quote_v2(bid,p_system,r.quote->'selection');
     IF q IS NULL OR (q-ARRAY['startsAt','nextDue','anchor','quoteId']) IS DISTINCT FROM (r.quote-ARRAY['startsAt','nextDue','anchor','quoteId'])
       OR q->>'quoteId' IS DISTINCT FROM p_review_quote THEN RETURN jsonb_build_object('error','changed'); END IF;
-    SELECT * INTO l FROM public.app_licenses WHERE id=r.license_id FOR UPDATE;
-    IF NOT FOUND OR l.updated_at::text IS DISTINCT FROM q->>'revision' THEN RETURN jsonb_build_object('error','changed'); END IF;
+    IF (q->>'newLicense')::boolean THEN
+      IF EXISTS(SELECT 1 FROM public.app_licenses x WHERE x.id=r.license_id OR (x.business_id=bid AND lower(btrim(x.system_name))=lower(btrim(p_system)))) THEN RETURN jsonb_build_object('error','changed'); END IF;
+      l.id:=r.license_id;
+    ELSE
+      SELECT * INTO l FROM public.app_licenses WHERE id=r.license_id FOR UPDATE;
+      IF NOT FOUND OR l.updated_at::text IS DISTINCT FROM q->>'revision' THEN RETURN jsonb_build_object('error','changed'); END IF;
+    END IF;
     -- Recheck after acquiring the row lock, including any manual payment registered by another session.
     IF app_private.subscription_quote_v2(bid,p_system,r.quote->'selection') IS DISTINCT FROM q THEN RETURN jsonb_build_object('error','changed'); END IF;
     starts:=(q->>'startsAt')::date; ends:=(q->>'nextDue')::date;
     IF r.kind='activation' THEN
+      IF (q->>'newLicense')::boolean THEN
+        INSERT INTO public.app_licenses(id,business_id,license_code,system_name,plan,status,sold_at,expires_at,setup_amount,monthly_amount,billing_day,user_limit,device_limit,created_by,is_trial,modules)
+        VALUES(l.id,bid,'MTS-'||upper(replace(gen_random_uuid()::text,'-','')),p_system,q->>'plan','pending',(now() AT TIME ZONE 'America/Asuncion')::date,ends,
+          (q->>'setup')::numeric,(q->>'monthly')::numeric,least(28,(q->>'anchor')::integer),(q->>'userLimit')::integer,(q->>'deviceLimit')::integer,actor,false,q->'modules');
+      END IF;
       UPDATE public.app_licenses SET license_code='MTS-'||upper(replace(gen_random_uuid()::text,'-','')),status='active',
         plan=q->>'plan',license_type='subscription',sold_at=(now() AT TIME ZONE 'America/Asuncion')::date,expires_at=ends,
         setup_amount=(q->>'setup')::numeric,monthly_amount=CASE WHEN q->>'cycle'='monthly' THEN (q->>'monthly')::numeric ELSE 0 END,
@@ -210,7 +231,7 @@ BEGIN
       SELECT pid,(now() AT TIME ZONE 'America/Asuncion')::date,'income',left('Cobro de suscripción · '||b.name,240),r.amount,COALESCE(r.manual_method,'transferencia'),'license_payment:'||pid::text,actor FROM public.businesses b WHERE b.id=bid;
     UPDATE app_private.subscription_requests SET status='approved',payment_id=pid,quote=q,review_note=COALESCE(p_note,''),reviewed_by=actor,reviewed_at=now() WHERE id=r.id;
     INSERT INTO public.app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES
-      (bid,actor,CASE WHEN r.kind='activation' THEN 'license.trial_converted' ELSE 'license.renewed' END,'license',l.id::text,jsonb_build_object('source','self_service_transfer','renewalRequestId',r.id,'amount',r.amount,'expiresAt',ends,'previousExpiresAt',l.expires_at)),
+      (bid,actor,CASE WHEN r.kind='activation' AND (q->>'newLicense')::boolean THEN 'license.created' WHEN r.kind='activation' THEN 'license.trial_converted' ELSE 'license.renewed' END,'license',l.id::text,jsonb_build_object('source','self_service_transfer','renewalRequestId',r.id,'amount',r.amount,'expiresAt',ends,'previousExpiresAt',l.expires_at)),
       (bid,actor,'subscription.approved','subscription_request',r.id::text,jsonb_build_object('paymentId',pid,'amount',r.amount));
     RETURN jsonb_build_object('id',r.id,'status','approved','paymentId',pid,'expiresAt',ends,'nextDue',ends,'businessId',bid);
   END IF;

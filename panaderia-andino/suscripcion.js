@@ -35,7 +35,7 @@ function validQuote(q){
   q.months===1&&q.amount===q.setup+q.monthly)));
 }
 function drawChoice(data,pending){
- const isTrial=data.license?.trial===true,plans=data.plans||[],addons=window.MattsystemAddonRecommendations?.order(data.addons||[],data.industry)||data.addons||[];
+ const isTrial=data.license?.trial===true||data.license?.unlicensed===true,plans=data.plans||[],addons=window.MattsystemAddonRecommendations?.order(data.addons||[],data.industry)||data.addons||[];
  const names=new Map((data.moduleCatalog||[]).map(x=>[x.key,x.name]));
  show('contractChoice',isTrial&&plans.length>0&&!pending);
  show('licenseSummary',!!data.license);
@@ -43,13 +43,13 @@ function drawChoice(data,pending){
   const l=data.license,permanent=l.cycle==='permanent',days=l.trial&&l.expiresAt?Math.max(0,Math.round((Date.parse(l.expiresAt+'T00:00:00Z')-Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00Z'))/86400000)+1):0;
   $('licenseModules').textContent=Array.isArray(l.modules)&&!l.trial?'Funciones activas: '+l.modules.map(k=>names.get(k)||k).join(', '):'';
   document.querySelector('h1').textContent=permanent?'Mi licencia':'Mi suscripción';
-  $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.trial?'Prueba gratuita'+(Number.isFinite(days)?' · '+days+' días restantes':''):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
+  $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.unlicensed?'Sin licencia · Elegí tu plan':l.trial?'Prueba gratuita'+(Number.isFinite(days)?' · '+days+' días restantes':''):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
  }
  if(!isTrial||!plans.length||pending)return;
  const selected=quote?.selection||choice;
  const p=$('contractPlan');p.replaceChildren();for(const x of plans)p.add(new Option(x.name+' · '+fmt(x.setup),x.key));
  p.value=selected.plan||data.license.plan;
- $('contractCycle').value=selected.cycle||'monthly';$('contractTiming').value=selected.timing||'preserve';
+ $('contractCycle').value=selected.cycle||'monthly';$('contractTiming').value=selected.timing||'preserve';$('contractTiming').disabled=!!data.license.unlicensed;
  const root=$('contractAddons');root.replaceChildren(el('legend','Complementos'));
  for(const a of addons){const label=el('label',undefined,'checkbox'),input=el('input');input.type='checkbox';input.value=a.key;input.checked=(selected.addons||[]).includes(a.key);label.append(input,el('span',a.name+(window.MattsystemAddonRecommendations?' · '+window.MattsystemAddonRecommendations.recommendation(data.industry,a.key).label:'')));root.append(label);}
 }
