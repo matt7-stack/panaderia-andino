@@ -171,6 +171,69 @@ assert(welcome&&settings&&start>=0&&end>start);
    assert.deepEqual(actual.names,names,'Administrator link language '+lang);
    assert.equal(actual.hidden,true,'No internal team routes revealed');
   }
+  // Exercise the real administrative forms, not only menu links. Static
+  // option labels may change, but their submitted values and real names may not.
+  await adminLocalized.evaluate(html=>{
+   const source=new DOMParser().parseFromString(html,'text/html');
+   for(const id of ['admin-inicio','admin-panaderias','admin-licencias','admin-cotizador','admin-contracts','admin-commercial','admin-centro','admin-notificaciones','admin-control']){
+    const page=source.getElementById('page-'+id);page.classList.remove('active');document.body.append(page);
+   }
+   document.getElementById('msHomeName').textContent='Pendiente';
+   const fake=document.createElement('div');fake.className='msbd-title';const name=document.createElement('h2');name.textContent='Negocio';fake.append(name);document.getElementById('page-admin-panaderias').append(fake);
+   const license=document.getElementById('licenseBusiness');license.add(new Option('Pendiente','business-qa'));license.value='business-qa';
+   const target=document.getElementById('adminNotificationTarget');target.add(new Option('Pendiente','business-qa'));target.value='business-qa';
+   const setup=document.getElementById('licenseConfigurationTier');setup.value='basic';setup.selectedOptions[0].textContent='Básica — Gs. 250.000';
+   document.getElementById('businessStatusFilter').value='attention';
+   document.getElementById('quotePaymentType').value='permanent';
+   document.getElementById('contract-category').value='monthly';
+   document.getElementById('pipelineSource').value='Referido';
+   document.getElementById('platformExpenseCategory').value='Dominio';
+   document.getElementById('adminFinanceMethod').value='Giro';
+  },html);
+  const controlCases=[
+   ['admin-inicio','Usuarios totales','h2',['Total users','Poruhára opavave','Total de usuários','Usuarios totales']],
+   ['admin-panaderias','Requieren atención','#businessStatusFilter option[value="attention"]',['Require attention','Ojehechajey va’erã','Requerem atenção','Requieren atención']],
+   ['admin-cotizador','Permanente','#quotePaymentType option[value="permanent"]',['Permanent','Permanente','Permanente','Permanente']],
+   ['admin-contracts','Licencia mensual','#contract-category option[value="monthly"]',['Monthly license','Licencia jasy rehegua','Licença mensal','Licencia mensual']],
+   ['admin-commercial','Referido','#pipelineSource option[value="Referido"]',['Referral','Recomendación','Indicação','Referido']],
+   ['admin-centro','Dominio','#platformExpenseCategory option[value="Dominio"]',['Domain','Dominio','Domínio','Dominio']],
+   ['admin-notificaciones','Todas los negocios y sus usuarios','#adminNotificationTarget option[value="all"]',['All businesses and their users','Opa negocio ha iporuhára','Todos os negócios e seus usuários','Todas los negocios y sus usuarios']],
+   ['admin-control','Revisar alertas','button[data-admin-go="actividad"]',['Review alerts','Ehecha marandu','Revisar alertas','Revisar alertas']]
+  ];
+  for(const [index,lang] of ['en','gn','pt','es'].entries()){
+   await adminLocalized.locator('#msAccountLanguage').selectOption(lang);
+   for(const [id,source,selector,labels] of controlCases){
+    await adminLocalized.evaluate(id=>{
+     for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-'+id);
+     window.dispatchEvent(new Event('panaderia:pagenavigate'));
+    },id);
+    const root=adminLocalized.locator('#page-'+id);
+    await adminLocalized.waitForFunction(({id,selector,want})=>[...document.getElementById('page-'+id).querySelectorAll(selector)].some(n=>n.textContent.trim()===want),{id,selector,want:labels[index]});
+    assert.ok(await root.locator(selector).evaluateAll((nodes,want)=>nodes.some(n=>n.textContent.trim()===want),labels[index]),source+' · '+lang);
+   }
+   await adminLocalized.evaluate(()=>{
+    for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-admin-licencias');
+    window.dispatchEvent(new Event('panaderia:pagenavigate'));
+   });
+   const tierLabels=['Basic — Gs. 250.000','Básico — Gs. 250.000','Básica — Gs. 250.000','Básica — Gs. 250.000'];
+   await adminLocalized.waitForFunction(want=>document.getElementById('licenseConfigurationTier').selectedOptions[0].textContent.trim()===want,tierLabels[index]);
+   const values=await adminLocalized.evaluate(()=>({
+    selected:['businessStatusFilter','quotePaymentType','contract-category','pipelineSource','platformExpenseCategory','adminFinanceMethod','licenseBusiness','adminNotificationTarget','licenseConfigurationTier'].map(id=>document.getElementById(id).value),
+    names:[document.getElementById('msHomeName').textContent,document.querySelector('.msbd-title h2').textContent,document.getElementById('licenseBusiness').selectedOptions[0].textContent,document.getElementById('adminNotificationTarget').selectedOptions[0].textContent]
+   }));
+   assert.deepEqual(values.selected,['attention','permanent','monthly','Referido','Dominio','Giro','business-qa','business-qa','basic'],lang+' must preserve exact submitted values');
+   assert.deepEqual(values.names,['Pendiente','Negocio','Pendiente','Pendiente'],lang+' must not translate business or person names');
+  }
+  // A client opened in support mode is not the platform administrator UI.
+  await adminLocalized.evaluate(()=>{
+   for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-admin-control');
+   document.body.classList.add('admin-support-mode');
+  });
+  await adminLocalized.locator('#msAccountLanguage').selectOption('en');
+  assert.equal(await adminLocalized.locator('#page-admin-control button[data-admin-go="actividad"]').first().textContent().then(t=>t.trim()),'Revisar alertas');
+  await adminLocalized.evaluate(()=>document.body.classList.remove('admin-support-mode'));
+  await adminLocalized.locator('#msAccountLanguage').selectOption('es');
+  console.log('PASS administrator form labels, fixed option values, dynamic business/person names, support isolation and Spanish restoration in four languages');
   assert.deepEqual(adminLanguageErrors,[]);
   await adminLocalized.close();
   console.log('PASS all nineteen administrator links and four section headings in Spanish, English, Guarani and Portuguese');
