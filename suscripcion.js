@@ -40,10 +40,10 @@ function drawChoice(data,pending){
  show('contractChoice',isTrial&&plans.length>0&&!pending);
  show('licenseSummary',!!data.license);
  if(data.license){
-  const l=data.license,permanent=l.cycle==='permanent',days=l.trial&&l.expiresAt?Math.max(0,Math.round((Date.parse(l.expiresAt+'T00:00:00Z')-Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00Z'))/86400000)+1):0;
+  const l=data.license,permanent=l.cycle==='permanent',days=l.trial&&l.expiresAt?Math.max(0,Math.round((Date.parse(l.expiresAt+'T00:00:00Z')-Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00Z'))/86400000)):0;
   $('licenseModules').textContent=Array.isArray(l.modules)&&!l.trial?'Funciones activas: '+l.modules.map(k=>names.get(k)||k).join(', '):'';
   document.querySelector('h1').textContent=permanent?'Mi licencia':'Mi suscripción';
-  $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.unlicensed?'Sin licencia · Elegí tu plan':l.trial?'Prueba gratuita'+(Number.isFinite(days)?' · '+days+' días restantes':''):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
+  $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.unlicensed?'Sin licencia · Elegí tu plan':l.trial?(l.status==='expired'?'Prueba vencida':'Prueba gratuita'+(Number.isFinite(days)?' · '+(days===0?'Vence hoy':days+' días restantes'):'')):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
  }
  if(!isTrial||!plans.length||pending)return;
  const selected=quote?.selection||choice;
