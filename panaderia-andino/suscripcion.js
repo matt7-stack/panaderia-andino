@@ -23,7 +23,7 @@ function syncControls(){
 }
 function resetDashboard(){
  generation++;choice={};show('contractChoice',false);show('licenseSummary',false);actor=null;proofAttempt=null;noteAttempt=null;loading=false;sending=false;clearQuote();
- $('history').replaceChildren();$('business').textContent='Tu negocio';$('identity').textContent='';
+ $('history').replaceChildren();$('paymentHistory')?.replaceChildren();$('business').textContent='Tu negocio';$('identity').textContent='';
  $('proofForm').reset();$('requestForm').reset();changeKind();syncControls();show('dashboard',false);
 }
 function validQuote(q){
@@ -35,21 +35,30 @@ function validQuote(q){
   q.months===1&&q.amount===q.setup+q.monthly)));
 }
 function drawChoice(data,pending){
- const isTrial=data.license?.trial===true,plans=data.plans||[],addons=data.addons||[];
+ const isTrial=data.license?.trial===true,plans=data.plans||[],addons=window.MattsystemAddonRecommendations?.order(data.addons||[],data.industry)||data.addons||[];
+ const names=new Map((data.moduleCatalog||[]).map(x=>[x.key,x.name]));
  show('contractChoice',isTrial&&plans.length>0&&!pending);
  show('licenseSummary',!!data.license);
  if(data.license){
   const l=data.license,permanent=l.cycle==='permanent',days=l.trial&&l.expiresAt?Math.max(0,Math.round((Date.parse(l.expiresAt+'T00:00:00Z')-Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00Z'))/86400000)+1):0;
+  $('licenseModules').textContent=Array.isArray(l.modules)&&!l.trial?'Funciones activas: '+l.modules.map(k=>names.get(k)||k).join(', '):'';
   document.querySelector('h1').textContent=permanent?'Mi licencia':'Mi suscripción';
   $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.trial?'Prueba gratuita'+(Number.isFinite(days)?' · '+days+' días restantes':''):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
  }
  if(!isTrial||!plans.length||pending)return;
  const selected=quote?.selection||choice;
- const p=$('contractPlan');p.replaceChildren();for(const x of plans)p.add(new Option(x.name,x.key));
+ const p=$('contractPlan');p.replaceChildren();for(const x of plans)p.add(new Option(x.name+' · '+fmt(x.setup),x.key));
  p.value=selected.plan||data.license.plan;
  $('contractCycle').value=selected.cycle||'monthly';$('contractTiming').value=selected.timing||'preserve';
  const root=$('contractAddons');root.replaceChildren(el('legend','Complementos'));
- for(const a of addons){const label=el('label',undefined,'checkbox'),input=el('input');input.type='checkbox';input.value=a.key;input.checked=(selected.addons||[]).includes(a.key);label.append(input,el('span',a.name));root.append(label);}
+ for(const a of addons){const label=el('label',undefined,'checkbox'),input=el('input');input.type='checkbox';input.value=a.key;input.checked=(selected.addons||[]).includes(a.key);label.append(input,el('span',a.name+(window.MattsystemAddonRecommendations?' · '+window.MattsystemAddonRecommendations.recommendation(data.industry,a.key).label:'')));root.append(label);}
+}
+function drawPayments(payments){
+ const root=$('paymentHistory');if(!root)return;root.replaceChildren();
+ if(!payments?.length){root.append(el('p','Todavía no hay cobros registrados.'));return;}
+ for(const p of payments){const item=el('div',undefined,'item');item.append(el('strong',fmt(p.amount)+(p.voided_at?' · Anulado':'')),el('p',new Date(p.paid_at).toLocaleDateString('es-PY',{timeZone:'America/Asuncion'})));
+ if(p.period_start||p.period_end)item.append(el('p','Período: '+(p.period_start||'—')+' a '+(p.period_end||'—')));
+ if(p.reference)item.append(el('p','Ref. '+p.reference));root.append(item);}
 }
 function render(data){
  if(!data||!Array.isArray(data.requests)||typeof data.instructions!=='string'||(data.quote!=null&&!validQuote(data.quote)))throw Error('No se pudo verificar la cotización. Actualizá antes de transferir.');
@@ -69,9 +78,9 @@ function render(data){
   $('expires').textContent=quote.expiresAt?'Vencimiento actual: '+quote.expiresAt:'';
   $('quoteDates').textContent=quote.startsAt?'Período pagado desde '+quote.startsAt+' · Próximo vencimiento '+quote.nextDue+' (fechas previstas al aprobar).':'';
   $('quoteLimits').textContent=quote.userLimit||quote.deviceLimit?'Usuarios: '+(quote.userLimit??'Sin límite')+' · Dispositivos: '+(quote.deviceLimit??'Sin límite'):'';
-  $('quoteModules').textContent=Array.isArray(quote.modules)?'Funciones: '+quote.modules.join(', ').replaceAll('_',' '):'';
+  $('quoteModules').textContent=Array.isArray(quote.modules)?'Funciones: '+quote.modules.map(k=>(data.moduleCatalog||[]).find(m=>m.key===k)?.name||k.replaceAll('_',' ')).join(', '):'';
  }
- $('instructions').textContent=quote&&!pending?data.instructions:'';drawHistory(data.requests);
+ $('instructions').textContent=quote&&!pending?data.instructions:'';drawHistory(data.requests);drawPayments(data.payments);
 }
 function sessionExpired(){resetDashboard();show('login',true);msg('Ingresá con una cuenta de dueño de negocio.');}
 async function refresh(){

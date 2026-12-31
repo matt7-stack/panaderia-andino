@@ -9,7 +9,7 @@ ALTER TABLE app_private.subscription_requests ADD COLUMN IF NOT EXISTS manual_me
 CREATE OR REPLACE FUNCTION app_private.subscription_due(p_start date,p_months integer,p_anchor integer)
 RETURNS date LANGUAGE sql IMMUTABLE STRICT SET search_path=pg_catalog AS $$
   SELECT (target+least(p_anchor,extract(day from target+interval '1 month - 1 day')::integer)-1)::date
-  FROM (SELECT (date_trunc('month',p_start)+make_interval(months=>p_months))::date AS target) t
+  FROM (SELECT (date_trunc('month',p_start::timestamp)+make_interval(months=>p_months))::date AS target) t
 $$;
 CREATE OR REPLACE FUNCTION app_private.subscription_quote_v2(p_business uuid,p_system text,p_selection jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,app_private AS $$
@@ -47,6 +47,7 @@ BEGIN
        OR (selected ? 'delivery' AND NOT selected ?& ARRAY['products','sales','inventory','cash'])
        OR (selected ?| ARRAY['sales','inventory','purchases','recipes','production'] AND NOT selected ? 'products')
        OR (selected ? 'users' AND NOT selected ? 'employees') THEN RETURN NULL; END IF;
+    IF EXISTS(SELECT 1 FROM public.app_business_addons a WHERE a.business_id=p_business AND a.contracted AND a.status='active' AND NOT selected ? a.module_key) THEN RETURN NULL; END IF;
     SELECT p.setup_amount+COALESCE(sum(COALESCE((p.module_prices->c.module_key->>'setup')::numeric,c.setup_price)),0),
            p.monthly_amount+COALESCE(sum(COALESCE((p.module_prices->c.module_key->>'monthly')::numeric,c.monthly_price)),0)
       INTO setup,monthly FROM public.app_module_catalog c WHERE extras ? c.module_key;
@@ -86,17 +87,23 @@ END $$;
 
 CREATE OR REPLACE FUNCTION public.app_subscription_overview_v2(p_system text,p_admin boolean,p_selection jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,app_private AS $$
-DECLARE actor uuid; bid uuid; q jsonb; result jsonb; requests jsonb; license jsonb; plans jsonb; addons jsonb;
+DECLARE actor uuid; bid uuid; q jsonb; result jsonb; requests jsonb; license jsonb; plans jsonb; addons jsonb; payments jsonb; industry text; catalog_modules jsonb;
 BEGIN
   actor:=app_private.subscription_actor(p_admin);
   SELECT business_id INTO bid FROM public.app_users WHERE id=actor;
   result:=public.app_subscription_overview(p_system,p_admin);
   IF NOT p_admin THEN
     q:=app_private.subscription_quote_v2(bid,p_system,p_selection);
-    SELECT jsonb_build_object('plan',l.plan,'status',l.status,'trial',l.is_trial,'cycle',l.billing_cycle,'expiresAt',l.expires_at,
+    SELECT jsonb_build_object('plan',l.plan,'status',CASE WHEN l.expires_at<(now() AT TIME ZONE 'America/Asuncion')::date AND l.status='active' THEN 'expired' ELSE l.status END,'trial',l.is_trial,'cycle',l.billing_cycle,'expiresAt',l.expires_at,
       'activatedAt',l.sold_at,'paidFrom',l.subscription_paid_from,'monthly',l.monthly_amount,'annual',l.annual_amount,'modules',l.modules)
     INTO license FROM public.app_licenses l WHERE l.business_id=bid AND lower(btrim(l.system_name))=lower(btrim(p_system))
       ORDER BY (l.status='active' AND (l.expires_at IS NULL OR l.expires_at>=(now() AT TIME ZONE 'America/Asuncion')::date)) DESC,l.created_at DESC,l.id DESC LIMIT 1;
+    SELECT bc.industry_key INTO industry FROM public.app_business_config bc WHERE bc.business_id=bid;
+    SELECT COALESCE(jsonb_agg(to_jsonb(x) ORDER BY x.paid_at DESC),'[]') INTO payments FROM (
+      SELECT p.id,p.amount,p.payment_type,p.period_start,p.period_end,p.paid_at,p.reference,p.voided_at,
+      p.subscription_model,p.covered_monthly_amount FROM public.app_license_payments p JOIN public.app_licenses l ON l.id=p.license_id WHERE l.business_id=bid ORDER BY p.paid_at DESC LIMIT 100
+    ) x;
+    SELECT COALESCE(jsonb_agg(jsonb_build_object('key',c.module_key,'name',c.title) ORDER BY c.sort_order),'[]') INTO catalog_modules FROM public.app_module_catalog c WHERE c.active AND c.implemented AND c.commercial_mode IN ('core','addon');
     IF (license->>'trial')::boolean THEN
       SELECT COALESCE(jsonb_agg(jsonb_build_object('key',p.plan_key,'name',p.display_name,'setup',p.setup_amount,'monthly',p.monthly_amount,'modules',p.modules,'userLimit',p.user_limit,'deviceLimit',p.device_limit) ORDER BY p.monthly_amount),'[]') INTO plans
         FROM public.app_license_plan_settings p WHERE p.plan_key IN ('basic','professional','enterprise');
@@ -112,7 +119,7 @@ BEGIN
     FROM app_private.subscription_requests sr JOIN public.businesses b ON b.id=sr.business_id
     WHERE p_admin OR sr.business_id=bid ORDER BY (sr.status='pending') DESC,sr.created_at DESC LIMIT 100
   ) r;
-  RETURN result||jsonb_build_object('quote',q,'license',license,'plans',COALESCE(plans,'[]'),'addons',COALESCE(addons,'[]'),'requests',requests);
+  RETURN result||jsonb_build_object('quote',q,'license',license,'plans',COALESCE(plans,'[]'),'addons',COALESCE(addons,'[]'),'industry',industry,'moduleCatalog',COALESCE(catalog_modules,'[]'),'payments',COALESCE(payments,'[]'),'requests',requests);
 END $$;
 CREATE OR REPLACE FUNCTION public.app_subscription_submit_v2(p_id uuid,p_system text,p_kind text,p_quote text,p_reference text,p_message text,p_mime text,p_base64 text,p_selection jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,app_private AS $$
@@ -187,7 +194,7 @@ BEGIN
         SELECT bid,k,true,true,'active',now(),now(),actor FROM jsonb_array_elements_text(q->'extras') a(k)
         ON CONFLICT(business_id,module_key) DO UPDATE SET contracted=true,enabled=true,status='active',contracted_at=COALESCE(app_business_addons.contracted_at,now()),activated_at=now(),deactivated_at=NULL,updated_by=actor,updated_at=now();
       UPDATE public.app_business_addons SET contracted=false,enabled=false,status='cancelled',deactivated_at=now(),updated_by=actor,updated_at=now()
-        WHERE business_id=bid AND NOT (q->'extras') ? module_key AND EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=app_business_addons.module_key AND c.commercial_mode='addon');
+        WHERE business_id=bid AND NOT contracted AND status IN ('pending','not_contracted') AND NOT (q->'extras') ? module_key AND EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=app_business_addons.module_key AND c.commercial_mode='addon');
       paytype:='setup';
     ELSE
       UPDATE public.app_licenses SET status='active',expires_at=ends,subscription_paid_from=starts,subscription_anchor_day=(q->>'anchor')::integer,updated_at=now() WHERE id=l.id;
@@ -205,7 +212,7 @@ BEGIN
     INSERT INTO public.app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES
       (bid,actor,CASE WHEN r.kind='activation' THEN 'license.trial_converted' ELSE 'license.renewed' END,'license',l.id::text,jsonb_build_object('source','self_service_transfer','renewalRequestId',r.id,'amount',r.amount,'expiresAt',ends,'previousExpiresAt',l.expires_at)),
       (bid,actor,'subscription.approved','subscription_request',r.id::text,jsonb_build_object('paymentId',pid,'amount',r.amount));
-    RETURN jsonb_build_object('id',r.id,'status','approved','paymentId',pid,'expiresAt',ends,'businessId',bid);
+    RETURN jsonb_build_object('id',r.id,'status','approved','paymentId',pid,'expiresAt',ends,'nextDue',ends,'businessId',bid);
   END IF;
   IF p_action='resolve' AND r.kind IN ('activation','renewal') THEN RETURN jsonb_build_object('error','invalid'); END IF;
   UPDATE app_private.subscription_requests SET status=CASE WHEN p_action='reject' THEN 'rejected' ELSE 'resolved' END,review_note=btrim(p_note),reviewed_by=actor,reviewed_at=now() WHERE id=r.id;

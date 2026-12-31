@@ -3179,8 +3179,8 @@ filters.after(list,caption);root.append(sheet);
  const allowed=()=>{const u=window.PanaderiaAuth?.user;return !!u&&(u.isPlatformAdmin===true||u.is_platform_admin===true)&&!document.body.classList.contains('admin-support-mode')&&!document.body.classList.contains('auth-locked');};
  const actor=()=>allowed()?window.PanaderiaAuth?.user?.id:null;
  const panel=n('article',undefined,'panel settings-card mb-3');panel.id='msSubscriptionRequests';panel.hidden=true;
- const heading=n('div',undefined,'d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2'),title=n('h3','Solicitudes de suscripción','mb-0'),count=n('span','—','badge bg-secondary');
- const status=n('p','','small mb-2');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+ const heading=n('div',undefined,'d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2'),title=n('h3','Suscripciones y licencias','mb-0'),count=n('span','—','badge bg-secondary');
+ const overview=n('div',undefined,'row g-2 mb-2');const status=n('p','','small mb-2');status.setAttribute('role','status');status.setAttribute('aria-live','polite');
  const details=n('details');const summary=n('summary','Datos de transferencia');summary.style.cursor='pointer';details.append(summary);
  const form=n('form',undefined,'mt-2');const lab=n('label','Datos bancarios que verán los dueños','form-label');lab.htmlFor='msSubscriptionInstructions';
  const field=n('textarea',undefined,'form-control');field.id='msSubscriptionInstructions';field.maxLength=1500;field.rows=3;field.placeholder='Banco, titular, cuenta o alias, instrucciones…';const hint=n('p','Si dejás vacío este campo, no se podrán enviar nuevos comprobantes. Nunca ingreses contraseñas ni códigos bancarios.','small text-muted mb-1');
@@ -3214,13 +3214,18 @@ filters.after(list,caption);root.append(sheet);
   finally{manualBusy=false;msubmit.disabled=!manualQuote;}
  });
  const list=n('div',undefined,'mt-3');list.style.display='grid';list.style.gap='8px';
- const refreshButton=btn('Actualizar','btn-outline-bakery',()=>load(true));heading.append(title,n('div',undefined,'d-flex align-items-center gap-2'));heading.lastChild.append(count,refreshButton);panel.append(heading,status,details,manual,list);
+ const refreshButton=btn('Actualizar','btn-outline-bakery',()=>load(true));heading.append(title,n('div',undefined,'d-flex align-items-center gap-2'));heading.lastChild.append(count,refreshButton);panel.append(heading,overview,status,details,manual,n('h4','Solicitudes y comprobantes','h6 mt-3 mb-1'),list);
  const pageHeading=page.querySelector('.page-heading');if(pageHeading)pageHeading.after(panel);else page.prepend(panel);
  let seq=0,lastActor=null,loaded=false,dirty=false,loading=false,viewAll=false;
  async function api(path,method='GET',data){const res=await fetch(path,{method,credentials:'same-origin',cache:'no-store',...(data?{headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}:{})});const result=await res.json().catch(()=>({}));if(!res.ok){const err=Error(result.error||'No se pudo completar la solicitud.');err.status=res.status;throw err;}return result;}
- function clear(){seq++;lastActor=null;loaded=false;dirty=false;loading=false;viewAll=false;panel.hidden=true;field.value='';list.replaceChildren();status.textContent='';count.textContent='—';details.open=false;manual.open=false;mf.reset();mb.replaceChildren();manualAttempt=null;resetManual();}
+ function clear(){seq++;lastActor=null;loaded=false;dirty=false;loading=false;viewAll=false;panel.hidden=true;field.value='';list.replaceChildren();overview.replaceChildren();status.textContent='';count.textContent='—';details.open=false;manual.open=false;mf.reset();mb.replaceChildren();manualAttempt=null;resetManual();}
  const current=(who,token)=>allowed()&&actor()===who&&seq===token;
  field.addEventListener('input',()=>{dirty=true;});
+ function drawSummary(licenses,requests){
+  const today=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date()), nowDay=Date.parse(today+'T00:00:00Z');
+  const items=[['Activas',licenses.filter(l=>!l.is_trial&&l.effective_status==='active'&&l.billing_cycle!=='permanent').length],['En prueba',licenses.filter(l=>l.is_trial&&l.effective_status==='active').length],['Solicitudes',requests.filter(r=>r.status==='pending').length],['Próximas a vencer',licenses.filter(l=>l.effective_status==='active'&&l.expires_at&&Date.parse(String(l.expires_at).slice(0,10)+'T00:00:00Z')-nowDay>=0&&Date.parse(String(l.expires_at).slice(0,10)+'T00:00:00Z')-nowDay<=7*86400000).length],['Vencidas',licenses.filter(l=>l.effective_status==='expired').length],['Permanentes',licenses.filter(l=>l.billing_cycle==='permanent'&&l.effective_status==='active').length]];
+  overview.replaceChildren();for(const [label,value] of items){const c=n('div',undefined,'col-6 col-md-4'),box=n('div',undefined,'rounded border px-2 py-2 h-100');box.append(n('small',label,'text-muted d-block'),n('strong',value,'fs-5'));c.append(box);overview.append(c);}
+ }
  function draw(data){const all=Array.isArray(data.requests)?data.requests:[],pending=all.filter(r=>r.status==='pending');count.textContent=pending.length+' pendiente'+(pending.length===1?'':'s');count.className='badge '+(pending.length?'bg-warning text-dark':'bg-secondary');list.replaceChildren();
  if(!pending.length)list.append(n('p','No hay solicitudes pendientes.','small text-muted mb-0'));
  for(const r of (viewAll?all:pending)){
@@ -3242,7 +3247,7 @@ filters.after(list,caption);root.append(sheet);
  }
  if(all.some(r=>r.status!=='pending'))list.append(btn(viewAll?'Solo pendientes':'Ver historial','btn-outline-bakery',()=>{viewAll=!viewAll;draw(data);}));
  }
- async function load(showLoading){const who=actor();if(!who||loading)return;const token=++seq;loading=true;panel.hidden=false;refreshButton.disabled=true;if(showLoading)status.textContent='Consultando solicitudes…';try{const data=await api('/api/admin/subscription-requests');if(!current(who,token))return;if(!dirty)field.value=data.instructions||'';draw(data);loaded=true;if(showLoading)status.textContent='';}catch(e){if(current(who,token))status.textContent=e.message;}finally{if(seq===token){loading=false;refreshButton.disabled=false;}}}
+ async function load(showLoading){const who=actor();if(!who||loading)return;const token=++seq;loading=true;panel.hidden=false;refreshButton.disabled=true;if(showLoading)status.textContent='Consultando solicitudes…';try{const [data,licenses]=await Promise.all([api('/api/admin/subscription-requests'),api('/api/admin/licenses').catch(()=>null)]);if(!current(who,token))return;if(licenses?.licenses)drawSummary(licenses.licenses,data.requests||[]);else overview.replaceChildren();if(!dirty)field.value=data.instructions||'';draw(data);loaded=true;if(showLoading)status.textContent='';}catch(e){if(current(who,token))status.textContent=e.message;}finally{if(seq===token){loading=false;refreshButton.disabled=false;}}}
  form.addEventListener('submit',async e=>{e.preventDefault();const who=actor(),token=seq;if(!who)return;save.disabled=true;try{await api('/api/admin/subscription-instructions','PUT',{instructions:field.value});if(!current(who,token))return;dirty=false;status.textContent='Datos de transferencia guardados.';}catch(e){if(current(who,token))status.textContent=e.message;}finally{save.disabled=false;}});
  function sync(){const who=actor();if(!who){if(lastActor||!panel.hidden)clear();return;}if(lastActor!==who){clear();lastActor=who;}panel.hidden=false;if(page.classList.contains('active')&&!loaded&&!loading)load(true);}
  for(const ev of ['panaderia:authenticated','panaderia:logout'])window.addEventListener(ev,()=>{clear();sync();});window.addEventListener('panaderia:pagenavigate',()=>{sync();if(page.classList.contains('active')&&loaded&&!loading)load(false);});new MutationObserver(sync).observe(page,{attributes:true,attributeFilter:['class']});new MutationObserver(sync).observe(document.body,{attributes:true,attributeFilter:['class']});Promise.resolve(window.PanaderiaAuthReady).then(sync);sync();

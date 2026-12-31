@@ -221,7 +221,7 @@ check('v2 admin sees current reviewed dates',v2(adminCtx).requests.find(r=>r.id=
 check('v2 approval one actual income',reviewV2(reqId(5),fresh).status,'approved');
 check('v2 exactly one total',[paymentState().payments-initialState.payments,paymentState().income-initialState.income,paymentState().total-initialState.total],[1,1,1200000]);
 check('v2 approval replay',reviewV2(reqId(5),fresh).replayed,true);
-check('v2 first included month allocated not charged',run(`SELECT amount||':'||covered_monthly_amount::integer FROM app_license_payments WHERE id=${q(reqId(5))}::uuid`),'1200000:120000');
+check('v2 first included month allocated not charged',JSON.parse(run(`SELECT json_build_array(amount,covered_monthly_amount) FROM app_license_payments WHERE id=${q(reqId(5))}::uuid`)),[1200000,120000]);
 check('v2 customer can retrieve own proof',JSON.parse(invoke(otherCtx,`SELECT app_subscription_owner_proof(${q(reqId(5))}::uuid)`)).base64.replace(/\s/g,''),proof3);
 check('v2 other tenant cannot retrieve proof',invoke(ownerCtx,`SELECT COALESCE(app_subscription_owner_proof(${q(reqId(5))}::uuid)::text,'NULL')`),'NULL');
 const next=v2(otherCtx).quote;
@@ -238,4 +238,22 @@ check('manual verified cash approved once',JSON.parse(invoke(adminCtx,manualSql(
 check('manual receipt replay no extra income',JSON.parse(invoke(adminCtx,manualSql(reqId(7)))).replayed,true);
 check('manual records correct payment method',run(`SELECT payment_method FROM app_admin_finance_entries WHERE id=${q(reqId(7))}::uuid`),'efectivo');
 check('manual charge only renewal',paymentState().total-initialState.total,1440000);
+// Annual payment using a second synthetic signup, not a reused live contract.
+check('annual fixture registration starts',call(start('annual-qa@example.invalid','8',version,'9')),'send');
+const annualCreated=JSON.parse(call(confirm('8')));
+const annualOwner=run(`SELECT id FROM app_users WHERE business_id=${q(annualCreated.businessId)} AND role='admin'`);
+const annualCtx=actorContext(annualOwner,annualCreated.businessId);
+const annualOffer=v2(annualCtx,{plan:'professional',cycle:'annual',timing:'immediate',addons:[]}).quote;
+check('annual professional confirmed price',[annualOffer.amount,annualOffer.annual,annualOffer.months],[3370000,2040000,12]);
+const annualFile=Buffer.from('%PDF-1.7 QA annual plan').toString('base64');
+check('annual customer submits',JSON.parse(invoke(annualCtx,`SELECT app_subscription_submit_v2(${q(reqId(8))}::uuid,'Mattsystem','activation',${q(annualOffer.quoteId)},'QA-ANNUAL','','application/pdf',${q(annualFile)},${q(JSON.stringify(annualOffer.selection))}::jsonb)`)).status,'pending');
+const beforeAnnual=paymentState();
+check('annual approval single charge',reviewV2(reqId(8),annualOffer).status,'approved');
+check('annual income not setup plus 12 installments',paymentState().total-beforeAnnual.total,3370000);
+check('annual renewal uses twelve discounted months',v2(annualCtx).quote.amount,2040000);
+check('no false overdue balance for included month',run(`SELECT count(*) FROM app_private.admin_ops_monthly_report() WHERE business_id=${q(created.businessId)}::uuid AND state='overdue'`),'0');
+run(`UPDATE app_licenses SET expires_at=((now() AT TIME ZONE 'America/Asuncion')::date-3),status='expired',updated_at=now() WHERE business_id=${q(created.businessId)}::uuid`);
+const overdue=v2(otherCtx).quote;
+check('overdue renewal restarts on today in Paraguay',run(`SELECT ${q(overdue.startsAt)}::date=(now() AT TIME ZONE 'America/Asuncion')::date`),'t');
+check('overdue amount contains no setup',overdue.amount,120000);
 console.log(JSON.stringify({approved:checks.length,subscriptionPostgresChecks:checks.length-beforeBilling,checks,disposableDatabase:db,externalDatabaseCalls:0,realEmails:0,realPayments:0},null,2));
