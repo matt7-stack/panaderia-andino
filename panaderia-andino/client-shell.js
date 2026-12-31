@@ -1609,7 +1609,7 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #msHomeOverview .ms-home-metrics{gap:1px!important;background:var(--v1-line);border:1px solid var(--v1-line);border-radius:var(--ms-refine-radius);overflow:hidden}
  ${scope} #msHomeOverview .ms-home-metric{background:var(--v1-paper)!important;border:0!important;min-height:53px!important;padding:8px 10px!important}
  ${scope} #msHomeOverview .ms-home-metric:nth-child(n){border:0!important}
- ${scope} #msHomeOverview .ms-home-metric strong{font-weight:750!important;letter-spacing:-.02em}
+ ${scope} #msHomeOverview .ms-home-metric strong{font-weight:750!important;font-variant-numeric:tabular-nums!important;letter-spacing:-.02em}
  ${scope} #msHomeOverview .ms-home-metric span{font-size:12px!important;line-height:1.3!important}
  ${scope} #msHomeOverview .ms-home-metrics>.ms-home-empty{grid-column:1/-1;background:var(--v1-paper);margin:0!important;padding:7px 10px!important;font-size:12px}
  ${scope} #msHomePeriod{border:1px solid var(--v1-line)!important;background:var(--v1-paper)!important;border-radius:var(--ms-refine-control)!important}
