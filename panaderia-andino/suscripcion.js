@@ -40,18 +40,18 @@ function drawChoice(data,pending){
  show('contractChoice',isTrial&&plans.length>0&&!pending);
  show('licenseSummary',!!data.license);
  if(data.license){
-  const l=data.license,permanent=l.cycle==='permanent',days=l.trial&&l.expiresAt?Math.max(0,Math.round((Date.parse(l.expiresAt+'T00:00:00Z')-Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00Z'))/86400000)+1):0;
+  const l=data.license,permanent=l.cycle==='permanent',days=l.trial&&l.expiresAt?Math.max(0,Math.round((Date.parse(l.expiresAt+'T00:00:00Z')-Date.parse(new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Asuncion',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())+'T00:00:00Z'))/86400000)):0;
   $('licenseModules').textContent=Array.isArray(l.modules)&&!l.trial?'Funciones activas: '+l.modules.map(k=>names.get(k)||k).join(', '):'';
   document.querySelector('h1').textContent=permanent?'Mi licencia':'Mi suscripción';
-  $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.unlicensed?'Sin licencia · Elegí tu plan':l.trial?'Prueba gratuita'+(Number.isFinite(days)?' · '+days+' días restantes':''):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
+  $('licenseState').textContent=(labels[l.plan]||l.plan)+' · '+(l.unlicensed?'Sin licencia · Elegí tu plan':l.trial?(l.status==='expired'?'Prueba vencida':'Prueba gratuita'+(Number.isFinite(days)?' · '+(days===0?'Vence hoy':days+' días restantes'):'')):permanent?'Licencia permanente':l.status==='active'?'Activa':'Vencida')+(l.expiresAt?' · Vencimiento: '+l.expiresAt:'')+(permanent&&Number(l.monthly)>0?' · Servicios recurrentes: '+fmt(l.monthly)+'/mes':'')+(l.activatedAt?' · Activación: '+l.activatedAt:'');
  }
  if(!isTrial||!plans.length||pending)return;
  const selected=quote?.selection||choice;
  const p=$('contractPlan');p.replaceChildren();for(const x of plans)p.add(new Option(x.name+' · '+fmt(x.setup),x.key));
- p.value=selected.plan||data.license.plan;
- $('contractCycle').value=selected.cycle||'monthly';$('contractTiming').value=selected.timing||'preserve';$('contractTiming').disabled=!!data.license.unlicensed;
+ p.value=selected.plan||data.license.plan;p.disabled=quote?.fixedQuote===true;
+ $('contractCycle').value=selected.cycle||'monthly';$('contractCycle').disabled=quote?.fixedQuote===true;$('contractTiming').value=selected.timing||'preserve';$('contractTiming').disabled=!!data.license.unlicensed;
  const root=$('contractAddons');root.replaceChildren(el('legend','Complementos'));
- for(const a of addons){const label=el('label',undefined,'checkbox'),input=el('input');input.type='checkbox';input.value=a.key;input.checked=(selected.addons||[]).includes(a.key);label.append(input,el('span',a.name+(window.MattsystemAddonRecommendations?' · '+window.MattsystemAddonRecommendations.recommendation(data.industry,a.key).label:'')));root.append(label);}
+ for(const a of addons){const label=el('label',undefined,'checkbox'),input=el('input');input.type='checkbox';input.value=a.key;input.checked=(selected.addons||[]).includes(a.key);input.disabled=quote?.fixedQuote===true;label.append(input,el('span',a.name+(window.MattsystemAddonRecommendations?' · '+window.MattsystemAddonRecommendations.recommendation(data.industry,a.key).label:'')));root.append(label);}
 }
 function drawPayments(payments){
  const root=$('paymentHistory');if(!root)return;root.replaceChildren();
@@ -132,7 +132,7 @@ $('proofForm').addEventListener('submit',async e=>{
   if(actor===who)msg(proofAttempt?uncertain:e.message);
  }finally{if(actor===who){sending=false;syncControls();}}
 });
-$('contractChoice').addEventListener('change',async()=>{if(!actor||loading||sending)return;if(proofAttempt){msg(changed);return;}choice={plan:$('contractPlan').value,cycle:$('contractCycle').value,timing:$('contractTiming').value,addons:[...$('contractAddons').querySelectorAll('input:checked')].map(x=>x.value)};$('proofForm').reset();try{await refresh();msg('');}catch(e){msg(e.message);}});
+$('contractChoice').addEventListener('change',async()=>{if(!actor||loading||sending)return;if(proofAttempt){msg(changed);return;}choice=quote?.fixedQuote?{...quote.selection,timing:$('contractTiming').value}:{plan:$('contractPlan').value,cycle:$('contractCycle').value,timing:$('contractTiming').value,addons:[...$('contractAddons').querySelectorAll('input:checked')].map(x=>x.value)};$('proofForm').reset();try{await refresh();msg('');}catch(e){msg(e.message);}});
 const kind=$('kind');function changeKind(){show('cancelNote',kind.value==='cancel');show('planChoice',kind.value==='plan_change');}kind.addEventListener('change',changeKind);changeKind();
 $('requestForm').addEventListener('submit',async e=>{
  e.preventDefault();const f=e.currentTarget,d=new FormData(f),who=actor;if(!who||sending||loading)return;

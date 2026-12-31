@@ -14,7 +14,7 @@ $$;
 CREATE OR REPLACE FUNCTION app_private.subscription_quote_v2(p_business uuid,p_system text,p_selection jsonb)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog,public,app_private AS $$
 DECLARE l public.app_licenses%ROWTYPE; p public.app_license_plan_settings%ROWTYPE; q jsonb; selected jsonb; extras jsonb;
-  setup numeric:=0; monthly numeric:=0; annual numeric:=0; amount numeric; months integer; ul integer; dl integer; kind text; today date:=(now() AT TIME ZONE 'America/Asuncion')::date; starts date; due date; anchor integer; cycle text; timing text; chosen_plan text; first_recurring numeric:=0; extra_monthly numeric:=0; selection jsonb; new_license boolean:=false;
+  setup numeric:=0; monthly numeric:=0; annual numeric:=0; amount numeric; months integer; ul integer; dl integer; kind text; today date:=(now() AT TIME ZONE 'America/Asuncion')::date; starts date; due date; anchor integer; cycle text; timing text; chosen_plan text; first_recurring numeric:=0; extra_monthly numeric:=0; selection jsonb; new_license boolean:=false; proposal public.app_quotations%ROWTYPE; fixed_quote boolean:=false; base_modules jsonb; config_amount numeric:=0;
 BEGIN
   SELECT * INTO l FROM public.app_licenses WHERE business_id=p_business AND lower(btrim(system_name))=lower(btrim(p_system))
     ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=today)) DESC,created_at DESC,id DESC LIMIT 1;
@@ -31,42 +31,63 @@ BEGIN
     OR NOT EXISTS(SELECT 1 FROM public.app_business_config WHERE business_id=p_business)
     OR EXISTS(SELECT 1 FROM public.app_licenses o WHERE o.business_id=p_business AND o.id<>l.id AND lower(btrim(o.system_name))=lower(btrim(l.system_name)) AND o.status='active' AND (o.expires_at IS NULL OR o.expires_at>=today)) THEN RETURN NULL; END IF;
   IF l.is_trial THEN
-    -- Existing custom quotes remain in the administrator's manual flow.
-    IF EXISTS(SELECT 1 FROM public.app_quotations WHERE business_id=p_business AND is_module_expansion=false) THEN RETURN NULL; END IF;
-    chosen_plan:=COALESCE(p_selection->>'plan',l.plan);
-    cycle:=COALESCE(p_selection->>'cycle','monthly');
+    -- Legacy quotes retain their negotiated manual flow. New accepted offers are
+    -- read from their immutable commercial snapshot, never today's catalog prices.
+    IF EXISTS(SELECT 1 FROM public.app_quotations WHERE business_id=p_business AND is_module_expansion=false) THEN
+      SELECT * INTO proposal FROM public.app_quotations WHERE business_id=p_business AND is_module_expansion=false ORDER BY created_at DESC,id DESC LIMIT 1;
+      IF proposal.status NOT IN ('accepted','converted') OR proposal.price_breakdown->'firstMonthIncluded' IS DISTINCT FROM 'true'::jsonb
+        OR proposal.plan_type NOT IN ('monthly','annual') OR jsonb_typeof(proposal.price_breakdown->'includedModules') IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
+      fixed_quote:=true;
+    END IF;
+    chosen_plan:=CASE WHEN fixed_quote THEN proposal.price_breakdown->>'licensePlanKey' ELSE COALESCE(p_selection->>'plan',l.plan) END;
+    cycle:=CASE WHEN fixed_quote THEN proposal.plan_type ELSE COALESCE(p_selection->>'cycle','monthly') END;
     timing:=CASE WHEN new_license THEN 'immediate' ELSE COALESCE(p_selection->>'timing','preserve') END;
-    IF chosen_plan NOT IN ('basic','professional','enterprise') OR cycle NOT IN ('monthly','annual') OR timing NOT IN ('preserve','immediate') THEN RETURN NULL; END IF;
+    IF chosen_plan NOT IN ('basic','professional','enterprise') OR cycle NOT IN ('monthly','annual') OR timing NOT IN ('preserve','immediate')
+      OR (fixed_quote AND (COALESCE(p_selection->>'plan',chosen_plan)<>chosen_plan OR COALESCE(p_selection->>'cycle',cycle)<>cycle)) THEN RETURN NULL; END IF;
     SELECT * INTO p FROM public.app_license_plan_settings ps WHERE ps.plan_key=chosen_plan;
-    IF NOT FOUND OR jsonb_typeof(p.modules)<>'array' OR jsonb_array_length(p.modules)=0 THEN RETURN NULL; END IF;
-    IF p_selection ? 'addons' THEN
+    IF NOT FOUND THEN RETURN NULL; END IF;
+    base_modules:=CASE WHEN fixed_quote THEN proposal.price_breakdown->'includedModules' ELSE p.modules END;
+    IF jsonb_typeof(base_modules)<>'array' OR jsonb_array_length(base_modules)=0 THEN RETURN NULL; END IF;
+    IF fixed_quote THEN selection:=proposal.modules;
+      IF jsonb_typeof(selection) IS DISTINCT FROM 'array' THEN RETURN NULL; END IF;
+    ELSIF p_selection ? 'addons' THEN
       IF jsonb_typeof(p_selection->'addons')<>'array' OR jsonb_array_length(p_selection->'addons')>20 THEN RETURN NULL; END IF;
       IF EXISTS(SELECT 1 FROM jsonb_array_elements_text(p_selection->'addons') a(k) WHERE NOT EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=a.k AND c.active AND c.implemented AND c.commercial_mode='addon')) THEN RETURN NULL; END IF;
       selection:=p_selection->'addons';
     ELSE
-      -- Retain the add-ons already selected for the trial, not the previous plan's core modules.
       SELECT COALESCE(jsonb_agg(c.module_key ORDER BY c.module_key),'[]'::jsonb) INTO selection
         FROM public.app_module_catalog c WHERE c.commercial_mode='addon' AND COALESCE(l.modules,'[]') ? c.module_key AND c.active AND c.implemented;
     END IF;
-    SELECT COALESCE(jsonb_agg(DISTINCT k ORDER BY k),'[]'::jsonb) INTO selected FROM jsonb_array_elements_text(p.modules||selection) a(k);
-    SELECT COALESCE(jsonb_agg(k ORDER BY k),'[]'::jsonb) INTO extras FROM jsonb_array_elements_text(selected) a(k) WHERE NOT p.modules ? k;
-    IF EXISTS(SELECT 1 FROM jsonb_array_elements_text(p.modules) a(k) WHERE NOT EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=a.k AND c.active AND c.implemented AND c.commercial_mode='core'))
+    SELECT COALESCE(jsonb_agg(DISTINCT k ORDER BY k),'[]'::jsonb) INTO selected FROM jsonb_array_elements_text(base_modules||selection) a(k);
+    SELECT COALESCE(jsonb_agg(k ORDER BY k),'[]'::jsonb) INTO extras FROM jsonb_array_elements_text(selected) a(k) WHERE NOT base_modules ? k;
+    IF fixed_quote AND p_selection ? 'addons' AND (SELECT COALESCE(jsonb_agg(DISTINCT k ORDER BY k),'[]') FROM jsonb_array_elements_text(p_selection->'addons') a(k)) IS DISTINCT FROM extras THEN RETURN NULL; END IF;
+    IF EXISTS(SELECT 1 FROM jsonb_array_elements_text(base_modules) a(k) WHERE NOT EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=a.k AND c.active AND c.implemented AND c.commercial_mode='core'))
        OR EXISTS(SELECT 1 FROM jsonb_array_elements_text(extras) a(k) WHERE NOT EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=a.k AND c.active AND c.implemented AND c.commercial_mode IN ('addon','core')))
        OR (selected ? 'delivery' AND NOT selected ?& ARRAY['products','sales','inventory','cash'])
        OR (selected ?| ARRAY['sales','inventory','purchases','recipes','production'] AND NOT selected ? 'products')
        OR (selected ? 'users' AND NOT selected ? 'employees') THEN RETURN NULL; END IF;
     IF EXISTS(SELECT 1 FROM public.app_business_addons a WHERE a.business_id=p_business AND a.contracted AND a.status='active' AND NOT selected ? a.module_key) THEN RETURN NULL; END IF;
-    SELECT p.setup_amount+COALESCE(sum(COALESCE((p.module_prices->c.module_key->>'setup')::numeric,c.setup_price)),0),
-           p.monthly_amount+COALESCE(sum(COALESCE((p.module_prices->c.module_key->>'monthly')::numeric,c.monthly_price)),0)
-      INTO setup,monthly FROM public.app_module_catalog c WHERE extras ? c.module_key;
-    extra_monthly:=monthly-p.monthly_amount;
     months:=CASE WHEN cycle='annual' THEN 12 ELSE 1 END;
-    IF cycle='annual' THEN
-      IF p.annual_discount_percent IS NULL OR p.annual_discount_percent NOT BETWEEN 0 AND 100 THEN RETURN NULL; END IF;
-      annual:=round(monthly*12*(100-p.annual_discount_percent)/100);
-      first_recurring:=round((p.monthly_amount*11+extra_monthly*12)*(100-p.annual_discount_percent)/100);
-    ELSE first_recurring:=extra_monthly; END IF;
-    amount:=setup+first_recurring; kind:='activation'; ul:=p.user_limit; dl:=p.device_limit;
+    IF fixed_quote THEN
+      setup:=proposal.setup_amount;monthly:=(proposal.price_breakdown->>'renewalMonthlyAmount')::numeric;
+      annual:=CASE WHEN cycle='annual' THEN proposal.annual_amount ELSE 0 END;
+      amount:=(proposal.price_breakdown->>'initialPayable')::numeric;first_recurring:=amount-setup;
+      SELECT COALESCE(sum((item->>'setup')::numeric),0) INTO config_amount FROM jsonb_array_elements(COALESCE(proposal.price_breakdown->'services','[]')) item WHERE item->>'key'='configuration';
+      ul:=(proposal.price_breakdown->>'userLimit')::integer;dl:=(proposal.price_breakdown->>'deviceLimit')::integer;
+      IF config_amount<0 OR config_amount>setup OR first_recurring<0 OR (cycle='monthly' AND proposal.monthly_amount IS DISTINCT FROM monthly) THEN RETURN NULL; END IF;
+    ELSE
+      SELECT p.setup_amount+COALESCE(sum(COALESCE((p.module_prices->c.module_key->>'setup')::numeric,c.setup_price)),0),
+             p.monthly_amount+COALESCE(sum(COALESCE((p.module_prices->c.module_key->>'monthly')::numeric,c.monthly_price)),0)
+        INTO setup,monthly FROM public.app_module_catalog c WHERE extras ? c.module_key;
+      extra_monthly:=monthly-p.monthly_amount;
+      IF cycle='annual' THEN
+        IF p.annual_discount_percent IS NULL OR p.annual_discount_percent NOT BETWEEN 0 AND 100 THEN RETURN NULL; END IF;
+        annual:=round(monthly*12*(100-p.annual_discount_percent)/100);
+        first_recurring:=round((p.monthly_amount*11+extra_monthly*12)*(100-p.annual_discount_percent)/100);
+      ELSE first_recurring:=extra_monthly; END IF;
+      amount:=setup+first_recurring;ul:=p.user_limit;dl:=p.device_limit;
+    END IF;
+    kind:='activation';
     starts:=CASE WHEN timing='preserve' THEN greatest(today,l.expires_at+1) ELSE today END;
     selection:=jsonb_build_object('plan',chosen_plan,'cycle',cycle,'timing',timing,'addons',extras);
     IF (ul IS NOT NULL AND (ul<1 OR ul>500)) OR (dl IS NOT NULL AND (dl<1 OR dl>100)) OR setup<0 OR monthly<0 OR monthly=0 THEN RETURN NULL; END IF;
@@ -85,7 +106,7 @@ BEGIN
   IF (kind='activation' OR l.expires_at<today) AND starts=(date_trunc('month',starts)+interval '1 month - 1 day')::date THEN anchor:=31; END IF;
   IF anchor IS NULL OR anchor NOT BETWEEN 1 AND 31 THEN RETURN NULL; END IF;
   due:=app_private.subscription_due(starts,months,anchor);
-  q:=jsonb_build_object('model','first_month_included','newLicense',new_license,'selection',selection,'startsAt',starts,'nextDue',due,'anchor',anchor,
+  q:=jsonb_build_object('model','first_month_included','newLicense',new_license,'fixedQuote',fixed_quote,'quotationId',CASE WHEN fixed_quote THEN proposal.id ELSE NULL END,'quotationRevision',CASE WHEN fixed_quote THEN proposal.updated_at::text ELSE NULL END,'configurationAmount',config_amount,'selection',selection,'startsAt',starts,'nextDue',due,'anchor',anchor,
     'firstRecurring',first_recurring,'kind',kind,'licenseId',l.id,'plan',chosen_plan,'amount',amount,'setup',setup,'monthly',monthly,'annual',annual,
     'months',months,'cycle',CASE WHEN months=1 THEN 'monthly' ELSE 'annual' END,'modules',selected,'extras',extras,'userLimit',ul,'deviceLimit',dl,
     'expiresAt',l.expires_at,'revision',l.updated_at::text,
@@ -205,9 +226,9 @@ BEGIN
       END IF;
       UPDATE public.app_licenses SET license_code='MTS-'||upper(replace(gen_random_uuid()::text,'-','')),status='active',
         plan=q->>'plan',license_type='subscription',sold_at=(now() AT TIME ZONE 'America/Asuncion')::date,expires_at=ends,
-        setup_amount=(q->>'setup')::numeric,monthly_amount=CASE WHEN q->>'cycle'='monthly' THEN (q->>'monthly')::numeric ELSE 0 END,
+        setup_amount=(q->>'setup')::numeric-COALESCE((q->>'configurationAmount')::numeric,0),monthly_amount=CASE WHEN q->>'cycle'='monthly' THEN (q->>'monthly')::numeric ELSE 0 END,
         annual_amount=(q->>'annual')::numeric,billing_cycle=q->>'cycle',billing_term_years=1,billing_day=least(28,(q->>'anchor')::integer),
-        configuration_amount=0,configuration_plan=NULL,user_limit=(q->>'userLimit')::integer,device_limit=(q->>'deviceLimit')::integer,
+        configuration_amount=COALESCE((q->>'configurationAmount')::numeric,0),configuration_plan=NULL,user_limit=(q->>'userLimit')::integer,device_limit=(q->>'deviceLimit')::integer,
         modules=q->'modules',is_trial=false,subscription_model='first_month_included',subscription_anchor_day=(q->>'anchor')::integer,
         subscription_paid_from=starts,updated_at=now() WHERE id=l.id;
       UPDATE public.app_business_config SET modules=q->'modules',updated_by=actor,updated_at=now() WHERE business_id=bid;
@@ -216,6 +237,9 @@ BEGIN
         ON CONFLICT(business_id,module_key) DO UPDATE SET contracted=true,enabled=true,status='active',contracted_at=COALESCE(app_business_addons.contracted_at,now()),activated_at=now(),deactivated_at=NULL,updated_by=actor,updated_at=now();
       UPDATE public.app_business_addons SET contracted=false,enabled=false,status='cancelled',deactivated_at=now(),updated_by=actor,updated_at=now()
         WHERE business_id=bid AND NOT contracted AND status IN ('pending','not_contracted') AND NOT (q->'extras') ? module_key AND EXISTS(SELECT 1 FROM public.app_module_catalog c WHERE c.module_key=app_business_addons.module_key AND c.commercial_mode='addon');
+      IF (q->>'fixedQuote')::boolean THEN
+        UPDATE public.app_quotations SET status='converted',updated_at=now() WHERE id=(q->>'quotationId')::uuid AND status='accepted';
+      END IF;
       paytype:='setup';
     ELSE
       UPDATE public.app_licenses SET status='active',expires_at=ends,subscription_paid_from=starts,subscription_anchor_day=(q->>'anchor')::integer,updated_at=now() WHERE id=l.id;

@@ -32,7 +32,9 @@ function app(options={}){
     if(sql.includes('WITH commercial_context AS MATERIALIZED'))return [{...context,license:context.active&&context.available&&context.has_configuration&&!context.other_active&&context.trial_exists?commercial:null}];
     if(sql.includes('WITH edit_context AS MATERIALIZED'))return [{is_trial:options.isTrial===true,has_configuration:context.has_configuration,business_active:context.active,other_active:context.other_active,expired:options.expired===true,license:options.otherActive||options.expired||!context.active?null:commercial}];
     if(sql.includes('SELECT target.id AS target_id'))return [{target_id:LICENSE,has_configuration:context.has_configuration,business_active:context.active,other_active:context.other_active,expired:options.expired===true,is_trial:options.isTrial===true,license:options.isTrial||!context.active?null:commercial,payment_recorded:0}];
-    if(sql.includes('FROM app_license_plan_settings'))return options.planMissing?[]:[{modules,setup_amount:100,monthly_amount:10,configuration_amount:0,user_limit:10,device_limit:3,module_prices:{}}];
+    if(sql.includes('SELECT id,version,delivery_ready,status FROM app_releases'))return [{id:LICENSE,version:'2.0.1',delivery_ready:true,status:'published'}];
+    if(sql.includes('WITH created AS (')&&sql.includes('subscription_offer_created AS'))return [{id:BUSINESS,paid_license:options.wizardLegacy?commercial:null,trial_license:null,addons_pending_count:0,addons_activated_count:0}];
+    if(sql.includes('FROM app_license_plan_settings'))return options.planMissing?[]:[{modules,setup_amount:100,monthly_amount:10,configuration_amount:0,user_limit:10,device_limit:3,module_prices:{},annual_discount_percent:15,permanent_price:1200}];
     if(sql.includes('FROM app_module_catalog')){
       if(sql.includes("commercial_mode IN ('core','addon')"))return (options.extraCatalog||[]).filter(key=>query.values.some(v=>typeof v==='string'&&v.includes(JSON.stringify(key)))).map(module_key=>({module_key}));
       return modules.map(module_key=>({module_key}));
@@ -40,6 +42,7 @@ function app(options={}){
     if(sql.includes('SELECT trial_enabled,trial_days,device_limit FROM app_license_settings'))return [{trial_enabled:context.trial_enabled,trial_days:15,device_limit:5}];
     if(sql.includes('SELECT id,business_id,license_code,modules,is_trial,billing_cycle FROM app_licenses'))return [{...trial,is_trial:options.isTrial===true}];
     if(sql.includes('SELECT id,business_id FROM app_licenses')||sql.includes('SELECT id,business_id,billing_cycle,billing_term_years,subscription_model FROM app_licenses'))return [{id:LICENSE,business_id:BUSINESS,billing_cycle:null,subscription_model:options.subscriptionModel||null}];
+    if(sql.includes('AS legacy_contract'))return [{legacy_contract:options.legacyContract!==false}];
     if(sql.includes('SELECT id,is_trial FROM app_licenses'))return [];
     if(sql.includes('SELECT id FROM businesses WHERE'))return [{id:BUSINESS}];
     if(sql.includes('FROM app_quotations'))return [];
@@ -189,3 +192,7 @@ test('a basic plan trial can request every implemented non-plan module, includin
  assert.ok(write.values.includes(JSON.stringify([...modules,...extras])));
  assert.doesNotMatch(write.text,/INSERT INTO app_business_addons|INSERT INTO app_license_payments/);
 });
+
+test('a trial without an old commercial contract must use verified subscription activation',async()=>{const instance=app({legacyContract:false});const r=await instance.request('/api/admin/licenses','PATCH',conversion);assert.equal(r.statusCode,409);assert.equal(r.body.code,'VERIFIED_SUBSCRIPTION_REQUIRED');assert.equal(instance.transactions.some(t=>t.some(s=>s.includes('INSERT INTO app_licenses'))),false);});
+
+test('new standard business wizard records confirmed terms without activating or recording a payment',async()=>{for(const duration of ['monthly','year_1']){const instance=app();const r=await instance.request('/api/admin/businesses','POST',{name:'Synthetic contract',activationMode:'commercial',commercialConfirmed:true,commercialDuration:duration,licensePlanKey:'basic',industry:'restaurantes',configMode:'template'});assert.equal(r.statusCode,201,JSON.stringify(r.body));assert.equal(r.body.subscriptionPending,true);assert.equal(r.body.licenseCreated,false);const w=instance.queries.find(q=>q.text.includes('subscription_offer_created AS'));assert.ok(w);assert.match(w.text,/INSERT INTO app_quotations/);assert.match(w.text,/FROM created WHERE \?::boolean AND \?::boolean/);assert.doesNotMatch(w.text,/INSERT INTO app_license_payments/);const snap=w.values.filter(v=>typeof v==='string'&&v.includes('"firstMonthIncluded":true')).map(JSON.parse)[0];assert.equal(snap.initialPayable,duration==='monthly'?100:194);assert.equal(snap.renewalMonthlyAmount,10);}});

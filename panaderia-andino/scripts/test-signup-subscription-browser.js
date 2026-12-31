@@ -110,16 +110,16 @@ async function main(){
    await page.locator('#msPublicLanguage').selectOption(code);
    await page.waitForFunction(names=>JSON.stringify([...document.querySelectorAll('#addons label')].map(el=>el.textContent.trim()))===JSON.stringify(names),expected);
    check('all six registration addons translated '+code,JSON.stringify((await page.locator('#addons label').allTextContents()).map(s=>s.trim()))===JSON.stringify(expected));
-   check('translation preserves selected addon and price '+code,await page.locator('#addons input[value=branches]').isChecked()&&await page.locator('#addons input:checked').count()===1&&/160\.000.*1\.450\.000/.test(await page.locator('#price').innerText()));
+   check('translation preserves selected addon and price '+code,await page.locator('#addons input[value=branches]').isChecked()&&await page.locator('#addons input:checked').count()===1&&/1\.490\.000.*160\.000/.test(await page.locator('#price').innerText()));
   }
   await page.locator('#addons input[value=branches]').uncheck();
   for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});await page.setViewportSize({width:320,height:740});check('signup fits 320px '+theme,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
   await page.setViewportSize({width:390,height:844});
   check('current document version shown',(await page.locator('#termsVersion').textContent())===version);
-  check('free trial 15 days and no auto-renewal',/15 días.*Sin renovación automática/.test(await page.locator('#price').innerText()));
+  check('free trial 15 days and no auto-renewal',/15 días.*Sin cobro automático/.test(await page.locator('#price').innerText()));
   await page.locator('[name=owner]').fill('QA Owner');await page.locator('[name=email]').fill(email);await page.locator('[name=business]').fill('QA Restaurante');await page.locator('#industry').selectOption('restaurantes');
   await page.locator('#plan').selectOption('professional');await page.locator('#addons input[value=branches]').check();
-  check('plan-specific addon total',/240\.000.*1\.750\.000/.test(await page.locator('#price').innerText()));
+  check('plan-specific addon total',/1\.790\.000.*240\.000/.test(await page.locator('#price').innerText()));
   await page.locator('#plan').selectOption('basic');await page.locator('#addons input[value=branches]').uncheck();
   await page.locator('#start button').click();check('empty consent blocks submit',attempts===0&&mail.length===0);
   const start={owner:'QA Owner',email,business:'QA Restaurante',industry:'restaurantes',plan:'basic',addons:[],trialConsent:true};

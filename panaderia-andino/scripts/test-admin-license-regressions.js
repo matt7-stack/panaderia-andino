@@ -62,7 +62,8 @@ function load(options = {}) {
       if(options.businessMissing||(options.businessActive===false&&text.includes('AND active=TRUE')))return [];
       return [{id:BUSINESS_ID,name:'Synthetic business',active:options.businessActive!==false}];
     }
-    if (text.includes('SELECT status,modules,industry_key,config_mode FROM app_quotations')) return [];
+    if (text.includes('SELECT status,modules,industry_key,config_mode,price_breakdown FROM app_quotations')) return [];
+    if (text.includes('AS legacy_contract')) return [{legacy_contract:options.legacyContract!==false}];
     if (text.includes('SELECT id,is_trial FROM app_licenses')) return [];
     if (text.includes('SELECT id FROM businesses WHERE')) return options.businessMissing||options.businessActive===false?[]:[{id:BUSINESS_ID}];
     if (text.includes('SELECT bc.modules AS configured_modules')) {
@@ -521,3 +522,5 @@ test('license table formats full period and permanent amount without false base 
   assert.equal(amount({billing_cycle:'permanent',setup_amount:1210,monthly_amount:5}),'1210 · pago único + 5 / mes en complementos');
   assert.equal(amount({billing_cycle:'monthly',monthly_amount:15}),'15 / mes');
 });
+
+test('a fresh standard subscription cannot bypass the verified initial payment flow',async()=>{for(const status of ['active','pending','suspended']){const app=load({legacyContract:false});const r=await app.request('/api/admin/licenses','POST',{businessId:BUSINESS_ID,plan:'enterprise',status,durationType:'monthly'});assert.equal(r.statusCode,409);assert.equal(r.body.code,'VERIFIED_SUBSCRIPTION_REQUIRED');assert.equal(app.transactions.some(t=>t.some(s=>s.includes('INSERT INTO app_licenses'))),false);}});

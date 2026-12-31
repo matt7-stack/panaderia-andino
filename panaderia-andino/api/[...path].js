@@ -1707,11 +1707,16 @@ module.exports = async function handler(req, res) {
             ORDER BY created_at DESC LIMIT 1`;
           if(activeLicense.length)return send(res,409,{code:'ACTIVE_LICENSE_EXISTS',error:'Este negocio ya tiene una licencia activa. Para evitar licencias duplicadas, actualizá o convertí la licencia existente en lugar de crear otra.',existingLicenseId:activeLicense[0].id,isTrial:activeLicense[0].is_trial===true});
         }
-        const linkedQuote=await sql`SELECT status,modules,industry_key,config_mode FROM app_quotations WHERE business_id=${businessId} AND is_module_expansion=FALSE ORDER BY created_at DESC LIMIT 1`;
+        const linkedQuote=await sql`SELECT status,modules,industry_key,config_mode,price_breakdown FROM app_quotations WHERE business_id=${businessId} AND is_module_expansion=FALSE ORDER BY created_at DESC LIMIT 1`;
         if(linkedQuote.length){
           if(!['accepted','converted'].includes(linkedQuote[0].status))return send(res,409,{error:'La cotización asociada todavía no fue aceptada. No se puede emitir la licencia hasta confirmar la aceptación comercial.'});
           const config=await sql`SELECT modules,industry_key,config_mode FROM app_business_config WHERE business_id=${businessId} LIMIT 1`;
           if(!config.length||JSON.stringify(linkedQuote[0].modules||[])!==JSON.stringify(config[0].modules||[])||linkedQuote[0].config_mode!==config[0].config_mode)return send(res,409,{error:'La configuración del negocio cambió después de la cotización. Generá y obtené la aceptación de una cotización actualizada.'});
+        }
+        if(['monthly','year_1'].includes(durationType)){
+          const historicalQuote=linkedQuote.length&&['accepted','converted'].includes(linkedQuote[0].status)&&linkedQuote[0].price_breakdown?.firstMonthIncluded!==true;
+          const legacy=await sql`SELECT EXISTS(SELECT 1 FROM app_licenses WHERE business_id=${businessId} AND is_trial=FALSE AND subscription_model IS DISTINCT FROM 'first_month_included') AND NOT EXISTS(SELECT 1 FROM app_licenses WHERE business_id=${businessId} AND subscription_model='first_month_included') AS legacy_contract`;
+          if(linkedQuote[0]?.price_breakdown?.firstMonthIncluded===true||(!historicalQuote&&legacy[0]?.legacy_contract!==true))return send(res,409,{code:'VERIFIED_SUBSCRIPTION_REQUIRED',error:'Para una suscripción nueva, usá Suscripciones y licencias → Contratar o renovar manualmente. Confirmá allí el único cobro con el primer mes incluido. Los contratos anteriores conservan su flujo.'});
         }
         const code='MTS-'+Date.now().toString(36).toUpperCase()+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();
         const licenseId=convertingTrial?trialId:crypto.randomUUID();
@@ -2905,7 +2910,7 @@ module.exports = async function handler(req, res) {
         if(catalog.length!==modules.length)return send(res,400,{error:'La cotización contiene módulos no disponibles o todavía no implementados.'});
         const settingsRows=await sql`SELECT monthly_base,annual_discount_percent,permanent_price,full_sale_price,setup_fee,currency FROM app_commercial_settings WHERE setting_key='default' LIMIT 1`;
         const settings=settingsRows[0]||{monthly_base:0,annual_discount_percent:0,permanent_price:0,full_sale_price:0,setup_fee:0,currency:'PYG'};
-        const planSettingsRows=await sql`SELECT setup_amount,monthly_amount,annual_discount_percent,permanent_price,full_sale_price,modules,module_prices FROM app_license_plan_settings WHERE plan_key=${licensePlanKey} LIMIT 1`;
+        const planSettingsRows=await sql`SELECT setup_amount,monthly_amount,annual_discount_percent,permanent_price,full_sale_price,modules,module_prices,user_limit,device_limit FROM app_license_plan_settings WHERE plan_key=${licensePlanKey} LIMIT 1`;
         if(!planSettingsRows.length)return send(res,409,{error:'Configurá primero el tipo de licencia seleccionado.'});
         const planSettings=planSettingsRows[0],planModules=Array.isArray(planSettings.modules)?planSettings.modules:[];
         const moduleExpansion=input.moduleExpansion===true,manualPricing=input.manualPricing===true;
@@ -2956,7 +2961,7 @@ module.exports = async function handler(req, res) {
         const firstMonthIncluded=!moduleExpansion&&plan!=='permanent'&&(!manualPricing||input.manualLicense?.enabled!==false);
         const discountRate=1-Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0)/100;
         const firstRecurring=firstMonthIncluded?(plan==='annual'?Math.round((licenseMonthly*11+(moduleMonthly+serviceMonthly)*12)*discountRate):moduleMonthly+serviceMonthly):plan==='annual'?annual:monthly;
-        const breakdown={firstMonthIncluded,initialPayable:(plan==='permanent'?Math.round(oneTime*(1-reuseDiscountPercent/100)):setup)+firstRecurring,firstRecurring,currency:settings.currency||'PYG',licensePlanKey,manualPricing,licenseIncluded:!manualPricing||input.manualLicense?.enabled!==false,monthlyBase:moduleExpansion?0:licenseMonthly,annualDiscountPercent:Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0),setupFee:moduleExpansion?0:licenseSetup,licensePermanent:manualPricing?licensePermanent:Number(planSettings.permanent_price||0),grossSetup,reuseDiscountPercent,modules:pricedCatalog.map(m=>({key:m.module_key,title:m.title,monthly:Number(m.monthly_price||0),setup:Number(m.setup_price||0)})),services:serviceItems};
+        const breakdown={firstMonthIncluded,includedModules:planModules,renewalMonthlyAmount:monthly,userLimit:planSettings.user_limit??null,deviceLimit:planSettings.device_limit??null,initialPayable:(plan==='permanent'?Math.round(oneTime*(1-reuseDiscountPercent/100)):setup)+firstRecurring,firstRecurring,currency:settings.currency||'PYG',licensePlanKey,manualPricing,licenseIncluded:!manualPricing||input.manualLicense?.enabled!==false,monthlyBase:moduleExpansion?0:licenseMonthly,annualDiscountPercent:Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0),setupFee:moduleExpansion?0:licenseSetup,licensePermanent:manualPricing?licensePermanent:Number(planSettings.permanent_price||0),grossSetup,reuseDiscountPercent,modules:pricedCatalog.map(m=>({key:m.module_key,title:m.title,monthly:Number(m.monthly_price||0),setup:Number(m.setup_price||0)})),services:serviceItems};
         const rows=await sql`INSERT INTO app_quotations(business_id,prospect_name,prospect_email,industry_key,config_mode,modules,plan_type,setup_amount,monthly_amount,annual_amount,currency,valid_until,notes,price_breakdown,is_module_expansion,created_by,reusable_in_mattsystem,reuse_discount_percent,reuse_consent_recorded_at,reuse_consent_notes)
           VALUES(${businessId},${prospectName},${prospectEmail},${industry},${mode},${JSON.stringify(modules)}::jsonb,${plan},${plan==='monthly'||plan==='annual'?setup:Math.round(oneTime*(1-reuseDiscountPercent/100))},${plan==='monthly'?monthly:0},${plan==='annual'?annual:0},${settings.currency||'PYG'},${validUntil},${String(input.notes||'').slice(0,2000)},${JSON.stringify(breakdown)}::jsonb,${moduleExpansion},${admin.id},${reusableInMattsystem},${reuseDiscountPercent},${reusableInMattsystem?new Date().toISOString():null},${reuseConsentNotes}) RETURNING *`;
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'commercial.quotation_created','quotation',${rows[0].id},${JSON.stringify({prospectName,industry,licensePlanKey,plan,modules,moduleExpansion})}::jsonb)`;
@@ -3321,17 +3326,24 @@ module.exports = async function handler(req, res) {
         }
         const requestedTrialDays=Number(trialSettings.trial_days||7);
         if(quotationId&&!/^[0-9a-f-]{36}$/i.test(quotationId))return send(res,400,{error:'Referencia de cotización no válida.'});
+        let linkedCommercialQuote=null;
         if(quotationId){
           const quote=await sql`SELECT id,status,prospect_name,prospect_email,industry_key,config_mode,modules,price_breakdown,plan_type,setup_amount,monthly_amount,annual_amount FROM app_quotations WHERE id=${quotationId} AND business_id IS NULL AND status IN ('draft','sent','accepted') LIMIT 1`;
           if(!quote.length)return send(res,404,{error:'No se encontró una cotización abierta para vincular.'});
+          linkedCommercialQuote=quote[0];
           if(activateCommercial&&quote[0].status!=='accepted')return send(res,409,{error:'La cotización vinculada debe estar aceptada antes de activar la licencia. Podés crearla sin vincular esa cotización.'});
           const quoteModules=Array.isArray(quote[0].modules)?quote[0].modules:[];
           const expectedExtras=[...requestedCoreModules,...requestedAddons].sort();
           const quotedExtras=quoteModules.filter(key=>!selectedModules.includes(key)).sort();
           const quotedConfiguration=Array.isArray(quote[0].price_breakdown?.services)?quote[0].price_breakdown.services.filter(item=>item.key==='configuration').reduce((sum,item)=>sum+Number(item.setup||0),0):0;
-          if(quote[0].prospect_name!==name||quote[0].prospect_email!==String(input.email||'').trim()||quote[0].price_breakdown?.licensePlanKey!==licensePlanKey||JSON.stringify(quotedExtras)!==JSON.stringify(expectedExtras)||quotedConfiguration!==configurationAmount)return send(res,409,{error:'La cotización no coincide con el nombre, licencia, complementos o configuración inicial actuales. Generá una cotización nueva.'});
-          if(activateCommercial&&(quote[0].plan_type!==billingCycle||Number(quote[0].setup_amount)!==planSetup+configurationAmount||Number(quote[0].annual_amount)!==planAnnual||Number(quote[0].monthly_amount)!==planMonthly))return send(res,409,{error:'La cotización aceptada no coincide con la modalidad y los importes actuales del catálogo.'});
+          if(quote[0].prospect_name!==name||quote[0].prospect_email!==String(input.email||'').trim()||quote[0].price_breakdown?.licensePlanKey!==licensePlanKey||JSON.stringify(quotedExtras)!==JSON.stringify(expectedExtras)||(quote[0].price_breakdown?.firstMonthIncluded!==true&&quotedConfiguration!==configurationAmount))return send(res,409,{error:'La cotización no coincide con el nombre, licencia, complementos o configuración inicial actuales. Generá una cotización nueva.'});
+          if(activateCommercial&&(quote[0].plan_type!==billingCycle||(quote[0].price_breakdown?.firstMonthIncluded!==true&&(Number(quote[0].setup_amount)!==planSetup+configurationAmount||Number(quote[0].annual_amount)!==planAnnual||Number(quote[0].monthly_amount)!==planMonthly))))return send(res,409,{error:'La cotización aceptada no coincide con la modalidad y los importes actuales del catálogo.'});
         }
+        const deferredCommercial=activateCommercial&&billingCycle!=='permanent'&&(!linkedCommercialQuote||linkedCommercialQuote.price_breakdown?.firstMonthIncluded===true);
+        const directCommercial=activateCommercial&&!deferredCommercial;
+        const retainPendingQuote=deferredCommercial||linkedCommercialQuote?.price_breakdown?.firstMonthIncluded===true;
+        const firstRecurring=billingCycle==='annual'?Math.round((baseMonthly*11+extraMonthly*12)*(1-discount/100)):extraMonthly;
+        const initialOffer={firstMonthIncluded:true,includedModules:planModules,licensePlanKey,renewalMonthlyAmount:rate,userLimit:planUserLimit,deviceLimit:licenseDeviceLimit,initialPayable:planSetup+configurationAmount+firstRecurring,firstRecurring,monthlyBase:baseMonthly,annualDiscountPercent:discount,setupFee:baseSetup,services:includeConfiguration?[{key:'configuration',setup:configurationAmount}]:[],modules:extraRows.map(row=>({key:row.module_key,setup:moduleCharge(row,'setup'),monthly:moduleCharge(row,'monthly')})),currency:'PYG'};
         const id=crypto.randomUUID();
         const trialCode='TRIAL-'+id.replace(/-/g,'').slice(0,16).toUpperCase();
         const licenseSystem=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem').trim()||'Mattsystem';
@@ -3344,7 +3356,7 @@ module.exports = async function handler(req, res) {
           INSERT INTO app_state(data,business_id) SELECT '{}'::jsonb,id FROM created ON CONFLICT(business_id) DO NOTHING RETURNING business_id
         ), config_created AS (
           INSERT INTO app_business_config(business_id,industry_key,config_mode,modules,created_by,updated_by)
-          SELECT id,${industry},${configMode},${JSON.stringify(activateCommercial?licensedModules:selectedModules)}::jsonb,${admin.id},${admin.id} FROM created RETURNING business_id
+          SELECT id,${industry},${configMode},${JSON.stringify(directCommercial?licensedModules:selectedModules)}::jsonb,${admin.id},${admin.id} FROM created RETURNING business_id
         ), version_created AS (
           INSERT INTO app_business_versions(business_id,installed_release_id,target_release_id,updated_by)
           SELECT id,${selectedRelease.id},${selectedRelease.id},${admin.id} FROM created
@@ -3373,7 +3385,7 @@ module.exports = async function handler(req, res) {
           SELECT id,${newLicenseCode},${licenseSystem},${licensePlanKey},'active',CURRENT_DATE,
             CASE WHEN ${commercialDuration}='permanent' THEN NULL WHEN ${commercialDuration}='year_1' THEN (CURRENT_DATE+INTERVAL '1 year')::date ELSE (CURRENT_DATE+INTERVAL '1 month')::date END,
             ${planSetup},${configurationPlan},${configurationAmount},${planMonthly},${planAnnual},${billingCycle},1,${planUserLimit},${licenseDeviceLimit},${admin.id},FALSE,${JSON.stringify(licensedModules)}::jsonb
-          FROM created WHERE ${activateCommercial}::boolean=TRUE
+          FROM created WHERE ${directCommercial}::boolean=TRUE
           RETURNING id,business_id,license_code,plan,status,expires_at,is_trial,monthly_amount,annual_amount,billing_cycle,setup_amount,configuration_amount,modules
         ), modules_activated AS (
           INSERT INTO app_business_addons(business_id,module_key,contracted,enabled,status,contracted_at,activated_at,updated_by,updated_at)
@@ -3393,12 +3405,21 @@ module.exports = async function handler(req, res) {
           SELECT created.id,requested.module_key,FALSE,FALSE,'pending',NULL,NULL,NULL,${admin.id},NOW()
           FROM created
           CROSS JOIN jsonb_to_recordset(${JSON.stringify([...requestedCoreModules,...requestedAddons].map(module_key=>({module_key})))}::jsonb) AS requested(module_key text)
-          WHERE ${activateTrial}::boolean=FALSE AND ${activateCommercial}::boolean=FALSE
+          WHERE ${activateTrial}::boolean=FALSE AND ${directCommercial}::boolean=FALSE
           ON CONFLICT (business_id,module_key) DO UPDATE SET contracted=FALSE,enabled=FALSE,status='pending',contracted_at=NULL,activated_at=NULL,deactivated_at=NULL,updated_by=EXCLUDED.updated_by,updated_at=NOW()
           RETURNING module_key
         ), quote_linked AS (
-          UPDATE app_quotations SET business_id=(SELECT id FROM created),status=CASE WHEN status='accepted' THEN 'converted' ELSE status END,updated_at=NOW()
+          UPDATE app_quotations SET business_id=(SELECT id FROM created),status=CASE WHEN status='accepted' AND NOT ${retainPendingQuote}::boolean THEN 'converted' ELSE status END,updated_at=NOW()
           WHERE id=NULLIF(${quotationId},'')::uuid AND (business_id IS NULL OR business_id=(SELECT id FROM created)) RETURNING id
+        ), subscription_offer_created AS (
+          INSERT INTO app_quotations(business_id,prospect_name,prospect_email,industry_key,config_mode,modules,plan_type,setup_amount,monthly_amount,annual_amount,currency,status,notes,price_breakdown,is_module_expansion,created_by)
+          SELECT id,${name},${String(input.email||'').trim()},${industry},${configMode},${JSON.stringify(licensedModules)}::jsonb,${billingCycle},${planSetup+configurationAmount},${planMonthly},${planAnnual},'PYG','accepted','Condiciones confirmadas por el administrador; pago pendiente de verificar.',${JSON.stringify(initialOffer)}::jsonb,FALSE,${admin.id}
+          FROM created WHERE ${deferredCommercial}::boolean AND ${!quotationId}::boolean
+          RETURNING id,business_id
+        ), subscription_offer_audit AS (
+          INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
+          SELECT business_id,${admin.id},'commercial.quotation_created','quotation',id::text,jsonb_build_object('source','business_wizard','paymentPending',true) FROM subscription_offer_created
+          RETURNING id
         ), audit_created AS (
           INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details)
           SELECT id,${admin.id},'business.created','business',id,${JSON.stringify({name,slug,industry,configMode,modules:selectedModules,licensePlanKey,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,includeConfiguration,configurationPlan,configurationAmount,quotationId:quotationId||null,trialLicense:activateTrial,commercialLicense:activateCommercial,trialDays:activateTrial?requestedTrialDays:null})}::jsonb FROM created RETURNING id
@@ -3411,9 +3432,9 @@ module.exports = async function handler(req, res) {
         FROM created`;
         if(!rows.length)return send(res,409,{code:'TRIAL_DISABLED',error:'La configuración de prueba cambió. Actualizá el formulario e intentá nuevamente; no se creó el negocio.'});
         const trialLicense=rows[0]?.trial_license||null,commercialLicense=rows[0]?.paid_license||null;
-        if(activateCommercial&&!commercialLicense)return send(res,409,{error:'No se pudo activar la licencia comercial. Verificá el registro antes de volver a intentarlo.'});
+        if(directCommercial&&!commercialLicense)return send(res,409,{error:'No se pudo activar la licencia comercial. Verificá el registro antes de volver a intentarlo.'});
         await notifyAdminEmail('business_created',rows[0].id);
-        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:activateCommercial?licensedModules:selectedModules},version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!(trialLicense||commercialLicense),trialLicense,license:commercialLicense,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:activateCommercial?[]:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0),activatedAddons:Number(rows[0]?.addons_activated_count||0)});
+        return send(res,201,{business:rows[0],configuration:{industry,configMode,modules:directCommercial?licensedModules:selectedModules},subscriptionPending:deferredCommercial,version:{id:selectedRelease.id,version:selectedRelease.version},licenseCreated:!!(trialLicense||commercialLicense),trialLicense,license:commercialLicense,additionalCoreModules:requestedCoreModules,additionalModules:requestedAddons,pendingModules:directCommercial?[]:requestedCoreModules,pendingAddons:Number(rows[0]?.addons_pending_count||0),activatedAddons:Number(rows[0]?.addons_activated_count||0)});
       }
       if(req.method==='PATCH'){
         const input=body(req); const id=String(input.id||''); if(!id) return send(res,400,{error:'Falta el identificador del negocio.'});

@@ -181,6 +181,7 @@ run(`UPDATE app_licenses SET expires_at=NULL,billing_cycle='permanent',updated_a
 check('permanent license requires manual commercial handling',overview(ownerCtx).quote,null);
 // Versioned offer: existing contracts and earlier approvals above remain unchanged.
 run(`ALTER TABLE app_licenses ADD COLUMN license_type text DEFAULT 'subscription';
+ ALTER TABLE app_quotations ADD COLUMN id uuid DEFAULT gen_random_uuid(), ADD COLUMN status text, ADD COLUMN created_at timestamptz DEFAULT now(), ADD COLUMN updated_at timestamptz DEFAULT now(), ADD COLUMN price_breakdown jsonb, ADD COLUMN plan_type text, ADD COLUMN modules jsonb, ADD COLUMN setup_amount numeric, ADD COLUMN monthly_amount numeric, ADD COLUMN annual_amount numeric;
  ALTER TABLE app_license_plan_settings ADD COLUMN annual_discount_percent numeric DEFAULT 15;
  INSERT INTO app_license_plan_settings(plan_key,display_name,monthly_amount,setup_amount,modules,module_prices,user_limit,device_limit,annual_discount_percent)
  SELECT 'professional','Profesional',200000,1500000,modules,module_prices,20,8,15 FROM app_license_plan_settings WHERE plan_key='basic';
@@ -270,4 +271,18 @@ check('direct admin activation creates real license and exactly one fictitious p
 check('direct first charge exactly enterprise setup',paymentState().total-directState.total,2000000);
 check('direct activation creates no free trial claim',run(`SELECT count(*) FROM app_trial_claims WHERE business_id='${directBid}'`),'0');
 check('direct license active and renewal contracted',run(`SELECT count(*) FROM app_licenses WHERE business_id='${directBid}' AND status='active' AND monthly_amount=320000 AND NOT is_trial`),'1');
+// A newly accepted quotation is an immutable price snapshot, not a live catalog estimate.
+const quotedBid='98000000-0000-4000-8000-000000000002';
+run(`INSERT INTO businesses(id,name,slug,active) VALUES('${quotedBid}','QA quoted business','qa-quoted-no-trial',true);
+ INSERT INTO app_business_config(business_id,industry_key,config_mode,modules) VALUES('${quotedBid}','comercios_generales','template','["products","sales","inventory","cash"]');
+ INSERT INTO app_quotations(business_id,status,plan_type,modules,setup_amount,monthly_amount,annual_amount,price_breakdown)
+ VALUES('${quotedBid}','accepted','monthly','[]',1400000,120000,0,'{"firstMonthIncluded":true,"licensePlanKey":"basic","includedModules":["products","sales","inventory","cash"],"renewalMonthlyAmount":120000,"initialPayable":1400000,"userLimit":10,"deviceLimit":5,"services":[{"key":"configuration","setup":200000,"monthly":0}]}')`);
+const custom=JSON.parse(invoke(adminCtx,`SELECT app_subscription_admin_quote_v2('${quotedBid}'::uuid,'Mattsystem','{}')`));
+check('accepted custom quote keeps exact snapshot amount and included month',[custom.fixedQuote,custom.amount,custom.monthly,custom.configurationAmount],[true,1400000,120000,200000]);
+const customFile=Buffer.from('%PDF-1.7 QA custom accepted').toString('base64');
+const quotedBefore=paymentState();
+check('accepted quote activated once',JSON.parse(invoke(adminCtx,`SELECT app_subscription_manual_v2('${reqId(10)}'::uuid,'${quotedBid}'::uuid,'Mattsystem',${q(JSON.stringify(custom.selection))}::jsonb,${q(custom.quoteId)},'QA-CUSTOM','application/pdf',${q(customFile)},true,'transferencia')`)).status,'approved');
+check('accepted quote single cash amount',paymentState().total-quotedBefore.total,1400000);
+check('accepted quote converted after receipt verification',run(`SELECT status FROM app_quotations WHERE business_id='${quotedBid}'`),'converted');
+check('configuration is not counted twice',JSON.parse(run(`SELECT json_build_array(setup_amount,configuration_amount) FROM app_licenses WHERE business_id='${quotedBid}'`)),[1200000,200000]);
 console.log(JSON.stringify({approved:checks.length,subscriptionPostgresChecks:checks.length-beforeBilling,checks,disposableDatabase:db,externalDatabaseCalls:0,realEmails:0,realPayments:0},null,2));

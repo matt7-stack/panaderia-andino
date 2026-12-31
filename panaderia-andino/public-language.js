@@ -10,7 +10,21 @@
  ['Conservar los días gratuitos restantes','Keep remaining free trial days','Eñongatu umi ára ojepaga’ỹva','Manter os dias gratuitos restantes'],
  ['Activar inmediatamente al aprobar el pago','Activate immediately upon payment approval','Emomba’apo ojeguerovia rire pe pago','Ativar imediatamente após aprovação do pagamento'],
  ['Ver comprobante','View receipt','Ehecha kuatia pago','Ver comprovante'],
- ['Complementos','Add-ons','Mbojoapy','Complementos']
+ ['Complementos','Add-ons','Mbojoapy','Complementos'],
+ ['Contratar mi plan','Subscribe to my plan','Acontrata che plan','Contratar meu plano'],
+ ['Historial de cobros','Payment history','Pago rembiasa','Histórico de pagamentos'],
+ ['Todavía no hay cobros registrados.','No payments have been recorded yet.','Ne’ĩra oñeregistra pago.','Ainda não há pagamentos registrados.'],
+ ['Sin licencia','No license','Lisénsia’ỹre','Sem licença'],
+ ['Elegí tu plan','Choose your plan','Eiporavo ne plan','Escolha seu plano'],
+ ['Prueba gratuita','Free trial','Prueba gratuita','Teste gratuito'],
+ ['Prueba vencida','Trial expired','Prueba opáma','Teste expirado'],
+ ['Vence hoy','Due today','Opa ko árape','Vence hoje'],
+ ['Licencia permanente','Permanent license','Lisénsia permanente','Licença permanente'],
+ ['Activa','Active','Oikóva','Ativa'],
+ ['Vencida','Expired','Opámava','Vencida'],
+ ['Sin límite','Unlimited','Límite’ỹre','Sem limite'],
+ ['Anulado','Voided','Oñemboykéva','Anulado'],
+ ['Confirmo la transferencia por el importe indicado y las fechas previstas de activación o renovación. La carga del archivo no confirma el pago.','I confirm the transfer amount and the proposed activation or renewal dates. Uploading the receipt does not confirm payment.','Amoneĩ pe pago repy ha umi ára oñepyrũ térã oñembopyahu haguã. Pe kuatia jupi nomoneĩri pe pago.','Confirmo o valor da transferência e as datas previstas de ativação ou renovação. Anexar o comprovante não confirma o pagamento.']
  );
  const dictionary=new Map(rows.map(row=>[row[0].toLocaleLowerCase('es'),row])),original=new WeakMap(),attrs=new WeakMap();
  let lang='es',pending=false;
@@ -33,6 +47,12 @@
  pt:'Teste gratuito por '+days+' dias. Depois, se contratar: '+monthly+' / mês'+(setup?' + '+setup+' de ativação':'')+'. Sem renovação automática.'
  };return value.replace(trim,next[lang]);}
  m=trim.match(/^Negocio creado\. Ya podés iniciar sesión\. Tu prueba dura (\d+) días\.$/);if(m)return value.replace(trim,({en:'Business created. You can now sign in. Your trial lasts '+m[1]+' days.',gn:'Negocio ojejapóma. Ikatu reike sistemápe. Ne prueba ipuku '+m[1]+' ára.',pt:'Negócio criado. Você já pode entrar. Seu teste dura '+m[1]+' dias.'})[lang]);
+ m=trim.match(/^Alta \(primer mes del plan incluido\): (Gs\. [\d.]+) · (11 meses restantes y complementos anuales|Complementos del primer mes): (Gs\. [\d.]+) · Próxima cuota: (Gs\. [\d.]+)$/);
+ if(m){const annual=m[2].startsWith('11');const pref={en:['Setup (first plan month included)',annual?'11 remaining months and annual add-ons':'First-month add-ons','Next payment'],gn:['Ñepyrũ (peteĩha jasy oike)',annual?'11 jasy hembýva ha mbojoapy ary rehegua':'Mbojoapy jasy ñepyrũ rehegua','Pago oútava'],pt:['Adesão (primeiro mês do plano incluído)',annual?'11 meses restantes e complementos anuais':'Complementos do primeiro mês','Próxima mensalidade']};const t=pref[lang];return value.replace(trim,t[0]+': '+m[1]+' · '+t[1]+': '+m[3]+' · '+t[2]+': '+m[4]);}
+ m=trim.match(/^Período pagado desde (\d{4}-\d{2}-\d{2}) · Próximo vencimiento (\d{4}-\d{2}-\d{2}) \(fechas previstas al aprobar\)\.$/);
+ if(m){const t={en:['Paid period from','Next due','(dates subject to approval).'],gn:['Aravo ojepagáva','Opa jey','(ára oñemoneĩ vove).'],pt:['Período pago desde','Próximo vencimento','(datas previstas na aprovação).']}[lang];return value.replace(trim,t[0]+' '+m[1]+' · '+t[1]+' '+m[2]+' '+t[2]);}
+ m=trim.match(/^(Básico|Profesional|Empresa) · (Gs\. [\d.]+)$/);if(m){const p=dictionary.get(m[1].toLocaleLowerCase('es'));return value.replace(trim,(p?localized(p):m[1])+' · '+m[2]);}
+ if(/^(Básico|Profesional|Empresa) · /.test(trim)){const t=trim.split(' · ').map(part=>{const r=dictionary.get(part.toLocaleLowerCase('es'));if(r)return localized(r);const days=part.match(/^(\d+) días restantes$/);if(days)return days[1]+' '+({en:'days remaining',gn:'ára hembýva',pt:'dias restantes'}[lang]);const field=part.match(/^(Vencimiento|Activación|Servicios recurrentes): (.+)$/);if(field){const k={'Vencimiento':['Due','Opa','Vencimento'],'Activación':['Activation','Ñemomba’apo','Ativação'],'Servicios recurrentes':['Recurring services','Servicio jasy rehegua','Serviços recorrentes']}[field[1]];return k[langs.indexOf(lang)-1]+': '+field[2].replace('/mes','/'+({en:'month',gn:'jasy',pt:'mês'}[lang]));}return part;});return value.replace(trim,t.join(' · '));}
  m=trim.match(/^Activación: (Gs\. [\d.]+) · Primer mes: (Gs\. [\d.]+)$/);if(m)return value.replace(trim,({en:'Activation: '+m[1]+' · First month: '+m[2],gn:'Ñemomba’apo: '+m[1]+' · Jasy ñepyrũ: '+m[2],pt:'Ativação: '+m[1]+' · Primeiro mês: '+m[2]})[lang]);
  m=trim.match(/^Vencimiento actual: (.+)$/);if(m)return value.replace(trim,({en:'Current expiration: ',gn:'Opa ko árape: ',pt:'Vencimento atual: '})[lang]+m[1]);
  m=trim.match(/^(\d+) meses$/);if(m)return value.replace(trim,m[1]+' '+({en:'months',gn:'jasy',pt:'meses'})[lang]);

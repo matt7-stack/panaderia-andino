@@ -228,7 +228,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     console.log('PASS complement recommendations by industry, manual selection persists, conditional branches');
     let totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
     assert.equal(totals.initial,1600000);
-    assert.equal(totals.monthly,185000);
+    assert.equal(totals.monthly,185000);assert.equal(totals.payable,1665000);
     const originalPricing=JSON.parse(JSON.stringify(totals));
     const originalPlan=await page.locator('#businessLicensePlan').inputValue();
     for(const rubro of ['restaurantes','panaderias','ferreterias','restaurantes']){
@@ -252,7 +252,7 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     await page.evaluate(()=>window.qaSubmit());
     assert.equal(await page.evaluate(()=>window.qaCalls.at(-1).commercialDuration),'year_1');
     totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
-    assert.equal(totals.monthly,0);assert.equal(totals.annual,1887000);assert.equal(totals.payable,3487000);
+    assert.equal(totals.monthly,0);assert.equal(totals.annual,1887000);assert.equal(totals.payable,3385000);
     await page.locator('#businessCommercialDuration').selectOption('permanent');
     totals=await page.evaluate(()=>window.__mattsystemUpdateBusinessPricingSummary());
     assert.equal(totals.initial,5200000);assert.equal(totals.monthly,65000);assert.equal(totals.payable,5265000);
