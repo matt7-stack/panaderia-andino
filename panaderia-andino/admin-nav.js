@@ -326,6 +326,14 @@
  function openNotices(){
    if(!owner()||!noticeDialog)return;noticeDialog.showModal();loadNotices(true);
  }
+ const homeOptions=[
+  ['Indicadores',[['businesses','Negocios registrados'],['users','Usuarios totales'],['licenses','Licencias activas'],['modules','Módulos contratados'],['comparison','Comparación mensual']]],
+  ['Accesos rápidos',[['quick:adminMattAiNav','MATT AI'],['quick:adminBusinessesNav','Negocios'],['quick:adminLicensesNav','Suscripciones'],['quick:msPlatformTeamNav','Equipo'],['quick:adminQuoteNav','Cotizador'],['quick:adminSupportSettingsNav','Soporte']]],
+  ['Paneles adicionales',[['activity','Actividad reciente'],['backups','Copias de seguridad'],['version','Versión publicada']]],
+  ['Densidad de la vista',[['compact','Vista compacta']]]
+ ];
+ const homePrefOn=(p,k)=>k==='compact'?p.compact===true:p[k]!==false;
+ const syncHomeInputs=()=>{const p=read();for(const box of customDialog.querySelectorAll('input[data-home-panel]'))box.checked=homePrefOn(p,box.dataset.homePanel);};
  function personalize(){
    if(!owner())return;const p=read();const folded=p.folded===true;
    document.body.classList.toggle('ms-owner-sidebar-folded',folded);
@@ -334,11 +342,17 @@
    const selectors={activity:'.ms-home-activity',backups:'.ms-home-right>.ms-home-panel:first-child',version:'.ms-home-release'};
    for(const [k,selector]of Object.entries(selectors)){const el=home.querySelector(selector);if(el)el.hidden=p[k]===false;}
    const right=home.querySelector('.ms-home-right');if(right)right.hidden=p.backups===false&&p.version===false;
+   const metrics={businesses:'msHomeBusinesses',users:'msHomeUsers',licenses:'msHomeLicenses',modules:'msHomeModules'};
+   for(const [key,id] of Object.entries(metrics)){const card=$(id)?.closest('.ms-home-kpi');if(card)card.hidden=p[key]===false;}
+   const metricGrid=home.querySelector('.ms-home-kpis');if(metricGrid)metricGrid.hidden=Object.keys(metrics).every(k=>p[k]===false);
+   for(const e of home.querySelectorAll('.ms-owner-comparison'))e.hidden=p.comparison===false;
+   home.classList.toggle('ms-owner-compact',p.compact===true);
    home.classList.toggle('ms-owner-custom-layout',Object.keys(selectors).some(k=>p[k]===false));
+   window.dispatchEvent(new Event('mattsystem:admin-home-preferences'));
  }
  function openCustomize(){
    if(!owner()||!customDialog)return;
-   const p=read();for(const box of customDialog.querySelectorAll('input[data-home-panel]'))box.checked=p[box.dataset.homePanel]!==false;
+   syncHomeInputs();
    customDialog.showModal();
  }
  function sync(){
@@ -363,11 +377,32 @@
    tools.append(btn('Actualizar',()=>loadNotices(true)),btn('Ver todos y configurar dispositivo',()=>{noticeDialog.close();go('admin-notificaciones');}));
    bellStatus=node('p','Consultando avisos…','text-muted small');bellStatus.setAttribute('role','status');
    bellList=node('div',undefined,'ms-owner-notice-list');noticeDialog.append(tools,bellStatus,bellList);
-   customDialog=createDialog('msOwnerCustomizeDialog','Personalizar Inicio');customDialog.append(node('p','Elegí qué bloques opcionales querés mostrar. El estado del sistema siempre permanece visible.','small text-muted'));
-   for(const [key,label]of [['activity','Actividad reciente'],['backups','Copias de seguridad'],['version','Versión publicada']]){
-     const wrapper=node('label',undefined,'ms-owner-preference'),box=node('input');box.type='checkbox';box.dataset.homePanel=key;box.addEventListener('change',()=>{if(!owner())return;save({[key]:box.checked});personalize();});wrapper.append(box,node('span',label));customDialog.append(wrapper);
+   customDialog=createDialog('msOwnerCustomizeDialog','Personalizar Inicio');customDialog.append(node('p','Preferencias de esta cuenta en este dispositivo. El estado del sistema siempre permanece visible.','ms-owner-pref-note'));
+   const settings=node('div',undefined,'ms-owner-pref-groups');
+   for(const [heading,options] of homeOptions){
+     const section=node('fieldset',undefined,'ms-owner-pref-group');section.append(node('legend',heading));
+     for(const [key,label] of options){
+       const wrapper=node('label',undefined,'ms-owner-preference'),box=node('input');box.type='checkbox';box.dataset.homePanel=key;box.addEventListener('change',()=>{if(!owner())return;save({[key]:box.checked});personalize();});wrapper.append(box,node('span',label));section.append(wrapper);
+     }
+     settings.append(section);
    }
-   customDialog.append(btn('Restablecer vista',()=>{if(!owner())return;save({activity:true,backups:true,version:true,folded:false});personalize();for(const b of customDialog.querySelectorAll('input'))b.checked=true;}));
+   const reset=btn('Restablecer vista',()=>{if(!owner())return;const defaults=Object.fromEntries(homeOptions.flatMap(([,options])=>options.map(([k])=>[k,k!=='compact'])));save({...defaults,folded:false});personalize();syncHomeInputs();});
+   customDialog.append(settings,reset);
+   const customStyle=node('style');customStyle.textContent=`
+    #msOwnerCustomizeDialog{border:1px solid #d9d8e9;background:#f6f5fc;color:#231f3e;padding:14px;border-radius:16px}
+    html[data-mattsystem-theme=dark] #msOwnerCustomizeDialog{color:#f5f3ff;background:#191d34;border-color:#3b3d59;color-scheme:dark}
+    #msOwnerCustomizeDialog .ms-owner-dialog-head{position:sticky;top:-14px;background:inherit;padding:10px 0;z-index:2;margin:0 0 4px}
+    #msOwnerCustomizeDialog .ms-owner-pref-note{font-size:12px;line-height:1.4;margin:0 0 12px;color:inherit}
+    #msOwnerCustomizeDialog .ms-owner-pref-groups{display:grid;gap:9px;grid-template-columns:minmax(0,1fr);margin-bottom:12px}
+    #msOwnerCustomizeDialog fieldset{border:1px solid #dcd9ed;border-radius:10px;padding:4px 10px 8px;min-width:0;margin:0;background:#fff}
+    html[data-mattsystem-theme=dark] #msOwnerCustomizeDialog fieldset{background:#232641;border-color:#3b3d59}
+    #msOwnerCustomizeDialog legend{float:none;width:auto;max-width:100%;margin:0;padding:0 4px;font-size:13px;font-weight:750;color:inherit}
+    #msOwnerCustomizeDialog .ms-owner-preference{min-height:44px;padding:7px 0;font-size:13px;line-height:1.3;margin:0;border-bottom:1px solid #8882aa22;cursor:pointer}
+    #msOwnerCustomizeDialog .ms-owner-preference:last-child{border-bottom:0}
+    #msOwnerCustomizeDialog input{flex:0 0 20px;width:20px;height:20px;accent-color:#7054c5}
+    #msOwnerCustomizeDialog button{min-height:44px;max-width:100%;padding:8px 12px;background:#5942af;color:#fff;border-color:#5942af}
+    #msOwnerCustomizeDialog button:focus-visible,#msOwnerCustomizeDialog input:focus-visible{outline:2px solid #a38bee;outline-offset:2px}
+   `;document.head.append(customStyle);
    $('msOwnerSearch')?.addEventListener('click',()=>{if(owner())$('mattsystemGuideButton')?.click();});
    $('msOwnerBell')?.addEventListener('click',openNotices);
    $('msOwnerAccountNotifications')?.addEventListener('click',()=>{if(!owner())return;if(!$('accountMenuPanel')?.hidden)$('accountMenuToggle')?.click();go('admin-notificaciones');});
@@ -380,7 +415,7 @@
    window.addEventListener('panaderia:authenticated',sync);window.addEventListener('panaderia:logout',sync);window.addEventListener('panaderia:pagenavigate',sync);
    new MutationObserver(()=>{const user=owner();if(user!==scope)sync();}).observe(document.body,{attributes:true,attributeFilter:['class']});
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&owner()&&(noticeDialog.open||document.querySelector('#page-admin-notificaciones.active'))){loadNotices();pushStatus();}});
-   window.MattsystemAdminExperience={disableForLogout,receiveNotices,noticeError};
+   window.MattsystemAdminExperience={disableForLogout,receiveNotices,noticeError,homePreferences:()=>owner()?read():{}};
    Promise.resolve(window.PanaderiaAuthReady).then(sync,sync);sync();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
@@ -1793,7 +1828,8 @@
   const admin=owner();if(!admin)document.querySelector('dialog.ms-eight-settings[open]')?.close();
   for(const [el,v,original] of labels)if(el&&el.textContent!==(admin?v:original))el.textContent=admin?v:original;
   custom.hidden=prefs.hidden=!admin;
-  const list=admin?shortcuts.filter(([key])=>available(id(key))):[];
+  const homePrefs=window.MattsystemAdminExperience?.homePreferences?.()||{};
+  const list=admin?shortcuts.filter(([key])=>available(id(key))&&homePrefs['quick:'+key]!==false):[];
   const signature=list.map(x=>x[0]).join(',');
   if(quick.dataset.links!==signature){
     quick.dataset.links=signature;
@@ -1925,7 +1961,7 @@
  const watch=new MutationObserver(refresh);
  for(const [key] of shortcuts)if(id(key))watch.observe(id(key),{attributes:true,attributeFilter:['hidden','aria-hidden']});
  watch.observe(document.body,{attributes:true,attributeFilter:['class']});
- for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate'])window.addEventListener(event,refresh);
+ for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','mattsystem:admin-home-preferences'])window.addEventListener(event,refresh);
  refresh();
 })();
 
@@ -2789,7 +2825,14 @@ filters.after(list,caption);root.append(sheet);
  css.textContent=[
  scope+'{--av1-paper:#fff;--av1-ink:#23223e;--av1-muted:#66677e;--av1-line:#e3e4ed;--av1-purple:#5942af;--av1-soft:#efebff;--av1-bg:#f4f5fa;--av1-gold:#e9c16a}',
  scope.replace('html','html[data-mattsystem-theme="dark"]')+'{--av1-paper:#232641;--av1-ink:#f5f3ff;--av1-muted:#c3c2d9;--av1-line:#3b3d59;--av1-purple:#d0c3ff;--av1-soft:#383052;--av1-bg:#14162b}',
- '#msAdminV1Dock,#msAdminV1Close,#msAdminV1SidebarLabel{display:none}',
+ '#msAdminV1Dock,#msAdminV1Close,#msAdminV1SidebarLabel,#msAdminV1Home{display:none}',
+ scope+' .topbar.account-topbar .breadcrumb-label{display:flex!important;align-items:center!important;gap:8px!important;flex:1 1 auto!important;min-width:0!important;overflow:visible!important}',
+ scope+' .topbar.account-topbar #breadcrumbCurrent{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%)!important;overflow:hidden!important;white-space:nowrap!important}',
+ scope+' #msAdminV1Home{display:flex;align-items:center;gap:7px;min-height:44px;min-width:0;max-width:100%;padding:0 2px;border:0;background:transparent;color:#fff;font:750 14px/1.15 system-ui;letter-spacing:.015em;cursor:pointer;white-space:nowrap}',
+ scope+' #msAdminV1Home img{display:block;width:33px;height:33px;border-radius:8px;flex:none}',
+ scope+' #msAdminV1Home span{color:#fff;min-width:0;white-space:nowrap}',
+ scope+' #msAdminV1Home:disabled{opacity:.65;cursor:default}',
+ scope+' #msAdminV1Home:focus-visible{outline:2px solid var(--av1-gold);outline-offset:2px;border-radius:8px}',
  scope+' .app-shell>.main-content{background:var(--av1-bg)!important;color:var(--av1-ink);padding-top:var(--av1-header-height,72px)!important}',
  scope+' .app-shell>.main-content>.topbar.account-topbar{position:fixed!important;inset:0 var(--av1-main-right,0px) auto var(--av1-main-left,0px)!important;width:auto!important;box-sizing:border-box!important;margin:0!important;z-index:1010!important;background:linear-gradient(110deg,#191b3a,#393478 65%,#5942af)!important;border-bottom:2px solid var(--av1-gold)!important;color:#fff!important;box-shadow:0 3px 10px #181a3830!important}',
  scope+' .topbar.account-topbar :is(#breadcrumbCurrent,#topbarCurrentDate){color:#fff!important}',
@@ -2825,6 +2868,11 @@ filters.after(list,caption);root.append(sheet);
  scope+' .page-content .page-view :is(.panel,.summary-card,.content-panel,.stat-card){border-radius:12px!important}',
  scope+' :is(#msAdminV1Dock,#msAdminV1Close,#sidebar) button:focus-visible{outline:2px solid var(--av1-gold)!important;outline-offset:-2px!important}',
  '@media(max-width:767.98px){'+
+ scope+' .topbar.account-topbar{gap:5px!important;padding-inline:8px!important}'+
+ scope+' .topbar.account-topbar .breadcrumb-label{gap:0!important}'+
+ scope+' .topbar.account-topbar #topbarCurrentDate{display:none!important}'+
+ scope+' #msAdminV1Home{gap:5px;font-size:clamp(10px,3vw,14px);padding:0}'+
+ scope+' #msAdminV1Home img{width:clamp(26px,8vw,33px);height:clamp(26px,8vw,33px)}'+
  scope+' .app-shell #sidebar.sidebar{width:min(74vw,300px)!important;height:100dvh!important;max-width:74vw!important;transform:translateX(-105%)!important;z-index:1040!important}'+
  scope+' .app-shell #sidebar.sidebar.open{transform:translateX(0)!important}'+
  scope+' #sidebar .brand{padding-right:40px!important}'+
@@ -2844,6 +2892,9 @@ filters.after(list,caption);root.append(sheet);
  document.head.append(css);
  const make=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text)el.textContent=text;return el;};
  const brand=q('.brand',side);
+ const headerBrand=make('button');headerBrand.id='msAdminV1Home';headerBrand.type='button';headerBrand.hidden=true;
+ const headerLogo=make('img');headerLogo.src='/icons/icon.svg?v=4';headerLogo.alt='';headerBrand.append(headerLogo,make('span',null,'MATTSYSTEM'));
+ header.querySelector('.breadcrumb-label')?.prepend(headerBrand);
  if(brand){const label=make('span',null,'MATTSYSTEM');label.id='msAdminV1SidebarLabel';brand.append(label);}
  const close=make('button',null,'×');close.id='msAdminV1Close';close.type='button';close.setAttribute('aria-label','Cerrar menú');side.prepend(close);
  const dock=make('nav');dock.id='msAdminV1Dock';dock.hidden=true;dock.setAttribute('aria-label','Accesos de administración');main.append(dock);
@@ -2858,6 +2909,7 @@ filters.after(list,caption);root.append(sheet);
  function changeDrawer(open){if(!authorized()||!mobile.matches)return;if(side.classList.contains('open')!==open)toggle.click();}
  close.addEventListener('click',()=>{changeDrawer(false);toggle.focus({preventScroll:true});});
  brand?.addEventListener('click',e=>{if(!authorized())return;e.preventDefault();e.stopImmediatePropagation();go('admin-inicio');},true);
+ headerBrand.addEventListener('click',()=>go('admin-inicio'));
  // Sticky is unreliable inside the shared overflow-constrained shell. Keep
  // the platform header viewport-fixed and reserve its *actual* responsive
  // height in the workspace, including safe areas and wrapped labels.
@@ -2878,6 +2930,9 @@ filters.after(list,caption);root.append(sheet);
  function sync(){
   scheduled=false;const active=authorized();
   if(active)body.dataset.msAdminV1='true';else delete body.dataset.msAdminV1;
+  headerBrand.hidden=!active;headerBrand.disabled=!active||!linkFor('admin-inicio');
+  const homeLabel=({en:'MATTSYSTEM — Back to Home',pt:'MATTSYSTEM — Voltar ao início',gn:'MATTSYSTEM — Ejevy ñepyrũme'})[document.documentElement.lang.split('-')[0]]||'MATTSYSTEM — Volver a Inicio';
+  headerBrand.setAttribute('aria-label',homeLabel);headerBrand.title=homeLabel;
   if(!active){dock.hidden=true;signature='';dock.replaceChildren();for(const key of ['--av1-main-left','--av1-main-right','--av1-header-height'])main.style.removeProperty(key);return;}
   measureHeader();
   const links=shortcuts.map(([key,label,icon])=>[key,label,icon,linkFor(key)]).filter(x=>x[3]);
@@ -2889,6 +2944,7 @@ filters.after(list,caption);root.append(sheet);
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(sync);}}
  new MutationObserver(schedule).observe(body,{attributes:true,attributeFilter:['class']});
  new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','aria-hidden','aria-current','aria-disabled']});
+ new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  for(const event of ['panaderia:authenticated','panaderia:pagenavigate','hashchange','pageshow'])window.addEventListener(event,schedule);
  Promise.resolve(window.PanaderiaAuthReady).then(schedule).catch(()=>{});
  let start=null,ignoredClickUntil=0,ignoredTarget=null;
@@ -2952,9 +3008,17 @@ filters.after(list,caption);root.append(sheet);
   // authenticated owner shell. These rules do not affect client businesses.
   [home,'--home-panel:var(--av1-paper);--home-ink:var(--av1-ink);--home-muted:var(--av1-muted);--home-line:var(--av1-line);--home-row:var(--av1-soft);--home-accent:var(--av1-purple);--home-shadow:0 2px 8px #191b3a08'],
   [home+' .ms-home-hero>div:first-child>small','display:none!important'],
-  [home+' .ms-home-hero-side','min-width:0;max-width:100%;gap:6px!important'],
-  [home+' .ms-home-version','background:#ffffff15!important;border-color:#ffffff60!important;color:#fff!important;border-radius:8px!important;white-space:normal!important;overflow-wrap:anywhere'],
-  [home+' #msHomeRefresh','background:#ffffff15!important;border-color:#ffffff60!important;min-height:42px!important'],
+  [home+' .ms-home-hero-side','display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch!important;justify-items:stretch!important;min-width:0;max-width:100%;gap:7px!important'],
+  [home+' .ms-home-version','grid-column:1/-1;justify-self:start;display:inline-flex!important;background:#ffffff12!important;border:1px solid #ffffff30!important;color:#fff!important;border-radius:8px!important;padding:4px 9px!important;min-height:28px;font-size:11px!important;white-space:nowrap!important;gap:6px!important'],
+  [home+' .ms-home-version img','width:19px!important;height:19px!important;border-radius:5px'],
+  [home+' .ms-home-hero-side :is(#msHomeRefresh,#msOwnerCustomize)','display:flex!important;align-items:center!important;justify-content:center!important;gap:6px!important;min-width:0!important;min-height:44px!important;height:auto!important;padding:8px 10px!important;white-space:normal!important;overflow-wrap:anywhere!important;font-size:12px!important;font-weight:700!important;color:#fff!important;border:1px solid #ffffff55!important;border-radius:9px!important;background:#ffffff12!important'],
+  [home+' .ms-home-hero-side #msOwnerCustomize','background:#ffffff25!important'],
+  [home+' .ms-home-hero-side :is(#msHomeRefresh,#msOwnerCustomize):focus-visible','outline:2px solid var(--av1-gold)!important;outline-offset:2px!important'],
+  [home+' :is(.ms-home-kpis,.ms-home-kpi,.ms-owner-comparison,.ms-home-panel,.ms-home-right)[hidden]','display:none!important'],
+  [home+'.ms-owner-compact .ms-home-kpi','padding:9px!important;gap:6px!important'],
+  [home+'.ms-owner-compact .ms-home-kpi small:not(.ms-owner-comparison)','display:none!important'],
+  [home+'.ms-owner-compact .ms-home-panel','padding:10px!important;gap:8px!important'],
+  [home+'.ms-owner-compact #msEightQuick button','padding-block:8px!important;min-height:44px!important'],
   [home+' .ms-home-kpi','display:grid!important;grid-template-columns:38px minmax(0,1fr);align-items:start!important;gap:10px!important;min-height:0!important;padding:13px!important;background:var(--av1-paper)!important;color:var(--av1-ink)!important'],
   [home+' .ms-home-kpi-icon','display:grid!important;place-items:center;width:38px;height:38px;border-radius:10px;background:var(--av1-soft);color:var(--av1-purple)!important;font-size:22px!important'],
   [home+' .ms-home-kpi-copy','display:grid;gap:4px!important;min-width:0;overflow-wrap:anywhere'],
@@ -2990,7 +3054,7 @@ filters.after(list,caption);root.append(sheet);
   [home+' .ms-home-kpi-icon','width:30px;height:30px;border-radius:8px;font-size:18px!important'],
   [home+' .ms-home-kpi h2','font-size:12px!important'],
   [home+' .ms-home-kpi strong','font-size:24px!important'],
-  [home+' .ms-home-hero-side','width:100%;justify-content:space-between;align-items:center;flex-wrap:wrap'],
+  [home+' .ms-home-hero-side','width:100%;grid-template-columns:repeat(2,minmax(0,1fr))!important'],
   [home+' :is(.ms-home-link,#msHomeRefresh)','min-height:44px!important'],
   [home+' .ms-home-panel','padding:11px!important'],
   [home+' .ms-home-event','grid-template-columns:32px minmax(0,1fr) minmax(0,66px)!important;gap:7px!important;min-height:54px!important'],

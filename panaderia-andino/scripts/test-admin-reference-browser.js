@@ -150,7 +150,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    const source=new DOMParser().parseFromString(html,'text/html');
    for(const style of source.querySelectorAll('style'))document.head.append(style.cloneNode(true));
    const sidebar=source.querySelector('#sidebar'),main=document.createElement('main');main.className='main-content';main.append(source.querySelector('.topbar.account-topbar'));
-   const content=document.createElement('div');content.className='page-content';content.innerHTML='<section class="page-view active" id="page-admin-inicio"><h1>Inicio de pruebas</h1><div style="height:1200px">Contenido de prueba</div></section>';main.append(content);document.querySelector('.app-shell').append(sidebar,main);
+   const content=document.createElement('div');content.className='page-content';const home=source.querySelector('#page-admin-inicio');home.classList.add('active');const spacer=document.createElement('div');spacer.style.height='1200px';home.append(spacer);content.append(home);main.append(content);document.querySelector('.app-shell').append(sidebar,main);
+   const storage=new Map();Object.defineProperty(window,'localStorage',{configurable:true,value:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,String(v)),removeItem:k=>storage.delete(k)}});
    const allowed=['admin-inicio','admin-panaderias','admin-licencias','admin-usuarios','admin-tecnico','admin-control','admin-centro','administracion','admin-precios','admin-cotizador','admin-commercial','admin-contracts','reportes-globales','admin-matt-ai','admin-equipo','admin-notificaciones','admin-support','admin-version-published'];
    for(const link of sidebar.querySelectorAll('.nav-menu [data-page-link]')){link.hidden=!allowed.includes(link.dataset.pageLink);link.classList.toggle('active',link.dataset.pageLink==='admin-inicio');link.setAttribute('aria-hidden',String(link.hidden));link.removeAttribute('aria-current');}
    document.querySelector('#msOwnerToolbar').hidden=false;document.querySelector('#accountMenuPanel').hidden=true;
@@ -173,6 +174,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await shell.addStyleTag({content:'html body.platform-admin .sidebar .brand::after{content:"MATTSYSTEM";font-size:18px;font-weight:850}'});
   await shell.addScriptTag({content:nav.slice(0,nav.indexOf('/* Owner-only experience:'))});
   await shell.waitForFunction(()=>document.querySelector('.nav-menu').dataset.adminGrouped==='true');
+  const prefStart=nav.indexOf('/* Owner-only experience:'),prefEnd=nav.indexOf('/* Administrative inbox:');
+  assert(prefStart>=0&&prefEnd>prefStart);await shell.addScriptTag({content:nav.slice(prefStart,prefEnd)});
+  const quickStart=nav.indexOf('/* Propuesta 8.'),quickEnd=nav.indexOf('// Client dashboard and navigation.',quickStart);
+  assert(quickStart>=0&&quickEnd>quickStart);await shell.addScriptTag({content:nav.slice(quickStart,quickEnd)});
   const agendaStart=nav.indexOf('/* Mobile shortcuts use the same session');
   const agendaEnd=nav.indexOf('/* One mobile list backed by the two original license tables. */');
   assert(agendaStart>=0&&agendaEnd>agendaStart);
@@ -195,6 +200,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    const contentAtTop=await shell.locator('.page-content').boundingBox();
    const workspaceAtTop=await shell.locator('.main-content').boundingBox();
    assert(headerAtTop&&workspaceAtTop&&Math.abs(headerAtTop.x-workspaceAtTop.x)<=1&&Math.abs(headerAtTop.width-workspaceAtTop.width)<=1,'Header must align with the workspace at '+width);
+   const brand=await shell.locator('#msAdminV1Home').evaluate(e=>{const box=e.getBoundingClientRect(),text=e.querySelector('span').getBoundingClientRect(),actions=document.querySelector('.topbar-actions').getBoundingClientRect();return {height:box.height,left:box.left,right:box.right,textRight:text.right,actionsLeft:actions.left};});
+   assert(brand.height>=43.99&&brand.left>=headerAtTop.x-1&&brand.textRight<=brand.actionsLeft+2&&brand.right<=brand.actionsLeft+2,'Header brand overlaps actions '+width+' '+JSON.stringify(brand));
    assert(headerAtTop&&contentAtTop&&contentAtTop.y>=headerAtTop.y+headerAtTop.height-1,'Header overlaps the beginning of the workspace at '+width);
    await shell.evaluate(()=>window.scrollTo(0,420));
    await shell.waitForFunction(()=>window.scrollY>200);
@@ -231,6 +238,40 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   }
   await shell.setViewportSize({width:390,height:740});await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').click();assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-licencias');
   await shell.waitForFunction(()=>document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').getAttribute('aria-current')==='page');
+  const headerLogo=shell.locator('#msAdminV1Home');
+  assert.equal(await headerLogo.textContent(),'MATTSYSTEM');
+  assert.equal(await headerLogo.locator('img').getAttribute('src'),'/icons/icon.svg?v=4');
+  await headerLogo.click();assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-inicio');
+  await shell.locator('#msOwnerCustomize').click();
+  const prefs=shell.locator('#msOwnerCustomizeDialog');await prefs.waitFor({state:'visible'});
+  assert.equal(await prefs.locator('input[data-home-panel]').count(),15);
+  await prefs.locator('[data-home-panel=businesses]').uncheck();
+  await prefs.locator('[data-home-panel=comparison]').uncheck();
+  await prefs.locator('[data-home-panel="quick:adminLicensesNav"]').uncheck();
+  await prefs.locator('[data-home-panel=activity]').uncheck();
+  await prefs.locator('[data-home-panel=compact]').check();
+  await prefs.getByRole('button',{name:'Cerrar',exact:true}).click();
+  assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),false);
+  assert.equal(await shell.locator('#msHomeCompareUsers').isVisible(),false);
+  assert.equal(await shell.locator('#msEightQuick button').filter({hasText:'Suscripciones'}).count(),0);
+  assert.equal(await shell.locator('.ms-home-activity').isVisible(),false);
+  assert.equal(await shell.locator('.ms-home-health').isVisible(),true);
+  assert.equal(await shell.locator('#page-admin-inicio').evaluate(e=>e.classList.contains('ms-owner-compact')),true);
+  await shell.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-admin-other',isPlatformAdmin:true};window.dispatchEvent(new Event('panaderia:authenticated'));});
+  assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),true,'Preferences must not leak to another administrator');
+  assert.equal(await shell.locator('#msEightQuick button').filter({hasText:'Suscripciones'}).count(),1);
+  await shell.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-admin',isPlatformAdmin:true};window.dispatchEvent(new Event('panaderia:authenticated'));});
+  assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),false,'Preferences recovered for original administrator');
+  await shell.locator('#msOwnerCustomize').click();assert.equal(await prefs.locator('[data-home-panel=compact]').isChecked(),true);
+  await prefs.getByRole('button',{name:'Restablecer vista'}).click();
+  assert.equal(await prefs.locator('[data-home-panel=compact]').isChecked(),false);
+  await prefs.getByRole('button',{name:'Cerrar',exact:true}).click();
+  assert.equal(await shell.locator('#msHomeBusinesses').isVisible(),true);
+  assert.equal(await shell.locator('#msEightQuick button').filter({hasText:'Suscripciones'}).count(),1);
+  assert.equal(await shell.locator('.ms-home-health').isVisible(),true);
+  await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').click();
+  await shell.waitForFunction(()=>document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').getAttribute('aria-current')==='page');
+  console.log('PASS administrator brand returns from subscriptions; per-admin configurable metrics, comparisons, shortcuts, panels, density and reset');
   const agendaButton=shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-agenda"]');
   const agenda=shell.locator('#msSalesAgenda');
   assert.equal(await agendaButton.getAttribute('aria-current'),null,'Agenda is not the license page');
@@ -312,7 +353,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await agendaButton.waitFor({state:'visible'});
   console.log('PASS administrator Agenda: original dialog, on-demand mocked data, 6 theme/viewport combinations, permissions and technical sidebar');
   await shell.evaluate(()=>document.querySelector('.nav-menu [data-page-link="admin-usuarios"]').hidden=true);await shell.waitForFunction(()=>!document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-usuarios"]'));
-  await shell.evaluate(()=>document.body.classList.add('admin-support-mode'));await shell.waitForFunction(()=>!document.body.hasAttribute('data-ms-admin-v1'));assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
+  await shell.evaluate(()=>document.body.classList.add('admin-support-mode'));await shell.waitForFunction(()=>!document.body.hasAttribute('data-ms-admin-v1'));assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);assert.equal(await headerLogo.isVisible(),false);
   await shell.evaluate(()=>window.dispatchEvent(new Event('panaderia:open-admin-agenda')));
   assert.equal(await agenda.isVisible(),false);
   assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),verifiedAgendaCalls);
@@ -357,7 +398,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
        const home=await uniform.evaluate(()=>{
         const page=document.getElementById('page-admin-inicio'),cards=[...page.querySelectorAll('.ms-home-kpi')],grid=page.querySelector('.ms-home-kpis');
         const box=n=>{const r=n.getBoundingClientRect();return {left:r.left,right:r.right,top:r.top,height:r.height};};
-        return {cards:cards.map(n=>({box:box(n),overflow:n.scrollWidth-n.clientWidth,background:getComputedStyle(n).backgroundColor})),columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,actions:[...page.querySelectorAll('.ms-home-link,#msHomeRefresh')].map(box),color:getComputedStyle(cards[0].querySelector('strong')).color,genericIntro:getComputedStyle(page.querySelector('.ms-home-hero>div:first-child>small')).display,visibleCounts:cards.every(c=>c.querySelector('strong').getClientRects().length>0)};
+        return {cards:cards.map(n=>({box:box(n),overflow:n.scrollWidth-n.clientWidth,background:getComputedStyle(n).backgroundColor})),columns:getComputedStyle(grid).gridTemplateColumns.split(' ').length,actions:[...page.querySelectorAll('.ms-home-link,#msHomeRefresh,#msOwnerCustomize')].map(box),heroActions:[...page.querySelectorAll('#msHomeRefresh,#msOwnerCustomize')].map(box),color:getComputedStyle(cards[0].querySelector('strong')).color,genericIntro:getComputedStyle(page.querySelector('.ms-home-hero>div:first-child>small')).display,visibleCounts:cards.every(c=>c.querySelector('strong').getClientRects().length>0)};
        });
        assert.equal(home.cards.length,4);
        assert.equal(home.genericIntro,'none');
@@ -366,6 +407,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
        assert(home.cards.every(c=>c.background===(theme==='dark'?'rgb(35, 38, 65)':'rgb(255, 255, 255)')),'Dashboard cards must follow theme');
        assert.equal(home.color,theme==='dark'?'rgb(245, 243, 255)':'rgb(35, 34, 62)');
        assert(home.actions.every(a=>a.height>=43&&a.left>=-1&&a.right<=width+2),'Dashboard actions clipped or too small '+theme+' '+width+' '+JSON.stringify(home.actions));
+       assert(Math.abs(home.heroActions[0].top-home.heroActions[1].top)<1&&Math.abs((home.heroActions[0].right-home.heroActions[0].left)-(home.heroActions[1].right-home.heroActions[1].left))<=2,'Hero action alignment '+theme+' '+width+' '+JSON.stringify(home.heroActions));
        if(width<768)assert.equal(home.columns,2,'Mobile dashboard must retain two columns even on narrow phones');
       }
      }

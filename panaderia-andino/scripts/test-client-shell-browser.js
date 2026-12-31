@@ -317,6 +317,15 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.waitForTimeout(100);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=products]').count(),0);assert.equal(await page.locator('#msV1DrawerNav [data-ms-v1-key=productos]').count(),1);
   await page.evaluate(()=>{window.PanaderiaAuth.user.businessConfig.industry='comercio';window.dispatchEvent(new Event('panaderia:authenticated'));});
   await page.waitForFunction(()=>document.querySelector('#msV1Dock button:nth-child(2)').dataset.msV1Key==='sales');assert.deepEqual((await keys()).slice(0,4),['dashboard','sales','cash','inventory']);checks++;
+  // The actual Sales shortcut and brand must return through the normal guard, retaining the tenant.
+  await page.locator('#msV1Dock [data-ms-v1-key=sales]').click();
+  await page.waitForFunction(()=>!document.querySelector('#page-dashboard').classList.contains('active'));
+  await page.evaluate(()=>window.fixtureGuard=false);
+  await page.locator('#msV1Home').click();assert.equal(await page.locator('#page-dashboard').evaluate(e=>e.classList.contains('active')),false);
+  await page.evaluate(()=>window.fixtureGuard=true);
+  await page.locator('#msV1Home').click();await page.waitForSelector('#page-dashboard',{state:'visible'});
+  assert.equal(await page.locator('#msV1Home').textContent(),'MATTSYSTEM');
+  assert.equal(await page.evaluate(()=>window.PanaderiaAuth.user.businessId),'business-qa');checks+=4;
 
   for(const [industry,expected,label] of [['panaderias',['dashboard','production','pedidos'],null],['barberias_peluquerias',['dashboard','sales','cash'],'Agenda'],['talleres_mecanicos',['dashboard','sales','cash'],'Órdenes'],['empresas_servicios',['dashboard','sales','cash'],'Agenda']]){
    await page.evaluate(industry=>{window.PanaderiaAuth.user.businessConfig.industry=industry;window.dispatchEvent(new Event('panaderia:authenticated'));},industry);
