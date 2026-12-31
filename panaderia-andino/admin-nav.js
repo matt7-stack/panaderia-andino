@@ -2145,13 +2145,13 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  #msSalesAgenda header button{padding:5px;width:44px}
  #msSalesAgenda .ag-content{gap:10px;padding:12px 12px calc(24px + env(safe-area-inset-bottom))}
  #msSalesAgenda .ag-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
- #msSalesAgenda .ag-summary button{display:grid;gap:3px;text-align:left;padding:10px 8px;border-radius:14px;font-size:11px;line-height:1.15;color:#514c6b}
+ #msSalesAgenda .ag-summary button{display:grid;gap:3px;overflow-wrap:anywhere;text-align:left;padding:10px 8px;border-radius:14px;font-size:11px;line-height:1.15;color:#514c6b}
  #msSalesAgenda .ag-summary strong{font-size:21px;color:#362a78}
  #msSalesAgenda .ag-summary button:first-child strong{color:#bf394b}
  #msSalesAgenda .ag-summary button[aria-pressed=true]{background:#ede8ff;border-color:#7455cd}
  #msSalesAgenda .ag-calendar{padding:8px;background:white;border:1px solid #e3dff1;border-radius:15px}
  #msSalesAgenda .ag-month{display:flex;align-items:center;justify-content:space-between}
- #msSalesAgenda .ag-month button{font-size:22px;border:0;min-width:40px;min-height:38px;color:#5735ab;padding:0}
+ #msSalesAgenda .ag-month button{font-size:22px;border:0;min-width:44px;min-height:44px;color:#5735ab;padding:0}
  #msSalesAgenda .ag-month strong{font-size:13px;text-transform:capitalize}
  #msSalesAgenda .ag-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
  #msSalesAgenda .ag-week button{display:grid;justify-items:center;gap:4px;padding:6px 0;border-color:transparent;font-size:11px;color:#645e7a}
@@ -2164,13 +2164,13 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  #msSalesAgenda .ag-search{width:100%;box-sizing:border-box;padding-inline:13px;font-size:16px;font-weight:400}
  #msSalesAgenda .ag-row select{width:100%;font-size:12px}
  #msSalesAgenda details{padding:6px 12px}
- #msSalesAgenda summary{list-style:none;line-height:42px}
+ #msSalesAgenda summary{list-style:none;min-height:44px;line-height:1.35;display:flex;align-items:center;overflow-wrap:anywhere}
  #msSalesAgenda summary::-webkit-details-marker{display:none}
  #msSalesAgenda input[type=date]{box-sizing:border-box;width:100%}
  #msSalesAgenda .ag-list article{position:relative;border-left:4px solid var(--ag-accent,#6843c7);box-shadow:0 3px 9px #29235b08;padding:13px}
  #msSalesAgenda .ag-list article[data-kind=Cobros]{--ag-accent:#078467}
- #msSalesAgenda .ag-list article[data-kind=Pruebas]{--ag-accent:#c98513}
- #msSalesAgenda .ag-list article[data-kind=Seguimientos]{--ag-accent:#346fcc}
+ #msSalesAgenda .ag-list article[data-kind=Pruebas]{--ag-accent:#91600e}
+ #msSalesAgenda .ag-list article[data-kind=Seguimientos]{--ag-accent:#2c60b6}
  #msSalesAgenda .ag-list article[data-kind=Recordatorios]{--ag-accent:#aa4783}
  #msSalesAgenda .ag-list article strong{font-size:16px}
  #msSalesAgenda .ag-label{display:flex;justify-content:space-between;align-items:center;gap:5px;font-size:12px}
@@ -2181,9 +2181,101 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  #msSalesAgenda button:focus-visible{outline:2px solid #976bea;outline-offset:1px}
  #msSalesAgenda .ag-empty{text-align:center;background:#fff;padding:18px;border-radius:12px;font-size:14px}
  #msSalesAgenda .ag-empty button{display:block;margin:12px auto 0}
+ #msSalesAgenda .ag-label{flex-wrap:wrap}
+ #msSalesAgenda .ag-month strong{text-align:center;overflow-wrap:anywhere}
+ html[data-mattsystem-theme=dark] #msSalesAgenda{background:#191d34;color:#f5f3ff;color-scheme:dark}
+ html[data-mattsystem-theme=dark] #msSalesAgenda :is(article,details,.ag-calendar,.ag-empty){background:#232641;border-color:#3b3d59;color:#f5f3ff}
+ html[data-mattsystem-theme=dark] #msSalesAgenda :is(button,input,select){background:#2f304c;color:#f5f3ff;border-color:#494762}
+ html[data-mattsystem-theme=dark] #msSalesAgenda input::placeholder{color:#c3c2d9}
+ html[data-mattsystem-theme=dark] #msSalesAgenda header button{background:#ffffff18;color:white}
+ html[data-mattsystem-theme=dark] #msSalesAgenda :is(small,.ag-note){color:#c3c2d9}
+ html[data-mattsystem-theme=dark] #msSalesAgenda header small{color:#ffda82}
+ html[data-mattsystem-theme=dark] #msSalesAgenda :is(summary,.ag-month button,.ag-summary strong,.today){color:#d0c3ff}
+ html[data-mattsystem-theme=dark] #msSalesAgenda :is(.late,.ag-summary button:first-child strong){color:#ffb4bf}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-week button{border-color:transparent}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-week button.today{background:#383052;color:#e5d9ff}
+ html[data-mattsystem-theme=dark] #msSalesAgenda :is(button.primary,button[aria-pressed=true]){background:#6042b6;color:white;border-color:#ae97f6}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-summary button[aria-pressed=true] strong{color:white}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article{--ag-accent:#c4a8ff;border-left-color:var(--ag-accent);box-shadow:none}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article[data-kind=Cobros]{--ag-accent:#70e1c1}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article[data-kind=Pruebas]{--ag-accent:#ffd184}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article[data-kind=Seguimientos]{--ag-accent:#9cc4ff}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article[data-kind=Recordatorios]{--ag-accent:#ffb5e1}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article button.ag-open{background:transparent;color:#f5f3ff}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-open:after{color:#d0c3ff}
+ html[data-mattsystem-theme=dark] #msSalesAgenda .ag-list article .ag-note{color:#c3c2d9}
  `;
+ const agWords={
+  "Agenda comercial":["Sales agenda","Agenda comercial","Agenda comercial"],
+  "Cerrar agenda":["Close agenda","Emboty agenda","Fechar agenda"],
+  "Tipo de actividad":["Activity type","Tembiapo rehegua","Tipo de atividade"],
+  "Período":["Period","Aravo","Período"],
+  "Todo":["All","Opavave","Tudo"],
+  "Cobros":["Collections","Kobro","Cobranças"],
+  "Licencias":["Licenses","Lisénsia","Licenças"],
+  "Pruebas":["Trials","Prueba","Testes"],
+  "Seguimientos":["Follow-ups","Seguimiento","Acompanhamentos"],
+  "Recordatorios":["Reminders","Mandu’arã","Lembretes"],
+  "Todas las fechas":["All dates","Ára opavave","Todas as datas"],
+  "Atrasadas":["Overdue","Ára ohasáva","Atrasadas"],
+  "Hoy":["Today","Ko árape","Hoje"],
+  "Mañana":["Tomorrow","Ko’ẽrõ","Amanhã"],
+  "Próximos 7 días":["Next 7 days","7 ára oútava","Próximos 7 dias"],
+  "Próximos 30 días":["Next 30 days","30 ára oútava","Próximos 30 dias"],
+  "Próx. 7 días":["Next 7 days","7 ára oútava","Próx. 7 dias"],
+  "Actualizar":["Refresh","Embohekopyahu","Atualizar"],
+  "Actualizar agenda":["Refresh agenda","Embohekopyahu agenda","Atualizar agenda"],
+  "Buscar negocio, tarea o plan":["Search business, task or plan","Eheka negocio, tembiapo térã plan","Buscar negócio, tarefa ou plano"],
+  "Semana visible":["Displayed week","Arapokõindy ojehecháva","Semana exibida"],
+  "Día elegido":["Selected day","Ára ojeporavóva","Dia escolhido"],
+  "Semana anterior":["Previous week","Arapokõindy ohasáva","Semana anterior"],
+  "Semana siguiente":["Next week","Arapokõindy oútava","Próxima semana"],
+  "Guardar recordatorio":["Save reminder","Eñongatu mandu’arã","Salvar lembrete"],
+  "Ej. Llamar a Comercial López":["E.g. Call López Store","Techapyrã: Ehenói Comercial López","Ex.: Ligar para Comercial López"],
+  "Recordatorio":["Reminder","Mandu’arã","Lembrete"],
+  "Fecha del recordatorio":["Reminder date","Mandu’arã ára","Data do lembrete"],
+  "Prioridad":["Priority","Prioridad","Prioridade"],
+  "Prioridad normal":["Normal priority","Prioridad normal","Prioridade normal"],
+  "Prioridad alta":["High priority","Prioridad yvate","Prioridade alta"],
+  "Urgente":["Urgent","Pya’e","Urgente"],
+  "Prioridad baja":["Low priority","Prioridad michĩ","Prioridade baixa"],
+  "＋ Nuevo recordatorio":["＋ New reminder","＋ Mandu’arã pyahu","＋ Novo lembrete"],
+  "Se guarda como tarea sin asignar en Equipo.":["Saved as an unassigned task in Team.","Oñeñongatu tembiapo oñeme’ẽ’ỹva ramo Equipo-pe.","Salvo como tarefa sem atribuição na Equipe."],
+  "Suscripciones":["Subscriptions","Suscripción","Assinaturas"],
+  "Seguimiento":["Follow-up","Seguimiento","Acompanhamento"],
+  "actividad":["activity","tembiapo","atividade"],
+  "actividades":["activities","tembiapo","atividades"],
+  "Sin actividades para esta selección.":["No activities match this selection.","Ndaipóri tembiapo ko jeporavópe.","Sem atividades para esta seleção."],
+  "No se pudo consultar toda la agenda. Actualizá para reintentar.":["Some agenda data could not be loaded. Refresh to retry.","Ndaikatúi ojehecha agenda kompleto. Embohekopyahu jey.","Não foi possível consultar toda a agenda. Atualize para tentar novamente."],
+  "Ver todo":["View all","Ehecha opavave","Ver tudo"],
+  "Ver seguimiento":["View follow-up","Ehecha seguimiento","Ver acompanhamento"],
+  "Ver licencias":["View licenses","Ehecha lisénsia","Ver licenças"],
+  "Marcar como hecha":["Mark as done","Emarka ojejapómava","Marcar como concluída"],
+  "No se pudo confirmar. Actualizá la agenda.":["Could not confirm. Refresh the agenda.","Ndaikatúi oñemoañete. Embohekopyahu agenda.","Não foi possível confirmar. Atualize a agenda."],
+  "Mostrar más":["Show more","Ehecha hetave","Mostrar mais"],
+  "Actualizando agenda…":["Refreshing agenda…","Oñembohekopyahu agenda…","Atualizando agenda…"],
+  "No se pudo actualizar:":["Could not refresh:","Ndaikatúi oñembohekopyahu:","Não foi possível atualizar:"],
+  "Se muestran los últimos datos disponibles.":["Showing the last available data.","Ojehechauka umi dato ojeguerekóva.","Exibindo os últimos dados disponíveis."],
+  "Guardando…":["Saving…","Oñeñongatu…","Salvando…"],
+  "Recordatorio guardado en Equipo.":["Reminder saved in Team.","Mandu’arã oñeñongatu Equipo-pe.","Lembrete salvo na Equipe."],
+  "No se confirmó el guardado. Actualizá antes de repetir.":["Save not confirmed. Refresh before retrying.","Ñeñongatu noñemoañetéi. Embohekopyahu rejapo jey mboyve.","O salvamento não foi confirmado. Atualize antes de repetir."],
+  "Sin nombre":["Unnamed","Héra’ỹva","Sem nome"],
+  "Fin de prueba":["Trial ends","Prueba paha","Fim do teste"],
+  "Vencimiento":["Expiration","Ára paha","Vencimento"],
+  "Empresa":["Enterprise","Empresa","Empresa"],
+  "Profesional":["Professional","Profesional","Profissional"],
+  "Básico":["Basic","Básico","Básico"],
+  "Sin plan":["No plan","Plan’ỹva","Sem plano"],
+  "Revisar pagos":["Review payments","Ehecha umi pago","Revisar pagamentos"],
+  "Saldo estimado":["Estimated balance","Saldo estimado","Saldo estimado"],
+  "Contactar prospecto":["Contact prospect","Ehenói prospecto","Contatar prospecto"],
+  "Cierre previsto":["Expected close","Cierre previsto","Fechamento previsto"],
+  "Tarea del equipo":["Team task","Equipo rembiapo","Tarefa da equipe"],
+ };
+ const agLang=()=>document.documentElement.lang.split('-')[0];
+ const agT=text=>agWords[text]?.[['en','gn','pt'].indexOf(agLang())]??text;
  const agEl=(tag,text,cls='')=>{const n=document.createElement(tag);n.className=cls;n.textContent=text||'';return n;};
- const agButton=(text,fn,cls)=>{const b=agEl('button',text,cls);b.type='button';b.addEventListener('click',fn);return b;};
+ const agButton=(text,fn,cls)=>{const b=agEl('button',agT(text),cls);b.type='button';b.addEventListener('click',fn);return b;};
  const agDate=value=>{
   if(!value)return '';
   if(/^\d{4}-\d\d-\d\d$/.test(value))return value;
@@ -2193,19 +2285,19 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
  const agAllowed=()=>media.matches&&window.PanaderiaAuth?.user?.isPlatformAdmin===true&&body.classList.contains('platform-admin')&&!body.matches('.auth-locked,.admin-support-mode')&&!!agLink('admin-licencias');
  function agRows(licenses,billing,sales,team){
   const result=[];
-  const add=(kind,title,date,note,route,task)=>{const day=agDate(date);if(day)result.push({kind,title:title||'Sin nombre',day,note,route,task});};
+  const add=(kind,title,date,note,route,task)=>{const day=agDate(date);if(day)result.push({kind,title:title||agT('Sin nombre'),day,note,route,task});};
   for(const x of licenses?.licenses||[]){
    const state=x.effective_status||x.status;
-   if(['active','expired'].includes(state))add(x.is_trial?'Pruebas':'Licencias',x.business_name,x.expires_at,(x.is_trial?'Fin de prueba':'Vencimiento')+' · '+({enterprise:'Empresa',professional:'Profesional',pro:'Profesional',basic:'Básico',premium:'Premium'}[x.plan]||x.plan||'Sin plan'),'admin-licencias');
+   if(['active','expired'].includes(state))add(x.is_trial?'Pruebas':'Licencias',x.business_name,x.expires_at,agT(x.is_trial?'Fin de prueba':'Vencimiento')+' · '+({enterprise:agT('Empresa'),professional:agT('Profesional'),pro:agT('Profesional'),basic:agT('Básico'),premium:'Premium'}[x.plan]||x.plan||agT('Sin plan')),'admin-licencias');
   }
   for(const x of billing?.items||[]){
    if(!['overdue','due','upcoming','review'].includes(x.state))continue;
    const balance=Number(x.expected)-Number(x.allocated||0);
    if(x.state!=='review'&&balance<=0)continue;
-   add('Cobros',x.business,x.due_date,x.state==='review'||!Number.isFinite(balance)?'Revisar pagos':'Saldo estimado · Gs. '+Math.round(balance).toLocaleString('es-PY'),'admin-licencias');
+   add('Cobros',x.business,x.due_date,x.state==='review'||!Number.isFinite(balance)?agT('Revisar pagos'):agT('Saldo estimado')+' · Gs. '+Math.round(balance).toLocaleString('es-PY'),'admin-licencias');
   }
-  for(const x of sales?.items||[])if(!['won','lost','cancelled'].includes(x.stage))add('Seguimientos',x.business_name||x.prospect_name,x.next_follow_up_at||x.expected_close_date,x.next_follow_up_at?'Contactar prospecto':'Cierre previsto','admin-commercial');
-  for(const x of team?.tasks||[])if(['open','in_progress'].includes(x.status))add('Recordatorios',x.title,x.due_date,[x.business,x.member].filter(Boolean).join(' · ')||'Tarea del equipo','admin-equipo',x);
+  for(const x of sales?.items||[])if(!['won','lost','cancelled'].includes(x.stage))add('Seguimientos',x.business_name||x.prospect_name,x.next_follow_up_at||x.expected_close_date,agT(x.next_follow_up_at?'Contactar prospecto':'Cierre previsto'),'admin-commercial');
+  for(const x of team?.tasks||[])if(['open','in_progress'].includes(x.status))add('Recordatorios',x.title,x.due_date,[x.business,x.member].filter(Boolean).join(' · ')||agT('Tarea del equipo'),'admin-equipo',x);
   return result.sort((a,b)=>a.day.localeCompare(b.day));
  }
  let agSession=null;
@@ -2216,38 +2308,39 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   const auth=window.PanaderiaAuth,user=auth.user,token=agSession={actor:user};
   const current=()=>agSession===token&&agenda.open&&auth.user===user&&window.PanaderiaAuth===auth&&agAllowed();
   const op=(command,data={})=>auth.api('/api/admin/operations',{method:'POST',body:JSON.stringify({command,...data})});
-  const head=agEl('header'),title=agEl('h2','Agenda comercial'),close=agButton('×',closeAgenda);
-  title.id='msSalesAgendaTitle';close.setAttribute('aria-label','Cerrar agenda');head.append(title,close);
+  const head=agEl('header'),title=agEl('h2',agT('Agenda comercial')),close=agButton('×',closeAgenda);
+  title.id='msSalesAgendaTitle';close.setAttribute('aria-label',agT('Cerrar agenda'));head.append(title,close);
   const content=agEl('div','','ag-content'),controls=agEl('div','','ag-row'),tools=agEl('div','','ag-row'),list=agEl('div','','ag-list'),msg=agEl('small'),count=agEl('strong');
   msg.setAttribute('role','status');
   const filter=agEl('select'),period=agEl('select');
-  filter.setAttribute('aria-label','Tipo de actividad');period.setAttribute('aria-label','Período');
-  for(const label of ['Todo','Cobros','Licencias','Pruebas','Seguimientos','Recordatorios'])filter.append(new Option(label,label));
-  for(const [key,label] of [['all','Todas las fechas'],['late','Atrasadas'],['today','Hoy'],['week','Próximos 7 días'],['month','Próximos 30 días']])period.append(new Option(label,key));
+  filter.setAttribute('aria-label',agT('Tipo de actividad'));period.setAttribute('aria-label',agT('Período'));
+  for(const label of ['Todo','Cobros','Licencias','Pruebas','Seguimientos','Recordatorios'])filter.append(new Option(agT(label),label));
+  for(const [key,label] of [['all','Todas las fechas'],['late','Atrasadas'],['today','Hoy'],['week','Próximos 7 días'],['month','Próximos 30 días']])period.append(new Option(agT(label),key));
   const refresh=agButton('Actualizar',loadAgenda),go=key=>{if(!current())return;const link=agLink(key);if(link){closeAgenda();link.click();}};
 
   function iconBtn(text,icon,fn){
-   const b=agButton('',fn);b.setAttribute('aria-label',text);b.title=text;b.append(agEl('i','','bi bi-'+icon));return b;
+   const b=agButton('',fn);b.setAttribute('aria-label',agT(text));b.title=agT(text);b.append(agEl('i','','bi bi-'+icon));return b;
   }
   const today=agDate(new Date());
   const shift=(date,n)=>new Date(Date.parse(date)+n*86400000).toISOString().slice(0,10);
-  const pretty=(date,opts)=>new Date(date+'T12:00:00Z').toLocaleDateString('es-PY',{...opts,timeZone:'UTC'});
+  const pretty=(date,opts)=>new Date(date+'T12:00:00Z').toLocaleDateString(({en:'en-US',pt:'pt-BR'}[agLang()]||'es-PY'),{...opts,timeZone:'UTC'});
   title.append(agEl('small',pretty(today,{weekday:'long',day:'numeric',month:'long'})));
-  refresh.textContent='';refresh.setAttribute('aria-label','Actualizar agenda');refresh.append(agEl('i','','bi bi-arrow-clockwise'));
+  refresh.textContent='';refresh.setAttribute('aria-label',agT('Actualizar agenda'));refresh.append(agEl('i','','bi bi-arrow-clockwise'));
   head.replaceChildren(title,refresh,close);
   const summary=agEl('div','','ag-summary'),calendar=agEl('div','','ag-calendar'),month=agEl('div','','ag-month'),week=agEl('div','','ag-week'),range=agEl('strong');
-  let start=shift(today,-((new Date(today).getUTCDay()+6)%7)),chosen='',rows=[],limit=30,serial=0;
-  const search=agEl('input','','ag-search');search.type='search';search.placeholder='Buscar negocio, tarea o plan';search.setAttribute('aria-label',search.placeholder);search.value='';
+  let start=shift(today,-((new Date(today).getUTCDay()+6)%7)),chosen='',rows=[],limit=30,serial=0,failed=[];
+  const snapshots=[null,null,null,null];
+  const search=agEl('input','','ag-search');search.type='search';search.placeholder=agT('Buscar negocio, tarea o plan');search.setAttribute('aria-label',search.placeholder);search.value='';
   const clear=()=>{chosen='';period.value='all';filter.value='Todo';search.value='';limit=30;draw();};
   const navigate=n=>{start=shift(start,n);chosen='';period.value='range';limit=30;draw();};
-  period.append(new Option('Semana visible','range'),new Option('Día elegido','day'));
+  period.append(new Option(agT('Semana visible'),'range'),new Option(agT('Día elegido'),'day'));
   month.append(iconBtn('Semana anterior','chevron-left',()=>navigate(-7)),range,iconBtn('Semana siguiente','chevron-right',()=>navigate(7)));
   calendar.append(month,week);
-  const details=agEl('details'),form=agEl('form'),name=agEl('input'),due=agEl('input'),save=agEl('button','Guardar recordatorio','primary'),notice=agEl('small');
-  name.required=true;name.maxLength=180;name.placeholder='Ej. Llamar a Comercial López';name.setAttribute('aria-label','Recordatorio');due.type='date';due.required=true;due.value=today;due.setAttribute('aria-label','Fecha del recordatorio');
-  const priority=agEl('select');priority.setAttribute('aria-label','Prioridad');
-  for(const [value,label] of [['normal','Prioridad normal'],['high','Prioridad alta'],['urgent','Urgente'],['low','Prioridad baja']])priority.append(new Option(label,value));
-  form.append(name,due,priority,save);details.append(agEl('summary','＋ Nuevo recordatorio'),form,agEl('small','Se guarda como tarea sin asignar en Equipo.'),notice);
+  const details=agEl('details'),form=agEl('form'),name=agEl('input'),due=agEl('input'),save=agEl('button',agT('Guardar recordatorio'),'primary'),notice=agEl('small');
+  name.required=true;name.maxLength=180;name.placeholder=agT('Ej. Llamar a Comercial López');name.setAttribute('aria-label',agT('Recordatorio'));due.type='date';due.required=true;due.value=today;due.setAttribute('aria-label',agT('Fecha del recordatorio'));
+  const priority=agEl('select');priority.setAttribute('aria-label',agT('Prioridad'));
+  for(const [value,label] of [['normal','Prioridad normal'],['high','Prioridad alta'],['urgent','Urgente'],['low','Prioridad baja']])priority.append(new Option(agT(label),value));
+  form.append(name,due,priority,save);details.append(agEl('summary',agT('＋ Nuevo recordatorio')),form,agEl('small',agT('Se guarda como tarea sin asignar en Equipo.')),notice);
   details.addEventListener('toggle',()=>{if(details.open&&chosen&&!name.value)due.value=chosen;});
   controls.append(filter,period);
   tools.append(agButton('Suscripciones',()=>go('admin-licencias'),'primary'));
@@ -2259,44 +2352,45 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   function draw(){
    const until=shift(today,7);
    const term=norm(search.value);
-   const matches=rows.filter(r=>(filter.value==='Todo'||filter.value===r.kind)&&norm(r.title+' '+r.note+' '+r.kind).includes(term));
+   const matches=rows.filter(r=>(filter.value==='Todo'||filter.value===r.kind)&&norm(r.title+' '+r.note+' '+r.kind+' '+agT(r.kind)).includes(term));
    const untilMonth=shift(today,30),endWeek=shift(start,7);
    const within=(d,key)=>({all:true,late:d<today,today:d===today,week:d>=today&&d<until,month:d>=today&&d<untilMonth,day:d===chosen,range:d>=start&&d<endWeek})[key];
    summary.replaceChildren();
    for(const [key,label] of [['late','Atrasadas'],['today','Hoy'],['week','Próx. 7 días']]){
     const b=agButton('',()=>{start=shift(today,-((new Date(today).getUTCDay()+6)%7));chosen='';period.value=period.value===key?'all':key;limit=30;draw();});
-    b.append(agEl('strong',String(matches.filter(r=>within(r.day,key)).length)),agEl('span',label));b.setAttribute('aria-pressed',String(period.value===key));summary.append(b);
+    b.append(agEl('strong',String(matches.filter(r=>within(r.day,key)).length)),agEl('span',agT(label)));b.setAttribute('aria-pressed',String(period.value===key));summary.append(b);
    }
    range.textContent=pretty(start,{day:'numeric',month:'short'})+' – '+pretty(shift(start,6),{day:'numeric',month:'short',year:'numeric'});
    week.replaceChildren();
    for(let i=0;i<7;i++){
     const day=shift(start,i),n=matches.filter(r=>r.day===day).length;
-    const b=agButton(['L','M','X','J','V','S','D'][i],()=>{chosen=chosen===day?'':day;period.value=chosen?'day':'all';limit=30;draw();},(n?'has-items ':'')+(day===today?'today':''));
-    b.append(agEl('strong',String(Number(day.slice(-2)))));b.setAttribute('aria-label',pretty(day,{dateStyle:'full'})+' · '+n+' actividades');b.setAttribute('aria-pressed',String(chosen===day));week.append(b);
+    const b=agButton(agLang()==='en'?['M','T','W','T','F','S','S'][i]:agLang()==='pt'?['S','T','Q','Q','S','S','D'][i]:['L','M','X','J','V','S','D'][i],()=>{chosen=chosen===day?'':day;period.value=chosen?'day':'all';limit=30;draw();},(n?'has-items ':'')+(day===today?'today':''));
+    b.append(agEl('strong',String(Number(day.slice(-2)))));b.setAttribute('aria-label',pretty(day,{dateStyle:'full'})+' · '+n+' '+agT(n===1?'actividad':'actividades'));b.setAttribute('aria-pressed',String(chosen===day));week.append(b);
    }
    const filtered=matches.filter(r=>within(r.day,period.value));
    if(period.value==='all')filtered.sort((a,b)=>(a.day<today)-(b.day<today)||(a.day<today?b.day.localeCompare(a.day):a.day.localeCompare(b.day)));
-   count.textContent=filtered.length?filtered.length+(filtered.length===1?' actividad':' actividades'):'Agenda';
+   count.textContent=filtered.length?filtered.length+' '+agT(filtered.length===1?'actividad':'actividades'):'Agenda';
    list.replaceChildren();
    if(!filtered.length){
-    const empty=agEl('div','Sin actividades para esta selección.','ag-empty');
+    const empty=agEl('div',agT(failed.length?'No se pudo consultar toda la agenda. Actualizá para reintentar.':'Sin actividades para esta selección.'),'ag-empty');
+    if(failed.length)empty.append(agButton('Actualizar',loadAgenda));
     if(chosen||term||period.value!=='all'||filter.value!=='Todo')empty.append(agButton('Ver todo',clear));
     list.append(empty);
    }
    for(const r of filtered.slice(0,limit)){
-    const card=agEl('article'),when=r.day===today?'Hoy':r.day===shift(today,1)?'Mañana':pretty(r.day,{day:'numeric',month:'short',year:'numeric'});
+    const card=agEl('article'),when=r.day===today?agT('Hoy'):r.day===shift(today,1)?agT('Mañana'):pretty(r.day,{day:'numeric',month:'short',year:'numeric'});
     card.dataset.kind=r.kind;
-    const top=agEl('div','','ag-label');top.append(agEl('span',r.kind),agEl('span',when,r.day<today?'late':r.day===today?'today':''));
+    const top=agEl('div','','ag-label');top.append(agEl('span',agT(r.kind)),agEl('span',when,r.day<today?'late':r.day===today?'today':''));
     const contentBox=r.task?agEl('div'):agButton('',()=>go(r.route),'ag-open');
-    if(!r.task)contentBox.setAttribute('aria-label',r.title+' · '+(r.route==='admin-commercial'?'Ver seguimiento':'Ver licencias'));
+    if(!r.task)contentBox.setAttribute('aria-label',r.title+' · '+agT(r.route==='admin-commercial'?'Ver seguimiento':'Ver licencias'));
     contentBox.append(agEl('strong',r.title),agEl('span',r.note,'ag-note'));card.append(top,contentBox);
     if(r.task){
-     if(['high','urgent'].includes(r.task.priority))card.append(agEl('small',r.task.priority==='urgent'?'Urgente':'Prioridad alta','late'));
+     if(['high','urgent'].includes(r.task.priority))card.append(agEl('small',agT(r.task.priority==='urgent'?'Urgente':'Prioridad alta'),'late'));
      const done=agButton('Marcar como hecha',async()=>{
       if(!current()||done.disabled)return;
       done.disabled=true;
       try{await op('task_status',{id:r.task.id,revision:r.task.revision,status:'done'});if(current())loadAgenda();}
-      catch{if(current()){done.disabled=false;card.append(agEl('small','No se pudo confirmar. Actualizá la agenda.'));}}
+      catch{if(current()){done.disabled=false;card.append(agEl('small',agT('No se pudo confirmar. Actualizá la agenda.')));}}
      });card.append(done);
     }
     list.append(card);
@@ -2308,23 +2402,24 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   period.addEventListener('change',()=>{chosen=period.value==='day'?start:'';limit=30;draw();});
   async function loadAgenda(){
    if(!current())return;
-   const call=++serial;refresh.disabled=true;msg.textContent='Actualizando agenda…';
-   const sources=[['licencias',()=>auth.api('/api/admin/licenses')],['cobros',()=>op('billing')],['seguimientos',agLink('admin-commercial')&&(()=>auth.api('/api/admin/sales-pipeline'))],['recordatorios',agLink('admin-equipo')&&(()=>op('team'))]];
+   const call=++serial;refresh.disabled=true;msg.textContent=agT('Actualizando agenda…');
+   const sources=[['Licencias',()=>auth.api('/api/admin/licenses')],['Cobros',()=>op('billing')],['Seguimientos',agLink('admin-commercial')&&(()=>auth.api('/api/admin/sales-pipeline'))],['Recordatorios',agLink('admin-equipo')&&(()=>op('team'))]];
    const data=await Promise.allSettled(sources.map(async ([,fn])=>fn?fn():null));
    if(!current()||call!==serial)return;
    refresh.disabled=false;
-   const failed=sources.filter((s,i)=>data[i].status==='rejected').map(s=>s[0]);
-   msg.textContent=failed.length?'No se pudo actualizar: '+failed.join(', ')+'.':'';
-   rows=agRows(...data.map(x=>x.value));draw();
+   failed=sources.filter((s,i)=>data[i].status==='rejected').map(s=>agT(s[0]));
+   data.forEach((x,i)=>{if(x.status==='fulfilled')snapshots[i]=x.value;});
+   msg.textContent=failed.length?agT('No se pudo actualizar:')+' '+failed.join(', ')+'. '+agT('Se muestran los últimos datos disponibles.'):'';
+   rows=agRows(...snapshots);draw();
   }
   form.addEventListener('submit',async e=>{
    e.preventDefault();if(!current()||save.disabled||!name.value.trim())return;
-   save.disabled=true;notice.textContent='Guardando…';
+   save.disabled=true;notice.textContent=agT('Guardando…');
    try{
     await op('task_create',{title:name.value.trim(),kind:'task',memberId:'',businessId:'',priority:priority.value,dueDate:due.value});
     if(!current())return;
-    name.value='';priority.value='normal';search.value='';chosen=due.value;start=shift(chosen,-((new Date(chosen).getUTCDay()+6)%7));filter.value='Recordatorios';period.value='day';notice.textContent='Recordatorio guardado en Equipo.';loadAgenda();
-   }catch{if(current())notice.textContent='No se confirmó el guardado. Actualizá antes de repetir.';}
+    name.value='';priority.value='normal';search.value='';chosen=due.value;start=shift(chosen,-((new Date(chosen).getUTCDay()+6)%7));filter.value='Recordatorios';period.value='day';notice.textContent=agT('Recordatorio guardado en Equipo.');loadAgenda();
+   }catch{if(current())notice.textContent=agT('No se confirmó el guardado. Actualizá antes de repetir.');}
    finally{save.disabled=false;}
   });
   loadAgenda();

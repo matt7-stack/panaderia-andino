@@ -158,6 +158,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true},api:async(url,options={})=>{
     const command=options.body?JSON.parse(options.body).command:'';
     window.qaAgendaCalls.push([url,command]);
+    if(window.qaAgendaFail==='all'||window.qaAgendaFail==='billing'&&command==='billing')throw Error('Synthetic agenda read failure');
     if(url==='/api/admin/licenses')return {licenses:[{status:'active',business_name:'Comercio QA licencia',expires_at:'2027-01-07',plan:'basic'}]};
     if(url==='/api/admin/sales-pipeline')return {items:[{stage:'new',business_name:'Prospecto QA',next_follow_up_at:'2027-01-08'}]};
     if(command==='billing')return {items:[{state:'upcoming',business:'Cobro QA',due_date:'2027-01-09',expected:120000,allocated:0}]};
@@ -242,6 +243,16 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    assert.equal(await agenda.isVisible(),true);
    assert.equal(await agenda.locator('.ag-week button').count(),7);
    assert.equal(await agenda.locator('.ag-list article').count(),4);
+   const colors=await agenda.evaluate(el=>{
+    const rgb=s=>s.match(/\d+/g).slice(0,3).map(x=>{const v=Number(x)/255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4;});
+    const luminance=s=>rgb(s).reduce((sum,v,i)=>sum+v*[.2126,.7152,.0722][i],0);
+    const article=el.querySelector('article'),note=article.querySelector('.ag-note'),bg=getComputedStyle(article).backgroundColor;
+    const ratio=node=>{const a=luminance(bg),b=luminance(getComputedStyle(node).color);return (Math.max(a,b)+.05)/(Math.min(a,b)+.05);};
+    return {background:getComputedStyle(el).backgroundColor,card:bg,note:ratio(note),labels:[...el.querySelectorAll('.ag-label span:first-child')].map(ratio),targets:[...el.querySelectorAll('.ag-month button')].map(b=>Math.round(b.getBoundingClientRect().height))};
+   });
+   assert.equal(colors.background,theme==='dark'?'rgb(25, 29, 52)':'rgb(245, 245, 252)');
+   assert.equal(colors.card,theme==='dark'?'rgb(35, 38, 65)':'rgb(255, 255, 255)');
+   assert(colors.note>=4.5&&colors.labels.every(x=>x>=4.5)&&colors.targets.every(x=>x>=44),'Agenda contrast or touch target '+JSON.stringify(colors));
    assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-licencias','Agenda preserves the background route');
    const box=await agenda.boundingBox();
    assert(box&&box.x>=-1&&box.x+box.width<=width+1&&box.y>=-1&&box.y+box.height<=741,'Agenda must fit the mobile viewport');
@@ -252,6 +263,42 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    assert.equal(await agenda.isVisible(),false);
   }
   assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),24);
+  // A failed source must not turn previously confirmed activity into a false zero.
+  await shell.setViewportSize({width:390,height:740});
+  for(const [lang,closeLabel,filterLabel,reminderLabel] of [
+   ['en','Close agenda','Activity type','Reminders'],
+   ['gn','Emboty agenda','Tembiapo rehegua','Mandu’arã'],
+   ['pt','Fechar agenda','Tipo de atividade','Lembretes']
+  ]){
+   await shell.evaluate(l=>document.documentElement.lang=l,lang);
+   await agendaButton.click();
+   await agenda.locator('.ag-list article').first().waitFor();
+   assert.equal(await agenda.getByLabel(filterLabel).locator('option[value=Recordatorios]').textContent(),reminderLabel);
+   await agenda.getByLabel(filterLabel).selectOption('Recordatorios');
+   assert.match(await agenda.locator('.ag-list article').textContent(),/Recordatorio QA/);
+   await agenda.getByRole('button',{name:closeLabel}).click();
+  }
+  await shell.evaluate(()=>document.documentElement.lang='es-PY');
+  await agendaButton.click();
+  await agenda.locator('.ag-list article').first().waitFor();
+  await shell.evaluate(()=>window.qaAgendaFail='billing');
+  await agenda.getByRole('button',{name:'Actualizar agenda'}).click();
+  await agenda.getByRole('status').filter({hasText:'No se pudo actualizar: Cobros'}).waitFor();
+  assert.equal(await agenda.locator('.ag-list article').count(),4);
+  assert.match(await agenda.locator('article[data-kind=Cobros]').textContent(),/Cobro QA/);
+  await shell.evaluate(()=>window.qaAgendaFail='all');
+  await agenda.getByRole('button',{name:'Cerrar agenda'}).click();
+  await agendaButton.click();
+  await agenda.getByText('No se pudo consultar toda la agenda. Actualizá para reintentar.').waitFor();
+  assert.equal(await agenda.locator('.ag-list article').count(),0);
+  assert.equal(await agenda.getByText('Sin actividades para esta selección.').count(),0);
+  await shell.evaluate(()=>window.qaAgendaFail=null);
+  await agenda.locator('.ag-empty').getByRole('button',{name:'Actualizar'}).click();
+  await agenda.locator('.ag-list article').first().waitFor();
+  assert.equal(await agenda.locator('.ag-list article').count(),4);
+  await agenda.getByRole('button',{name:'Cerrar agenda'}).click();
+  const verifiedAgendaCalls=await shell.evaluate(()=>window.qaAgendaCalls.length);
+  console.log('PASS administrator Agenda: dark/light contrast and touch targets, four languages, source failure, last confirmed data and retry');
   assert.equal(await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-tecnico"]').count(),0);
   await shell.locator('#menuToggle').click();
   await shell.locator('.nav-menu [data-page-link="admin-tecnico"]').click();
@@ -260,7 +307,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await shell.waitForFunction(()=>!document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-agenda"]'));
   await shell.evaluate(()=>window.dispatchEvent(new Event('panaderia:open-admin-agenda')));
   assert.equal(await agenda.isVisible(),false);
-  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),24);
+  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),verifiedAgendaCalls);
   await shell.evaluate(()=>document.querySelector('.nav-menu [data-page-link="admin-licencias"]').removeAttribute('aria-disabled'));
   await agendaButton.waitFor({state:'visible'});
   console.log('PASS administrator Agenda: original dialog, on-demand mocked data, 6 theme/viewport combinations, permissions and technical sidebar');
@@ -268,7 +315,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await shell.evaluate(()=>document.body.classList.add('admin-support-mode'));await shell.waitForFunction(()=>!document.body.hasAttribute('data-ms-admin-v1'));assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
   await shell.evaluate(()=>window.dispatchEvent(new Event('panaderia:open-admin-agenda')));
   assert.equal(await agenda.isVisible(),false);
-  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),24);
+  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),verifiedAgendaCalls);
   await shell.evaluate(()=>{document.body.classList.remove('admin-support-mode','platform-admin');window.PanaderiaAuth.user.isPlatformAdmin=false;window.dispatchEvent(new Event('panaderia:authenticated'));});assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
   assert.deepEqual(shellErrors,[]);await shell.close();console.log('PASS V1 administrator shell: flat grouped menu, one-line brand, light/dark responsive drawer, authorized dock and business support isolation');
 
