@@ -2360,6 +2360,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   "＋ Nuevo recordatorio":["＋ New reminder","＋ Mandu’arã pyahu","＋ Novo lembrete"],
   "Se guarda como tarea sin asignar en Equipo.":["Saved as an unassigned task in Team.","Oñeñongatu tembiapo oñeme’ẽ’ỹva ramo Equipo-pe.","Salvo como tarefa sem atribuição na Equipe."],
   "Suscripciones":["Subscriptions","Suscripción","Assinaturas"],
+  "Suscripciones y licencias":["Subscriptions and licenses","Suscripción ha lisénsia","Assinaturas e licenças"],
   "Seguimiento":["Follow-up","Seguimiento","Acompanhamento"],
   "actividad":["activity","tembiapo","atividade"],
   "actividades":["activities","tembiapo","atividades"],
