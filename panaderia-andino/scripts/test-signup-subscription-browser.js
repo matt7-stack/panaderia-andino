@@ -89,9 +89,11 @@ async function main(){
   // Simulate a transient response failure, then retry without reloading the page.
   let catalogFailures=0;
   await page.route('**/api/auth/signup/catalog',route=>{if(catalogFailures++===0)return route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Catálogo temporalmente indisponible'})});return route.continue();});
+  await page.addInitScript(()=>{if(!localStorage.getItem('mattsystem.language'))localStorage.setItem('mattsystem.language','gn')});
   await page.goto(origin+'/registro.html');await page.locator('#retryCatalog').waitFor({state:'visible'});
+  check('retired language falls back to Spanish and only three options remain',await page.locator('#msPublicLanguage').inputValue()==='es'&&JSON.stringify(await page.locator('#msPublicLanguage option').evaluateAll(options=>options.map(o=>o.value)))===JSON.stringify(['es','en','pt'])&&await page.evaluate(()=>localStorage.getItem('mattsystem.language'))==='es');
   check('unavailable catalog leaves the signup form hidden',await page.locator('#start').isHidden());
-  for(const [code,label] of [['en','Try again'],['gn','Eha’ã jey'],['pt','Tentar novamente'],['es','Volver a intentar']]){
+  for(const [code,label] of [['en','Try again'],['pt','Tentar novamente'],['es','Volver a intentar']]){
    await page.locator('#msPublicLanguage').selectOption(code);
    await page.waitForFunction(expected=>document.querySelector('#retryCatalog').textContent===expected,label);
    check('retry action translated '+code,await page.locator('#retryCatalog').textContent()===label);
@@ -102,7 +104,7 @@ async function main(){
   await page.locator('#addons input[value=branches]').check();
   const expectedAddons={
    en:['Branches','Product scanner','Satisfaction surveys','Thermal printing','Tickets without MATTSYSTEM branding','Accounts receivable'],
-   gn:['Sucursalkuéra','Lector mba’erepy rehegua','Porandu vy’a rehegua','Impresión haku rupive','Ticket MATTSYSTEM réra’ỹre','Kuenta oñembokobrava’erã'],
+
    pt:['Filiais','Leitor de produtos','Pesquisas de satisfação','Impressão térmica','Comprovantes sem a marca MATTSYSTEM','Contas a receber'],
    es:['Sucursales','Escáner de productos','Encuestas de satisfacción','Impresión térmica','Tickets sin marca MATTSYSTEM','Cuentas por cobrar']
   };

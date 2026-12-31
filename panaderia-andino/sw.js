@@ -53,7 +53,6 @@ function offlineEntry(request){
   const messages={
     es:['Sin conexión con MATTSYSTEM','No se pudo conectar al servidor. Tus datos guardados siguen protegidos. Si tenías un formulario abierto, conservá esa ventana hasta recuperar Internet.','Volver a intentar'],
     en:['MATTSYSTEM is not connected','The server could not be reached. Your saved data remains protected. If a form was open, keep that window open until you reconnect.','Try again'],
-    gn:['MATTSYSTEM ndaipóri conexión','Ndaikatúi ojejoaju servidor ndive. Ne dato oñeñongatúva oĩ protegido. Oĩramo formulario abierto, ani emboty Internet ou jey peve.','Eha’ã jey'],
     pt:['MATTSYSTEM sem conexão','Não foi possível conectar ao servidor. Seus dados salvos continuam protegidos. Se um formulário estiver aberto, mantenha essa janela aberta até reconectar.','Tentar novamente']
   };
   const lang=Object.hasOwn(messages,preferred)?preferred:'es',[title,description,retry]=messages[lang];

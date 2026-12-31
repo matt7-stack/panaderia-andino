@@ -264,14 +264,14 @@ module.exports=async function checkOperationalScreens(browser){
   await legacyPage('configuracion');await capture('28-configuracion','#businessForm');
   assert.equal(await page.locator('#businessName').evaluate(el=>getComputedStyle(el).fontSize),'16px');
 
-  // All four languages translate controls, never IDs, typed content or customer names.
+  // All three languages translate controls, never IDs, typed content or customer names.
   const label=page.locator('label[for="businessName"]'),field=page.locator('#businessName');
   const previous=await field.inputValue();
   await field.evaluate(e=>e.value='Nombre propio QA');
   await page.setViewportSize({width:320,height:820});
   for(const [lang,expected,tab,status,noteHeader] of [
    ['en','Business name','Business details','All statuses','Note no.'],
-   ['gn','Negocio réra','Negocio dato','Estado opavave','Nota número'],
+
    ['pt','Nome do negócio','Dados do negócio','Todos os status','N.º nota'],
    ['es','Nombre del negocio','Datos del negocio','Todos los estados','N.º NOTA']
   ]){

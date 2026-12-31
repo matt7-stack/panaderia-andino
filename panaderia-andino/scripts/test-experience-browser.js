@@ -114,7 +114,7 @@ assert(welcome&&settings&&start>=0&&end>start);
   await localized.locator('#msAccountSettings>summary').click();
   const cases=[
    ['en','Home','Quick shortcuts','Sales','Today','Sales and expenses','Recent activity','Cash register open','Work mode','Light','Sign out','Orders','No transactions in this period','Ready','General transactions'],
-   ['gn','Ñepyrũ','Jeike pya’e','Ñemu','Ko árape','Ñemu ha gasto','Tembiapo ipyahúva','Káha ojepe’a','Mba’apo modo','Hesakã','Esẽ ne kuentágui','Pedido','Ndaipóri movimiento ko árape','Oĩmbáma','Movimiento opavave'],
+
    ['pt','Início','Acessos rápidos','Vendas','Hoje','Vendas e despesas','Atividade recente','Caixa aberto','Modo de trabalho','Claro','Sair','Pedidos','Sem movimentações neste período','Pronto','Movimentações gerais'],
    ['es','Inicio','Accesos rápidos','Ventas','Hoy','Ventas y Gastos','Actividad reciente','Caja abierta','Modo de trabajo','Claro','Cerrar sesión','Pedidos','Sin movimientos en este período','Listo','Movimientos generales']
   ];
@@ -149,7 +149,7 @@ assert(welcome&&settings&&start>=0&&end>start);
   const helpTargets=['#licenseCodePanel h3','#verifyLicenseCodeButton','#customModuleRequestForm label[for="customModuleName"]','#clientSupportTicketForm label[for="supportTicketSubject"]','#clientSupportCenter>.mt-3>h3','#page-guia-uso>article:nth-of-type(2)>h3','#page-guia-uso>article:nth-of-type(2) li:first-child','#msAvailabilityCodeCamera','#page-productos .page-heading .ms-experience-details>summary','#msSubscriptionPortalCard>h3'];
   const helpCases=[
    ['en',['Verify license code','Verify code','Which module or feature do you need?','Subject','Request tracking','1. Access, navigation and saving','Sign in with the email and password assigned to your user account. Do not share your credentials.','Camera','Share catalog','Payments and requests'],'E.g. MTS-XXXX-ABC123'],
-   ['gn',['Ehechajey licencia código','Ehechajey código','Mba’e módulo térã función rehepa reikotevẽ?','Mba’e rehegua','Jerure rapykuere','1. Jeike, navegación ha ñongatu','Eike correo ha contraseña oñeme’ẽva nde usuario-pe reheve. Ani embohasa ne credenciales.','Cámara','Embohasa catálogo','Jehepyme’ẽ ha jerure'],'Techapyrã: MTS-XXXX-ABC123'],
+
    ['pt',['Verificar código de licença','Verificar código','De qual módulo ou função você precisa?','Assunto','Acompanhamento de solicitações','1. Acesso, navegação e salvamento','Entre com o e-mail e a senha atribuídos ao seu usuário. Não compartilhe suas credenciais.','Câmera','Compartilhar catálogo','Pagamentos e solicitações'],'Ex.: MTS-XXXX-ABC123'],
    ['es',['Verificar código de licencia','Verificar código','¿Qué módulo o función necesitás?','Asunto','Seguimiento de solicitudes','1. Acceso, navegación y guardado','Ingresá con el correo y la contraseña asignados a tu usuario. No compartas tus credenciales.','Cámara','Compartir catálogo','Pagos y solicitudes'],'Ej.: MTS-XXXX-ABC123']
   ];
@@ -162,7 +162,7 @@ assert(welcome&&settings&&start>=0&&end>start);
    assert.equal(actual.legal,legalBefore);assert.equal(actual.consent,true);assert.equal(actual.terms,'/terminos');
    assert.equal(actual.placeholder,placeholder);assert.ok(actual.guideRich);
   }
-  console.log('PASS customer subscription, support, help and camera labels in four languages; input values, ticket bodies, license data, consent and legal links preserved');
+  console.log('PASS customer subscription, support, help and camera labels in three languages; input values, ticket bodies, license data, consent and legal links preserved');
   assert.deepEqual(localizationErrors,[]);
   await localized.close();
   // Exercise the real administrator menu and all nineteen authorized links.
@@ -189,7 +189,7 @@ assert(welcome&&settings&&start>=0&&end>start);
   await adminLocalized.locator('#msAccountSettings>summary').click();
   const adminCases=[
    ['en',['Platform management','Sales management','Analytics and control','Support and communication'],['Home','Administrator','Management center','Businesses','Users and permissions','Work team','Subscriptions and licenses','Sales quote calculator','Sales tracking','Contracts','Price list','Statistics','MATT AI','Control center','Technical center','Notifications','Support','Cloud','Legal center']],
-   ['gn',['Plataforma ñangareko','Ñemu ñangareko','Análisis ha ñangareko','Pytyvõ ha ñe’ẽmondo'],['Ñepyrũ','Ñangarekoha','Ñangareko renda','Negociokuéra','Poruhára ha ñemoneĩ','Mba’apoha equipo','Suscripción ha lisénsia','Ñemu repy papaha','Ñemu rapykuere','Contrato','Precio catálogo','Estadística','MATT AI','Control renda','Técnico renda','Marandu','Pytyvõ','Araí','Tekojoja renda']],
+
    ['pt',['Gestão da plataforma','Comercial','Análise e controle','Suporte e comunicação'],['Início','Administrador','Central de gestão','Negócios','Usuários e permissões','Equipe de trabalho','Assinaturas e licenças','Orçamentos comerciais','Acompanhamento de vendas','Contratos','Catálogo de preços','Estatísticas','MATT AI','Central de controle','Central técnica','Notificações','Suporte','Nuvem','Centro jurídico']],
    ['es',['Gestión de plataforma','Comercial','Análisis y control','Soporte y comunicación'],['Inicio','Administrador','Centro de gestión','Negocios','Usuarios y permisos','Equipo de trabajo','Suscripciones y licencias','Cotizador comercial','Seguimiento de ventas','Contratos','Catálogo de precios','Estadísticas','MATT AI','Centro de control','Centro técnico','Notificaciones','Soporte','Nube','Centro legal']]
   ];
@@ -224,16 +224,16 @@ assert(welcome&&settings&&start>=0&&end>start);
    document.getElementById('adminFinanceMethod').value='Giro';
   },html);
   const controlCases=[
-   ['admin-inicio','Usuarios totales','h2',['Total users','Poruhára opavave','Total de usuários','Usuarios totales']],
-   ['admin-panaderias','Requieren atención','#businessStatusFilter option[value="attention"]',['Require attention','Ojehechajey va’erã','Requerem atenção','Requieren atención']],
-   ['admin-cotizador','Permanente','#quotePaymentType option[value="permanent"]',['Permanent','Permanente','Permanente','Permanente']],
-   ['admin-contracts','Licencia mensual','#contract-category option[value="monthly"]',['Monthly license','Licencia jasy rehegua','Licença mensal','Licencia mensual']],
-   ['admin-commercial','Referido','#pipelineSource option[value="Referido"]',['Referral','Recomendación','Indicação','Referido']],
-   ['admin-centro','Dominio','#platformExpenseCategory option[value="Dominio"]',['Domain','Dominio','Domínio','Dominio']],
-   ['admin-notificaciones','Todas los negocios y sus usuarios','#adminNotificationTarget option[value="all"]',['All businesses and their users','Opa negocio ha iporuhára','Todos os negócios e seus usuários','Todas los negocios y sus usuarios']],
-   ['admin-control','Revisar alertas','button[data-admin-go="actividad"]',['Review alerts','Ehecha marandu','Revisar alertas','Revisar alertas']]
+   ['admin-inicio','Usuarios totales','h2',['Total users','Total de usuários','Usuarios totales']],
+   ['admin-panaderias','Requieren atención','#businessStatusFilter option[value="attention"]',['Require attention','Requerem atenção','Requieren atención']],
+   ['admin-cotizador','Permanente','#quotePaymentType option[value="permanent"]',['Permanent','Permanente','Permanente']],
+   ['admin-contracts','Licencia mensual','#contract-category option[value="monthly"]',['Monthly license','Licença mensal','Licencia mensual']],
+   ['admin-commercial','Referido','#pipelineSource option[value="Referido"]',['Referral','Indicação','Referido']],
+   ['admin-centro','Dominio','#platformExpenseCategory option[value="Dominio"]',['Domain','Domínio','Dominio']],
+   ['admin-notificaciones','Todas los negocios y sus usuarios','#adminNotificationTarget option[value="all"]',['All businesses and their users','Todos os negócios e seus usuários','Todas los negocios y sus usuarios']],
+   ['admin-control','Revisar alertas','button[data-admin-go="actividad"]',['Review alerts','Revisar alertas','Revisar alertas']]
   ];
-  for(const [index,lang] of ['en','gn','pt','es'].entries()){
+  for(const [index,lang] of ['en','pt','es'].entries()){
    await adminLocalized.locator('#msAccountLanguage').selectOption(lang);
    for(const [id,source,selector,labels] of controlCases){
     await adminLocalized.evaluate(id=>{
@@ -248,7 +248,7 @@ assert(welcome&&settings&&start>=0&&end>start);
     for(const p of document.querySelectorAll('.page-view'))p.classList.toggle('active',p.id==='page-admin-licencias');
     window.dispatchEvent(new Event('panaderia:pagenavigate'));
    });
-   const tierLabels=['Basic — Gs. 250.000','Básico — Gs. 250.000','Básica — Gs. 250.000','Básica — Gs. 250.000'];
+   const tierLabels=['Basic — Gs. 250.000','Básica — Gs. 250.000','Básica — Gs. 250.000'];
    await adminLocalized.waitForFunction(want=>document.getElementById('licenseConfigurationTier').selectedOptions[0].textContent.trim()===want,tierLabels[index]);
    const values=await adminLocalized.evaluate(()=>({
     selected:['businessStatusFilter','quotePaymentType','contract-category','pipelineSource','platformExpenseCategory','adminFinanceMethod','licenseBusiness','adminNotificationTarget','licenseConfigurationTier'].map(id=>document.getElementById(id).value),
@@ -266,10 +266,10 @@ assert(welcome&&settings&&start>=0&&end>start);
   assert.equal(await adminLocalized.locator('#page-admin-control button[data-admin-go="actividad"]').first().textContent().then(t=>t.trim()),'Revisar alertas');
   await adminLocalized.evaluate(()=>document.body.classList.remove('admin-support-mode'));
   await adminLocalized.locator('#msAccountLanguage').selectOption('es');
-  console.log('PASS administrator form labels, fixed option values, dynamic business/person names, support isolation and Spanish restoration in four languages');
+  console.log('PASS administrator form labels, fixed option values, dynamic business/person names, support isolation and Spanish restoration in three languages');
   assert.deepEqual(adminLanguageErrors,[]);
   await adminLocalized.close();
-  console.log('PASS all nineteen administrator links and four section headings in Spanish, English, Guarani and Portuguese');
+  console.log('PASS all nineteen administrator links and four section headings in Spanish, English and Portuguese');
 
   console.log('PASS four-language V1 Home and account controls, chart tooltips, empty states, canonical values and Spanish restoration');
 

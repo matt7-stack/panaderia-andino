@@ -134,14 +134,14 @@ test('gastronomy localization preserves canonical payment values and leaves user
  const root=path.resolve(__dirname,'..'),shell=fs.readFileSync(path.join(root,'client-shell.js'),'utf8'),erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
  const from=shell.lastIndexOf('rows=')+5,to=shell.indexOf('],dict=',from)+1;
  const rows=JSON.parse(shell.slice(from,to)),dict=new Map(rows.map(r=>[r[0].toLocaleLowerCase('es'),r]));
- const langs=['es','en','gn','pt'],source=shell.slice(shell.lastIndexOf('const translate=text=>'),shell.lastIndexOf('function updateText(root)'));
+ const langs=['es','en','pt'],source=shell.slice(shell.lastIndexOf('const translate=text=>'),shell.lastIndexOf('function updateText(root)'));
  const translate=new Function('langs','dict','language','text',source+'return translate(text);');
  for(const [label,en,pt] of [['Efectivo','Cash','Dinheiro'],['Transferencia','Bank transfer','Transferência'],['Tarjeta','Card','Cartão'],['Registrar pedido','Record order','Registrar pedido']]){
   assert.equal(translate(langs,dict,'en',label),en);
   assert.equal(translate(langs,dict,'pt',label),pt);
   assert.equal(translate(langs,dict,'es',label),label);
  }
- assert.equal(translate(langs,dict,'gn','Cliente QA 123'),'Cliente QA 123');
+ assert.equal(translate(langs,dict,'pt','Cliente QA 123'),'Cliente QA 123');
  for(const method of ['Efectivo','Transferencia','Tarjeta','QR']){
   assert.ok(erp.includes('<option value="'+method+'">'+method+'</option>'),method);
   assert.ok(!erp.includes('<option>'+method+'</option>'),method);
@@ -157,10 +157,10 @@ test('ERP localizations keep payment and inventory values, protect names, and re
  const root=path.resolve(__dirname,'..'),shell=fs.readFileSync(path.join(root,'client-shell.js'),'utf8'),erp=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
  const from=shell.lastIndexOf('rows=')+5,to=shell.indexOf('],dict=',from)+1;
  const rows=JSON.parse(shell.slice(from,to)),dict=new Map(rows.map(r=>[r[0].toLocaleLowerCase('es'),r]));
- const langs=['es','en','gn','pt'],source=shell.slice(shell.lastIndexOf('const translate=text=>'),shell.lastIndexOf('function updateText(root)'));
+ const langs=['es','en','pt'],source=shell.slice(shell.lastIndexOf('const translate=text=>'),shell.lastIndexOf('function updateText(root)'));
  const translate=new Function('langs','dict','language','text',source+'return translate(text);');
  for(const [label,en,pt] of [['Registrar venta','Record sale','Registrar venda'],['Historial de compras','Purchase history','Histórico de compras'],['Sin stock','Out of stock','Sem estoque'],['Solicitudes de suscripción','Subscription requests','Solicitações de assinatura']]){
-  assert.equal(translate(langs,dict,'en',label),en);assert.equal(translate(langs,dict,'pt',label),pt);assert.equal(translate(langs,dict,'es',label),label);assert.notEqual(translate(langs,dict,'gn',label),'');
+  assert.equal(translate(langs,dict,'en',label),en);assert.equal(translate(langs,dict,'pt',label),pt);assert.equal(translate(langs,dict,'es',label),label);
  }
  for(const [value,label] of [['entry','Entrada'],['exit','Salida'],['waste','Pérdida de inventario'],['adjustment','Ajuste (nuevo stock)'],['Mixto','Efectivo + transferencia'],['Otro','Otro']])assert.ok(erp.includes('<option value="'+value+'">'+label+'</option>'),value);
  const guard=shell.slice(shell.lastIndexOf('function updateText(root)'),shell.lastIndexOf('function attr(el,key)'));

@@ -132,9 +132,10 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   await page.evaluate(()=>document.querySelector('#accountMenuPanel').hidden=true);checks+=12;
   // Regression: the current V1 Home and account preference controls must be translated in the actual DOM.
   // Do not translate user/business names, order identifiers, amounts or select values.
+  assert.deepEqual(await page.locator('#msAccountLanguage option').evaluateAll(options=>options.map(o=>o.value)),['es','en','pt']);
   const homeLangs=[
    ['en','Quick shortcuts','Sales','Today','Sales and expenses','Recent activity','Cash register open','Work mode','Light','Sign out','Orders'],
-   ['gn','Jeike pya’e','Ñemu','Ko árape','Ñemu ha gasto','Tembiapo ipyahúva','Káha ojepe’a','Mba’apo modo','Hesakã','Esẽ ne kuentágui','Pedido'],
+
    ['pt','Acessos rápidos','Vendas','Hoje','Vendas e despesas','Atividade recente','Caixa aberto','Modo de trabalho','Claro','Sair','Pedidos'],
    ['es','Accesos rápidos','Ventas','Hoy','Ventas y gastos','Actividad reciente','Caja abierta','Modo de trabajo','Claro','Cerrar sesión','Pedidos']
   ];
@@ -149,7 +150,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    assert.match(await page.locator('#msHomeOverview .ms-home-metric strong').first().textContent(),/486[.\s]000/);
    assert.equal(await page.locator('#msHomePeriod').inputValue(),'today');
    assert.equal(await page.locator('#msWorkModeSelect option').first().getAttribute('value'),'admin');
-   assert.equal(await page.locator('#msAccountSettings>summary>span').textContent(),({en:'Settings',gn:'Configuración',pt:'Configurações',es:'Configuración'})[lang]);
+   assert.equal(await page.locator('#msAccountSettings>summary>span').textContent(),({en:'Settings',pt:'Configurações',es:'Configuración'})[lang]);
    checks+=5;
   }
   const keys=()=>page.locator('#msV1Dock button').evaluateAll(n=>n.map(x=>x.dataset.msV1Key));
@@ -261,7 +262,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   const dictFrom=shell.lastIndexOf('rows=')+5,dictTo=shell.indexOf('],dict=',dictFrom)+1;
   const langRows=JSON.parse(shell.slice(dictFrom,dictTo)),dictionary=new Map(langRows.map(r=>[r[0].toLocaleLowerCase('es'),r]));
   const tr=new Function('langs','dict','language','text',shell.slice(shell.lastIndexOf('const translate=text=>'),shell.lastIndexOf('function updateText(root)'))+'return translate(text);');
-  const langs=['es','en','gn','pt'];
+  const langs=['es','en','pt'];
   assert.equal(tr(langs,dictionary,'en','¡Buenos días, Francisco!'),'Good morning, Francisco!');
   assert.equal(tr(langs,dictionary,'pt','Sucursal activa: Casa central'),'Filial ativa: Casa central');
   assert.equal(tr(langs,dictionary,'en','4 de 6 pasos completados'),'4 of 6 steps completed');
@@ -380,7 +381,7 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
    // Keyboard-sized viewports must preserve the full form width in every language and theme.
    for(const mode of ['dark','light']){
     if(await login.locator('#authGate').getAttribute('data-ms-login-palette')!==mode)await login.locator('[data-ms-login-appearance]').click();
-    for(const lang of ['es','en','gn','pt']){
+    for(const lang of ['es','en','pt']){
      await login.locator('#msLoginLanguage').selectOption(lang);
      for(const width of [320,390,430]){
       for(const height of [740,360]){

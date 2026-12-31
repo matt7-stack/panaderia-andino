@@ -1022,7 +1022,7 @@ test('Los idiomas comparten códigos y no contienen traducciones duplicadas ni i
   return {codes:Object.keys(names),rows:JSON.parse(source.slice(start,end))};
  }
  const current=table(client),external=table(publicSrc);
- assert.deepEqual(current.codes,['es','en','gn','pt']);
+ assert.deepEqual(current.codes,['es','en','pt']);
  assert.deepEqual(current.codes,external.codes);
  for(const {codes,rows} of [current,external]){
   assert(rows.length>200);
@@ -1033,6 +1033,29 @@ test('Los idiomas comparten códigos y no contienen traducciones duplicadas ni i
    const key=row[0].toLocaleLowerCase('es');assert(!keys.has(key),'Duplicate translation: '+row[0]);keys.add(key);
   }
  }
+});
+
+test('Guaraní retirado: preferencia antigua vuelve a español y los empleados y offline usan tres idiomas',async()=>{
+ const files=['client-shell.js','public-language.js'];
+ for(const filename of files){
+  const src=fs.readFileSync(path.join(root,filename),'utf8');
+  const init=src.split('\n').find(line=>line.includes("const saved=localStorage.getItem('mattsystem.language')"));
+  assert(init,filename);
+  const preference=filename==='public-language.js'?'lang':'language';
+  for(const [saved,want] of [['gn','es'],['pt','pt'],['en','en'],['es','es']]){
+   let persisted=saved;
+   const context={langs:['es','en','pt'],localStorage:{getItem:()=>persisted,setItem:(key,value)=>{assert.equal(key,'mattsystem.language');persisted=value;}}};
+   assert.equal(vm.runInNewContext("let "+preference+"='es';"+init+";"+preference,context),want,filename+' '+saved);
+   assert.equal(persisted,want);
+  }
+ }
+ const employee=fs.readFileSync(path.join(root,'employee-workspace.js'),'utf8');
+ const words=vm.runInNewContext('('+employee.slice(employee.indexOf('const words = ')+14,employee.indexOf('  const langIndex')).trim().replace(/;$/,'')+')');
+ assert(Object.values(words).every(row=>row.length===3));
+ const worker=fs.readFileSync(path.join(root,'sw.js'),'utf8');
+ const offline=worker.slice(worker.indexOf('function offlineEntry('),worker.indexOf("self.addEventListener('fetch'"));
+ const response=vm.runInNewContext(offline+";offlineEntry({headers:{get:()=> 'gn-PY'}})",{Response});
+ assert.match(await response.text(),/<html lang="es">/);
 });
 
 test('La guía concentra instrucciones nuevas en secciones desplegables sin duplicarlas',()=>{

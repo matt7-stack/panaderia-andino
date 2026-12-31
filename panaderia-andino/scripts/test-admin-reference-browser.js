@@ -339,7 +339,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await shell.setViewportSize({width:390,height:740});
   for(const [lang,closeLabel,filterLabel,reminderLabel] of [
    ['en','Close agenda','Activity type','Reminders'],
-   ['gn','Emboty agenda','Tembiapo rehegua','Mandu’arã'],
+
    ['pt','Fechar agenda','Tipo de atividade','Lembretes']
   ]){
    await shell.evaluate(l=>document.documentElement.lang=l,lang);
@@ -370,7 +370,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await agenda.locator('.ag-list article').count(),4);
   await agenda.getByRole('button',{name:'Cerrar agenda'}).click();
   const verifiedAgendaCalls=await shell.evaluate(()=>window.qaAgendaCalls.length);
-  console.log('PASS administrator Agenda: dark/light contrast and touch targets, four languages, source failure, last confirmed data and retry');
+  console.log('PASS administrator Agenda: dark/light contrast and touch targets, three languages, source failure, last confirmed data and retry');
   assert.equal(await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-tecnico"]').count(),0);
   await shell.locator('#menuToggle').click();
   await shell.locator('.nav-menu [data-page-link="admin-tecnico"]').click();
