@@ -2830,7 +2830,7 @@ filters.after(list,caption);root.append(sheet);
  scope+' .topbar.account-topbar #breadcrumbCurrent{position:absolute!important;width:1px!important;height:1px!important;clip-path:inset(50%)!important;overflow:hidden!important;white-space:nowrap!important}',
  scope+' #msAdminV1Home{display:flex;align-items:center;gap:7px;min-height:44px;min-width:0;max-width:100%;padding:0 2px;border:0;background:transparent;color:#fff;font:750 14px/1.15 system-ui;letter-spacing:.015em;cursor:pointer;white-space:nowrap}',
  scope+' #msAdminV1Home img{display:block;width:33px;height:33px;border-radius:8px;flex:none}',
- scope+' #msAdminV1Home span{color:#fff;min-width:0;white-space:nowrap}',
+ scope+' #msAdminV1Home span{display:inline-block!important;color:#fff!important;min-width:0;white-space:nowrap}',
  scope+' #msAdminV1Home:disabled{opacity:.65;cursor:default}',
  scope+' #msAdminV1Home:focus-visible{outline:2px solid var(--av1-gold);outline-offset:2px;border-radius:8px}',
  scope+' .app-shell>.main-content{background:var(--av1-bg)!important;color:var(--av1-ink);padding-top:var(--av1-header-height,72px)!important}',

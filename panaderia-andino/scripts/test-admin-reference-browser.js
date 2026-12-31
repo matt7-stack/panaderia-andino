@@ -200,8 +200,8 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    const contentAtTop=await shell.locator('.page-content').boundingBox();
    const workspaceAtTop=await shell.locator('.main-content').boundingBox();
    assert(headerAtTop&&workspaceAtTop&&Math.abs(headerAtTop.x-workspaceAtTop.x)<=1&&Math.abs(headerAtTop.width-workspaceAtTop.width)<=1,'Header must align with the workspace at '+width);
-   const brand=await shell.locator('#msAdminV1Home').evaluate(e=>{const box=e.getBoundingClientRect(),text=e.querySelector('span').getBoundingClientRect(),actions=document.querySelector('.topbar-actions').getBoundingClientRect();return {height:box.height,left:box.left,right:box.right,textRight:text.right,actionsLeft:actions.left};});
-   assert(brand.height>=43.99&&brand.left>=headerAtTop.x-1&&brand.textRight<=brand.actionsLeft+2&&brand.right<=brand.actionsLeft+2,'Header brand overlaps actions '+width+' '+JSON.stringify(brand));
+   const brand=await shell.locator('#msAdminV1Home').evaluate(e=>{const box=e.getBoundingClientRect(),text=e.querySelector('span').getBoundingClientRect(),actions=[...document.querySelectorAll('#msOwnerSearch,#msOwnerBell,#accountMenuToggle,#msOwnerSidebar')].map(x=>x.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0);return {height:box.height,left:box.left,right:box.right,textWidth:text.width,textRight:text.right,actionsLeft:Math.min(...actions.map(r=>r.left))};});
+   assert(brand.height>=43.99&&brand.textWidth>50&&brand.left>=headerAtTop.x-1&&brand.textRight<=brand.actionsLeft+2&&brand.right<=brand.actionsLeft+2,'Header brand overlaps actions '+width+' '+JSON.stringify(brand));
    assert(headerAtTop&&contentAtTop&&contentAtTop.y>=headerAtTop.y+headerAtTop.height-1,'Header overlaps the beginning of the workspace at '+width);
    await shell.evaluate(()=>window.scrollTo(0,420));
    await shell.waitForFunction(()=>window.scrollY>200);
