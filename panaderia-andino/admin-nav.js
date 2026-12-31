@@ -2189,7 +2189,7 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   if(/^\d{4}-\d\d-\d\d$/.test(value))return value;
   const d=new Date(value);return Number.isFinite(d.getTime())?d.toLocaleDateString('sv-SE',{timeZone:'America/Asuncion'}):'';
  };
- const agLink=key=>side.querySelector('a[data-page-link="'+key+'"]:not([hidden]):not(.disabled):not(.d-none):not([aria-disabled=true]):not([aria-hidden=true])');
+ const agLink=key=>{const link=side.querySelector('a[data-page-link="'+key+'"]:not([hidden]):not(.disabled):not(.d-none):not([aria-disabled=true]):not([aria-hidden=true])');return link&&!link.closest('.admin-nav-group[hidden]')?link:null;};
  const agAllowed=()=>media.matches&&window.PanaderiaAuth?.user?.isPlatformAdmin===true&&body.classList.contains('platform-admin')&&!body.matches('.auth-locked,.admin-support-mode')&&!!agLink('admin-licencias');
  function agRows(licenses,billing,sales,team){
   const result=[];
@@ -2329,6 +2329,8 @@ body[data-ms-client-session][data-c8-owner]:not(.platform-admin):not(.auth-locke
   });
   loadAgenda();
  }
+ // Both administrator shortcut bars open the same permission-checked agenda.
+ window.addEventListener('panaderia:open-admin-agenda',openAgenda);
  window.addEventListener('panaderia:logout',closeAgenda);
  window.addEventListener('panaderia:pagenavigate',()=>{if(agenda.open)closeAgenda();});
  function links(){
@@ -2736,6 +2738,7 @@ filters.after(list,caption);root.append(sheet);
  scope+' #sidebar .nav-menu :is(.nav-link,.admin-nav-group__toggle):not([hidden]){font-size:13px!important;min-height:40px!important;padding:6px 8px!important;gap:8px!important}'+
  scope+' #sidebar .nav-menu .admin-nav-group__chevron{width:11px!important;flex-basis:11px!important;font-size:11px!important}'+
  scope+' .page-content{padding:12px 10px calc(76px + env(safe-area-inset-bottom))!important}'+
+ scope+' #msMobileShortcuts#msMobileShortcuts#msMobileShortcuts{display:none!important}'+
  scope+' #msAdminV1Dock:not([hidden]){display:flex;position:fixed;inset:auto 0 0;z-index:1005;align-items:stretch;justify-content:space-around;gap:2px;background:#191b3a;border-top:2px solid var(--av1-gold);padding:4px 5px calc(4px + env(safe-area-inset-bottom));min-height:58px;box-shadow:0 -3px 15px #191b3a25}'+
  scope+' #msAdminV1Dock button{display:flex;flex:1;min-width:0;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:46px;border:0;border-radius:8px;background:transparent;color:#f0edff;font:650 10px/1.2 system-ui;text-align:center;padding:3px 1px}'+
  scope+' #msAdminV1Dock button i{font-size:19px;line-height:1.1}'+
@@ -2749,9 +2752,14 @@ filters.after(list,caption);root.append(sheet);
  if(brand){const label=make('span',null,'MATTSYSTEM');label.id='msAdminV1SidebarLabel';brand.append(label);}
  const close=make('button',null,'×');close.id='msAdminV1Close';close.type='button';close.setAttribute('aria-label','Cerrar menú');side.prepend(close);
  const dock=make('nav');dock.id='msAdminV1Dock';dock.hidden=true;dock.setAttribute('aria-label','Accesos de administración');main.append(dock);
- const shortcuts=[['admin-inicio','Inicio','bi-house-door'],['admin-panaderias','Negocios','bi-shop-window'],['admin-licencias','Suscripciones','bi-file-earmark-lock'],['admin-usuarios','Usuarios','bi-people'],['admin-tecnico','Técnico','bi-tools']];
- function linkFor(key){const link=q('[data-page-link="'+key+'"]',nav);return link&&!link.hidden&&!link.classList.contains('d-none')&&link.getAttribute('aria-hidden')!=='true'&&!link.closest('.admin-nav-group[hidden]')?link:null;}
- function go(key){if(!authorized())return;linkFor(key)?.click();}
+ const shortcuts=[['admin-inicio','Inicio','bi-house-door'],['admin-panaderias','Negocios','bi-shop-window'],['admin-licencias','Suscripciones','bi-file-earmark-lock'],['admin-usuarios','Usuarios','bi-people'],['admin-agenda','Agenda','bi-calendar3']];
+ function linkFor(key){
+  // Agenda is a dialog rather than a route; its existing license guard is authoritative.
+  if(key==='admin-agenda'&&!q('#msSalesAgenda'))return null;
+  const link=q('[data-page-link="'+(key==='admin-agenda'?'admin-licencias':key)+'"]',nav);
+  return link&&!link.matches('[hidden],.d-none,.disabled,[aria-hidden=true],[aria-disabled=true]')&&!link.closest('.admin-nav-group[hidden]')?link:null;
+ }
+ function go(key){if(!authorized())return;const link=linkFor(key);if(!link)return;if(key==='admin-agenda'){if(mobile.matches)window.dispatchEvent(new Event('panaderia:open-admin-agenda'));return;}link.click();}
  function changeDrawer(open){if(!authorized()||!mobile.matches)return;if(side.classList.contains('open')!==open)toggle.click();}
  close.addEventListener('click',()=>{changeDrawer(false);toggle.focus({preventScroll:true});});
  brand?.addEventListener('click',e=>{if(!authorized())return;e.preventDefault();e.stopImmediatePropagation();go('admin-inicio');},true);
@@ -2778,13 +2786,14 @@ filters.after(list,caption);root.append(sheet);
   if(!active){dock.hidden=true;signature='';dock.replaceChildren();for(const key of ['--av1-main-left','--av1-main-right','--av1-header-height'])main.style.removeProperty(key);return;}
   measureHeader();
   const links=shortcuts.map(([key,label,icon])=>[key,label,icon,linkFor(key)]).filter(x=>x[3]);
-  const next=JSON.stringify(links.map(([key,label,icon,link])=>[key,link.classList.contains('active')||link.getAttribute('aria-current')==='page']));
-  if(next!==signature){signature=next;dock.replaceChildren(...links.map(([key,label,icon,link])=>{const b=make('button');b.type='button';b.dataset.msAdminV1Key=key;const i=make('i','bi '+icon);i.setAttribute('aria-hidden','true');b.append(i,make('span',null,label));if(link.classList.contains('active')||link.getAttribute('aria-current')==='page')b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(key));return b;}));}
+  const isCurrent=(key,link)=>key!=='admin-agenda'&&(link.classList.contains('active')||link.getAttribute('aria-current')==='page');
+  const next=JSON.stringify(links.map(([key,label,icon,link])=>[key,isCurrent(key,link)]));
+  if(next!==signature){signature=next;dock.replaceChildren(...links.map(([key,label,icon,link])=>{const b=make('button');b.type='button';b.dataset.msAdminV1Key=key;const i=make('i','bi '+icon);i.setAttribute('aria-hidden','true');b.append(i,make('span',null,label));if(key==='admin-agenda'){b.setAttribute('aria-haspopup','dialog');b.setAttribute('aria-controls','msSalesAgenda');}else if(isCurrent(key,link))b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(key));return b;}));}
   dock.hidden=!links.length;
  }
  function schedule(){if(!scheduled){scheduled=true;requestAnimationFrame(sync);}}
  new MutationObserver(schedule).observe(body,{attributes:true,attributeFilter:['class']});
- new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','aria-hidden','aria-current']});
+ new MutationObserver(schedule).observe(nav,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','class','aria-hidden','aria-current','aria-disabled']});
  for(const event of ['panaderia:authenticated','panaderia:pagenavigate','hashchange','pageshow'])window.addEventListener(event,schedule);
  Promise.resolve(window.PanaderiaAuthReady).then(schedule).catch(()=>{});
  let start=null,ignoredClickUntil=0,ignoredTarget=null;

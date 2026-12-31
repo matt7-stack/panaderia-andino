@@ -122,7 +122,16 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
     const link=source.querySelector('.nav-menu [data-page-link="'+key+'"]');if(!link)throw Error('Missing nav '+key);link.hidden=false;document.querySelector('.nav-menu').append(link);
    }
    const section=source.getElementById('page-admin-panaderias');section.classList.add('active');document.querySelector('main').append(section);
-   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true}};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
+   window.qaAgendaCalls=[];
+   window.PanaderiaAuth={user:{id:'qa-admin',isPlatformAdmin:true},api:async(url,options={})=>{
+    const command=options.body?JSON.parse(options.body).command:'';
+    window.qaAgendaCalls.push([url,command]);
+    if(url==='/api/admin/licenses')return {licenses:[{status:'active',business_name:'Comercio QA licencia',expires_at:'2027-01-07',plan:'basic'}]};
+    if(url==='/api/admin/sales-pipeline')return {items:[{stage:'new',business_name:'Prospecto QA',next_follow_up_at:'2027-01-08'}]};
+    if(command==='billing')return {items:[{state:'upcoming',business:'Cobro QA',due_date:'2027-01-09',expected:120000,allocated:0}]};
+    if(command==='team')return {tasks:[{id:'qa-task',revision:1,status:'open',title:'Recordatorio QA',priority:'normal',due_date:'2027-01-10'}]};
+    throw Error('Unexpected agenda API '+url+' '+command);
+   }};window.PanaderiaAuthReady=Promise.resolve(window.PanaderiaAuth.user);
   },html);
   await menu.addScriptTag({content:nav.slice(0,nav.indexOf('/* Owner-only experience:'))});
   await menu.addScriptTag({content:script});
@@ -163,13 +172,17 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await shell.addStyleTag({content:'html body.platform-admin .sidebar .brand::after{content:"MATTSYSTEM";font-size:18px;font-weight:850}'});
   await shell.addScriptTag({content:nav.slice(0,nav.indexOf('/* Owner-only experience:'))});
   await shell.waitForFunction(()=>document.querySelector('.nav-menu').dataset.adminGrouped==='true');
+  const agendaStart=nav.indexOf('/* Mobile shortcuts use the same session');
+  const agendaEnd=nav.indexOf('/* One mobile list backed by the two original license tables. */');
+  assert(agendaStart>=0&&agendaEnd>agendaStart);
+  await shell.addScriptTag({content:nav.slice(agendaStart,agendaEnd)});
   assert(nav.includes(shellMarker));await shell.addScriptTag({content:nav.slice(nav.indexOf(shellMarker))});
   await shell.waitForFunction(()=>document.body.dataset.msAdminV1==='true');
-  assert.deepEqual(await shell.locator('#msAdminV1Dock button').evaluateAll(xs=>xs.map(x=>x.dataset.msAdminV1Key)),['admin-inicio','admin-panaderias','admin-licencias','admin-usuarios','admin-tecnico']);
+  assert.deepEqual(await shell.locator('#msAdminV1Dock button').evaluateAll(xs=>xs.map(x=>x.dataset.msAdminV1Key)),['admin-inicio','admin-panaderias','admin-licencias','admin-usuarios','admin-agenda']);
   assert.match(await shell.locator('.topbar').evaluate(e=>getComputedStyle(e).backgroundImage),/linear-gradient/);
   assert.deepEqual(await shell.locator('.admin-nav-section-heading:visible').allTextContents(),['Gestión de plataforma','Comercial','Análisis y control','Soporte y comunicación']);
   assert.equal(await shell.locator('.admin-nav-group__toggle:visible').count(),0);
-  for(const key of ['administracion','admin-centro','admin-licencias','admin-cotizador','admin-commercial','admin-contracts','admin-notificaciones','admin-support'])assert.equal(await shell.locator('.nav-menu [data-page-link="'+key+'"]').isVisible(),true,'Missing direct link '+key);
+  for(const key of ['administracion','admin-centro','admin-licencias','admin-cotizador','admin-commercial','admin-contracts','admin-notificaciones','admin-support','admin-tecnico'])assert.equal(await shell.locator('.nav-menu [data-page-link="'+key+'"]').isVisible(),true,'Missing direct link '+key);
   assert.equal(await shell.locator('.nav-menu [data-page-link="dashboard"]').isVisible(),false);
   assert.equal(await shell.locator('.nav-menu [data-page-link^="admin-equipo-"]:visible').count(),0);
   for(const width of [320,390,520,768,1440]){
@@ -190,6 +203,12 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
    await shell.evaluate(()=>window.scrollTo(0,0));
    if(width<768){
     assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),true);
+    assert.equal(await shell.locator('#msMobileShortcuts').isVisible(),false,'Do not expose the older dock beneath V1');
+    const agendaButton=shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-agenda"]');
+    assert.equal(await agendaButton.textContent(),'Agenda');
+    assert.equal(await agendaButton.getAttribute('aria-haspopup'),'dialog');
+    assert.equal(await agendaButton.locator('.bi-calendar3').count(),1);
+    assert((await agendaButton.boundingBox()).height>=44);
     await shell.locator('#menuToggle').click();
     await shell.waitForFunction(w=>Math.abs(document.querySelector('#sidebar').getBoundingClientRect().width-Math.min(w*.74,300))<2,width);
     assert.equal(await shell.locator('#msAdminV1Close').isVisible(),true);
@@ -211,8 +230,45 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   }
   await shell.setViewportSize({width:390,height:740});await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').click();assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-licencias');
   await shell.waitForFunction(()=>document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-licencias"]').getAttribute('aria-current')==='page');
+  const agendaButton=shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-agenda"]');
+  const agenda=shell.locator('#msSalesAgenda');
+  assert.equal(await agendaButton.getAttribute('aria-current'),null,'Agenda is not the license page');
+  assert.deepEqual(await shell.evaluate(()=>window.qaAgendaCalls),[],'Agenda only loads on demand');
+  for(const theme of ['light','dark'])for(const width of [320,390,520]){
+   await shell.setViewportSize({width,height:740});
+   await shell.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+   await agendaButton.click();
+   await agenda.locator('.ag-list article').first().waitFor();
+   assert.equal(await agenda.isVisible(),true);
+   assert.equal(await agenda.locator('.ag-week button').count(),7);
+   assert.equal(await agenda.locator('.ag-list article').count(),4);
+   assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-licencias','Agenda preserves the background route');
+   const box=await agenda.boundingBox();
+   assert(box&&box.x>=-1&&box.x+box.width<=width+1&&box.y>=-1&&box.y+box.height<=741,'Agenda must fit the mobile viewport');
+   await agenda.getByLabel('Tipo de actividad').selectOption('Recordatorios');
+   assert.equal(await agenda.locator('.ag-list article').count(),1);
+   assert.match(await agenda.locator('.ag-list article').textContent(),/Recordatorio QA/);
+   await agenda.getByRole('button',{name:'Cerrar agenda'}).click();
+   assert.equal(await agenda.isVisible(),false);
+  }
+  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),24);
+  assert.equal(await shell.locator('#msAdminV1Dock [data-ms-admin-v1-key="admin-tecnico"]').count(),0);
+  await shell.locator('#menuToggle').click();
+  await shell.locator('.nav-menu [data-page-link="admin-tecnico"]').click();
+  assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-tecnico','Technical center remains accessible in the sidebar');
+  await shell.evaluate(()=>document.querySelector('.nav-menu [data-page-link="admin-licencias"]').setAttribute('aria-disabled','true'));
+  await shell.waitForFunction(()=>!document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-agenda"]'));
+  await shell.evaluate(()=>window.dispatchEvent(new Event('panaderia:open-admin-agenda')));
+  assert.equal(await agenda.isVisible(),false);
+  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),24);
+  await shell.evaluate(()=>document.querySelector('.nav-menu [data-page-link="admin-licencias"]').removeAttribute('aria-disabled'));
+  await agendaButton.waitFor({state:'visible'});
+  console.log('PASS administrator Agenda: original dialog, on-demand mocked data, 6 theme/viewport combinations, permissions and technical sidebar');
   await shell.evaluate(()=>document.querySelector('.nav-menu [data-page-link="admin-usuarios"]').hidden=true);await shell.waitForFunction(()=>!document.querySelector('#msAdminV1Dock [data-ms-admin-v1-key="admin-usuarios"]'));
   await shell.evaluate(()=>document.body.classList.add('admin-support-mode'));await shell.waitForFunction(()=>!document.body.hasAttribute('data-ms-admin-v1'));assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
+  await shell.evaluate(()=>window.dispatchEvent(new Event('panaderia:open-admin-agenda')));
+  assert.equal(await agenda.isVisible(),false);
+  assert.equal(await shell.evaluate(()=>window.qaAgendaCalls.length),24);
   await shell.evaluate(()=>{document.body.classList.remove('admin-support-mode','platform-admin');window.PanaderiaAuth.user.isPlatformAdmin=false;window.dispatchEvent(new Event('panaderia:authenticated'));});assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),false);
   assert.deepEqual(shellErrors,[]);await shell.close();console.log('PASS V1 administrator shell: flat grouped menu, one-line brand, light/dark responsive drawer, authorized dock and business support isolation');
 
