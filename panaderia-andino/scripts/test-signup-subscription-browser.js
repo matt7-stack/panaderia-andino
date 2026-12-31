@@ -9,7 +9,7 @@ const {version}=require('../lib/legal-py');
 const root=path.resolve(__dirname,'..');
 const email='qa-owner@example.invalid',password='QA-local-only-not-a-real-password!';
 const bid='10000000-0000-4000-8000-000000000001',uid='10000000-0000-4000-8000-000000000002';
-const quote={kind:'activation',quoteId:'a'.repeat(64),plan:'basic',months:1,amount:1320000,setup:1200000,monthly:120000,expiresAt:'2027-01-12'};
+const quote={kind:'activation',quoteId:'a'.repeat(64),plan:'basic',months:1,amount:1200000,setup:1200000,monthly:120000,firstRecurring:0,model:'first_month_included',selection:{plan:'basic',cycle:'monthly',timing:'preserve',addons:[]},startsAt:'2027-01-13',nextDue:'2027-02-13',expiresAt:'2027-01-12'};
 const catalog={enabled:true,days:15,plans:[{key:'basic',name:'Básico',monthly:120000,setup:1200000},{key:'professional',name:'Profesional',monthly:200000,setup:1500000}],addons:[{key:'branches',name:'Sucursales',monthly:40000,setup:250000},{key:'scanner',name:'Escáner de productos',monthly:0,setup:0},{key:'surveys',name:'Encuestas de satisfacción',monthly:0,setup:0},{key:'printing',name:'Impresión térmica',monthly:0,setup:0},{key:'white_label',name:'Tickets sin marca MATTSYSTEM',monthly:0,setup:0},{key:'receivables',name:'Cuentas por cobrar',monthly:0,setup:0}]};
 const assertChecks=[];const check=(label,condition)=>{assert.ok(condition,label);assertChecks.push(label);};
 let pending=null,created=false,mail=[],attempts=0,requests=[],payments=0,notices=0,businessNotice=0,failMail=false,login=false;
@@ -144,7 +144,7 @@ async function main(){
   await page.goto(origin+'/suscripcion.html');await page.locator('#loginForm').waitFor({state:'visible'});
   await page.locator('#loginForm [name=email]').fill(email);await page.locator('#loginForm [name=password]').fill(password);await page.locator('#loginForm button').click();
   await page.locator('#proofForm').waitFor({state:'visible'});
-  check('first subscription quote displayed',/1\.320\.000/.test(await page.locator('#amount').innerText()));
+  check('first subscription quote displayed',/1\.200\.000/.test(await page.locator('#amount').innerText()));
   // A failed or malformed refresh must never leave old payment instructions visible.
   let failOverview=true;
   await page.route('**/api/subscription',route=>{
@@ -154,7 +154,7 @@ async function main(){
   await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('QA temporalmente'));
   check('failed refresh clears old quote and bank instructions',await page.locator('#quote').isHidden()&&await page.locator('#transfer').isHidden()&&await page.locator('#amount').textContent()===''&&await page.locator('#instructions').textContent()==='');
   await page.locator('#refresh').click();await page.locator('#proofForm').waitFor({state:'visible'});
-  check('fresh response restores quoted payment',/1\.320\.000/.test(await page.locator('#amount').innerText()));
+  check('fresh response restores quoted payment',/1\.200\.000/.test(await page.locator('#amount').innerText()));
   await page.unroute('**/api/subscription');
   let malformed=true;
   await page.route('**/api/subscription',route=>route.request().method()==='GET'&&malformed?(malformed=false,route.fulfill({status:200,contentType:'application/json',body:JSON.stringify({quote:{...quote,amount:0},instructions:'QA invalid quote',requests:[]})})):route.continue());
@@ -202,7 +202,7 @@ async function main(){
   if(await page.locator('#configuration').isChecked())await page.locator('#configuration').uncheck();
   const users=page.locator('#extras label').filter({hasText:'Usuarios y permisos'}).locator('input'),employees=page.locator('#extras label').filter({hasText:'Empleados y pagos'}).locator('input');
   await users.check();check('public quote blocks incompatible selection without silently adding a paid module',await page.locator('#copy').isDisabled()&&!await employees.isChecked()&&/incluí también: Empleados y pagos/.test(await page.locator('#totals').innerText()));
-  await employees.check();check('compatible public quote preserves exact amount',await page.locator('#copy').isEnabled()&&/1[.\s]610[.\s]000/.test(await page.locator('#totals').innerText()));
+  await employees.check();check('compatible public quote preserves exact amount',await page.locator('#copy').isEnabled()&&/1[.\s]490[.\s]000/.test(await page.locator('#totals').innerText()));
   await employees.uncheck();check('removing prerequisite blocks the estimate again',await page.locator('#copy').isDisabled());
   // Exercise the real copy button against an isolated clipboard; no messages leave loopback.
   await users.uncheck();
@@ -219,12 +219,12 @@ async function main(){
    const message=await page.evaluate(()=>window.qaCopiedQuote);
    const rows=await page.locator('#totals .total-row').evaluateAll(nodes=>nodes.map(n=>[n.querySelector('span').textContent,n.querySelector('strong').textContent]));
    check('copied '+mode+' '+(extras?'with extras':'without extras')+' uses the exact displayed breakdown',JSON.stringify(rows.map(([,value])=>value))===JSON.stringify(expected.map(fmt))&&rows.every(([label,value])=>message.split('\n').includes(label+': '+value)));
-   if(mode==='annual')check('annual copy distinguishes the reference from payment',message.includes('solo referencia, no es otro cobro')&&message.includes('Pago anual (15% de descuento)'));
+   if(mode==='annual')check('annual copy distinguishes the reference from payment',message.includes('no se cobra hoy')&&message.includes('11 meses del plan + complementos anuales (15% de descuento)'));
    if(mode==='permanent')check('permanent copy identifies recurring extras only',message.includes('Mensualidad de módulos adicionales'));
   };
-  await copiedQuote('monthly',false,false,[1200000,120000,1320000]);
-  await copiedQuote('annual',false,false,[1200000,1224000,120000,2424000]);
-  await copiedQuote('annual',true,true,[1700000,1632000,160000,3332000]);
+  await copiedQuote('monthly',false,false,[1200000,0,120000,1200000]);
+  await copiedQuote('annual',false,false,[1200000,1122000,1224000,2322000]);
+  await copiedQuote('annual',true,true,[1700000,1530000,1632000,3230000]);
   await copiedQuote('permanent',true,false,[5050000,40000,5090000]);
   // Refresh must not expose a stale quote or transfer paid choices to another plan.
   const original=await (await page.request.get(origin+'/api/public/commercial-catalog')).json();

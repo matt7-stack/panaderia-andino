@@ -16,7 +16,7 @@ async function api(path,data){
  finally{if(timer!==null)clearTimeout(timer);}
 }
 function selected(){return [...addons.querySelectorAll('input:checked')].map(x=>x.value);}
-function update(){const p=catalog.plans.find(x=>x.key===plan.value);if(!p)return;let monthly=Number(p.monthly)||0,setup=Number(p.setup)||0;for(const a of catalog.addons.filter(x=>selected().includes(x.key))){monthly+=Number(p.prices?.[a.key]?.monthly??a.monthly)||0;setup+=Number(p.prices?.[a.key]?.setup??a.setup)||0;}$('price').textContent='Prueba gratuita de '+catalog.days+' días. Después, si contratás: '+fmt(monthly)+' / mes'+(setup?' + '+fmt(setup)+' de activación.':'.')+' Sin renovación automática.';}
+function update(){const p=catalog.plans.find(x=>x.key===plan.value);if(!p)return;let monthly=Number(p.monthly)||0,setup=Number(p.setup)||0,extraMonthly=0;for(const a of catalog.addons.filter(x=>selected().includes(x.key))){const recurring=Number(p.prices?.[a.key]?.monthly??a.monthly)||0;monthly+=recurring;extraMonthly+=recurring;setup+=Number(p.prices?.[a.key]?.setup??a.setup)||0;}$('price').textContent='Prueba gratuita de '+catalog.days+' días. Alta con primer mes incluido: '+fmt(setup+extraMonthly)+'. Desde el segundo mes: '+fmt(monthly)+' / mes. Sin cobro automático.';}
 async function init(){
  if(catalogBusy||token)return;
  catalogBusy=true;retryCatalog.hidden=true;retryCatalog.disabled=true;$('support').hidden=true;

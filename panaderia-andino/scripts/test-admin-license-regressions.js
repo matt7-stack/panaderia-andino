@@ -74,7 +74,7 @@ function load(options = {}) {
     if (text.includes('FROM app_branches')) return options.branchAccess===false?[]:[{id:'00000000-0000-4000-8000-000000000104',code:'MAIN',name:'Synthetic main',is_main:true,active:true,can_operate:true}];
     if (/FROM app_delivery_orders|FROM app_delivery_events|FROM app_customers|FROM app_products/.test(text)) return [];
     if (text.includes('pg_advisory_xact_lock')) return [{}];
-    if (/^\s*SELECT id,business_id(?:,billing_cycle,billing_term_years)? FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID,billing_cycle:options.billingCycle??null,billing_term_years:options.billingTermYears??1}];
+    if (/^\s*SELECT id,business_id(?:,billing_cycle,billing_term_years(?:,subscription_model)?)? FROM app_licenses\b/.test(text)) return options.missingLicense ? [] : [{id:LICENSE_ID,business_id:BUSINESS_ID,billing_cycle:options.billingCycle??null,billing_term_years:options.billingTermYears??1,subscription_model:options.subscriptionModel??null}];
     if (text.includes('SELECT target.id AS target_id')) {
       if(activation.license&&addonState&&license.modules.includes(addonState.module_key||'branches')){
         const guard=query.sql.match(/AND\s*\(\$(\d+)::boolean\s+OR\s+a\.status NOT IN \('suspended','cancelled'\)\)/i);

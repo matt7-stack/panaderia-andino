@@ -20,22 +20,24 @@ function calculate(plan,extras,mode,configure){
   const items=plan.extras.filter(x=>selected.has(x.key)&&!plan.included.includes(x.key));
   const base=amount(mode==='permanent'?plan.permanent:plan.setup),monthly=mode==='permanent'?0:amount(plan.monthly),configuration=configure?amount(plan.configuration):0;
   if(base===null||monthly===null||configuration===null||items.some(x=>amount(x.setup)===null||amount(x.monthly)===null)||(mode==='permanent'&&base<=0))return null;
-  const initial=base+configuration+items.reduce((s,x)=>s+x.setup,0),recurring=monthly+items.reduce((s,x)=>s+x.monthly,0);
+  const extraMonthly=items.reduce((s,x)=>s+x.monthly,0),initial=base+configuration+items.reduce((s,x)=>s+x.setup,0),recurring=monthly+extraMonthly;
   const discount=plan.annualDiscount;
   if(mode==='annual'&&(typeof discount!=='number'||!Number.isFinite(discount)||discount<0||discount>100||Math.abs(discount*100-Math.round(discount*100))>=1e-8))return null;
-  if(amount(initial)===null||amount(recurring)===null)return null;
+  if(amount(initial)===null||amount(recurring)===null||amount(extraMonthly)===null||amount(initial+recurring)===null)return null;
   // Integer basis points and BigInt avoid rounding or overflow in the annual calculation.
   const annual=mode==='annual'?Number((BigInt(recurring)*12n*BigInt(10000-Math.round(discount*100))+5000n)/10000n):null;
-  const payable=initial+(mode==='annual'?annual:recurring);
-  if([initial,recurring,payable,...(annual===null?[]:[annual])].some(v=>amount(v)===null))return null;
-  return {initial,monthly:recurring,annual,payable,items};
+  const firstRecurring=mode==='annual'?Number(((BigInt(monthly)*11n+BigInt(extraMonthly)*12n)*BigInt(10000-Math.round(discount*100))+5000n)/10000n):extraMonthly;
+  const payable=initial+firstRecurring;
+  if([initial,recurring,firstRecurring,payable,...(annual===null?[]:[annual])].some(v=>amount(v)===null))return null;
+  return {initial,monthly:recurring,annual,firstRecurring,payable,items};
 }
 // Use the same itemized quote for the on-screen summary, clipboard and WhatsApp.
 // The annual monthly equivalent is explanatory, never another amount due.
 function quoteBreakdown(plan,mode,quote){
- const rows=[[mode==='permanent'?'Pago de licencia y alta de módulos':'Alta y configuración',quote.initial]];
- if(mode==='annual')rows.push(['Pago anual ('+plan.annualDiscount+'% de descuento)',quote.annual],['Equivalente mensual antes del descuento (solo referencia, no es otro cobro)',quote.monthly]);
- else rows.push(['Mensualidad'+(mode==='permanent'?' de módulos adicionales':''),quote.monthly]);
+ const rows=[[mode==='permanent'?'Pago de licencia y alta de módulos':'Alta (primer mes del plan incluido) y configuración',quote.initial]];
+ if(mode==='annual')rows.push(['11 meses del plan + complementos anuales ('+plan.annualDiscount+'% de descuento)',quote.firstRecurring],['Próxima renovación anual (no se cobra hoy)',quote.annual]);
+ else if(mode==='permanent')rows.push(['Mensualidad de módulos adicionales',quote.firstRecurring]);
+ else rows.push(['Complementos recurrentes del primer mes',quote.firstRecurring],['Cuota desde el segundo mes (no se cobra hoy)',quote.monthly]);
  rows.push(['Total inicial estimado',quote.payable]);
  return rows;
 }

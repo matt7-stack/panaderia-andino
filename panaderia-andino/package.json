@@ -16,8 +16,8 @@
     "test": "node scripts/run-isolated-qa.js source",
     "test:browser": "node scripts/run-isolated-qa.js browser",
     "bootstrap:tenant-context-secret": "node scripts/bootstrap-tenant-context-secret.js",
-    "pretest": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js",
-    "pretest:browser": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js",
+    "pretest": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js && node scripts/apply-subscription-model.js",
+    "pretest:browser": "node scripts/apply-backup-history-compatibility.js && node scripts/apply-loyalty-workspace.js && node scripts/apply-subscription-model.js",
     "test:signup-browser:local": "node scripts/test-signup-subscription-browser.js"
   },
   "devDependencies": {

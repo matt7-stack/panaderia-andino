@@ -39,3 +39,17 @@ test('stale quote or manual-payment conflict returns 409 without notifying payme
  let mail=0;const [d]=deps({...actor,is_platform_admin:true},{id:UUID,action:'approve',note:'',confirmed:true},{error:'changed'},{notifyAdminEmail:async()=>{mail++;}});
  const r=await route('/api/admin/subscription-requests',{method:'PATCH'},{},d);assert.equal(r.status,409);assert.equal(mail,0);
 });
+
+test('invalid commercial selections cannot reach the database',async()=>{
+ for(const selected of [{plan:'fake'},{cycle:'other'},{addons:['invalid key']},{timing:'unconfirmed'},{amount:1}]){
+  const [d,calls]=deps(actor,{id:UUID,kind:'activation',message:'',selection:selected});
+  const r=await route('/api/subscription',{method:'POST'},{},d);assert.equal(r.status,400);assert.equal(calls(),0);
+ }
+});
+test('manual subscription requires actual confirmation, valid receipt and authorized platform actor',async()=>{
+ const base={id:UUID,businessId:UUID,selection:{plan:'basic',cycle:'monthly',timing:'preserve'},quoteId:'a'.repeat(64),reference:'QA',method:'efectivo',mime:'image/jpeg',base64:proof};
+ const [bad,calls]=deps({...actor,is_platform_admin:true},{...base,confirmed:false});
+ assert.equal((await route('/api/admin/subscription-manual',{method:'POST'},{},bad)).status,400);assert.equal(calls(),0);
+ let notices=0;const [good]=deps({...actor,is_platform_admin:true},{...base,confirmed:true},{id:UUID,status:'approved',paymentId:UUID},{notifyAdminEmail:async()=>notices++});
+ assert.equal((await route('/api/admin/subscription-manual',{method:'POST'},{},good)).status,201);assert.equal(notices,1);
+});

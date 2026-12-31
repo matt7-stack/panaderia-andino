@@ -179,4 +179,63 @@ offer=overview(ownerCtx).quote;
 check('annual renewal respects contracted annual amount',[offer.kind,offer.amount,offer.months],['renewal',1632000,12]);
 run(`UPDATE app_licenses SET expires_at=NULL,billing_cycle='permanent',updated_at=now() WHERE business_id=${q(b)}::uuid;`);
 check('permanent license requires manual commercial handling',overview(ownerCtx).quote,null);
+// Versioned offer: existing contracts and earlier approvals above remain unchanged.
+run(`ALTER TABLE app_licenses ADD COLUMN license_type text DEFAULT 'subscription';
+ ALTER TABLE app_license_plan_settings ADD COLUMN annual_discount_percent numeric DEFAULT 15;
+ INSERT INTO app_license_plan_settings(plan_key,display_name,monthly_amount,setup_amount,modules,module_prices,user_limit,device_limit,annual_discount_percent)
+ SELECT 'professional','Profesional',200000,1500000,modules,module_prices,20,8,15 FROM app_license_plan_settings WHERE plan_key='basic';
+ INSERT INTO app_license_plan_settings(plan_key,display_name,monthly_amount,setup_amount,modules,module_prices,user_limit,device_limit,annual_discount_percent)
+ SELECT 'enterprise','Empresa',320000,2000000,modules,module_prices,50,15,15 FROM app_license_plan_settings WHERE plan_key='basic';`);
+run(read('20261231_subscription_first_month.sql'));
+run(read('20261231_subscription_reporting.sql'));
+run(read('20261231_subscription_first_month.sql')); // reapply harmlessly
+check('31 January to leap February',run("SELECT app_private.subscription_due('2028-01-31',1,31)"),'2028-02-29');
+check('31 January to nonleap February',run("SELECT app_private.subscription_due('2027-01-31',1,31)"),'2027-02-28');
+check('February to March retains original anchor',run("SELECT app_private.subscription_due('2027-02-28',1,31)"),'2027-03-31');
+check('annual leap year boundary',run("SELECT app_private.subscription_due('2028-02-29',12,31)"),'2029-02-28');
+const v2=(ctx,choice={})=>JSON.parse(invoke(ctx,`SELECT app_subscription_overview_v2('Mattsystem',${ctx===adminCtx},${q(JSON.stringify(choice))}::jsonb)`));
+check('legacy permanent still does not offer base subscription',v2(ownerCtx).quote,null);
+// The fixture's other owner has a fresh trial.
+for(const [plan,base,month,annualFirst,annualRenewal] of [['basic',1200000,120000,2322000,1224000],['professional',1500000,200000,3370000,2040000],['enterprise',2000000,320000,4992000,3264000]]){
+ const mon=v2(otherCtx,{plan,cycle:'monthly',timing:'preserve',addons:[]}).quote;
+ check(plan+' no extra first month',[mon.amount,mon.monthly,mon.firstRecurring],[base,month,0]);
+ const yr=v2(otherCtx,{plan,cycle:'annual',timing:'preserve',addons:[]}).quote;
+ check(plan+' approved annual initial/renewal',[yr.amount,yr.annual],[annualFirst,annualRenewal]);
+}
+const choice={plan:'basic',cycle:'monthly',timing:'preserve',addons:[]};
+const fresh=v2(otherCtx,choice).quote;
+const immediate=v2(otherCtx,{...choice,timing:'immediate'}).quote;
+check('preservation starts after free period',run(`SELECT (${q(fresh.startsAt)}::date=${q(fresh.expiresAt)}::date+1)`),'t');
+check('immediate starts on Paraguay date',run(`SELECT ${q(immediate.startsAt)}::date=(now() AT TIME ZONE 'America/Asuncion')::date`),'t');
+const proof3=Buffer.from('%PDF-1.7 QA first month').toString('base64');
+const submitV2=(id,offer,reference='QA-V2',file=proof3)=>JSON.parse(invoke(otherCtx,`SELECT app_subscription_submit_v2(${q(id)}::uuid,'Mattsystem',${q(offer.kind)},${q(offer.quoteId)},${q(reference)},'','application/pdf',${q(file)},${q(JSON.stringify(offer.selection))}::jsonb)`));
+const reviewV2=(id,offer,action='approve')=>JSON.parse(invoke(adminCtx,`SELECT app_subscription_review_v2(${q(id)}::uuid,'Mattsystem',${q(action)},'QA fictitious',true,${q(offer.quoteId)})`));
+const initialState=paymentState();
+check('v2 submitted without recording income',submitV2(reqId(4),fresh).status,'pending');
+check('v2 pending duplicate blocked',submitV2(reqId(5),fresh).error,'pending');
+check('v2 pending has unchanged cash',paymentState(),initialState);
+check('v2 mismatched review token rejected',reviewV2(reqId(4),{quoteId:'x'.repeat(64)}).error,'changed');
+check('v2 rejected receipt records no cash',reviewV2(reqId(4),fresh,'reject').status,'rejected');
+check('v2 resubmission after rejection',submitV2(reqId(5),fresh).status,'pending');
+check('v2 admin sees current reviewed dates',v2(adminCtx).requests.find(r=>r.id===reqId(5)).review_quote.nextDue,fresh.nextDue);
+check('v2 approval one actual income',reviewV2(reqId(5),fresh).status,'approved');
+check('v2 exactly one total',[paymentState().payments-initialState.payments,paymentState().income-initialState.income,paymentState().total-initialState.total],[1,1,1200000]);
+check('v2 approval replay',reviewV2(reqId(5),fresh).replayed,true);
+check('v2 first included month allocated not charged',run(`SELECT amount||':'||covered_monthly_amount::integer FROM app_license_payments WHERE id=${q(reqId(5))}::uuid`),'1200000:120000');
+check('v2 customer can retrieve own proof',JSON.parse(invoke(otherCtx,`SELECT app_subscription_owner_proof(${q(reqId(5))}::uuid)`)).base64.replace(/\s/g,''),proof3);
+check('v2 other tenant cannot retrieve proof',invoke(ownerCtx,`SELECT COALESCE(app_subscription_owner_proof(${q(reqId(5))}::uuid)::text,'NULL')`),'NULL');
+const next=v2(otherCtx).quote;
+check('v2 early renewal only recurring and contiguous',[next.kind,next.amount,next.startsAt],['renewal',120000,fresh.nextDue]);
+const proof4=Buffer.from('%PDF-1.7 QA recurring').toString('base64');
+check('v2 early renewal pending',submitV2(reqId(6),next,'QA-V2-RENEW',proof4).status,'pending');
+check('v2 early renewal approved',reviewV2(reqId(6),next).nextDue??v2(otherCtx).quote.expiresAt,next.nextDue);
+check('v2 total no duplicated setup',paymentState().total-initialState.total,1320000);
+const manualOffer=v2(otherCtx).quote;
+const manualProof=Buffer.from('%PDF-1.7 QA real-looking but fictional cash receipt').toString('base64');
+const manualSql=(id,confirmed=true)=>`SELECT app_subscription_manual_v2(${q(id)}::uuid,${q(created.businessId)}::uuid,'Mattsystem','{}',${q(manualOffer.quoteId)},'QA-CASH','application/pdf',${q(manualProof)},${confirmed},'efectivo')`;
+check('manual verified cash quote explicitly requires confirmation',JSON.parse(invoke(adminCtx,manualSql(reqId(7),false))).error,'invalid');
+check('manual verified cash approved once',JSON.parse(invoke(adminCtx,manualSql(reqId(7)))).paymentId,reqId(7));
+check('manual receipt replay no extra income',JSON.parse(invoke(adminCtx,manualSql(reqId(7)))).replayed,true);
+check('manual records correct payment method',run(`SELECT payment_method FROM app_admin_finance_entries WHERE id=${q(reqId(7))}::uuid`),'efectivo');
+check('manual charge only renewal',paymentState().total-initialState.total,1440000);
 console.log(JSON.stringify({approved:checks.length,subscriptionPostgresChecks:checks.length-beforeBilling,checks,disposableDatabase:db,externalDatabaseCalls:0,realEmails:0,realPayments:0},null,2));

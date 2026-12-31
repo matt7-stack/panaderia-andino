@@ -1289,7 +1289,7 @@ module.exports = async function handler(req, res) {
       }
       return send(res,405,{error:'Método no permitido.'});
     }
-    if(path==='/api/subscription'||['/api/admin/subscription-requests','/api/admin/subscription-instructions','/api/admin/subscription-proof'].includes(path))return await require('../lib/subscriptions').route(path,req,res,{send,authenticated,db,body,notifyPlatformAdmins,notifyAdminEmail,url:new URL(req.url,'https://localhost')});
+    if(path==='/api/subscription'||path==='/api/subscription-proof'||['/api/admin/subscription-manual','/api/admin/subscription-requests','/api/admin/subscription-instructions','/api/admin/subscription-proof'].includes(path))return await require('../lib/subscriptions').route(path,req,res,{send,authenticated,db,body,notifyPlatformAdmins,notifyAdminEmail,url:new URL(req.url,'https://localhost')});
     if(path==='/api/license/info'){
       const user=await authenticated(req,res,false,true);if(!user)return;
       if(user.is_platform_admin===true||user.role!=='admin'||!user.business_id)return send(res,403,{error:'Esta información está disponible desde una cuenta vinculada a un negocio.'});
@@ -1837,8 +1837,9 @@ module.exports = async function handler(req, res) {
           const renewalRevision=input.action==='renew'&&input.renewalRevision!=null?input.renewalRevision:null;
           if(renewalRevision!==null&&(typeof renewalRevision!=='string'||renewalRevision.length<10||renewalRevision.length>64||!/^[0-9 :.+-]+$/.test(renewalRevision)))return send(res,400,{error:'Versión de licencia no válida. Actualizá la lista.'});
           if(renewalRevision!==null&&renewalKey===null)return send(res,400,{error:'Falta identificar la solicitud de renovación.'});
-          const current=await sql`SELECT id,business_id,billing_cycle,billing_term_years FROM app_licenses WHERE id=${id} LIMIT 1`;
+          const current=await sql`SELECT id,business_id,billing_cycle,billing_term_years,subscription_model FROM app_licenses WHERE id=${id} LIMIT 1`;
           if(!current.length)return send(res,404,{error:'Licencia no encontrada.'});
+          if(changesDuration&&current[0].subscription_model==='first_month_included')return send(res,409,{error:'Usá Contratar o renovar manualmente en Suscripciones y licencias para registrar un único cobro y mantener las fechas pactadas.'});
           const cycle=current[0].billing_cycle,requiredTerm={monthly:'monthly',annual:'year_'+(Number(current[0].billing_term_years)||1),permanent:'permanent'}[cycle];
           if(changesDuration&&requiredTerm&&durationType!==requiredTerm)return send(res,409,{error:'La renovación debe conservar la modalidad comercial contratada. Para cambiarla, revisá primero las condiciones de la licencia.'});
           // Serialize activations for this business. The second statement reads
@@ -1865,7 +1866,7 @@ module.exports = async function handler(req, res) {
                   expires_at=CASE WHEN NOT ${changesDuration}::boolean THEN l.expires_at WHEN ${durationType}='permanent' THEN NULL WHEN ${durationType}='custom_days' THEN (t.renewal_base + (${durationDays}::integer))::date ELSE (t.renewal_base + (${durationMonths}::integer * INTERVAL '1 month'))::date END,
                   updated_at=NOW()
               FROM target t WHERE l.id=t.id AND t.has_configuration AND t.business_active AND NOT t.is_trial AND NOT t.other_active
-                AND (${changesDuration}::boolean OR NOT t.expired) AND NOT t.renewal_replayed AND t.renewal_cycle_valid AND t.renewal_revision_valid
+                AND (NOT ${changesDuration}::boolean OR t.subscription_model IS DISTINCT FROM 'first_month_included') AND (${changesDuration}::boolean OR NOT t.expired) AND NOT t.renewal_replayed AND t.renewal_cycle_valid AND t.renewal_revision_valid
               RETURNING l.*
             ), config_updated AS (
               UPDATE app_business_config bc
@@ -1960,10 +1961,11 @@ module.exports = async function handler(req, res) {
       if(!licenseId||!Number.isFinite(amount)||amount<=0||!['setup','monthly','extra'].includes(type))return send(res,400,{error:'Datos de pago no válidos.'});
       const after=String(input.paymentAfter||'');
       if(!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(after))return send(res,409,{error:'Actualizá Licencias antes de cobrar.'});
-      const sql=db(),exists=await sql`SELECT id FROM app_licenses WHERE id=${licenseId}`;
+      const sql=db(),exists=await sql`SELECT id,subscription_model FROM app_licenses WHERE id=${licenseId}`;
       if(!exists.length)return send(res,404,{error:'Licencia no encontrada.'});
+      if(exists[0].subscription_model==='first_month_included')return send(res,409,{error:'Registrá este cobro en Contratar o renovar manualmente para evitar una cuota duplicada.'});
       const rows=await sql`WITH payment AS (INSERT INTO app_license_payments(license_id,amount,payment_type,period_start,period_end,reference,notes,created_by,payment_after) SELECT ${licenseId},${amount},${type},${input.periodStart||null},${input.periodEnd||null},${String(input.reference||'').slice(0,120)},${String(input.notes||'').slice(0,500)},${admin.id},${after}::uuid
-            WHERE ${after}::uuid=COALESCE((SELECT id FROM app_license_payments WHERE license_id=${licenseId} ORDER BY paid_at DESC,id DESC LIMIT 1),'00000000-0000-0000-0000-000000000000'::uuid)
+            WHERE ${after}::uuid=COALESCE((SELECT id FROM app_license_payments WHERE license_id=${licenseId} ORDER BY paid_at DESC,id DESC LIMIT 1),'00000000-0000-0000-0000-000000000000'::uuid) AND EXISTS(SELECT 1 FROM app_licenses l WHERE l.id=${licenseId} AND l.subscription_model IS DISTINCT FROM 'first_month_included')
             ON CONFLICT (license_id,payment_after) DO NOTHING RETURNING *), license_income AS (
               INSERT INTO app_admin_finance_entries(id,entry_date,entry_type,concept,amount,notes,created_by)
               SELECT p.id,(p.paid_at AT TIME ZONE 'America/Asuncion')::date,'income',
@@ -2951,7 +2953,10 @@ module.exports = async function handler(req, res) {
         if(moduleExpansion){const exists=await sql`SELECT id FROM businesses WHERE id=${businessId} AND active=TRUE AND NOT EXISTS (SELECT 1 FROM app_trash t WHERE t.entity_type='business' AND t.entity_id=businesses.id::text AND t.restored_at IS NULL) LIMIT 1`;if(!exists.length)return send(res,404,{error:'No se encontró el negocio para la ampliación.'});}
         const validUntil=input.validUntil?String(input.validUntil):null;
         if(validUntil){const parsed=new Date(validUntil+'T00:00:00Z');if(!/^\d{4}-\d{2}-\d{2}$/.test(validUntil)||Number.isNaN(parsed.getTime())||parsed.toISOString().slice(0,10)!==validUntil)return send(res,400,{error:'Fecha de validez de cotización no válida.'});if(parsed.getTime()<new Date(new Date().toISOString().slice(0,10)+'T00:00:00Z').getTime())return send(res,400,{error:'La fecha de vencimiento de la cotización debe ser hoy o una fecha futura.'});}
-        const breakdown={currency:settings.currency||'PYG',licensePlanKey,manualPricing,licenseIncluded:!manualPricing||input.manualLicense?.enabled!==false,monthlyBase:moduleExpansion?0:licenseMonthly,annualDiscountPercent:Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0),setupFee:moduleExpansion?0:licenseSetup,licensePermanent:manualPricing?licensePermanent:Number(planSettings.permanent_price||0),grossSetup,reuseDiscountPercent,modules:pricedCatalog.map(m=>({key:m.module_key,title:m.title,monthly:Number(m.monthly_price||0),setup:Number(m.setup_price||0)})),services:serviceItems};
+        const firstMonthIncluded=!moduleExpansion&&plan!=='permanent'&&(!manualPricing||input.manualLicense?.enabled!==false);
+        const discountRate=1-Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0)/100;
+        const firstRecurring=firstMonthIncluded?(plan==='annual'?Math.round((licenseMonthly*11+(moduleMonthly+serviceMonthly)*12)*discountRate):moduleMonthly+serviceMonthly):plan==='annual'?annual:monthly;
+        const breakdown={firstMonthIncluded,initialPayable:(plan==='permanent'?Math.round(oneTime*(1-reuseDiscountPercent/100)):setup)+firstRecurring,firstRecurring,currency:settings.currency||'PYG',licensePlanKey,manualPricing,licenseIncluded:!manualPricing||input.manualLicense?.enabled!==false,monthlyBase:moduleExpansion?0:licenseMonthly,annualDiscountPercent:Number(planSettings.annual_discount_percent??settings.annual_discount_percent??0),setupFee:moduleExpansion?0:licenseSetup,licensePermanent:manualPricing?licensePermanent:Number(planSettings.permanent_price||0),grossSetup,reuseDiscountPercent,modules:pricedCatalog.map(m=>({key:m.module_key,title:m.title,monthly:Number(m.monthly_price||0),setup:Number(m.setup_price||0)})),services:serviceItems};
         const rows=await sql`INSERT INTO app_quotations(business_id,prospect_name,prospect_email,industry_key,config_mode,modules,plan_type,setup_amount,monthly_amount,annual_amount,currency,valid_until,notes,price_breakdown,is_module_expansion,created_by,reusable_in_mattsystem,reuse_discount_percent,reuse_consent_recorded_at,reuse_consent_notes)
           VALUES(${businessId},${prospectName},${prospectEmail},${industry},${mode},${JSON.stringify(modules)}::jsonb,${plan},${plan==='monthly'||plan==='annual'?setup:Math.round(oneTime*(1-reuseDiscountPercent/100))},${plan==='monthly'?monthly:0},${plan==='annual'?annual:0},${settings.currency||'PYG'},${validUntil},${String(input.notes||'').slice(0,2000)},${JSON.stringify(breakdown)}::jsonb,${moduleExpansion},${admin.id},${reusableInMattsystem},${reuseDiscountPercent},${reusableInMattsystem?new Date().toISOString():null},${reuseConsentNotes}) RETURNING *`;
         await sql`INSERT INTO app_audit_logs(business_id,actor_user_id,action,entity_type,entity_id,details) VALUES(${businessId},${admin.id},'commercial.quotation_created','quotation',${rows[0].id},${JSON.stringify({prospectName,industry,licensePlanKey,plan,modules,moduleExpansion})}::jsonb)`;
