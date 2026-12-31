@@ -2693,8 +2693,8 @@ filters.after(list,caption);root.append(sheet);
  scope+'{--av1-paper:#fff;--av1-ink:#23223e;--av1-muted:#66677e;--av1-line:#e3e4ed;--av1-purple:#5942af;--av1-soft:#efebff;--av1-bg:#f4f5fa;--av1-gold:#e9c16a}',
  scope.replace('html','html[data-mattsystem-theme="dark"]')+'{--av1-paper:#232641;--av1-ink:#f5f3ff;--av1-muted:#c3c2d9;--av1-line:#3b3d59;--av1-purple:#d0c3ff;--av1-soft:#383052;--av1-bg:#14162b}',
  '#msAdminV1Dock,#msAdminV1Close,#msAdminV1SidebarLabel{display:none}',
- scope+' .app-shell .main-content{background:var(--av1-bg)!important;color:var(--av1-ink)}',
- scope+' .topbar.account-topbar{position:sticky!important;top:0!important;z-index:1010!important;background:linear-gradient(110deg,#191b3a,#393478 65%,#5942af)!important;border-bottom:2px solid var(--av1-gold)!important;color:#fff!important;box-shadow:0 3px 10px #181a3830!important}',
+ scope+' .app-shell>.main-content{background:var(--av1-bg)!important;color:var(--av1-ink);padding-top:var(--av1-header-height,72px)!important}',
+ scope+' .app-shell>.main-content>.topbar.account-topbar{position:fixed!important;inset:0 var(--av1-main-right,0px) auto var(--av1-main-left,0px)!important;width:auto!important;box-sizing:border-box!important;margin:0!important;z-index:1010!important;background:linear-gradient(110deg,#191b3a,#393478 65%,#5942af)!important;border-bottom:2px solid var(--av1-gold)!important;color:#fff!important;box-shadow:0 3px 10px #181a3830!important}',
  scope+' .topbar.account-topbar :is(#breadcrumbCurrent,#topbarCurrentDate){color:#fff!important}',
  scope+' .topbar.account-topbar #topbarCurrentDate{background:transparent!important;border-color:#ffffff30!important}',
  scope+' .topbar.account-topbar :is(#menuToggle,#msOwnerSearch,#msOwnerSidebar,#msOwnerBell,#accountMenuToggle){color:white!important;background:#ffffff13!important;border:1px solid #ffffff40!important;border-radius:9px!important}',
@@ -2755,11 +2755,28 @@ filters.after(list,caption);root.append(sheet);
  function changeDrawer(open){if(!authorized()||!mobile.matches)return;if(side.classList.contains('open')!==open)toggle.click();}
  close.addEventListener('click',()=>{changeDrawer(false);toggle.focus({preventScroll:true});});
  brand?.addEventListener('click',e=>{if(!authorized())return;e.preventDefault();e.stopImmediatePropagation();go('admin-inicio');},true);
+ // Sticky is unreliable inside the shared overflow-constrained shell. Keep
+ // the platform header viewport-fixed and reserve its *actual* responsive
+ // height in the workspace, including safe areas and wrapped labels.
+ function measureHeader(){
+  if(!authorized()||!body.hasAttribute('data-ms-admin-v1'))return;
+  const rect=main.getBoundingClientRect(),vw=document.documentElement.clientWidth;
+  const values={'--av1-main-left':Math.max(0,rect.left),'--av1-main-right':Math.max(0,vw-rect.right),'--av1-header-height':Math.ceil(header.getBoundingClientRect().height)};
+  for(const [key,value] of Object.entries(values)){
+   const px=value+'px';
+   if(main.style.getPropertyValue(key)!==px)main.style.setProperty(key,px);
+  }
+ }
+ if(window.ResizeObserver){
+  const observer=new ResizeObserver(measureHeader);observer.observe(header);observer.observe(main);
+ }
+ window.addEventListener('resize',measureHeader,{passive:true});
  let signature='',scheduled=false;
  function sync(){
   scheduled=false;const active=authorized();
   if(active)body.dataset.msAdminV1='true';else delete body.dataset.msAdminV1;
-  if(!active){dock.hidden=true;signature='';dock.replaceChildren();return;}
+  if(!active){dock.hidden=true;signature='';dock.replaceChildren();for(const key of ['--av1-main-left','--av1-main-right','--av1-header-height'])main.style.removeProperty(key);return;}
+  measureHeader();
   const links=shortcuts.map(([key,label,icon])=>[key,label,icon,linkFor(key)]).filter(x=>x[3]);
   const next=JSON.stringify(links.map(([key,label,icon,link])=>[key,link.classList.contains('active')||link.getAttribute('aria-current')==='page']));
   if(next!==signature){signature=next;dock.replaceChildren(...links.map(([key,label,icon,link])=>{const b=make('button');b.type='button';b.dataset.msAdminV1Key=key;const i=make('i','bi '+icon);i.setAttribute('aria-hidden','true');b.append(i,make('span',null,label));if(link.classList.contains('active')||link.getAttribute('aria-current')==='page')b.setAttribute('aria-current','page');b.addEventListener('click',()=>go(key));return b;}));}

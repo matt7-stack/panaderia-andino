@@ -174,6 +174,20 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await shell.locator('.nav-menu [data-page-link^="admin-equipo-"]:visible').count(),0);
   for(const width of [320,390,520,768,1440]){
    await shell.setViewportSize({width,height:740});
+   // Exercise the actual header on a long page rather than only its colors.
+   await shell.evaluate(()=>window.scrollTo(0,0));
+   await shell.waitForFunction(()=>window.scrollY===0);
+   const headerAtTop=await shell.locator('.topbar.account-topbar').boundingBox();
+   const contentAtTop=await shell.locator('.page-content').boundingBox();
+   const workspaceAtTop=await shell.locator('.main-content').boundingBox();
+   assert(headerAtTop&&workspaceAtTop&&Math.abs(headerAtTop.x-workspaceAtTop.x)<=1&&Math.abs(headerAtTop.width-workspaceAtTop.width)<=1,'Header must align with the workspace at '+width);
+   assert(headerAtTop&&contentAtTop&&contentAtTop.y>=headerAtTop.y+headerAtTop.height-1,'Header overlaps the beginning of the workspace at '+width);
+   await shell.evaluate(()=>window.scrollTo(0,420));
+   await shell.waitForFunction(()=>window.scrollY>200);
+   const headerOnScroll=await shell.locator('.topbar.account-topbar').boundingBox();
+   assert(headerOnScroll&&Math.abs(headerOnScroll.y-headerAtTop.y)<=1&&Math.abs(headerOnScroll.x-headerAtTop.x)<=1&&Math.abs(headerOnScroll.width-headerAtTop.width)<=1,'Administrator header scrolls out of view at '+width+': '+JSON.stringify({headerAtTop,headerOnScroll}));
+   assert(await shell.locator('#accountMenuToggle').evaluate(el=>{const r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return !!hit&&el.contains(hit);}), 'Account action stays reachable while scrolling at '+width);
+   await shell.evaluate(()=>window.scrollTo(0,0));
    if(width<768){
     assert.equal(await shell.locator('#msAdminV1Dock').isVisible(),true);
     await shell.locator('#menuToggle').click();
