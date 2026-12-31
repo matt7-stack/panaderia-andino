@@ -1747,8 +1747,8 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${scope} #msClientHomeActivity .ms-home-activity-row{padding-block:9px!important}
  ${scope} .page-content :is(.page-view:not(#page-dashboard):not(#page-account),#licensedModuleContent,#erpContent) .page-heading,${scope} #licensedModulePanel .licensed-module-panel-heading{background:#302952!important;border-inline-start:3px solid #e9c16a!important;border-radius:var(--ms-refine-radius)!important;box-shadow:none!important}
 
- ${scope} #page-productos .page-heading .ms-experience-details>summary{color:#f6f0ff!important;-webkit-text-fill-color:#f6f0ff!important;background:#403666!important;border:1px solid #786a99!important;border-radius:var(--ms-refine-control)!important;padding:8px 12px!important;min-height:36px!important;line-height:1.3!important;font-weight:650!important}
- ${scope} #page-productos .page-heading .ms-experience-details>summary:focus-visible{outline:2px solid #e9c16a!important;outline-offset:2px}
+ ${scope} .page-content #page-productos.page-view .page-heading .ms-experience-details:not(.ms-experience-expanded)>summary{color:#f6f0ff!important;-webkit-text-fill-color:#f6f0ff!important;background:#403666!important;border:1px solid #786a99!important;border-radius:var(--ms-refine-control)!important;padding:8px 12px!important;min-height:44px!important;line-height:1.3!important;font-weight:650!important}
+ ${scope} .page-content #page-productos.page-view .page-heading .ms-experience-details:not(.ms-experience-expanded)>summary:focus-visible{outline:2px solid #e9c16a!important;outline-offset:2px}
  ${p} :is(.panel-heading,.table-heading,.section-heading) :is(h2,h3),${p} :is(.panel,.settings-card)>h3{font-size:clamp(15px,3.8vw,18px)!important;font-weight:700!important;line-height:1.3!important;letter-spacing:-.012em}
  ${p} :is(.btn,.icon-action):not(.rounded-circle){border-radius:var(--ms-refine-control)!important}
  ${p} :is(.form-control,.form-select,.filter-select,.search-field){border-radius:var(--ms-refine-control)!important;box-shadow:none!important}
