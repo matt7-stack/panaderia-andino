@@ -10,7 +10,7 @@ const root=path.resolve(__dirname,'..');
 const email='qa-owner@example.invalid',password='QA-local-only-not-a-real-password!';
 const bid='10000000-0000-4000-8000-000000000001',uid='10000000-0000-4000-8000-000000000002';
 const quote={kind:'activation',quoteId:'a'.repeat(64),plan:'basic',months:1,amount:1320000,setup:1200000,monthly:120000,expiresAt:'2027-01-12'};
-const catalog={enabled:true,days:15,plans:[{key:'basic',name:'Básico',monthly:120000,setup:1200000},{key:'professional',name:'Profesional',monthly:200000,setup:1500000}],addons:[{key:'branches',name:'Sucursales',monthly:40000,setup:250000}]};
+const catalog={enabled:true,days:15,plans:[{key:'basic',name:'Básico',monthly:120000,setup:1200000},{key:'professional',name:'Profesional',monthly:200000,setup:1500000}],addons:[{key:'branches',name:'Sucursales',monthly:40000,setup:250000},{key:'scanner',name:'Escáner de productos',monthly:0,setup:0},{key:'surveys',name:'Encuestas de satisfacción',monthly:0,setup:0},{key:'printing',name:'Impresión térmica',monthly:0,setup:0},{key:'white_label',name:'Tickets sin marca MATTSYSTEM',monthly:0,setup:0},{key:'receivables',name:'Cuentas por cobrar',monthly:0,setup:0}]};
 const assertChecks=[];const check=(label,condition)=>{assert.ok(condition,label);assertChecks.push(label);};
 let pending=null,created=false,mail=[],attempts=0,requests=[],payments=0,notices=0,businessNotice=0,failMail=false,login=false;
 const owner={id:uid,business_id:bid,role:'admin',name:'QA Owner',email,businessName:'QA Restaurante',is_platform_admin:false};
@@ -97,7 +97,22 @@ async function main(){
    check('retry action translated '+code,await page.locator('#retryCatalog').textContent()===label);
   }
   await page.locator('#retryCatalog').click();await page.locator('#start').waitFor({state:'visible'});
-  check('retry loads exactly one set of options',catalogFailures===2&&await page.locator('#plan option').count()===2&&await page.locator('#addons input').count()===1&&await page.locator('#retryCatalog').isHidden());
+  check('retry loads exactly one set of options',catalogFailures===2&&await page.locator('#plan option').count()===2&&await page.locator('#addons input').count()===6&&await page.locator('#retryCatalog').isHidden());
+  // Every dynamic add-on name must be localized, without changing form state or prices.
+  await page.locator('#addons input[value=branches]').check();
+  const expectedAddons={
+   en:['Branches','Product scanner','Satisfaction surveys','Thermal printing','Tickets without MATTSYSTEM branding','Accounts receivable'],
+   gn:['Sucursalkuéra','Lector mba’erepy rehegua','Porandu vy’a rehegua','Impresión haku rupive','Ticket MATTSYSTEM réra’ỹre','Kuenta oñembokobrava’erã'],
+   pt:['Filiais','Leitor de produtos','Pesquisas de satisfação','Impressão térmica','Comprovantes sem a marca MATTSYSTEM','Contas a receber'],
+   es:['Sucursales','Escáner de productos','Encuestas de satisfacción','Impresión térmica','Tickets sin marca MATTSYSTEM','Cuentas por cobrar']
+  };
+  for(const [code,expected] of Object.entries(expectedAddons)){
+   await page.locator('#msPublicLanguage').selectOption(code);
+   await page.waitForFunction(names=>JSON.stringify([...document.querySelectorAll('#addons label')].map(el=>el.textContent.trim()))===JSON.stringify(names),expected);
+   check('all six registration addons translated '+code,JSON.stringify((await page.locator('#addons label').allTextContents()).map(s=>s.trim()))===JSON.stringify(expected));
+   check('translation preserves selected addon and price '+code,await page.locator('#addons input[value=branches]').isChecked()&&await page.locator('#addons input:checked').count()===1&&/160\.000.*1\.450\.000/.test(await page.locator('#price').innerText()));
+  }
+  await page.locator('#addons input[value=branches]').uncheck();
   for(const theme of ['light','dark']){await page.emulateMedia({colorScheme:theme});await page.setViewportSize({width:320,height:740});check('signup fits 320px '+theme,await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));}
   await page.setViewportSize({width:390,height:844});
   check('current document version shown',(await page.locator('#termsVersion').textContent())===version);
