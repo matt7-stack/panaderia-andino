@@ -130,6 +130,37 @@ assert(welcome&&settings&&start>=0&&end>start);
    assert.equal(await localized.locator('#msHomeChartSource').inputValue(),'operational');
    assert.equal(await localized.locator('#msHomeChart .ms-home-bar').getAttribute('title'),expected[2]+' · 2026-12-27: Gs. 486.000');
   }
+  // Real customer subscription, help and support views; only static text may change.
+  const legalBefore=await localized.evaluate(html=>{
+   const doc=new DOMParser().parseFromString(html,'text/html');
+   for(const id of ['page-info','page-contacto-soporte','page-guia-uso','page-productos']){const section=doc.getElementById(id);section.classList.remove('active');document.body.append(section);}
+   document.getElementById('licenseCodeInput').value='MTS-ABCD-123456';
+   document.getElementById('customModuleName').value='Asunto';
+   document.getElementById('customModuleDetails').value='Solicitar activación';
+   document.getElementById('supportTicketSubject').value='Cámara';
+   document.getElementById('supportTicketMessage').value='Enviar una solicitud';
+   document.getElementById('clientSupportTickets').innerHTML='<article><h3>Asunto</h3><p>Enviar una solicitud</p></article>';
+   document.getElementById('licenseInfoContent').innerHTML='<article><h3>Consultar renovación</h3><p>Gs. 120.000</p></article>';
+   document.getElementById('msLegalAccept').checked=true;
+   return document.querySelector('#licenseActivationPanel label').textContent;
+  },html);
+  const helpTargets=['#licenseCodePanel h3','#verifyLicenseCodeButton','#customModuleRequestForm label[for="customModuleName"]','#clientSupportTicketForm label[for="supportTicketSubject"]','#clientSupportCenter>.mt-3>h3','#page-guia-uso>article:nth-of-type(2)>h3','#page-guia-uso>article:nth-of-type(2) li:first-child','#msAvailabilityCodeCamera'];
+  const helpCases=[
+   ['en',['Verify license code','Verify code','Which module or feature do you need?','Subject','Request tracking','1. Access, navigation and saving','Sign in with the email and password assigned to your user account. Do not share your credentials.','Camera'],'E.g. MTS-XXXX-ABC123'],
+   ['gn',['Ehechajey licencia código','Ehechajey código','Mba’e módulo térã función rehepa reikotevẽ?','Mba’e rehegua','Jerure rapykuere','1. Jeike, navegación ha ñongatu','Eike correo ha contraseña oñeme’ẽva nde usuario-pe reheve. Ani embohasa ne credenciales.','Cámara'],'Techapyrã: MTS-XXXX-ABC123'],
+   ['pt',['Verificar código de licença','Verificar código','De qual módulo ou função você precisa?','Assunto','Acompanhamento de solicitações','1. Acesso, navegação e salvamento','Entre com o e-mail e a senha atribuídos ao seu usuário. Não compartilhe suas credenciais.','Câmera'],'Ex.: MTS-XXXX-ABC123'],
+   ['es',['Verificar código de licencia','Verificar código','¿Qué módulo o función necesitás?','Asunto','Seguimiento de solicitudes','1. Acceso, navegación y guardado','Ingresá con el correo y la contraseña asignados a tu usuario. No compartas tus credenciales.','Cámara'],'Ej.: MTS-XXXX-ABC123']
+  ];
+  for(const [lang,want,placeholder] of helpCases){
+   await localized.locator('#msAccountLanguage').selectOption(lang);
+   const actual=await localized.evaluate(targets=>({text:targets.map(sel=>document.querySelector(sel).textContent.trim()),values:['licenseCodeInput','customModuleName','customModuleDetails','supportTicketSubject','supportTicketMessage'].map(id=>document.getElementById(id).value),record:document.querySelector('#clientSupportTickets h3').textContent,ticket:document.querySelector('#clientSupportTickets p').textContent,plan:document.querySelector('#licenseInfoContent h3').textContent,amount:document.querySelector('#licenseInfoContent p').textContent,legal:document.querySelector('#licenseActivationPanel label').textContent,consent:document.getElementById('msLegalAccept').checked,terms:document.querySelector('#licenseActivationPanel a').getAttribute('href'),placeholder:document.getElementById('licenseCodeInput').placeholder,guideRich:document.querySelector('#page-guia-uso>article:nth-of-type(4) strong')?.textContent}),helpTargets);
+   assert.deepEqual(actual.text,want,lang+' customer help labels');
+   assert.deepEqual(actual.values,['MTS-ABCD-123456','Asunto','Solicitar activación','Cámara','Enviar una solicitud'],lang+' preserve user inputs');
+   assert.deepEqual([actual.record,actual.ticket,actual.plan,actual.amount],['Asunto','Enviar una solicitud','Consultar renovación','Gs. 120.000'],lang+' preserve ticket and license data');
+   assert.equal(actual.legal,legalBefore);assert.equal(actual.consent,true);assert.equal(actual.terms,'/terminos');
+   assert.equal(actual.placeholder,placeholder);assert.ok(actual.guideRich);
+  }
+  console.log('PASS customer subscription, support, help and camera labels in four languages; input values, ticket bodies, license data, consent and legal links preserved');
   assert.deepEqual(localizationErrors,[]);
   await localized.close();
   // Exercise the real administrator menu and all nineteen authorized links.

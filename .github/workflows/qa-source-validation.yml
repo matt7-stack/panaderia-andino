@@ -60,6 +60,13 @@ jobs:
         working-directory: panaderia-andino
         run: node scripts/test-catalog-rename-postgres.js
 
+      - name: Verify optional loyalty and backup recovery in disposable PostgreSQL
+        env:
+          MS_QA_ISOLATED: "1"
+          PG_CONTAINER: ${{ job.services.sale-cancel-postgres.id }}
+        working-directory: panaderia-andino
+        run: node scripts/test-loyalty-postgres.js
+
   browser-regressions:
     needs: source-validation
     env:
