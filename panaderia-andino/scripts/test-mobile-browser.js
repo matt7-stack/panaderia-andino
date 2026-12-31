@@ -560,7 +560,8 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
   assert(html.includes('/storage-choice.js'));
   assert(gate&&noticeScript,'Missing legal notice markup or script');
   const pageFooter=html.match(/<footer class="page-footer">[\s\S]*?<\/footer>/)?.[0];
-  assert(pageFooter&&pageFooter.includes('msInstalledBuild'),'Keep the installed build indicator');
+  assert(pageFooter&&pageFooter.includes('© 2026 MATTSYSTEM')&&!pageFooter.includes('msInstalledBuild'),'Keep only the copyright, not the installed build identifier');
+  assert(html.includes('name="mattsystem-build"')&&html.includes('id="msCheckUpdate"'),'Keep internal PWA version and manual update check');
   assert(!/mattsystem-legal-links|data-storage-settings|href=/.test(pageFooter),'Workspace footer must not repeat legal controls');
   const fixture='<!doctype html><html lang="es" class="auth-locked"><head><meta name="viewport" content="width=device-width,initial-scale=1">'+styles+'</head><body class="auth-locked"><div id="authGate" class="auth-gate">'+gate+'</div><script>'+noticeScript+'</script>'+legalDialog+legalTemplates+legalScript+'</body></html>';
   const context=await browser.newContext({viewport:{width:320,height:640}});

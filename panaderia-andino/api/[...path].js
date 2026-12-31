@@ -5829,7 +5829,12 @@ module.exports = async function handler(req, res) {
       const slug=String(req.query?.slug||query.get('slug')||''),key=String(req.query?.key||query.get('key')||''),legacyId=String(query.get('businessId')||'').toLowerCase();
       if(!catalogMedia.validKey(key)||(!slug&&(!catalogOrders.UUID.test(legacyId)||key==='cover'))||(slug&&!catalogIdentity.validSlug(slug)))return send(res,404,{error:'Imagen no disponible.'});
       let rawImage;
-      if(slug){const rows=await db()`SELECT public.app_catalog_public_asset(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${key}) AS image`;rawImage=rows[0]?.image;}
+      if(slug){
+        const sql=db(),system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');let rows;
+        try{rows=await sql`SELECT public.app_catalog_public_asset(COALESCE(public.app_catalog_redirect_slug(${slug},${system}),${slug}),${system},${key}) AS image`;}
+        catch(error){if(error.code!=='42883')throw error;rows=await sql`SELECT public.app_catalog_public_asset(${slug},${system},${key}) AS image`;}
+        rawImage=rows[0]?.image;
+      }
       else{
         setRequestContext({publicCatalogBusinessId:legacyId});
         try{const rows=await db()`SELECT public.app_availability_media_public(${legacyId}::uuid,${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${key}) AS result`;rawImage=rows[0]?.result?.image;}
@@ -5968,9 +5973,17 @@ module.exports = async function handler(req, res) {
       const slug=String(req.query?.slug||new URL(req.url,'https://localhost').searchParams.get('slug')||namedCatalog?.[1]||'');
       if(!catalogIdentity.validSlug(slug))return send(res,404,{error:'Catálogo no disponible.'});
       const part=path.endsWith('/page')?'page':path.endsWith('/logo')?'logo':'data';
-      const rows=await db()`SELECT public.app_catalog_public_profile(${slug},${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')},${part},false) AS result`;
+      const sql=db(),system=String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem');let rows;
+      try{rows=await sql`SELECT public.app_catalog_public_profile(COALESCE(public.app_catalog_redirect_slug(${slug},${system}),${slug}),${system},${part},false) AS result`;}
+      catch(error){if(error.code!=='42883')throw error;rows=await sql`SELECT public.app_catalog_public_profile(${slug},${system},${part},false) AS result`;}
       const result=rows[0]?.result;
       if(!result)return send(res,404,{error:'Catálogo no disponible.'});
+      // The canonical link follows the current official name; preserve historical
+      // links without allowing a different business to claim them. No permanent
+      // client cache: the business may rename itself again or pause publication.
+      if(part==='page'&&catalogIdentity.validSlug(result.business?.slug)&&result.business.slug!==slug){
+        res.statusCode=307;res.setHeader('Location',catalogIdentity.catalogPath(result.business.slug));res.setHeader('Cache-Control','no-store, max-age=0');return res.end();
+      }
       if(part==='data'){
         if(result.acceptingOrders===true&&result.business?.id){
           setRequestContext({publicCatalogBusinessId:result.business.id});

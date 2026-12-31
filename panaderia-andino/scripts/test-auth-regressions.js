@@ -86,7 +86,11 @@ function load(options = {}) {
       return options.passwordChanged?[]:[{id:USER_ID,session_version:1}];
     }
     if (text.includes('app_platform_maintenance')) return [options.maintenance || {active:false}];
-    if (text.includes('public.app_catalog_public_profile(')) return [{result:{acceptingOrders:false,synthetic:true}}];
+    if (text.includes('public.app_catalog_public_profile(')) {
+      if(options.catalogLegacySchema&&text.includes('public.app_catalog_redirect_slug(')){const error=Error('Synthetic missing alias migration');error.code='42883';throw error;}
+      if(options.catalogResult===null)return [{result:null}];
+      return [{result:options.catalogResult||{acceptingOrders:false,synthetic:true}}];
+    }
     if (text.includes('AS allowed') && text.includes('app_device_registrations')) {
       // Fixture reflects deployed RLS: a tenant may read, but may not lock a license FOR UPDATE.
       const licenseWritable = !/FROM app_licenses[\s\S]*?LIMIT 1 FOR UPDATE/.test(text);
@@ -178,7 +182,7 @@ function load(options = {}) {
   return {handler:module.exports,queries,transactions,queryValues,passwordChecks:()=>passwordChecks};
 }
 async function request(instance, route, method='GET', input={}, extra={}) {
-  const res={headers:{},setHeader(key,value){this.headers[key]=value;},end(text){this.body=JSON.parse(text);}};
+  const res={headers:{},setHeader(key,value){this.headers[key]=value;},end(text){this.body=text===undefined?undefined:JSON.parse(text);}};
   await instance.handler({method,url:route,query:{},body:input,headers:{host:'preview.example',origin:'https://preview.example','x-real-ip':'203.0.113.42',cookie:sessionCookie(),...extra}},res);
   return res;
 }
@@ -230,6 +234,23 @@ test('QA public catalog keeps signed context unprivileged even for a platform ad
   assert.deepEqual(app.queryValues[index-1].slice(0,3),['','','false']);
   assert.equal((await request(app,'/api/catalog/public?slug=synthetic','GET',{}, {cookie:''})).statusCode,401);
   assert.equal(app.queries.filter(q=>q.includes('public.app_catalog_public_profile(')).length,1);
+});
+test('renamed catalog redirects old page path only to validated same-site canonical path',async()=>{
+  const app=load({production:true,catalogResult:{business:{slug:'hamburgueseria-na-juana'},acceptingOrders:false}});
+  const response=await request(app,'/catalogo/barberia-benitez','GET',{}, {cookie:''});
+  assert.equal(response.statusCode,307);
+  assert.equal(response.headers.Location,'/catalogo/hamburgueseria-na-juana');
+  assert.match(response.headers['Cache-Control'],/no-store/);
+  assert(app.queries.some(q=>q.includes('public.app_catalog_redirect_slug(')&&q.includes('public.app_catalog_public_profile(')));
+  const head=await request(app,'/catalogo/barberia-benitez','HEAD',{}, {cookie:''});
+  assert.equal(head.statusCode,307);assert.equal(head.headers.Location,response.headers.Location);
+  const data=await request(app,'/api/catalog/public?slug=barberia-benitez','GET',{}, {cookie:''});
+  assert.equal(data.statusCode,200);assert.equal(data.body.business.slug,'hamburgueseria-na-juana');
+  const paused=load({production:true,catalogResult:null});
+  assert.equal((await request(paused,'/catalogo/barberia-benitez','GET',{}, {cookie:''})).statusCode,404);
+  const legacy=load({production:true,catalogLegacySchema:true});
+  const fallback=await request(legacy,'/api/catalog/public?slug=barberia-benitez','GET',{}, {cookie:''});
+  assert.equal(fallback.statusCode,200);assert(legacy.queries.some(q=>q.includes('public.app_catalog_public_profile(')&&!q.includes('public.app_catalog_redirect_slug(')));
 });
 test('closing other sessions requires current credentials and rotates only the authenticated account',async()=>{
   for(const user of [{role:'admin'},{role:'supervisor'},{role:'employee'},{role:'admin',is_platform_admin:true,business_id:null}]){
