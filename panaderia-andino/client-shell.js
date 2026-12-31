@@ -863,7 +863,7 @@
   const items=actual();buildBoard(items);
   if(boardBusy||!navigator.onLine||(!force&&Date.now()-boardAt<45000)||!window.MattsystemHomeData)return;
   const epoch=boardEpoch,key=boardKey,revision=boardRevision;boardBusy=true;boardAt=Date.now();buildBoard(items);
-  Promise.resolve().then(()=>window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||revision!==boardRevision||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{
+  Promise.resolve(window.MattsystemHomeData()).then(data=>{if(epoch!==boardEpoch||key!==boardKey||revision!==boardRevision||!enabled())return;boardData=data;}).catch(()=>{}).finally(()=>{
    if(epoch!==boardEpoch||key!==boardKey)return;
    boardBusy=false;buildBoard(actual());
    if(revision!==boardRevision)queueBoardRefresh();
