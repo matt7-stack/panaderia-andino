@@ -333,27 +333,65 @@
   ['Densidad de la vista',[['compact','Vista compacta']]]
  ];
  const homePrefOn=(p,k)=>k==='compact'?p.compact===true:p[k]!==false;
- const syncHomeInputs=()=>{const p=read();for(const box of customDialog.querySelectorAll('input[data-home-panel]'))box.checked=homePrefOn(p,box.dataset.homePanel);};
+ const sectionKeys=['metrics','shortcuts','activity','backups','version'];
+ const sectionLabels={metrics:'Indicadores',shortcuts:'Accesos rápidos',activity:'Actividad reciente',backups:'Copias de seguridad',version:'Versión publicada'};
+ const sectionOptions={metrics:homeOptions[0][1].map(x=>x[0]),shortcuts:homeOptions[1][1].map(x=>x[0]),activity:['activity'],backups:['backups'],version:['version']};
+ const orderOf=p=>[...new Set([...(Array.isArray(p.homeOrder)?p.homeOrder:[]).filter(k=>sectionKeys.includes(k)),...sectionKeys])];
+ const defaultPrefs=()=>Object.fromEntries(homeOptions.flatMap(([,options])=>options.map(([k])=>[k,k!=='compact'])));
+ const presetPrefs=kind=>({...defaultPrefs(),homeOrder:[...sectionKeys],homePreset:kind,...(kind==='compact'?{compact:true,comparison:false,backups:false,version:false}:{})});
+ let draft=null,draftScope=null,orderList=null,rows=new Map(),presets=[],orderedMount=null;
+ function draftAllowed(){return !!draft&&!!draftScope&&draftScope===key()&&!!owner();}
+ function syncHomeInputs(){
+   if(!draftAllowed())return;
+   for(const box of customDialog.querySelectorAll('input[data-home-panel]'))box.checked=homePrefOn(draft,box.dataset.homePanel);
+   for(const box of customDialog.querySelectorAll('input[data-home-section]')){
+     const keys=sectionOptions[box.dataset.homeSection],active=keys.filter(k=>homePrefOn(draft,k)).length;box.checked=active===keys.length;box.indeterminate=active>0&&active<keys.length;
+   }
+   const order=orderOf(draft),focused=document.activeElement;
+   if([...orderList.children].map(el=>el.dataset.homeOrderRow).join(',')!==order.join(','))for(const k of order)orderList.append(rows.get(k));
+   order.forEach((k,i)=>{const row=rows.get(k);row.querySelector('[data-move="-1"]').disabled=i===0;row.querySelector('[data-move="1"]').disabled=i===order.length-1;});
+   if(focused&&customDialog.contains(focused)&&!focused.disabled&&document.activeElement!==focused)focused.focus({preventScroll:true});
+   for(const b of presets)b.setAttribute('aria-pressed',String(b.dataset.homePreset===(draft.homePreset||'custom')));
+ }
+ function changeDraft(patch){if(!draftAllowed())return;Object.assign(draft,patch,{homePreset:'custom'});syncHomeInputs();}
+ function moveSection(k,step){if(!draftAllowed())return;const order=orderOf(draft),i=order.indexOf(k),j=i+step;if(j<0||j>=order.length)return;[order[i],order[j]]=[order[j],order[i]];changeDraft({homeOrder:order});}
+ function arrangeHome(p=read()){
+   const home=$('page-admin-inicio');if(!home||!owner())return;
+   const panels=home.querySelector('.ms-home-panels'),right=home.querySelector('.ms-home-right'),metricGrid=home.querySelector('.ms-home-kpis'),quick=$('msEightQuick'),activity=home.querySelector('.ms-home-activity'),backups=home.querySelector('.ms-home-backup-grid')?.closest('.ms-home-panel'),version=home.querySelector('.ms-home-release'),health=home.querySelector('.ms-home-health'),syncLabel=home.querySelector('.ms-home-sync');
+   if(!panels||!right||!metricGrid||!quick||!activity||!backups||!version||!health||!syncLabel)return;
+   const order=orderOf(p),custom=order.join(',')!==sectionKeys.join(',');
+   if(custom){
+     if(!orderedMount){orderedMount=node('div',undefined,'ms-owner-ordered-sections');orderedMount.id='msOwnerOrderedSections';panels.before(orderedMount);}
+     const sections={metrics:metricGrid,shortcuts:quick,activity,backups,version};
+     const ordered=[...order.map(k=>sections[k]),health];
+     if(ordered.some((el,i)=>orderedMount.children[i]!==el))orderedMount.append(...ordered);
+     panels.hidden=true;orderedMount.hidden=false;
+   }else if(orderedMount){
+     if(metricGrid.parentElement===orderedMount){syncLabel.before(metricGrid);panels.before(quick);panels.prepend(activity,health);right.append(backups,version);}
+     panels.hidden=false;orderedMount.hidden=true;
+   }
+ }
  function personalize(){
    if(!owner())return;const p=read();const folded=p.folded===true;
    document.body.classList.toggle('ms-owner-sidebar-folded',folded);
    const fold=$('msOwnerSidebar');if(fold){fold.setAttribute('aria-expanded',String(!folded));fold.setAttribute('aria-label',folded?'Expandir menú':'Plegar menú');fold.title=folded?'Expandir menú':'Plegar menú';}
    const home=$('page-admin-inicio');if(!home)return;
-   const selectors={activity:'.ms-home-activity',backups:'.ms-home-right>.ms-home-panel:first-child',version:'.ms-home-release'};
-   for(const [k,selector]of Object.entries(selectors)){const el=home.querySelector(selector);if(el)el.hidden=p[k]===false;}
+   const panels={activity:home.querySelector('.ms-home-activity'),backups:home.querySelector('.ms-home-backup-grid')?.closest('.ms-home-panel'),version:home.querySelector('.ms-home-release')};
+   for(const [k,el]of Object.entries(panels))if(el)el.hidden=p[k]===false;
    const right=home.querySelector('.ms-home-right');if(right)right.hidden=p.backups===false&&p.version===false;
    const metrics={businesses:'msHomeBusinesses',users:'msHomeUsers',licenses:'msHomeLicenses',modules:'msHomeModules'};
-   for(const [key,id] of Object.entries(metrics)){const card=$(id)?.closest('.ms-home-kpi');if(card)card.hidden=p[key]===false;}
+   for(const [k,id] of Object.entries(metrics)){const card=$(id)?.closest('.ms-home-kpi');if(card)card.hidden=p[k]===false;}
    const metricGrid=home.querySelector('.ms-home-kpis');if(metricGrid)metricGrid.hidden=Object.keys(metrics).every(k=>p[k]===false);
    for(const e of home.querySelectorAll('.ms-owner-comparison'))e.hidden=p.comparison===false;
    home.classList.toggle('ms-owner-compact',p.compact===true);
-   home.classList.toggle('ms-owner-custom-layout',Object.keys(selectors).some(k=>p[k]===false));
+   home.classList.toggle('ms-owner-custom-layout',Object.keys(panels).some(k=>p[k]===false));
    window.dispatchEvent(new Event('mattsystem:admin-home-preferences'));
+   arrangeHome(p);
  }
  function openCustomize(){
    if(!owner()||!customDialog)return;
-   syncHomeInputs();
-   customDialog.showModal();
+   const p=read();draft={...defaultPrefs(),...p,homeOrder:orderOf(p),homePreset:p.homePreset||(!Object.keys(p).some(k=>k!=='folded')?'complete':'custom')};draftScope=key();
+   syncHomeInputs();customDialog.showModal();
  }
  function sync(){
    const user=owner();const toolbar=$('msOwnerToolbar'),account=$('msOwnerAccountNotifications');
@@ -364,7 +402,7 @@
      const list=$('msOwnerInboxList');if(list)list.replaceChildren(node('p','Consultando avisos…','text-muted'));bellList?.replaceChildren();
      return;
    }
-   if(scope!==user){scope=user;noticeSnapshot=null;noticeSignature=null;deviceSequence++;busyState.pending=false;busyState.enabled=false;busyState.available=true;const list=$('msOwnerInboxList');if(list)list.replaceChildren(node('p','Consultando avisos…','text-muted'));bellList?.replaceChildren();if(bellStatus)bellStatus.textContent='Consultando avisos…';personalize();setUnread(0);}
+   if(scope!==user){if(customDialog?.open&&draftScope!==key())customDialog.close();scope=user;noticeSnapshot=null;noticeSignature=null;deviceSequence++;busyState.pending=false;busyState.enabled=false;busyState.available=true;const list=$('msOwnerInboxList');if(list)list.replaceChildren(node('p','Consultando avisos…','text-muted'));bellList?.replaceChildren();if(bellStatus)bellStatus.textContent='Consultando avisos…';personalize();setUnread(0);}
    if(location.hash==='#admin-notificaciones'&&document.querySelector('#page-admin-notificaciones.active')){loadNotices();pushStatus();}
  }
  function init(){
@@ -378,29 +416,68 @@
    bellStatus=node('p','Consultando avisos…','text-muted small');bellStatus.setAttribute('role','status');
    bellList=node('div',undefined,'ms-owner-notice-list');noticeDialog.append(tools,bellStatus,bellList);
    customDialog=createDialog('msOwnerCustomizeDialog','Personalizar Inicio');customDialog.append(node('p','Preferencias de esta cuenta en este dispositivo. El estado del sistema siempre permanece visible.','ms-owner-pref-note'));
-   const settings=node('div',undefined,'ms-owner-pref-groups');
-   for(const [heading,options] of homeOptions){
-     const section=node('fieldset',undefined,'ms-owner-pref-group');section.append(node('legend',heading));
-     for(const [key,label] of options){
-       const wrapper=node('label',undefined,'ms-owner-preference'),box=node('input');box.type='checkbox';box.dataset.homePanel=key;box.addEventListener('change',()=>{if(!owner())return;save({[key]:box.checked});personalize();});wrapper.append(box,node('span',label));section.append(wrapper);
-     }
-     settings.append(section);
+   const selector=node('div',undefined,'ms-owner-presets');selector.setAttribute('role','group');selector.setAttribute('aria-label','Diseño del panel');
+   for(const [kind,label] of [['complete','Completo'],['compact','Compacto'],['custom','Personalizado']]){
+     const b=btn(label,()=>{if(!draftAllowed())return;if(kind==='custom')draft.homePreset=kind;else Object.assign(draft,presetPrefs(kind));syncHomeInputs();});b.dataset.homePreset=kind;presets.push(b);selector.append(b);
    }
-   const reset=btn('Restablecer vista',()=>{if(!owner())return;const defaults=Object.fromEntries(homeOptions.flatMap(([,options])=>options.map(([k])=>[k,k!=='compact'])));save({...defaults,folded:false});personalize();syncHomeInputs();});
-   customDialog.append(settings,reset);
+   customDialog.append(selector,node('h3','Secciones del Inicio','ms-owner-section-heading'));
+   orderList=node('div',undefined,'ms-owner-pref-groups');orderList.id='msOwnerOrderList';
+   function checkbox(key,label,group=false){
+     const wrapper=node('label',undefined,'ms-owner-preference'),box=node('input');box.type='checkbox';box.dataset[group?'homeSection':'homePanel']=key;
+     box.addEventListener('change',()=>{if(group)changeDraft(Object.fromEntries(sectionOptions[key].map(k=>[k,box.checked])));else changeDraft({[key]:box.checked});});
+     wrapper.append(node('span',label),box);return wrapper;
+   }
+   for(const k of sectionKeys){
+     const row=node('section',undefined,'ms-owner-order-row');row.dataset.homeOrderRow=k;rows.set(k,row);
+     const isGroup=sectionOptions[k].length>1;
+     row.append(checkbox(k,sectionLabels[k],isGroup));
+     const actions=node('div',undefined,'ms-owner-order-actions');
+     for(const [step,label,icon] of [[-1,'Subir','bi-chevron-up'],[1,'Bajar','bi-chevron-down']]){
+       const b=btn('',()=>moveSection(k,step));b.dataset.move=String(step);b.setAttribute('aria-label',label+' '+sectionLabels[k]);b.title=label+' '+sectionLabels[k];const i=node('i',undefined,'bi '+icon);i.setAttribute('aria-hidden','true');b.append(i);actions.append(b);
+     }
+     if(isGroup){
+       const details=node('details',undefined,'ms-owner-pref-details'),summary=node('summary','Configurar');details.append(summary);
+       const options=homeOptions[k==='metrics'?0:1][1];for(const [key,label] of options)details.append(checkbox(key,label));row.append(actions,details);
+     }else row.append(actions);
+     orderList.append(row);
+   }
+   const health=node('div',undefined,'ms-owner-health-fixed');health.append(node('i',undefined,'bi bi-lock'),node('strong','Estado del sistema'),node('span','Fijo'));customDialog.append(orderList,health,checkbox('compact','Vista compacta'));
+   const footer=node('div',undefined,'ms-owner-pref-footer');
+   const reset=btn('Restablecer vista',()=>{if(!draftAllowed())return;Object.assign(draft,presetPrefs('complete'),{folded:false});syncHomeInputs();});
+   const apply=btn('Aplicar',()=>{if(!draftAllowed())return;const options=Object.fromEntries(homeOptions.flatMap(([,items])=>items.map(([k])=>[k,homePrefOn(draft,k)])));save({...options,homeOrder:orderOf(draft),homePreset:draft.homePreset,folded:draft.folded===true});personalize();customDialog.close();});apply.classList.add('ms-owner-apply');footer.append(reset,apply);customDialog.append(footer);
+   customDialog.addEventListener('close',()=>{if(!customDialog.open){draft=null;draftScope=null;}});
    const customStyle=node('style');customStyle.textContent=`
     #msOwnerCustomizeDialog{border:1px solid #d9d8e9;background:#f6f5fc;color:#231f3e;padding:14px;border-radius:16px}
     html[data-mattsystem-theme=dark] #msOwnerCustomizeDialog{color:#f5f3ff;background:#191d34;border-color:#3b3d59;color-scheme:dark}
     #msOwnerCustomizeDialog .ms-owner-dialog-head{position:sticky;top:-14px;background:inherit;padding:10px 0;z-index:2;margin:0 0 4px}
     #msOwnerCustomizeDialog .ms-owner-pref-note{font-size:12px;line-height:1.4;margin:0 0 12px;color:inherit}
-    #msOwnerCustomizeDialog .ms-owner-pref-groups{display:grid;gap:9px;grid-template-columns:minmax(0,1fr);margin-bottom:12px}
-    #msOwnerCustomizeDialog fieldset{border:1px solid #dcd9ed;border-radius:10px;padding:4px 10px 8px;min-width:0;margin:0;background:#fff}
-    html[data-mattsystem-theme=dark] #msOwnerCustomizeDialog fieldset{background:#232641;border-color:#3b3d59}
-    #msOwnerCustomizeDialog legend{float:none;width:auto;max-width:100%;margin:0;padding:0 4px;font-size:13px;font-weight:750;color:inherit}
-    #msOwnerCustomizeDialog .ms-owner-preference{min-height:44px;padding:7px 0;font-size:13px;line-height:1.3;margin:0;border-bottom:1px solid #8882aa22;cursor:pointer}
-    #msOwnerCustomizeDialog .ms-owner-preference:last-child{border-bottom:0}
+    #msOwnerCustomizeDialog .ms-owner-presets{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin:0 0 14px}
+    #msOwnerCustomizeDialog .ms-owner-presets button{padding:5px 3px;font-size:11px;overflow-wrap:anywhere;background:transparent;color:inherit;border-color:#9690b4}
+    #msOwnerCustomizeDialog .ms-owner-presets button[aria-pressed=true]{background:#eac575;color:#211a37;border-color:#eac575;font-weight:750}
+    #msOwnerCustomizeDialog .ms-owner-section-heading{font-size:15px;margin:0 0 8px;font-weight:750}
+    #msOwnerCustomizeDialog .ms-owner-pref-groups{display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin-bottom:10px}
+    #msOwnerCustomizeDialog .ms-owner-order-row,#msOwnerCustomizeDialog .ms-owner-health-fixed{border:1px solid #dcd9ed;border-radius:10px;padding:4px 10px 7px;min-width:0;margin:0;background:#fff}
+    html[data-mattsystem-theme=dark] #msOwnerCustomizeDialog :is(.ms-owner-order-row,.ms-owner-health-fixed){background:#232641;border-color:#3b3d59}
+    #msOwnerCustomizeDialog .ms-owner-preference{display:flex;justify-content:space-between;gap:8px;min-height:44px;padding:6px 0;font-size:13px;line-height:1.3;margin:0;cursor:pointer}
+    #msOwnerCustomizeDialog .ms-owner-order-row>.ms-owner-preference{font-weight:700}
     #msOwnerCustomizeDialog input{flex:0 0 20px;width:20px;height:20px;accent-color:#7054c5}
+    #msOwnerCustomizeDialog .ms-owner-order-actions{display:flex;gap:6px;margin:0;justify-content:flex-start}
+    #msOwnerCustomizeDialog .ms-owner-order-actions button{min-width:44px;padding:4px!important;background:transparent;color:inherit;border-color:#9690b4}
+    #msOwnerCustomizeDialog .ms-owner-order-actions button:disabled{opacity:.35}
+    #msOwnerCustomizeDialog .ms-owner-pref-details{margin-top:5px;border-top:1px solid #8882aa33}
+    #msOwnerCustomizeDialog .ms-owner-pref-details summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;list-style:none}
+    #msOwnerCustomizeDialog .ms-owner-pref-details summary:after{content:'+';font-size:18px}
+    #msOwnerCustomizeDialog .ms-owner-pref-details[open] summary:after{content:'−'}
+    #msOwnerCustomizeDialog .ms-owner-pref-details .ms-owner-preference{border-top:1px solid #8882aa22}
+    #msOwnerCustomizeDialog .ms-owner-health-fixed{display:flex;align-items:center;gap:8px;min-height:44px;font-size:13px}
+    #msOwnerCustomizeDialog .ms-owner-health-fixed span{margin-inline-start:auto;font-size:11px}
+    #msOwnerCustomizeDialog .ms-owner-pref-footer{position:sticky;bottom:-14px;background:inherit;padding:8px 0 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;z-index:2}
     #msOwnerCustomizeDialog button{min-height:44px;max-width:100%;padding:8px 12px;background:#5942af;color:#fff;border-color:#5942af}
+    #msOwnerCustomizeDialog .ms-owner-apply{background:#eac575;color:#211a37;border-color:#eac575;font-weight:800}
+    html body.platform-admin:not(.admin-support-mode) #page-admin-inicio #msOwnerOrderedSections:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;min-width:0}
+    html body.platform-admin #page-admin-inicio :is(#msOwnerOrderedSections,.ms-home-panels)[hidden],html body.platform-admin #page-admin-inicio #msOwnerOrderedSections>#msEightQuick:empty{display:none!important}
+    html body.platform-admin #page-admin-inicio #msOwnerOrderedSections>:is(.ms-home-kpis,#msEightQuick,.ms-home-health){grid-column:1/-1;margin:0!important}
+    @media(max-width:767px){html body.platform-admin:not(.admin-support-mode) #page-admin-inicio #msOwnerOrderedSections:not([hidden]){grid-template-columns:minmax(0,1fr)}}
     #msOwnerCustomizeDialog button:focus-visible,#msOwnerCustomizeDialog input:focus-visible{outline:2px solid #a38bee;outline-offset:2px}
    `;document.head.append(customStyle);
    $('msOwnerSearch')?.addEventListener('click',()=>{if(owner())$('mattsystemGuideButton')?.click();});
@@ -415,7 +492,7 @@
    window.addEventListener('panaderia:authenticated',sync);window.addEventListener('panaderia:logout',sync);window.addEventListener('panaderia:pagenavigate',sync);
    new MutationObserver(()=>{const user=owner();if(user!==scope)sync();}).observe(document.body,{attributes:true,attributeFilter:['class']});
    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&owner()&&(noticeDialog.open||document.querySelector('#page-admin-notificaciones.active'))){loadNotices();pushStatus();}});
-   window.MattsystemAdminExperience={disableForLogout,receiveNotices,noticeError,homePreferences:()=>owner()?read():{}};
+   window.MattsystemAdminExperience={disableForLogout,receiveNotices,noticeError,homePreferences:()=>owner()?read():{},arrangeHome:()=>arrangeHome()};
    Promise.resolve(window.PanaderiaAuthReady).then(sync,sync);sync();
  }
  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
@@ -1967,6 +2044,7 @@
  watch.observe(document.body,{attributes:true,attributeFilter:['class']});
  for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','mattsystem:admin-home-preferences'])window.addEventListener(event,refresh);
  refresh();
+ window.MattsystemAdminExperience?.arrangeHome?.();
 })();
 
 // Client dashboard and navigation. The existing links and permission guards remain authoritative.
