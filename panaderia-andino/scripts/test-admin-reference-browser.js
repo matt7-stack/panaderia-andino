@@ -176,7 +176,7 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   await shell.waitForFunction(()=>document.querySelector('.nav-menu').dataset.adminGrouped==='true');
   const prefStart=nav.indexOf('/* Owner-only experience:'),prefEnd=nav.indexOf('/* Administrative inbox:');
   assert(prefStart>=0&&prefEnd>prefStart);await shell.addScriptTag({content:nav.slice(prefStart,prefEnd)});
-  const quickStart=nav.indexOf('/* Propuesta 8.'),quickEnd=nav.indexOf('// Client dashboard and navigation.',quickStart);
+  const quickStart=nav.indexOf('/* Propuesta 8. Reuse the authenticated shell'),quickEnd=nav.indexOf('// Client dashboard and navigation.',quickStart);
   assert(quickStart>=0&&quickEnd>quickStart);await shell.addScriptTag({content:nav.slice(quickStart,quickEnd)});
   const agendaStart=nav.indexOf('/* Mobile shortcuts use the same session');
   const agendaEnd=nav.indexOf('/* One mobile list backed by the two original license tables. */');
@@ -242,10 +242,10 @@ const ids=['admin-matt-ai','reportes-globales','admin-equipo','admin-commercial'
   assert.equal(await headerLogo.textContent(),'MATTSYSTEM');
   assert.equal(await headerLogo.locator('img').getAttribute('src'),'/icons/icon.svg?v=4');
   await headerLogo.click();assert.equal(await shell.evaluate(()=>window.qaRoute),'admin-inicio');
+  assert.deepEqual(shellErrors,[],'All shell scripts must initialize without exceptions');
   const quickLicenses=shell.locator('#msEightQuick [data-ms-owner-shortcut="adminLicensesNav"]');
   await quickLicenses.waitFor({state:'visible'});
   assert.equal(await quickLicenses.count(),1,'Default preferences must show authorized subscriptions shortcut');
-  assert.deepEqual(shellErrors,[],'All shell scripts must initialize without exceptions');
   await shell.locator('#msOwnerCustomize').click();
   const prefs=shell.locator('#msOwnerCustomizeDialog');await prefs.waitFor({state:'visible'});
   assert.equal(await prefs.locator('input[data-home-panel]').count(),15);
