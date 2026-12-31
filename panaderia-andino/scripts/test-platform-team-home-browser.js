@@ -39,6 +39,9 @@ async function main(){
    await page.locator('.team-home-task').getByText('Tarea abierta QA').waitFor();
    assert.equal(await page.locator('#title').textContent(),'Inicio');
    assert.equal(await page.locator('.team-home-hero h2').textContent(),'Lucía QA');
+   const visual=await page.evaluate(()=>{const hero=getComputedStyle(document.querySelector('.team-home-hero')),stat=getComputedStyle(document.querySelector('.team-home-stat')),body=getComputedStyle(document.body);return {image:hero.backgroundImage,accent:hero.borderInlineStartWidth,card:stat.borderRadius,bg:body.getPropertyValue('--bg').trim().toUpperCase()};});
+   assert.deepEqual(visual,{image:'none',accent:'3px',card:'10px',bg:spec.theme==='dark'?'#18162B':'#F6F5FA'},'Unified team palette respects the device theme and compact hero');
+
    assert.deepEqual((await page.locator('[data-team-home-section]').evaluateAll(ns=>ns.map(n=>n.dataset.teamHomeSection))).sort(),[...spec.expected].sort());
    assert.deepEqual(await page.locator('.team-home-stat strong').allTextContents(),[String(spec.expected.length),'1','1']);
    assert(!calls.some(x=>x.command==='read'),'Opening home should not fetch any module data');

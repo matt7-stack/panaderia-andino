@@ -2793,7 +2793,7 @@ filters.after(list,caption);root.append(sheet);
  const home=page+'#page-admin-inicio';
  const css=document.createElement('style');css.id='ms-admin-v1-workspaces';
  const rules=[
-  [page,'--m8-banner:linear-gradient(110deg,#191b3a,#393478 65%,#5942af);--m8-gold:var(--av1-gold);--m8-primary:#5942af;--m8-accent:var(--av1-purple);--m8-soft:var(--av1-soft);--m8-line:var(--av1-line);--m8-card:var(--av1-paper);--m8-ink:var(--av1-ink);--m8-muted:var(--av1-muted);--nine-surface:var(--av1-paper);--nine-text:var(--av1-ink);--nine-line:var(--av1-line);--nine-muted:var(--av1-muted);--nine-accent:var(--av1-purple);--nine-blue:var(--av1-purple);--cc-card:var(--av1-paper);--cc-line:var(--av1-line);--cc-ink:var(--av1-ink);--cc-muted:var(--av1-muted);--cc-soft:var(--av1-soft);color:var(--av1-ink);min-width:0;max-width:100%'],
+  [page,'--m8-banner:linear-gradient(120deg,#302952,#39315b);--m8-gold:var(--av1-gold);--m8-primary:#5942af;--m8-accent:var(--av1-purple);--m8-soft:var(--av1-soft);--m8-line:var(--av1-line);--m8-card:var(--av1-paper);--m8-ink:var(--av1-ink);--m8-muted:var(--av1-muted);--nine-surface:var(--av1-paper);--nine-text:var(--av1-ink);--nine-line:var(--av1-line);--nine-muted:var(--av1-muted);--nine-accent:var(--av1-purple);--nine-blue:var(--av1-purple);--cc-card:var(--av1-paper);--cc-line:var(--av1-line);--cc-ink:var(--av1-ink);--cc-muted:var(--av1-muted);--cc-soft:var(--av1-soft);color:var(--av1-ink);min-width:0;max-width:100%'],
   [page+'>'+heading+', '+page+' .cc-shell>.cc-heading','background:var(--m8-banner)!important;border:0!important;border-radius:12px!important;color:#fff!important;position:relative;min-height:0!important;padding:13px 15px 13px 25px!important;margin:0 0 12px!important;gap:10px!important;box-shadow:none!important'],
   [page+'>'+heading+'::before, '+page+' .cc-shell>.cc-heading::before','content:"";position:absolute;left:10px!important;top:12px!important;bottom:12px!important;width:3px!important;height:auto!important;transform:none!important;border-radius:3px;background:var(--av1-gold)!important;pointer-events:none'],
   [page+'>'+heading+'::after','content:none!important'],
@@ -2805,9 +2805,9 @@ filters.after(list,caption);root.append(sheet);
   [page+' > .nine-hero .nine-hero-art, '+page+' > .nine-hero .nine-hero-checks','display:none!important'],
   [page+' > .nine-hero','grid-template-columns:minmax(0,1fr)!important;align-items:center!important'],
   [page+' > .nine-hero .nine-hero-copy','min-width:0!important;max-width:100%!important'],
-  [page+' :is(.panel,.settings-card,.nine-panel,.ms-home-panel,.cc-card,.ms-sec-card,.health-deploy-card)','border-radius:12px!important;border-color:var(--av1-line)!important;box-shadow:0 2px 8px #191b3a08!important;min-width:0!important;max-width:100%'],
+  [page+' :is(.panel,.settings-card,.nine-panel,.ms-home-panel,.cc-card,.ms-sec-card,.health-deploy-card)','border-radius:10px!important;border-color:var(--av1-line)!important;box-shadow:none!important;min-width:0!important;max-width:100%'],
   [page+' :is(.panel,.settings-card,.nine-panel,.ms-home-panel,.cc-card,.ms-sec-card,.health-deploy-card):not(.income-card,.expense-card,.profit-card,.pending-card)','background-color:var(--av1-paper)!important;color:var(--av1-ink)'],
-  [page+' :is(.summary-card,.ms-home-kpi,.nine-metric,.cc-kpi)','border-radius:11px!important;border-color:var(--av1-line)!important;min-width:0!important;box-shadow:0 2px 8px #191b3a08!important'],
+  [page+' :is(.summary-card,.ms-home-kpi,.nine-metric,.cc-kpi)','border-radius:10px!important;border-color:var(--av1-line)!important;min-width:0!important;box-shadow:none!important;font-variant-numeric:tabular-nums'],
   [page+' :is(.ms-home-kpi,.nine-metric,.cc-kpi)','background-color:var(--av1-paper)!important;color:var(--av1-ink)'],
   [page+' :is(.summary-grid,.nine-metrics,.ms-home-kpis,.cc-kpis,.nine-workspace,.ms-home-panels)','gap:10px!important;min-width:0!important'],
   [page+' :is(.panel-heading,.section-title,.nine-panel-title,.ac-directory-heading,.ac-overview-heading,.admin-overview-heading)','gap:8px!important;min-width:0!important;margin-bottom:10px!important'],

@@ -1448,6 +1448,29 @@ body[data-catalog-template="restaurant"] #menuDialog[data-pizza="true"]{--pizza-
 }
 
 
+
+/* Catalog finishing touches: product-first typography, no merchant palette override. */
+body[data-catalog-template] #catalogGrid .item :is(h2,h3,.store-detail-link){line-height:1.3;overflow-wrap:anywhere}
+body[data-catalog-template] #catalogGrid .item :is(.price,.promotion-prices){font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+body[data-catalog-template] #catalogGrid .item:focus-within{outline:1px solid var(--accent);outline-offset:2px}
+body[data-catalog-template] .cart-panel :is(.total,#cartTotal),#menuDialog :is(#menuPrice,.total),#orderReviewDialog .total{font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+body[data-catalog-template] :is(.section-heading,.toolbar){min-width:0}
+body[data-catalog-template] .section-heading h2{line-height:1.25;letter-spacing:-.02em}
+body[data-catalog-template]:not([data-catalog-template="restaurant"]) .panel{box-shadow:none}
+body[data-catalog-template]:not([data-catalog-template="restaurant"]):is(:not([data-appearance-style]),[data-appearance-style="classic"]) #catalogGrid .item{
+ box-shadow:0 1px 4px #172b3a0d!important;
+}
+body[data-catalog-template]:not([data-catalog-template="restaurant"]):is(:not([data-appearance-style]),[data-appearance-style="classic"]) #catalogGrid .item:hover{box-shadow:0 2px 8px #172b3a12!important}
+body[data-catalog-template] .menu-dialog-header h2{font-weight:750;letter-spacing:-.025em}
+body[data-catalog-template] .menu-dialog-footer{box-shadow:none}
+body[data-catalog-template] .menu-option{line-height:1.4}
+body[data-catalog-template] :is(.menu-dialog,.cart-panel,.filters) :is(button,input,select,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+@media(max-width:600px){
+ body[data-catalog-template] .menu-dialog:not([data-pizza="true"]) .menu-dialog-header{padding-block:12px}
+ body[data-catalog-template] .menu-dialog:not([data-pizza="true"]) .menu-dialog-body{padding-block:12px}
+ body[data-catalog-template] .menu-dialog:not([data-pizza="true"]) .menu-dialog-footer{padding-block:11px}
+}
+@media(prefers-reduced-motion:reduce){body[data-catalog-template] :is(.item,.hero-action,button){transition:none!important}}
 </style>
 </head>
 <body>

@@ -378,3 +378,27 @@ html body #msPosOptionsDialog .ms-pos-options-qty output{min-width:32px!importan
  html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity button:not([hidden]){width:34px!important;min-width:34px!important;max-width:34px!important}
  html body :is(#erpContent,#licensedModuleContent,.ms-sales-panel) .ms-sale-form .ms-sale-quantity input{width:34px!important;max-width:34px!important}
 }
+
+
+/* Final visual refinement: independent of public storefront appearance.
+   A single primary action, tabular totals and calm surfaces. */
+html body .page-content :is(.panel,.settings-card,.table-panel){box-shadow:none}
+html body .page-content :is(.settings-tab,.invoice-tab,.btn,.icon-action):focus-visible{outline:2px solid var(--ms-ui-focus);outline-offset:2px}
+html body .page-content :is(.form-label,.date-field>span){font-weight:650;line-height:1.35}
+html body .page-content :is(.chart-panel,.recent-panel){border-color:var(--ms-ui-border)}
+html body .page-content .table[data-ms-records] :is(th,td){font-variant-numeric:tabular-nums}
+html body .page-content [data-ms-records="reports"] td:last-child{font-weight:750}
+html body .page-content .ms-sale-form .ms-sale-payment{border-color:var(--ms-ui-border)!important;box-shadow:none!important}
+html body .page-content .ms-sale-form :is([data-sale-total],.ms-sale-line-total){font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+html body .page-content .ms-sale-form .ms-sale-submit{background:var(--ms-brand-button)!important;color:var(--ms-brand-button-ink)!important;border-color:var(--ms-brand-button)!important;border-radius:8px!important}
+html body .page-content .ms-sale-form .ms-sale-options>summary{min-height:36px;line-height:1.4}
+html body .page-content [data-pos-form] .ms-pos-grand-total{border:1px solid var(--ms-ui-border);font-variant-numeric:tabular-nums;box-shadow:none}
+html body .page-content [data-pos-form] .ms-pos-main-action{background:var(--ms-brand-button)!important;color:var(--ms-brand-button-ink)!important;border-color:var(--ms-brand-button)!important;border-radius:8px!important}
+html body .page-content [data-pos-form] .ms-pos-main-action :is(strong,span,small){color:inherit!important}
+html body .page-content [data-pos-form] .ms-pos-plus{background:var(--ms-brand-button);color:var(--ms-brand-button-ink)}
+html body .page-content #msInventoryProducts .ms-stock-value{font-variant-numeric:tabular-nums}
+html body.platform-admin:not(.admin-support-mode) .page-content :is(.ms-home-kpi,.nine-metric,.cc-kpi) strong{font-variant-numeric:tabular-nums}
+html body.platform-admin:not(.admin-support-mode) .page-content .team-permission-group{box-shadow:none}
+@media(prefers-reduced-motion:reduce){
+ html body .page-content :is(.btn,.icon-action,.ms-pos-product,.ms-sale-line,.ms-home-kpi){transition:none!important}
+}

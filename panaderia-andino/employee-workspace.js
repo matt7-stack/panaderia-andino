@@ -265,6 +265,20 @@
         #msEmployeeWorkspace[data-version=simple] .ew-section{padding:11px}
         #msEmployeeWorkspace[data-version=complete] .ew-section{border-top:3px solid var(--ew-purple)}
         @media(max-width:640px){#msEmployeeWorkspace .ew-grid{grid-template-columns:minmax(0,1fr)}#msEmployeeWorkspace .ew-section.ew-wide{grid-column:auto}#msEmployeeWorkspace .ew-header>button{padding:7px 9px}#msEmployeeWorkspace .ew-header>button span{display:none}#msEmployeeWorkspace .ew-actions{gap:7px}}
+
+        #msEmployeeWorkspace .ew-header{background:#302952;border:1px solid #51456f;border-inline-start:3px solid #e9c16a;border-radius:10px;padding:11px 12px;margin-bottom:10px}
+        #msEmployeeWorkspace .ew-header h2{color:#fff!important}
+        #msEmployeeWorkspace .ew-header :is(.ew-person,.ew-version){color:#f0ebff!important}
+        #msEmployeeWorkspace .ew-header>button{background:#ffffff16;border-color:#ffffff66;color:#fff}
+        #msEmployeeWorkspace .ew-section{border-radius:10px;box-shadow:none;padding:11px}
+        #msEmployeeWorkspace .ew-section-head{margin-bottom:8px}
+        #msEmployeeWorkspace .ew-count{border-radius:8px;border:1px solid var(--ew-line)}
+        #msEmployeeWorkspace .ew-count strong,#msEmployeeWorkspace .ew-row strong{font-variant-numeric:tabular-nums}
+        #msEmployeeWorkspace .ew-row{padding-block:9px}
+        #msEmployeeWorkspace .ew-primary{border-radius:8px;box-shadow:none;font-weight:750}
+        #msEmployeeWorkspace .ew-badge{border-radius:7px;white-space:normal;overflow-wrap:anywhere}
+        #msEmployeeWorkspace[data-version=simple] .ew-section{border-radius:8px;padding:10px}
+        @media(prefers-reduced-motion:reduce){#msEmployeeWorkspace :is(button,a.ew-button){transition:none!important}}
       `;
       document.head.appendChild(style);
     }

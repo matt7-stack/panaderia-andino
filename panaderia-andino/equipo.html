@@ -403,6 +403,26 @@ body.team-authenticated:not(.team-owner) #workspace{padding-top:14px}
 }
 @media(max-width:350px){.team-home-grid{grid-template-columns:minmax(0,1fr)}}
 
+
+/* Authenticated team: same quiet MATTSYSTEM workspace palette as the owner. */
+body.team-authenticated{--bg:#F6F5FA;--paper:#fff;--ink:#28243E;--muted:#5E5A72;--line:#E0DDEA;--field:#858099;--primary:#5942af;--primary-ink:#fff;--soft:#F0EBFA;--team-sidebar-accent:#E9C16A}
+html[data-team-theme="dark"] body.team-authenticated{--bg:#18162B;--paper:#24223E;--ink:#F1EFFA;--muted:#C7C2DA;--line:#49445F;--field:#89829E;--primary:#C8B8FA;--primary-ink:#211C36;--soft:#393150;--team-sidebar-accent:#E9C16A}
+@media(prefers-color-scheme:dark){html:not([data-team-theme]) body.team-authenticated{--bg:#18162B;--paper:#24223E;--ink:#F1EFFA;--muted:#C7C2DA;--line:#49445F;--field:#89829E;--primary:#C8B8FA;--primary-ink:#211C36;--soft:#393150;--team-sidebar-accent:#E9C16A}}
+body.team-authenticated #nav{background:#191b3a;border-right:1px solid #454263}
+body.team-authenticated #nav .team-side-link.active{background:#5942af;box-shadow:inset 3px 0 #e9c16a;color:#fff}
+body.team-authenticated #nav .team-side-link:hover{background:#413765;color:#fff}
+body.team-authenticated .team-home-hero{background:#302952;border:1px solid #51456f;border-inline-start:3px solid #e9c16a;border-radius:10px;box-shadow:none;padding:14px 13px;margin-bottom:10px}
+body.team-authenticated .team-home-hero h2{font-weight:750}
+body.team-authenticated .team-home-stat{border-radius:10px;box-shadow:none}
+body.team-authenticated .team-home-stat strong{font-variant-numeric:tabular-nums;letter-spacing:-.015em}
+body.team-authenticated #workspace .team-home-card{border-radius:10px;box-shadow:none}
+body.team-authenticated .team-home-tile-mark{border-radius:8px}
+body.team-authenticated #workspace :is(.team-data-card,.team-full-stat,.team-business-list-card,.team-permission-group){box-shadow:none}
+body.team-authenticated .team-business-directory .team-business-inline .team-business-identity{background:var(--paper);border-inline-start:3px solid var(--primary)}
+body.team-authenticated #teamBottomNav{box-shadow:none}
+body.team-authenticated #workspace :is(button,select,input,summary):focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+@media(max-width:767.98px){body.team-authenticated .team-home-hero{padding:11px 10px}body.team-authenticated #workspace .team-home-card{min-height:66px}}
+@media(prefers-reduced-motion:reduce){body.team-authenticated #workspace :is(button,a){transition:none!important}}
 </style></head>
 <body><header><button type="button" class="brand team-brand-home" id="teamBrandHome" aria-label="Ir a Inicio" disabled><span class="brand-mark"><img src="/icons/icon.svg?v=4" alt="" width="33" height="33"></span><div><strong>MATTSYSTEM</strong><small>Equipo de trabajo</small></div></button><div class="header-actions"><button id="navToggle" type="button" aria-controls="nav" aria-expanded="false" hidden>☰ Menú</button><a class="btn" href="/app.bundle.html" id="backApp">Panel principal</a><div id="teamAccountControl" hidden><button id="teamAccountToggle" type="button" aria-label="Mi cuenta" aria-controls="teamAccountMenu" aria-expanded="false"><span id="teamAccountAvatar" class="team-account-avatar" aria-hidden="true">M</span><span class="team-account-label">Mi cuenta</span><span class="team-account-chevron" aria-hidden="true">▾</span></button><div id="teamAccountMenu" hidden><div class="team-account-person"><span id="teamMenuAvatar" class="team-account-avatar" aria-hidden="true">M</span><div><strong id="teamMenuName"></strong><small id="teamMenuRole"></small></div></div><button id="teamOpenProfile" type="button">Mi perfil</button><button id="teamOpenPermissions" type="button">Mis permisos</button><button id="teamOpenPreferences" type="button">Apariencia y preferencias</button><button id="teamOpenSecurity" type="button">Seguridad de mi cuenta</button><button id="teamAccountLogout" type="button" class="danger">Cerrar sesión</button></div></div><button type="button" id="logout" hidden>Cerrar sesión</button></div></header>
 <section class="panel" id="teamStartup" role="status" aria-live="polite"><h2>Preparando tu acceso</h2><p class="muted">Estamos cargando el formulario. Si no aparece, recargá la página o solicitá ayuda al administrador.</p><noscript><p class="error">Activá JavaScript en tu navegador para ingresar o activar tu cuenta.</p></noscript></section>
