@@ -497,12 +497,12 @@ test('owner can classify preparation areas directly in order cashier without pub
 test('cashier history is compact and exposes operational actions only after expansion',()=>{
  const root=path.join(__dirname,'..'),ui=fs.readFileSync(path.join(root,'erp-modules.js'),'utf8');
  const start=ui.indexOf('  function orderTicketButton('),end=ui.indexOf('  function renderDelivery(',start);
- const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderCompactOrderHistory',{document:{addEventListener(){}},window:{addEventListener(){}},esc:v=>String(v??'').replace(/</g,'&lt;'),money:v=>'Gs. '+v,orderCanBeCollected:()=>true,fulfillmentLabel:()=> 'Local',localFulfillment:()=>true,orderPaymentControls:(o,can)=>can&&!o.catalog_paid?'<button data-catalog-collect>Registrar cobro</button>':''});
+ const render=vm.runInNewContext(ui.slice(ui.indexOf('  function orderNeedsAttention('),ui.indexOf('  function renderGastroCashier('))+ui.slice(start,end)+'\nrenderCompactOrderHistory',{document:{addEventListener(){}},window:{addEventListener(){}},esc:v=>String(v??'').replace(/</g,'&lt;'),money:v=>'Gs. '+v,orderCanBeCollected:()=>true,fulfillmentLabel:()=> 'Local',localFulfillment:()=>true,orderPaymentControls:(o,can)=>can&&!o.catalog_paid?'<button data-catalog-collect>Registrar cobro</button>':''});
  const item={id:'qa',daily_order_number:'PED-0001',recipient_name:'QA',created_at:'2026-12-15T22:00:00Z',status:'confirmed',total:18000,items:[{quantity:1,description:'Hamburguesa <QA>',unit_price:18000}]};
  const active=render([item],true,{confirmed:'Confirmado'},()=>'<option>Confirmado</option>');
- assert.match(active,/ms-order-history-row/);assert.match(active,/ms-history-total">Gs. 18000/);assert.match(active,/Hamburguesa &lt;QA>/);assert.match(active,/data-delivery-update/);assert.match(active,/data-catalog-collect/);assert.doesNotMatch(active,/<table|<details[^>]* open/);
+ assert.match(active,/ms-order-history-row/);assert.match(active,/Más de 24 h · Revisar/);assert.match(active,/ms-history-total">Gs. 18000/);assert.match(active,/Hamburguesa &lt;QA>/);assert.match(active,/data-delivery-update/);assert.match(active,/data-catalog-collect/);assert.doesNotMatch(active,/<table|<details[^>]* open/);
  const paid=render([{...item,status:'delivered',catalog_paid:true}],true,{delivered:'Entregado'},()=> '');
- assert.doesNotMatch(paid,/data-delivery-update|data-catalog-collect/);
+ assert.doesNotMatch(paid,/data-delivery-update|data-catalog-collect|Más de 24 h · Revisar/);
  const readOnly=render([item],false,{confirmed:'Confirmado'},()=> '');
  assert.doesNotMatch(readOnly,/data-delivery-update|data-catalog-collect/);
  assert.match(readOnly,/data-print-order/);assert.match(paid,/data-print-order/);assert.match(active,/data-print-order/);

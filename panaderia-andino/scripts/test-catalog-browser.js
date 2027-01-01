@@ -76,7 +76,7 @@ async function checkCompactCashierBrowser(browser){
  const start=source.indexOf('  function orderTicketButton('),end=source.indexOf('  function renderNamedAccounts(',start);
  assert(start>=0&&end>start,'Extract only the existing order-ticket and compact-history helpers');
  const css=source.match(/style\.textContent\+='( \.ms-pos-primary[^\n]+)';document.head.appendChild/)[1];
- const render=new Function('esc','money','orderCanBeCollected','fulfillmentLabel','localFulfillment','orderPaymentControls',source.slice(start,end)+'\nreturn renderCompactOrderHistory;')(v=>String(v??''),v=>'Gs. '+v,()=>true,()=> 'Retiro en el local',()=>true,()=>'<button>Registrar cobro</button>');
+ const render=new Function('esc','money','orderCanBeCollected','fulfillmentLabel','localFulfillment','orderPaymentControls',source.slice(source.indexOf('  function orderNeedsAttention('),source.indexOf('  function renderGastroCashier('))+source.slice(start,end)+'\nreturn renderCompactOrderHistory;')(v=>String(v??''),v=>'Gs. '+v,()=>true,()=> 'Retiro en el local',()=>true,()=>'<button>Registrar cobro</button>');
  const page=await browser.newPage({viewport:{width:390,height:844}});
  try{
   const orders=[{id:'qa',daily_order_number:'PED-0001',recipient_name:'Nombre de ejemplo de cliente',created_at:'2026-12-15T22:00:00Z',status:'confirmed',total:18000,items:[{quantity:1,description:'Pizza personalizada · Familiar · 2 sabores, borde de queso',unit_price:18000}]}];
