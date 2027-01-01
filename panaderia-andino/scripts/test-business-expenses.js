@@ -99,7 +99,7 @@ function routeHarness({role='admin',permissions={},requestedBranch=BRANCH,canOpe
     if(query.startsWith('SELECT id,code,name,is_main')||query.startsWith('SELECT b.id,b.code'))return[{id:BRANCH,name:'QA Principal',code:'MAIN',can_operate:canOperate,is_main:true,address:'Private address'}];
     if(query.startsWith('SELECT cash_auto_open FROM app_business_config'))return[{cash_auto_open:true}];
     if(query.startsWith('SELECT public.app_cash_expire(')){assert.deepEqual(values,[BUSINESS,BRANCH]);return [{app_cash_expire:0}];}
-    if(query.startsWith('SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source FROM app_cash_sessions')||query.startsWith('SELECT m.*,s.status')||query.startsWith('SELECT e.*,m.cash_session_id'))return[];
+    if(query.startsWith('SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source,u.name AS closed_by_name,c.name AS counted_by_name FROM app_cash_sessions')||query.startsWith('SELECT m.*,s.status')||query.startsWith('SELECT e.*,m.cash_session_id'))return[];
     throw new Error('Unexpected SQL: '+query);
   };
   sql.transaction=queries=>Promise.all(queries);

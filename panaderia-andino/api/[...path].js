@@ -3836,6 +3836,31 @@ module.exports = async function handler(req, res) {
         return rows[0]||null;
       };
       if (req.method === 'GET') {
+        const employeeQuery=new URL(req.url,'https://localhost').searchParams;
+        if(employeeQuery.get('activity')==='1'){
+          if(!isOwner||user.license_is_valid!==true)return send(res,403,{error:'Solo el Dueño con licencia vigente puede consultar esta actividad.'});
+          const id=String(employeeQuery.get('id')||'');
+          if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))return send(res,400,{error:'Empleado inválido.'});
+          if(!await getEmployee(id))return send(res,404,{error:'Empleado no encontrado.'});
+          const sales=enabledModules?.includes('sales')===true,orders=enabledModules?.includes('delivery')===true;
+          const rows=await sql`WITH operations AS (
+            SELECT 'sales' AS kind,s.sale_number AS reference,s.created_at,s.total AS amount,s.payment_method AS method FROM app_sales s
+              WHERE ${sales}::boolean AND s.business_id=${user.business_id} AND s.actor_user_id=${id} AND s.status='completed' AND s.order_income_managed IS DISTINCT FROM TRUE AND s.created_at>=now()-interval '30 days'
+            UNION ALL SELECT 'voids',COALESCE(a.details->>'saleNumber','Venta'),a.created_at,NULL::numeric,NULL::text FROM app_audit_logs a
+              WHERE ${sales}::boolean AND a.business_id=${user.business_id} AND a.actor_user_id=${id} AND a.action='sale.cancelled' AND a.created_at>=now()-interval '30 days'
+            UNION ALL SELECT 'orders',COALESCE(o.daily_order_number,o.order_number),o.created_at,NULL::numeric,NULL::text FROM app_delivery_orders o
+              WHERE ${orders}::boolean AND o.business_id=${user.business_id} AND o.created_by=${id} AND o.created_at>=now()-interval '30 days'
+            UNION ALL SELECT 'collections',COALESCE(e.details->>'saleNumber','Cuenta agrupada'),e.created_at,CASE WHEN e.details->>'total' ~ '^[0-9]+([.][0-9]+)?$' THEN (e.details->>'total')::numeric ELSE NULL END,COALESCE(e.details->>'paymentMethod',e.details->>'method') FROM app_delivery_events e
+              WHERE ${sales&&orders}::boolean AND e.business_id=${user.business_id} AND e.actor_user_id=${id} AND e.created_at>=now()-interval '30 days' AND
+               ((e.event_type='catalog_sale_created' AND NOT EXISTS(SELECT 1 FROM app_delivery_events r WHERE r.business_id=e.business_id AND r.order_id=e.order_id AND r.event_type='gastro_account_round')) OR (e.event_type='gastro_account_closed' AND e.details->>'status'='paid'))
+            UNION ALL SELECT 'reversals','Reversión de pedido o cuenta',e.created_at,NULL::numeric,NULL::text FROM app_delivery_events e
+              WHERE ${sales&&orders}::boolean AND e.business_id=${user.business_id} AND e.actor_user_id=${id} AND e.created_at>=now()-interval '30 days' AND
+               (e.event_type='gastro_account_reversed' OR (e.event_type='catalog_sale_reversed' AND NOT EXISTS(SELECT 1 FROM app_delivery_events r WHERE r.business_id=e.business_id AND r.order_id=e.order_id AND r.event_type='gastro_account_round')))
+          ), ranked AS (SELECT *,count(*) OVER(PARTITION BY kind)::int AS total_count,row_number() OVER(PARTITION BY kind ORDER BY created_at DESC,reference) AS rank FROM operations)
+          SELECT kind,reference,created_at,amount,method,total_count FROM ranked WHERE rank<=5 ORDER BY kind,created_at DESC`;
+          const categories=[...(sales?['sales','voids']:[]),...(orders?['orders']:[]),...(sales&&orders?['collections','reversals']:[])];
+          return send(res,200,{rows,categories,days:30},{'Cache-Control':'private, no-store'});
+        }
         const rows = user.role === 'admin'
           ? await sql`SELECT id,name,email,role,active,permissions,created_at,password_setup_pending,
               (SELECT l.expires_at FROM app_user_access_links l WHERE l.user_id=app_users.id
@@ -4433,9 +4458,9 @@ module.exports = async function handler(req, res) {
       }
       // Compact dashboard reads use the same license, tenant and branch authorization as the native modules.
       if(req.method==='GET'&&url.searchParams.get('dashboard')==='1'){
-        if(user.is_platform_admin===true||!['sales','cash','delivery'].includes(module)||!canAny(readPermissions[module])||(module==='delivery'&&can('delivery.waiter')&&!can('delivery.manage')))return send(res,403,{error:'Indicador no disponible.'});
+        if(user.is_platform_admin===true||!['sales','cash','delivery','inventory'].includes(module)||!canAny(readPermissions[module])||(module==='delivery'&&can('delivery.waiter')&&!can('delivery.manage')))return send(res,403,{error:'Indicador no disponible.'});
         const dateExpr='America/Asuncion';
-        let days=[],recent=[],cashOpen=null;
+        let days=[],recent=[],cashOpen=null,attention={};
         if(module==='sales'){
           days=await sql`SELECT to_char((s.created_at AT TIME ZONE ${dateExpr})::date,'YYYY-MM-DD') AS day,COALESCE(SUM(s.total),0) AS amount,count(*)::int AS count
             FROM app_sales s WHERE s.business_id=${businessId} AND s.branch_id=${branchId} AND s.status='completed'
@@ -4447,17 +4472,20 @@ module.exports = async function handler(req, res) {
             FROM app_financial_entries e WHERE e.business_id=${businessId} AND e.branch_id=${branchId} AND e.entry_type='expense'
             AND COALESCE(e.paid_at,e.created_at) >= ((CURRENT_TIMESTAMP AT TIME ZONE ${dateExpr})::date-30)::timestamp AT TIME ZONE ${dateExpr}
             GROUP BY 1 ORDER BY 1`;
-          const sessions=await sql`SELECT id FROM app_cash_sessions WHERE business_id=${businessId} AND branch_id=${branchId} AND status='open' LIMIT 1`;
-          cashOpen=sessions.length>0;
+          const sessions=await sql`SELECT COALESCE(bool_or(s.status='open'),false) AS cash_open,count(*) FILTER(WHERE s.status='closed' AND s.difference<>0 AND s.closed_at>=now()-interval '30 days')::int AS differences,count(*) FILTER(WHERE s.status='closed' AND s.closing_amount IS NULL AND t.executed_at IS NOT NULL)::int AS pending FROM app_cash_sessions s LEFT JOIN app_cash_timers t ON t.session_id=s.id WHERE s.business_id=${businessId} AND s.branch_id=${branchId}`;
+          cashOpen=sessions[0]?.cash_open===true;attention={differences:sessions[0]?.differences,pending:sessions[0]?.pending};
           recent=await sql`SELECT description AS number,amount,COALESCE(paid_at,created_at) AS created_at,'expense' AS status FROM app_financial_entries WHERE business_id=${businessId} AND branch_id=${branchId} AND entry_type='expense' ORDER BY COALESCE(paid_at,created_at) DESC LIMIT 3`;
+        }else if(module==='inventory'){
+          const [row]=await sql`SELECT count(*) FILTER(WHERE COALESCE(i.stock,0)<=0)::int AS out,count(*) FILTER(WHERE COALESCE(i.stock,0)>0 AND COALESCE(i.min_stock,p.min_stock)>0 AND COALESCE(i.stock,0)<=COALESCE(i.min_stock,p.min_stock))::int AS low FROM app_products p LEFT JOIN app_branch_inventory i ON i.business_id=p.business_id AND i.product_id=p.id AND i.branch_id=${branchId} WHERE p.business_id=${businessId} AND p.active=TRUE AND p.stock_mode IS DISTINCT FROM 'unlimited'`;attention=row||{};
         }else{
           days=await sql`SELECT to_char((o.created_at AT TIME ZONE ${dateExpr})::date,'YYYY-MM-DD') AS day,count(*) FILTER(WHERE status<>'cancelled')::int AS count,count(*) FILTER(WHERE status='preparing')::int AS preparing,count(*) FILTER(WHERE status IN ('pending','confirmed'))::int AS pending
             FROM app_delivery_orders o WHERE o.business_id=${businessId} AND o.branch_id=${branchId}
             AND o.created_at >= ((CURRENT_TIMESTAMP AT TIME ZONE ${dateExpr})::date-30)::timestamp AT TIME ZONE ${dateExpr}
             GROUP BY 1 ORDER BY 1`;
           recent=await sql`SELECT COALESCE(daily_order_number,order_number) AS number,total AS amount,created_at,status FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY created_at DESC LIMIT 3`;
+          const [row]=await sql`SELECT count(*) FILTER(WHERE status IN ('pending','confirmed','preparing','ready') AND created_at<=now()-interval '24 hours' AND (scheduled_for IS NULL OR scheduled_for<=now()))::int AS delayed FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId}`;attention=row||{};
         }
-        return send(res,200,{days,recent,cashOpen,branchId,branchName:activeBranch.name},{'Cache-Control':'private, no-store'});
+        return send(res,200,{days,recent,cashOpen,attention,branchId,branchName:activeBranch.name},{'Cache-Control':'private, no-store'});
       }
       if(module==='cash'&&req.method==='GET'&&url.searchParams.get('clock')==='1'){
         if(!canAny(readPermissions.cash)||user.is_platform_admin)return send(res,403,{error:'Caja no disponible.'});
@@ -4654,7 +4682,7 @@ module.exports = async function handler(req, res) {
         if(user.is_platform_admin===true||!canAny(readPermissions.delivery))return send(res,403,{error:'No tenés permiso para consultar pedidos.'});
         const kitchen=await kitchenResult('info');
         if(kitchen.enabled!==true)return send(res,200,{kitchen:{enabled:false},orders:[]},{'Cache-Control':'no-store, max-age=0'});
-        const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.updated_at,o.payment_method,o.cashier_payment_choice,o.cashier_collectable,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
+        const orders=await sql`SELECT o.id,o.order_number,o.daily_order_number,o.recipient_name,o.phone,o.address,o.subtotal,o.delivery_fee,o.discount,o.total,o.status,o.created_at,o.scheduled_for,o.updated_at,o.payment_method,o.cashier_payment_choice,o.cashier_collectable,o.catalog_payment_preference,o.delivery_latitude,o.delivery_longitude,o.notes,
           (SELECT e.details->>'roomTable' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='created' LIMIT 1) AS room_table,
           (SELECT e.details->>'accountId' FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='gastro_account_round' LIMIT 1) AS gastro_account_id,
           EXISTS(SELECT 1 FROM app_delivery_events e WHERE e.business_id=o.business_id AND e.order_id=o.id AND e.event_type='catalog_created') AS catalog_order,
@@ -4815,7 +4843,7 @@ module.exports = async function handler(req, res) {
         }
         if (module === 'cash') {
           const [sessions,movements,expenses,policy]=await Promise.all([
-            sql`SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source FROM app_cash_sessions s LEFT JOIN app_cash_timers t ON t.session_id=s.id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.opened_at DESC LIMIT 200`,
+            sql`SELECT s.*,t.mode,t.due_at,t.executed_at,t.counted_at,t.source,u.name AS closed_by_name,c.name AS counted_by_name FROM app_cash_sessions s LEFT JOIN app_cash_timers t ON t.session_id=s.id LEFT JOIN app_users u ON u.id=s.closed_by AND u.business_id=s.business_id LEFT JOIN app_users c ON c.id=t.counted_by AND c.business_id=s.business_id WHERE s.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY s.opened_at DESC LIMIT 200`,
             sql`SELECT m.*,s.status AS session_status FROM app_cash_movements m JOIN app_cash_sessions s ON s.business_id=m.business_id AND s.id=m.cash_session_id WHERE m.business_id=${businessId} AND s.branch_id=${branchId} ORDER BY m.created_at DESC LIMIT 1000`,
             sql`SELECT e.*,m.cash_session_id,
                 CASE WHEN e.reference LIKE 'ms-expense:%' THEN
