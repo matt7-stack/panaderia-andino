@@ -128,9 +128,44 @@ const styles=html.slice(0,html.indexOf('</head>')).match(/<style\b[^>]*>[\s\S]*?
   assert.equal(await page.locator('#msAccountSettingsBody #msAccountLanguage').isVisible(),true);
   assert.equal(await page.locator('#msAccountSettingsBody [data-mattsystem-appearance]').isVisible(),true);
   assert.equal(await page.locator('#msAccountSettingsBody #msExperienceLevel').isVisible(),true);
+  // Regression from the installed Android screenshots: check actual rendered heights,
+  // not just minimum touch sizes or horizontal overflow.
+  await page.evaluate(()=>{document.querySelector('#msWorkModeSetting').hidden=false;document.querySelector('#msWorkModeHint').hidden=false;});
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:820});
+   for(const theme of ['light','dark']){
+    await page.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+    const sizing=await page.locator('#msAccountSettingsBody').evaluate(root=>Array.from(root.querySelectorAll('label>select')).filter(e=>e.getBoundingClientRect().height>0).map(e=>({id:e.id||e.getAttribute('aria-label'),height:e.getBoundingClientRect().height,labelHeight:e.parentElement.getBoundingClientRect().height,contained:e.getBoundingClientRect().right<=e.parentElement.getBoundingClientRect().right+1})));
+    assert(sizing.some(e=>e.id==='msWorkModeSelect')&&sizing.some(e=>e.id==='msExperienceLevel'),JSON.stringify(sizing));
+    assert(sizing.every(e=>e.height>=44&&e.height<=52&&e.labelHeight<=124&&e.contained),'Account settings must remain compact: '+JSON.stringify({width,theme,sizing}));checks++;
+   }
+  }
+  await page.evaluate(()=>{document.querySelector('#msWorkModeSetting').hidden=true;document.querySelector('#msWorkModeHint').hidden=true;document.documentElement.dataset.mattsystemTheme='light';});
+  await page.setViewportSize({width:390,height:820});
   await security.locator('summary').click();assert.equal(await config.getAttribute('open'),null);assert.equal(await page.locator('#accountDevicesButton').isVisible(),true);assert.equal(await page.locator('#accountPasswordButton').isVisible(),true);
   await legal.locator('summary').click();assert.equal(await security.getAttribute('open'),null);assert.equal(await page.locator('#accountPrivacyLink').isVisible(),true);await legal.locator('summary').click();
   await page.evaluate(()=>document.querySelector('#accountMenuPanel').hidden=true);checks+=12;
+  await page.evaluate(()=>{for(const el of document.querySelectorAll('.page-view'))el.classList.toggle('active',el.id==='page-configuracion');});
+  await page.locator('#page-configuracion [data-settings-tab=preferences]').click();
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:820});
+   for(const theme of ['light','dark']){
+    await page.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+    const sizing=await page.locator('#preferencesForm').evaluate(form=>{
+     const rows=[...form.querySelectorAll('.preference-row')].map(row=>{
+      const rect=row.getBoundingClientRect(),control=row.lastElementChild.getBoundingClientRect(),label=row.firstElementChild.getBoundingClientRect();
+      return {height:rect.height,controlHeight:control.height,labelHeight:label.height,contained:control.right<=rect.right+1&&control.left>=rect.left-1&&control.bottom<=rect.bottom+1};
+     });
+     return {rows,formHeight:form.getBoundingClientRect().height};
+    });
+    assert.equal(sizing.rows.length,4);
+    assert(sizing.rows.every(e=>e.height<=140&&e.labelHeight<=100&&e.contained),'Oversized preference rows '+JSON.stringify({width,theme,sizing}));
+    assert(sizing.rows[0].controlHeight<=44&&sizing.rows[1].controlHeight<=48&&sizing.rows[2].controlHeight<=48&&sizing.rows[3].controlHeight>=44&&sizing.rows[3].controlHeight<=48,'Preference controls must have natural heights: '+JSON.stringify(sizing));
+    assert(sizing.formHeight<=650,'General preferences must not require multiple empty scroll screens: '+JSON.stringify(sizing));checks++;
+   }
+  }
+  await page.evaluate(()=>{for(const el of document.querySelectorAll('.page-view'))el.classList.toggle('active',el.id==='page-dashboard');document.documentElement.dataset.mattsystemTheme='light';document.querySelector('.page-content').scrollTop=0;});
+  await page.setViewportSize({width:390,height:820});
   // Regression: the current V1 Home and account preference controls must be translated in the actual DOM.
   // Do not translate user/business names, order identifiers, amounts or select values.
   assert.deepEqual(await page.locator('#msAccountLanguage option').evaluateAll(options=>options.map(o=>o.value)),['es','en','pt']);

@@ -2051,13 +2051,16 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${S} .payment-method-item>i{color:var(--settings-accent)!important}
  ${S} .mini-delete{flex:0 0 44px;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;border:0!important;background:transparent!important;color:var(--settings-muted)!important}
  ${S} .mini-delete:hover{color:#c14141!important;background:var(--settings-soft)!important}
- ${S} .preference-row{display:flex!important;gap:10px!important;align-items:center;flex-wrap:wrap;padding:10px 0!important;border-bottom:1px solid var(--settings-line)!important}
- ${S} .preference-row>div:first-child{flex:1 1 150px;min-width:0}
+ /* Use content-sized grid tracks: a flex-basis in the legacy mobile column layout became a vertical height. */
+ ${S} .preference-row{display:grid!important;grid-template-columns:minmax(0,1fr) auto;grid-auto-rows:auto;gap:8px 12px!important;align-items:center!important;justify-items:stretch!important;justify-content:stretch!important;padding:12px 0!important;border-bottom:1px solid var(--settings-line)!important}
+ ${S} .preference-row>div:first-child{min-width:0;min-height:0!important;height:auto!important;text-align:left!important;align-self:center}
+ ${S} .preference-row:has(>.preference-select),${S} .preference-row:has(>#devicePushToggle){grid-template-columns:minmax(0,1fr)}
+ ${S} .preference-row>div:first-child>*{overflow-wrap:anywhere}
  ${S} .preference-row strong{font-size:14px!important;color:var(--settings-ink)!important}
  ${S} .preference-row p{margin:4px 0 0!important}
- ${S} .preference-select{width:auto!important;max-width:100%!important;flex:0 1 190px;min-width:0!important}
- ${S} .preference-static{font-size:13px!important;color:var(--settings-muted);flex:0 1 auto}
- ${S} .form-switch{margin:0!important;min-height:44px;min-width:48px;display:flex;align-items:center;justify-content:flex-end;padding:0!important}
+ ${S} .preference-select{width:100%!important;max-width:100%!important;min-width:0!important;height:44px!important;min-height:44px!important;max-height:44px!important;box-sizing:border-box}
+ ${S} .preference-static{font-size:13px!important;color:var(--settings-muted);height:auto!important;min-height:0!important;max-height:none!important;text-align:left!important;justify-self:start}
+ ${S} .form-switch{margin:0!important;height:44px!important;min-height:44px;min-width:48px;display:flex;align-items:center;justify-content:flex-end;padding:0!important;justify-self:end}
  ${S} .form-switch .form-check-input{float:none;margin:0!important;width:42px!important;height:24px!important}
  ${S} input[type=checkbox]{accent-color:var(--settings-accent)}
  ${S} .form-check-input:checked{background-color:var(--settings-accent)!important;border-color:var(--settings-accent)!important}
@@ -2069,9 +2072,10 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  ${S} #msAutomationSettings form>.btn{margin-top:6px}
  ${A}:not([hidden]){display:grid;gap:5px;padding:5px 6px;border:1px solid var(--settings-line);border-radius:10px;background:var(--settings-surface);min-width:0}
  ${A}>:is(.mattsystem-appearance,.ms-experience-setting,.account-action){margin:0!important;min-height:44px!important;padding:7px 8px!important;border-radius:7px;gap:8px!important;min-width:0;color:var(--settings-ink)!important}
- ${A}>:is(.mattsystem-appearance,.ms-experience-setting):not([hidden]){display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap}
- ${A} label>span{min-width:0;flex:1 1 95px;overflow-wrap:anywhere;font-size:13px}
- ${A} label>select{min-height:44px!important;min-width:0;max-width:100%!important;flex:1 1 110px;font-size:14px!important;border-radius:7px;color:var(--settings-ink)!important;border-color:var(--settings-line)!important;background-color:var(--settings-surface)!important}
+ ${A}>:is(.mattsystem-appearance,.ms-experience-setting):not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:auto;align-items:center;justify-items:stretch;justify-content:stretch!important;min-height:0!important;height:auto!important;text-align:left!important}
+ ${A} label>span{min-width:0;height:auto!important;min-height:0!important;justify-content:flex-start!important;overflow-wrap:anywhere;font-size:13px}
+ ${A} label>select{width:100%!important;height:44px!important;min-height:44px!important;max-height:44px!important;min-width:0;max-width:100%!important;box-sizing:border-box;font-size:14px!important;border-radius:7px;color:var(--settings-ink)!important;border-color:var(--settings-line)!important;background-color:var(--settings-surface)!important}
+ ${A}>p{margin:0 0 4px!important;line-height:1.4!important}
  ${A} #msBuildStatus{padding:4px 8px 8px!important;overflow-wrap:anywhere;color:var(--settings-muted)!important}
  @container (min-width:520px){
   ${S}>.settings-tabs{grid-template-columns:repeat(4,minmax(0,1fr))!important}
@@ -2080,6 +2084,8 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
   ${S} #businessForm>.row>div:has(#readinessBrandColor),${S} #businessForm>.row>div:has(#businessAddress){grid-column:1/-1}
   ${S} .form-actions .btn{flex:0 1 auto}
   ${S} .payment-methods-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+  ${S} .preference-row:has(>.preference-select){grid-template-columns:minmax(0,1fr) minmax(0,190px)}
+  ${S} .preference-static{justify-self:end;text-align:right!important}
  }
  @container (min-width:760px){
   ${S} #settings-business .settings-grid{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)!important}
