@@ -66,6 +66,22 @@ async function freshNavigation(request,url){
     if(self.navigator?.onLine===false)break;
     if(attempt===0)await new Promise(resolve=>setTimeout(resolve,350));
   }
+  // If the original launch path is unavailable but the same-origin
+  // alternate app responds, let the browser navigate there directly.
+  // Do not rely on a cached recovery script for this online recovery.
+  if(self.navigator?.onLine!==false){
+    const alternate=new URL('/acceso',url.origin);
+    alternate.search=url.search;
+    alternate.hash=url.hash;
+    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch(alternate.href,{method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
+      if(response.ok&&/text\/html/i.test(response.headers.get('content-type')||'')){
+        return new Response(null,{status:302,headers:{Location:alternate.href,'Cache-Control':'no-store'}});
+      }
+    }catch(_){/* A true disconnect still gets the safe local recovery screen. */}
+    finally{clearTimeout(timeout);}
+  }
   return offlineEntry(request);
 }
 
