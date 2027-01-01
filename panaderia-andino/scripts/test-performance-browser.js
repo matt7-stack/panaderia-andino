@@ -171,6 +171,9 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await legacyPage.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
   await legacyPage.locator('#msOfflineEntry').waitFor({state:'visible'});
   assert.equal(await legacyPage.locator('meta[name="mattsystem-build"]').count(),0);
+  // Record the fragment at document creation: the unauthenticated app may
+  // legitimately redirect its in-app route to dashboard during bootstrap.
+  await legacyPage.addInitScript(()=>{window.qaEntryHash=location.hash;});
   const alternative=await legacyPage.goto(origin+'/acceso?qa=legacy#guia-uso',{waitUntil:'domcontentloaded'});
   assert.equal(alternative.status(),200);
   await legacyPage.locator('meta[name="mattsystem-build"]').waitFor({state:'attached',timeout:30000});
@@ -178,7 +181,7 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(await legacyPage.evaluate(()=>localStorage.getItem('qa-existing-installation')),'keep');
   assert.equal(new URL(legacyPage.url()).origin,origin);
   assert.equal(new URL(legacyPage.url()).searchParams.get('qa'),'legacy');
-  assert.equal(new URL(legacyPage.url()).hash,'#guia-uso');
+  assert.equal(await legacyPage.evaluate(()=>window.qaEntryHash),'#guia-uso');
   console.log('PASS legacy PWA manual alternative: network entry on the same origin with the old controller still installed and local data preserved.');
   console.log('PASS PWA manifest, PNG icons, cold offline entry, network-only API and public routes, durable offline queue, session isolation, reconnect without duplicate sends.');
   console.log('PWA PERFORMANCE '+JSON.stringify({scripts:assets.length,baselineRequests,warmRequests,uncompressedScriptBytes:warm.bytes,baselineLocalMs:baseline.elapsedMs,warmLocalMs:warm.elapsedMs,offline:true,apiNetworkReads:apiReads,environment:'isolated local Chromium'}));
