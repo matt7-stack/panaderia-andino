@@ -244,7 +244,7 @@
         '<span class="badge ' + (active ? (setupPending ? 'bg-warning text-dark' : 'bg-success') : 'bg-secondary') + '">' + (active ? (setupPending ? 'Invitación pendiente · cupo reservado' : 'Activa') : 'Baja registrada') + '</span>' +
         accessActions + (canOffboard ? action : '') + '</div></div>' + linkStatus + interfaceMarkup(employee,canEdit) + editProfileMarkup(employee,canEdit) + '<div class="row g-2 mt-2" data-employee-permission-fields>' +
         permissionMarkup(employee.permissions || {}, 'employee-' + employee.id, !canEdit) +
-        '</div>' + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
+        '</div>' + (canEdit ? '<details class="border rounded-3 p-2 mt-3"><summary>Actividad de los últimos 30 días</summary><button class="btn btn-sm btn-outline-bakery mt-2" type="button" data-employee-activity-load>Consultar actividad</button><div class="mt-2 small" role="status" data-employee-activity-results></div></details>' : '') + (canEdit ? '<div class="d-flex justify-content-end mt-3"><button class="btn btn-sm btn-bakery" type="button" data-save-business-employee-permissions>Guardar permisos</button></div>' : '') + '</article>';
     }).join('');
     list.querySelectorAll('[data-edit-work-profile]').forEach(select=>applyProfileToFields(select.closest('[data-business-employee]').querySelector('[data-employee-permission-fields]'),select.value));
   }
@@ -348,6 +348,26 @@
     if (event.target.closest('[data-save-business-employee-permissions],[data-save-employee-interface]') && !isOwner()) return;
     const epoch=sessionEpoch,user=authUser();
     const id = card.dataset.businessEmployee;
+    const activity=event.target.closest('[data-employee-activity-load]');
+    if(activity){
+      if(!isOwner()||activity.disabled)return;
+      const target=card.querySelector('[data-employee-activity-results]');
+      activity.disabled=true;target.textContent='Consultando…';
+      try{
+        const data=await api('/api/business/users?activity=1&id='+encodeURIComponent(id));
+        if(!sessionCurrent(epoch,user)||!card.isConnected)return;
+        const labels={sales:'Ventas directas vigentes',voids:'Anulaciones de venta',orders:'Pedidos registrados',collections:'Cobros de pedidos y cuentas',reversals:'Reversiones de pedidos y cuentas'};
+        target.replaceChildren();
+        const note=document.createElement('p');note.className='text-muted mb-2';note.textContent='Todas las sucursales · últimos 30 días. Cada categoría muestra hasta 5 movimientos recientes; no sumar categorías como ingresos.';target.append(note);
+        for(const key of (data.categories||[]).filter(k=>Object.hasOwn(labels,k))){
+          const rows=(data.rows||[]).filter(r=>r.kind===key),section=document.createElement('details'),heading=document.createElement('summary');section.className='border rounded p-2 mb-1';heading.textContent=labels[key]+': '+(rows[0]?.total_count||0);section.append(heading);
+          for(const row of rows){const line=document.createElement('div');line.className='text-muted mt-1';line.textContent=[new Date(row.created_at).toLocaleString('es-PY',{timeZone:'America/Asuncion'}),row.reference,row.amount!=null?'Gs. '+Number(row.amount).toLocaleString('es-PY'):null,row.method].filter(Boolean).join(' · ');section.append(line);}
+          target.append(section);
+        }
+        if(!data.categories?.length)target.append('No hay categorías habilitadas para esta consulta.');
+      }catch(error){if(sessionCurrent(epoch,user)&&card.isConnected)target.textContent=error.message||'No se pudo consultar la actividad.';}finally{activity.disabled=false;}
+      return;
+    }
     const offboard = event.target.closest('[data-employee-offboarding]');
     const save = event.target.closest('[data-save-business-employee-permissions]');
     const access = event.target.closest('[data-employee-access]');

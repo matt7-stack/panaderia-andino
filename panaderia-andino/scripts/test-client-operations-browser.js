@@ -107,7 +107,7 @@ module.exports=async function checkOperationalScreens(browser){
     if(module==='production')return {...base,recipes:[{id:'qa-recipe',name:'Pan casero'}],batches:[{id:'qa-lot',recipe_name:'Pan casero',planned_quantity:24,status:'planned',notes:'[Turno 2026-12-21 Mañana]',created_at:'2026-12-20T12:00:00Z'}]};
     if(module==='sales')return {...base,sales:state.sales};
     if(module==='cash')return {branchId:'qa-branch',branchName:'Sucursal QA',canOperate:true,serverNow:Date.parse('2026-12-20T13:00:00Z'),accountingDate:'2026-12-20',sessions:[{id:'qa-cash',status:'open',opened_at:'2026-12-20T12:00:00Z',opening_amount:50000}],movements:[{created_at:'2026-12-20T12:00:00Z',movement_type:'entry',description:'Movimiento ficticio',category:'QA',amount:25000}],expenses:[{paid_at:'2026-12-20',description:'Gasto ficticio',category:'QA',payment_method:'Transferencia',cash_mode:'none',amount:7000}]};
-    if(module==='inventory')return {...base,movements:[{created_at:'2026-12-20T12:00:00Z',product_name:'Sándwich de pollo',movement_type:'entry',quantity:4,unit_cost:9000,reference:'QA-INV'}]};
+    if(module==='inventory')return {...base,products:[...products,{id:'qa-unlimited',name:'Servicio QA',stock:0,min_stock:10,stock_mode:'unlimited'},{id:'qa-stockout',name:'Agotado QA',stock:0,min_stock:2,stock_mode:'limited'}],movements:[{created_at:'2026-12-20T12:00:00Z',product_name:'Sándwich de pollo',movement_type:'entry',quantity:4,unit_cost:9000,reference:'QA-INV'}]};
     if(module==='purchases')return {...base,purchases:[{id:'qa-purchase',document_number:'QA-COMPRA',created_at:'2026-12-20T12:00:00Z',supplier_name:'Proveedor ficticio',total:36000,status:'received'}]};
     if(module==='reports')return {...base,months:[{month:'2026-12',sales:50000,other_income:10000,cost_of_goods:15000,expenses:7000,net_profit:38000}]};
     return {...base,purchases:[],movements:[],entries:[]};
@@ -225,9 +225,9 @@ module.exports=async function checkOperationalScreens(browser){
   // A busy cashier must remain usable with wide labels, mixed statuses and transfers.
   {
   await page.evaluate(()=>{
-   const s=window.qaOps;s.orders.push(
+   const s=window.qaOps;s.orders[0].created_at=new Date(Date.now()-48*3600000).toISOString();s.orders.push(
     {...s.orders[0],id:'qa-pending',daily_order_number:'PED-QA-002',status:'pending',catalog_order:true,recipient_name:'Nombre de cliente excepcionalmente largo de prueba',address:'Dirección ficticia de entrega con referencia extensa',phone:'0981000000',requires_kitchen:true,total:12345678,subtotal:12340678,delivery_fee:5000,cashier_payment_choice:'Transferencia',items:[{quantity:3,description:'Producto de nombre extenso con ingredientes y observaciones de prueba',line_total:12340678}]},
-    {...s.orders[0],id:'qa-ready',daily_order_number:'PED-QA-003',status:'ready',catalog_order:true,recipient_name:'Cliente de retiro QA',address:'Retiro en el local',cashier_payment_choice:'Transferencia'},
+    {...s.orders[0],id:'qa-ready',daily_order_number:'PED-QA-003',status:'ready',created_at:new Date().toISOString(),catalog_order:true,recipient_name:'Cliente de retiro QA',address:'Retiro en el local',cashier_payment_choice:'Transferencia'},
     {...s.orders[0],id:'qa-preparing',daily_order_number:'PED-QA-004',status:'preparing',catalog_paid:true,payment_method:'Efectivo'});
   });
   await open('pedidos');
@@ -242,6 +242,8 @@ module.exports=async function checkOperationalScreens(browser){
   assert(await ready.locator('[data-order-proof]').isVisible());assert(await ready.locator('[data-catalog-collect]').isVisible());
   assert.equal(await ready.locator('[data-catalog-payment]').inputValue(),'Transferencia');
   assert.equal(await board.locator('[data-cashier-card="qa-preparing"] [data-catalog-collect]').count(),0,'Paid orders cannot collect twice');
+  await board.locator('[data-cashier-filter="delayed"]').click();
+  assert.equal(await board.locator('[data-cashier-card]:visible').count(),3);assert(!await ready.isVisible());assert(await pending.isVisible());
   await board.locator('[data-cashier-filter="ready"]').click();
   assert.equal(await board.locator('[data-cashier-card]:visible').count(),1);assert(await ready.isVisible());assert(!await pending.isVisible());
   assert.equal(await board.locator('[data-cashier-filter="ready"]').getAttribute('aria-pressed'),'true');
@@ -303,6 +305,10 @@ module.exports=async function checkOperationalScreens(browser){
   await open('carta');await capture('08-carta','[data-carta-open]');
   await open('repartos');await capture('09-repartos','#erpContent');
   await open('inventory');await capture('10-inventario','#msInventoryProducts');await checkRecords('inventory',/QA-INV/);
+  assert.equal(await page.locator('[data-stock-product]').first().getAttribute('data-stock-state'),'out');
+  assert.match(await page.locator('[data-stock-product="qa-unlimited"]').textContent(),/Sin límite/);
+  await page.locator('#msInventoryStockFilter').selectOption('attention');assert.equal(await page.locator('[data-stock-product]:visible').count(),2);
+  await page.locator('#msInventorySearch').fill('Agotado');assert.equal(await page.locator('[data-stock-product]:visible').count(),1);
   await open('purchases');await capture('11-compras','form[data-erp-form="purchases"]');await checkRecords('purchases',/QA-COMPRA/);
   assert(await page.locator('[data-erp-cancel-purchase="qa-purchase"]').count());
   await open('customers');await capture('22-clientes','form[data-erp-form="customers"]');await checkRecords('contacts',/Cliente Ficticio/);

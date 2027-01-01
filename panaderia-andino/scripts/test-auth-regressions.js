@@ -102,7 +102,13 @@ function load(options = {}) {
       assert.equal(query.values[1],BUSINESS_ID);assert.equal(query.values[2],USER_ID);
       return [{id:'synthetic-device',label:'Synthetic device',active:true,is_current:true,first_seen_at:'2026-12-01T10:00:00Z',last_seen_at:'2026-12-04T10:00:00Z',revoked_at:null,device_hash:'should-not-leak',user_id:USER_ID}];
     }
-    if (text.includes('SELECT bc.modules AS configured_modules')) return [{configured_modules:['users','employees'],licensed_modules:['users','employees']}];
+    if (text.includes('SELECT bc.modules AS configured_modules')) return [{configured_modules:options.modules||['users','employees'],licensed_modules:options.modules||['users','employees']}];
+    if(text.includes('WITH operations AS (')){
+      assert(text.includes('s.business_id=')&&text.includes('a.business_id=')&&text.includes('o.business_id=')&&text.includes('e.business_id='));
+      assert(text.includes("e.event_type='gastro_account_closed'")&&text.includes("r.event_type='gastro_account_round'")&&text.includes('rank<=5'));
+      assert(query.values.includes(BUSINESS_ID)&&query.values.includes(EMPLOYEE_ID));
+      return [{kind:'sales',reference:'V-QA',total_count:1,created_at:'2026-12-31T13:00:00Z',amount:'10000'}];
+    }
     if (text.includes('WITH current_license AS MATERIALIZED') && text.includes('AS license_valid')) {
       const scoped=text.includes('LOWER(BTRIM(system_name))=LOWER(BTRIM(');
       const limit=!scoped&&options.otherSystemLimit!==undefined?options.otherSystemLimit:(options.userLimit===undefined?null:options.userLimit);
@@ -400,6 +406,15 @@ test('NULL user limit remains unlimited when listing employees',async()=>{
   for(const plan of ['basic','professional']) {
     const response=await request(load({deviceLimit:null,plan}),'/api/business/users');
     assert.equal(response.statusCode,200);assert.equal(response.body.limits.employeeLimit,null);assert.equal(response.body.limits.remaining,null);
+  }
+});
+test('employee activity is a tenant-scoped, owner-only read and validates employee identity',async()=>{
+  const endpoint='/api/business/users?activity=1&id='+EMPLOYEE_ID,modules=['users','employees','sales','delivery'];
+  const app=load({modules,deviceLimit:null});const result=await request(app,endpoint);
+  assert.equal(result.statusCode,200);assert.deepEqual(result.body.categories,['sales','voids','orders','collections','reversals']);assert.equal(result.body.rows[0].total_count,1);
+  assert.equal(result.headers['Cache-Control'],'private, no-store');
+  for(const [opts,status,path] of [[{user:{role:'supervisor'}},403,endpoint],[{targetMissing:true},404,endpoint],[{},400,'/api/business/users?activity=1&id=invalid']]){
+    const forbidden=load({modules,deviceLimit:null,...opts});assert.equal((await request(forbidden,path)).statusCode,status);assert(!forbidden.queries.some(q=>q.includes('WITH operations AS (')));
   }
 });
 test('NULL user limit permits another employee beyond old default limits',async()=>{
