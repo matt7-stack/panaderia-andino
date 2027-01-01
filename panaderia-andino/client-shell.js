@@ -231,6 +231,9 @@
  html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout][data-ms-login-palette=dark] .auth-card.auth-card .auth-form.auth-form input::placeholder{
   color:#bac7e4!important;opacity:1!important;-webkit-text-fill-color:#bac7e4!important
  }
+ /* Browser autofill must remain legible in the independently selected login palette. */
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout][data-ms-login-palette=light] .auth-card.auth-card .auth-form.auth-form input:-webkit-autofill{box-shadow:0 0 0 1000px #f7f9ff inset!important;-webkit-text-fill-color:#202843!important;caret-color:#202843!important}
+ html.auth-locked body.auth-locked #authGate#authGate[data-ms-login-layout][data-ms-login-palette=dark] .auth-card.auth-card .auth-form.auth-form input:-webkit-autofill{box-shadow:0 0 0 1000px #19254b inset!important;-webkit-text-fill-color:#f0f4ff!important;caret-color:#f0f4ff!important}
  #authGate#authGate[data-ms-login-layout] .ms-subscription-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
  #authGate#authGate[data-ms-login-layout] .ms-subscription-actions a{display:flex!important;align-items:center;justify-content:center;text-align:center;min-height:44px!important;border:1px solid var(--login-edge);border-radius:10px;padding:6px 8px;font-size:13px!important;line-height:1.25;text-decoration:none!important;white-space:normal}
  #authGate#authGate[data-ms-login-layout] .ms-subscription-actions #msCreateBusiness{background:var(--login-surface);font-weight:750}
@@ -1778,6 +1781,18 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
 
  ${scope} .page-content #page-productos.page-view .page-heading .ms-experience-details:not(.ms-experience-expanded)>summary{color:#f6f0ff!important;-webkit-text-fill-color:#f6f0ff!important;background:#403666!important;border:1px solid #786a99!important;border-radius:var(--ms-refine-control)!important;padding:8px 12px!important;min-height:44px!important;line-height:1.3!important;font-weight:650!important}
  ${scope} .page-content #page-productos.page-view .page-heading .ms-experience-details:not(.ms-experience-expanded)>summary:focus-visible{outline:2px solid #e9c16a!important;outline-offset:2px}
+ /* Mobile final pass: keep heading actions intrinsic instead of inheriting legacy vertical flex sizing. */
+ @media(max-width:600px){
+  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-productos#page-productos.active>.page-heading{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:auto!important;align-content:start!important;align-items:start!important;justify-content:stretch!important;height:auto!important;min-height:0!important;gap:8px!important}
+  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-productos#page-productos.active>.page-heading>div{width:100%!important;min-width:0!important;min-height:0!important;height:auto!important;flex:none!important;margin:0!important;align-self:start!important}
+  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-productos#page-productos.active>.page-heading>.heading-actions{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-auto-rows:auto!important;gap:6px!important;align-content:start!important}
+  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-productos#page-productos.active>.page-heading>.heading-actions>.ms-experience-details{width:100%!important;height:auto!important;min-height:0!important;flex:none!important;margin:0!important}
+  ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #page-productos#page-productos.active>.page-heading>.heading-actions>.ms-experience-details>summary{height:auto!important;flex:none!important}
+ }
+ /* The licensed workspace already has a title. Keep the optional request as a neutral action, not a second branded heading. */
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent#licensedModuleContent>.page-heading:has(#erpRequestModuleButton:not([hidden])){display:flex!important;flex-flow:row wrap!important;align-items:center!important;align-content:start!important;justify-content:flex-start!important;gap:6px!important;background:transparent!important;border:0!important;border-radius:0!important;padding:0!important;margin:0 0 8px!important;height:auto!important;min-height:0!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent#licensedModuleContent>.page-heading:has(#erpRequestModuleButton:not([hidden]))>div:nth-child(2){flex:none!important;min-width:0!important;min-height:0!important;height:auto!important;margin:0!important}
+ ${scope}[data-ms-v1-shell][data-ms-v1-shell] .page-content #licensedModuleContent #erpRequestModuleButton:not([hidden]){min-height:44px!important;max-width:100%;white-space:normal!important;background:var(--v1-paper)!important;color:var(--v1-purple)!important;border:1px solid var(--v1-line)!important}
  ${p} :is(.panel-heading,.table-heading,.section-heading) :is(h2,h3),${p} :is(.panel,.settings-card)>h3{font-size:clamp(15px,3.8vw,18px)!important;font-weight:700!important;line-height:1.3!important;letter-spacing:-.012em}
  ${p} :is(.btn,.icon-action):not(.rounded-circle){border-radius:var(--ms-refine-control)!important}
  ${p} :is(.form-control,.form-select,.filter-select,.search-field){border-radius:var(--ms-refine-control)!important;box-shadow:none!important}

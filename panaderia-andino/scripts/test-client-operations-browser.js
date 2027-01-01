@@ -198,6 +198,12 @@ module.exports=async function checkOperationalScreens(browser){
    assert.equal(await page.locator('#licensedModulePanel .licensed-module-panel-heading .eyebrow').isVisible(),false,'Decorative label is removed');
    assert(await page.locator('#licensedModuleTitle').isVisible());
    assert(await page.locator('#licensedModuleDescription').isVisible());
+   const request=page.locator('#licensedModuleContent #erpRequestModuleButton');
+   if(await request.isVisible()){
+    const row=await request.evaluate(b=>{const h=b.closest('.page-heading'),rect=h.getBoundingClientRect(),btn=b.getBoundingClientRect();return {background:getComputedStyle(h).backgroundColor,button:btn.height,height:rect.height,inside:btn.left>=rect.left-1&&btn.right<=rect.right+1};});
+    assert.equal(row.background,'rgba(0, 0, 0, 0)','Module request must not paint a duplicate heading');
+    assert(row.button>=44-0.01&&row.height<=row.button+12&&row.inside,'Module request stays compact and accessible '+JSON.stringify(row));
+   }
    const close=page.getByRole('button',{name:'Cerrar apartado',exact:true});
    assert(await close.isVisible());assert((await close.boundingBox()).height>=44,'Close retains a touch target');
   }
