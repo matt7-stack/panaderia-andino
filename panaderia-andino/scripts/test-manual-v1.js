@@ -43,6 +43,38 @@ test('recovery never caches API/manual calls or a private workspace',()=>{
  assert.match(worker,/freshNavigation\(request,url\)/);
  const recovery=fs.readFileSync(path.join(__dirname,'../offline-recovery.js'),'utf8');
  assert.match(recovery,/method:'HEAD'/);assert.match(recovery,/count>=3/);
- assert.match(recovery,/addEventListener\('online'/);assert.match(recovery,/location\.reload\(\)/);
+ assert.match(recovery,/addEventListener\('online'/);assert.match(recovery,/location\.replace\(alternate\)/);assert.match(recovery,/fetch\('\/acceso\?msprobe=/);
  assert.doesNotMatch(recovery,/localStorage|indexedDB|\/api\//);
+ const config=JSON.parse(fs.readFileSync(path.join(__dirname,'../vercel.json'),'utf8'));
+ assert.deepEqual(config.rewrites.find(r=>r.source==='/acceso'),{source:'/acceso',destination:'/app.bundle.html'});
+ const diag=fs.readFileSync(path.join(__dirname,'../diagnostico.html'),'utf8');
+ assert.match(diag,/href="\/acceso"/);
+
+});
+test('installed PWA recovery probes the alternate route, preserves route and never loops on errors',async()=>{
+ const vm=require('node:vm'),source=fs.readFileSync(path.join(__dirname,'../offline-recovery.js'),'utf8');
+ async function simulate({ok=true,mime='text/html; charset=utf-8',online=true,stored=null}={}){
+  const callbacks=[],headRequests=[],navigations=[],values=new Map();
+  const title={textContent:'Sin conexión'},status={textContent:''},retry={addEventListener(){}},alternate={};
+  const root={querySelector:s=>({'h1':title,'[role="status"]':status,'a':retry,'.ms-recovery-alternate':alternate})[s]};
+  const ctx=vm.createContext({
+   document:{getElementById:()=>root,documentElement:{lang:'es'},visibilityState:'visible',addEventListener(){}},
+   navigator:{onLine:online},location:{pathname:'/app.bundle.html',search:'?qa=recovery',hash:'#guia-uso',replace:url=>navigations.push(url)},
+   window:{addEventListener(){}},sessionStorage:{getItem:k=>values.get(k)||stored,setItem:(k,v)=>values.set(k,v),removeItem:k=>values.delete(k)},
+   fetch:async(url,opts)=>{headRequests.push({url,opts});return {ok,headers:{get:()=>mime}};},
+   AbortController,Date,setTimeout:(fn,ms)=>{callbacks.push({fn,ms});return callbacks.length;},clearTimeout(){}
+  });
+  vm.runInContext(source,ctx);
+  if(callbacks.length)await callbacks[0].fn();
+  return {headRequests,navigations,status,alternate,retry};
+ }
+ const ready=await simulate();
+ assert.match(ready.headRequests[0].url,/^\/acceso\?msprobe=/);
+ assert.equal(ready.headRequests[0].opts.method,'HEAD');
+ assert.deepEqual(ready.navigations,['/acceso?qa=recovery#guia-uso']);
+ assert.equal(ready.alternate.href,'/acceso?qa=recovery#guia-uso');
+ for(const data of [{ok:false},{mime:'application/json'},{online:false},{stored:JSON.stringify({at:Date.now(),count:3})}]){
+  const result=await simulate(data);assert.deepEqual(result.navigations,[]);
+  assert.equal(result.alternate.href,'/acceso?qa=recovery#guia-uso');
+ }
 });

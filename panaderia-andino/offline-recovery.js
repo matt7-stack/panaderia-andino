@@ -12,6 +12,12 @@
  const lang=document.documentElement.lang,copy=messages[lang]||messages.es;
  const target=['/','/index.html','/app.bundle.html'].includes(location.pathname)?location.pathname+location.search+location.hash:'/app.bundle.html';
  retry.href=target;
+ // /acceso is a same-origin rewrite of the current app. Even old workers
+ // only handle the three standard navigation paths, so this route bypasses
+ // the offline document without touching cookies, IndexedDB or saved drafts.
+ const alternate='/acceso'+location.search+location.hash;
+ const alternateLink=root.querySelector('.ms-recovery-alternate');
+ if(alternateLink)alternateLink.href=alternate;
  const counterKey='mattsystem.recovery.attempts';
  let attempts=0,busy=false,timer=null;
  function canReload(){
@@ -32,14 +38,14 @@
  async function check(){
   clearTimeout(timer);
   if(busy||document.visibilityState==='hidden'||attempts>=4)return;
-  if(!navigator.onLine){status.textContent=copy[2];return;}
+  if(navigator.onLine===false){status.textContent=copy[2];return;}
   attempts++;busy=true;title.textContent=copy[0];status.textContent=copy[1];
-  const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),5000);
+  const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),15000);
   try{
    // A static HEAD probe bypasses the service worker and does not touch Neon or a session.
-   const result=await fetch('/app.bundle.html?msprobe='+Date.now(),{method:'HEAD',credentials:'same-origin',cache:'no-store',signal:controller.signal});
+   const result=await fetch('/acceso?msprobe='+Date.now(),{method:'HEAD',credentials:'same-origin',cache:'no-store',signal:controller.signal});
    if(result.ok&&/text\/html/i.test(result.headers.get('content-type')||'')&&canReload()){
-    if(location.pathname+location.search+location.hash===target)location.reload();else location.replace(target);
+    location.replace(alternate);
     return;
    }
   }catch(_){/* Keep the safe fallback visible. */}
@@ -50,7 +56,7 @@
  retry.addEventListener('click',event=>{
   event.preventDefault();clearTimeout(timer);
   try{sessionStorage.removeItem(counterKey);}catch(_){}
-  if(location.pathname+location.search+location.hash===target)location.reload();else location.replace(target);
+  attempts=0;void check();
  });
  window.addEventListener('online',()=>{attempts=0;schedule(250);});
  window.addEventListener('offline',()=>{clearTimeout(timer);status.textContent=copy[2];});
