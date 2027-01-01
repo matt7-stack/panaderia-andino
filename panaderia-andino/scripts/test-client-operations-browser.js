@@ -335,6 +335,44 @@ module.exports=async function checkOperationalScreens(browser){
   await legacyPage('notas');await capture('27-notas','#invoicesTableBody');await checkRecords('invoices',/00001/);assert.equal(await page.locator('#invoicesTableBody tr[hidden]').isVisible(),false);
   await legacyPage('configuracion');await capture('28-configuracion','#businessForm');
   assert.equal(await page.locator('#businessName').evaluate(el=>getComputedStyle(el).fontSize),'16px');
+  // Settings keeps the original forms, permission-hidden controls and save paths.
+  const settings=page.locator('#page-configuracion'),tabs=settings.getByRole('tab');
+  assert.equal(await tabs.count(),4);
+  assert.equal(await tabs.first().getAttribute('aria-selected'),'true');
+  const writesBeforeSettings=await page.evaluate(()=>window.qaOps.writes.length);
+  await page.evaluate(()=>{
+   document.querySelector('#incomeCategoriesList').innerHTML='<div class="category-item"><i class="bi bi-tag"></i><span>Categoría de prueba con nombre muy largo</span><button type="button" class="mini-delete">×</button></div>';
+   document.querySelector('#paymentMethodsList').innerHTML='<div class="payment-method-item"><i class="bi bi-credit-card"></i><span>Transferencia bancaria</span><button type="button" class="mini-delete">×</button></div>';
+  });
+  for(const width of [320,390,768,1440]){
+   await page.setViewportSize({width,height:820});
+   for(const theme of ['light','dark']){
+    await page.evaluate(theme=>document.documentElement.dataset.mattsystemTheme=theme,theme);
+    for(const [index,key] of ['business','categories','payments','preferences'].entries()){
+     await tabs.nth(index).click();
+     const panel=settings.locator('#settings-'+key);
+     assert(await panel.isVisible(),key+' panel is visible');
+     assert.equal(await tabs.nth(index).getAttribute('aria-selected'),'true');
+     assert.equal(await settings.locator('[data-settings-panel].active').count(),1);
+     assert(await settings.evaluate(e=>e.scrollWidth<=e.clientWidth+1),'Settings panel overflow '+key+' '+width+' '+theme);
+     assert((await tabs.nth(index).boundingBox()).height>=44,'Accessible tab target');
+     if(key==='categories'||key==='payments')assert((await panel.locator('.mini-delete').first().boundingBox()).width>=44,'Accessible row action');
+     if(key==='preferences'){
+      assert(await panel.locator('#preferencesForm').isVisible());
+      assert(await panel.locator('#notificationPreferencesForm').isVisible());
+      assert(await panel.locator('#msAutomationSettings').isHidden(),'Owner-only automation remains hidden until authorised loader');
+      assert(await panel.evaluate(e=>e.lastElementChild.id==='msAutomationSettings'),'Automation follows general and device preferences');
+     }
+    }
+   }
+  }
+  await tabs.last().focus();await tabs.last().press('Home');
+  assert.equal(await tabs.first().getAttribute('aria-selected'),'true');
+  assert(await tabs.first().evaluate(e=>document.activeElement===e));
+  assert.equal(await page.evaluate(()=>window.qaOps.writes.length),writesBeforeSettings,'Tab navigation must never save settings');
+  await page.evaluate(()=>delete document.documentElement.dataset.mattsystemTheme);
+  await page.setViewportSize({width:390,height:820});
+
 
   // All three languages translate controls, never IDs, typed content or customer names.
   const label=page.locator('label[for="businessName"]'),field=page.locator('#businessName');

@@ -1984,3 +1984,149 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
  schedule();
 })();
+
+// Business settings: presentation and tab accessibility only. Existing forms, permissions and save handlers remain intact.
+(function(){
+ 'use strict';
+ const page=document.getElementById('page-configuracion');
+ const account=document.getElementById('msAccountSettingsBody');
+ if(!page&&!account)return;
+ if(document.getElementById('ms-settings-workspace'))return;
+ const S='#page-configuracion#page-configuracion.ms-settings-workspace';
+ const A='#accountMenuPanel #msAccountSettingsBody';
+ const css=document.createElement('style');css.id='ms-settings-workspace';
+ css.textContent=`
+ ${S},${A}{
+  --settings-surface:var(--ms-ui-surface,var(--v1-paper,#fff));
+  --settings-ink:var(--ms-ui-ink,var(--v1-ink,#19283e));
+  --settings-muted:var(--ms-ui-muted,var(--v1-muted,#59677a));
+  --settings-line:var(--ms-ui-border,var(--v1-line,#dce3ed));
+  --settings-accent:var(--ms-ui-accent,var(--v1-purple,#6946ac));
+  --settings-soft:var(--ms-ui-accent-soft,var(--v1-soft,#eee9f8));
+ }
+ ${S}{container-type:inline-size;min-width:0}
+ ${S}.active:not([hidden]){gap:12px!important}
+ ${S}>.page-heading{margin-bottom:0!important}
+ ${S}>.settings-tabs{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;padding:6px!important;margin:0!important;overflow:visible!important;width:100%;border:1px solid var(--settings-line)!important;border-radius:12px!important;background:var(--settings-surface)!important;box-shadow:none!important}
+ ${S} .settings-tab{justify-content:flex-start!important;min-width:0!important;max-width:100%!important;min-height:46px!important;padding:8px 9px!important;gap:7px!important;font-size:13px!important;line-height:1.25!important;white-space:normal!important;overflow-wrap:anywhere;border:1px solid transparent!important;border-radius:8px!important;background:transparent!important;color:var(--settings-ink)!important;box-shadow:none!important;text-align:left!important}
+ ${S} .settings-tab>i{flex:0 0 auto;font-size:17px;line-height:1}
+ ${S} .settings-tab.active{border-color:var(--settings-accent)!important;background:var(--settings-soft)!important;color:var(--settings-ink)!important;font-weight:750}
+ ${S} .settings-tab.active>i{color:var(--settings-accent)!important}
+ ${S} .settings-tab:hover:not(.active){background:var(--settings-soft)!important}
+ ${S} :is(.settings-tab,button,select,input):focus-visible{outline:2px solid var(--settings-accent)!important;outline-offset:2px}
+ ${S}>.settings-panel{margin-top:0!important;min-width:0;width:100%;animation:none!important}
+ ${S}>.settings-panel:not(.active),${S} [hidden][hidden],${A} [hidden][hidden]{display:none!important}
+ ${S} .settings-grid,${S} #settings-preferences.active:not([hidden]){display:grid!important;grid-template-columns:minmax(0,1fr)!important;gap:12px!important;align-items:start}
+ ${S} :is(.settings-card,.settings-side-card){min-width:0!important;max-width:none!important;margin:0!important;padding:14px!important;border:1px solid var(--settings-line)!important;border-radius:12px!important;background:var(--settings-surface)!important;background-image:none!important;color:var(--settings-ink)!important;box-shadow:none!important}
+ ${S} .panel-heading{display:flex!important;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px!important;margin:0 0 13px!important}
+ ${S} .panel-heading>div{flex:1 1 130px;min-width:0}
+ ${S} :is(.panel-heading h3,#msAutomationSettings>h3){font-size:16px!important;font-weight:750!important;line-height:1.3!important;color:var(--settings-ink)!important;margin:0 0 3px!important;overflow-wrap:anywhere}
+ ${S} :is(.panel-heading p,.business-logo-row p,.preference-row p,.text-muted){font-size:12px!important;line-height:1.45!important;color:var(--settings-muted)!important}
+ ${S} .panel-heading p{margin:0!important}
+ ${S} .panel-heading-icon{width:36px;height:36px;flex:0 0 36px;border-radius:9px;background:var(--settings-soft)!important;color:var(--settings-accent)!important}
+ ${S} #businessForm>.row{display:grid!important;grid-template-columns:minmax(0,1fr);gap:12px!important;margin:0!important}
+ ${S} #businessForm>.row>div{width:auto!important;max-width:100%!important;min-width:0;padding:0!important;margin:0!important}
+ ${S} .settings-form .form-label,${S} #msAutomationSettings .form-label{display:block;font-size:13px!important;line-height:1.3!important;font-weight:650!important;color:var(--settings-ink)!important;margin:0 0 5px!important}
+ ${S} :is(.form-control,.form-select){width:100%;max-width:100%!important;min-width:0!important;min-height:44px!important;box-sizing:border-box;font-size:16px!important;border-color:var(--settings-line)!important;border-radius:8px!important;color:var(--settings-ink)!important;background-color:var(--settings-surface)!important}
+ ${S} .form-control::placeholder{color:var(--settings-muted);opacity:.85}
+ ${S} .business-logo-row{display:flex!important;align-items:center;gap:12px!important;padding:11px!important;margin:0 0 14px!important;min-width:0;border:1px solid var(--settings-line)!important;border-radius:10px!important;background:var(--settings-soft)!important}
+ ${S} .business-logo-row>div:last-child{min-width:0;flex:1}
+ ${S} .business-logo-row strong{font-size:14px!important;color:var(--settings-ink)!important}
+ ${S} .business-logo-row p{margin:3px 0 7px!important}
+ ${S} .business-logo-preview{width:60px!important;height:60px!important;border:1px solid var(--settings-line)!important;border-radius:12px!important;background:var(--settings-surface)!important;color:var(--settings-accent)!important;overflow:hidden}
+ ${S} .business-logo-preview img{border-radius:0!important}
+ ${S} .business-preview-card{display:grid;gap:8px;padding:16px!important;text-align:left!important;background:var(--settings-soft)!important;border:1px solid var(--settings-line)!important;border-radius:10px!important;overflow-wrap:anywhere}
+ ${S} .business-preview-card .preview-bread{display:grid!important;place-items:center;justify-content:center!important;margin:0 0 4px!important;width:48px;height:48px;border-radius:10px;background:var(--settings-surface)!important;font-size:24px!important;color:var(--settings-accent)!important}
+ ${S} .business-preview-card h3{font-family:inherit!important;font-size:17px!important;color:var(--settings-ink)!important;margin:0!important}
+ ${S} .business-preview-card p,${S} .business-preview-card div:not(.preview-bread){font-size:13px!important;line-height:1.4!important;margin:0!important;color:var(--settings-muted)!important;justify-content:flex-start!important}
+ ${S} .business-preview-card div i{color:var(--settings-accent)!important}
+ ${S} .info-note{margin-top:10px!important;font-size:12px!important;line-height:1.45;background:var(--settings-surface)!important;border:1px solid var(--settings-line);color:var(--settings-muted)!important}
+ ${S} .info-note i{color:var(--settings-accent)!important}
+ ${S} .form-actions{display:flex!important;flex-wrap:wrap;justify-content:flex-end!important;gap:8px!important;margin:14px 0 0!important;padding-top:12px;border-top:1px solid var(--settings-line)}
+ ${S} :is(.btn,.upload-button){min-height:44px!important;font-size:13px!important;white-space:normal!important;line-height:1.3!important;max-width:100%;overflow-wrap:anywhere}
+ ${S} .form-actions .btn{flex:1 1 145px}
+ ${S} :is(.category-list,.payment-methods-list){display:grid!important;grid-template-columns:minmax(0,1fr);gap:6px!important}
+ ${S} :is(.category-item,.payment-method-item){display:flex!important;gap:9px!important;min-width:0;padding:5px 8px 5px 10px!important;min-height:52px;border-radius:8px!important;border:1px solid var(--settings-line)!important;background:var(--settings-surface)!important}
+ ${S} :is(.category-item,.payment-method-item) span{font-size:14px!important;font-weight:600!important;color:var(--settings-ink)!important;min-width:0;overflow-wrap:anywhere}
+ ${S} .payment-method-item>i{color:var(--settings-accent)!important}
+ ${S} .mini-delete{flex:0 0 44px;width:44px!important;height:44px!important;min-width:44px!important;min-height:44px!important;border:0!important;background:transparent!important;color:var(--settings-muted)!important}
+ ${S} .mini-delete:hover{color:#c14141!important;background:var(--settings-soft)!important}
+ ${S} .preference-row{display:flex!important;gap:10px!important;align-items:center;flex-wrap:wrap;padding:10px 0!important;border-bottom:1px solid var(--settings-line)!important}
+ ${S} .preference-row>div:first-child{flex:1 1 150px;min-width:0}
+ ${S} .preference-row strong{font-size:14px!important;color:var(--settings-ink)!important}
+ ${S} .preference-row p{margin:4px 0 0!important}
+ ${S} .preference-select{width:auto!important;max-width:100%!important;flex:0 1 190px;min-width:0!important}
+ ${S} .preference-static{font-size:13px!important;color:var(--settings-muted);flex:0 1 auto}
+ ${S} .form-switch{margin:0!important;min-height:44px;min-width:48px;display:flex;align-items:center;justify-content:flex-end;padding:0!important}
+ ${S} .form-switch .form-check-input{float:none;margin:0!important;width:42px!important;height:24px!important}
+ ${S} input[type=checkbox]{accent-color:var(--settings-accent)}
+ ${S} .form-check-input:checked{background-color:var(--settings-accent)!important;border-color:var(--settings-accent)!important}
+ ${S} #notificationPreferencesForm>label,${S} #msAutomationSettings form>label.form-check{display:flex!important;align-items:center!important;gap:9px!important;min-height:44px;padding:7px 8px!important;margin:0!important;color:var(--settings-ink)!important;font-size:13px!important;line-height:1.35!important;border-bottom:1px solid var(--settings-line)}
+ ${S} #notificationPreferencesForm>label>input,${S} #msAutomationSettings form>label.form-check>input{flex:0 0 18px;width:18px!important;height:18px!important;min-width:18px!important;float:none;margin:0!important}
+ ${S} #notificationPreferencesForm>.btn{margin-top:10px;max-width:100%}
+ ${S} #devicePushToggle{flex:0 1 auto}
+ ${S} #msAutomationSettings>p{margin:0 0 10px!important}
+ ${S} #msAutomationSettings form>.btn{margin-top:6px}
+ ${A}:not([hidden]){display:grid;gap:5px;padding:5px 6px;border:1px solid var(--settings-line);border-radius:10px;background:var(--settings-surface);min-width:0}
+ ${A}>:is(.mattsystem-appearance,.ms-experience-setting,.account-action){margin:0!important;min-height:44px!important;padding:7px 8px!important;border-radius:7px;gap:8px!important;min-width:0;color:var(--settings-ink)!important}
+ ${A}>:is(.mattsystem-appearance,.ms-experience-setting):not([hidden]){display:flex!important;align-items:center;justify-content:space-between;flex-wrap:wrap}
+ ${A} label>span{min-width:0;flex:1 1 95px;overflow-wrap:anywhere;font-size:13px}
+ ${A} label>select{min-height:44px!important;min-width:0;max-width:100%!important;flex:1 1 110px;font-size:14px!important;border-radius:7px;color:var(--settings-ink)!important;border-color:var(--settings-line)!important;background-color:var(--settings-surface)!important}
+ ${A} #msBuildStatus{padding:4px 8px 8px!important;overflow-wrap:anywhere;color:var(--settings-muted)!important}
+ @container (min-width:520px){
+  ${S}>.settings-tabs{grid-template-columns:repeat(4,minmax(0,1fr))!important}
+  ${S} .settings-tab{justify-content:center!important;text-align:center!important}
+  ${S} #businessForm>.row{grid-template-columns:repeat(2,minmax(0,1fr))}
+  ${S} #businessForm>.row>div:has(#readinessBrandColor),${S} #businessForm>.row>div:has(#businessAddress){grid-column:1/-1}
+  ${S} .form-actions .btn{flex:0 1 auto}
+  ${S} .payment-methods-list{grid-template-columns:repeat(2,minmax(0,1fr))}
+ }
+ @container (min-width:760px){
+  ${S} #settings-business .settings-grid{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)!important}
+  ${S} #settings-categories .settings-grid,${S} #settings-preferences.active:not([hidden]){grid-template-columns:repeat(2,minmax(0,1fr))!important}
+  ${S} #msAutomationSettings{grid-column:1/-1}
+  ${S} :is(.settings-card,.settings-side-card){padding:18px!important}
+ }
+ @media(max-width:360px){
+  ${S} .settings-tab{font-size:12px!important;padding:7px 6px!important}
+  ${S} .settings-card,${S} .settings-side-card{padding:11px!important}
+  ${S} .business-logo-preview{width:48px!important;height:48px!important}
+ }
+ `;
+ document.head.append(css);
+ if(!page)return;
+ page.classList.add('ms-settings-workspace');
+ const tabs=[...page.querySelectorAll('.settings-tabs > [data-settings-tab]')];
+ const panels=[...page.querySelectorAll(':scope > [data-settings-panel]')];
+ const preferences=page.querySelector('#settings-preferences'),automation=page.querySelector('#msAutomationSettings');
+ // Move the existing node (not a copy) so its owner-only visibility and listeners are retained.
+ if(preferences&&automation?.parentElement===preferences)preferences.append(automation);
+ function select(tab){
+  if(!tabs.includes(tab))return;
+  for(const item of tabs){
+   const active=item===tab;
+   item.classList.toggle('active',active);
+   item.setAttribute('aria-selected',String(active));
+   item.tabIndex=active?0:-1;
+  }
+  for(const panel of panels)panel.classList.toggle('active',panel.dataset.settingsPanel===tab.dataset.settingsTab);
+ }
+ for(const tab of tabs){
+  const panel=panels.find(item=>item.dataset.settingsPanel===tab.dataset.settingsTab);
+  if(!panel)continue;
+  tab.id=tab.id||'ms-settings-tab-'+tab.dataset.settingsTab;
+  tab.setAttribute('role','tab');tab.setAttribute('aria-controls',panel.id);
+  panel.setAttribute('role','tabpanel');panel.setAttribute('aria-labelledby',tab.id);
+  tab.addEventListener('click',()=>select(tab));
+  tab.addEventListener('keydown',event=>{
+   let index=tabs.indexOf(tab);
+   if(event.key==='ArrowRight'||event.key==='ArrowDown')index=(index+1)%tabs.length;
+   else if(event.key==='ArrowLeft'||event.key==='ArrowUp')index=(index+tabs.length-1)%tabs.length;
+   else if(event.key==='Home')index=0;
+   else if(event.key==='End')index=tabs.length-1;
+   else return;
+   event.preventDefault();tabs[index].click();tabs[index].focus();
+  });
+ }
+ select(tabs.find(tab=>tab.classList.contains('active'))||tabs[0]);
+})();
