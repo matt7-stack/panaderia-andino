@@ -82,7 +82,11 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await page.waitForFunction(()=>{const e=document.querySelector('#msOfflineEntry img');return e?.complete&&e.naturalWidth===192;});
   assert.equal(await page.evaluate(async()=>{try{await fetch('/api/perf-probe');return false;}catch{return true;}}),true);
   assert.equal(apiReads,2);
-  await assert.rejects(page.goto(origin+'/catalogo/qa-ficticio'));
+  // The failed public navigation commits a Chromium error document asynchronously.
+  // Use a separate tab so that it cannot interrupt the private recovery navigation.
+  const storefront=await context.newPage();
+  await assert.rejects(storefront.goto(origin+'/catalogo/qa-ficticio'));
+  await storefront.close();
   // A cold offline launch recovers without manual interaction once connectivity returns.
   await page.goto(origin+'/app.bundle.html?qa=recovery#guia-uso',{waitUntil:'domcontentloaded'});
   await page.locator('#msOfflineEntry').waitFor({state:'visible'});
@@ -102,6 +106,18 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(await page.locator('#msOfficialManual a[href="/api/manuals/administrator?download=1"]').count(),1);
   assert.equal(await page.locator('#msOfficialManual a[href="/api/manuals/client"]').count(),0);
   await page.locator('#msAdminManualNav').waitFor();
+  await page.evaluate(()=>{
+   const original=document.querySelector('a[data-page-link="guia-uso"]');
+   original.hidden=true;window.qaGuideRoute='';
+   document.addEventListener('click',event=>{
+    const link=event.target.closest('[data-page-link]');
+    if(!link||link.hidden||link.getAttribute('aria-disabled')==='true')return;
+    event.preventDefault();window.qaGuideRoute=link.dataset.pageLink;
+   });
+  });
+  await page.locator('#msAdminManualNav').click();
+  assert.equal(await page.evaluate(()=>window.qaGuideRoute),'guia-uso');
+  assert.equal(await page.locator('a[data-page-link="guia-uso"]').evaluate(el=>el.hidden),true);
   await page.evaluate(()=>document.body.classList.add('admin-support-mode'));
   await page.locator('#msOfficialManual a[href="/api/manuals/client"]').waitFor();
   assert.equal(await page.locator('#msAdminManualNav').count(),0);

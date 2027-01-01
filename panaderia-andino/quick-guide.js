@@ -52,7 +52,13 @@ function sync(){
     const u=window.PanaderiaAuth?.user;
     if(u?.isPlatformAdmin!==true||document.body.classList.contains('admin-support-mode')){event.preventDefault();return;}
     const original=document.querySelector('.nav-menu a[data-page-link="guia-uso"]');
-    if(original){event.preventDefault();original.click();}
+    if(original){
+     event.preventDefault();
+     // The canonical delegated handler ignores hidden links. Enable this
+     // route only during its synchronous click, then restore the shell.
+     const wasHidden=original.hidden;original.hidden=false;
+     try{original.click();}finally{original.hidden=wasHidden;}
+    }
    });
    const legal=nav.querySelector('#msLegalNav');if(legal)legal.before(link);else nav.append(link);
   }
