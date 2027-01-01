@@ -22,3 +22,69 @@ function init(){const trigger=document.getElementById('mattsystemGuideButton');i
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
 })();
+// Official illustrated PDF guides. Visibility follows the verified platform role;
+// actual access is checked again by the API on every view or download.
+(function(){
+'use strict';
+const copies={
+ es:{nav:'Guía de uso',admin:'Manual del administrador',client:'Manual de clientes',infoAdmin:'PDF · 16 páginas · Español',infoClient:'PDF · 24 páginas · Español',view:'Consultar guía',download:'Descargar PDF'},
+ en:{nav:'User guide',admin:'Administrator manual',client:'Customer manual',infoAdmin:'PDF · 16 pages · Spanish',infoClient:'PDF · 24 pages · Spanish',view:'View guide',download:'Download PDF'},
+ pt:{nav:'Guia de uso',admin:'Manual do administrador',client:'Manual de clientes',infoAdmin:'PDF · 16 páginas · Espanhol',infoClient:'PDF · 24 páginas · Espanhol',view:'Consultar guia',download:'Baixar PDF'}
+};
+const node=(tag,copy,cl)=>{const n=document.createElement(tag);if(copy)n.textContent=copy;if(cl)n.className=cl;return n;};
+let queued=false;
+function sync(){
+ const user=window.PanaderiaAuth?.user,body=document.body;
+ const guide=document.getElementById('page-guia-uso'),nav=document.querySelector('#sidebar .nav-menu')||document.querySelector('.nav-menu');
+ const admin=!!(user?.isPlatformAdmin===true&&!body.classList.contains('admin-support-mode'));
+ const lang=(document.documentElement.lang||'es').split('-')[0],copy=copies[lang]||copies.es;
+ let card=document.getElementById('msOfficialManual'),link=document.getElementById('msAdminManualNav');
+ if(!admin){link?.remove();link=null;}
+ if(!user||!guide){card?.remove();return;}
+ // The original admin shell hides business links. Provide a dedicated link
+ // in the platform menu while reusing the canonical guide navigation handler.
+ if(admin&&nav){
+  if(!link){
+   link=node('a',null,'nav-link');link.id='msAdminManualNav';link.href='#guia-uso';
+   const icon=node('i',null,'bi bi-book-half');icon.setAttribute('aria-hidden','true');
+   link.append(icon,node('span',copy.nav));
+   link.addEventListener('click',event=>{
+    const u=window.PanaderiaAuth?.user;
+    if(u?.isPlatformAdmin!==true||document.body.classList.contains('admin-support-mode')){event.preventDefault();return;}
+    const original=document.querySelector('.nav-menu a[data-page-link="guia-uso"]');
+    if(original){event.preventDefault();original.click();}
+   });
+   const legal=nav.querySelector('#msLegalNav');if(legal)legal.before(link);else nav.append(link);
+  }
+  const label=link.querySelector('span');if(label.textContent!==copy.nav)label.textContent=copy.nav;
+  const active=guide.classList.contains('active');link.classList.toggle('active',active);
+  if(active){if(link.getAttribute('aria-current')!=='page')link.setAttribute('aria-current','page');}
+  else link.removeAttribute('aria-current');
+ }
+ const kind=admin?'administrator':'client',key=kind+':'+lang;
+ if(card?.dataset.manualKey===key&&card.parentElement===guide)return;
+ card?.remove();
+ card=node('article',null,'panel settings-card mb-3');card.id='msOfficialManual';card.dataset.manualKey=key;
+ const heading=node('div',null,'panel-heading'),column=node('div');
+ const h=node('h3',admin?copy.admin:copy.client),info=node('p',admin?copy.infoAdmin:copy.infoClient,'text-muted mb-0');
+ column.append(h,info);heading.append(column);
+ const actions=node('div',null,'d-flex flex-wrap gap-2');actions.style.marginTop='10px';
+ const url='/api/manuals/'+kind;
+ const view=node('a',null,'btn btn-bakery'),down=node('a',null,'btn btn-outline-bakery');
+ function addAction(a,icon,label,href){
+  const i=node('i',null,'bi '+icon+' me-1');i.setAttribute('aria-hidden','true');
+  a.append(i,node('span',label));a.href=href;a.target='_blank';a.rel='noopener noreferrer';a.style.minHeight='44px';
+ }
+ addAction(view,'bi-book',copy.view,url);addAction(down,'bi-download',copy.download,url+'?download=1');
+ actions.append(view,down);card.append(heading,actions);
+ const title=guide.querySelector(':scope > .page-heading');if(title)title.after(card);else guide.prepend(card);
+}
+function schedule(){if(!queued){queued=true;requestAnimationFrame(()=>{queued=false;sync();});}}
+function init(){
+ for(const event of ['panaderia:authenticated','panaderia:logout','panaderia:pagenavigate','mattsystem:localized','pageshow'])window.addEventListener(event,schedule);
+ new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+ new MutationObserver(schedule).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
+ schedule();
+}
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();

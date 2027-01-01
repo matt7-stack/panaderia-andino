@@ -12,7 +12,7 @@ const assets=[...generated.html.matchAll(/<script\b[^>]*\bsrc="(\/[^"]+)"[^>]*>/
 assert.equal(assets.length,generated.assetCount);
 const raster=require('../icons/pwa-raster.json');
 const counts=new Map();
-let apiReads=0;
+let apiReads=0,transientNavigation=0;
 const types={'.js':'application/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
@@ -21,6 +21,7 @@ const server=http.createServer((req,res)=>{
  res.setHeader('Cache-Control','no-store, max-age=0');
  if(url.pathname==='/perf-shell.html'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><title>MATTSYSTEM PWA QA</title>');}
  if(url.pathname==='/api/perf-probe'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({counter:++apiReads}));}
+ if(url.pathname==='/app.bundle.html'&&url.searchParams.has('msnav')&&transientNavigation>0){transientNavigation--;res.statusCode=503;return res.end('Transient QA');}
  if(url.pathname==='/app.bundle.html'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(generated.html);}
  if(url.pathname==='/sw.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(generated.worker);}
  const png=url.pathname.match(/^\/icons\/pwa-(180|192|512)\.png$/);if(png){res.setHeader('Content-Type','image/png');return res.end(Buffer.from(raster[png[1]],'base64'));}
@@ -64,6 +65,11 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(warm.bytes,baseline.bytes);
   const counters=await page.evaluate(async()=>[(await (await fetch('/api/perf-probe')).json()).counter,(await (await fetch('/api/perf-probe')).json()).counter]);
   assert.deepEqual(counters,[1,2]);assert.equal(apiReads,2);
+  transientNavigation=1;
+  const recovered=await page.goto(origin+'/app.bundle.html?qa=transient',{waitUntil:'domcontentloaded'});
+  assert.equal(recovered.status(),200);assert.equal(transientNavigation,0);
+  assert.equal(await page.locator('#msOfflineEntry').count(),0,'transient 503 must recover before showing offline');
+  await page.goto(origin+'/perf-shell.html');
   await context.setOffline(true);
   const offline=await read(assets);
   assert.equal(offline.bytes,warm.bytes);
@@ -77,7 +83,31 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(await page.evaluate(async()=>{try{await fetch('/api/perf-probe');return false;}catch{return true;}}),true);
   assert.equal(apiReads,2);
   await assert.rejects(page.goto(origin+'/catalogo/qa-ficticio'));
-  await context.setOffline(false);await page.goto(origin+'/perf-shell.html');
+  // A cold offline launch recovers without manual interaction once connectivity returns.
+  await page.goto(origin+'/app.bundle.html?qa=recovery#guia-uso',{waitUntil:'domcontentloaded'});
+  await page.locator('#msOfflineEntry').waitFor({state:'visible'});
+  await page.waitForFunction(()=>document.querySelector('#msOfflineEntry a')?.getAttribute('href')==='/app.bundle.html?qa=recovery#guia-uso');
+  await context.setOffline(false);
+  await page.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
+  await page.goto(origin+'/perf-shell.html');
+  // Exercise the actual shared guide UI in both scopes; sign-out removes all links.
+  await page.setContent('<html lang="es"><body><aside id="sidebar"><nav class="nav-menu"><a data-page-link="guia-uso" href="#guia-uso">Guía de uso</a></nav></aside><section id="page-guia-uso" class="active"><div class="page-heading">Guía de uso</div></section></body></html>');
+  await page.evaluate(()=>{window.PanaderiaAuth={user:{id:'qa-client',role:'admin',isPlatformAdmin:false}};});
+  await page.addScriptTag({path:path.join(root,'quick-guide.js')});
+  await page.locator('#msOfficialManual a[href="/api/manuals/client"]').waitFor();
+  assert.equal(await page.locator('#msOfficialManual a[href="/api/manuals/client?download=1"]').count(),1);
+  assert.equal(await page.locator('#msAdminManualNav').count(),0);
+  await page.evaluate(()=>{window.PanaderiaAuth.user={id:'qa-platform',role:'admin',isPlatformAdmin:true};window.dispatchEvent(new Event('panaderia:authenticated'));});
+  await page.locator('#msOfficialManual a[href="/api/manuals/administrator"]').waitFor();
+  assert.equal(await page.locator('#msOfficialManual a[href="/api/manuals/administrator?download=1"]').count(),1);
+  assert.equal(await page.locator('#msOfficialManual a[href="/api/manuals/client"]').count(),0);
+  await page.locator('#msAdminManualNav').waitFor();
+  await page.evaluate(()=>document.body.classList.add('admin-support-mode'));
+  await page.locator('#msOfficialManual a[href="/api/manuals/client"]').waitFor();
+  assert.equal(await page.locator('#msAdminManualNav').count(),0);
+  await page.evaluate(()=>{window.PanaderiaAuth.user=null;window.dispatchEvent(new Event('panaderia:logout'));});
+  await page.locator('#msOfficialManual').waitFor({state:'detached'});
+  await page.goto(origin+'/perf-shell.html');
   // Exercise the real operations-tool queue using browser IndexedDB and a synthetic API.
   const toolSource=fs.readFileSync(path.join(root,'operations-tools.js'),'utf8');
   const queueSource=toolSource.slice(toolSource.indexOf('  const idb = {'),toolSource.indexOf('  const enabledModules='));

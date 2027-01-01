@@ -663,6 +663,13 @@ module.exports = async function handler(req, res) {
       setRequestContext({qaVerifiedUser:qaUser});
     }
 
+    if(path==='/api/manuals/client'||path==='/api/manuals/administrator'){
+      if(requestMethod!=='GET')return send(res,405,{error:'Método no permitido.'});
+      const kind=path.endsWith('/administrator')?'administrator':'client';
+      const user=await authenticated(req,res,kind==='administrator',true);if(!user)return;
+      return require('../lib/manual-v1').serveManual(kind,req,res,send,process.env.MS_MANUAL_V1_KEY);
+    }
+
     if(path==='/api/admin/operations'){
       if(requestMethod!=='POST')return send(res,405,{error:'Método no permitido.'});
       const admin=await authenticated(req,res,true);if(!admin)return;

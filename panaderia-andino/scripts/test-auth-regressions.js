@@ -732,6 +732,22 @@ test('security indicators return only numeric aggregates and show unavailable on
     assert(!JSON.stringify(res.body.signals).includes('Synthetic security aggregate unavailable'));
   }
 });
+test('manual PDFs require a fresh authenticated role and fail closed without the protected key',async()=>{
+  for(const environment of [{production:true},{qa:true}]){
+    for(const role of ['admin','supervisor','employee']){
+      const app=load({...environment,deviceLimit:null,user:{role,is_platform_admin:false}});
+      const denied=await request(app,'/api/manuals/administrator');
+      assert.equal(denied.statusCode,403,role);
+      assert.notEqual(denied.headers['Content-Type'],'application/pdf');
+      const client=await request(app,'/api/manuals/client');
+      assert.equal(client.statusCode,503,'client guide is unavailable without the key');
+    }
+    const admin=load({...environment,deviceLimit:null,user:{is_platform_admin:true}});
+    assert.equal((await request(admin,'/api/manuals/administrator')).statusCode,503);
+    assert.equal((await request(admin,'/api/manuals/administrator','GET',{}, {cookie:'invalid'})).statusCode,401);
+    assert.equal((await request(admin,'/api/manuals/administrator','POST',{})).statusCode,405);
+  }
+});
 (async()=>{
   let failed=0;
   for(const item of cases){try{await item.run();console.log('PASS '+item.name);}catch(error){failed++;console.log('FAIL '+item.name+': '+error.message);}}

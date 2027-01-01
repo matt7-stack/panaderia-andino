@@ -1,6 +1,6 @@
 const MATTSYSTEM_BUILD = '2026.12.06-r8';
 const CACHE_NAME = 'mattsystem-pwa-v71';
-const APP_SHELL = ['/app.bundle.html', '/addon-recommendations.js', '/employee-access.js', '/employee-workspace.js', '/barcode-camera.js', '/loyalty-delivery.js', '/loyalty-workspace.js', '/zxing-0.21.3.min.js', '/erp-modules.js', '/admin-nav.js', '/admin-operations.js?v=1', '/admin-contracts.js', '/legal-center.js', '/storage-choice.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js?v=67', '/matt-ai-admin.js?v=69', '/operations-tools.js?v=2', '/security-overview.js', '/technical-center.js?v=1', '/client-shell.js?v=20261220-1', '/backup-crypto.js', '/backup-recovery.html', '/backup-recovery.js', '/manifest.webmanifest', '/icons/pwa-180.png?v=1', '/icons/pwa-192.png?v=1', '/icons/pwa-512.png?v=1', '/icons/icon.svg?v=4', '/icons/brand-security.svg?v=1', '/icons/brand-ai.svg?v=1', '/icons/brand-cloud.svg?v=1', '/icons/brand-analytics.svg?v=1', '/icons/brand-support.svg?v=1', '/icons/brand-license.svg?v=1', '/icons/brand-backup.svg?v=1'];
+const APP_SHELL = ['/app.bundle.html', '/offline-recovery.js?v=1', '/addon-recommendations.js', '/employee-access.js', '/employee-workspace.js', '/barcode-camera.js', '/loyalty-delivery.js', '/loyalty-workspace.js', '/zxing-0.21.3.min.js', '/erp-modules.js', '/admin-nav.js', '/admin-operations.js?v=1', '/admin-contracts.js', '/legal-center.js', '/storage-choice.js', '/business-expenses.js', '/business-improvements.js', '/quick-guide.js', '/matt-ai.js?v=67', '/matt-ai-admin.js?v=69', '/operations-tools.js?v=2', '/security-overview.js', '/technical-center.js?v=1', '/client-shell.js?v=20261220-1', '/backup-crypto.js', '/backup-recovery.html', '/backup-recovery.js', '/manifest.webmanifest', '/icons/pwa-180.png?v=1', '/icons/pwa-192.png?v=1', '/icons/pwa-512.png?v=1', '/icons/icon.svg?v=4', '/icons/brand-security.svg?v=1', '/icons/brand-ai.svg?v=1', '/icons/brand-cloud.svg?v=1', '/icons/brand-analytics.svg?v=1', '/icons/brand-support.svg?v=1', '/icons/brand-license.svg?v=1', '/icons/brand-backup.svg?v=1'];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map(path => new URL(path, self.location.origin).pathname));
 const VERSIONED_SHELL = new Set(APP_SHELL.filter(path=>new URL(path,self.location.origin).searchParams.has('msasset')));
 
@@ -46,6 +46,29 @@ self.addEventListener('activate', (event) => {
   );
 });
 
+// Retry only transient document failures. Never substitute a cached private shell,
+// and never retry operations, authentication, API calls, or public storefronts.
+async function freshNavigation(request,url){
+  const retryable=new Set([408,425,500,502,503,504]);
+  for(let attempt=0;attempt<2;attempt++){
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),attempt===0?8000:6000);
+    try{
+      let response;
+      if(url.pathname==='/app.bundle.html'){
+        const fresh=new URL(url.href);
+        fresh.searchParams.set('msnav',MATTSYSTEM_BUILD+'-'+Date.now()+'-'+attempt);
+        response=await fetch(fresh.href,{credentials:'same-origin',cache:'no-store',redirect:'follow',signal:controller.signal});
+      }else response=await fetch(request,{cache:'no-store',signal:controller.signal});
+      if(!retryable.has(response.status))return response;
+    }catch(_){/* A single transient network failure should not strand startup. */}
+    finally{clearTimeout(timeout);}
+    if(self.navigator?.onLine===false)break;
+    if(attempt===0)await new Promise(resolve=>setTimeout(resolve,350));
+  }
+  return offlineEntry(request);
+}
+
 // A cold offline start cannot authenticate a session. Show a self-contained,
 // non-sensitive recovery document instead of booting code that requires CDNs and the API.
 function offlineEntry(request){
@@ -56,8 +79,8 @@ function offlineEntry(request){
     pt:['MATTSYSTEM sem conexão','Não foi possível conectar ao servidor. Seus dados salvos continuam protegidos. Se um formulário estiver aberto, mantenha essa janela aberta até reconectar.','Tentar novamente']
   };
   const lang=Object.hasOwn(messages,preferred)?preferred:'es',[title,description,retry]=messages[lang];
-  const markup=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172438"><title>MATTSYSTEM · ${title}</title><link rel="manifest" href="/manifest.webmanifest"><style>html{box-sizing:border-box;color-scheme:light dark}*,*:before,*:after{box-sizing:inherit}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#10182e;color:#f1f5ff;padding:22px;font:16px/1.55 system-ui,sans-serif}main{width:min(100%,420px);text-align:center}img{width:76px;height:76px;border-radius:18px}h1{font-size:clamp(23px,6vw,30px);line-height:1.18;margin:22px 0 12px}p{color:#c5cde1;max-width:36ch;margin:0 auto 24px}a{display:inline-flex;min-height:48px;padding:12px 24px;align-items:center;justify-content:center;border-radius:9px;background:#6450bd;color:white;text-decoration:none;font-weight:700}a:focus-visible{outline:3px solid #f2d991;outline-offset:4px}</style></head><body><main id="msOfflineEntry"><img src="/icons/pwa-192.png?v=1" width="76" height="76" alt="MATTSYSTEM"><h1>${title}</h1><p>${description}</p><a href="/app.bundle.html">${retry}</a></main></body></html>`;
-  return new Response(markup,{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
+  const markup=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172438"><title>MATTSYSTEM · ${title}</title><link rel="manifest" href="/manifest.webmanifest"><style>html{box-sizing:border-box;color-scheme:light dark}*,*:before,*:after{box-sizing:inherit}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#10182e;color:#f1f5ff;padding:22px;font:16px/1.55 system-ui,sans-serif}main{width:min(100%,420px);text-align:center}img{width:76px;height:76px;border-radius:18px}h1{font-size:clamp(23px,6vw,30px);line-height:1.18;margin:22px 0 12px}p{color:#c5cde1;max-width:36ch;margin:0 auto 24px}a{display:inline-flex;min-height:48px;padding:12px 24px;align-items:center;justify-content:center;border-radius:9px;background:#6450bd;color:white;text-decoration:none;font-weight:700}a:focus-visible{outline:3px solid #f2d991;outline-offset:4px}.ms-recovery-status{font-size:13px;margin:14px auto 0;min-height:1.55em}</style></head><body><main id="msOfflineEntry"><img src="/icons/pwa-192.png?v=1" width="76" height="76" alt="MATTSYSTEM"><h1>${title}</h1><p>${description}</p><a href="/app.bundle.html">${retry}</a><p class="ms-recovery-status" role="status" aria-live="polite"></p></main><script src="/offline-recovery.js?v=1" defer></script></body></html>`;
+  return new Response(markup,{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
 }
 
 self.addEventListener('fetch', (event) => {
@@ -87,20 +110,7 @@ self.addEventListener('fetch', (event) => {
     // Registration, subscription, public links and unknown URLs must never
     // silently become a private dashboard when the network is unavailable.
     if(!['/','/index.html','/app.bundle.html'].includes(url.pathname))return;
-    event.respondWith((async()=>{
-      try{
-        // A new app navigation must fetch fresh HTML even if an intermediary
-        // still has the previous stable URL. Existing tabs are not reloaded.
-        if(url.pathname==='/app.bundle.html'){
-          const fresh=new URL(url.href);
-          fresh.searchParams.set('msnav',MATTSYSTEM_BUILD+'-'+Date.now());
-          return await fetch(fresh.href,{credentials:'same-origin',cache:'no-store',redirect:'follow'});
-        }
-        return await fetch(request,{cache:'no-store'});
-      }catch(_){
-        return offlineEntry(request);
-      }
-    })());
+    event.respondWith(freshNavigation(request,url));
     return;
   }
 
@@ -122,6 +132,16 @@ self.addEventListener('fetch', (event) => {
   }
   // Historical package URLs remain network-backed, not cached as current assets.
   if(url.searchParams.has('msasset'))return;
+
+  // The safe recovery script must work even when the server is completely offline.
+  if(asset==='/offline-recovery.js?v=1'){
+    event.respondWith((async()=>{
+      const cached=await caches.match(request,{cacheName:CACHE_NAME}).catch(()=>null);
+      if(cached)return cached;
+      return fetch(request,{cache:'no-store'});
+    })());
+    return;
+  }
 
   // Immutable, explicitly packaged icon URLs do not need another network round trip.
   if(APP_SHELL.includes(asset)&&url.pathname.startsWith('/icons/')&&url.searchParams.has('v')){

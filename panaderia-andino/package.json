@@ -105,6 +105,10 @@
       ],
       [
         "--test",
+        "scripts/test-manual-v1.js"
+      ],
+      [
+        "--test",
         "scripts/test-technical-center.js"
       ],
       [
