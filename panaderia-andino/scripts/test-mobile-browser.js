@@ -509,6 +509,55 @@ ${styles}</head><body class="platform-admin"><div class="app-shell">
     console.log('PASS account menu '+(admin?'admin':'client')+' '+width+'px');
    }
   }
+  // Real profile dialog with the fallback resolver, using isolated synthetic reads.
+  // The server session deliberately omits businessName, as in the reported Android issue.
+  const profileSource=fs.readFileSync(path.join(__dirname,'..','client-shell.js'),'utf8').match(/\/\/ BEGIN ACCOUNT_PROFILE_BUSINESS([\s\S]*?)\/\/ END ACCOUNT_PROFILE_BUSINESS/)[1];
+  const prepare=async(opts={})=>{
+   await page.setViewportSize({width:390,height:820});await page.setContent(fixture(!!opts.platform));
+   await page.evaluate(opts=>{
+    window.qaCalls=[];window.qaResolve=null;
+    const user={id:'qa-user',name:'Usuario QA',email:'profile@example.invalid',role:opts.role||'admin',businessId:opts.id===null?null:'qa-business',isPlatformAdmin:!!opts.platform,license:{valid:opts.valid!==false},businessName:opts.name||null};
+    window.PanaderiaAuth={user,selectedBusinessId:opts.scope||'',api:async(path,options)=>{
+     window.qaCalls.push({path,method:options.method});
+     if(opts.wait)return new Promise(resolve=>{window.qaResolve=resolve;});
+     if(opts.fail)throw Error('Synthetic read failure');
+     return {data:{business:{id:opts.wrong?'other-business':'qa-business',name:'Comercio QA'}}};
+    }};
+   },opts);
+   await page.addScriptTag({content:profileSource});
+   assert.equal(await page.locator('#accountDetailsDialog').getAttribute('data-ms-business-identity-ready'),'true');
+  };
+  const openProfile=async()=>{await page.locator('#accountMenuToggle').click();await page.locator('#accountProfileButton').click();};
+  const field=page.locator('#accountProfileBusiness'),dialog=page.locator('#accountDetailsDialog');
+  for(const role of ['admin','supervisor','employee']){
+   await prepare({role});await openProfile();
+   await page.waitForFunction(()=>document.getElementById('accountProfileBusiness').textContent==='Comercio QA');
+   assert.deepEqual(await page.evaluate(()=>window.qaCalls),[{path:role==='employee'?'/api/business/employee-data':'/api/data',method:'GET'}]);
+   assert.equal(await page.evaluate(()=>window.PanaderiaAuth.user.businessName),null,'Do not mutate session identity');
+   await page.locator('#accountDetailsClose').click();
+  }
+  for(const [opts,expected,reads] of [[{name:'Nombre de sesión'},'Nombre de sesión',0],[{platform:true},'MATTSYSTEM · Plataforma',0],[{wrong:true},'No se pudo consultar el negocio',1],[{fail:true},'No se pudo consultar el negocio',1],[{scope:'other-business'},'No se pudo consultar el negocio',0],[{id:null},'Sin negocio asignado',0],[{valid:false},'No se pudo consultar el negocio',0]]){
+   await prepare(opts);await openProfile();
+   await page.waitForFunction(expected=>document.getElementById('accountProfileBusiness').textContent===expected,expected);
+   assert.equal(await field.textContent(),expected);
+   assert.equal(await page.evaluate(()=>window.qaCalls.length),reads);
+   await page.locator('#accountDetailsClose').click();
+  }
+  // Delayed response after session switch must not repopulate the old identity.
+  await prepare({wait:true});await openProfile();
+  await page.waitForFunction(()=>typeof window.qaResolve==='function');
+  assert.equal(await field.textContent(),'Consultando negocio…');
+  await page.evaluate(()=>{
+   const finish=window.qaResolve;window.PanaderiaAuth.user={id:'qa-other',name:'Otro usuario',role:'admin',businessId:'other-business',license:{valid:true},businessName:'Otro negocio'};
+   window.dispatchEvent(new CustomEvent('panaderia:authenticated'));finish({data:{business:{id:'qa-business',name:'Negocio anterior'}}});
+  });
+  await dialog.waitFor({state:'hidden'});await openProfile();
+  assert.equal(await field.textContent(),'Otro negocio');assert.equal(await page.evaluate(()=>window.qaCalls.length),1);
+  await page.locator('#accountDetailsClose').click();
+  await prepare({wait:true});await openProfile();await page.waitForFunction(()=>typeof window.qaResolve==='function');
+  await page.evaluate(()=>{const finish=window.qaResolve;window.PanaderiaAuth.user=null;window.dispatchEvent(new Event('panaderia:logout'));finish({data:{business:{id:'qa-business',name:'Negocio anterior'}}});});
+  await dialog.waitFor({state:'hidden'});assert.equal(await field.textContent(),'');
+  console.log('PASS profile business: scoped owner/supervisor/employee names, platform, no permission escalation, mismatch, errors and session change isolation');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error.stack);process.exitCode=1;});
 

@@ -2136,3 +2136,44 @@ for(const ev of ['panaderia:authenticated','panaderia:logout','panaderia:pagenav
  }
  select(tabs.find(tab=>tab.classList.contains('active'))||tabs[0]);
 })();
+
+// BEGIN ACCOUNT_PROFILE_BUSINESS
+// A session response may have no businessName. Read the existing tenant-scoped
+// business identity on demand; do not guess from cached DOM, storage or another tenant.
+(function(){
+ 'use strict';
+ const dialog=document.getElementById('accountDetailsDialog'),profile=document.getElementById('accountProfileView'),field=document.getElementById('accountProfileBusiness');
+ if(!dialog||!profile||!field||dialog.dataset.msBusinessIdentityReady)return;
+ dialog.dataset.msBusinessIdentityReady='true';
+ const labels={es:{loading:'Consultando negocio…',unavailable:'No se pudo consultar el negocio',unassigned:'Sin negocio asignado'},en:{loading:'Checking business…',unavailable:'Could not retrieve business',unassigned:'No business assigned'},pt:{loading:'Consultando negócio…',unavailable:'Não foi possível consultar o negócio',unassigned:'Nenhum negócio atribuído'}};
+ const label=key=>(labels[(document.documentElement.lang||'es').split('-')[0]]||labels.es)[key];
+ const visible=()=>dialog.open&&!profile.hidden;
+ let epoch=0;
+ const businessId=user=>String(user?.businessId||user?.business_id||'');
+ async function resolve(){
+  const request=++epoch,auth=window.PanaderiaAuth,user=auth?.user;
+  if(!visible()||!user)return;
+  if(user.isPlatformAdmin===true||user.is_platform_admin===true)return;
+  if(typeof user.businessName==='string'&&user.businessName.trim())return;
+  const id=businessId(user),scope=auth.selectedBusinessId||'';
+  const endpoint=user.role==='employee'?'/api/business/employee-data':['admin','supervisor'].includes(user.role)?'/api/data':null;
+  if(!id){field.textContent=label('unassigned');return;}
+  if(!endpoint||user.license?.valid!==true||typeof auth.api!=='function'||(scope&&String(scope)!==id)){field.textContent=label('unavailable');return;}
+  const current=()=>request===epoch&&visible()&&window.PanaderiaAuth===auth&&auth.user===user&&businessId(user)===id&&(auth.selectedBusinessId||'')===scope;
+  field.textContent=label('loading');
+  try{
+   const response=await auth.api(endpoint,{method:'GET'});
+   if(!current())return;
+   const business=response?.data?.business;
+   const name=typeof business?.name==='string'?business.name.trim():'';
+   field.textContent=String(business?.id||'')===id&&name?name:label('unavailable');
+  }catch(_){if(current())field.textContent=label('unavailable');}
+ }
+ new MutationObserver(resolve).observe(dialog,{attributes:true,attributeFilter:['open']});
+ // Session transitions invalidate requests and remove any identity shown by the previous session.
+ for(const event of ['panaderia:authenticated','panaderia:logout'])window.addEventListener(event,()=>{
+  ++epoch;
+  if(visible()){field.textContent='';dialog.close();}
+ });
+})();
+// END ACCOUNT_PROFILE_BUSINESS
