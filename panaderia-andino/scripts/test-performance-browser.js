@@ -198,19 +198,23 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
    return controller&&controller!==window.qaLegacyController&&controller===reg?.active&&controller.state==='activated'&&!(await caches.keys()).includes('mattsystem-pwa-qa-legacy');
   },{}, {timeout:30000});
   console.log('PASS existing mobile PWA: new controller activated and claimed the client.');
-  await oldPage.goto(origin+'/app.bundle.html?qa=reopened',{waitUntil:'domcontentloaded'});
-  // Allow bounded automatic recovery if the first launch response is
-  // transiently unavailable. It must reach the real application without
-  // clicking, changing origin, clearing data or reinstalling.
-  if(await oldPage.locator('#msOfflineEntry').count()){
-   console.log('Historical profile transient startup:',JSON.stringify({url:oldPage.url(),body:(await oldPage.locator('#msOfflineEntry').innerText()).slice(0,300),alternateLink:await oldPage.locator('#msOfflineEntry .ms-recovery-alternate').count(),requests:[...counts].filter(([key])=>key.includes('qa=reopened'))}));
+  // A legacy document can remain attached to its already-running browsing
+  // context after controllerchange. Model a real installed-app close and
+  // relaunch, reusing exactly the same persistent profile and storage.
+  // No unregister(), cache purge, storage reset or fresh profile.
+  await oldContext.close();
+  oldContext=null;
+  oldContext=await chromium.launchPersistentContext(oldProfile,{headless:true,args:['--no-sandbox'],serviceWorkers:'allow',viewport:{width:390,height:844},isMobile:true,hasTouch:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
+  const reopened=await oldContext.newPage();
+  await reopened.goto(origin+'/app.bundle.html?qa=reopened',{waitUntil:'domcontentloaded'});
+  if(await reopened.locator('#msOfflineEntry').count()){
+   console.log('Historical profile cold startup:',JSON.stringify({url:reopened.url(),body:(await reopened.locator('#msOfflineEntry').innerText()).slice(0,300),alternateLink:await reopened.locator('#msOfflineEntry .ms-recovery-alternate').count(),requests:[...counts].filter(([key])=>key.includes('qa=reopened'))}));
   }
-  await oldPage.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
-  await oldPage.locator('meta[name="mattsystem-build"]').waitFor({state:'attached',timeout:30000});
-  assert.equal(new URL(oldPage.url()).origin,origin);
-  assert.equal(new URL(oldPage.url()).searchParams.get('qa'),'reopened');
-
-  assert.equal(await oldPage.evaluate(()=>localStorage.getItem('qa-existing-installation')),'keep');
+  await reopened.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
+  await reopened.locator('meta[name="mattsystem-build"]').waitFor({state:'attached',timeout:30000});
+  assert.equal(new URL(reopened.url()).origin,origin);
+  assert.equal(new URL(reopened.url()).searchParams.get('qa'),'reopened');
+  assert.equal(await reopened.evaluate(()=>localStorage.getItem('qa-existing-installation')),'keep');
   console.log('PASS existing mobile PWA: legacy offline controller, alternate entry, worker replacement, original launch, local data retained.');
   console.log('PASS PWA manifest, PNG icons, cold offline entry, network-only API and public routes, durable offline queue, session isolation, reconnect without duplicate sends.');
   console.log('PWA PERFORMANCE '+JSON.stringify({scripts:assets.length,baselineRequests,warmRequests,uncompressedScriptBytes:warm.bytes,baselineLocalMs:baseline.elapsedMs,warmLocalMs:warm.elapsedMs,offline:true,apiNetworkReads:apiReads,environment:'isolated local Chromium'}));
