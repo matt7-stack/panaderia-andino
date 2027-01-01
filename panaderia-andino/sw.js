@@ -52,10 +52,10 @@ async function freshNavigation(request,url){
   const retryable=new Set([408,425,500,502,503,504]);
   for(let attempt=0;attempt<2;attempt++){
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),attempt===0?15000:20000);
+    const timeout=setTimeout(()=>controller.abort(),attempt===0?8000:6000);
     try{
       let response;
-      if(url.pathname==='/app.bundle.html'&&attempt===0){
+      if(url.pathname==='/app.bundle.html'){
         const fresh=new URL(url.href);
         fresh.searchParams.set('msnav',MATTSYSTEM_BUILD+'-'+Date.now()+'-'+attempt);
         response=await fetch(fresh.href,{credentials:'same-origin',cache:'no-store',redirect:'follow',signal:controller.signal});
@@ -66,22 +66,6 @@ async function freshNavigation(request,url){
     if(self.navigator?.onLine===false)break;
     if(attempt===0)await new Promise(resolve=>setTimeout(resolve,350));
   }
-  // If the original launch path is unavailable but the same-origin
-  // alternate app responds, let the browser navigate there directly.
-  // Do not rely on a cached recovery script for this online recovery.
-  if(self.navigator?.onLine!==false){
-    const alternate=new URL('/acceso',url.origin);
-    alternate.search=url.search;
-    alternate.hash=url.hash;
-    const controller=new AbortController(),timeout=setTimeout(()=>controller.abort(),8000);
-    try{
-      const response=await fetch(alternate.href,{method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
-      if(response.ok&&/text\/html/i.test(response.headers.get('content-type')||'')){
-        return new Response(null,{status:302,headers:{Location:alternate.href,'Cache-Control':'no-store'}});
-      }
-    }catch(_){/* A true disconnect still gets the safe local recovery screen. */}
-    finally{clearTimeout(timeout);}
-  }
   return offlineEntry(request);
 }
 
@@ -90,12 +74,12 @@ async function freshNavigation(request,url){
 function offlineEntry(request){
   const preferred=(request.headers.get('accept-language')||'es').toLowerCase().split(/[,;-]/)[0];
   const messages={
-    es:['Sin conexión con MATTSYSTEM','No se pudo conectar al servidor. Tus datos guardados siguen protegidos. Si tenías un formulario abierto, conservá esa ventana hasta recuperar Internet.','Volver a intentar','Abrir acceso alternativo'],
-    en:['MATTSYSTEM is not connected','The server could not be reached. Your saved data remains protected. If a form was open, keep that window open until you reconnect.','Try again','Open alternate access'],
-    pt:['MATTSYSTEM sem conexão','Não foi possível conectar ao servidor. Seus dados salvos continuam protegidos. Se um formulário estiver aberto, mantenha essa janela aberta até reconectar.','Tentar novamente','Abrir acesso alternativo']
+    es:['Sin conexión con MATTSYSTEM','No se pudo conectar al servidor. Tus datos guardados siguen protegidos. Si tenías un formulario abierto, conservá esa ventana hasta recuperar Internet.','Volver a intentar'],
+    en:['MATTSYSTEM is not connected','The server could not be reached. Your saved data remains protected. If a form was open, keep that window open until you reconnect.','Try again'],
+    pt:['MATTSYSTEM sem conexão','Não foi possível conectar ao servidor. Seus dados salvos continuam protegidos. Se um formulário estiver aberto, mantenha essa janela aberta até reconectar.','Tentar novamente']
   };
-  const lang=Object.hasOwn(messages,preferred)?preferred:'es',[title,description,retry,alternate]=messages[lang];
-  const markup=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172438"><title>MATTSYSTEM · ${title}</title><link rel="manifest" href="/manifest.webmanifest"><style>html{box-sizing:border-box;color-scheme:light dark}*,*:before,*:after{box-sizing:inherit}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#10182e;color:#f1f5ff;padding:22px;font:16px/1.55 system-ui,sans-serif}main{width:min(100%,420px);text-align:center}img{width:76px;height:76px;border-radius:18px}h1{font-size:clamp(23px,6vw,30px);line-height:1.18;margin:22px 0 12px}p{color:#c5cde1;max-width:36ch;margin:0 auto 24px}a{display:inline-flex;min-height:48px;padding:12px 24px;align-items:center;justify-content:center;border-radius:9px;background:#6450bd;color:white;text-decoration:none;font-weight:700}a:focus-visible{outline:3px solid #f2d991;outline-offset:4px}.ms-recovery-alternate{display:block;margin:16px auto 0;background:transparent;color:#dcd4ff;text-decoration:underline;padding:8px}.ms-recovery-status{font-size:13px;margin:14px auto 0;min-height:1.55em}</style></head><body><main id="msOfflineEntry"><img src="/icons/pwa-192.png?v=1" width="76" height="76" alt="MATTSYSTEM"><h1>${title}</h1><p>${description}</p><a href="/app.bundle.html">${retry}</a><a class="ms-recovery-alternate" href="/acceso">${alternate}</a><p class="ms-recovery-status" role="status" aria-live="polite"></p></main><script src="/offline-recovery.js?v=1" defer></script></body></html>`;
+  const lang=Object.hasOwn(messages,preferred)?preferred:'es',[title,description,retry]=messages[lang];
+  const markup=`<!doctype html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#172438"><title>MATTSYSTEM · ${title}</title><link rel="manifest" href="/manifest.webmanifest"><style>html{box-sizing:border-box;color-scheme:light dark}*,*:before,*:after{box-sizing:inherit}body{margin:0;min-height:100vh;min-height:100dvh;display:grid;place-items:center;background:#10182e;color:#f1f5ff;padding:22px;font:16px/1.55 system-ui,sans-serif}main{width:min(100%,420px);text-align:center}img{width:76px;height:76px;border-radius:18px}h1{font-size:clamp(23px,6vw,30px);line-height:1.18;margin:22px 0 12px}p{color:#c5cde1;max-width:36ch;margin:0 auto 24px}a{display:inline-flex;min-height:48px;padding:12px 24px;align-items:center;justify-content:center;border-radius:9px;background:#6450bd;color:white;text-decoration:none;font-weight:700}a:focus-visible{outline:3px solid #f2d991;outline-offset:4px}.ms-recovery-status{font-size:13px;margin:14px auto 0;min-height:1.55em}</style></head><body><main id="msOfflineEntry"><img src="/icons/pwa-192.png?v=1" width="76" height="76" alt="MATTSYSTEM"><h1>${title}</h1><p>${description}</p><a href="/app.bundle.html">${retry}</a><p class="ms-recovery-status" role="status" aria-live="polite"></p></main><script src="/offline-recovery.js?v=1" defer></script></body></html>`;
   return new Response(markup,{status:200,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; connect-src 'self'; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",'X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow'}});
 }
 
@@ -122,7 +106,6 @@ self.addEventListener('fetch', (event) => {
   }
 
   if (request.mode === 'navigate') {
-    // /acceso is deliberately network-only, including under older workers.
     // Only private application entry points can use the offline shell.
     // Registration, subscription, public links and unknown URLs must never
     // silently become a private dashboard when the network is unavailable.

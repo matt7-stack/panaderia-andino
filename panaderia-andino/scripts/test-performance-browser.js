@@ -12,19 +12,7 @@ const assets=[...generated.html.matchAll(/<script\b[^>]*\bsrc="(\/[^"]+)"[^>]*>/
 assert.equal(assets.length,generated.assetCount);
 const raster=require('../icons/pwa-raster.json');
 const counts=new Map();
-let apiReads=0,transientNavigation=0,blockedCanonical=false,legacyWorker=false;
-// Reproduce the behavior of an already installed historical PWA: a worker
-// that serves a static offline document for the normal private entry only.
-const legacyWorkerFixture=`
-self.addEventListener('install',e=>e.waitUntil(caches.open('mattsystem-pwa-qa-legacy').then(()=>self.skipWaiting())));
-self.addEventListener('activate',e=>e.waitUntil(self.clients.claim()));
-self.addEventListener('fetch',e=>{
- const path=new URL(e.request.url).pathname;
- if(e.request.method==='GET'&&e.request.mode==='navigate'&&['/','/index.html','/app.bundle.html'].includes(path)){
-  e.respondWith(new Response('<!doctype html><main id="msOfflineEntry"><h1>Sin conexión con MATTSYSTEM</h1><a href="/app.bundle.html">Volver a intentar</a></main>',{headers:{'Content-Type':'text/html; charset=utf-8'}}));
- }
-});`;
-
+let apiReads=0,transientNavigation=0;
 const types={'.js':'application/javascript; charset=utf-8','.html':'text/html; charset=utf-8','.svg':'image/svg+xml','.webmanifest':'application/manifest+json','.png':'image/png'};
 const server=http.createServer((req,res)=>{
  const url=new URL(req.url,'http://127.0.0.1');
@@ -33,10 +21,9 @@ const server=http.createServer((req,res)=>{
  res.setHeader('Cache-Control','no-store, max-age=0');
  if(url.pathname==='/perf-shell.html'){res.setHeader('Content-Type','text/html');return res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="manifest" href="/manifest.webmanifest"><title>MATTSYSTEM PWA QA</title>');}
  if(url.pathname==='/api/perf-probe'){res.setHeader('Content-Type','application/json');return res.end(JSON.stringify({counter:++apiReads}));}
- if(url.pathname==='/app.bundle.html'&&blockedCanonical&&req.method==='GET'){res.statusCode=503;return res.end('Canonical navigation temporarily unavailable');}
  if(url.pathname==='/app.bundle.html'&&url.searchParams.has('msnav')&&transientNavigation>0){transientNavigation--;res.statusCode=503;return res.end('Transient QA');}
- if(url.pathname==='/app.bundle.html'||url.pathname==='/acceso'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(generated.html);}
- if(url.pathname==='/sw.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(legacyWorker?legacyWorkerFixture:generated.worker);}
+ if(url.pathname==='/app.bundle.html'){res.setHeader('Content-Type','text/html; charset=utf-8');return res.end(generated.html);}
+ if(url.pathname==='/sw.js'){res.setHeader('Content-Type','application/javascript; charset=utf-8');return res.end(generated.worker);}
  const png=url.pathname.match(/^\/icons\/pwa-(180|192|512)\.png$/);if(png){res.setHeader('Content-Type','image/png');return res.end(Buffer.from(raster[png[1]],'base64'));}
  if(!/^\/(?:icons\/)?[a-z0-9._-]+$/i.test(url.pathname)){res.statusCode=404;return res.end();}
  const file=path.join(root,url.pathname.slice(1));
@@ -46,7 +33,7 @@ const server=http.createServer((req,res)=>{
 });
 const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
 (async()=>{
- let context,profile,oldContext,oldProfile;
+ let context,profile;
  try{
   await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
   const origin='http://127.0.0.1:'+server.address().port;
@@ -83,7 +70,6 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(recovered.status(),200);assert.equal(transientNavigation,0);
   assert.equal(await page.locator('#msOfflineEntry').count(),0,'transient 503 must recover before showing offline');
   await page.goto(origin+'/perf-shell.html');
-  await page.evaluate(()=>localStorage.setItem('qa-pwa-sentinel','keep'));
   await context.setOffline(true);
   const offline=await read(assets);
   assert.equal(offline.bytes,warm.bytes);
@@ -92,8 +78,7 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   let response=await page.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
   assert.equal(response.status(),200);await page.locator('#msOfflineEntry').waitFor({state:'visible'});
   assert.equal(await page.locator('.app-shell').count(),0);
-  assert.equal(await page.locator('#msOfflineEntry a:not(.ms-recovery-alternate)').getAttribute('href'),'/app.bundle.html');
-  assert.equal(await page.locator('#msOfflineEntry .ms-recovery-alternate').getAttribute('href'),'/acceso');
+  assert.equal(await page.locator('#msOfflineEntry a').getAttribute('href'),'/app.bundle.html');
   await page.waitForFunction(()=>{const e=document.querySelector('#msOfflineEntry img');return e?.complete&&e.naturalWidth===192;});
   assert.equal(await page.evaluate(async()=>{try{await fetch('/api/perf-probe');return false;}catch{return true;}}),true);
   assert.equal(apiReads,2);
@@ -106,14 +91,8 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await page.goto(origin+'/app.bundle.html?qa=recovery#guia-uso',{waitUntil:'domcontentloaded'});
   await page.locator('#msOfflineEntry').waitFor({state:'visible'});
   await page.waitForFunction(()=>document.querySelector('#msOfflineEntry a')?.getAttribute('href')==='/app.bundle.html?qa=recovery#guia-uso');
-  // Simulate an installed worker that is still failing the canonical startup URL,
-  // even though the phone is online and the same-origin alternate URL works.
-  blockedCanonical=true;
   await context.setOffline(false);
-  await page.waitForURL(origin+'/acceso?qa=recovery#guia-uso',{timeout:30000});
   await page.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
-  assert.equal(await page.evaluate(()=>localStorage.getItem('qa-pwa-sentinel')),'keep');
-  blockedCanonical=false;
   await page.goto(origin+'/perf-shell.html');
   // Exercise the actual shared guide UI in both scopes; sign-out removes all links.
   await page.setContent('<html lang="es"><body><aside id="sidebar"><nav class="nav-menu"><a data-page-link="guia-uso" href="#guia-uso">Guía de uso</a></nav></aside><section id="page-guia-uso" class="active"><div class="page-heading">Guía de uso</div></section></body></html>');
@@ -167,60 +146,9 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await page.evaluate(async()=>{await qaOffline.syncQueue();window.PanaderiaAuth.user=window.qaUserA;await qaOffline.syncQueue();await qaOffline.syncQueue();});
   assert.deepEqual(await page.evaluate(()=>qaSent),[['qa-a','qa-1'],['qa-a','qa-2']]);
   assert.equal(await page.evaluate(async()=> (await qaOffline.idb.all('qa-a:qa-user')).length),0);
-  // Upgrade a separate persistent, mobile-sized profile that is already
-  // controlled by a historical worker with the user's stuck offline screen.
-  legacyWorker=true;
-  oldProfile=fs.mkdtempSync(path.join(os.tmpdir(),'ms-pwa-legacy-qa-'));
-  oldContext=await chromium.launchPersistentContext(oldProfile,{headless:true,args:['--no-sandbox'],serviceWorkers:'allow',viewport:{width:390,height:844},isMobile:true,hasTouch:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
-  const oldPage=await oldContext.newPage();
-  await oldPage.goto(origin+'/perf-shell.html');
-  await oldPage.evaluate(async()=>{localStorage.setItem('qa-existing-installation','keep');await navigator.serviceWorker.register('/sw.js',{scope:'/',updateViaCache:'none'});});
-  await oldPage.waitForFunction(()=>navigator.serviceWorker.controller!==null,{}, {timeout:30000});
-  await oldPage.goto(origin+'/app.bundle.html',{waitUntil:'domcontentloaded'});
-  await oldPage.locator('#msOfflineEntry').waitFor({state:'visible'});
-  // The old controller cannot intercept this network-only entry. Same
-  // origin, same application, no cookie/storage deletion or reinstallation.
-  const alternative=await oldPage.goto(origin+'/acceso?qa=legacy#guia-uso',{waitUntil:'domcontentloaded'});
-  assert.equal(alternative.status(),200);
-  assert.equal(await oldPage.locator('meta[name="mattsystem-build"]').count(),1);
-  assert.equal(await oldPage.locator('#msOfflineEntry').count(),0);
-  legacyWorker=false;
-  await oldPage.evaluate(async()=>{
-   window.qaLegacyController=navigator.serviceWorker.controller;
-   const reg=await navigator.serviceWorker.getRegistration('/');
-   await reg.update();
-  });
-  // cache deletion occurs at the beginning of activate; wait until the new
-  // worker truly claims this mobile client, not merely when its cache opens.
-  await oldPage.waitForFunction(async()=>{
-   const reg=await navigator.serviceWorker.getRegistration('/');
-   const controller=navigator.serviceWorker.controller;
-   return controller&&controller!==window.qaLegacyController&&controller===reg?.active&&controller.state==='activated'&&!(await caches.keys()).includes('mattsystem-pwa-qa-legacy');
-  },{}, {timeout:30000});
-  console.log('PASS existing mobile PWA: new controller activated and claimed the client.');
-  // A legacy document can remain attached to its already-running browsing
-  // context after controllerchange. Model a real installed-app close and
-  // relaunch, reusing exactly the same persistent profile and storage.
-  // No unregister(), cache purge, storage reset or fresh profile.
-  await oldContext.close();
-  oldContext=null;
-  oldContext=await chromium.launchPersistentContext(oldProfile,{headless:true,args:['--no-sandbox'],serviceWorkers:'allow',viewport:{width:390,height:844},isMobile:true,hasTouch:true,...(process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH?{executablePath:process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH}:{})});
-  const reopened=await oldContext.newPage();
-  await reopened.goto(origin+'/app.bundle.html?qa=reopened',{waitUntil:'domcontentloaded'});
-  if(await reopened.locator('#msOfflineEntry').count()){
-   console.log('Historical profile cold startup:',JSON.stringify({url:reopened.url(),body:(await reopened.locator('#msOfflineEntry').innerText()).slice(0,300),alternateLink:await reopened.locator('#msOfflineEntry .ms-recovery-alternate').count(),requests:[...counts].filter(([key])=>key.includes('qa=reopened'))}));
-  }
-  await reopened.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
-  await reopened.locator('meta[name="mattsystem-build"]').waitFor({state:'attached',timeout:30000});
-  assert.equal(new URL(reopened.url()).origin,origin);
-  assert.equal(new URL(reopened.url()).searchParams.get('qa'),'reopened');
-  assert.equal(await reopened.evaluate(()=>localStorage.getItem('qa-existing-installation')),'keep');
-  console.log('PASS existing mobile PWA: legacy offline controller, alternate entry, worker replacement, original launch, local data retained.');
   console.log('PASS PWA manifest, PNG icons, cold offline entry, network-only API and public routes, durable offline queue, session isolation, reconnect without duplicate sends.');
   console.log('PWA PERFORMANCE '+JSON.stringify({scripts:assets.length,baselineRequests,warmRequests,uncompressedScriptBytes:warm.bytes,baselineLocalMs:baseline.elapsedMs,warmLocalMs:warm.elapsedMs,offline:true,apiNetworkReads:apiReads,environment:'isolated local Chromium'}));
  }finally{
-  if(oldContext)await oldContext.close();
-  if(oldProfile)fs.rmSync(oldProfile,{recursive:true,force:true});
   if(context)await context.close();
   if(profile)fs.rmSync(profile,{recursive:true,force:true});
   await new Promise(resolve=>server.close(resolve));

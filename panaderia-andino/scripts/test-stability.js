@@ -93,11 +93,11 @@ test('general data access combines tenant and module checks but still denies una
 test('PWA navigation fetches fresh private HTML and never substitutes the private shell for public pages',async()=>{
  const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
  const source=fs.readFileSync(path.resolve(__dirname,'../sw.js'),'utf8');
- const origin='https://example.invalid',listeners=new Map(),requests=[];let online=true,cacheReads=0,failures=0,status=200,alternateAvailable=false;
- const context=vm.createContext({URL,Response,Headers,Date,AbortController,setTimeout,clearTimeout,self:{location:{origin},addEventListener:(type,fn)=>listeners.set(type,fn)},caches:{match:async(path)=>{cacheReads++;assert.equal(path,'/app.bundle.html');return new Response('OFFLINE PRIVATE SHELL');}},fetch:async(input,options)=>{requests.push({url:typeof input==='string'?input:input.url,options});if(!online)throw Error('offline');if(failures>0){failures--;throw Error('transient');}if(alternateAvailable&&options.method==='HEAD'&&new URL(typeof input==='string'?input:input.url).pathname==='/acceso')return new Response(null,{status:200,headers:{'Content-Type':'text/html; charset=utf-8'}});return new Response(status===200?'LIVE HTML':'status '+status,{status});}});
+ const origin='https://example.invalid',listeners=new Map(),requests=[];let online=true,cacheReads=0,failures=0,status=200;
+ const context=vm.createContext({URL,Response,Headers,Date,AbortController,setTimeout,clearTimeout,self:{location:{origin},addEventListener:(type,fn)=>listeners.set(type,fn)},caches:{match:async(path)=>{cacheReads++;assert.equal(path,'/app.bundle.html');return new Response('OFFLINE PRIVATE SHELL');}},fetch:async(input,options)=>{requests.push({url:typeof input==='string'?input:input.url,options});if(!online)throw Error('offline');if(failures>0){failures--;throw Error('transient');}return new Response(status===200?'LIVE HTML':'status '+status,{status});}});
  vm.runInContext(source,context);
  function nav(target,language='es'){let response;listeners.get('fetch')({request:{url:new URL(target,origin).href,method:'GET',mode:'navigate',headers:new Headers({'Accept-Language':language})},respondWith:p=>{response=p;}});return response;}
- for(const p of ['/registro.html','/suscripcion.html','/terminos','/privacidad','/reembolsos','/catalogo/menu','/desconocido','/acceso','/api/auth/me']){
+ for(const p of ['/registro.html','/suscripcion.html','/terminos','/privacidad','/reembolsos','/catalogo/menu','/desconocido','/api/auth/me']){
   assert.equal(nav(p),undefined,p);
  }
  assert.equal(cacheReads,0);
@@ -112,22 +112,16 @@ test('PWA navigation fetches fresh private HTML and never substitutes the privat
  const beforeRetry=requests.length;failures=1;
  assert.equal(await (await nav('/app.bundle.html?route=guide')).text(),'LIVE HTML');
  assert.equal(requests.length,beforeRetry+2);
- assert.equal(new URL(requests.at(-1).url).searchParams.get('route'),'guide');assert.equal(new URL(requests.at(-1).url).searchParams.has('msnav'),false,'retry must use the canonical request');
+ assert.equal(new URL(requests.at(-1).url).searchParams.get('route'),'guide');
  status=403;const before403=requests.length;assert.equal((await nav('/app.bundle.html')).status,403);assert.equal(requests.length,before403+1);
- status=503;const before503=requests.length;assert.match(await (await nav('/')).text(),/msOfflineEntry/);assert.equal(requests.length,before503+3);
- alternateAvailable=true;
- const redirected=await nav('/app.bundle.html?route=guide');
- assert.equal(redirected.status,302);
- assert.equal(redirected.headers.get('location'),origin+'/acceso?route=guide');
- assert.equal(requests.at(-1).options.method,'HEAD');
- alternateAvailable=false;
+ status=503;const before503=requests.length;assert.match(await (await nav('/')).text(),/msOfflineEntry/);assert.equal(requests.length,before503+2);
  status=200;
  online=false;
  assert.equal(nav('/registro.html'),undefined);
  assert.equal(nav('/suscripcion.html'),undefined);
  assert.equal(cacheReads,0);
  const offline=await nav('/app.bundle.html');assert.equal(offline.status,200);assert.equal(offline.headers.get('cache-control'),'no-store');
- const content=await offline.text();assert.match(content,/id="msOfflineEntry"/);assert.match(content,/Sin conexión con MATTSYSTEM/);assert.doesNotMatch(content,/OFFLINE PRIVATE SHELL|app-shell|<script(?! src="\/offline-recovery\.js\?v=1")/);assert.match(content,/offline-recovery\.js\?v=1/);assert.match(content,/href="\/acceso"/);assert.match(offline.headers.get('content-security-policy'),/script-src 'self'/);
+ const content=await offline.text();assert.match(content,/id="msOfflineEntry"/);assert.match(content,/Sin conexión con MATTSYSTEM/);assert.doesNotMatch(content,/OFFLINE PRIVATE SHELL|app-shell|<script(?! src="\/offline-recovery\.js\?v=1")/);assert.match(content,/offline-recovery\.js\?v=1/);assert.match(offline.headers.get('content-security-policy'),/script-src 'self'/);
  assert.match(await (await nav('/','en-US')).text(),/MATTSYSTEM is not connected/);
  assert.equal(cacheReads,0);
 });
