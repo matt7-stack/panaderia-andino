@@ -10,13 +10,8 @@
   pt:['Não foi possível carregar MATTSYSTEM','Verificando conexão…','Aguardando Internet. Tentaremos novamente ao reconectar.','Não foi possível conectar. Você pode tentar novamente.']
  };
  const lang=document.documentElement.lang,copy=messages[lang]||messages.es;
- const target=['/','/index.html','/app.bundle.html','/acceso'].includes(location.pathname)?location.pathname+location.search+location.hash:'/app.bundle.html';
+ const target=['/','/index.html','/app.bundle.html'].includes(location.pathname)?location.pathname+location.search+location.hash:'/app.bundle.html';
  retry.href=target;
- // A same-origin entry bypasses historic workers that intercepted only the
- // original paths. Do not unregister workers or clear saved work.
- const alternate='/acceso'+location.search+location.hash;
- const alternateLink=root.querySelector('.ms-recovery-alternate');
- if(alternateLink)alternateLink.href=alternate;
  const counterKey='mattsystem.recovery.attempts';
  let attempts=0,busy=false,timer=null;
  function canReload(){
@@ -39,12 +34,12 @@
   if(busy||document.visibilityState==='hidden'||attempts>=4)return;
   if(!navigator.onLine){status.textContent=copy[2];return;}
   attempts++;busy=true;title.textContent=copy[0];status.textContent=copy[1];
-  const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),8000);
+  const controller=new AbortController(),deadline=setTimeout(()=>controller.abort(),5000);
   try{
    // A static HEAD probe bypasses the service worker and does not touch Neon or a session.
-   const result=await fetch('/acceso?msprobe='+Date.now(),{method:'HEAD',credentials:'same-origin',cache:'no-store',redirect:'error',signal:controller.signal});
+   const result=await fetch('/app.bundle.html?msprobe='+Date.now(),{method:'HEAD',credentials:'same-origin',cache:'no-store',signal:controller.signal});
    if(result.ok&&/text\/html/i.test(result.headers.get('content-type')||'')&&canReload()){
-    if(location.pathname+location.search+location.hash===alternate)location.reload();else location.replace(alternate);
+    if(location.pathname+location.search+location.hash===target)location.reload();else location.replace(target);
     return;
    }
   }catch(_){/* Keep the safe fallback visible. */}
@@ -55,10 +50,7 @@
  retry.addEventListener('click',event=>{
   event.preventDefault();clearTimeout(timer);
   try{sessionStorage.removeItem(counterKey);}catch(_){}
-  attempts=0;void check();
- });
- alternateLink?.addEventListener('click',event=>{
-  if(!navigator.onLine){event.preventDefault();status.textContent=copy[2];}
+  if(location.pathname+location.search+location.hash===target)location.reload();else location.replace(target);
  });
  window.addEventListener('online',()=>{attempts=0;schedule(250);});
  window.addEventListener('offline',()=>{clearTimeout(timer);status.textContent=copy[2];});
