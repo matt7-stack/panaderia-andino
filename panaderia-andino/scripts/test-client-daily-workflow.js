@@ -77,3 +77,16 @@ test('commercial account resets local forms and computes detailed reports only o
  const submit=html.split('// BEGIN COMMERCIAL_TICKET_SUBMIT')[1].split('// END COMMERCIAL_TICKET_SUBMIT')[0];assert.match(submit,/commercialTicketPending\?\.user===u/);assert.match(submit,/!result\?\.ticket\?\.id/);assert.match(submit,/Actualizá el seguimiento antes/);
  assert.match(html,/commercialTicketPending=null;\$\('#clientSupportTickets'\)/);
 });
+
+test('order alerts use the same threshold in all views, exclude future bookings and completed orders',()=>{
+ const source=fs.readFileSync(require('node:path').join(__dirname,'..','erp-modules.js'),'utf8');
+ const helper=source.match(/  function orderNeedsAttention\(o,now=Date.now\(\)\)\{[^\n]+\}/)[0];
+ const check=vm.runInNewContext(helper+'; orderNeedsAttention');
+ const now=Date.parse('2027-01-01T12:00:00Z'),old='2026-12-31T12:00:00Z';
+ for(const status of ['pending','confirmed','preparing','ready','out_for_delivery'])assert.equal(check({status,created_at:old},now),true);
+ for(const status of ['delivered','cancelled'])assert.equal(check({status,created_at:old},now),false);
+ assert.equal(check({status:'pending',created_at:old,scheduled_for:'2027-01-01T13:00:00Z'},now),false);
+ assert.equal(check({status:'pending',created_at:'2026-12-31T12:00:01Z'},now),false);
+ assert.equal(check({status:'pending',created_at:'invalid'},now),false);
+ assert.ok(source.includes('const orderAlertNow=Date.now(),delayedOrders=orders.filter'));
+});

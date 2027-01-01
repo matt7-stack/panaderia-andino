@@ -4483,7 +4483,7 @@ module.exports = async function handler(req, res) {
             AND o.created_at >= ((CURRENT_TIMESTAMP AT TIME ZONE ${dateExpr})::date-30)::timestamp AT TIME ZONE ${dateExpr}
             GROUP BY 1 ORDER BY 1`;
           recent=await sql`SELECT COALESCE(daily_order_number,order_number) AS number,total AS amount,created_at,status FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId} ORDER BY created_at DESC LIMIT 3`;
-          const [row]=await sql`SELECT count(*) FILTER(WHERE status IN ('pending','confirmed','preparing','ready') AND created_at<=now()-interval '24 hours' AND (scheduled_for IS NULL OR scheduled_for<=now()))::int AS delayed FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId}`;attention=row||{};
+          const [row]=await sql`SELECT count(*) FILTER(WHERE status IN ('pending','confirmed','preparing','ready','out_for_delivery') AND created_at<=now()-interval '24 hours' AND (scheduled_for IS NULL OR scheduled_for<=now()))::int AS delayed FROM app_delivery_orders WHERE business_id=${businessId} AND branch_id=${branchId}`;attention=row||{};
         }
         return send(res,200,{days,recent,cashOpen,attention,branchId,branchName:activeBranch.name},{'Cache-Control':'private, no-store'});
       }

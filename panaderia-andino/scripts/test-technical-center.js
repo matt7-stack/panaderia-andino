@@ -293,9 +293,9 @@ test('server validates bounded sampled telemetry and strips private route parame
  assert.equal(normalizeEvent({category:'js_error'}).duration,null);
 });
 
-test('backup age flags 48 hours only from verified capture and leaves missing dates unknown',()=>{
- const make=latestAt=>safeHealth({capturedAt:'2026-12-31T12:00:00Z',overall:'healthy',metrics:{checks:{backups:{latestAt,total:1,valid:1}}}});
- assert(make('2026-12-29T12:00:00Z').findings.some(x=>x.includes('48 horas')));
- assert(!make('2026-12-29T12:01:00Z').findings.some(x=>x.includes('48 horas')));
- assert(!make(null).findings.some(x=>x.includes('48 horas')));
+test('backup age follows the weekly compatible-copy policy and leaves missing dates unknown',()=>{
+ const make=latestCompatibleAt=>safeHealth({capturedAt:'2026-12-31T12:00:00Z',overall:'healthy',metrics:{checks:{backups:{latestCompatibleAt,total:1,valid:1}}}});
+ assert(make('2026-12-24T12:00:00Z').findings.some(x=>x.includes('7 días o más')));
+ assert(!make('2026-12-24T12:01:00Z').findings.some(x=>x.includes('7 días o más')));
+ assert(!make(null).findings.some(x=>x.includes('7 días o más')));
 });
