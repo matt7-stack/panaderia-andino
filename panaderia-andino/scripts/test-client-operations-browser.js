@@ -247,6 +247,24 @@ module.exports=async function checkOperationalScreens(browser){
   assert.equal(await board.locator('[data-cashier-filter="ready"]').getAttribute('aria-pressed'),'true');
   await ready.locator('[data-cashier-detail] summary').first().click();assert(await ready.locator('[data-cashier-detail]').evaluate(d=>d.open));
   await board.locator('[data-cashier-filter="all"]').click();assert.equal(await board.locator('[data-cashier-card]:visible').count(),4);
+  // Active ticket opens in place; mobile print must use the top-level window and only the rendered receipt.
+  await ready.locator('[data-print-order]').click();
+  const ticket=page.locator('#msTicketDialog'),frame=page.frameLocator('#msTicketDialog iframe');
+  await frame.locator('main').waitFor({state:'visible'});
+  assert.match(await frame.locator('main').innerText(),/PED-QA-003/);
+  await page.evaluate(()=>{window.qaNativePrint=0;window.print=()=>window.qaNativePrint++;});
+  await frame.getByRole('button',{name:'Imprimir',exact:true}).click();
+  assert.equal(await page.evaluate(()=>window.qaNativePrint),1);
+  assert.match(await page.locator('#msOrderPrintHost').textContent(),/PED-QA-003/);
+  assert.equal(await page.locator('#msOrderPrintHost button').count(),0);
+  await page.emulateMedia({media:'print'});
+  assert.equal(await page.evaluate(()=>[...document.body.children].filter(n=>getComputedStyle(n).display!=='none').map(n=>n.id).join(',')),'msOrderPrintHost');
+  await page.emulateMedia({media:'screen'});
+  await page.evaluate(()=>window.dispatchEvent(new Event('afterprint')));
+  assert.equal(await page.locator('#msOrderPrintHost').count(),0);
+  const pdf=page.waitForEvent('download');await frame.getByRole('button',{name:'Compartir o guardar PDF'}).click();assert.match((await pdf).suggestedFilename(),/\.pdf$/i);
+  await ticket.getByRole('button',{name:'Cerrar'}).click();await ticket.waitFor({state:'detached'});
+
   for(const theme of ['light','dark']){
    await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
    for(const width of [320,390,600,768,1024,1440]){
@@ -381,13 +399,27 @@ module.exports=async function checkOperationalScreens(browser){
   const board=page.locator('[data-gastro-board]'),pos=page.locator('[data-pos-form]');
   await board.locator('[data-gastro-add=new]').click();
   assert.equal(await pos.locator('[name=gastroAccountId]').inputValue(),'new');
+  assert(await pos.locator('[data-pos-menu] [name=recipientName]').isVisible());
+  await pos.locator('[name=gastroAccountId]').selectOption('');
+  assert(!await pos.locator('[name=recipientName]').isVisible());
+  await pos.locator('[name=gastroAccountId]').selectOption('new');
+  assert(await pos.locator('[data-pos-menu] [name=recipientName]').isVisible());
+  assert.equal(await pos.locator('[name=recipientName]').count(),1);
+  await pos.locator('[name=recipientName]').fill('Mario QA');
   assert.equal(await pos.locator('[name=roomTable]').isEnabled(),true);
   await pos.locator('[name=roomTable]').selectOption('3');
   await pos.locator('[data-pos-product=qa-product]').click();await pos.locator('[data-pos-review-open]').click();
-  await pos.locator('[name=recipientName]').fill('Mario QA');assert.equal(await pos.locator('[name=paymentMethod]').isDisabled(),true);
+  assert.equal(await pos.locator('[data-pos-review] [name=recipientName]').inputValue(),'Mario QA');
+  await pos.locator('[data-pos-review-heading] [data-pos-back],.ms-pos-review-heading [data-pos-back]').click();
+  assert.equal(await pos.locator('[data-pos-menu] [name=recipientName]').inputValue(),'Mario QA');
+  await pos.locator('[data-pos-review-open]').click();
+  assert.equal(await pos.locator('[name=paymentMethod]').isDisabled(),true);
   await pos.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaOps.accounts.length===1&&window.qaOps.alerts.some(a=>a.includes('Comanda 1 guardada')));
   const id=await page.evaluate(()=>window.qaOps.accounts[0].id);
-  await board.locator('[data-gastro-add="'+id+'"]').click();await pos.locator('[data-pos-product=qa-drink]').click();await pos.locator('[data-pos-review-open]').click();
+  await board.locator('[data-gastro-add="'+id+'"]').click();
+  assert.equal(await pos.locator('[data-pos-menu] [name=recipientName]').inputValue(),'Mario QA');
+  assert.equal(await pos.locator('[name=recipientName]').evaluate(e=>e.readOnly),true);
+  await pos.locator('[data-pos-product=qa-drink]').click();await pos.locator('[data-pos-review-open]').click();
   assert.equal(await pos.locator('[name=recipientName]').inputValue(),'Mario QA');assert.equal(await pos.locator('[name=roomTable]').inputValue(),'3');assert.equal(await pos.locator('[name=roomTable]').isDisabled(),true);assert.equal(await pos.locator('[name=recipientName]').evaluate(e=>e.readOnly),true);
   await pos.locator('[data-pos-submit]').click();await page.waitForFunction(()=>window.qaOps.accounts[0].roundCount===2&&window.qaOps.alerts.some(a=>a.includes('Comanda 2 guardada')));
   await board.locator('[data-gastro-detail="'+id+'"]').click();
