@@ -4,7 +4,7 @@ const root=path.join(__dirname,'..'),app=fs.readFileSync(path.join(root,'app.bun
 const survey=app.slice(app.lastIndexOf('<script>',app.indexOf("const $=s=>document.querySelector(s),adminRoot=$('#msSatisfactionAdmin')"))+8,app.indexOf('</script>',app.indexOf("const $=s=>document.querySelector(s),adminRoot=$('#msSatisfactionAdmin')")));
 const scanner=erp.slice(erp.indexOf('// PRODUCT_SCANNER_BEGIN'),erp.indexOf('// PRODUCT_SCANNER_END'));
 const thermal=erp.slice(erp.indexOf('// THERMAL_PRINT_BEGIN'),erp.indexOf('// THERMAL_PRINT_END'));
-const draw=erp.slice(erp.indexOf('  function drawOrderTicket('),erp.indexOf('  function openOrderTicket('));
+const draw=erp.slice(erp.indexOf('  function drawOrderTicket('),erp.indexOf('  async function openOrderTicket('));
 const secureContent=async(page,html)=>{await page.route('http://127.0.0.1:8383/',route=>route.fulfill({contentType:'text/html',body:html}));await page.goto('http://127.0.0.1:8383/')};
 // Real browser video element and actual decoder, with a synthetic camera stream.
 async function installCameraMock(page){

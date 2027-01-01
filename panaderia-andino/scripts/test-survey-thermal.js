@@ -16,7 +16,7 @@ test('thermal API restricts setting changes to entitled owner and current operat
 function ticketHarness(){
  const fake=(tag)=>({tag,children:[],textContent:'',appendChild(n){this.children.push(n);return n},addEventListener(){}});
  const doc={head:fake('head'),body:fake('body'),createElement:fake,defaultView:{print(){}}};
- const block=erp.slice(erp.indexOf('  function thermalLayout('),erp.indexOf('  function thermalPanel('))+erp.slice(erp.indexOf('  function drawOrderTicket('),erp.indexOf('  function openOrderTicket('));
+ const block=erp.slice(erp.indexOf('  function thermalLayout('),erp.indexOf('  function thermalPanel('))+erp.slice(erp.indexOf('  function drawOrderTicket('),erp.indexOf('  async function openOrderTicket('));
  const ctx=vm.createContext({});vm.runInContext(block+';this.draw=drawOrderTicket;this.layout=thermalLayout;',ctx);
  function flatten(node){return [node,...node.children.flatMap(flatten)]}
  return {ctx,doc,flatten,body:()=>flatten(doc.body).map(x=>x.textContent).join('|'),style:()=>flatten(doc.head).map(x=>x.textContent).join('|')};

@@ -388,12 +388,13 @@ test('cashier shows the complete order and independent dispatch without changing
  const app=fs.readFileSync(path.join(__dirname,'../app.bundle.html'),'utf8');
  const api=fs.readFileSync(path.join(__dirname,'../api/[...path].js'),'utf8');
  const start=ui.indexOf('  const orderPaymentBusy=new Set();'),end=ui.indexOf('  function renderDeliveryDispatch(',start);
- const render=vm.runInNewContext(ui.slice(start,end)+'\nrenderGastroCashier',{
+ const render=vm.runInNewContext(ui.slice(start,end)+ui.slice(ui.indexOf('  function orderTicketButton('),ui.indexOf('  function orderTicketData('))+'\nrenderGastroCashier',{
    gastroBusiness:()=>true,canDeliveryOffice:()=>true,canModule:()=>true,erpScope:()=> 'qa',activeBranchId:'qa',allowed:()=>true,user:()=>({role:'admin'}),esc:value=>String(value??'').replace(/&/g,'&amp;').replace(/</g,'&lt;'),money:v=>'Gs. '+v,localFulfillment:a=>a==='Retiro en el local',fulfillmentLabel:a=>a==='Retiro en el local'?'Retiro':'Delivery',gastroSoundButton:()=>''
  });
  const base={id:'order',order_number:'#00002',recipient_name:'Cliente <test>',phone:'0981000000',address:'Dirección',status:'pending',subtotal:115000,delivery_fee:10000,total:125000,catalog_order:true,catalog_payment_preference:'cash',requires_kitchen:true,delivery_latitude:-25.5,delivery_longitude:-54.6,items:[{description:'Pizza grande',quantity:1,line_total:115000,preparation_area:'kitchen'},{description:'Gaseosa',quantity:2,line_total:0,preparation_area:'bar'}]};
  const show=order=>render({kitchen:{enabled:true,canView:true},orders:[order]});
  assert.match(show(base),/Confirmar y enviar a cocina/);
+ assert.match(show(base),/data-print-order="order"/);assert.match(show({...base,gastro_account_id:'qa-account'}),/data-gastro-detail="qa-account"/);
  for(const label of ['Pizza grande','Gs. 125000','Gs. 10000','Ver teléfono del cliente','Ver ubicación del cliente','Rechazar pedido','Cliente &lt;test>'])assert.ok(show(base).includes(label));
  assert.doesNotMatch(show(base),/data-catalog-collect=/);
  assert.match(show({...base,status:'preparing'}),/Bebidas a cargo de caja/);

@@ -92,20 +92,22 @@ async function checkCompactCashierBrowser(browser){
    await page.locator('.ms-order-history-row>summary').click();
   }
   const result=await page.evaluate(async({helpers,order})=>{
-   const run=new Function('esc','money','fulfillmentLabel','orderPaymentMethod','currentModule','canModule','canDeliveryOffice','cache','user','window',helpers+'\nreturn {openOrderTicket};');
+   const run=new Function('esc','money','fulfillmentLabel','orderPaymentMethod','currentModule','canModule','canDeliveryOffice','cache','user','window','erpScope','activeBranchId','api',helpers+'\nreturn {openOrderTicket};');
    let opened=0,alerts=0;
    const proxy={alert(){alerts++;},open(){opened++;throw Error('Ticket must not use popup');},addEventListener:window.addEventListener.bind(window),removeEventListener:window.removeEventListener.bind(window)};
    const mock={...order,catalog_paid:true,payment_method:'Transferencia',recipient_name:'<img src=x onerror=alert(1)>',phone:'999-PRIVATE',address:'private-address'};
    const args=[v=>String(v??''),v=>'Gs. '+v,()=> 'Retiro en el local',o=>o.payment_method,'delivery',()=>true];
-   run(...args,()=>false,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
-   const denied=!document.getElementById('msTicketDialog');
-   run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket('missing');
+   let reads=0;const scope=()=> 'qa',api=async(module,method)=>{assertBrowserRead(module,method);reads++;return {orders:[mock]};};
+   const assertBrowserRead=(module,method)=>{if(module!=='delivery'||method!=='GET')throw Error('Print must only read');};
+   await run(...args,()=>false,{delivery:{orders:[]}},()=>({businessName:'Negocio QA'}),proxy,scope,'qa',api).openOrderTicket(mock.id);
+   const denied=!document.getElementById('msTicketDialog')&&reads===0;
+   await run(...args,()=>true,{delivery:{orders:[]}},()=>({businessName:'Negocio QA'}),proxy,scope,'qa',api).openOrderTicket('missing');
    const missing=!document.getElementById('msTicketDialog')&&alerts===1;
-   run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
+   await run(...args,()=>true,{delivery:{orders:[]}},()=>({businessName:'Negocio QA'}),proxy,scope,'qa',api).openOrderTicket(mock.id);
    const dialog=document.getElementById('msTicketDialog'),doc=dialog.querySelector('iframe').contentDocument;
    const paidText=doc.querySelector('main').textContent,unsafe=doc.querySelector('img,script')!==null,inside=dialog.open&&doc.querySelector('main').nextElementSibling.classList.contains('print-tools');
    dialog.close();await new Promise(resolve=>setTimeout(resolve,10));
-   run(...args,()=>true,{delivery:{orders:[{...mock,catalog_paid:false}]}},()=>({businessName:'Negocio QA'}),proxy).openOrderTicket(mock.id);
+   await run(...args,()=>true,{delivery:{orders:[mock]}},()=>({businessName:'Negocio QA'}),proxy,scope,'qa',async()=>({orders:[{...mock,catalog_paid:false}]})).openOrderTicket(mock.id);
    const second=document.getElementById('msTicketDialog'),unpaidText=second.querySelector('iframe').contentDocument.querySelector('main').textContent;
    second.close();return {denied,missing,opened,paidText,unsafe,inside,unpaidText};
   },{helpers:source.slice(source.indexOf('  function thermalLayout('),source.indexOf('  function thermalPanel('))+source.slice(start,end),order:orders[0]});
