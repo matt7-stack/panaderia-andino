@@ -82,6 +82,8 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(recovered.status(),200);assert.equal(transientNavigation,0);
   assert.equal(await page.locator('#msOfflineEntry').count(),0,'transient 503 must recover before showing offline');
   await page.goto(origin+'/perf-shell.html');
+  await page.evaluate(()=>localStorage.setItem('qa-pwa-sentinel','keep'));
+  assert.equal(await page.evaluate(()=>localStorage.getItem('qa-pwa-sentinel')),'keep');
   await context.setOffline(true);
   const offline=await read(assets);
   assert.equal(offline.bytes,warm.bytes);
@@ -108,6 +110,7 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await context.setOffline(false);
   await page.waitForURL(origin+'/acceso?qa=recovery#guia-uso',{timeout:30000});
   await page.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
+  await page.locator('meta[name="mattsystem-build"]').waitFor({state:'attached',timeout:30000});
   assert.equal(await page.evaluate(()=>localStorage.getItem('qa-pwa-sentinel')),'keep');
   // The active worker also recovers an online canonical 503 via the alternate.
   const alternate=await page.goto(origin+'/app.bundle.html?qa=alternate',{waitUntil:'domcontentloaded'});
@@ -123,6 +126,8 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   await context.setOffline(false);
   await page.locator('#msOfflineEntry').waitFor({state:'detached',timeout:30000});
   assert.equal(new URL(page.url()).pathname,'/acceso');
+  await page.locator('meta[name="mattsystem-build"]').waitFor({state:'attached',timeout:30000});
+  assert.equal(await page.evaluate(()=>localStorage.getItem('qa-pwa-sentinel')),'keep');
   await page.goto(origin+'/perf-shell.html');
   // Exercise the actual shared guide UI in both scopes; sign-out removes all links.
   await page.setContent('<html lang="es"><body><aside id="sidebar"><nav class="nav-menu"><a data-page-link="guia-uso" href="#guia-uso">Guía de uso</a></nav></aside><section id="page-guia-uso" class="active"><div class="page-heading">Guía de uso</div></section></body></html>');
