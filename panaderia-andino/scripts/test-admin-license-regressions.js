@@ -51,6 +51,21 @@ function load(options = {}) {
     if(text.includes('public.app_personal_session_touch(')&&text.includes(' AS allowed'))return [{allowed:true}];
     if (text.includes('app_login_attempts') || text.includes('app_login_ip_attempts')) return [];
     if (text.includes('app_platform_maintenance')) return [{active:false}];
+    // Model the real Neon DATE parser: a raw date is a UTC Date, while
+    // to_char returns the calendar date. Assert the actual read projection.
+    if (text.includes('AS renewal_revision')&&text.includes('FROM app_licenses l JOIN businesses b')) {
+      assert.ok(text.includes("to_char(l.expires_at,'YYYY-MM-DD') AS expiry_calendar"));
+      const day=options.expiryCalendar===undefined?'2027-12-11':options.expiryCalendar;
+      return [{...license,expires_at:day===null?null:new Date(day+'T00:00:00.000Z'),expiry_calendar:day,effective_status:'active'}];
+    }
+    if (text.includes('SELECT id,business_id,license_code,system_name,plan,status,')&&text.includes('FROM app_licenses WHERE business_id=')) {
+      assert.ok(text.includes("to_char(expires_at,'YYYY-MM-DD') AS expires_at"));
+      return [{...license,expires_at:options.expiryCalendar===undefined?'2027-12-11':options.expiryCalendar}];
+    }
+    if (text.includes('AS license_expires_at')&&text.includes('license_info ON TRUE')&&text.includes('FROM businesses b LEFT JOIN app_business_config bc')) {
+      assert.ok(text.includes("to_char(license_info.expires_at,'YYYY-MM-DD') AS license_expires_at"));
+      return [{id:BUSINESS_ID,name:'Synthetic business',license_expires_at:options.expiryCalendar===undefined?'2027-12-11':options.expiryCalendar}];
+    }
     if (text.includes('SELECT setup_amount,configuration_amount,monthly_amount,user_limit,device_limit,modules,module_prices,annual_discount_percent,permanent_price FROM app_license_plan_settings')) {
       return [{setup_amount:100,configuration_amount:0,monthly_amount:10,user_limit:null,device_limit:null,modules:['dashboard','products'],module_prices:{},annual_discount_percent:15,permanent_price:options.permanentPrice??1200}];
     }
@@ -157,10 +172,10 @@ function load(options = {}) {
   },{filename:addonSourcePath});
   const payload = Buffer.from(JSON.stringify({sub:USER_ID,sv:0,exp:Date.now()+60000})).toString('base64url');
   const session = 'pa_session=' + payload + '.' + crypto.createHmac('sha256',SESSION_SECRET).update(payload).digest('base64url');
-  async function request(route, method, input) {
+  async function request(route, method, input, query={}) {
     const response = {headers:{},setHeader(key,value){this.headers[key]=value;},end(text){this.body=JSON.parse(text);}};
     const handler=route==='/api/admin/business-addons'?addonModule.exports:module.exports;
-    await handler({method,url:route,query:{},body:input,headers:{host:'qa.example',origin:'https://qa.example',cookie:session,...(route.startsWith('/api/business/erp')&&user.is_platform_admin?{'x-business-id':BUSINESS_ID}:{})}},response);
+    await handler({method,url:route,query,body:input,headers:{host:'qa.example',origin:'https://qa.example',cookie:session,...(route.startsWith('/api/business/erp')&&user.is_platform_admin?{'x-business-id':BUSINESS_ID}:{})}},response);
     return response;
   }
   return {request,queries,transactions,addonWrites,get addonState(){return addonState;}};
@@ -524,3 +539,42 @@ test('license table formats full period and permanent amount without false base 
 });
 
 test('a fresh standard subscription cannot bypass the verified initial payment flow',async()=>{for(const status of ['active','pending','suspended']){const app=load({legacyContract:false});const r=await app.request('/api/admin/licenses','POST',{businessId:BUSINESS_ID,plan:'enterprise',status,durationType:'monthly'});assert.equal(r.statusCode,409);assert.equal(r.body.code,'VERIFIED_SUBSCRIPTION_REQUIRED');assert.equal(app.transactions.some(t=>t.some(s=>s.includes('INSERT INTO app_licenses'))),false);}});
+
+// Same date-only value on the list, business profile and edit view; null stays null.
+test('administrative license reads preserve calendar days, leap days and permanent expiry', async () => {
+  for (const day of ['2027-12-11','2028-02-29',null]) {
+    const app=load({expiryCalendar:day});
+    const list=await app.request('/api/admin/licenses','GET');
+    assert.equal(list.statusCode,200);
+    assert.equal(list.body.licenses[0].expires_at,day);
+    assert.equal(Object.hasOwn(list.body.licenses[0],'expiry_calendar'),false);
+    const profile=await app.request('/api/admin/businesses','GET');
+    assert.equal(profile.statusCode,200);
+    assert.equal(profile.body.businesses[0].license_expires_at,day);
+    const edit=await app.request('/api/admin/business-license','GET',undefined,{businessId:BUSINESS_ID});
+    assert.equal(edit.statusCode,200);
+    assert.equal(edit.body.license.expires_at,day);
+    assert.equal(app.queries.some(q=>/\b(?:UPDATE|INSERT INTO|DELETE FROM)\s+(?:public\.)?app_licenses\b/i.test(q.text)),false);
+  }
+});
+
+test('license date display keeps the calendar day in Paraguay and other device time zones',()=>{
+  const html=fs.readFileSync(path.resolve(__dirname,'../app.bundle.html'),'utf8');
+  const operations=fs.readFileSync(path.resolve(__dirname,'../admin-operations.js'),'utf8');
+  const formatter=html.slice(html.indexOf(' function licenseUiDate('),html.indexOf(' function licenseUiStatusSelect('));
+  const profile=operations.split('\n').find(line=>line.startsWith('function date(v)'));
+  assert.ok(formatter.includes('function licenseUiDate'));assert.ok(profile);
+  const original=process.env.TZ;
+  try {
+    for(const zone of ['America/Asuncion','UTC','Pacific/Auckland','America/Los_Angeles']){
+      process.env.TZ=zone;
+      const tableDate=vm.runInNewContext(formatter+'\nlicenseUiDate');
+      const profileDate=vm.runInNewContext(profile+'\ndate');
+      for(const [day,expected] of [['2027-12-11',/^11\/12\/(?:27|2027)$/],['2028-02-29',/^29\/2\/(?:28|2028)$/]]){
+        assert.match(tableDate(day).replace('/02/','/2/'),expected,zone);
+        assert.equal(profileDate(day),day.split('-').reverse().join('/'),zone);
+      }
+      assert.equal(tableDate(null),'—');assert.equal(profileDate(null),'—');
+    }
+  } finally {if(original===undefined)delete process.env.TZ;else process.env.TZ=original;}
+});

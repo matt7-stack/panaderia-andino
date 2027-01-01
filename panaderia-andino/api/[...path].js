@@ -1463,7 +1463,7 @@ module.exports = async function handler(req, res) {
       if(req.method==='GET'){
         const businessId=String(req.query?.businessId||'');
         if(!/^[0-9a-f-]{36}$/i.test(businessId))return send(res,400,{error:'Negocio no válido.'});
-        const rows=await sql`SELECT id,business_id,license_code,system_name,plan,status,expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_term_years,billing_day,user_limit,device_limit,modules,is_trial,created_at,updated_at FROM app_licenses WHERE business_id=${businessId} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) DESC,created_at DESC LIMIT 1`;
+        const rows=await sql`SELECT id,business_id,license_code,system_name,plan,status,to_char(expires_at,'YYYY-MM-DD') AS expires_at,setup_amount,configuration_plan,configuration_amount,monthly_amount,annual_amount,billing_cycle,billing_term_years,billing_day,user_limit,device_limit,modules,is_trial,created_at,updated_at FROM app_licenses WHERE business_id=${businessId} AND LOWER(BTRIM(system_name))=LOWER(BTRIM(${String(process.env.LICENSE_SYSTEM_NAME||'Mattsystem')})) ORDER BY (status='active' AND (expires_at IS NULL OR expires_at>=CURRENT_DATE)) DESC,created_at DESC LIMIT 1`;
         if(!rows.length)return send(res,404,{error:'Este negocio todavía no tiene una licencia registrada. Creá la licencia desde Licencias y ventas.'});
         return send(res,200,{license:rows[0]});
       }
@@ -1665,9 +1665,11 @@ module.exports = async function handler(req, res) {
       const admin=await authenticated(req,res,true);if(!admin)return;
       const sql=db();
       if(req.method==='GET'){
-        const rows=await sql`SELECT l.*,l.updated_at::text AS renewal_revision,CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,b.name AS business_name,b.ruc AS business_ruc,COALESCE((SELECT SUM(p.amount) FROM app_license_payments p WHERE p.license_id=l.id AND p.voided_at IS NULL),0)::numeric AS paid_total,COALESCE((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'payment_type',p.payment_type,'paid_at',p.paid_at,'reference',p.reference,'voided_at',p.voided_at) ORDER BY p.paid_at DESC,p.id DESC) FROM app_license_payments p WHERE p.license_id=l.id),'[]'::json) AS payments FROM app_licenses l JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 500`;
+        const rows=await sql`SELECT l.*,to_char(l.expires_at,'YYYY-MM-DD') AS expiry_calendar,l.updated_at::text AS renewal_revision,CASE WHEN l.status='active' AND l.expires_at<CURRENT_DATE THEN 'expired' ELSE l.status END AS effective_status,b.name AS business_name,b.ruc AS business_ruc,COALESCE((SELECT SUM(p.amount) FROM app_license_payments p WHERE p.license_id=l.id AND p.voided_at IS NULL),0)::numeric AS paid_total,COALESCE((SELECT json_agg(json_build_object('id',p.id,'amount',p.amount,'payment_type',p.payment_type,'paid_at',p.paid_at,'reference',p.reference,'voided_at',p.voided_at) ORDER BY p.paid_at DESC,p.id DESC) FROM app_license_payments p WHERE p.license_id=l.id),'[]'::json) AS payments FROM app_licenses l JOIN businesses b ON b.id=l.business_id ORDER BY l.created_at DESC LIMIT 500`;
         const commercial=rows.filter(x=>x.is_trial!==true),trials=rows.filter(x=>x.is_trial===true);
-        return send(res,200,{licenses:rows,totals:{count:commercial.length,active:commercial.filter(x=>x.effective_status==='active').length,monthly:commercial.filter(x=>x.effective_status==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0),trials:trials.length,activeTrials:trials.filter(x=>x.effective_status==='active').length}});
+        // A PostgreSQL DATE is a calendar day, not a UTC instant. Serialize it explicitly for admin displays.
+        const licenses=rows.map(({expiry_calendar,...row})=>({...row,expires_at:expiry_calendar}));
+        return send(res,200,{licenses,totals:{count:commercial.length,active:commercial.filter(x=>x.effective_status==='active').length,monthly:commercial.filter(x=>x.effective_status==='active').reduce((n,x)=>n+Number(x.monthly_amount||0),0),trials:trials.length,activeTrials:trials.filter(x=>x.effective_status==='active').length}});
       }
       if(req.method==='POST'||(req.method==='PATCH'&&body(req).action==='convert_trial')){
         const input=body(req),convertingTrial=req.method==='PATCH',trialId=convertingTrial?String(input.id||''):'',businessId=String(input.businessId||''),systemName=String(input.systemName||'Mattsystem').trim().slice(0,100),plan=String(input.plan||'basic'),status=convertingTrial?'active':String(input.status||'pending'),includeConfiguration=input.includeConfiguration===true,configurationPlan=includeConfiguration?String(input.configurationPlan||''):null;
@@ -3209,7 +3211,7 @@ module.exports = async function handler(req, res) {
           license_info.license_mode,
           license_info.status AS license_status,
           license_info.plan AS license_plan_key,
-          license_info.expires_at AS license_expires_at,
+          to_char(license_info.expires_at,'YYYY-MM-DD') AS license_expires_at,
           license_info.is_trial AS license_is_trial,
           user_stats.user_count,
           user_stats.active_user_count,
