@@ -120,6 +120,10 @@ async function fixture(browser) {
         }
         if (url.pathname === '/api/business/users') {
           if (method !== 'GET') throw new Error('Browser test must not mutate employee permissions or account access');
+          if(url.searchParams.get('activity')==='1'){
+            if(user.role!=='admin'||url.searchParams.get('id')!=='employee-a')throw Error('Activity scope mismatch');
+            return {categories:['sales','orders','collections','voids','reversals'],rows:[{kind:'orders',total_count:2,reference:'PED-QA',created_at:new Date().toISOString()}],days:30};
+          }
           return { employees: window.fixtureStaff.map(item => ({ ...clone(item), employeeInterface: policy({ id: item.id, businessId: user.businessId }) })), events: [], limits: { activeEmployees: 1, employeeLimit: 10, remaining: 9, plan: 'professional' } };
         }
         if (url.pathname === '/api/business/employees/interface') {
@@ -295,6 +299,10 @@ async function sectionVisibility(page, name) {
     await page.evaluate(() => window.fixtureRoute('empleados'));
     const card = page.locator('[data-business-employee="employee-a"]');
     await card.locator('[data-employee-interface-version]').waitFor({ state: 'visible' });
+    await card.locator('summary').filter({hasText:'Actividad de los últimos 30 días'}).click();
+    await card.locator('[data-employee-activity-load]').click();
+    await card.locator('[data-employee-activity-results]').getByText('Pedidos registrados: 2').waitFor();
+    assert.equal(await page.evaluate(()=>window.fixtureCalls.filter(c=>c.path==='/api/business/users'&&c.query.activity==='1'&&c.method==='GET').length),1);
     await card.locator('[data-employee-interface-version]').selectOption('complete');
     await card.locator('[data-employee-interface-profile]').selectOption('waiter');
     await card.locator('[data-employee-interface-change]').uncheck();

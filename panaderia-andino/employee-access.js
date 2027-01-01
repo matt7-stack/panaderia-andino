@@ -487,7 +487,7 @@
   });
   document.addEventListener('click', event => {
     if (event.target.closest('#refreshBusinessEmployees')) loadEmployees();
-    if (event.target.closest('[data-employee-offboarding],[data-save-business-employee-permissions],[data-employee-access],[data-save-employee-interface]')) handleAccountAction(event);
+    if (event.target.closest('[data-employee-activity-load],[data-employee-offboarding],[data-save-business-employee-permissions],[data-employee-access],[data-save-employee-interface]')) handleAccountAction(event);
   });
   function resetEmployeeSession(){
     sessionEpoch++;loading=false;
