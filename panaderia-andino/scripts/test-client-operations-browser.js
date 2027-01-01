@@ -222,6 +222,54 @@ module.exports=async function checkOperationalScreens(browser){
   await page.waitForFunction(()=>window.qaOps.orders.length===1&&window.qaOps.alerts.some(s=>s.includes('confirmado correctamente')));
   assert.equal(await page.evaluate(()=>window.qaOps.sales.length),0);
   assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST']]);
+  // A busy cashier must remain usable with wide labels, mixed statuses and transfers.
+  {
+  await page.evaluate(()=>{
+   const s=window.qaOps;s.orders.push(
+    {...s.orders[0],id:'qa-pending',daily_order_number:'PED-QA-002',status:'pending',catalog_order:true,recipient_name:'Nombre de cliente excepcionalmente largo de prueba',address:'Dirección ficticia de entrega con referencia extensa',phone:'0981000000',requires_kitchen:true,total:12345678,subtotal:12340678,delivery_fee:5000,cashier_payment_choice:'Transferencia',items:[{quantity:3,description:'Producto de nombre extenso con ingredientes y observaciones de prueba',line_total:12340678}]},
+    {...s.orders[0],id:'qa-ready',daily_order_number:'PED-QA-003',status:'ready',catalog_order:true,recipient_name:'Cliente de retiro QA',address:'Retiro en el local',cashier_payment_choice:'Transferencia'},
+    {...s.orders[0],id:'qa-preparing',daily_order_number:'PED-QA-004',status:'preparing',catalog_paid:true,payment_method:'Efectivo'});
+  });
+  await open('pedidos');
+  const board=page.locator('[data-gastro-cashier]');
+  await board.locator('[data-cashier-card="qa-ready"]').waitFor();
+  const firstAction=board.locator('[data-cashier-pos-slot] [data-pos-panel]');assert(await firstAction.isVisible());
+  assert(await page.evaluate(()=>{const b=document.querySelector('[data-gastro-cashier]'),room=document.querySelector('[data-ms-room]');return !!(b.compareDocumentPosition(room)&Node.DOCUMENT_POSITION_FOLLOWING);}), 'New order and active orders precede tables');
+  assert.equal(await board.locator('[data-cashier-card]:visible').count(),4);
+  const pending=board.locator('[data-cashier-card="qa-pending"]'),ready=board.locator('[data-cashier-card="qa-ready"]');
+  assert(await pending.locator('[data-cashier-detail]').evaluate(d=>d.open),'Pending order detail opens to review');
+  assert.equal(await ready.locator('[data-cashier-detail]').evaluate(d=>d.open),false,'Ready card stays compact');
+  assert(await ready.locator('[data-order-proof]').isVisible());assert(await ready.locator('[data-catalog-collect]').isVisible());
+  assert.equal(await ready.locator('[data-catalog-payment]').inputValue(),'Transferencia');
+  assert.equal(await board.locator('[data-cashier-card="qa-preparing"] [data-catalog-collect]').count(),0,'Paid orders cannot collect twice');
+  await board.locator('[data-cashier-filter="ready"]').click();
+  assert.equal(await board.locator('[data-cashier-card]:visible').count(),1);assert(await ready.isVisible());assert(!await pending.isVisible());
+  assert.equal(await board.locator('[data-cashier-filter="ready"]').getAttribute('aria-pressed'),'true');
+  await ready.locator('[data-cashier-detail] summary').first().click();assert(await ready.locator('[data-cashier-detail]').evaluate(d=>d.open));
+  await board.locator('[data-cashier-filter="all"]').click();assert.equal(await board.locator('[data-cashier-card]:visible').count(),4);
+  for(const theme of ['light','dark']){
+   await page.evaluate(theme=>{if(theme==='dark')document.documentElement.dataset.mattsystemTheme='dark';else delete document.documentElement.dataset.mattsystemTheme;},theme);
+   for(const width of [320,390,600,768,1024,1440]){
+    await page.setViewportSize({width,height:820});await page.waitForTimeout(80);
+    const geometry=await board.evaluate(b=>{
+     const errors=[];const bounds=e=>e.getBoundingClientRect();const valid=e=>e.getClientRects().length>0&&bounds(e).width>0&&bounds(e).height>0;
+     const cards=[...b.querySelectorAll('[data-cashier-card]')].filter(valid);
+     for(const c of cards){const cr=bounds(c);if(c.scrollWidth>c.clientWidth+2)errors.push('Card overflow '+c.dataset.cashierCard);
+      const sections=[...c.children].filter(valid);for(let i=1;i<sections.length;i++)if(bounds(sections[i-1]).bottom>bounds(sections[i]).top+1)errors.push('Sections overlap '+c.dataset.cashierCard);
+      for(const control of c.querySelectorAll('button,select,a.btn,details.ms-cashier-detail>summary'))if(valid(control)){const r=bounds(control);if(r.left<cr.left-1||r.right>cr.right+1||r.height<43)errors.push('Invalid control '+control.textContent.trim());}
+     }
+     for(let i=0;i<cards.length;i++)for(let j=i+1;j<cards.length;j++){const a=bounds(cards[i]),c=bounds(cards[j]);if(Math.min(a.right,c.right)-Math.max(a.left,c.left)>1&&Math.min(a.bottom,c.bottom)-Math.max(a.top,c.top)>1)errors.push('Cards overlap');}
+     if(b.scrollWidth>b.clientWidth+2||document.documentElement.scrollWidth>innerWidth+1)errors.push('Workspace overflow');
+     return errors;
+    });
+    assert.deepEqual(geometry,[],theme+' '+width+' cashier geometry');
+   }
+   if(photos){await page.setViewportSize({width:390,height:820});await board.locator('.ms-cashier-list-head').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(photos,'06-caja-pedidos-activos-'+theme+'.png')});}
+  }
+  await page.evaluate(()=>{delete document.documentElement.dataset.mattsystemTheme;window.qaOps.orders.splice(1);});
+  await page.setViewportSize({width:390,height:820});
+  assert.deepEqual(await page.evaluate(()=>window.qaOps.writes.map(w=>[w.module,w.method])),[['delivery','POST']],'Filters and details issue no writes');
+  }
   await open('cocina');await capture('07-cocina','.ms-kitchen-order');const kitchen=await page.locator('#erpContent').innerText();assert.match(kitchen,/Sándwich de pollo/);assert(!/Gs\.|Registrar cobro/.test(kitchen));
   // Real operational screen: stage divider, readable items, and a full-size preparation control.
   for(const width of [320,390,1440]){
