@@ -185,8 +185,19 @@ const networkFor=urls=>urls.reduce((total,url)=>total+(counts.get(url)||0),0);
   assert.equal(await oldPage.locator('meta[name="mattsystem-build"]').count(),1);
   assert.equal(await oldPage.locator('#msOfflineEntry').count(),0);
   legacyWorker=false;
-  await oldPage.evaluate(async()=>{const reg=await navigator.serviceWorker.getRegistration('/');await reg.update();});
-  await oldPage.waitForFunction(async()=>!(await caches.keys()).includes('mattsystem-pwa-qa-legacy'),{}, {timeout:30000});
+  await oldPage.evaluate(async()=>{
+   window.qaLegacyController=navigator.serviceWorker.controller;
+   const reg=await navigator.serviceWorker.getRegistration('/');
+   await reg.update();
+  });
+  // cache deletion occurs at the beginning of activate; wait until the new
+  // worker truly claims this mobile client, not merely when its cache opens.
+  await oldPage.waitForFunction(async()=>{
+   const reg=await navigator.serviceWorker.getRegistration('/');
+   const controller=navigator.serviceWorker.controller;
+   return controller&&controller!==window.qaLegacyController&&controller===reg?.active&&controller.state==='activated'&&!(await caches.keys()).includes('mattsystem-pwa-qa-legacy');
+  },{}, {timeout:30000});
+  console.log('PASS existing mobile PWA: new controller activated and claimed the client.');
   await oldPage.goto(origin+'/app.bundle.html?qa=reopened',{waitUntil:'domcontentloaded'});
   assert.equal(await oldPage.locator('#msOfflineEntry').count(),0);
   assert.equal(await oldPage.evaluate(()=>localStorage.getItem('qa-existing-installation')),'keep');
